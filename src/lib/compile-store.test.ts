@@ -25,6 +25,9 @@ describe("compile-store", () => {
     expect(s.isAiFixing).toBe(false)
     expect(s.proposedFixes).toBeNull()
     expect(s.globalFixError).toBeNull()
+    expect(s.activeCompileRevision).toBeNull()
+    expect(s.activeCompileRunId).toBeNull()
+    expect(s.lastCompileRevision).toBeNull()
   })
 
   it("setPdfBlob creates a blob URL", () => {
@@ -119,6 +122,26 @@ describe("compile-store", () => {
     expect(useCompileStore.getState().isCompiling).toBe(true)
     useCompileStore.getState().setIsCompiling(false)
     expect(useCompileStore.getState().isCompiling).toBe(false)
+  })
+
+  it("tracks completed and aborted compile revisions", () => {
+    const completedRun = useCompileStore.getState().beginCompile(3)
+    expect(useCompileStore.getState().activeCompileRevision).toBe(3)
+    useCompileStore.getState().finishCompile(completedRun, 3)
+    expect(useCompileStore.getState().activeCompileRevision).toBeNull()
+    expect(useCompileStore.getState().lastCompileRevision).toBe(3)
+
+    const abortedRun = useCompileStore.getState().beginCompile(4)
+    useCompileStore.getState().finishCompile(abortedRun, 4, true)
+    expect(useCompileStore.getState().lastCompileRevision).toBe(3)
+  })
+
+  it("does not let a superseded compile clear the active run", () => {
+    const oldRun = useCompileStore.getState().beginCompile(2)
+    const currentRun = useCompileStore.getState().beginCompile(2)
+    useCompileStore.getState().finishCompile(oldRun, 2, true)
+    expect(useCompileStore.getState().activeCompileRunId).toBe(currentRun)
+    expect(useCompileStore.getState().activeCompileRevision).toBe(2)
   })
 
   it("setIsAiFixing updates AI fixing state", () => {

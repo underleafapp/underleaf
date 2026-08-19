@@ -28,6 +28,9 @@ export interface CompileState {
   globalFixError: string | null
   engineStatus: EngineStatus
   engineProgress: number | null
+  activeCompileRevision: number | null
+  activeCompileRunId: number | null
+  lastCompileRevision: number | null
 
   setPdfBlob: (pdf: Uint8Array<ArrayBuffer>) => void
   clearPdfUrl: () => void
@@ -42,6 +45,8 @@ export interface CompileState {
   setGlobalFixError: (e: string | null) => void
   setEngineStatus: (s: EngineStatus) => void
   setEngineProgress: (p: number | null) => void
+  beginCompile: (revision: number) => number
+  finishCompile: (runId: number, revision: number, aborted?: boolean) => void
   resetCompile: () => void
 }
 
@@ -66,6 +71,7 @@ const initialIsCompiling = false
 const initialIsAiFixing = false
 const initialProposedFixes: ProposedFix[] | null = null
 const initialGlobalFixError: string | null = null
+let nextCompileRunId = 0
 
 export const useCompileStore = create<CompileState>()((set) => ({
   pdfUrl: initialPdfUrl,
@@ -82,6 +88,9 @@ export const useCompileStore = create<CompileState>()((set) => ({
   // deliberately left untouched by resetCompile.
   engineStatus: "idle",
   engineProgress: null,
+  activeCompileRevision: null,
+  activeCompileRunId: null,
+  lastCompileRevision: null,
 
   setPdfBlob: (pdf: Uint8Array<ArrayBuffer>) => {
     const blob = new Blob([pdf], { type: "application/pdf" })
@@ -110,6 +119,19 @@ export const useCompileStore = create<CompileState>()((set) => ({
   setGlobalFixError: (globalFixError) => set({ globalFixError }),
   setEngineStatus: (engineStatus) => set({ engineStatus }),
   setEngineProgress: (engineProgress) => set({ engineProgress }),
+  beginCompile: (activeCompileRevision) => {
+    const activeCompileRunId = ++nextCompileRunId
+    set({ activeCompileRevision, activeCompileRunId })
+    return activeCompileRunId
+  },
+  finishCompile: (runId, revision, aborted = false) => set((state) => {
+    if (state.activeCompileRunId !== runId) return state
+    return {
+      activeCompileRevision: null,
+      activeCompileRunId: null,
+      lastCompileRevision: aborted ? state.lastCompileRevision : revision,
+    }
+  }),
 
   resetCompile: () => {
     revokeAllUrls()
@@ -124,6 +146,9 @@ export const useCompileStore = create<CompileState>()((set) => ({
       isAiFixing: initialIsAiFixing,
       proposedFixes: initialProposedFixes,
       globalFixError: initialGlobalFixError,
+      activeCompileRevision: null,
+      activeCompileRunId: null,
+      lastCompileRevision: null,
     })
   },
 }))

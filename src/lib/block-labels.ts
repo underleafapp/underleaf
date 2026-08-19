@@ -93,7 +93,7 @@ export function collectBlockLabels(blocks: Block[], opts?: BlockLabelOptions): B
     const label = sanitizeLabel(raw)
     if (!label || seen.has(label)) continue
     const emits = labelEmitting[block.type]
-    if (emits && !emits(data, opts)) continue
+    if (!emits || !emits(data, opts)) continue
     seen.add(label)
     labels.push({ label, type: block.type, description: blockDescription(block) })
   }

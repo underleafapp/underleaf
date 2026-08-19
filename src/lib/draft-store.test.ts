@@ -43,6 +43,8 @@ describe("draft-store", () => {
     expect(s.selectedId).toBeNull()
     expect(s.title).toBe("Untitled Document")
     expect(s.saveStatus).toBe("idle")
+    expect(s.contentRevision).toBe(0)
+    expect(s.savedRevision).toBe(0)
     expect(s.canUndo).toBe(false)
     expect(s.canRedo).toBe(false)
     expect(s.variables).toBeDefined()
@@ -68,6 +70,21 @@ describe("draft-store", () => {
     const before = useDraftStore.getState().globalRevision
     useDraftStore.getState().setVariables([{ key: "name", value: "Alice" }])
     expect(useDraftStore.getState().globalRevision).toBe(before + 1)
+    expect(useDraftStore.getState().contentRevision).toBe(1)
+  })
+
+  it("tracks saved and compiled-content revisions independently from selection", () => {
+    const store = useDraftStore.getState()
+    store.setSelectedId("a")
+    expect(useDraftStore.getState().contentRevision).toBe(0)
+    expect(useDraftStore.getState().globalRevision).toBe(1)
+
+    useDraftStore.getState().setTitle("Changed")
+    const changed = useDraftStore.getState()
+    expect(changed.contentRevision).toBe(1)
+    expect(changed.globalRevision).toBe(2)
+    changed.markSaved()
+    expect(useDraftStore.getState().savedRevision).toBe(2)
   })
 
   it("setSelectedId with function updater", () => {

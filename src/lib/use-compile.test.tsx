@@ -3,6 +3,8 @@ import { renderHook, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useCompile, useExportDocx } from "./use-compile"
 import type { ReactNode } from "react"
+import { useCompileStore } from "./compile-store"
+import { useDraftStore } from "./draft-store"
 
 vi.mock("./api", () => ({
   submitCompile: vi.fn(),
@@ -41,6 +43,8 @@ function createWrapper() {
 describe("useCompile", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useCompileStore.getState().resetCompile()
+    useDraftStore.getState().resetDraftStore()
   })
 
   it("calls submitCompile on mutation", async () => {
@@ -51,6 +55,36 @@ describe("useCompile", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(submitCompile).toHaveBeenCalledWith("Test", [], undefined, undefined, undefined)
     expect(result.current.data).toEqual(MOCK_RESULT)
+    expect(useCompileStore.getState().lastCompileRevision).toBe(0)
+  })
+
+  it("rejects a result superseded by a newer compile", async () => {
+    let resolveFirst!: (value: typeof MOCK_RESULT) => void
+    vi.mocked(submitCompile)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+      .mockResolvedValueOnce(MOCK_RESULT)
+    const { result } = renderHook(() => useCompile(), { wrapper: createWrapper() })
+
+    const first = result.current.mutateAsync({ title: "Old", blocks: [] })
+    await waitFor(() => expect(useCompileStore.getState().activeCompileRunId).not.toBeNull())
+    const second = result.current.mutateAsync({ title: "New", blocks: [] })
+    await expect(second).resolves.toEqual(MOCK_RESULT)
+    resolveFirst(MOCK_RESULT)
+    await expect(first).rejects.toMatchObject({ name: "AbortError" })
+  })
+
+  it("rejects a result when the document changes during compilation", async () => {
+    let resolveCompile!: (value: typeof MOCK_RESULT) => void
+    vi.mocked(submitCompile).mockImplementationOnce(() => new Promise((resolve) => { resolveCompile = resolve }))
+    const { result } = renderHook(() => useCompile(), { wrapper: createWrapper() })
+
+    const pending = result.current.mutateAsync({ title: "Old", blocks: [] })
+    await waitFor(() => expect(useCompileStore.getState().activeCompileRunId).not.toBeNull())
+    useDraftStore.getState().setTitle("Edited")
+    resolveCompile(MOCK_RESULT)
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+    expect(useCompileStore.getState().lastCompileRevision).toBeNull()
   })
 
   it("passes pdfOptions to submitCompile", async () => {
@@ -103,6 +137,7 @@ describe("useCompile", () => {
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect((result.current.error as DOMException).name).toBe("AbortError")
     expect(reportCompileError).not.toHaveBeenCalled()
+    expect(useCompileStore.getState().lastCompileRevision).toBeNull()
   })
 
   it("handles unknown error type", async () => {

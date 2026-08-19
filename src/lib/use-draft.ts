@@ -19,6 +19,7 @@ import { serializeBlocks } from "./block-serialization"
 import { createDefaultBlocks, getTemplate, getStartingTemplate, isTemplateDefinition } from "./template-registry"
 import { useDraftStore, type DraftSnapshot } from "./draft-store"
 import { getApiUrl } from "@/lib/api-url"
+import { enqueueDraftSave } from "@/lib/draft-save-queue"
 
 const MAX_UNDO = 50
 
@@ -97,8 +98,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
   // hydration or a successful save. Only call on success paths — after a
   // failed save the revision bump must remain so the next autosave retries
   // persistence. hasChanged() itself is a pure query and never syncs.
-  function syncDirtyTracking() {
-    lastGlobalRevisionRef.current = useDraftStore.getState().globalRevision
+  function syncDirtyTracking(revision = useDraftStore.getState().globalRevision) {
+    if (revision < lastGlobalRevisionRef.current) return
+    lastGlobalRevisionRef.current = revision
+    useDraftStore.getState().markSaved(revision)
   }
 
   useEffect(() => {
@@ -200,9 +203,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
             variables: getDefaultVariables(),
             agentSessionId: null,
           })
+          const createdRevision = useDraftStore.getState().globalRevision
           try {
             await storage.save(requestedDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, def.id, undefined, maxDrafts, getDefaultVariables())
-            syncDirtyTracking()
+            syncDirtyTracking(createdRevision)
             Analytics.draftCreated(def.id)
             if (!isDesktop()) {
               const metas = await storage.list().catch(() => [])
@@ -251,9 +255,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     }
     s.setSaveStatus("saving")
     const storage = getStorage()
+    const revision = s.globalRevision
     try {
-      await storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)
-      syncDirtyTracking()
+      await enqueueDraftSave(s.draftId, () => storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables))
+      syncDirtyTracking(revision)
     } catch (err) {
       useDraftStore.getState().setSaveStatus("error")
       const msg = err instanceof Error ? err.message : "Failed to save draft"
@@ -279,9 +284,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     }
     s.setSaveStatus("saving")
     const storage = getStorage()
+    const revision = s.globalRevision
     try {
-      await storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)
-      syncDirtyTracking()
+      await enqueueDraftSave(s.draftId, () => storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables))
+      syncDirtyTracking(revision)
     } catch (err) {
       useDraftStore.getState().setSaveStatus("error")
       const msg = err instanceof Error ? err.message : "Failed to auto-save"
@@ -335,18 +341,34 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
           pdfOptions: s.pdfOptions,
           blocks: serializeBlocks(s.blocks),
           selectedId: s.selectedId,
+          template: s.template,
+          agentSessionId: s.agentSessionId,
+          variables: s.variables,
           updatedAt: Date.now(),
         }
+        const revision = s.globalRevision
         try {
+          const hasLocalFiles = s.blocks.some((block) => block.type === "image" && Boolean((block.data as Record<string, unknown>).file))
+          if (hasLocalFiles) {
+            const storage = getStorage()
+            void enqueueDraftSave(s.draftId, () => storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)).then(() => {
+              syncDirtyTracking(revision)
+            }).catch((err) => {
+              logger.warn(`[useDraft] visibility change save failed: ${err instanceof Error ? err.message : String(err)}`)
+              captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
+            })
+            return
+          }
           const payloadJson = JSON.stringify(payload)
           const keepalive = new Blob([payloadJson]).size <= 60_000
-          fetch(getApiUrl(`/api/drafts/${s.draftId}`), {
-            method: "PUT",
-            headers: apiHeaders(),
-            body: payloadJson,
-            keepalive,
-          }).then((res) => {
-            if (res.ok) syncDirtyTracking()
+          void enqueueDraftSave(s.draftId, async () => {
+            const res = await fetch(getApiUrl(`/api/drafts/${s.draftId}`), {
+              method: "PUT",
+              headers: apiHeaders(),
+              body: payloadJson,
+              keepalive,
+            })
+            if (res.ok) syncDirtyTracking(revision)
           }).catch((err) => {
             logger.warn(`[useDraft] visibility change save failed: ${err instanceof Error ? err.message : String(err)}`)
             captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
@@ -363,12 +385,18 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
 
   useEffect(() => {
     if (!isLoaded) return
-    const handleBeforeUnload = () => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       const s = useDraftStore.getState()
       if (!hasChanged()) return
+      // Browsers cannot await asynchronous work during teardown. Ask for
+      // confirmation while the queued keepalive-capable save is still
+      // pending, instead of silently implying the latest revision is safe.
+      event.preventDefault()
+      event.returnValue = ""
+      const revision = s.globalRevision
       const storage = getStorage()
-      storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).then(() => {
-        syncDirtyTracking()
+      void enqueueDraftSave(s.draftId, () => storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)).then(() => {
+        syncDirtyTracking(revision)
       }).catch((err) => {
         logger.warn("[useDraft] beforeunload save failed", { error: err instanceof Error ? err.message : String(err) })
         captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "beforeunload_save" })
@@ -551,8 +579,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
         agentSessionId: null,
       })
 
+      const createdRevision = useDraftStore.getState().globalRevision
       await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts, getDefaultVariables())
-      syncDirtyTracking()
+      syncDirtyTracking(createdRevision)
       Analytics.draftCreated(tid)
 
       if (!isDesktop()) {

@@ -23,7 +23,9 @@ export interface DraftState {
   canUndo: boolean
   canRedo: boolean
   blockRevision: number
+  contentRevision: number
   globalRevision: number
+  savedRevision: number
 }
 
 export interface DraftActions {
@@ -37,6 +39,7 @@ export interface DraftActions {
   setAgentSessionId: (id: string | null) => void
   setVariables: (v: VariableDefinition[]) => void
   setSaveStatus: (s: "idle" | "saving" | "saved" | "error") => void
+  markSaved: (revision?: number) => void
   setRecentDrafts: (d: DraftMeta[]) => void
   setVersions: (v: VersionSnapshot[]) => void
   setCanUndo: (v: boolean) => void
@@ -71,7 +74,9 @@ const initialState: DraftState = {
   canUndo: false,
   canRedo: false,
   blockRevision: 0,
+  contentRevision: 0,
   globalRevision: 0,
+  savedRevision: 0,
 }
 
 export const useDraftStore = create<DraftState & DraftActions>((set, get) => ({
@@ -83,34 +88,42 @@ export const useDraftStore = create<DraftState & DraftActions>((set, get) => ({
   setBlocks: (b) => set((s) => ({
     blocks: typeof b === "function" ? b(s.blocks) : b,
     blockRevision: s.blockRevision + 1,
+    contentRevision: s.contentRevision + 1,
     globalRevision: s.globalRevision + 1,
   })),
   setSelectedId: (selectedId) => set((s) => ({
     selectedId: typeof selectedId === "function" ? (selectedId as (prev: string | null) => string | null)(s.selectedId) : selectedId,
     globalRevision: s.globalRevision + 1,
   })),
-  setTitle: (title) => set((s) => ({ title: typeof title === "string" ? title : "Untitled Document", globalRevision: s.globalRevision + 1 })),
+  setTitle: (title) => set((s) => ({ title: typeof title === "string" ? title : "Untitled Document", contentRevision: s.contentRevision + 1, globalRevision: s.globalRevision + 1 })),
   setPdfOptions: (v) => set((s) => ({
     pdfOptions: { ...defaultPdfOptions, ...(typeof v === "function" ? v(s.pdfOptions) : v) },
+    contentRevision: s.contentRevision + 1,
     globalRevision: s.globalRevision + 1,
   })),
   setAgentSessionId: (agentSessionId) => set((s) => ({ agentSessionId, globalRevision: s.globalRevision + 1 })),
-  setVariables: (variables) => set((s) => ({ variables, globalRevision: s.globalRevision + 1 })),
+  setVariables: (variables) => set((s) => ({ variables, contentRevision: s.contentRevision + 1, globalRevision: s.globalRevision + 1 })),
   setSaveStatus: (saveStatus) => set({ saveStatus }),
+  markSaved: (revision) => set((s) => ({ savedRevision: Math.max(s.savedRevision, revision ?? s.globalRevision) })),
   setRecentDrafts: (recentDrafts) => set({ recentDrafts }),
   setVersions: (versions) => set({ versions }),
   setCanUndo: (canUndo) => set({ canUndo }),
   setCanRedo: (canRedo) => set({ canRedo }),
 
-  replaceDraftState: (s) => set((state) => ({
-    ...s,
-    title: typeof s.title === "string" ? s.title : "Untitled Document",
-    globalRevision: state.globalRevision + 1,
-  })),
+  replaceDraftState: (s) => set((state) => {
+    const changesCompiledContent = "blocks" in s || "title" in s || "pdfOptions" in s || "variables" in s
+    return {
+      ...s,
+      title: typeof s.title === "string" ? s.title : "Untitled Document",
+      blockRevision: "blocks" in s ? state.blockRevision + 1 : state.blockRevision,
+      contentRevision: changesCompiledContent ? state.contentRevision + 1 : state.contentRevision,
+      globalRevision: state.globalRevision + 1,
+    }
+  }),
   captureSnapshot: () => {
     const { blocks, title, selectedId, pdfOptions, template, variables } = get()
     return { blocks: blocks.map(b => ({ ...b, data: { ...b.data } })), title, selectedId, pdfOptions: { ...pdfOptions }, template, variables: [...variables] }
   },
 
-  resetDraftStore: () => set({ ...initialState, globalRevision: 0 }),
+  resetDraftStore: () => set({ ...initialState, blockRevision: 0, contentRevision: 0, globalRevision: 0, savedRevision: 0 }),
 }))

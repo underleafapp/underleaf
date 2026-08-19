@@ -524,6 +524,32 @@ describe("useDraft", () => {
     vi.useRealTimers()
   })
 
+  it("does not mark edits made during an in-flight save as persisted", async () => {
+    let resolveFirstSave: (() => void) | undefined
+    mockStorage.save.mockImplementationOnce(() => new Promise<void>((resolve) => { resolveFirstSave = resolve }))
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => { result.current.setTitle("First revision") })
+    let firstSave: Promise<void>
+    act(() => { firstSave = result.current.saveNow() })
+    await waitFor(() => expect(mockStorage.save).toHaveBeenCalledTimes(1))
+
+    act(() => { result.current.setTitle("Newer revision") })
+    expect(useDraftStore.getState().globalRevision).toBeGreaterThan(useDraftStore.getState().savedRevision)
+
+    await act(async () => {
+      resolveFirstSave?.()
+      await firstSave!
+    })
+
+    expect(useDraftStore.getState().globalRevision).toBeGreaterThan(useDraftStore.getState().savedRevision)
+    await act(async () => { await result.current.saveNow() })
+    expect(mockStorage.save).toHaveBeenCalledTimes(2)
+    expect(mockStorage.save.mock.calls[1][1]).toBe("Newer revision")
+    expect(useDraftStore.getState().globalRevision).toBe(useDraftStore.getState().savedRevision)
+  })
+
   it("retries a failed autosave on the next edit", async () => {
     const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
@@ -589,7 +615,7 @@ describe("useDraft", () => {
     vi.useRealTimers()
   })
 
-  it("saves unsaved changes on visibility change via PUT with image files stripped", async () => {
+  it("saves unsaved changes on visibility change via PUT", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }))
     vi.stubGlobal("fetch", fetchMock)
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true })
@@ -597,21 +623,75 @@ describe("useDraft", () => {
     const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
-    const imgBlock = { id: "img1", type: "image", name: undefined, data: { file: new File(["x"], "x.png"), preview: "blob:1", caption: "Cap" } } as any
+    const imgBlock = { id: "img1", type: "image", name: undefined, data: { imageUrl: "https://example.com/x.png", caption: "Cap" } } as any
     const sectionBlock = { id: "s1", type: "section", name: undefined, data: { heading: "H", content: "C" } } as any
     act(() => { result.current.setBlocks([imgBlock, sectionBlock]) })
     act(() => { document.dispatchEvent(new Event("visibilitychange")) })
 
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toContain("/api/drafts/")
     expect(init.method).toBe("PUT")
     const payload = JSON.parse(init.body as string)
     expect(payload.blocks).toHaveLength(2)
-    expect(payload.blocks[0].data.file).toBeUndefined()
-    expect(payload.blocks[0].data.preview).toBeUndefined()
+    expect(payload.blocks[0].data.imageUrl).toBe("https://example.com/x.png")
     expect(payload.blocks[0].data.caption).toBe("Cap")
     expect(payload.blocks[1].data.heading).toBe("H")
+    expect(payload.variables).toEqual([])
+    expect(payload.template).toBe("blank")
+    expect(payload.agentSessionId).toBeNull()
+
+    delete (document as any).hidden
+    vi.unstubAllGlobals()
+  })
+
+  it("uses the storage backend for local image files on visibility change", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true })
+
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const file = new File(["image"], "local.png", { type: "image/png" })
+    const imgBlock = { id: "img1", type: "image", name: undefined, data: { file, preview: "blob:1", caption: "Cap" } } as any
+    act(() => { result.current.setBlocks([imgBlock]) })
+    act(() => { document.dispatchEvent(new Event("visibilitychange")) })
+
+    await waitFor(() => expect(mockStorage.save).toHaveBeenCalledTimes(1))
+    expect(mockStorage.save.mock.calls[0][3][0].data.file).toBe(file)
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    delete (document as any).hidden
+    vi.unstubAllGlobals()
+  })
+
+  it("queues visibility saves behind an in-flight draft save", async () => {
+    let releaseSave: (() => void) | undefined
+    mockStorage.save.mockImplementationOnce(() => new Promise<void>((resolve) => { releaseSave = resolve }))
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true })
+
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    act(() => { result.current.setTitle("First") })
+    let firstSave: Promise<void> | undefined
+    act(() => { firstSave = result.current.saveNow() })
+    await waitFor(() => expect(mockStorage.save).toHaveBeenCalledTimes(1))
+
+    act(() => { result.current.setTitle("Newest") })
+    act(() => { document.dispatchEvent(new Event("visibilitychange")) })
+    await Promise.resolve()
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await act(async () => {
+      releaseSave?.()
+      await firstSave
+    })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    const payload = JSON.parse(fetchMock.mock.calls[0][1].body as string)
+    expect(payload.title).toBe("Newest")
 
     delete (document as any).hidden
     vi.unstubAllGlobals()
@@ -622,8 +702,34 @@ describe("useDraft", () => {
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     act(() => { result.current.setTitle("Leaving") })
-    act(() => { window.dispatchEvent(new Event("beforeunload")) })
+    const event = new Event("beforeunload", { cancelable: true })
+    act(() => { window.dispatchEvent(event) })
+    expect(event.defaultPrevented).toBe(true)
+    await waitFor(() => expect(mockStorage.save).toHaveBeenCalledTimes(1))
+  })
+
+  it("queues beforeunload saves behind an in-flight draft save", async () => {
+    let releaseSave: (() => void) | undefined
+    mockStorage.save.mockImplementationOnce(() => new Promise<void>((resolve) => { releaseSave = resolve }))
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => { result.current.setTitle("First") })
+    let firstSave: Promise<void> | undefined
+    act(() => { firstSave = result.current.saveNow() })
+    await waitFor(() => expect(mockStorage.save).toHaveBeenCalledTimes(1))
+    act(() => { result.current.setTitle("Newest") })
+    const event = new Event("beforeunload", { cancelable: true })
+    act(() => { window.dispatchEvent(event) })
+    expect(event.defaultPrevented).toBe(true)
     expect(mockStorage.save).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      releaseSave?.()
+      await firstSave
+    })
+    await waitFor(() => expect(mockStorage.save).toHaveBeenCalledTimes(2))
+    expect(mockStorage.save.mock.calls[1][1]).toBe("Newest")
   })
 
   it("switchDraft handles load failure without an unhandled rejection", async () => {
