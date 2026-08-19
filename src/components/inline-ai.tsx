@@ -109,6 +109,9 @@ function InlineAiPanel({
   onReject: () => void
 }) {
   const [customPrompt, setCustomPrompt] = useState("")
+  const loadingLabel = loading === "custom"
+    ? "Working on your request…"
+    : `${presets.find((action) => action.id === loading)?.label ?? "Working"}…`
 
   const submitCustom = () => {
     if (!customPrompt.trim() || loading !== null || proposedChange !== null) return
@@ -117,7 +120,8 @@ function InlineAiPanel({
   }
 
   return (
-    <div className="space-y-2 mb-2">
+    <div className="space-y-2 mb-2" aria-busy={loading !== null}>
+      {loading && <InlineAiLoadingState label={loadingLabel} />}
       <div className="flex items-center gap-1.5 flex-wrap">
         {hasData && presets.map((action) => {
           const Icon = action.icon
@@ -149,12 +153,13 @@ function InlineAiPanel({
           }}
           placeholder="Describe what you want..."
           className="flex-1 h-8 px-2 text-xs font-mono"
+          disabled={loading !== null || proposedChange !== null}
         />
         <Button
           variant="default"
           size="sm"
           onClick={submitCustom}
-          disabled={loading !== null || !customPrompt.trim()}
+          disabled={loading !== null || proposedChange !== null || !customPrompt.trim()}
         >
           {loading === "custom" ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
           Go
@@ -168,6 +173,15 @@ function InlineAiPanel({
           onReject={onReject}
         />
       )}
+    </div>
+  )
+}
+
+function InlineAiLoadingState({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground" role="status" aria-live="polite" data-testid="inline-ai-loading">
+      <SpinnerGapIcon className="size-3 animate-spin" aria-hidden="true" />
+      <span>{label}</span>
     </div>
   )
 }
@@ -231,7 +245,8 @@ export function MathInlineAi({ text, onResult }: { text: string; onResult: (newT
   }
 
   return (
-    <div className="space-y-2 mb-2">
+    <div className="space-y-2 mb-2" aria-busy={loading !== null}>
+      {loading && <InlineAiLoadingState label="Working on your equation…" />}
       <div className="flex items-center gap-2">
         <InputBorderless
           value={prompt}
@@ -241,6 +256,7 @@ export function MathInlineAi({ text, onResult }: { text: string; onResult: (newT
           }}
           placeholder={isEmpty ? "Describe the equation you want... e.g. quadratic formula" : "Describe how to change the equation..."}
           className="flex-1 h-8 px-2 text-xs font-mono"
+          disabled={Boolean(loading) || proposedChange !== null}
         />
         <Button
           variant="default"
@@ -348,7 +364,8 @@ export function MermaidInlineAi({ source, theme, onResult }: {
   }
 
   return (
-    <div className="space-y-2 mb-2">
+    <div className="space-y-2 mb-2" aria-busy={pending}>
+      {pending && <InlineAiLoadingState label="Working on your diagram…" />}
       {hasSource && (
         <div className="flex items-center gap-1.5 flex-wrap">
           {MERMAID_PRESETS.map((preset) => (
@@ -375,6 +392,7 @@ export function MermaidInlineAi({ source, theme, onResult }: {
           }}
           placeholder={hasSource ? "Describe how to change the diagram..." : "Describe the diagram you want... e.g. signup flow"}
           className="flex-1 h-8 px-2 text-xs font-mono"
+          disabled={pending || proposedChange !== null}
         />
         <Button
           variant="default"

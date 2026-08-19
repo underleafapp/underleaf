@@ -1257,6 +1257,26 @@ describe("BlockEditor", () => {
       expect(screen.getByText("Rewrite")).toBeInTheDocument()
     })
 
+    it("shows an accessible loading state while an inline AI request is pending", async () => {
+      let resolveFetch: (response: Response) => void = () => undefined
+      globalThis.fetch = vi.fn().mockReturnValue(new Promise<Response>((resolve) => {
+        resolveFetch = resolve
+      }))
+      render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: ["A"], rows: [["1"]], variant: "default" } } as any)} onUpdate={onUpdate} />)
+
+      fireEvent.click(buttonByText(document.body, "Rewrite"))
+
+      expect(screen.getByRole("status")).toHaveTextContent("Rewrite…")
+      expect(screen.getByRole("status").parentElement).toHaveAttribute("aria-busy", "true")
+      expect(screen.getByPlaceholderText("Describe what you want...")).toBeDisabled()
+
+      resolveFetch({
+        ok: true,
+        json: async () => ({ result: JSON.stringify({ headers: ["A"], rows: [["1"]] }), data: { headers: ["A"], rows: [["1"]] } }),
+      } as Response)
+      await waitFor(() => expect(screen.queryByRole("status")).toBeNull())
+    })
+
     it("applies an accepted table suggestion", async () => {
       mockInlineAiSuccess({ headers: ["A", "B"], rows: [["1", "2"]] })
       render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: ["A"], rows: [["1"]], variant: "default" } } as any)} onUpdate={onUpdate} />)
