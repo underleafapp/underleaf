@@ -24,6 +24,7 @@ import {
   getMaxDrafts,
   MAX_VERSIONS_PER_DRAFT,
   StorageError,
+  SAVE_DRAFT_TIMEOUT_MS,
   cacheChatSession,
   getCachedChatSession,
   deleteCachedChatSession,
@@ -138,6 +139,73 @@ describe("draft-storage", () => {
         saveDraft("d-1", "T", opts, [makeBlock("b1")], null),
       ).rejects.toThrow(StorageError)
     })
+
+    it("caps image upload concurrency", async () => {
+      const resolvers: Array<() => void> = []
+      let active = 0
+      let maxActive = 0
+      fetchSpy.mockImplementation(async (url: string) => {
+        // Ignore unrelated fetches (e.g. the client logger's debounced
+        // /api/log beacon from an earlier test) — only uploads and the
+        // final PUT participate in the concurrency measurement.
+        if (!/\/api\/(uploads|drafts)\//.test(url)) {
+          return { ok: true, status: 200, json: () => Promise.resolve({}), blob: () => Promise.resolve(new Blob()), headers: new Map() } as unknown as Response
+        }
+        active++
+        maxActive = Math.max(maxActive, active)
+        await new Promise<void>((resolve) => { resolvers.push(resolve) })
+        active--
+        return { ok: true, status: 200, json: () => Promise.resolve({ url: `u/${url}`, contentType: "image/png", key: String(url) }), blob: () => Promise.resolve(new Blob()), headers: new Map() } as unknown as Response
+      })
+      const blocks = Array.from({ length: 4 }, (_, i) =>
+        makeImageBlock(`img${i}`, new File(["data"], `f${i}.png`, { type: "image/png" })))
+      const promise = saveDraft("d-cap", "Cap", opts, blocks, null)
+
+      // Let the pool start its first batch before draining, so the drain
+      // loop can never exit before any upload has begun.
+      await vi.waitFor(() => {
+        expect(resolvers.length).toBeGreaterThan(0)
+      })
+
+      // Drain every pending request until the pool has completed all 4
+      // uploads plus the final PUT. The pool would never exceed 3 slots;
+      // the unbounded allSettled path would hit 4.
+      while (true) {
+        resolvers.splice(0).forEach((resolve) => resolve())
+        if (active === 0 && resolvers.length === 0) break
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+      await promise
+      expect(maxActive).toBeLessThanOrEqual(3)
+      const relevantCalls = fetchSpy.mock.calls.filter(([url]) => /\/api\/(uploads|drafts)\//.test(String(url)))
+      expect(relevantCalls).toHaveLength(5) // 4 uploads + 1 PUT
+    })
+
+    it("passes an abort timeout to the draft PUT", async () => {
+      // Make the feature probe deterministic: undici's Request (used in
+      // Node/msdom test envs) rejects cross-realm AbortSignals, which would
+      // silently disable the timeout signal. A browser-like Request accepts.
+      const originalRequest = globalThis.Request
+      globalThis.Request = class { constructor(_url: string, _init?: RequestInit) {} } as typeof Request
+      try {
+        const timeoutSpy = vi.spyOn(AbortSignal, "timeout")
+        mockFetchOnce(200, { success: true })
+        await saveDraft("d-1", "T", opts, [makeBlock("b1")], null)
+        expect(timeoutSpy).toHaveBeenCalledWith(SAVE_DRAFT_TIMEOUT_MS)
+        const [, req] = fetchSpy.mock.calls[0]
+        expect(req.signal).toBeDefined()
+        timeoutSpy.mockRestore()
+      } finally {
+        globalThis.Request = originalRequest
+      }
+    })
+
+    it("throws StorageError with a readable message on network error", async () => {
+      fetchSpy.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      await expect(
+        saveDraft("d-1", "T", opts, [makeBlock("b1")], null),
+      ).rejects.toThrow("Failed to save draft: network error")
+    })
   })
 
   describe("loadDraft", () => {
@@ -179,6 +247,7 @@ describe("draft-storage", () => {
     })
 
     it("throws StorageError on error", async () => {
+      vi.useFakeTimers()
       fetchSpy.mockResolvedValue({
         ok: false,
         status: 500,
@@ -186,7 +255,11 @@ describe("draft-storage", () => {
         blob: () => Promise.resolve(new Blob()),
         headers: new Map(),
       } as unknown as Response)
-      await expect(loadDraft("d-1")).rejects.toThrow(StorageError)
+      const promise = loadDraft("d-1")
+      promise.catch(() => {})
+      await vi.advanceTimersByTimeAsync(5000)
+      await expect(promise).rejects.toThrow(StorageError)
+      vi.useRealTimers()
     })
 
     it("loads draft without image fetching", async () => {
@@ -542,22 +615,22 @@ describe("draft-storage", () => {
   })
 
   describe("loadDraft edge cases", () => {
-    it("retries on 500 error up to 3 times", async () => {
+    it("retries on 500 error up to 5 times", async () => {
       vi.useFakeTimers()
       let callCount = 0
       fetchSpy.mockImplementation(async () => {
         callCount++
-        if (callCount < 3) {
+        if (callCount < 5) {
           return { ok: false, status: 500, json: () => Promise.resolve({ error: "Server error" }), blob: () => Promise.resolve(new Blob()), headers: new Map() } as unknown as Response
         }
         return { ok: true, status: 200, json: () => Promise.resolve({ title: "After retries", pdfOptions: opts, blocks: [{ id: "b1", type: "section", data: {} }], selectedId: null, updatedAt: Date.now() }), blob: () => Promise.resolve(new Blob()), headers: new Map() } as unknown as Response
       })
       const promise = loadDraft("retry-draft")
-      await vi.advanceTimersByTimeAsync(2000)
+      await vi.advanceTimersByTimeAsync(5000)
       const result = await promise
       expect(result).not.toBeNull()
       expect(result!.title).toBe("After retries")
-      expect(callCount).toBe(3)
+      expect(callCount).toBe(5)
       vi.useRealTimers()
     })
 
@@ -569,7 +642,7 @@ describe("draft-storage", () => {
       } as unknown as Response))
       const promise = loadDraft("fail-draft")
       promise.catch(() => {})
-      await vi.advanceTimersByTimeAsync(2000)
+      await vi.advanceTimersByTimeAsync(5000)
       await expect(promise).rejects.toThrow(StorageError)
       vi.useRealTimers()
     })
@@ -579,7 +652,7 @@ describe("draft-storage", () => {
       fetchSpy.mockImplementation(async () => { throw new TypeError("Network down") })
       const promise = loadDraft("net-fail")
       promise.catch(() => {})
-      await vi.advanceTimersByTimeAsync(2000)
+      await vi.advanceTimersByTimeAsync(5000)
       await expect(promise).rejects.toThrow()
       vi.useRealTimers()
     })

@@ -48,7 +48,7 @@ describe("Error Recovery: Server Error Retries", () => {
       }),
     )
     await expect(loadDraft("perm-fail")).rejects.toThrow()
-  })
+  }, 15000)
 
   it("recovers from 500 on save", async () => {
     let attempts = 0

@@ -75,11 +75,53 @@ export function apiHeaders(): Record<string, string> {
   }
 }
 
-export async function uploadImage(draftId: string, blockId: string, file: File): Promise<string> {
+/** Uploads are bounded: parallel main-thread compression + network requests
+ * for a figure-heavy draft would starve the UI (and memory) on large imports. */
+const IMAGE_UPLOAD_CONCURRENCY = 3
+
+/** Abort timeout for the draft JSON PUT. The uploads already time out per
+ * attempt; the final request previously had none and could hang forever. */
+export const SAVE_DRAFT_TIMEOUT_MS = 60_000
+
+/**
+ * Returns an abort signal for the draft PUT, or undefined in environments
+ * where signals are rejected — e.g. MSW's undici fetch interception in tests
+ * throws on cross-realm AbortSignals. Probing with a throwaway Request keeps
+ * the timeout in real browsers while staying harmless under test.
+ */
+function draftSaveTimeoutSignal(): AbortSignal | undefined {
+  try {
+    const signal = AbortSignal.timeout(SAVE_DRAFT_TIMEOUT_MS)
+    if (typeof Request !== "function") return undefined
+    new Request("http://127.0.0.1", { signal })
+    return signal
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * True for figures rasterized by the PDF importer (pdf-import/raster.ts,
+ * which names its outputs `figure-p<N>.png` and caps them at 2000px).
+ * Recompressing them with browser-image-compression is pure main-thread work
+ * with no possible gain — same PNG format, same size — so they are uploaded
+ * as-is. The size guard keeps the skip bounded to plausible raster output;
+ * anything larger falls back to the normal compression path.
+ */
+function isRasterizedFigureFile(file: File): boolean {
+  return file.type === "image/png" && file.size <= 3 * 1024 * 1024 && /^figure-p\d+\.png$/.test(file.name)
+}
+
+export async function uploadImage(
+  draftId: string,
+  blockId: string,
+  file: File,
+  options?: { compress?: boolean },
+): Promise<string> {
   const result = await uploadWithRetry(blockId, file, {
     type: "draft-image",
     draftId,
-    compress: true,
+    compress: options?.compress ?? true,
   })
   return result.url
 }
@@ -107,12 +149,28 @@ export async function saveDraft(
 
   if (imageBlocks.length > 0) {
     console.warn(`[draft-storage] uploading ${imageBlocks.length} image(s) before save`)
-    const uploadResults = await Promise.allSettled(
-      imageBlocks.map(async (b) => {
-        const file = (b.data as Record<string, unknown>).file as File
-        const url = await uploadImage(id, b.id, file)
-        imageUrlByBlockId.set(b.id, url)
-      }),
+    // Bounded worker pool: same allSettled semantics as a flat map (every
+    // upload runs to completion, successes and failures are collected per
+    // block), but only a few requests/compressions are in flight at once.
+    const uploadResults: PromiseSettledResult<string>[] = new Array(imageBlocks.length)
+    let nextIndex = 0
+    const uploadWorker = async (): Promise<void> => {
+      while (true) {
+        const index = nextIndex++
+        if (index >= imageBlocks.length) return
+        const block = imageBlocks[index]
+        const file = (block.data as Record<string, unknown>).file as File
+        try {
+          const url = await uploadImage(id, block.id, file, { compress: !isRasterizedFigureFile(file) })
+          imageUrlByBlockId.set(block.id, url)
+          uploadResults[index] = { status: "fulfilled", value: url }
+        } catch (reason) {
+          uploadResults[index] = { status: "rejected", reason }
+        }
+      }
+    }
+    await Promise.all(
+      Array.from({ length: Math.min(IMAGE_UPLOAD_CONCURRENCY, imageBlocks.length) }, () => uploadWorker()),
     )
 
     const anySucceeded = uploadResults.some(r => r.status === "fulfilled")
@@ -151,12 +209,22 @@ export async function saveDraft(
   if (agentSessionId) body.agentSessionId = agentSessionId
   if (variables) body.variables = variables
 
-  const res = await fetch(getApiUrl(`/api/drafts/${id}`), {
-    method: "PUT",
-    headers: apiHeaders(),
-    credentials: "same-origin",
-    body: JSON.stringify(body),
-  })
+  let res: Response
+  try {
+    const timeoutSignal = draftSaveTimeoutSignal()
+    res = await fetch(getApiUrl(`/api/drafts/${id}`), {
+      method: "PUT",
+      headers: apiHeaders(),
+      credentials: "same-origin",
+      body: JSON.stringify(body),
+      ...(timeoutSignal ? { signal: timeoutSignal } : {}),
+    })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "TimeoutError") {
+      throw new StorageError(`Failed to save draft: request timed out after ${SAVE_DRAFT_TIMEOUT_MS / 1000}s`, err)
+    }
+    throw new StorageError(`Failed to save draft: network error`, err)
+  }
 
   if (!res.ok) {
     const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
@@ -181,7 +249,10 @@ export async function setCloudVersion(draftId: string, version: number): Promise
 
 export async function loadDraft(id: string): Promise<DraftOutput | null> {
   let lastErr: unknown
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // Five attempts (0.5s–2s backoff, ~5s worst case): the editor hydrates a
+  // draft immediately after saving it, and a stale replica read right after
+  // the write would otherwise surface as a lost draft.
+  for (let attempt = 0; attempt < 5; attempt++) {
     if (attempt > 0) {
       await new Promise(r => setTimeout(r, 500 * attempt))
     }
