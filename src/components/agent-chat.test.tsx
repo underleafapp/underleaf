@@ -32,7 +32,7 @@ vi.mock("sonner", () => ({
 }))
 
 vi.mock("@/lib/analytics", () => ({
-  Analytics: { agentToolUsed: vi.fn(), agentMessageSent: vi.fn(), chatMessageSent: vi.fn() },
+  Analytics: { agentToolUsed: vi.fn(), agentMessageSent: vi.fn(), chatMessageSent: vi.fn(), agentModeChanged: vi.fn() },
 }))
 
 vi.mock("@/lib/client-logger", () => ({
@@ -81,9 +81,11 @@ vi.mock("@/components/kibo-ui/marquee", () => ({
 }))
 
 vi.mock("@/components/chat-input", () => ({
-  ChatInput: ({ onSend, onAbort }: any) => (
+  ChatInput: ({ onSend, onAbort, onModeChange, mode }: any) => (
     <div data-testid="chat-input">
       <button type="button" onClick={() => onSend("test message")} data-testid="mock-send">Send</button>
+      <button type="button" onClick={() => onModeChange?.("plan")} data-testid="mock-plan-mode">Plan</button>
+      <span data-testid="mock-mode">{mode}</span>
       {onAbort ? <button type="button" onClick={onAbort} data-testid="mock-abort">Stop</button> : null}
     </div>
   ),
@@ -213,6 +215,45 @@ describe("AgentChat", () => {
     render(<AgentChat {...defaultProps} embedded />)
     await user.click(screen.getByRole("button", { name: /send/i }))
     await waitFor(() => expect(screen.getByText("Hello from agent")).toBeInTheDocument())
+  })
+
+  it("sends Plan mode requests and does not apply document changes", async () => {
+    const user = userEvent.setup()
+    const onBlocksChange = vi.fn()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          const events = [
+            JSON.stringify({ type: "plan", content: "1. Add an introduction section.", sessionId: "s1" }),
+            JSON.stringify({ type: "plan_complete", sessionId: "s1" }),
+          ]
+          if (readCallCount > events.length) return Promise.resolve({ done: true, value: undefined })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + events[readCallCount - 1] + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockResolvedValue([]),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} onBlocksChange={onBlocksChange} embedded />)
+    await user.click(screen.getByTestId("mock-plan-mode"))
+    await user.click(screen.getByTestId("mock-send"))
+
+    await waitFor(() => expect(screen.getByText("1. Add an introduction section.")).toBeInTheDocument())
+    const agentFetch = vi.mocked(globalThis.fetch).mock.calls.find(([url]) => String(url).includes("/api/agent"))
+    expect(agentFetch).toBeTruthy()
+    expect(JSON.parse(String(agentFetch?.[1]?.body))).toMatchObject({ mode: "plan" })
+    expect(onBlocksChange).not.toHaveBeenCalled()
+    expect(screen.getByTestId("mock-mode")).toHaveTextContent("plan")
   })
 
   it("displays tool call markers from SSE events", async () => {

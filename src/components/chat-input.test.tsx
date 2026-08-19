@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, waitFor, act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { Children, cloneElement } from "react"
 
 vi.mock("@/lib/image-compression", () => ({
   assertImageDecodable: vi.fn().mockResolvedValue(undefined),
@@ -11,19 +12,16 @@ vi.mock("@/lib/ocr", () => ({
   serverOcrImage: vi.fn().mockResolvedValue(null),
 }))
 
-let mockRadioGroupOnValueChange: ((value: string) => void) | null = null
-
 vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: any) => <div>{children}</div>,
   DropdownMenuTrigger: ({ children }: any) => <div>{children}</div>,
   DropdownMenuContent: ({ children }: any) => <div>{children}</div>,
   DropdownMenuSeparator: () => null,
-  DropdownMenuRadioGroup: ({ children, onValueChange }: any) => {
-    mockRadioGroupOnValueChange = onValueChange
-    return <div>{children}</div>
-  },
-  DropdownMenuRadioItem: ({ children, value }: any) => (
-    <button type="button" onClick={() => mockRadioGroupOnValueChange?.(value)}>{children}</button>
+  DropdownMenuRadioGroup: ({ children, onValueChange }: any) => (
+    <div>{Children.map(children, (child) => cloneElement(child, { onValueChange }))}</div>
+  ),
+  DropdownMenuRadioItem: ({ children, value, onValueChange }: any) => (
+    <button type="button" onClick={() => onValueChange?.(value)}>{children}</button>
   ),
   DropdownMenuSub: ({ children }: any) => <div>{children}</div>,
   DropdownMenuSubContent: ({ children }: any) => <div>{children}</div>,
@@ -213,6 +211,8 @@ describe("ChatInput", () => {
     )
     expect(screen.getByText("DeepSeek V4 Flash · Low")).toBeInTheDocument()
     expect(screen.queryByText("Auto")).not.toBeInTheDocument()
+    expect(screen.getAllByText("Build").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Plan").length).toBeGreaterThan(0)
   })
 
   it("shows a static model label with no picker for free users", () => {
@@ -220,6 +220,13 @@ describe("ChatInput", () => {
     expect(screen.getByText("GPT-5.4 Mini")).toBeInTheDocument()
     expect(screen.queryByText("Auto")).not.toBeInTheDocument()
     expect(screen.queryByText(/DeepSeek/)).not.toBeInTheDocument()
+    expect(screen.getAllByText("Build").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Plan").length).toBeGreaterThan(0)
+  })
+
+  it("hides the model label for anonymous users", () => {
+    render(<ChatInput onSend={() => {}} userPlan="anonymous" modelName="Gemini 3.5 Flash Lite" />)
+    expect(screen.queryByText("Gemini 3.5 Flash Lite")).not.toBeInTheDocument()
   })
 
   it("updates the reasoning effort from the premium picker", async () => {

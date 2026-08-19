@@ -17,6 +17,8 @@ export interface Env {
   DEEPSEEK_MODELS?: string       // comma-separated list of available DeepSeek models
 }
 
+export type AgentMode = "plan" | "build"
+
 export const DEFAULT_MODELS = {
   openaiCheap: "gpt-5.4-nano",
   openaiDefault: "gpt-5.4-mini",

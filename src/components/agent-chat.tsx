@@ -48,6 +48,7 @@ import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
 
 import type { ModelId, ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
+import type { AgentMode } from "@/types/agent"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadWithRetry } from "@/lib/upload-service"
 import {
@@ -444,6 +445,7 @@ export function AgentChat({
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(
     user?.plan === "premium" ? "low" : "none"
   )
+  const [agentMode, setAgentMode] = useState<AgentMode>("build")
 
   useEffect(() => {
     // Keep the reasoning effort within the premium model's options when the
@@ -704,6 +706,7 @@ export function AgentChat({
     setEntries([])
     setSessionId(null)
     setStatus("idle")
+    setAgentMode("build")
     pendingSystemMessageRef.current = null
     untitledChatCounter.current += 1
     setSessionName(`Untitled Chat ${untitledChatCounter.current + 1}`)
@@ -815,6 +818,7 @@ export function AgentChat({
   const sendMessage = 
     (text: string, isSystemSilent = false, preserveSnapshot = false, attachments?: AttachmentData[], continuationToken?: string) => {
       const isAutoContinuation = typeof continuationToken === "string" && continuationToken.length > 0
+      const requestMode: AgentMode = isAutoContinuation || isSystemSilent ? "build" : agentMode
       if (!text.trim() && !isAutoContinuation) return
       if (isAutoContinuation) wasAbortedRef.current = false
 
@@ -829,7 +833,7 @@ export function AgentChat({
       }
 
       if (!isSystemSilent) {
-        Analytics.chatMessageSent(text.length)
+        Analytics.chatMessageSent(text.length, requestMode)
         window.dispatchEvent(new Event(TOUR_CHAT_SENT_EVENT))
       }
 
@@ -962,7 +966,7 @@ export function AgentChat({
                 sessionId: sessionIdRef.current,
                 draftId,
                 continuationToken,
-                modelPreference: "auto",
+                mode: "build",
                 reasoningEffort: userPlan === "premium" ? reasoningEffort : undefined,
               }
             : {
@@ -975,6 +979,7 @@ export function AgentChat({
                 blockDefaults,
                 modelPreference: "auto",
                 reasoningEffort: userPlan === "premium" ? reasoningEffort : undefined,
+                mode: requestMode,
               }),
           signal: controller.signal,
         })
@@ -1082,6 +1087,52 @@ export function AgentChat({
                 const content = data.content as string
                 if (!content) break
                 pendingReasoningRef.current += content
+                break
+              }
+              case "plan": {
+                const content = data.content as string
+                if (!content) break
+                const reasoning = pendingReasoningRef.current
+                pendingReasoningRef.current = ""
+                setEntries((prev) => {
+                  const last = prev[prev.length - 1]
+                  if (last?.type === "message" && last.role === "assistant") {
+                    const updated = [...prev]
+                    updated[updated.length - 1] = {
+                      ...last,
+                      content: (last.content + content).slice(0, MAX_STREAMING_CONTENT),
+                      isStreaming: true,
+                      reasoning: last.reasoning || reasoning || undefined,
+                    }
+                    return updated
+                  }
+                  return [
+                    ...prev,
+                    {
+                      id: nextEntryId(),
+                      type: "message",
+                      role: "assistant",
+                      content: content.slice(0, MAX_STREAMING_CONTENT),
+                      isStreaming: true,
+                      reasoning: reasoning || undefined,
+                    },
+                  ]
+                })
+                break
+              }
+              case "plan_complete": {
+                turnResolvedRef.current = true
+                if (data.sessionId) setSessionId(data.sessionId as string)
+                setStatus("idle")
+                loadHistory()
+                setEntries((prev) => {
+                  const updated = [...prev]
+                  const last = updated[updated.length - 1]
+                  if (last?.type === "message" && last.isStreaming) {
+                    updated[updated.length - 1] = { ...last, isStreaming: false }
+                  }
+                  return updated
+                })
                 break
               }
               case "text": {
@@ -2088,6 +2139,12 @@ export function AgentChat({
           modelName={modelName}
           reasoningEffort={reasoningEffort}
           onReasoningEffortChange={setReasoningEffort}
+          mode={agentMode}
+          onModeChange={(mode) => {
+            setAgentMode(mode)
+            Analytics.agentModeChanged(mode)
+          }}
+          modeDisabled={status !== "idle" && status !== "waiting"}
           userPlan={userPlan}
           onAuthRequired={() => {
             setSignInOpen(true)

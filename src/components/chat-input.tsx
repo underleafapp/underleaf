@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from "react"
 import { useMediaQuery } from "@/lib/use-media-query"
-import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PaperclipIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, FileIcon, CaretDownIcon } from "@phosphor-icons/react"
+import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PaperclipIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, FileIcon, CaretDownIcon, ListChecksIcon, PlayIcon } from "@phosphor-icons/react"
 import type { ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
+import type { AgentMode } from "@/types/agent"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -78,6 +79,9 @@ interface ChatInputProps {
   modelName?: string
   reasoningEffort?: ReasoningEffort
   onReasoningEffortChange?: (effort: ReasoningEffort) => void
+  mode?: AgentMode
+  onModeChange?: (mode: AgentMode) => void
+  modeDisabled?: boolean
   userPlan?: string
   onAuthRequired?: () => void
   onUploadImage?: (file: File, attachmentId: string, onProgress?: (pct: number) => void) => Promise<string>
@@ -92,6 +96,9 @@ export function ChatInput({
   modelName,
   reasoningEffort = "medium",
   onReasoningEffortChange,
+  mode = "build",
+  onModeChange,
+  modeDisabled = false,
   userPlan,
   onAuthRequired,
   onUploadImage,
@@ -669,6 +676,52 @@ export function ChatInput({
                 </span>
               )
             })()}
+            {(userPlan === "free" || userPlan === "premium") && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label="Agent mode"
+                  disabled={modeDisabled}
+                  className={cn(
+                    "h-7 border-none bg-transparent px-2 text-xs font-normal transition-colors shadow-none gap-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 flex items-center rounded-md",
+                    mode === "plan"
+                      ? "text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted",
+                  )}
+                >
+                  {mode === "plan" ? <ListChecksIcon className="size-3.5" /> : <PlayIcon className="size-3.5" />}
+                  <span>{mode === "plan" ? "Plan" : "Build"}</span>
+                  <CaretDownIcon className="size-3 text-muted-foreground shrink-0" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" sideOffset={4} align="start" className="w-56 max-w-xs">
+                  <DropdownMenuRadioGroup value={mode} onValueChange={(value) => {
+                    if (value === "plan" || value === "build") onModeChange?.(value)
+                  }}>
+                    <DropdownMenuRadioItem value="build" disabled={modeDisabled}>
+                      <div className="flex items-start gap-2 py-0.5">
+                        <PlayIcon className="size-3.5 mt-0.5 text-muted-foreground" />
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-medium text-xs">Build</span>
+                          <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">
+                            Apply edits and compile the document
+                          </span>
+                        </div>
+                      </div>
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="plan" disabled={modeDisabled}>
+                      <div className="flex items-start gap-2 py-0.5">
+                        <ListChecksIcon className="size-3.5 mt-0.5 text-amber-600 dark:text-amber-400" />
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-medium text-xs">Plan</span>
+                          <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">
+                            Think through the changes without editing
+                          </span>
+                        </div>
+                      </div>
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
           <div className="flex items-center gap-0.5">
             <Tooltip>

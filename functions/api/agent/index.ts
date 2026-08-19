@@ -1,5 +1,6 @@
 import type { Env, Session } from "./types"
 import { OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST } from "./types"
+import type { AgentMode } from "./types"
 import type { Logger } from "../utils/logger"
 import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
@@ -66,6 +67,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     blockDefaults?: Record<string, Record<string, unknown>>
     modelPreference?: string
     reasoningEffort?: string
+    mode?: AgentMode
+    attachments?: Array<{
+      filename?: string
+      text?: string
+      url?: string
+      contentType?: string
+    }>
   }
   const parsed = await readJsonBody<typeof body>(request, MAX_AGENT_BODY)
   if (!parsed.ok) return parsed.response
@@ -499,6 +507,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       void send({ type: "heartbeat" }).catch(() => { logger.warn("[agent] heartbeat send failed") })
     }, 15_000)
 
+    const requestedMode: AgentMode = body.mode === "plan" ? "plan" : "build"
     context.waitUntil(
       runAgentLoop({
         env,
@@ -507,6 +516,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         send,
         writer,
         userPlan,
+        mode: isContinuationRequest ? "build" : requestedMode,
         logger,
         modelPreference,
         reasoningEffort,

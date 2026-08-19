@@ -181,8 +181,12 @@ export const Analytics = {
     trackEvent("export_html")
   },
 
-  chatMessageSent(charCount: number): void {
-    trackEvent("chat_message_sent", { char_count: charCount })
+  chatMessageSent(charCount: number, mode?: "plan" | "build"): void {
+    trackEvent("chat_message_sent", { char_count: charCount, ...(mode ? { mode } : {}) })
+  },
+
+  agentModeChanged(mode: "plan" | "build"): void {
+    trackEvent("agent_mode_changed", { mode })
   },
 
   agentTabOpened(): void {

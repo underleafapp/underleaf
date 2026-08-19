@@ -236,6 +236,34 @@ describe("onRequestPost", () => {
     expect(session.createSession).toHaveBeenCalled()
   })
 
+  it("forwards Plan mode to the agent loop", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Add an introduction", mode: "plan" }),
+      }),
+    })
+
+    await onRequestPost(ctx)
+
+    expect(runAgent.runAgentLoop).toHaveBeenCalledWith(expect.objectContaining({ mode: "plan" }))
+  })
+
+  it("normalizes invalid modes to Build", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Add an introduction", mode: "something-else" }),
+      }),
+    })
+
+    await onRequestPost(ctx)
+
+    expect(runAgent.runAgentLoop).toHaveBeenCalledWith(expect.objectContaining({ mode: "build" }))
+  })
+
   it("loads existing session when sessionId provided", async () => {
     await onRequestPost(makeContext())
     expect(session.loadSession).toHaveBeenCalled()
@@ -811,6 +839,22 @@ describe("onRequestPost", () => {
     expect(await response.json()).toEqual({ error: "CONTINUATION_UNAVAILABLE" })
     expect(budget.reserveBudget).not.toHaveBeenCalled()
     expect(runAgent.runAgentLoop).not.toHaveBeenCalled()
+  })
+
+  it("forces continuation requests into Build mode", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: "sess_1", continuationToken: "token-1", mode: "plan" }),
+      }),
+    })
+    vi.mocked(session.claimContinuation).mockResolvedValue("claim-1")
+
+    const response = await onRequestPost(ctx)
+
+    expect(response.status).toBe(200)
+    expect(runAgent.runAgentLoop).toHaveBeenCalledWith(expect.objectContaining({ mode: "build" }))
   })
 
   it("handles malformed request body with 400", async () => {

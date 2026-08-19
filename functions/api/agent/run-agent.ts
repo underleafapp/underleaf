@@ -1,11 +1,11 @@
-import type { Session, Env, Provider, StreamChunk } from "./types"
+import type { Session, Env, Provider, StreamChunk, AgentMode } from "./types"
 import type { BudgetReservation } from "../utils/budget"
 import type { Logger } from "../utils/logger"
 import { sanitizeMessages, compactPastSetBlocks, extractCleanTitle, generateAccomplishmentSummary, classifyTask, repairToolCallOrdering } from "./messages"
 import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel, generatePlanningText, verifyDocumentState, type VerificationResult } from "./model"
 import { TOOL_DEFINITIONS, executeTool, type ToolResult } from "./tools"
 import { saveSession, pruneSessions } from "./session"
-import { SYSTEM_PROMPT, PLANNING_SYSTEM_PROMPT } from "./prompts"
+import { SYSTEM_PROMPT, PLAN_ONLY_SYSTEM_PROMPT, PLANNING_SYSTEM_PROMPT } from "./prompts"
 import { CONTINUATION_TOKEN_TTL_MS, MAX_AUTO_CONTINUATIONS } from "./constants"
 
 interface RunAgentParams {
@@ -15,6 +15,7 @@ interface RunAgentParams {
   send: (data: unknown) => Promise<void>
   writer: WritableStreamDefaultWriter
   userPlan: string
+  mode?: AgentMode
   logger: Logger
   modelPreference: string
   reasoningEffort?: string
@@ -33,7 +34,7 @@ const MAX_VERIFICATION_ATTEMPTS = 2
 const MAX_LESSONS = 12
 
 export async function runAgentLoop(params: RunAgentParams): Promise<void> {
-  const { env, session, userId, send, writer, userPlan, logger, modelPreference, reasoningEffort, budgetReservation, skipTotalSettlement, clientSignal } = params
+  const { env, session, userId, send, writer, userPlan, mode = "build", logger, modelPreference, reasoningEffort, budgetReservation, skipTotalSettlement, clientSignal } = params
   const overallTimeoutMs = params.overallTimeoutMs ?? OVERALL_TIMEOUT_MS
 
   const initialBlocks = JSON.stringify(session.blocks)
@@ -123,9 +124,10 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     let currentMessages = [...session.messages]
     let planText = ""
 
-    // Planning phase — run for ALL document-editing tasks, not just "complex"
+    // Planning phase — run for all document-editing tasks in Build mode, and
+    // for every request in Plan mode. Plan mode returns before the tool loop.
     const isDocumentTask = taskComplexity !== "simple"
-    if (isDocumentTask) {
+    if (mode === "plan" || isDocumentTask) {
       try {
         const planBlockSummary = formatBlockSummary(session.blocks ?? [])
         const sanitizedPlanMsgs = sanitizeMessages(currentMessages)
@@ -135,7 +137,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         planText = await generatePlanningText(
           provider,
           modelName,
-          PLANNING_SYSTEM_PROMPT,
+          mode === "plan" ? PLAN_ONLY_SYSTEM_PROMPT : PLANNING_SYSTEM_PROMPT,
           [
             ...preparedPlanMsgs,
             { role: "user", content: `CURRENT DOCUMENT STATE:\nBlocks: ${JSON.stringify(planBlockSummary)}\n\nBased on the conversation history above, produce the step-by-step execution plan.` },
@@ -148,6 +150,36 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       } catch (err) {
         logger.warn("Planning phase failed, continuing without plan", { error: err })
       }
+    }
+
+    if (mode === "plan") {
+      const plan = planText.trim() || "I couldn’t create a plan for this request. Please try again."
+      await send({ type: "plan", content: plan, sessionId: session.id }).catch(() => {
+        logger.warn("[agent] failed to send plan")
+      })
+      session.messages.push({ role: "assistant", content: plan })
+      session.status = "waiting"
+      session.updatedAt = Date.now()
+
+      if (budgetReservation) {
+        const { settleBudget } = await import("../utils/budget")
+        await settleBudget(env, userPlan, userId, 50_000, totalTokensUsed, { skipTotal: skipTotalSettlement })
+      }
+
+      const saved = await saveSession(env.DB, userId, session, logger)
+      if (!saved) {
+        await send({
+          type: "persistence_error",
+          message: "I couldn’t confirm that the plan was saved. Please try again manually.",
+        }).catch(() => { logger.warn("[agent] failed to send plan persistence error") })
+      }
+      await pruneSessions(env.DB, userId, userPlan).catch((error) => {
+        logger.warn("[agent] failed to prune sessions after plan", { error })
+      })
+      await send({ type: "plan_complete", sessionId: session.id }).catch(() => {
+        logger.warn("[agent] failed to send plan_complete")
+      })
+      return
     }
 
     const effectiveStepCount = () => stepCount - errorStepCount
