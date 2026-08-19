@@ -102,6 +102,7 @@ import { isDesktop as isDesktopEnv, isMacOS } from "@/lib/desktop-env"
 import { invoke, on } from "@/lib/desktop-bridge"
 import { shouldConfirmRun } from "@/lib/code-run-safety"
 import { useDraftImageUpload } from "@/hooks/use-draft-image-upload"
+import { subscribeToEditorNavigation } from "@/lib/editor-navigation"
 import type { MenuAction } from "@/lib/desktop-menu-actions"
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -454,6 +455,8 @@ function NewAssignment() {
   const imageInputRef = useRef<HTMLInputElement>(null)
   const mainRef = useRef<HTMLElement>(null)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
+
+  useEffect(() => subscribeToEditorNavigation(() => setCenterTab("editor")), [])
   const [previewOpen, setPreviewOpen] = useState(false)
   const [tourOpen, setTourOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)

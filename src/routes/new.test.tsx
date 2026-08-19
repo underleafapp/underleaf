@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react"
 
-const { mockUseDraftFns, dndHandlers } = vi.hoisted(() => ({
+const { mockUseDraftFns, mockDraftConfig, dndHandlers } = vi.hoisted(() => ({
   mockUseDraftFns: {
     setTemplate: vi.fn(),
     setTitle: vi.fn(),
@@ -19,6 +19,7 @@ const { mockUseDraftFns, dndHandlers } = vi.hoisted(() => ({
     loadVersions: vi.fn(),
     restoreVersion: vi.fn(),
   },
+  mockDraftConfig: { showAgentTab: undefined as boolean | undefined },
   dndHandlers: {} as Record<string, (event: any) => void>,
 }))
 
@@ -78,7 +79,12 @@ vi.mock("@/lib/use-draft", async () => {
         setSelectedId,
         title: "Test Document",
         setTitle: mockUseDraftFns.setTitle,
-        pdfOptions: { pageNumbers: true, margin: "normal", paperSize: "a4" } as any,
+        pdfOptions: {
+          pageNumbers: true,
+          margin: "normal",
+          paperSize: "a4",
+          showAgentTab: mockDraftConfig.showAgentTab,
+        } as any,
         setPdfOptions: mockUseDraftFns.setPdfOptions,
         variables: [],
         setVariables: mockUseDraftFns.setVariables,
@@ -499,12 +505,37 @@ vi.mock("@/components/ui/avatar", () => ({
   AvatarFallback: ({ children }: any) => <span>{children}</span>,
 }))
 
-vi.mock("@/components/ui/tabs", () => ({
-  Tabs: ({ children, value }: any) => <div data-tabs-value={value}>{children}</div>,
-  TabsList: ({ children }: any) => <div>{children}</div>,
-  TabsTrigger: ({ children, value, ...props }: any) => <button data-tab-value={value} {...props}>{children}</button>,
-  TabsContent: ({ children, value }: any) => <div data-tab-content={value}>{children}</div>,
-}))
+vi.mock("@/components/ui/tabs", async () => {
+  const { createContext, useContext } = await vi.importActual<typeof import("react")>("react")
+  const TabsContext = createContext<{ value: string; onValueChange?: (value: string) => void }>({ value: "" })
+  return {
+    Tabs: ({ children, value, onValueChange }: any) => (
+      <TabsContext.Provider value={{ value, onValueChange }}>
+        <div data-tabs-value={value}>{children}</div>
+      </TabsContext.Provider>
+    ),
+    TabsList: ({ children }: any) => <div role="tablist">{children}</div>,
+    TabsTrigger: ({ children, value, onClick, ...props }: any) => {
+      const tabs = useContext(TabsContext)
+      return (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tabs.value === value}
+          data-tab-value={value}
+          onClick={(event) => {
+            onClick?.(event)
+            tabs.onValueChange?.(value)
+          }}
+          {...props}
+        >
+          {children}
+        </button>
+      )
+    },
+    TabsContent: ({ children, value }: any) => <div data-tab-content={value}>{children}</div>,
+  }
+})
 
 vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: any) => <div>{children}</div>,
@@ -778,6 +809,26 @@ describe("/new route", () => {
         localStorage.removeItem("underleaf:centerTab:test-draft-id")
       }
     })
+
+    it("returns to the editor when block navigation is requested from the agent tab", async () => {
+      mockDraftConfig.showAgentTab = true
+      try {
+        await renderNewRoute()
+        const agentTab = screen.getAllByRole("tab", { name: "AI Agent" })[0]
+        const editorTab = screen.getAllByRole("tab", { name: "Editor" })[0]
+
+        fireEvent.click(agentTab)
+        await waitFor(() => expect(agentTab).toHaveAttribute("aria-selected", "true"))
+
+        act(() => {
+          window.dispatchEvent(new CustomEvent("underleaf:navigate-block", { detail: { blockId: "b1" } }))
+        })
+
+        await waitFor(() => expect(editorTab).toHaveAttribute("aria-selected", "true"))
+      } finally {
+        mockDraftConfig.showAgentTab = undefined
+      }
+    }, 10_000)
 
     it("registers the replay tour command for signed-in users", async () => {
       await renderNewRoute()

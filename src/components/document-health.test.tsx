@@ -30,7 +30,7 @@ describe("DocumentHealth", () => {
       blocks: [{ id: "ref-1", type: "ref", name: "Broken ref", data: { target: "missing" } }],
     })
     const target = document.createElement("div")
-    target.dataset.blockId = "ref-1"
+    target.dataset.editorBlockId = "ref-1"
     target.scrollIntoView = vi.fn()
     document.body.appendChild(target)
 

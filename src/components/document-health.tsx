@@ -16,6 +16,7 @@ import { useAuth } from "@/lib/auth"
 import { useCompileStore } from "@/lib/compile-store"
 import { buildDocumentHealth, type DocumentHealthIssue } from "@/lib/document-health"
 import { useDraftStore } from "@/lib/draft-store"
+import { navigateToEditorBlock } from "@/lib/editor-navigation"
 import { useUploadStore } from "@/lib/upload-store"
 import { cn } from "@/lib/utils"
 
@@ -38,19 +39,6 @@ function useOnlineStatus(): boolean {
   }, [])
 
   return online
-}
-
-function navigateToBlock(blockId: string) {
-  useDraftStore.getState().setSelectedId(blockId)
-  window.dispatchEvent(new CustomEvent("underleaf:navigate-block", { detail: { blockId } }))
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    const element = Array.from(document.querySelectorAll<HTMLElement>("[data-block-id]"))
-      .find((candidate) => candidate.dataset.blockId === blockId)
-    if (!element) return
-    element.tabIndex = -1
-    element.focus({ preventScroll: true })
-    element.scrollIntoView({ block: "center", behavior: "smooth" })
-  }))
 }
 
 function HealthIssueRow({ issue, onRetrySave, onNavigate }: {
@@ -168,7 +156,7 @@ export function DocumentHealth({ onRetrySave }: DocumentHealthProps) {
   else if (issueCount > 0) statusLabel = `${issueCount} issue${issueCount === 1 ? "" : "s"}`
 
   const handleNavigate = (blockId: string) => {
-    navigateToBlock(blockId)
+    navigateToEditorBlock(blockId)
     setOpen(false)
   }
 

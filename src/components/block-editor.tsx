@@ -103,7 +103,7 @@ interface BlockEditorProps {
 
 export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist, availableLabels }: BlockEditorProps) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-editor-block-id={block.id} tabIndex={-1}>
       <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} availableLabels={availableLabels} />
     </div>
   )

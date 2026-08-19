@@ -63,6 +63,7 @@ import { isDesktop, isMacOS } from "@/lib/desktop-env"
 import { cn } from "@/lib/utils"
 import { PdfOptionsSubmenu } from "@/components/pdf-options-submenu"
 import { DocumentHealth } from "@/components/document-health"
+import { DocumentOutline } from "@/components/document-outline"
 
 interface EditorToolbarProps {
   compilePending: boolean
@@ -294,6 +295,7 @@ export function EditorToolbar({
 
         <div ref={rightGroupRef} className="flex items-center gap-1">
 
+        <DocumentOutline />
         <DocumentHealth onRetrySave={onSave} />
 
         {/* Cmd+K */}
