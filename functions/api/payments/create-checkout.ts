@@ -4,7 +4,7 @@ import type { Logger } from "../utils/logger"
 interface Env {
   DB: D1Database
   DODO_API_KEY: string
-  DODO_MONTHLY_PRODUCT_ID: string
+  DODO_USD_MONTHLY_PRODUCT_ID: string
   DODO_ENVIRONMENT?: string
   FRONTEND_URL?: string
 }
@@ -38,7 +38,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
-    const productId = env.DODO_MONTHLY_PRODUCT_ID
+    const productId = env.DODO_USD_MONTHLY_PRODUCT_ID
     if (!productId) {
       return new Response(JSON.stringify({ error: `Product ID for ${plan} plan not configured` }), {
         status: 500,
@@ -53,7 +53,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const buildCheckoutBody = (customer: Record<string, string>) => ({
       product_cart: [{ product_id: productId, quantity: 1 }],
       customer,
-      billing_currency: "INR",
+      // The Dodo product is priced in USD. Adaptive Pricing localizes the
+      // checkout currency and payment methods from the customer's location.
+      adaptive_currency_fees_inclusive: true,
       mandate_min_amount_inr_paise: INR_MANDATE_FLOOR_PAISE,
       minimal_address: true,
       return_url: `${frontendUrl}/settings?checkout=success`,

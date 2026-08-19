@@ -209,7 +209,7 @@ function TermsPage() {
 
                 <h2 id="pricing">8. Pricing, Subscriptions and Payments</h2>
                 <p>
-                  Underleaf is free to use. Paid plans add higher usage limits and premium features. Current plans, prices, and features are listed on the pricing page, which forms part of these Terms. Premium is currently offered at 199 INR per month, billed monthly in Indian Rupees.
+                  Underleaf is free to use. Paid plans add higher usage limits and premium features. Current plans, prices, and features are listed on the pricing page, which forms part of these Terms. Premium is currently offered at $5 per month, billed monthly. Dodo Payments may present and collect the equivalent amount in a supported local currency at checkout.
                 </p>
                 <p>
                   <strong>Free trial.</strong> New Premium subscriptions begin with a 7-day free trial. If you do not cancel before the trial ends, you will be charged for your subscription. You can cancel at any time.

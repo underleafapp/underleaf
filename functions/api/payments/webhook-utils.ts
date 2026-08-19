@@ -6,24 +6,63 @@ export interface Env {
 }
 
 export interface WebhookPayload {
-  business_id: string
+  business_id?: string
   type: string
-  timestamp: string
+  timestamp?: string
   data: {
-    subscription_id: string
-    product_id: string
-    customer: {
+    subscription_id?: string
+    product_id?: string
+    customer?: {
       customer_id: string
       email: string
       name: string
       metadata?: Record<string, string | number | boolean>
     }
-    status: string
+    status?: string
+    currency?: string
     metadata?: Record<string, string | number | boolean>
     previous_billing_date?: string
     next_billing_date?: string
+    recurring_pre_tax_amount?: number
+    payment_id?: string
+    total_amount?: number
+    settlement_amount?: number
+    settlement_currency?: string
+    payment_method?: string
+    payment_method_type?: string
     [key: string]: unknown
   }
+}
+
+const GRACE_PERIOD_SECONDS = 72 * 60 * 60
+
+interface SubscriptionState {
+  user_id: string
+  paid_through: number | null
+  current_period_end: number | null
+  grace_ends_at: number | null
+}
+
+function toEpochSeconds(dateStr: string | undefined, fallback: number): number {
+  if (!dateStr) return fallback
+  const ts = new Date(dateStr).getTime()
+  return Number.isFinite(ts) ? Math.floor(ts / 1000) : fallback
+}
+
+function getSubscriptionId(event: WebhookPayload): string | null {
+  return event.data.subscription_id ?? null
+}
+
+async function findSubscription(env: Env, dodoSubId: string): Promise<SubscriptionState | null> {
+  return env.DB.prepare(
+    "SELECT user_id, paid_through, current_period_end, grace_ends_at FROM subscriptions WHERE dodo_subscription_id = ? AND deleted_at IS NULL"
+  ).bind(dodoSubId).first<SubscriptionState>()
+}
+
+async function setUserPlan(env: Env, userId: string, plan: "free" | "premium", now: number): Promise<void> {
+  await env.DB.prepare(
+    "UPDATE users SET plan = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
+  ).bind(plan, now, userId).run()
 }
 
 function decodeBase64(str: string): ArrayBuffer {
@@ -78,10 +117,18 @@ export async function resolveUserId(env: Env, event: WebhookPayload): Promise<st
     return String(event.data.metadata.user_id)
   }
 
+  const customerId = event.data.customer?.customer_id
+  if (customerId) {
+    const user = await env.DB.prepare(
+      "SELECT id FROM users WHERE dodo_customer_id = ? AND deleted_at IS NULL"
+    ).bind(customerId).first<{ id: string }>()
+    if (user) return user.id
+  }
+
   const email = event.data.customer?.email
   if (email) {
     const user = await env.DB.prepare(
-      "SELECT id FROM users WHERE email = ?"
+      "SELECT id FROM users WHERE email = ? AND deleted_at IS NULL"
     ).bind(email).first<{ id: string }>()
     if (user) return user.id
   }
@@ -92,70 +139,78 @@ export async function resolveUserId(env: Env, event: WebhookPayload): Promise<st
 export async function activateSubscription(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
   const { data } = event
   const userId = await resolveUserId(env, event)
+  const dodoSubId = getSubscriptionId(event)
+  if (!dodoSubId) {
+    logger.error("Subscription event missing subscription_id")
+    return
+  }
   if (!userId) {
-    logger.error("Could not resolve user ID for subscription", { subscriptionId: data.subscription_id })
+    logger.error("Could not resolve user ID for subscription", { subscriptionId: dodoSubId })
     return
   }
 
-  const dodoSubId = data.subscription_id
-  const dodoCustomerId = data.customer?.customer_id ?? ""
-  const dodoCustomerIdOrNull = dodoCustomerId || null
+  const dodoCustomerIdOrNull = data.customer?.customer_id ?? null
   const now = Date.now()
-  const toEpochSeconds = (dateStr: string | undefined, fallback: number) => {
-    if (!dateStr) return fallback
-    const ts = new Date(dateStr).getTime()
-    return Number.isFinite(ts) ? Math.floor(ts / 1000) : fallback
-  }
-  const previousBilling = toEpochSeconds(data.previous_billing_date, Math.floor(now / 1000))
-  const nextBilling = toEpochSeconds(data.next_billing_date, Math.floor(now / 1000) + 2592000)
+  const nowSeconds = Math.floor(now / 1000)
+  const previousBilling = toEpochSeconds(data.previous_billing_date, nowSeconds)
+  const nextBilling = toEpochSeconds(data.next_billing_date, nowSeconds + 2592000)
 
   await env.DB.prepare(
-    `INSERT INTO subscriptions (id, user_id, dodo_subscription_id, dodo_customer_id, status, plan, current_period_start, current_period_end, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'active', 'premium', ?, ?, ?, ?)
+    `INSERT INTO subscriptions (id, user_id, dodo_subscription_id, dodo_customer_id, provider_product_id, currency, amount_minor, status, plan, current_period_start, current_period_end, paid_through, grace_ends_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'premium', ?, ?, ?, NULL, ?, ?)
      ON CONFLICT(dodo_subscription_id) DO UPDATE SET
        status = 'active',
+       dodo_customer_id = COALESCE(excluded.dodo_customer_id, subscriptions.dodo_customer_id),
+       provider_product_id = COALESCE(excluded.provider_product_id, subscriptions.provider_product_id),
+       currency = COALESCE(excluded.currency, subscriptions.currency),
+       amount_minor = COALESCE(excluded.amount_minor, subscriptions.amount_minor),
        current_period_start = ?,
        current_period_end = ?,
+       paid_through = ?,
+       grace_ends_at = NULL,
        updated_at = ?`
   ).bind(
     crypto.randomUUID(), userId, dodoSubId, dodoCustomerIdOrNull,
-    previousBilling, nextBilling, now, now,
-    previousBilling, nextBilling, now,
+    data.product_id ?? null, data.currency ?? null, data.recurring_pre_tax_amount ?? null,
+    previousBilling, nextBilling, nextBilling, now, now,
+    previousBilling, nextBilling, nextBilling, now,
   ).run()
 
   await env.DB.prepare(
-    "UPDATE users SET plan = 'premium', dodo_customer_id = COALESCE(?, dodo_customer_id), updated_at = ? WHERE id = ?"
+    "UPDATE users SET plan = 'premium', dodo_customer_id = COALESCE(?, dodo_customer_id), updated_at = ? WHERE id = ? AND deleted_at IS NULL"
   ).bind(dodoCustomerIdOrNull, now, userId).run()
 
-  logger.info("Subscription activated", { userId, subscriptionId: dodoSubId })
+  logger.info("Subscription activated", { userId, subscriptionId: dodoSubId, productId: data.product_id, currency: data.currency })
 }
 
 export async function deactivateSubscription(env: Env, event: WebhookPayload, subStatus: string, logger: Logger): Promise<void> {
-  const dodoSubId = event.data.subscription_id
+  const dodoSubId = getSubscriptionId(event)
   const now = Date.now()
+  const nowSeconds = Math.floor(now / 1000)
 
-  const sub = await env.DB.prepare(
-    "SELECT user_id FROM subscriptions WHERE dodo_subscription_id = ?"
-  ).bind(dodoSubId).first<{ user_id: string }>()
+  if (!dodoSubId) {
+    logger.error("Cannot deactivate subscription without subscription_id")
+    return
+  }
+
+  const sub = await findSubscription(env, dodoSubId)
 
   if (sub) {
+    const accessUntil = Math.max(sub.paid_through ?? 0, sub.current_period_end ?? 0, sub.grace_ends_at ?? 0)
+    const stillEntitled = accessUntil > nowSeconds
     await env.DB.prepare(
-      "UPDATE subscriptions SET status = ?, updated_at = ? WHERE dodo_subscription_id = ?"
-    ).bind(subStatus, now, dodoSubId).run()
+      "UPDATE subscriptions SET status = ?, grace_ends_at = ?, updated_at = ? WHERE dodo_subscription_id = ?"
+    ).bind(subStatus, stillEntitled ? accessUntil : null, now, dodoSubId).run()
 
-    await env.DB.prepare(
-      "UPDATE users SET plan = 'free', updated_at = ? WHERE id = ?"
-    ).bind(now, sub.user_id).run()
+    await setUserPlan(env, sub.user_id, stillEntitled ? "premium" : "free", now)
 
-    logger.info("Subscription deactivated", { userId: sub.user_id, subscriptionId: dodoSubId, status: subStatus })
+    logger.info("Subscription deactivated", { userId: sub.user_id, subscriptionId: dodoSubId, status: subStatus, stillEntitled })
   } else {
     const userId = await resolveUserId(env, event)
     if (userId) {
-      await env.DB.prepare(
-        "UPDATE users SET plan = 'free', updated_at = ? WHERE id = ?"
-      ).bind(now, userId).run()
+      await setUserPlan(env, userId, "free", now)
 
-      logger.info("Subscription deactivated via email", { userId, subscriptionId: dodoSubId })
+      logger.info("Subscription deactivated via user resolution", { userId, subscriptionId: dodoSubId })
     } else {
       logger.error("Cannot resolve user for deactivation", { subscriptionId: dodoSubId })
     }
@@ -163,29 +218,27 @@ export async function deactivateSubscription(env: Env, event: WebhookPayload, su
 }
 
 export async function handleSubscriptionFailed(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
-  const dodoSubId = event.data.subscription_id
+  const dodoSubId = getSubscriptionId(event)
   const now = Date.now()
+  if (!dodoSubId) {
+    logger.error("Cannot handle subscription.failed without subscription_id")
+    return
+  }
 
-  const sub = await env.DB.prepare(
-    "SELECT user_id FROM subscriptions WHERE dodo_subscription_id = ?"
-  ).bind(dodoSubId).first<{ user_id: string }>()
+  const sub = await findSubscription(env, dodoSubId)
 
   if (sub) {
     await env.DB.prepare(
-      "UPDATE subscriptions SET status = 'failed', updated_at = ? WHERE dodo_subscription_id = ?"
+      "UPDATE subscriptions SET status = 'failed', grace_ends_at = NULL, updated_at = ? WHERE dodo_subscription_id = ?"
     ).bind(now, dodoSubId).run()
 
-    await env.DB.prepare(
-      "UPDATE users SET plan = 'free', updated_at = ? WHERE id = ?"
-    ).bind(now, sub.user_id).run()
+    await setUserPlan(env, sub.user_id, "free", now)
 
     logger.info("Subscription failed (mandate creation failed)", { userId: sub.user_id, subscriptionId: dodoSubId })
   } else {
     const userId = await resolveUserId(env, event)
     if (userId) {
-      await env.DB.prepare(
-        "UPDATE users SET plan = 'free', updated_at = ? WHERE id = ?"
-      ).bind(now, userId).run()
+      await setUserPlan(env, userId, "free", now)
 
       logger.info("Subscription failed, user set to free", { userId, subscriptionId: dodoSubId })
     } else {
@@ -195,26 +248,89 @@ export async function handleSubscriptionFailed(env: Env, event: WebhookPayload, 
 }
 
 export async function handleSubscriptionOnHold(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
-  const dodoSubId = event.data.subscription_id
+  const dodoSubId = getSubscriptionId(event)
   const now = Date.now()
+  const nowSeconds = Math.floor(now / 1000)
+  if (!dodoSubId) {
+    logger.error("Cannot handle subscription.on_hold without subscription_id")
+    return
+  }
 
-  const sub = await env.DB.prepare(
-    "SELECT user_id FROM subscriptions WHERE dodo_subscription_id = ?"
-  ).bind(dodoSubId).first<{ user_id: string }>()
+  const sub = await findSubscription(env, dodoSubId)
 
   if (sub) {
+    const graceEndsAt = Math.max(sub.paid_through ?? 0, sub.current_period_end ?? 0, nowSeconds) + GRACE_PERIOD_SECONDS
     await env.DB.prepare(
-      "UPDATE subscriptions SET status = 'past_due', updated_at = ? WHERE dodo_subscription_id = ?"
-    ).bind(now, dodoSubId).run()
+      "UPDATE subscriptions SET status = 'on_hold', grace_ends_at = ?, updated_at = ? WHERE dodo_subscription_id = ?"
+    ).bind(graceEndsAt, now, dodoSubId).run()
 
+    await setUserPlan(env, sub.user_id, graceEndsAt > nowSeconds ? "premium" : "free", now)
     logger.info("Subscription on hold — dunning applies, premium retained", { userId: sub.user_id, subscriptionId: dodoSubId })
   } else {
     logger.error("Cannot resolve subscription for subscription.on_hold", { subscriptionId: dodoSubId })
   }
 }
 
+export async function handlePaymentSucceeded(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
+  const dodoSubId = getSubscriptionId(event)
+  const paymentId = event.data.payment_id
+  const now = Date.now()
+
+  if (!dodoSubId) {
+    logger.info("Payment succeeded without subscription_id", { paymentId })
+    return
+  }
+
+  const sub = await findSubscription(env, dodoSubId)
+  if (!sub) {
+    logger.warn("Payment succeeded for unknown subscription", { paymentId, subscriptionId: dodoSubId })
+    return
+  }
+
+  await env.DB.prepare(
+    "UPDATE subscriptions SET status = 'active', grace_ends_at = NULL, updated_at = ? WHERE dodo_subscription_id = ?"
+  ).bind(now, dodoSubId).run()
+  await setUserPlan(env, sub.user_id, "premium", now)
+  logger.info("Subscription payment succeeded", {
+    userId: sub.user_id,
+    subscriptionId: dodoSubId,
+    paymentId,
+    currency: event.data.currency,
+  })
+}
+
+export async function handlePaymentFailed(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
+  const dodoSubId = getSubscriptionId(event)
+  const paymentId = event.data.payment_id
+  const now = Date.now()
+  const nowSeconds = Math.floor(now / 1000)
+
+  if (!dodoSubId) {
+    logger.warn("Payment failed without subscription_id", { paymentId })
+    return
+  }
+
+  const sub = await findSubscription(env, dodoSubId)
+  if (!sub) {
+    logger.warn("Payment failed for unknown subscription", { paymentId, subscriptionId: dodoSubId })
+    return
+  }
+
+  const graceEndsAt = Math.max(sub.paid_through ?? 0, sub.current_period_end ?? 0, nowSeconds) + GRACE_PERIOD_SECONDS
+  await env.DB.prepare(
+    "UPDATE subscriptions SET status = 'past_due', grace_ends_at = ?, updated_at = ? WHERE dodo_subscription_id = ?"
+  ).bind(graceEndsAt, now, dodoSubId).run()
+  await setUserPlan(env, sub.user_id, graceEndsAt > nowSeconds ? "premium" : "free", now)
+  logger.info("Subscription payment failed — grace period started", {
+    userId: sub.user_id,
+    subscriptionId: dodoSubId,
+    paymentId,
+    graceEndsAt,
+  })
+}
+
 export async function handleSubscriptionUpdated(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
-  const dodoSubId = event.data.subscription_id
+  const dodoSubId = getSubscriptionId(event)
 
   switch (event.data.status) {
     case "active":
@@ -231,9 +347,11 @@ export async function handleSubscriptionUpdated(env: Env, event: WebhookPayload,
       await handleSubscriptionOnHold(env, event, logger)
       break
     case "pending": {
-      const sub = await env.DB.prepare(
-        "SELECT user_id FROM subscriptions WHERE dodo_subscription_id = ?"
-      ).bind(dodoSubId).first<{ user_id: string }>()
+      if (!dodoSubId) {
+        logger.warn("Subscription pending without subscription_id")
+        break
+      }
+      const sub = await findSubscription(env, dodoSubId)
       if (sub) {
         await env.DB.prepare(
           "UPDATE subscriptions SET status = 'pending', updated_at = ? WHERE dodo_subscription_id = ?"

@@ -22,7 +22,7 @@ const comparisonData = {
     },
     {
       name: "Pricing",
-      column1: "Free tier included, Premium at ₹199/mo with 7-day free trial",
+      column1: "Free tier included, Premium at $5/mo with 7-day free trial",
       column2: "Limited free plan, Pro at $15/mo",
     },
     {

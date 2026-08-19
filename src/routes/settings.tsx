@@ -531,7 +531,7 @@ function BillingSection() {
               </div>
               <div className="rounded-lg border border-amber-200 dark:border-amber-800/40 bg-amber-50/50 dark:bg-amber-900/10 p-3 space-y-2">
                 <p className="text-xs font-medium text-amber-600 dark:text-amber-400 uppercase tracking-wider">Premium</p>
-                <p className="text-2xl font-semibold">₹199<span className="text-xs font-normal text-muted-foreground">/mo</span></p>
+                <p className="text-2xl font-semibold">$5<span className="text-xs font-normal text-muted-foreground">/mo</span></p>
                 <ul className="text-xs text-muted-foreground space-y-1">
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Everything in Free</li>
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Advanced reasoning model</li>
@@ -539,6 +539,7 @@ function BillingSection() {
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Unlimited images & blocks</li>
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Higher DOCX limits</li>
                 </ul>
+                <p className="text-[11px] text-muted-foreground/70">Charged in your local currency when supported.</p>
                 <Button size="sm" className="w-full text-xs gap-1.5" onClick={() => handleUpgrade("monthly")} disabled={loading !== null}>
                   {loading === "monthly" && <SpinnerGapIcon className="size-3.5 animate-spin" />}
                   Start free trial

@@ -19,7 +19,7 @@ function mockContext(overrides?: Record<string, unknown>) {
     env: {
       DB: {} as D1Database,
       DODO_API_KEY: "dodo_key_123",
-      DODO_MONTHLY_PRODUCT_ID: "prod_monthly_123",
+      DODO_USD_MONTHLY_PRODUCT_ID: "prod_monthly_usd_123",
     },
     data: {
       logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
@@ -144,6 +144,23 @@ describe("create-checkout onRequestPost", () => {
     expect(callBody.mandate_min_amount_inr_paise).toBe(99900)
   })
 
+  it("uses adaptive currency for the USD-anchored product", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "international@example.com", name: "International User", dodo_customer_id: null },
+      session: { id: "s1" },
+    })
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/usd", session_id: "sess_usd" }),
+    })
+
+    await onRequestPost(mockContext())
+    const callBody = JSON.parse(mockFetch.mock.calls[0][1].body)
+    expect(callBody.product_cart).toEqual([{ product_id: "prod_monthly_usd_123", quantity: 1 }])
+    expect(callBody.billing_currency).toBeUndefined()
+    expect(callBody.adaptive_currency_fees_inclusive).toBe(true)
+  })
+
   it("returns 502 when Dodo API fails", async () => {
     vi.mocked(getSessionUser).mockResolvedValueOnce({
       user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: null },
@@ -176,7 +193,7 @@ describe("create-checkout onRequestPost", () => {
       env: {
         DB: {} as D1Database,
         DODO_API_KEY: "key",
-        DODO_MONTHLY_PRODUCT_ID: "",
+      DODO_USD_MONTHLY_PRODUCT_ID: "",
       },
     })
     const res = await onRequestPost(ctx)
@@ -206,7 +223,7 @@ describe("create-checkout onRequestPost", () => {
         json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/retry", session_id: "sess_retry" }),
       })
 
-    const res = await onRequestPost(mockContext({ env: { DB: db, DODO_API_KEY: "k", DODO_MONTHLY_PRODUCT_ID: "p" } }))
+    const res = await onRequestPost(mockContext({ env: { DB: db, DODO_API_KEY: "k", DODO_USD_MONTHLY_PRODUCT_ID: "p" } }))
     expect(res.status).toBe(200)
     expect(prepareMock).toHaveBeenCalledWith(expect.stringContaining("SET dodo_customer_id = NULL"))
     const firstCall = JSON.parse(mockFetch.mock.calls[0][1].body)

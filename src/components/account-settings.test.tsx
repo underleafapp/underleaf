@@ -68,7 +68,7 @@ describe("AccountSettings", () => {
     renderAccount()
     await openMenu()
     await userEvent.click(screen.getByText("Start free trial"))
-    await userEvent.click(screen.getByRole("button", { name: /7 days free, then ₹199\/mo/ }))
+    await userEvent.click(screen.getByRole("button", { name: /7 days free, then \$5\/mo/ }))
 
     expect(mockCreateCheckout).toHaveBeenCalledWith("monthly")
     expect(window.location.href).toBe("https://dodo.test/checkout/x")
@@ -79,7 +79,7 @@ describe("AccountSettings", () => {
     renderAccount()
     await openMenu()
     await userEvent.click(screen.getByText("Start free trial"))
-    await userEvent.click(screen.getByRole("button", { name: /7 days free, then ₹199\/mo/ }))
+    await userEvent.click(screen.getByRole("button", { name: /7 days free, then \$5\/mo/ }))
 
     expect(mockToast.error).toHaveBeenCalledWith("no price")
     expect(mockCaptureSentry).toHaveBeenCalled()

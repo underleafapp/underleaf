@@ -1,4 +1,4 @@
-import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handleSubscriptionUpdated, type Env, type WebhookPayload } from "./webhook-utils"
+import { verifyWebhook, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handleSubscriptionUpdated, handlePaymentSucceeded, handlePaymentFailed, type Env, type WebhookPayload } from "./webhook-utils"
 import type { Logger } from "../utils/logger"
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -28,17 +28,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   if (whId) {
     const existing = await env.DB.prepare(
-      "SELECT key FROM idempotency_keys WHERE key = ?"
-    ).bind(whId).first()
-    if (existing) {
+      "SELECT key, status FROM idempotency_keys WHERE key = ?"
+    ).bind(whId).first<{ key: string; status?: string }>()
+    if (existing && existing.status !== "failed") {
       return new Response(JSON.stringify({ received: true }), {
         headers: { "Content-Type": "application/json" },
       })
     }
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO idempotency_keys (key, created_at) VALUES (?, ?)"
-    ).bind(whId, Date.now()).run().catch((err) => {
-      logger.error("[webhook] idempotency insert failed", { error: err })
+    const claim = existing
+      ? env.DB.prepare("UPDATE idempotency_keys SET status = 'processing', updated_at = ? WHERE key = ?").bind(Date.now(), whId).run()
+      : env.DB.prepare("INSERT OR IGNORE INTO idempotency_keys (key, created_at, status) VALUES (?, ?, 'processing')").bind(whId, Date.now()).run()
+    await claim.catch((err) => {
+      // Payment processing can still proceed if the auxiliary dedupe write is
+      // temporarily unavailable. Dodo will retry a non-2xx response.
+      logger.error("[webhook] idempotency claim failed", { error: err })
     })
   }
 
@@ -62,12 +65,31 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       case "subscription.plan_changed":
         await handleSubscriptionUpdated(env, event, logger)
         break
+      case "payment.succeeded":
+        await handlePaymentSucceeded(env, event, logger)
+        break
+      case "payment.failed":
+        await handlePaymentFailed(env, event, logger)
+        break
       default:
         logger.info("Unhandled webhook event", { type: event.type })
     }
   } catch (err) {
+    if (whId) {
+      await env.DB.prepare(
+        "UPDATE idempotency_keys SET status = 'failed', updated_at = ? WHERE key = ?"
+      ).bind(Date.now(), whId).run().catch(() => undefined)
+    }
     logger.error("Webhook processing error", { error: err })
     return new Response("Internal server error", { status: 500 })
+  }
+
+  if (whId) {
+    await env.DB.prepare(
+      "UPDATE idempotency_keys SET status = 'processed', updated_at = ? WHERE key = ?"
+    ).bind(Date.now(), whId).run().catch((err) => {
+      logger.error("[webhook] idempotency completion failed", { error: err })
+    })
   }
 
   return new Response(JSON.stringify({ received: true }), {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handleSubscriptionUpdated } from "./webhook-utils"
+import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handlePaymentSucceeded, handlePaymentFailed, handleSubscriptionUpdated } from "./webhook-utils"
 import type { Env, WebhookPayload } from "./webhook-utils"
 
 function mockEnv(overrides?: Partial<Env>): Env {
@@ -229,12 +229,12 @@ describe("activateSubscription", () => {
 
     const insertArgs = bindMock.mock.calls[0]
     const after = Math.floor(Date.now() / 1000)
-    expect(Number.isFinite(insertArgs[4])).toBe(true)
-    expect(Number.isFinite(insertArgs[5])).toBe(true)
-    expect(insertArgs[4]).toBeGreaterThanOrEqual(before - 1)
-    expect(insertArgs[4]).toBeLessThanOrEqual(after + 1)
-    expect(insertArgs[5]).toBeGreaterThanOrEqual(before - 1)
-    expect(insertArgs[5]).toBeLessThanOrEqual(after + 2592001)
+    expect(Number.isFinite(insertArgs[7])).toBe(true)
+    expect(Number.isFinite(insertArgs[8])).toBe(true)
+    expect(insertArgs[7]).toBeGreaterThanOrEqual(before - 1)
+    expect(insertArgs[7]).toBeLessThanOrEqual(after + 1)
+    expect(insertArgs[8]).toBeGreaterThanOrEqual(before - 1)
+    expect(insertArgs[8]).toBeLessThanOrEqual(after + 2592001)
   })
 })
 
@@ -267,7 +267,7 @@ describe("deactivateSubscription", () => {
     const event = makeEvent()
 
     await deactivateSubscription(env, event, "cancelled", logger)
-    expect(logger.info).toHaveBeenCalledWith("Subscription deactivated via email", expect.objectContaining({ userId: "uid_from_email" }))
+    expect(logger.info).toHaveBeenCalledWith("Subscription deactivated via user resolution", expect.objectContaining({ userId: "uid_from_email" }))
   })
 })
 
@@ -326,6 +326,42 @@ describe("handleSubscriptionOnHold", () => {
 
     await handleSubscriptionOnHold(env, event, logger)
     expect(logger.error).toHaveBeenCalledWith("Cannot resolve subscription for subscription.on_hold", expect.any(Object))
+  })
+})
+
+describe("payment lifecycle handlers", () => {
+  it("restores premium and clears the grace period after payment succeeds", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn().mockResolvedValue({ user_id: "uid_1", paid_through: 2000, current_period_end: 2000, grace_ends_at: 3000 })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handlePaymentSucceeded(env, makeEvent({
+      type: "payment.succeeded",
+      data: { ...makeEvent().data, payment_id: "pay_1", status: "succeeded", currency: "USD" },
+    }), logger)
+
+    expect((db.prepare as ReturnType<typeof vi.fn>).mock.calls.some(([sql]) => String(sql).includes("grace_ends_at = NULL"))).toBe(true)
+    expect(logger.info).toHaveBeenCalledWith("Subscription payment succeeded", expect.objectContaining({ paymentId: "pay_1" }))
+  })
+
+  it("starts a grace period after a subscription payment fails", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn().mockResolvedValue({ user_id: "uid_1", paid_through: 2000, current_period_end: 2000, grace_ends_at: null })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handlePaymentFailed(env, makeEvent({
+      type: "payment.failed",
+      data: { ...makeEvent().data, payment_id: "pay_2", status: "failed", currency: "INR" },
+    }), logger)
+
+    expect((db.prepare as ReturnType<typeof vi.fn>).mock.calls.some(([sql]) => String(sql).includes("status = 'past_due'"))).toBe(true)
+    expect(logger.info).toHaveBeenCalledWith("Subscription payment failed — grace period started", expect.objectContaining({ paymentId: "pay_2" }))
   })
 })
 

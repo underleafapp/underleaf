@@ -3,10 +3,15 @@ import { useQuery } from "@tanstack/react-query"
 export type SubscriptionInfo = {
   id: string
   dodoSubscriptionId: string
+  productId: string | null
+  currency: string | null
+  amountMinor: number | null
   status: string
   plan: string
   currentPeriodStart: number
   currentPeriodEnd: number
+  paidThrough: number | null
+  graceEndsAt: number | null
   createdAt: number
 }
 

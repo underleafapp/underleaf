@@ -24,7 +24,7 @@ export const TIERS: Tier[] = [
   {
     id: "free",
     name: "Free",
-    price: "0 INR",
+    price: "$0",
     accent: "text-slate-400",
     features: [
       "Up to 50 blocks per document",
@@ -39,7 +39,7 @@ export const TIERS: Tier[] = [
   {
     id: "premium",
     name: "Premium",
-    price: "199 INR",
+    price: "$5",
     accent: "text-blue-500",
     highlighted: true,
     features: [
@@ -56,7 +56,7 @@ export const TIERS: Tier[] = [
   {
     id: "ultra",
     name: "Ultra",
-    price: "XXX INR",
+    price: "$20",
     accent: "text-amber-500",
     features: [
       "Everything in Premium",

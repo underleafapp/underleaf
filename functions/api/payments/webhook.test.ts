@@ -10,6 +10,8 @@ vi.mock("./webhook-utils", () => ({
   handleSubscriptionFailed: vi.fn(),
   handleSubscriptionOnHold: vi.fn(),
   handleSubscriptionUpdated: vi.fn(),
+  handlePaymentSucceeded: vi.fn(),
+  handlePaymentFailed: vi.fn(),
 }))
 
 import * as webhookUtils from "./webhook-utils"
@@ -50,6 +52,8 @@ describe("onRequestPost", () => {
     vi.mocked(webhookUtils.handleSubscriptionFailed).mockReset()
     vi.mocked(webhookUtils.handleSubscriptionOnHold).mockReset()
     vi.mocked(webhookUtils.handleSubscriptionUpdated).mockReset()
+    vi.mocked(webhookUtils.handlePaymentSucceeded).mockReset()
+    vi.mocked(webhookUtils.handlePaymentFailed).mockReset()
   })
 
   it("returns 401 when signature verification fails", async () => {
@@ -266,6 +270,60 @@ describe("onRequestPost", () => {
     const response = await onRequestPost(context)
     expect(response.status).toBe(200)
     expect(webhookUtils.handleSubscriptionUpdated).toHaveBeenCalled()
+  })
+
+  it("handles payment.succeeded using the payment webhook handler", async () => {
+    vi.mocked(webhookUtils.verifyWebhook).mockResolvedValue(true)
+    vi.mocked(webhookUtils.handlePaymentSucceeded).mockResolvedValue(undefined)
+    const body = JSON.stringify({
+      type: "payment.succeeded",
+      data: { payment_id: "pay_123", subscription_id: "sub_123", status: "succeeded", currency: "USD" },
+    })
+    const context = makeContext({
+      request: new Request("https://example.com", {
+        method: "POST",
+        headers: { "webhook-id": "wh_payment_ok", "webhook-timestamp": "1700000000", "webhook-signature": "v1,sig1" },
+        body,
+      }),
+    })
+    const env = context.env as any
+    env.DB.prepare = vi.fn().mockReturnValue({
+      bind: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(null),
+        run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }),
+      }),
+    })
+
+    const response = await onRequestPost(context)
+    expect(response.status).toBe(200)
+    expect(webhookUtils.handlePaymentSucceeded).toHaveBeenCalled()
+  })
+
+  it("handles payment.failed using the payment webhook handler", async () => {
+    vi.mocked(webhookUtils.verifyWebhook).mockResolvedValue(true)
+    vi.mocked(webhookUtils.handlePaymentFailed).mockResolvedValue(undefined)
+    const body = JSON.stringify({
+      type: "payment.failed",
+      data: { payment_id: "pay_456", subscription_id: "sub_123", status: "failed", currency: "INR" },
+    })
+    const context = makeContext({
+      request: new Request("https://example.com", {
+        method: "POST",
+        headers: { "webhook-id": "wh_payment_failed", "webhook-timestamp": "1700000000", "webhook-signature": "v1,sig1" },
+        body,
+      }),
+    })
+    const env = context.env as any
+    env.DB.prepare = vi.fn().mockReturnValue({
+      bind: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(null),
+        run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }),
+      }),
+    })
+
+    const response = await onRequestPost(context)
+    expect(response.status).toBe(200)
+    expect(webhookUtils.handlePaymentFailed).toHaveBeenCalled()
   })
 
   it("handles unknown event types without error", async () => {

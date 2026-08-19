@@ -28,10 +28,15 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   user_id TEXT NOT NULL,
   dodo_subscription_id TEXT UNIQUE,
   dodo_customer_id TEXT,
+  provider_product_id TEXT,
+  currency TEXT,
+  amount_minor INTEGER,
   status TEXT NOT NULL DEFAULT 'active',
   plan TEXT NOT NULL,
   current_period_start INTEGER NOT NULL,
   current_period_end INTEGER NOT NULL,
+  paid_through INTEGER,
+  grace_ends_at INTEGER,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER,
@@ -41,6 +46,8 @@ CREATE TABLE IF NOT EXISTS subscriptions (
 CREATE TABLE IF NOT EXISTS idempotency_keys (
   key TEXT PRIMARY KEY,
   created_at INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'processed',
+  updated_at INTEGER,
   deleted_at INTEGER
 );
 
@@ -203,4 +210,3 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_uploads_dedupe_draft
 CREATE UNIQUE INDEX IF NOT EXISTS idx_uploads_dedupe_chat
   ON uploads (user_id, type, client_key)
   WHERE draft_id IS NULL;
-

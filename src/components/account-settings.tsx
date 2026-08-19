@@ -187,9 +187,12 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
             >
               <span className="font-medium">Start free trial</span>
               <span className="text-muted-foreground">
-                {loading === "monthly" ? <SpinnerGapIcon className="size-4 animate-spin" /> : "7 days free, then ₹199/mo"}
+                {loading === "monthly" ? <SpinnerGapIcon className="size-4 animate-spin" /> : "7 days free, then $5/mo"}
               </span>
             </Button>
+            <p className="text-xs text-center text-muted-foreground/60">
+              Prices may be localized to your currency at checkout.
+            </p>
             <p className="text-xs text-center text-muted-foreground/60">
               <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with 10× higher AI limits and more.")}>
                 Ultra tier
