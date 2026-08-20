@@ -17,7 +17,17 @@ export async function ensureDraftIndexed(
 
     const obj = await bucket.get(r2Key(uid, draftId))
     if (obj) {
-      const data = await obj.json() as Record<string, unknown>
+      let data: Record<string, unknown>
+      try {
+        const parsed = await obj.json() as unknown
+        if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+          continue
+        }
+        data = parsed as Record<string, unknown>
+      } catch {
+        continue
+      }
+
       const blocks = Array.isArray(data.blocks) ? data.blocks : []
       const now = Date.now()
       await db.prepare(
