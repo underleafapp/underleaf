@@ -2,6 +2,8 @@ export const AGENT_MAX_RETRIES = 2
 export const MAX_RETRY_DELAY_S = 15
 export const DEFAULT_RETRY_DELAY_S = 2
 
+const HTTP_DATE_RE = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/
+
 /**
  * SSE `error` event messages worth retrying automatically. These mean the
  * provider was temporarily unavailable — a fresh attempt may succeed.
@@ -20,6 +22,7 @@ export function parseRetryAfter(headers: Headers | undefined): number | null {
     return Number.isSafeInteger(seconds) ? seconds : null
   }
 
+  if (!HTTP_DATE_RE.test(raw)) return null
   const date = Date.parse(raw)
   if (!Number.isNaN(date)) return Math.max(1, Math.ceil((date - Date.now()) / 1000))
   return null
