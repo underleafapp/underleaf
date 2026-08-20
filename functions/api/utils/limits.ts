@@ -78,8 +78,10 @@ export function serializedSize(value: unknown): number {
 /** Parse an integer query param, clamping to [0, max], falling back otherwise. */
 export function sanitizeInt(raw: string | null, fallback: number, max: number): number {
   if (raw === null || raw === "") return fallback
-  const parsed = Number(raw)
-  if (!Number.isSafeInteger(parsed) || parsed < 0) return fallback
+  const normalized = raw.trim()
+  if (!/^\d+$/.test(normalized)) return fallback
+  const parsed = Number(normalized)
+  if (!Number.isFinite(parsed)) return fallback
   return Math.min(parsed, max)
 }
 
