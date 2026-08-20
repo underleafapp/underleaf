@@ -9,6 +9,40 @@ interface Env {
   DB: D1Database
 }
 
+function parseJsonArray(value: unknown): unknown[] {
+  if (typeof value !== "string") return []
+  try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function parseJsonObject(value: unknown): Record<string, unknown> {
+  if (typeof value !== "string") return {}
+  try {
+    const parsed = JSON.parse(value)
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function parseOptionalJsonObject(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value !== "string" || !value) return undefined
+  try {
+    const parsed = JSON.parse(value)
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 async function findSession(
   env: Env,
   userId: string,
@@ -18,23 +52,15 @@ async function findSession(
     "SELECT * FROM chat_sessions WHERE user_id = ? AND id = ?"
   ).bind(userId, id).first<any>()
   if (!row) return null
-  let messages: unknown[] = []
-  try { messages = JSON.parse(row.messages) } catch { messages = [] }
-  let blocks: unknown[] = []
-  try { blocks = JSON.parse(row.blocks) } catch { blocks = [] }
-  let pdfOptions: Record<string, unknown> = {}
-  try { pdfOptions = JSON.parse(row.pdf_options) } catch { pdfOptions = {} }
-  let blockDefaults: Record<string, unknown> | undefined
-  try { blockDefaults = row.block_defaults ? JSON.parse(row.block_defaults) : undefined } catch { blockDefaults = undefined }
 
   return {
     id: row.id,
     draftId: row.draft_id,
-    messages,
-    blocks,
+    messages: parseJsonArray(row.messages),
+    blocks: parseJsonArray(row.blocks),
     title: row.title,
-    pdfOptions,
-    blockDefaults,
+    pdfOptions: parseJsonObject(row.pdf_options),
+    blockDefaults: parseOptionalJsonObject(row.block_defaults),
     status: row.status,
     updatedAt: row.updated_at * 1000,
   }
@@ -178,9 +204,15 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const parsed = await readJsonBody<{ title?: string; blocks?: unknown[]; pdfOptions?: Record<string, unknown>; status?: string }>(request, MAX_DRAFT_BODY)
+    const parsed = await readJsonBody<unknown>(request, MAX_DRAFT_BODY)
     if (!parsed.ok) return parsed.response
-    const body = parsed.body
+    if (parsed.body === null || typeof parsed.body !== "object" || Array.isArray(parsed.body)) {
+      return new Response(JSON.stringify({ error: "Invalid request body" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
+    const body = parsed.body as { title?: unknown; blocks?: unknown; pdfOptions?: unknown; status?: unknown }
 
     if (Array.isArray(body.blocks) && body.blocks.length > MAX_SESSION_BLOCKS) {
       return new Response(JSON.stringify({ error: `Blocks array exceeds ${MAX_SESSION_BLOCKS} item limit` }), {
@@ -201,10 +233,14 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     }
 
     const nowUnix = Math.floor(Date.now() / 1000)
-    const title = body.title && typeof body.title === "string" ? body.title.trim() : row.title
-    const blocks = Array.isArray(body.blocks) ? JSON.stringify(body.blocks) : row.blocks
-    const pdfOptions = body.pdfOptions && typeof body.pdfOptions === "object" ? JSON.stringify(body.pdfOptions) : row.pdf_options
-    const status = body.status && typeof body.status === "string" ? body.status : row.status
+    const title = typeof body.title === "string" && body.title ? body.title.trim() : row.title
+    const blockValues = Array.isArray(body.blocks) ? body.blocks : parseJsonArray(row.blocks)
+    const blocks = JSON.stringify(blockValues)
+    const pdfOptionValues = body.pdfOptions !== null && typeof body.pdfOptions === "object" && !Array.isArray(body.pdfOptions)
+      ? body.pdfOptions as Record<string, unknown>
+      : parseJsonObject(row.pdf_options)
+    const pdfOptions = JSON.stringify(pdfOptionValues)
+    const status = typeof body.status === "string" && body.status ? body.status : row.status
 
     await env.DB.prepare(
       `UPDATE chat_sessions SET title = ?, blocks = ?, pdf_options = ?, status = ?, updated_at = ?
@@ -217,8 +253,8 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       id: row.id,
       draftId: row.draft_id,
       title,
-      blocks: JSON.parse(blocks),
-      pdfOptions: JSON.parse(pdfOptions),
+      blocks: blockValues,
+      pdfOptions: pdfOptionValues,
       status,
       updatedAt: nowUnix * 1000,
     }
