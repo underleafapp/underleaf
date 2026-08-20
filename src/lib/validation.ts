@@ -426,23 +426,29 @@ function migrateUnderleafFile(data: Record<string, unknown>): Record<string, unk
 
   if (version === CURRENT_FORMAT_VERSION) return data
 
-  let migrated = { ...data }
+  const migrated = { ...data }
+  let currentVersion = version
 
   // v1 → v2: new block types (shape, list, footnote, ref, bibliography) and
   // new optional fields (columns, label, backgroundColor, borderColor, etc.) were added.
   // All new fields are optional with defaults — no transform needed.
-  // Just bump the version marker.
-  if (version === 1) migrated.version = 2
+  if (currentVersion === 1) {
+    migrated.version = 2
+    currentVersion = 2
+  }
 
   // v2 → v3: variables field added
-  if (version === 2) {
+  if (currentVersion === 2) {
     if (!("variables" in migrated)) migrated.variables = []
     migrated.version = 3
+    currentVersion = 3
   }
 
   // v3 → v4: new block type (drawing) and its optional fields were added.
   // All new fields are optional with defaults — no transform needed.
-  if (version === 3) migrated.version = 4
+  if (currentVersion === 3) {
+    migrated.version = 4
+  }
 
   return migrated
 }
