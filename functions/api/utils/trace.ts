@@ -51,14 +51,21 @@ export function endSpan(
 }
 
 const TRACEPARENT_VERSION = "00"
+const HEX_32 = /^[0-9a-f]{32}$/
+const HEX_16 = /^[0-9a-f]{16}$/
+const HEX_2 = /^[0-9a-f]{2}$/
 
 export function parseTraceparent(header: string | null): { traceId: string; parentSpanId: string } | null {
   if (!header) return null
   const parts = header.split("-")
-  if (parts.length < 3) return null
-  const [version, traceId, parentSpanId] = parts
-  if (version !== "00") return null
-  if (traceId.length !== 32 || parentSpanId.length !== 16) return null
+  if (parts.length !== 4) return null
+
+  const [version, traceId, parentSpanId, traceFlags] = parts
+  if (version !== TRACEPARENT_VERSION) return null
+  if (!HEX_32.test(traceId) || /^0{32}$/.test(traceId)) return null
+  if (!HEX_16.test(parentSpanId) || /^0{16}$/.test(parentSpanId)) return null
+  if (!HEX_2.test(traceFlags)) return null
+
   return { traceId, parentSpanId }
 }
 
