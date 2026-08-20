@@ -112,6 +112,34 @@ describe("runAiChain", () => {
     await expect(runAiChain({}, OPTS, mockLogger())).rejects.toBeInstanceOf(NoAiServiceConfiguredError)
   })
 
+  it("treats whitespace-only provider keys as unconfigured", async () => {
+    await expect(runAiChain({
+      GROQ_API_KEY: "   ",
+      GEMINI_API_KEY: "\t",
+      OPENAI_API_KEY: "\n",
+    }, OPTS, mockLogger())).rejects.toBeInstanceOf(NoAiServiceConfiguredError)
+    expect(groqCreateMock).not.toHaveBeenCalled()
+    expect(geminiGenerateMock).not.toHaveBeenCalled()
+    expect(openaiCreateMock).not.toHaveBeenCalled()
+  })
+
+  it("uses the first non-empty key from comma-separated key lists", async () => {
+    const result = await runAiChain({
+      GROQ_API_KEY: "",
+      GEMINI_API_KEYS: " , , gemini-key-3,gemini-key-4",
+    }, OPTS, mockLogger())
+    expect(result).toEqual({ text: "gemini text", provider: "gemini" })
+  })
+
+  it("falls back from a blank single key to a populated key list", async () => {
+    const result = await runAiChain({
+      GROQ_API_KEY: "",
+      GEMINI_API_KEY: "   ",
+      GEMINI_API_KEYS: "gemini-list-key",
+    }, OPTS, mockLogger())
+    expect(result).toEqual({ text: "gemini text", provider: "gemini" })
+  })
+
   it("uses the first key from comma-separated key lists", async () => {
     const env = { GEMINI_API_KEYS: "k1,k2", OPENAI_API_KEYS: "oa1,oa2", GROQ_API_KEY: "" }
     await runAiChain(env, OPTS, mockLogger())
