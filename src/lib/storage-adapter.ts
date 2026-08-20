@@ -205,6 +205,27 @@ export async function importFromUnderleafFile(file: File): Promise<UnderleafImpo
   return parseUnderleafFile(text)
 }
 
+function desktopFileBaseName(title: string): string {
+  const sanitized = title.replace(/[^a-zA-Z0-9_-]/g, "_")
+  return sanitized || "Untitled"
+}
+
+function parseVersionSnapshots(raw: string): VersionSnapshot[] {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((value): value is VersionSnapshot => {
+      if (typeof value !== "object" || value === null) return false
+      const candidate = value as Record<string, unknown>
+      return typeof candidate.id === "string"
+        && typeof candidate.timestamp === "number"
+        && Number.isFinite(candidate.timestamp)
+    })
+  } catch {
+    return []
+  }
+}
+
 // --- Desktop File Storage ---
 
 const desktopStorage = {
@@ -217,8 +238,7 @@ const desktopStorage = {
       await invoke("write_underleaf_file", { path: currentPath, data: JSON.stringify(data, null, 2) })
     } else {
       const dir = await invoke<string>("get_documents_dir")
-      const sanitized = title.replace(/[^a-zA-Z0-9_-]/g, "_")
-      const path = `${dir}/${sanitized}.underleaf`
+      const path = `${dir}/${desktopFileBaseName(title)}.underleaf`
       await invoke("write_underleaf_file", { path, data: JSON.stringify(data, null, 2) })
       currentFilePath = path
     }
@@ -228,7 +248,10 @@ const desktopStorage = {
     try {
       const path = _id
       const raw = await invoke<string>("read_underleaf_file", { path })
-      const data: DraftData = JSON.parse(raw)
+      const parsed: unknown = JSON.parse(raw)
+      const validation = validateUnderleafFile(parsed)
+      if (!validation.valid) throw new Error(validation.error)
+      const data = validation.data
 
       const blocks = deserializeBlocksFromData(data.blocks, data.images)
 
@@ -254,6 +277,7 @@ const desktopStorage = {
       const files = await invoke<string[]>("list_directory", { path: dir })
       const metas: DraftMeta[] = []
       for (const file of files) {
+        if (!file.endsWith(".underleaf")) continue
         try {
           const raw = await invoke<string>("read_underleaf_file", { path: file })
           const data = JSON.parse(raw) as DraftData
@@ -314,7 +338,7 @@ const desktopStorage = {
     const path = this.snapshotBasePath(_draftId)
     try {
       const raw = await invoke<string>("read_underleaf_file", { path }).catch(() => "[]")
-      const existing: VersionSnapshot[] = JSON.parse(raw)
+      const existing = parseVersionSnapshots(raw)
 
       const serializedBlocks = _blocks.map(b => {
         if (b.type === "image") {
@@ -360,7 +384,7 @@ const desktopStorage = {
     const path = this.snapshotBasePath(_draftId)
     try {
       const raw = await invoke<string>("read_underleaf_file", { path })
-      const all: VersionSnapshot[] = JSON.parse(raw)
+      const all = parseVersionSnapshots(raw)
       // No draftId filter: the versions file is already per-document, and the
       // in-memory draft id may legitimately differ (e.g. a deleted file was
       // recreated from its template under the same path — old history must
@@ -408,7 +432,7 @@ const desktopStorage = {
         if (!file.endsWith(".underleaf.versions")) continue
         try {
           const raw = await invoke<string>("read_underleaf_file", { path: file })
-          const snaps: VersionSnapshot[] = JSON.parse(raw)
+          const snaps = parseVersionSnapshots(raw)
           const idx = snaps.findIndex(s => s.id === _id)
           if (idx !== -1) {
             snaps.splice(idx, 1)
@@ -452,7 +476,7 @@ export async function desktopOpenFile(): Promise<string | null> {
 
 export async function desktopSaveAs(title: string): Promise<string | null> {
   try {
-    const defaultName = `${title.replace(/[^a-zA-Z0-9_-]/g, "_")}.underleaf`
+    const defaultName = `${desktopFileBaseName(title)}.underleaf`
     const path = await invoke<string | null>("save_file_dialog", { defaultName })
     if (path) {
       currentFilePath = path
