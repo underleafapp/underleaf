@@ -28,13 +28,12 @@ export class UploadError extends Error {
 
 const DEFAULT_TIMEOUT_MS = 60_000
 
-// These statuses are permanent — retrying will always fail. Only network
-// errors, 429 (rate limit), and 5xx are worth retrying.
-const PERMANENT_STATUSES = new Set([400, 401, 403, 404, 409, 413, 415])
-
+// Only network errors, 429 (rate limit), and 5xx are worth retrying.
+// Other 4xx responses are client/request failures and retrying the same
+// upload cannot make them succeed.
 function isRetryableError(err: unknown): boolean {
   if (err instanceof UploadError && err.status != null) {
-    return !PERMANENT_STATUSES.has(err.status)
+    return err.status === 429 || err.status >= 500
   }
   return true
 }
