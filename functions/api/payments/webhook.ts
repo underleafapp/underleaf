@@ -26,6 +26,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   logger.info("Webhook event received", { type: event.type, subscriptionId: event.data?.subscription_id })
 
+  let claimedIdempotencyKey = false
   if (whId) {
     const existing = await env.DB.prepare(
       "SELECT key FROM idempotency_keys WHERE key = ?"
@@ -35,11 +36,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         headers: { "Content-Type": "application/json" },
       })
     }
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO idempotency_keys (key, created_at) VALUES (?, ?)"
-    ).bind(whId, Date.now()).run().catch((err) => {
+
+    try {
+      const result = await env.DB.prepare(
+        "INSERT OR IGNORE INTO idempotency_keys (key, created_at) VALUES (?, ?)"
+      ).bind(whId, Date.now()).run()
+      claimedIdempotencyKey = (result.meta.changes ?? 0) > 0
+      if (!claimedIdempotencyKey) {
+        return new Response(JSON.stringify({ received: true }), {
+          headers: { "Content-Type": "application/json" },
+        })
+      }
+    } catch (err) {
       logger.error("[webhook] idempotency insert failed", { error: err })
-    })
+    }
   }
 
   try {
@@ -66,6 +76,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         logger.info("Unhandled webhook event", { type: event.type })
     }
   } catch (err) {
+    if (whId && claimedIdempotencyKey) {
+      await env.DB.prepare(
+        "DELETE FROM idempotency_keys WHERE key = ?"
+      ).bind(whId).run().catch((releaseErr) => {
+        logger.error("[webhook] idempotency release failed", { error: releaseErr })
+      })
+    }
     logger.error("Webhook processing error", { error: err })
     return new Response("Internal server error", { status: 500 })
   }
