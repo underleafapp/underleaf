@@ -12,15 +12,20 @@ export function isTransientSseError(message: string): boolean {
 }
 
 export function parseRetryAfter(headers: Headers | undefined): number | null {
-  const raw = headers?.get("retry-after")
+  const raw = headers?.get("retry-after")?.trim()
   if (!raw) return null
-  const seconds = Number.parseInt(raw, 10)
-  if (!Number.isNaN(seconds)) return seconds
+
+  if (/^\d+$/.test(raw)) {
+    const seconds = Number(raw)
+    return Number.isSafeInteger(seconds) ? seconds : null
+  }
+
   const date = Date.parse(raw)
   if (!Number.isNaN(date)) return Math.max(1, Math.ceil((date - Date.now()) / 1000))
   return null
 }
 
 export function capRetryDelay(seconds: number): number {
+  if (Number.isNaN(seconds)) return 1
   return Math.min(Math.max(1, Math.round(seconds)), MAX_RETRY_DELAY_S)
 }
