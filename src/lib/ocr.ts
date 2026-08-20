@@ -24,10 +24,17 @@ function isRetryableStatus(status: number | undefined): boolean {
 }
 
 function parseRetryAfter(headers: Headers | undefined): number | null {
-  const raw = headers?.get("retry-after")
+  const raw = headers?.get("retry-after")?.trim()
   if (!raw) return null
-  const seconds = Number.parseInt(raw, 10)
-  if (!Number.isNaN(seconds)) return seconds
+
+  if (/^\d+$/.test(raw)) {
+    const seconds = Number(raw)
+    return Number.isSafeInteger(seconds) ? seconds : null
+  }
+
+  const isHttpDate = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s\d{2}\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s\d{4}\s\d{2}:\d{2}:\d{2}\sGMT$/.test(raw)
+  if (!isHttpDate) return null
+
   const date = Date.parse(raw)
   if (!Number.isNaN(date)) return Math.max(1, Math.ceil((date - Date.now()) / 1000))
   return null
