@@ -1,109 +1,203 @@
 // @vitest-environment node
-import { describe, it, expect, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ensureDraftIndexed, requireDraftAccess } from "./permissions"
 
-function chainableDb() {
-  const firstMock = vi.fn().mockResolvedValue(null)
-  const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
-  const allMock = vi.fn().mockResolvedValue({ results: [] })
-  const bindMock = vi.fn().mockReturnValue({ first: firstMock, run: runMock, all: allMock })
-  const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
+function makeDb(existingOwners: Array<string | null> = []) {
+  const first = vi.fn()
+  for (const owner of existingOwners) {
+    first.mockResolvedValueOnce(owner === null ? null : { user_id: owner })
+  }
+  first.mockResolvedValue(null)
+
+  const run = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+  const selectBind = vi.fn().mockReturnValue({ first })
+  const insertBind = vi.fn().mockReturnValue({ run })
+  const prepare = vi.fn((sql: string) => {
+    if (sql.includes("SELECT user_id FROM drafts")) return { bind: selectBind }
+    if (sql.includes("INSERT INTO drafts")) return { bind: insertBind }
+    throw new Error(`Unexpected SQL: ${sql}`)
+  })
+
   return {
-    db: { prepare: prepareMock } as unknown as D1Database,
-    firstMock, runMock, bindMock, prepareMock,
+    db: { prepare } as unknown as D1Database,
+    prepare,
+    first,
+    run,
+    selectBind,
+    insertBind,
   }
 }
 
-function mockBucket() {
-  const getMock = vi.fn()
-  return {
-    get: getMock,
-  } as unknown as R2Bucket
+function makeBucket(entries: Record<string, unknown | Error | undefined>) {
+  const get = vi.fn(async (key: string) => {
+    if (!(key in entries)) return null
+    const value = entries[key]
+    return {
+      json: value instanceof Error
+        ? vi.fn().mockRejectedValue(value)
+        : vi.fn().mockResolvedValue(value),
+    }
+  })
+  return { bucket: { get } as unknown as R2Bucket, get }
 }
 
 describe("ensureDraftIndexed", () => {
-  it("returns existing user_id when draft exists in DB", async () => {
-    const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue({ user_id: "existing-user" })
-    const bucket = mockBucket()
-
-    const result = await ensureDraftIndexed(db, bucket, "draft-1", "user-1", "user-2")
-    expect(result).toBe("existing-user")
-    expect(bucket.get).not.toHaveBeenCalled()
+  beforeEach(() => {
+    vi.restoreAllMocks()
   })
 
-  it("indexes draft from R2 when not in DB", async () => {
-    const { db, firstMock, runMock } = chainableDb()
-    firstMock.mockResolvedValue(null)
-    const bucket = mockBucket()
-    bucket.get.mockResolvedValue({
-      json: () => Promise.resolve({ title: "Imported", blocks: [{ id: "b1" }], selectedId: "b1", pdfOptions: {}, template: "blank" }),
-    } as any)
+  it("returns an existing indexed owner without touching R2", async () => {
+    const { db } = makeDb(["owner-1"])
+    const { bucket, get } = makeBucket({})
 
-    const result = await ensureDraftIndexed(db, bucket, "draft-1", "user-1")
-    expect(result).toBe("user-1")
-    expect(bucket.get).toHaveBeenCalledWith("drafts/user-1/draft-1/draft.json")
-    expect(runMock).toHaveBeenCalled()
+    await expect(ensureDraftIndexed(db, bucket, "draft-1", "caller-1", "caller-2"))
+      .resolves.toBe("owner-1")
+    expect(get).not.toHaveBeenCalled()
   })
 
-  it("returns null when no user IDs match", async () => {
-    const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue(null)
-    const bucket = mockBucket()
-    bucket.get.mockResolvedValue(null)
+  it("ignores empty candidate ids and indexes a fallback copy", async () => {
+    const { db, insertBind } = makeDb([null])
+    const { bucket, get } = makeBucket({
+      "drafts/fallback/draft-1/draft.json": {
+        title: "Recovered",
+        blocks: [{ id: "a" }, { id: "b" }],
+        selectedId: "b",
+        pdfOptions: { pageNumbers: false },
+        template: "report",
+        agentSessionId: "session-1",
+      },
+    })
 
-    const result = await ensureDraftIndexed(db, bucket, "draft-1", "user-1")
-    expect(result).toBeNull()
+    await expect(ensureDraftIndexed(db, bucket, "draft-1", "", "fallback"))
+      .resolves.toBe("fallback")
+
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(get).toHaveBeenCalledWith("drafts/fallback/draft-1/draft.json")
+    expect(insertBind).toHaveBeenCalledWith(
+      "draft-1",
+      "fallback",
+      "Recovered",
+      expect.any(Number),
+      2,
+      "b",
+      JSON.stringify({ pageNumbers: false }),
+      "report",
+      "session-1",
+      expect.any(Number),
+    )
   })
 
-  it("skips empty user IDs", async () => {
-    const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue(null)
-    const bucket = mockBucket()
-    bucket.get.mockResolvedValue(null)
+  it("checks later identities when the first namespace has no object", async () => {
+    const { db } = makeDb([null, null])
+    const { bucket, get } = makeBucket({
+      "drafts/second/draft-1/draft.json": { title: "Second", blocks: [] },
+    })
 
-    const result = await ensureDraftIndexed(db, bucket, "draft-1", "", "user-2")
-    expect(result).toBeNull()
-    expect(bucket.get).toHaveBeenCalledWith("drafts/user-2/draft-1/draft.json")
+    await expect(ensureDraftIndexed(db, bucket, "draft-1", "first", "second"))
+      .resolves.toBe("second")
+
+    expect(get.mock.calls.map(([key]) => key)).toEqual([
+      "drafts/first/draft-1/draft.json",
+      "drafts/second/draft-1/draft.json",
+    ])
+  })
+
+  it("skips a corrupt R2 object and still tries the fallback identity", async () => {
+    const { db } = makeDb([null, null])
+    const { bucket } = makeBucket({
+      "drafts/broken/draft-1/draft.json": new Error("invalid json"),
+      "drafts/good/draft-1/draft.json": { title: "Good", blocks: [] },
+    })
+
+    await expect(ensureDraftIndexed(db, bucket, "draft-1", "broken", "good"))
+      .resolves.toBe("good")
+  })
+
+  it("skips decoded R2 payloads that are not objects", async () => {
+    for (const invalid of [null, [], "text", 42]) {
+      const { db } = makeDb([null, null])
+      const { bucket } = makeBucket({
+        "drafts/bad/draft-1/draft.json": invalid,
+        "drafts/good/draft-1/draft.json": { title: "Good", blocks: [] },
+      })
+
+      await expect(ensureDraftIndexed(db, bucket, "draft-1", "bad", "good"))
+        .resolves.toBe("good")
+    }
+  })
+
+  it("uses safe metadata defaults when a recoverable object is sparse", async () => {
+    const { db, insertBind } = makeDb([null])
+    const { bucket } = makeBucket({
+      "drafts/u1/draft-1/draft.json": { blocks: "not-an-array" },
+    })
+
+    await expect(ensureDraftIndexed(db, bucket, "draft-1", "u1")).resolves.toBe("u1")
+
+    expect(insertBind).toHaveBeenCalledWith(
+      "draft-1",
+      "u1",
+      "Untitled",
+      expect.any(Number),
+      0,
+      "",
+      "{}",
+      null,
+      null,
+      expect.any(Number),
+    )
+  })
+
+  it("returns null when no candidate namespace contains the draft", async () => {
+    const { db, run } = makeDb([null, null])
+    const { bucket } = makeBucket({})
+
+    await expect(ensureDraftIndexed(db, bucket, "missing", "u1", "u2"))
+      .resolves.toBeNull()
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it("does not hide database write failures once a valid recovery object is found", async () => {
+    const { db, run } = makeDb([null])
+    run.mockRejectedValue(new Error("D1 write failed"))
+    const { bucket } = makeBucket({
+      "drafts/u1/draft-1/draft.json": { title: "Valid", blocks: [] },
+    })
+
+    await expect(ensureDraftIndexed(db, bucket, "draft-1", "u1"))
+      .rejects.toThrow("D1 write failed")
   })
 })
 
 describe("requireDraftAccess", () => {
-  it("returns owner access when user is the owner", async () => {
-    const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue({ user_id: "user-1" })
+  function accessDb(owner: string | null) {
+    const first = vi.fn().mockResolvedValue(owner === null ? null : { user_id: owner })
+    const bind = vi.fn().mockReturnValue({ first })
+    const prepare = vi.fn().mockReturnValue({ bind })
+    return { db: { prepare } as unknown as D1Database, bind }
+  }
 
-    const result = await requireDraftAccess(db, "draft-1", "user-1", "edit")
-    expect(result.allowed).toBe(true)
-    expect(result.access).toBe("owner")
-    expect(result.ownerId).toBe("user-1")
+  it("returns none when the draft is not indexed", async () => {
+    const { db } = accessDb(null)
+    await expect(requireDraftAccess(db, "d1", "u1", "read"))
+      .resolves.toEqual({ allowed: false, access: "none" })
   })
 
-  it("returns none when draft does not exist", async () => {
-    const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue(null)
-
-    const result = await requireDraftAccess(db, "non-existent", "user-1", "view")
-    expect(result.allowed).toBe(false)
-    expect(result.access).toBe("none")
+  it("grants owner access to the primary identity", async () => {
+    const { db } = accessDb("u1")
+    await expect(requireDraftAccess(db, "d1", "u1", "write"))
+      .resolves.toEqual({ allowed: true, access: "owner", ownerId: "u1" })
   })
 
-  it("returns none when user is not the owner", async () => {
-    const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue({ user_id: "owner-id" })
-
-    const result = await requireDraftAccess(db, "draft-1", "stranger", "view")
-    expect(result.allowed).toBe(false)
-    expect(result.access).toBe("none")
-    expect(result.ownerId).toBe("owner-id")
+  it("grants owner access when the draft belongs to the fallback identity", async () => {
+    const { db } = accessDb("anon-1")
+    await expect(requireDraftAccess(db, "d1", "account-1", "write", "anon-1"))
+      .resolves.toEqual({ allowed: true, access: "owner", ownerId: "anon-1" })
   })
 
-  it("checks fallback userId when primary has no access", async () => {
-    const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue({ user_id: "owner-id" })
-
-    const result = await requireDraftAccess(db, "draft-1", "primary", "view", "fallback")
-    expect(result.allowed).toBe(false)
-    expect(result.access).toBe("none")
+  it("does not grant access to an unrelated owner", async () => {
+    const { db } = accessDb("other")
+    await expect(requireDraftAccess(db, "d1", "u1", "read", "anon-1"))
+      .resolves.toEqual({ allowed: false, access: "none", ownerId: "other" })
   })
 })
