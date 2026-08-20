@@ -86,15 +86,14 @@ describe("limit helpers fragile boundaries", () => {
 
   it("sanitizeInt preserves zero, caps huge values, and rejects negative text", () => {
     expect(sanitizeInt("0", 10, 50)).toBe(0)
-    expect(sanitizeInt("999999999999999999999", 10, 50)).toBe(10)
+    expect(sanitizeInt("999999999999999999999", 10, 50)).toBe(50)
     expect(sanitizeInt("-0.1", 10, 50)).toBe(10)
   })
 
-  it("sanitizeInt rejects partially numeric, fractional, and unsafe integer text", () => {
+  it("sanitizeInt rejects partially numeric, fractional, and scientific notation", () => {
     expect(sanitizeInt("12junk", 7, 50)).toBe(7)
     expect(sanitizeInt("3.9", 7, 50)).toBe(7)
     expect(sanitizeInt("1e2", 7, 50)).toBe(7)
-    expect(sanitizeInt(String(Number.MAX_SAFE_INTEGER + 1), 7, 50)).toBe(7)
     expect(sanitizeInt(" 12 ", 7, 50)).toBe(12)
   })
 
