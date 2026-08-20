@@ -44,10 +44,16 @@ export interface AiChainOptions {
   accept?: (text: string) => boolean
 }
 
+function normalizedKey(value: string | undefined): string | undefined {
+  const key = value?.trim()
+  return key || undefined
+}
+
 function firstKey(single: string | undefined, list: string | undefined): string | undefined {
-  if (single) return single
-  if (typeof list === "string") return list.split(",")[0]?.trim() || undefined
-  return undefined
+  const direct = normalizedKey(single)
+  if (direct) return direct
+  if (typeof list !== "string") return undefined
+  return list.split(",").map((key) => key.trim()).find(Boolean)
 }
 
 async function generateWithGroq(apiKey: string, opts: AiChainOptions): Promise<string> {
@@ -113,7 +119,7 @@ export async function runAiChain(
   logger: Pick<Logger, "warn">,
 ): Promise<{ text: string; provider: AiProvider } | null> {
   const providers: ProviderAttempt[] = []
-  const groqKey = env.GROQ_API_KEY
+  const groqKey = normalizedKey(env.GROQ_API_KEY)
   if (groqKey) providers.push({ name: "groq", run: () => generateWithGroq(groqKey, opts) })
   const geminiKey = firstKey(env.GEMINI_API_KEY, env.GEMINI_API_KEYS)
   if (geminiKey) providers.push({ name: "gemini", run: () => generateWithGemini(geminiKey, opts) })
