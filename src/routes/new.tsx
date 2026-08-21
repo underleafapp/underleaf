@@ -10,22 +10,9 @@ import { createImagePreview } from "@/lib/image-preview"
 import { assertImageDecodable } from "@/lib/image-compression"
 import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 import {
-  DndContext,
-  DragOverlay,
-  closestCenter,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core"
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable"
 import { MagnifyingGlassIcon, SlidersIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, RocketIcon, SignInIcon, ClipboardIcon, CursorIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, PlayIcon, UploadIcon, TerminalIcon, CheckSquareIcon, CopyIcon, EyeIcon, EyeSlashIcon, CodeIcon, FloppyDiskIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
@@ -42,7 +29,6 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet"
-import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 import {
   reorderSingleBlock,
@@ -80,14 +66,14 @@ import type { Block, BlockType, ImageBlockData, BarChartBlockData } from "@/type
 import { getDefaultBlockName, getDefaultData, ALL_BLOCK_TYPES } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
-import { DropIndicator } from "@/components/drop-indicator"
-import { SwipeableBlock, BlockCardContent, icons, labels as blockLabels, blockColors, getPreview } from "@/components/sortable-block"
+import { BlockCardContent, icons, labels as blockLabels, blockColors } from "@/components/sortable-block"
 import type { BlockRowActions } from "@/components/sortable-block"
 import { SwipeableChatItem } from "@/components/swipeable-chat-item"
 import { BlockPickerPopover } from "@/components/block-picker-popover"
 import { BlockPickerDock } from "@/components/block-picker-dock"
 import { BlockEditor } from "@/components/block-editor"
-import { FocusModeEditor } from "@/components/focus-mode-editor"
+import { DocumentCanvas } from "@/components/document-canvas"
+import { BlocksOutline } from "@/components/blocks-outline"
 import { PdfPreview } from "@/components/pdf-preview"
 import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
 import { motion, AnimatePresence } from "motion/react"
@@ -131,7 +117,7 @@ import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storag
 import { importModelToBlocks } from "@/lib/import-model-to-blocks"
 import { releaseImportPreviews, type DocumentImportResult, type ImportItem } from "@/lib/import-model"
 import { releasePreviewUrl } from "@/lib/image-preview-lifecycle"
-import { importDocument, mergeCloudOcrResult } from "@/lib/document-import"
+import { describeImportProgress, importDocument, mergeCloudOcrResult } from "@/lib/document-import"
 import { getBlockLimit as getBlockLimitForPlan, getImageLimit as getImageLimitForPlan, getPdfImportLimits } from "@/lib/plan-limits"
 import { BLOCK_CATALOG } from "@/lib/block-catalog"
 import { modDisplay } from "@/lib/platform"
@@ -250,7 +236,7 @@ function NewAssignment() {
   const { user, effectiveUserId, loading } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
 
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, pushUndoDebounced, finalizeUndoGroup, beginUndoTransaction, cancelUndoTransaction, saveStatus, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan, fallbackTemplate)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, pushUndoDebounced, finalizeUndoGroup, beginUndoTransaction, cancelUndoTransaction, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan, fallbackTemplate)
   const isDesktop = useBreakpoint("desktop")
   const isWide = useBreakpoint("wide")
 
@@ -314,6 +300,7 @@ function NewAssignment() {
   const { blockDefaults, saveBlockDefault, clearBlockDefault } = useUserDefaults()
 
   const compileAbortControllerRef = useRef<AbortController | null>(null)
+  const pdfImportAbortRef = useRef<AbortController | null>(null)
   const autoTitlePendingRef = useRef(false)
   const lastCompiledBlockHashesRef = useRef<Map<string, string>>(new Map())
   const pendingUserCompileRef = useRef<string | null>(null)
@@ -411,6 +398,10 @@ function NewAssignment() {
   const [showDraftLimitDialog, setShowDraftLimitDialog] = useState(false)
   const [showUpgradeSignInDialog, setShowUpgradeSignInDialog] = useState(false)
   const [blockSearch, setBlockSearch] = useState("")
+  const outlineVisibleIdsRef = useRef<string[]>([])
+  const handleOutlineVisibleOrderChange = useCallback((ids: string[]) => {
+    outlineVisibleIdsRef.current = ids
+  }, [])
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -463,65 +454,80 @@ function NewAssignment() {
   const imageInputRef = useRef<HTMLInputElement>(null)
   const mainRef = useRef<HTMLElement>(null)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
-  const [focusMode, setFocusMode] = useState(false)
-  const [focusActiveBlockId, setFocusActiveBlockId] = useState<string | null>(null)
-  const focusEntryTabRef = useRef<"editor" | "agent">("editor")
-  const focusDraftIdRef = useRef(draftId)
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(null)
+  const activeDraftIdRef = useRef(draftId)
+  const activeInitializedRef = useRef(false)
 
-  const enterFocusMode = useCallback(() => {
-    const currentBlocks = useDraftStore.getState().blocks
-    const persistedSelection = useDraftStore.getState().selectedId
-    const initialBlockId = currentBlocks.some((block) => block.id === persistedSelection)
-      ? persistedSelection
-      : currentBlocks[0]?.id ?? null
-    focusEntryTabRef.current = centerTab
-    setCenterTab("editor")
-    setMobileBlocksOpen(false)
-    setFocusActiveBlockId(initialBlockId)
-    setFocusMode(true)
-    if (initialBlockId) focusEditorBlock(initialBlockId)
-  }, [centerTab])
-
-  const exitFocusMode = useCallback(() => {
-    const activeElement = document.activeElement
-    if (activeElement instanceof HTMLElement) activeElement.blur()
-    finalizeUndoGroup()
-    const currentSelection = useDraftStore.getState().selectedId
-    const activeStillExists = focusActiveBlockId
-      && useDraftStore.getState().blocks.some((block) => block.id === focusActiveBlockId)
-    if (activeStillExists && currentSelection !== focusActiveBlockId) {
-      setSelectedId(focusActiveBlockId)
-    }
-    setFocusMode(false)
-    setCenterTab(focusEntryTabRef.current)
-  }, [finalizeUndoGroup, focusActiveBlockId, setSelectedId])
-
-  const activateFocusBlock = useCallback((blockId: string) => {
+  // Explicit activation (canvas click, sidebar click, keyboard): syncs the
+  // persisted selection, finalizes undo groups and focuses the block editor.
+  const activateBlock = useCallback((blockId: string) => {
     if (!useDraftStore.getState().blocks.some((block) => block.id === blockId)) return
     const activeElement = document.activeElement
     if (activeElement instanceof HTMLElement) activeElement.blur()
     finalizeUndoGroup()
-    setFocusActiveBlockId(blockId)
+    setActiveBlockId(blockId)
+    setSelectedId(blockId)
     focusEditorBlock(blockId)
+  }, [finalizeUndoGroup, setSelectedId])
+
+  // Passive activation from scroll-spy: expands the block without stealing
+  // focus or rewriting the persisted selection on every wheel tick.
+  const scrollActivateBlock = useCallback((blockId: string) => {
+    if (!useDraftStore.getState().blocks.some((block) => block.id === blockId)) return
+    setActiveBlockId(blockId)
+  }, [])
+
+  // Collapse the active block back to its preview (Escape).
+  const deactivateActiveBlock = useCallback(() => {
+    const activeElement = document.activeElement
+    if (activeElement instanceof HTMLElement) activeElement.blur()
+    finalizeUndoGroup()
+    setActiveBlockId(null)
   }, [finalizeUndoGroup])
 
+  const moveActive = useCallback((delta: -1 | 1) => {
+    const currentBlocks = useDraftStore.getState().blocks
+    if (currentBlocks.length === 0) return
+    const current = activeBlockId
+    const index = current ? currentBlocks.findIndex((block) => block.id === current) : -1
+    if (index === -1) {
+      activateBlock((delta > 0 ? currentBlocks[0] : currentBlocks[currentBlocks.length - 1]).id)
+      return
+    }
+    const nextIndex = index + delta
+    if (nextIndex < 0 || nextIndex >= currentBlocks.length) return
+    activateBlock(currentBlocks[nextIndex].id)
+  }, [activateBlock, activeBlockId])
+
   useEffect(() => {
-    if (focusDraftIdRef.current === draftId) return
-    focusDraftIdRef.current = draftId
-    setFocusMode(false)
-    setFocusActiveBlockId(null)
+    if (activeDraftIdRef.current === draftId) return
+    activeDraftIdRef.current = draftId
+    activeInitializedRef.current = false
+    setActiveBlockId(null)
   }, [draftId])
 
   useEffect(() => {
-    if (!focusMode) return
     if (blocks.length === 0) {
-      setFocusActiveBlockId(null)
+      if (activeBlockId !== null) setActiveBlockId(null)
+      activeInitializedRef.current = false
       return
     }
-    if (!blocks.some((block) => block.id === focusActiveBlockId)) {
-      setFocusActiveBlockId(blocks[0].id)
+    const exists = activeBlockId !== null && blocks.some((block) => block.id === activeBlockId)
+    if (exists) return
+    if (!activeInitializedRef.current) {
+      // First pick after load: restore the persisted selection when possible,
+      // without scrolling or stealing focus.
+      const persisted = useDraftStore.getState().selectedId
+      const next = blocks.some((block) => block.id === persisted) ? persisted : blocks[0].id
+      activeInitializedRef.current = true
+      setActiveBlockId(next)
+    } else if (activeBlockId !== null) {
+      // The active block vanished (delete/undo) — fall back to the first block.
+      setActiveBlockId(blocks[0].id)
     }
-  }, [blocks, focusActiveBlockId, focusMode])
+    // else: explicitly deactivated (Escape) — stay collapsed until the user
+    // scrolls or clicks a block.
+  }, [blocks, activeBlockId])
 
   useEffect(() => subscribeToEditorNavigation(() => setCenterTab("editor")), [])
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -691,12 +697,6 @@ function NewAssignment() {
     useCompileStore.getState().setIsCompiling(compile.isPending || agentStatus === "thinking")
   }, [compile.isPending, agentStatus])
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  )
-
   const handleDragEnterBlocks = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files")) {
       setIsDraggingFile(true)
@@ -723,8 +723,10 @@ function NewAssignment() {
       }
     }
 
-    const displayedBlocks = blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks
-    const realBlockId = displayedBlocks[displayIndex]?.id
+    // Map the position within the visible outline (search/collapse-aware) back
+    // to the real document order.
+    const visibleIds = outlineVisibleIdsRef.current
+    const realBlockId = visibleIds[displayIndex]
     const foundIndex = realBlockId ? blocks.findIndex((b: Block) => b.id === realBlockId) : -1
     return { displayIndex, realIndex: foundIndex >= 0 ? foundIndex : blocks.length }
   }
@@ -1069,14 +1071,19 @@ function NewAssignment() {
     if (!deleteTargetIds) return
     const ids = deleteTargetIds
     setDeleteTargetIds(null)
-    if (focusMode && focusActiveBlockId && ids.includes(focusActiveBlockId)) {
+    if (activeBlockId && ids.includes(activeBlockId)) {
       const liveBlocks = useDraftStore.getState().blocks
       const removedIds = new Set(ids)
-      const activeIndex = liveBlocks.findIndex((block) => block.id === focusActiveBlockId)
+      const activeIndex = liveBlocks.findIndex((block) => block.id === activeBlockId)
       const next = liveBlocks.slice(Math.max(activeIndex + 1, 0)).find((block) => !removedIds.has(block.id))
         ?? liveBlocks.slice(0, Math.max(activeIndex, 0)).reverse().find((block) => !removedIds.has(block.id))
         ?? null
-      setFocusActiveBlockId(next?.id ?? null)
+      if (next) {
+        setSelectedId(next.id)
+        setActiveBlockId(next.id)
+      } else {
+        setActiveBlockId(null)
+      }
     }
     removeBlocks(ids)
   }
@@ -1250,12 +1257,13 @@ function NewAssignment() {
     }
   }
 
-  const handleBlockClick = (e: React.MouseEvent, id: string) => {
-    if (e.metaKey || e.ctrlKey || selectionMode) {
-      toggleBlockInSelection(id, true)
+  const handleOutlineSelect = (id: string, e: React.MouseEvent | React.KeyboardEvent) => {
+    const mouseEvent = e as React.MouseEvent
+    if (mouseEvent.metaKey || mouseEvent.ctrlKey || selectionMode) {
+      toggleBlockInSelection(id, !selectionMode)
     } else {
       setSelectedIds([id])
-      setSelectedId(id)
+      activateBlock(id)
     }
   }
 
@@ -2139,21 +2147,21 @@ function NewAssignment() {
   }
 
   const handleImportPdf = async (file: File) => {
-    const loadingToast = toast.loading("Extracting structure from PDF...")
+    pdfImportAbortRef.current?.abort()
+    const controller = new AbortController()
+    pdfImportAbortRef.current = controller
+    const toastId = "pdf-import"
+    const cancel = () => controller.abort()
+    toast.loading("Validating file…", { id: toastId, duration: Infinity, action: { label: "Cancel", onClick: cancel } })
     try {
-      let lastProgress = 0
       const result = await importDocument(file, {
         localOcr: true,
-        onProgress: ({ stage, completed, total }) => {
-          const pct = stage === "extracting" || stage === "local-ocr" ? Math.round((completed / Math.max(1, total)) * 100) : 100
-          if (pct !== lastProgress) {
-            lastProgress = pct
-            toast.loading(`${stage === "local-ocr" ? "Recovering text locally" : "Extracting structure from PDF"}... ${pct}%`, { id: "pdf-import" })
-          }
+        signal: controller.signal,
+        onProgress: (progress) => {
+          toast.loading(describeImportProgress(progress), { id: toastId, duration: Infinity, action: { label: "Cancel", onClick: cancel } })
         },
       })
-      toast.dismiss(loadingToast)
-      toast.dismiss("pdf-import")
+      if (controller.signal.aborted) return
 
       if (result.items.length === 0) {
         toast.error("No content could be extracted from this PDF")
@@ -2169,13 +2177,22 @@ function NewAssignment() {
         localOcr: true,
       })
     } catch (err: any) {
-      toast.dismiss(loadingToast)
-      toast.dismiss("pdf-import")
-      toast.error(err?.message || "Failed to import PDF")
-      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
+      if (controller.signal.aborted || err?.name === "AbortError") {
+        toast.info("PDF import cancelled")
+      } else {
+        toast.error(err?.message || "Failed to import PDF")
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
+      }
+    } finally {
+      toast.dismiss(toastId)
+      if (pdfImportAbortRef.current === controller) pdfImportAbortRef.current = null
     }
   }
   useEffect(() => { handleImportPdfRef.current = handleImportPdf }, [handleImportPdf])
+
+  // A mounted editor never keeps an import running across unmounts (route
+  // change closes the only surface that shows its progress).
+  useEffect(() => () => pdfImportAbortRef.current?.abort(), [])
 
   const retryPdfImportPage = async (pageNumber: number): Promise<void> => {
     const source = pdfImport
@@ -2649,19 +2666,21 @@ function NewAssignment() {
 
   useRegisterCommands("Editor", editorCommands)
 
-  useRegisterCommands("View", useMemo(() => [{
-    id: "toggle-focus-mode",
-    label: focusMode ? "Exit Focus Mode" : "Enter Focus Mode",
-    description: focusMode ? "Return to the standard editor layout" : "Write in a distraction-free document canvas",
-    shortcut: modDisplay("Cmd+Shift+F"),
-    onSelect: focusMode ? exitFocusMode : enterFocusMode,
-  }], [enterFocusMode, exitFocusMode, focusMode]))
-
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const isInput = isEditingTarget(e.target)
 
       const isCmdOrCtrl = e.metaKey || e.ctrlKey
+
+      if (e.altKey && !isCmdOrCtrl && (e.code === "ArrowUp" || e.code === "ArrowDown")) {
+        const target = e.target as HTMLElement | null
+        const inCanvas = Boolean(target?.closest?.("[data-canvas-block-id]"))
+        if (!isInput || inCanvas) {
+          e.preventDefault()
+          moveActive(e.code === "ArrowUp" ? -1 : 1)
+          return
+        }
+      }
 
       if (isCmdOrCtrl) {
         // Alt-modified shortcuts match on e.code: Option swaps e.key to a symbol
@@ -2697,13 +2716,6 @@ function NewAssignment() {
         }
 
         switch (e.key.toLowerCase()) {
-          case "f":
-            if (e.shiftKey && !e.altKey) {
-              e.preventDefault()
-              if (focusMode) exitFocusMode()
-              else enterFocusMode()
-            }
-            break
           case "s":
             if (!e.altKey) {
               e.preventDefault()
@@ -2768,6 +2780,24 @@ function NewAssignment() {
         }
       }
 
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        const target = e.target as HTMLElement | null
+        const inOverlay = Boolean(target?.closest?.('[role="dialog"], [role="menu"], [role="listbox"]'))
+        if (!inOverlay) {
+          if (selectedIds.length > 0 || selectionMode) {
+            e.preventDefault()
+            setSelectedIds([])
+            setSelectionMode(false)
+            return
+          }
+          if (activeBlockId) {
+            e.preventDefault()
+            deactivateActiveBlock()
+            return
+          }
+        }
+      }
+
       if (!isInput) {
         if (e.key === "Delete" || e.key === "Backspace") {
           if (selectedIds.length > 0) {
@@ -2775,13 +2805,12 @@ function NewAssignment() {
             Analytics.keyboardShortcut("delete_selected")
             requestDeleteBlocks()
           }
-        } else if (e.key === "Escape") {
+        } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.defaultPrevented) {
           const target = e.target as HTMLElement | null
-          const inOverlay = Boolean(target?.closest?.('[role="dialog"], [role="menu"]'))
-          if (!inOverlay && (selectedIds.length > 1 || selectionMode)) {
+          const inOverlay = Boolean(target?.closest?.('[role="dialog"], [role="menu"], [role="listbox"]'))
+          if (!inOverlay) {
             e.preventDefault()
-            setSelectedIds([])
-            setSelectionMode(false)
+            moveActive(e.key === "ArrowUp" ? -1 : 1)
           }
         }
       }
@@ -2789,7 +2818,7 @@ function NewAssignment() {
 
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleNewDraft, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs, handleSelectAll, selectionMode, selectedIds, requestDeleteBlocks, focusMode, enterFocusMode, exitFocusMode])
+  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleNewDraft, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs, handleSelectAll, selectionMode, selectedIds, requestDeleteBlocks, activeBlockId, deactivateActiveBlock, moveActive])
 
   useEffect(() => {
     const handlePaste = async (e: ClipboardEvent) => {
@@ -3018,14 +3047,13 @@ function NewAssignment() {
     })
   }, [isWide, pdfOptions, showBlockDock, showPdfPreview, theme])
 
-  const selected = isLoaded ? findBlockById(blocks, selectedId ?? "") : null
   const availableBlockLabels = useMemo(() => collectBlockLabels(blocks, {
     figureLabels: pdfOptions.figureLabels,
     tableLabels: pdfOptions.tableLabels,
     mathLabels: pdfOptions.mathLabels,
   }), [blocks, pdfOptions.figureLabels, pdfOptions.mathLabels, pdfOptions.tableLabels])
 
-  const moveFocusBlock = (blockId: string, direction: -1 | 1) => {
+  const moveActiveBlock = (blockId: string, direction: -1 | 1) => {
     const currentBlocks = useDraftStore.getState().blocks
     const currentIndex = currentBlocks.findIndex((block) => block.id === blockId)
     const targetIndex = currentIndex + direction
@@ -3033,27 +3061,54 @@ function NewAssignment() {
     finalizeUndoGroup()
     pushUndo()
     useDraftStore.getState().setBlocks(reorderSingleBlock(currentBlocks, blockId, currentBlocks[targetIndex].id))
-    setFocusActiveBlockId(blockId)
+    setActiveBlockId(blockId)
     focusEditorBlock(blockId)
     Analytics.blockReordered(currentBlocks.length)
   }
 
-  const duplicateFocusBlock = (blockId: string) => {
+  const duplicateActiveBlock = (blockId: string) => {
     finalizeUndoGroup()
     const copyIds = duplicateBlocks([blockId], false)
     const copyId = copyIds[copyIds.length - 1]
     if (!copyId) return
-    setFocusActiveBlockId(copyId)
+    setSelectedId(copyId)
+    setActiveBlockId(copyId)
     focusEditorBlock(copyId)
   }
 
-  const insertFocusBlockAfter = (blockId: string, type: BlockType = "section") => {
+  const insertBlockAfterAndActivate = (blockId: string, type: BlockType = "section") => {
     finalizeUndoGroup()
     const newId = insertBlockAt(blockId, type, 1, false)
     if (!newId) return false
-    setFocusActiveBlockId(newId)
+    setSelectedId(newId)
+    setActiveBlockId(newId)
     focusEditorBlock(newId)
     return true
+  }
+
+  const deleteActiveBlockEmpty = (blockId: string) => {
+    finalizeUndoGroup()
+    const currentBlocks = useDraftStore.getState().blocks
+    const index = currentBlocks.findIndex((block) => block.id === blockId)
+    if (index < 0) return
+    const previous = index > 0 ? currentBlocks[index - 1] : null
+    removeBlocks([blockId])
+    if (previous) {
+      setSelectedId(previous.id)
+      setActiveBlockId(previous.id)
+      focusEditorBlock(previous.id)
+    } else {
+      setActiveBlockId(null)
+    }
+  }
+
+  const reorderCanvasBlocks = (activeId: string, overId: string) => {
+    finalizeUndoGroup()
+    const currentBlocks = useDraftStore.getState().blocks
+    if (activeId === overId) return
+    pushUndo()
+    useDraftStore.getState().setBlocks(reorderSingleBlock(currentBlocks, activeId, overId))
+    Analytics.blockReordered(currentBlocks.length)
   }
 
   const renderDocumentBlockEditor = (block: Block) => (
@@ -3071,30 +3126,14 @@ function NewAssignment() {
       canInsertBlock={(type) => canInsertBlockAt(block.id, type)}
       onSlashCommandOpen={beginUndoTransaction}
       onSlashCommandCancel={cancelUndoTransaction}
-      onInsertBlock={(type) => focusMode
-        ? insertFocusBlockAfter(block.id, type)
-        : (() => {
-            const newId = insertBlockAt(block.id, type, 1)
-            if (!newId) return false
-            focusEditorBlock(newId)
-            return true
-          })()}
+      onInsertBlock={(type) => insertBlockAfterAndActivate(block.id, type)}
     />
   )
 
-  function matchesSearch(block: Block, query: string): boolean {
-    if (!query.trim()) return true
-    const q = query.toLowerCase()
-    const name = (block.name || blockLabels[block.type]).toLowerCase()
-    if (name.includes(q)) return true
-    if (blockLabels[block.type].toLowerCase().includes(q)) return true
-    const preview = getPreview(block).toLowerCase()
-    if (preview.includes(q)) return true
-    return false
-  }
+  const blocksById = useMemo(() => new Map(blocks.map((block) => [block.id, block])), [blocks])
 
   const blockRowHandlersRef = useRef({
-    select: handleBlockClick,
+    select: handleOutlineSelect,
     selectionFor,
     requestDeleteBlocks,
     duplicateBlocks,
@@ -3111,7 +3150,7 @@ function NewAssignment() {
     blocks,
   })
   blockRowHandlersRef.current = {
-    select: handleBlockClick,
+    select: handleOutlineSelect,
     selectionFor,
     requestDeleteBlocks,
     duplicateBlocks,
@@ -3130,7 +3169,7 @@ function NewAssignment() {
   const blockRowActionsRef = useRef<BlockRowActions | null>(null)
   if (!blockRowActionsRef.current) {
     blockRowActionsRef.current = {
-      select: (id, event) => blockRowHandlersRef.current.select(event, id),
+      select: (id, event) => blockRowHandlersRef.current.select(id, event),
       remove: (id) => blockRowHandlersRef.current.requestDeleteBlocks(blockRowHandlersRef.current.selectionFor(id)),
       duplicate: (id) => blockRowHandlersRef.current.duplicateBlocks(blockRowHandlersRef.current.selectionFor(id)),
       rename: (id, name) => blockRowHandlersRef.current.renameBlock(id, name),
@@ -3152,41 +3191,30 @@ function NewAssignment() {
   }
   const blockRowActions = blockRowActionsRef.current
 
-  function renderBlockList(blockList: Block[], dropIndex?: number | null) {
-    const blocks = blockList.map((block, i) => (
-      <div key={block.id}>
-        {dropIndex !== null && dropIndex !== undefined && i === dropIndex && (
-          <DropIndicator index={i} total={blockList.length} />
-        )}
-        <div data-block-id={block.id}>
-          <SwipeableBlock
-            block={block}
-            isSelected={block.id === selectedId}
-            isMultiSelected={selectedIdSet.has(block.id) && !selectionMode}
-            isBeingMultiDragged={multiDragBlockIds.has(block.id) && block.id !== activeId}
-            isInSelection={selectedIdSet.has(block.id)}
-            selectionCount={selectedIds.length}
-            actions={blockRowActions}
-            showCheckbox={selectionMode}
-            isChecked={selectedIdSet.has(block.id)}
-            validationError={validationErrors[block.id]}
-            isModified={modifiedBlocks.has(block.id)}
-            isCulprit={culpritIds.has(block.id)}
-          />
-        </div>
-      </div>
-    ))
-
-    if (dropIndex !== null && dropIndex !== undefined && dropIndex === blockList.length) {
-      blocks.push(
-        <div key="drop-indicator-end">
-          <DropIndicator index={dropIndex} total={blockList.length} />
-        </div>
-      )
-    }
-
-    return blocks
-  }
+  const renderBlocksOutline = () => (
+    <BlocksOutline
+      blocks={blocks}
+      blocksById={blocksById}
+      query={blockSearch}
+      activeBlockId={activeBlockId}
+      selectionMode={selectionMode}
+      checkedIds={selectedIdSet}
+      multiDragIds={multiDragBlockIds}
+      draggedId={activeId}
+      validationErrors={validationErrors}
+      modifiedIds={modifiedBlocks}
+      culpritIds={culpritIds}
+      actions={blockRowActions}
+      fileDropIndex={fileDropIndex}
+      onVisibleOrderChange={handleOutlineVisibleOrderChange}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={handleDragCancel}
+      dragOverlay={activeId ? (
+        <DragOverlayContent blockId={activeId} blocks={blocks} multiDragCount={multiDragBlockIds.size} />
+      ) : null}
+    />
+  )
 
   useEffect(() => {
     document.body.style.overflow = "hidden"
@@ -3310,7 +3338,7 @@ function NewAssignment() {
           }
         }}
       />
-      {!focusMode && <EditorToolbar
+      <EditorToolbar
         data-tour="toolbar"
         compilePending={compile.isPending}
         onUndo={undo}
@@ -3346,20 +3374,16 @@ function NewAssignment() {
         onOpenPreview={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }}
         hasUnviewedBlocks={hasUnviewedBlocks}
         hasUnviewedCompile={hasUnviewedCompile}
-        onEnterFocusMode={enterFocusMode}
-        onDuplicateBlock={(id) => duplicateBlocks([id])}
-        onMoveBlockToTop={moveBlocksToTopFor}
-        onMoveBlockToBottom={moveBlocksToBottomFor}
-      />}
-      <div className={cn("flex flex-1 min-h-0 relative", focusMode ? "md:pt-0" : "md:pt-2 mac:md:pt-0")}>
+      />
+      <div className={cn("flex flex-1 min-h-0 relative", "md:pt-2 mac:md:pt-0")}>
         <BlockPickerDock
           data-tour="dock"
           onAdd={addBlock}
-          visible={showBlockDock && !focusMode}
+          visible={showBlockDock}
           canAddBlocks={canAddBlocks}
           canAddImages={canAddImages}
         />
-        <div className={cn("flex-col mb-3 mac:mb-0", isDesktop ? "flex" : "hidden md:flex shrink-0 w-80", focusMode && "!hidden")} style={isDesktop ? { width: leftPanelWidth, flexShrink: 0 } : undefined}>
+        <div className={cn("flex-col mb-3 mac:mb-0", isDesktop ? "flex" : "hidden md:flex shrink-0 w-80")} style={isDesktop ? { width: leftPanelWidth, flexShrink: 0 } : undefined}>
           <div className={cn("flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden relative transition-opacity duration-200 mac:bg-transparent mac:dark:bg-transparent mac:rounded-none mac:border-r mac:border-border/60", isDraggingFile && "opacity-50")}>
             <AnimatePresence>
               {showBlocksOverlay && (
@@ -3463,17 +3487,8 @@ function NewAssignment() {
                       })}
                     </div>
                   </div>
-                ) : (
-                  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
-                    <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                      {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks, fileDropIndex)}
-                    </SortableContext>
-                    <DragOverlay>
-                      {activeId ? (
-                        <DragOverlayContent blockId={activeId} blocks={blocks} multiDragCount={multiDragBlockIds.size} />
-                      ) : null}
-                    </DragOverlay>
-                  </DndContext>
+                 ) : (
+                  renderBlocksOutline()
                 )}
               </div>
             </>
@@ -3603,12 +3618,12 @@ function NewAssignment() {
 
         </div>
 
-        {!focusMode && <div
+        <div
           className="hidden xl:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
           onMouseDown={handleLeftResizeStart}
         >
           <div className="size-1 rounded-full bg-transparent group-hover:bg-border/60 transition-colors duration-200" />
-        </div>}
+        </div>
 
       <Sheet open={versionHistoryOpen} onOpenChange={(open) => { setVersionHistoryOpen(open); if (open) { loadVersions(); setRestoredVersionId(null) } }}>
         <SheetContent side="right" className="w-80 p-0 flex flex-col">
@@ -3715,7 +3730,7 @@ function NewAssignment() {
         if (v === "agent") { setHasUnviewedAgentMessage(false); syncAgentBadge(false) }
         if (v === "editor") setHasUnviewedEditorSelection(false);
       }} className="flex-1 flex flex-col min-w-0 min-h-0 relative">
-        {pdfOptions.showAgentTab && !focusMode && (
+        {pdfOptions.showAgentTab && (
           <div className="hidden md:flex items-center justify-center shrink-0 py-1 absolute top-3 left-0 right-0 z-10">
             <TabsList className="h-11 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none inline-flex items-center overflow-hidden relative">
               <TabsTrigger
@@ -3789,14 +3804,12 @@ function NewAssignment() {
 
         <main ref={mainRef} className={cn(
           "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background touch-pan-y",
-          focusMode
-            ? "m-0 rounded-none"
-            : "md:rounded-2xl md:mb-3 md:pt-8 mac:bg-transparent mac:dark:bg-transparent mac:md:rounded-none mac:md:mb-0",
-          !focusMode && !showPdfPreview && "wide:mr-3 mac:wide:mr-0",
+          "m-0 rounded-none md:rounded-2xl md:mb-3 mac:bg-transparent mac:dark:bg-transparent mac:md:rounded-none mac:md:mb-0",
+          !showPdfPreview && "wide:mr-3 mac:wide:mr-0",
         )}>
 
         {/* Mobile toolbar */}
-        {!focusMode && <div className="flex md:hidden items-center justify-between px-3 py-2 border-none shrink-0 relative min-h-[44px]">
+        <div className="flex md:hidden items-center justify-between px-3 py-2 border-none shrink-0 relative min-h-[44px]">
           <div className="shrink-0 flex items-center gap-1 z-20">
             <Button variant="secondary" size="icon-sm" className="rounded-full" onClick={handleOpenVersionHistory} data-cuelume-press title="Version history">
               <ClockCounterClockwiseIcon className="size-4" />
@@ -3888,17 +3901,8 @@ function NewAssignment() {
                               })}
                             </div>
                           </div>
-                        ) : (
-                          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
-                            <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                              {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks, fileDropIndex)}
-                            </SortableContext>
-                            <DragOverlay>
-                              {activeId ? (
-                                <DragOverlayContent blockId={activeId} blocks={blocks} multiDragCount={multiDragBlockIds.size} />
-                              ) : null}
-                            </DragOverlay>
-                          </DndContext>
+                       ) : (
+                          renderBlocksOutline()
                         )}
                       </div>
                     </>
@@ -4047,10 +4051,10 @@ function NewAssignment() {
             <SlidersIcon className="size-4" />
           </Button>
         </div>
-      </div>}
+      </div>
 
         {/* Mobile quick actions */}
-        {!focusMode && <div className="md:hidden flex items-center justify-between gap-1 px-3 py-1.5 border-none relative min-h-[40px]">
+        <div className="md:hidden flex items-center justify-between gap-1 px-3 py-1.5 border-none relative min-h-[40px]">
           {pdfOptions.showAgentTab && (
             <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 z-10">
               <Tabs value={centerTab} onValueChange={(v) => { 
@@ -4147,88 +4151,41 @@ function NewAssignment() {
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-        </div>}
+        </div>
 
 
           <TabsContent value="editor" keepMounted className={cn(
-            "flex-1 flex flex-col min-h-0 outline-none transition-opacity duration-200 data-[state=inactive]:hidden data-[state=active]:animate-in data-[state=active]:fade-in-50",
-            focusMode ? "overflow-hidden p-0" : "overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)]",
+            "flex-1 flex flex-col min-h-0 outline-none overflow-hidden p-0 transition-opacity duration-200 data-[state=inactive]:hidden data-[state=active]:animate-in data-[state=active]:fade-in-50",
           )}>
-            {focusMode ? (
-              <FocusModeEditor
-                blocks={blocks}
-                activeBlockId={focusActiveBlockId}
-                title={title}
-                saveStatus={saveStatus}
-                canUndo={canUndo}
-                canRedo={canRedo}
-                onTitleChange={(nextTitle) => {
-                  pushUndoDebounced()
-                  setTitle(nextTitle)
-                }}
-                onSelect={activateFocusBlock}
-                onMove={moveFocusBlock}
-                onDuplicate={duplicateFocusBlock}
-                onDelete={(blockId) => {
-                  finalizeUndoGroup()
-                  requestDeleteBlocks([blockId])
-                }}
-                onInsertAfter={(blockId) => { insertFocusBlockAfter(blockId) }}
-                onAddFirstBlock={() => {
-                  finalizeUndoGroup()
-                  const newId = addBlock("section", false)
-                  if (!newId) return
-                  setFocusActiveBlockId(newId)
-                  focusEditorBlock(newId)
-                }}
-                onUndo={undo}
-                onRedo={redo}
-                onOpenPreview={() => {
-                  Analytics.previewOpened()
-                  setPreviewOpen(true)
-                  setHasUnviewedCompile(false)
-                }}
-                onExit={exitFocusMode}
-                renderEditor={renderDocumentBlockEditor}
-              />
-            ) : selected ? (
-              <div>
-                {selectedIds.length > 1 && (
-                  <div className="mb-2">
-                    <span className="inline-flex items-center rounded-full bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 text-[11px] font-medium">
-                      {selectedIds.length} blocks selected
-                    </span>
-                  </div>
-                )}
-                {renderDocumentBlockEditor(selected)}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
-                <BookIcon className="size-10 opacity-40" />
-                <p className="text-sm">Select a block to edit</p>
-                <p className="text-xs max-w-48">Choose a block from the sidebar or add one to get started</p>
-                <div className="grid grid-cols-3 gap-2 mt-1">
-                  {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
-                    const Icon = icons[type]
-                    return (
-                      <Button key={type} variant="secondary" size="xs" className="rounded-full bg-muted dark:bg-secondary" onClick={() => addBlock(type)}>
-                        <Icon className={cn("size-3.5", showBlockIconColors ? (blockColors[type] ?? "") : "")} />
-                        {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
-                      </Button>
-                    )
-                  })}
-                </div>
-                <div className="relative flex items-center gap-2 w-full max-w-48 my-1">
-                  <Separator className="flex-1" />
-                  <span className="text-xs text-muted-foreground">or</span>
-                  <Separator className="flex-1" />
-                </div>
-                <Button variant="secondary" size="xs" className="rounded-full gap-1.5 bg-muted dark:bg-secondary" onClick={openTemplatePicker}>
-                  <SquaresFourIcon className="size-3.5" />
-                  Start from template
-                </Button>
-              </div>
-            )}
+            <DocumentCanvas
+              blocks={blocks}
+              activeBlockId={activeBlockId}
+              title={title}
+              onTitleChange={(nextTitle) => {
+                pushUndoDebounced()
+                setTitle(nextTitle)
+              }}
+              onActivate={activateBlock}
+              onScrollActivate={scrollActivateBlock}
+              onMove={moveActiveBlock}
+              onDuplicate={duplicateActiveBlock}
+              onDelete={(blockId) => {
+                finalizeUndoGroup()
+                requestDeleteBlocks([blockId])
+              }}
+              onInsertAfter={insertBlockAfterAndActivate}
+              onReorder={reorderCanvasBlocks}
+              onDeleteEmpty={deleteActiveBlockEmpty}
+              onAddFirstBlock={() => {
+                finalizeUndoGroup()
+                const newId = addBlock("section", false)
+                if (!newId) return
+                setSelectedId(newId)
+                setActiveBlockId(newId)
+                focusEditorBlock(newId, { scrollBlock: "center" })
+              }}
+              renderEditor={renderDocumentBlockEditor}
+            />
           </TabsContent>
           {pdfOptions.showAgentTab && (
             <TabsContent value="agent" keepMounted className="flex-1 flex flex-col min-h-0 outline-none transition-opacity duration-200 data-[state=inactive]:hidden data-[state=active]:animate-in data-[state=active]:fade-in-50">
@@ -4265,7 +4222,7 @@ function NewAssignment() {
       </main>
       </Tabs>
 
-        {!focusMode && showPdfPreview && isWide && (
+        {showPdfPreview && isWide && (
           <>
             <div
               className="hidden wide:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
@@ -4298,7 +4255,7 @@ function NewAssignment() {
       {isDesktopEnv() && (
         <TerminalPanel
           ref={terminalRef}
-          visible={showTerminal && !focusMode}
+          visible={showTerminal}
           onClose={() => setShowTerminal(false)}
           runState={runState}
           onKillRun={handleKillRun}
