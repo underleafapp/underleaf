@@ -97,7 +97,6 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
   const scrollPositionRef = useRef(0)
   const pinchRef = useRef<{ initialDist: number; initialScale: number } | null>(null)
   const scaleRef = useRef(scale)
-  const committedRef = useRef(scale)
   const pinchEnabledRef = useRef(enablePinchToResize)
   const docLoadedRef = useRef(false)
   const numPagesRef = useRef<number | undefined>(undefined)
@@ -114,9 +113,8 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
 
   useEffect(() => {
     scaleRef.current = scale
-    committedRef.current = committedScale
     pinchEnabledRef.current = enablePinchToResize
-  }, [scale, committedScale, enablePinchToResize])
+  }, [scale, enablePinchToResize])
 
   useEffect(() => {
     onDocumentReadyRef.current = onDocumentReady
@@ -143,14 +141,6 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     pageRefs.current = []
     scheduleLayout()
   }, [committedScale, containerWidth])
-
-  function setRatio(ratio: number) {
-    containerRef.current?.style.setProperty("--pdf-ratio", String(ratio))
-  }
-
-  useEffect(() => {
-    setRatio(scale / committedScale)
-  }, [scale, committedScale])
 
   const scheduleLayout = useCallback(() => {
     if (layoutRafRef.current !== null) return
@@ -249,7 +239,6 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
       e.preventDefault()
       const factor = e.deltaY > 0 ? 1 / 1.03 : 1.03
       const next = Math.max(0.25, Math.min(5, scaleRef.current * factor))
-      el.style.setProperty("--pdf-ratio", String(next / committedRef.current))
       onScaleChange?.(Math.round(next * 100) / 100)
     }
     el.addEventListener("wheel", onWheel, { passive: false })
@@ -305,13 +294,18 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     onLoadError?.()
   }
 
-  useEffect(() => {
-    if (!containerRef.current) return
+  // Measure synchronously before first paint (so pages never render at the
+  // PDF's intrinsic size), then keep tracking resizes.
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const initialWidth = el.clientWidth
+    if (initialWidth > 0) setContainerWidth(initialWidth)
     const observer = new ResizeObserver((entries) => {
       const { width } = entries[0].contentRect
       setContainerWidth(width)
     })
-    observer.observe(containerRef.current)
+    observer.observe(el)
     return () => observer.disconnect()
   }, [])
 
@@ -335,7 +329,6 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
       )
       const ratio = Math.max(dist, 1) / pinchRef.current.initialDist
       const newScale = Math.max(0.25, Math.min(5, Math.round(pinchRef.current.initialScale * ratio * 100) / 100))
-      containerRef.current?.style.setProperty("--pdf-ratio", String(newScale / committedRef.current))
       onScaleChange?.(newScale)
     }
   }
@@ -377,10 +370,15 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
   }
 
   const windowed = numPages && numPages > SMALL_DOC_PAGES && windowRange !== null
+  // Visual bridge between zoom ticks and the committed canvas size: pages are
+  // laid out at committedScale while the latest scale paints via this
+  // transform. Fully state-driven — no imperative DOM writes that could get
+  // stranded when a React update bails out.
+  const zoomRatio = committedScale > 0 ? scale / committedScale : 1
 
   return (
     <div
-      className="w-full h-full overflow-y-scroll bg-transparent scroll-fade scroll-fade-4 relative"
+      className="w-full h-full overflow-y-scroll overflow-x-hidden bg-transparent scroll-fade scroll-fade-4 relative"
       ref={containerRef}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -389,7 +387,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
       <motion.div
         animate={{ filter: isBlurred ? "blur(8px)" : "blur(0px)", opacity: isBlurred ? 0.55 : 1 }}
         transition={{ duration: 0.5, ease: [0.25, 0.1, 0.25, 1] }}
-        style={{ transform: `scale(var(--pdf-ratio, 1))`, transformOrigin: "top center" }}
+        style={{ transform: `scale(${zoomRatio})`, transformOrigin: "top center" }}
       >
         <Document
           file={pdfUrl}
@@ -406,7 +404,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
             </div>
           }
         >
-          {docLoaded && numPages ? (
+          {docLoaded && numPages && pageWidth !== undefined ? (
             windowed ? (
               <>
                 {spacerHeights.top > 0 && (
@@ -421,7 +419,8 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
                       ref={(el) => {
                         pageRefs.current[index] = el
                       }}
-                      className={cn("shadow-md bg-white rounded-2xl overflow-hidden w-full shrink-0", !isLastRendered && "mb-4")}
+                      style={{ width: pageWidth }}
+                      className={cn("shadow-md bg-white rounded-2xl overflow-hidden shrink-0", !isLastRendered && "mb-4")}
                     >
                       <Page
                         pageNumber={index + 1}
@@ -441,10 +440,10 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
               </>
             ) : (
               Array.from(new Array(numPages || 0), (_, index) => (
-                <div key={`page_${index + 1}`} className="shadow-md bg-white rounded-2xl overflow-hidden">
+                <div key={`page_${index + 1}`} style={{ width: pageWidth }} className="shadow-md bg-white rounded-2xl overflow-hidden shrink-0">
                   <Page
                     pageNumber={index + 1}
-                    width={containerWidth ? (containerWidth - 32) * committedScale : undefined}
+                    width={pageWidth}
                     devicePixelRatio={renderDpr}
                     renderTextLayer={false}
                     renderAnnotationLayer={false}

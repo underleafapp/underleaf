@@ -71,6 +71,12 @@ function triggerPageRender(page = 1) {
   })
 }
 
+function triggerResize(width = 800) {
+  act(() => {
+    resizeObserverCallback?.([{ contentRect: { width } }])
+  })
+}
+
 beforeEach(() => {
   pdfMocks.onLoadSuccess = null
   pdfMocks.onLoadError = null
@@ -111,6 +117,7 @@ describe("PdfViewer", () => {
 
   it("removes blur after the first page renders", () => {
     render(<PdfViewer pdfUrl="blob:test" />)
+    triggerResize()
     triggerLoadSuccess(1)
     triggerPageRender()
     expect(screen.getByTestId("motion-div")).toHaveAttribute("data-blurred", "false")
@@ -118,12 +125,14 @@ describe("PdfViewer", () => {
 
   it("renders Page component after successful load", () => {
     render(<PdfViewer pdfUrl="blob:test" />)
+    triggerResize()
     triggerLoadSuccess(1)
     expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1")
   })
 
   it("renders all pages for a document at the short-document threshold", () => {
     render(<PdfViewer pdfUrl="blob:test" />)
+    triggerResize()
     triggerLoadSuccess(3)
     const pages = screen.getAllByTestId("pdf-page")
     expect(pages).toHaveLength(3)
@@ -134,6 +143,7 @@ describe("PdfViewer", () => {
 
   it("virtualizes documents above three pages with a one-page buffer", () => {
     render(<PdfViewer pdfUrl="blob:test" />)
+    triggerResize()
     triggerLoadSuccess(10)
     expect(screen.getAllByTestId("pdf-page").map((page) => page.dataset.page)).toEqual(["1", "2"])
   })
@@ -141,6 +151,7 @@ describe("PdfViewer", () => {
   it("caps page rendering DPR in both short and windowed documents", () => {
     Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3 })
     const { rerender } = render(<PdfViewer pdfUrl="blob:short" />)
+    triggerResize()
     triggerLoadSuccess(3)
     expect(screen.getAllByTestId("pdf-page").every((page) => page.dataset.dpr === "1.5")).toBe(true)
 
@@ -171,6 +182,7 @@ describe("PdfViewer", () => {
 
   it("no error state when load succeeds", () => {
     render(<PdfViewer pdfUrl="blob:test" />)
+    triggerResize()
     triggerLoadSuccess(1)
     expect(screen.queryByText("Failed to load PDF preview")).not.toBeInTheDocument()
     expect(screen.getByTestId("pdf-page")).toBeInTheDocument()
@@ -204,10 +216,16 @@ describe("PdfViewer", () => {
     expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-width", "968")
   })
 
-  it("page width is undefined when containerWidth is not set", () => {
+  it("does not render pages until the container width is measured", () => {
     render(<PdfViewer pdfUrl="blob:test" scale={0.5} />)
     triggerLoadSuccess(1)
-    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-width", "undefined")
+    // Without a measured width the pages must stay unrendered — react-pdf
+    // would otherwise paint them at the PDF's intrinsic point size, which is
+    // wider than the panel and looks like the preview "growing randomly".
+    expect(screen.queryByTestId("pdf-page")).not.toBeInTheDocument()
+
+    triggerResize(800)
+    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-width", String((800 - 32) * 0.5))
   })
 
   describe("recovery", () => {
@@ -221,6 +239,7 @@ describe("PdfViewer", () => {
 
     it("loads pages after error recovery with new pdfUrl", () => {
       const { rerender } = render(<PdfViewer pdfUrl="blob:first" />)
+      triggerResize()
       triggerLoadError()
       rerender(<PdfViewer pdfUrl="blob:second" />)
       triggerLoadSuccess(2)
@@ -230,6 +249,7 @@ describe("PdfViewer", () => {
 
     it("handles rapid load success calls gracefully", () => {
       render(<PdfViewer pdfUrl="blob:test" />)
+      triggerResize()
       triggerLoadSuccess(3)
       triggerLoadSuccess(3)
       triggerLoadSuccess(3)
@@ -263,6 +283,7 @@ describe("PdfViewer", () => {
     it("does not timeout after successful load", () => {
       vi.useFakeTimers()
       render(<PdfViewer pdfUrl="blob:test" />)
+      triggerResize()
       triggerLoadSuccess(2)
 
       act(() => { vi.advanceTimersByTime(15000) })
@@ -304,6 +325,7 @@ describe("PdfViewer", () => {
 
     it("hides the spinner after the first page renders", () => {
       render(<PdfViewer pdfUrl="blob:test" />)
+      triggerResize()
       triggerLoadSuccess(1)
       triggerPageRender()
       expect(screen.queryByTestId("spinner")).not.toBeInTheDocument()
@@ -320,6 +342,7 @@ describe("PdfViewer", () => {
     it("calls onDocumentReady when the first page renders", () => {
       const onDocumentReady = vi.fn()
       render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerResize()
       triggerLoadSuccess(1)
       triggerPageRender()
       expect(onDocumentReady).toHaveBeenCalledOnce()
@@ -329,6 +352,7 @@ describe("PdfViewer", () => {
     it("calls onDocumentReady when any page renders, not only page 1", () => {
       const onDocumentReady = vi.fn()
       render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerResize()
       triggerLoadSuccess(10)
       triggerPageRender(2)
       expect(onDocumentReady).toHaveBeenCalledOnce()
@@ -352,6 +376,7 @@ describe("PdfViewer", () => {
     it("calls onDocumentReady only once on repeated page renders", () => {
       const onDocumentReady = vi.fn()
       render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerResize()
       triggerLoadSuccess(1)
       triggerPageRender()
       triggerPageRender()
@@ -375,6 +400,7 @@ describe("PdfViewer", () => {
     it("reports ready after a retry succeeds", () => {
       const onDocumentReady = vi.fn()
       render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerResize()
       triggerLoadError()
       fireEvent.click(screen.getByText("Retry"))
 
@@ -521,6 +547,39 @@ describe("PdfViewer", () => {
         ],
       })
       scrollContainer.dispatchEvent(touchMoveEvent)
+    })
+  })
+
+  describe("zoom bridge", () => {
+    it("paints pending zoom through the state-driven transform bridge", () => {
+      const { rerender } = render(<PdfViewer pdfUrl="blob:test" scale={1} />)
+      triggerResize(800)
+      triggerLoadSuccess(1)
+      rerender(<PdfViewer pdfUrl="blob:test" scale={1.25} />)
+      expect(screen.getByTestId("motion-div").style.transform).toBe("scale(1.25)")
+      // Canvas stays laid out at the committed scale until the commit lands.
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-width", "768")
+    })
+
+    it("commits canvas width and resets the bridge after the debounce", () => {
+      vi.useFakeTimers()
+      const { rerender } = render(<PdfViewer pdfUrl="blob:test" scale={1} />)
+      triggerResize(800)
+      triggerLoadSuccess(1)
+      rerender(<PdfViewer pdfUrl="blob:test" scale={1.25} />)
+      act(() => { vi.advanceTimersByTime(600) })
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-width", String((800 - 32) * 1.25))
+      expect(screen.getByTestId("motion-div").style.transform).toBe("scale(1)")
+      vi.useRealTimers()
+    })
+
+    it("never leaves a stale magnifier transform when scale stops changing", () => {
+      const { rerender } = render(<PdfViewer pdfUrl="blob:test" scale={5} />)
+      triggerResize(800)
+      // A clamped wheel tick re-reports the same scale; with no imperative
+      // DOM writes there is no stranded ≠1 transform.
+      rerender(<PdfViewer pdfUrl="blob:test" scale={5} />)
+      expect(screen.getByTestId("motion-div").style.transform).toBe("scale(1)")
     })
   })
 })
