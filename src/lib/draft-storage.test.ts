@@ -533,10 +533,12 @@ describe("draft-storage", () => {
   })
 
   describe("cacheChatSession / getCachedChatSession / deleteCachedChatSession", () => {
-    it("are no-ops", async () => {
-      await expect(cacheChatSession("s1", { entries: [], sessionName: "test", status: "idle" })).resolves.toBeUndefined()
-      expect(await getCachedChatSession("s1")).toBeNull()
+    it("store, fetch, and remove sessions in the in-memory cache", async () => {
+      const session = { sessionId: "s1", messages: [], blocks: [], title: "test", pdfOptions: opts, updatedAt: 0 }
+      await expect(cacheChatSession(session)).resolves.toBeUndefined()
+      expect(await getCachedChatSession("s1")).toEqual(session)
       await expect(deleteCachedChatSession("s1")).resolves.toBeUndefined()
+      expect(await getCachedChatSession("s1")).toBeNull()
     })
   })
 

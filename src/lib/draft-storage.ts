@@ -492,7 +492,8 @@ export async function restoreBlocksFromSnapshot(snapshot: VersionSnapshot): Prom
   return snapshot.data.blocks.map((r) => deserializeBlock(r))
 }
 
-export async function deleteVersionSnapshot(draftId: string, snapshotId: string): Promise<void> {
+export async function deleteVersionSnapshot(snapshotId: string, draftId?: string): Promise<void> {
+  if (!draftId) return
   try {
     await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots/${snapshotId}`), {
       method: "DELETE",
