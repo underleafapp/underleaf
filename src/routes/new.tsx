@@ -1267,52 +1267,59 @@ function NewAssignment() {
     }
   }
 
-  const handleLeftResizeStart = (e: React.MouseEvent) => {
+  const handleLeftResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
+    // Pointer capture keeps the drag alive (and terminable) even when the
+    // cursor leaves the viewport or the window loses focus — a leaked
+    // document-level mousemove used to silently keep resizing the panel.
+    const handle = e.currentTarget
+    handle.setPointerCapture(e.pointerId)
     const startX = e.clientX
     let currentWidth = leftPanelWidth
 
-    const onMouseMove = (e: MouseEvent) => {
-      const delta = e.clientX - startX
+    const onPointerMove = (ev: PointerEvent) => {
+      const delta = ev.clientX - startX
       currentWidth = Math.max(240, Math.min(window.innerWidth * 0.35, leftPanelWidth + delta))
       setLeftPanelWidth(currentWidth)
     }
 
-    const onMouseUp = () => {
-      document.removeEventListener("mousemove", onMouseMove)
-      document.removeEventListener("mouseup", onMouseUp)
+    const onPointerUp = () => {
+      handle.removeEventListener("pointermove", onPointerMove)
+      handle.removeEventListener("pointerup", onPointerUp)
       document.body.style.cursor = ""
       document.body.style.userSelect = ""
       try { localStorage.setItem("panel-left-width", String(currentWidth)) } catch {}
     }
 
-    document.addEventListener("mousemove", onMouseMove)
-    document.addEventListener("mouseup", onMouseUp)
+    handle.addEventListener("pointermove", onPointerMove)
+    handle.addEventListener("pointerup", onPointerUp)
     document.body.style.cursor = "col-resize"
     document.body.style.userSelect = "none"
   }
 
-  const handleRightResizeStart = (e: React.MouseEvent) => {
+  const handleRightResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
+    const handle = e.currentTarget
+    handle.setPointerCapture(e.pointerId)
     const startX = e.clientX
     let currentWidth = rightPanelWidth
 
-    const onMouseMove = (e: MouseEvent) => {
-      const delta = e.clientX - startX
+    const onPointerMove = (ev: PointerEvent) => {
+      const delta = ev.clientX - startX
       currentWidth = Math.max(360, Math.min(window.innerWidth * 0.45, rightPanelWidth - delta))
       setRightPanelWidth(currentWidth)
     }
 
-    const onMouseUp = () => {
-      document.removeEventListener("mousemove", onMouseMove)
-      document.removeEventListener("mouseup", onMouseUp)
+    const onPointerUp = () => {
+      handle.removeEventListener("pointermove", onPointerMove)
+      handle.removeEventListener("pointerup", onPointerUp)
       document.body.style.cursor = ""
       document.body.style.userSelect = ""
       try { localStorage.setItem("panel-right-width", String(currentWidth)) } catch {}
     }
 
-    document.addEventListener("mousemove", onMouseMove)
-    document.addEventListener("mouseup", onMouseUp)
+    handle.addEventListener("pointermove", onPointerMove)
+    handle.addEventListener("pointerup", onPointerUp)
     document.body.style.cursor = "col-resize"
     document.body.style.userSelect = "none"
   }
@@ -3620,7 +3627,7 @@ function NewAssignment() {
 
         <div
           className="hidden xl:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
-          onMouseDown={handleLeftResizeStart}
+          onPointerDown={handleLeftResizeStart}
         >
           <div className="size-1 rounded-full bg-transparent group-hover:bg-border/60 transition-colors duration-200" />
         </div>
@@ -4226,7 +4233,7 @@ function NewAssignment() {
           <>
             <div
               className="hidden wide:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
-              onMouseDown={handleRightResizeStart}
+              onPointerDown={handleRightResizeStart}
             >
               <div className="size-1 rounded-full bg-transparent group-hover:bg-border/60 transition-colors duration-200" />
             </div>
