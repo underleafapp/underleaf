@@ -129,4 +129,9 @@ if (typeof window !== "undefined") {
       configurable: true,
     })
   }
+
+  // jsdom does not implement scrollIntoView.
+  if (typeof Element.prototype.scrollIntoView === "undefined") {
+    Element.prototype.scrollIntoView = vi.fn()
+  }
 }

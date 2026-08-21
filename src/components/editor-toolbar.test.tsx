@@ -146,13 +146,6 @@ describe("EditorToolbar", () => {
     expect(mockCmdMenu.setOpen).toHaveBeenCalledWith(true)
   })
 
-  it("enters focus mode from the toolbar", () => {
-    const onEnterFocusMode = vi.fn()
-    setup({ onEnterFocusMode })
-    fireEvent.click(screen.getByRole("button", { name: "Enter focus mode" }))
-    expect(onEnterFocusMode).toHaveBeenCalledTimes(1)
-  })
-
   it("opens version history", () => {
     const callbacks = setup()
     fireEvent.click(screen.getByRole("button", { name: "Version History" }))

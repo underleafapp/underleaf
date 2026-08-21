@@ -389,34 +389,39 @@ vi.mock("@/components/sortable-block", async () => {
   const actual = await vi.importActual("@/components/sortable-block")
   return {
     ...actual as any,
-    SwipeableBlock: ({ block, isSelected, isInSelection, selectionCount, showCheckbox, isChecked, actions, onSelect, onToggleCheck, onRunCodeBlock }: any) => (
-      <div
-        data-testid="sortable-block"
-        data-selected={isSelected}
-        data-in-selection={isInSelection}
-        data-selection-count={selectionCount}
-        data-checked={isChecked}
-        data-show-checkbox={showCheckbox}
-        onClick={(event) => actions ? actions.select(block.id, event) : onSelect?.(event)}
-      >
-        {block.name || block.type}
-        {block.type === "code" && (actions?.runCodeBlock || onRunCodeBlock) && (
-          <button type="button" data-testid={`run-${block.id}`} onClick={() => actions?.runCodeBlock ? actions.runCodeBlock(block.id, "x = 1", "python") : onRunCodeBlock("x = 1", "python")}>
-            Run
-          </button>
-        )}
-        {showCheckbox && (
-          <button type="button" data-testid={`check-${block.id}`} onClick={(e) => { e.stopPropagation(); actions?.toggleCheck ? actions.toggleCheck(block.id) : onToggleCheck?.() }}>
-            {isChecked ? "checked" : "unchecked"}
-          </button>
-        )}
-      </div>
-    ),
-    icons: (actual as any).icons,
-    labels: (actual as any).labels,
     getPreview: vi.fn(() => ""),
   }
 })
+
+vi.mock("@/components/document-canvas", () => ({
+  DocumentCanvas: ({ blocks, activeBlockId, title, onTitleChange, onActivate, onAddFirstBlock, renderEditor }: any) => (
+    <div data-testid="document-canvas" data-active-block={activeBlockId ?? ""}>
+      <input
+        aria-label="Document title"
+        value={title}
+        onChange={(e) => onTitleChange(e.target.value)}
+      />
+      {blocks.length === 0 ? (
+        <button type="button" onClick={onAddFirstBlock}>Add text block</button>
+      ) : (
+        blocks.map((block: any) => (
+          <div key={block.id} data-canvas-block-id={block.id} data-active={block.id === activeBlockId || undefined}>
+            {block.id === activeBlockId ? (
+              renderEditor(block)
+            ) : (
+              <button
+                type="button"
+                onClick={() => onActivate(block.id)}
+              >
+                {`Edit block ${block.id}`}
+              </button>
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  ),
+}))
 
 vi.mock("@/components/block-editor", () => ({
   BlockEditor: ({ block, onUpdate, onInsertBlock, canInsertBlock }: any) => (
@@ -458,12 +463,11 @@ vi.mock("@/components/agent-chat", () => ({
 }))
 
 vi.mock("@/components/editor-toolbar", () => ({
-  EditorToolbar: ({ onSave, onUndo, onRedo, onStartSelection, onDeselectAll, onDeleteSelected, onDuplicateSelected, onEnterFocusMode, selectionMode, checkedCount }: any) => (
+  EditorToolbar: ({ onSave, onUndo, onRedo, onStartSelection, onDeselectAll, onDeleteSelected, onDuplicateSelected, selectionMode, checkedCount }: any) => (
     <div data-testid="editor-menubar">
       <button onClick={onSave} data-testid="save-btn">Save</button>
       <button onClick={onUndo} data-testid="undo-btn">Undo</button>
       <button onClick={onRedo} data-testid="redo-btn">Redo</button>
-      <button onClick={onEnterFocusMode} data-testid="focus-mode-btn">Focus mode</button>
       {!selectionMode && checkedCount <= 1 ? (
         <button onClick={onStartSelection} data-testid="select-blocks">Select Blocks</button>
       ) : (
@@ -495,6 +499,11 @@ vi.mock("@/components/block-picker-popover", () => ({
   BlockPickerPopover: ({ onSelect }: any) => (
     <div data-testid="block-picker">
       <button onClick={() => onSelect("section")} data-testid="add-section-btn">Add Section</button>
+    </div>
+  ),
+  BlockPickerContent: ({ onAdd, onClose }: any) => (
+    <div data-testid="focus-block-picker">
+      <button onClick={() => { onAdd("section"); onClose() }}>Section</button>
     </div>
   ),
 }))
@@ -580,7 +589,7 @@ vi.mock("@/components/ui/tabs", async () => {
 
 vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: any) => <div>{children}</div>,
-  DropdownMenuTrigger: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
+  DropdownMenuTrigger: ({ children, onClick, ...props }: any) => <button onClick={onClick} {...props}>{children}</button>,
   DropdownMenuContent: ({ children }: any) => <div>{children}</div>,
   DropdownMenuItem: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
   DropdownMenuSeparator: () => <hr />,
@@ -703,6 +712,8 @@ vi.mock("@phosphor-icons/react", () => {
     CursorIcon: createIcon("cursor"),
     CaretDownIcon: createIcon("caret-down"),
     CaretUpIcon: createIcon("caret-up"),
+    CaretRightIcon: createIcon("caret-right"),
+    CircleIcon: createIcon("circle"),
     ArrowClockwiseIcon: createIcon("refresh"),
     ArrowsClockwiseIcon: createIcon("sync"),
     CheckCircleIcon: createIcon("check-circle"),
@@ -826,6 +837,7 @@ describe("/new route", () => {
       sessionStorage.clear()
       mockDraftConfig.showAgentTab = undefined
       mockPdfPreview.onPreviewReady = null
+      mockDraftStoreState.selectedId = null
       mockIsDesktop.mockReturnValue(false)
       mockUseAuth.mockReturnValue({
         user: { id: "user1", email: "test@test.com", plan: "free" },
@@ -908,55 +920,84 @@ describe("/new route", () => {
       ]))
     })
 
-    it("enters a full-document focus canvas without persisting block navigation", async () => {
+    it("renders the document canvas as the default editor surface with the first block active", async () => {
       await renderNewRoute()
-      fireEvent.click(screen.getByTestId("focus-mode-btn"))
-
-      expect(await screen.findByRole("region", { name: "Focus mode editor" })).toBeInTheDocument()
-      expect(screen.queryByTestId("editor-menubar")).not.toBeInTheDocument()
-      expect(screen.queryByTestId("pdf-preview")).not.toBeInTheDocument()
-      expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1")
-      expect(document.querySelectorAll("[data-focus-block-id]")).toHaveLength(3)
-      expect(mockUseDraftFns.setSelectedId).not.toHaveBeenCalled()
-
-      fireEvent.click(screen.getByRole("button", { name: /Edit Second Block, block 2 of 3/i }))
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b2"))
-      expect(mockUseDraftFns.setSelectedId).not.toHaveBeenCalled()
-      expect(mockUseDraftFns.finalizeUndoGroup).toHaveBeenCalledTimes(1)
-
-      fireEvent.click(screen.getByRole("button", { name: "Exit focus mode" }))
       await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+      expect(screen.getByTestId("document-canvas")).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+      expect(screen.queryByTestId("sortable-block")).not.toBeInTheDocument()
+      // The initial pick restores the canvas only; it must not write selection.
+      expect(mockUseDraftFns.setSelectedId).not.toHaveBeenCalled()
+    })
+
+    it("activates a block from the canvas preview and syncs the persisted selection", async () => {
+      await renderNewRoute()
+      await screen.findByTestId("document-canvas")
+
+      fireEvent.click(screen.getByRole("button", { name: "Edit block b2" }))
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b2"))
       expect(mockUseDraftFns.setSelectedId).toHaveBeenCalledWith("b2")
+      expect(mockUseDraftFns.finalizeUndoGroup).toHaveBeenCalled()
+      expect(document.querySelector("[data-canvas-block-id='b2']")).toHaveAttribute("data-active")
     })
 
-    it("toggles focus mode with Cmd+Shift+F even from an editor field", async () => {
+    it("activates a block from the outline sidebar", async () => {
       await renderNewRoute()
+      await waitFor(() => expect(screen.getByRole("tree", { name: "Document blocks" })).toBeInTheDocument())
 
-      fireEvent.keyDown(window, { key: "f", metaKey: true, shiftKey: true })
-      const titleInput = await screen.findByRole("textbox", { name: "Document title" })
-      expect(screen.getByRole("region", { name: "Focus mode editor" })).toBeInTheDocument()
-
-      titleInput.focus()
-      fireEvent.keyDown(titleInput, { key: "f", metaKey: true, shiftKey: true })
-      await waitFor(() => expect(screen.queryByRole("region", { name: "Focus mode editor" })).not.toBeInTheDocument())
-      expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
+      fireEvent.click(document.querySelector("[data-block-id='b3'] [role='treeitem']")!)
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b3"))
+      expect(mockUseDraftFns.setSelectedId).toHaveBeenCalledWith("b3")
     })
 
-    it("inserts slash-command blocks relative to the active focus row", async () => {
+    it("deactivates the active block on Escape and stays collapsed until reactivated", async () => {
       await renderNewRoute()
-      fireEvent.click(screen.getByTestId("focus-mode-btn"))
-      await screen.findByRole("region", { name: "Focus mode editor" })
+      await screen.findByTestId("document-canvas")
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+
+      fireEvent.keyDown(window, { key: "Escape" })
+      await waitFor(() => expect(screen.getByTestId("document-canvas").getAttribute("data-active-block")).toBe(""))
+      expect(screen.getAllByRole("button", { name: /Edit block b\d/ })).toHaveLength(3)
+
+      // A second Escape is a no-op (no mode to exit anymore).
+      fireEvent.keyDown(window, { key: "Escape" })
+      expect(screen.getByTestId("document-canvas").getAttribute("data-active-block")).toBe("")
+    })
+
+    it("moves the active block with arrow keys and Alt+arrows while editing", async () => {
+      await renderNewRoute()
+      await screen.findByTestId("document-canvas")
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+
+      fireEvent.keyDown(window, { key: "ArrowDown" })
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b2"))
+
+      fireEvent.keyDown(window, { key: "ArrowUp" })
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+
+      const editorInput = () => screen.getByTestId("block-editor-input")
+      // While editing inside a canvas row, Alt+arrows still move the activation.
+      fireEvent.keyDown(editorInput(), { key: "ArrowDown", altKey: true, code: "ArrowDown" })
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b2"))
+
+      fireEvent.keyDown(editorInput(), { key: "ArrowUp", altKey: true, code: "ArrowUp" })
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+    })
+
+    it("inserts slash-command blocks after the active block and activates the new one", async () => {
+      await renderNewRoute()
+      await screen.findByTestId("document-canvas")
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
 
       fireEvent.click(screen.getByTestId("slash-insert-section"))
 
       await waitFor(() => {
-        const focusRows = Array.from(document.querySelectorAll<HTMLElement>("[data-focus-block-id]"))
-        expect(focusRows).toHaveLength(4)
-        expect(focusRows[0].dataset.focusBlockId).toBe("b1")
-        expect(focusRows[2].dataset.focusBlockId).toBe("b2")
+        const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-canvas-block-id]"))
+        expect(rows).toHaveLength(4)
+        expect(rows[0].dataset.canvasBlockId).toBe("b1")
+        expect(rows[2].dataset.canvasBlockId).toBe("b2")
         expect(screen.getByTestId("block-editor")).not.toHaveAttribute("data-block-id", "b1")
       })
-      expect(mockUseDraftFns.setSelectedId).not.toHaveBeenCalled()
       expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
     })
 
@@ -1066,13 +1107,13 @@ describe("/new route", () => {
 
     it("inserts a slash-command block immediately after the edited block", async () => {
       await renderNewRoute()
-      fireEvent.click(screen.getAllByTestId("sortable-block")[0])
+      fireEvent.click(document.querySelector("[data-block-id='b1'] [role='treeitem']")!)
       await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
 
       fireEvent.click(screen.getByTestId("slash-insert-section"))
 
       await waitFor(() => {
-        const rows = screen.getAllByTestId("sortable-block")
+        const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-block-id] [role='treeitem']"))
         expect(rows).toHaveLength(4)
         expect(rows.map((row) => row.textContent)).toEqual([
           expect.stringContaining("First Block"),
@@ -1184,14 +1225,14 @@ describe("/new route", () => {
     it("cmd+click selects multiple blocks and shows bulk actions", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
-        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
       })
 
-      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [role='treeitem']")!, { ctrlKey: true })
 
-      expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("true")
-      expect(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("true")
+      expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")!.getAttribute("data-in-selection")).toBe("true")
+      expect(container.querySelector("[data-block-id='b2'] [role='treeitem']")!.getAttribute("data-in-selection")).toBe("true")
       expect(screen.getByTestId("delete-selected")).toHaveTextContent("Delete Selected (2)")
       expect(screen.getByTestId("duplicate-selected")).toHaveTextContent("Duplicate Selected (2)")
     })
@@ -1199,54 +1240,54 @@ describe("/new route", () => {
     it("ctrl+click (windows/linux) also multi-selects", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
-        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
       })
 
-      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-      fireEvent.click(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!, { metaKey: true })
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b3'] [role='treeitem']")!, { metaKey: true })
 
-      expect(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("true")
+      expect(container.querySelector("[data-block-id='b3'] [role='treeitem']")!.getAttribute("data-in-selection")).toBe("true")
       expect(screen.getByTestId("delete-selected")).toHaveTextContent("Delete Selected (2)")
     })
 
     it("plain click collapses multi-selection to the clicked block", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
-        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
       })
 
-      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
-      fireEvent.click(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [role='treeitem']")!, { ctrlKey: true })
+      fireEvent.click(container.querySelector("[data-block-id='b3'] [role='treeitem']")!)
 
-      expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("false")
-      expect(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("false")
-      expect(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("true")
+      expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")!.getAttribute("data-in-selection")).toBe("false")
+      expect(container.querySelector("[data-block-id='b2'] [role='treeitem']")!.getAttribute("data-in-selection")).toBe("false")
+      expect(container.querySelector("[data-block-id='b3'] [role='treeitem']")!.getAttribute("data-in-selection")).toBe("true")
       expect(screen.queryByTestId("delete-selected")).not.toBeInTheDocument()
     })
 
     it("deselect all clears the selection", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
-        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
       })
 
-      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [role='treeitem']")!, { ctrlKey: true })
       fireEvent.click(screen.getByTestId("deselect-all"))
 
       expect(screen.queryByTestId("delete-selected")).not.toBeInTheDocument()
-      expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("false")
+      expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")!.getAttribute("data-in-selection")).toBe("false")
     })
 
     it("esc clears a multi-selection", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
-        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
       })
 
-      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [role='treeitem']")!, { ctrlKey: true })
       expect(screen.getByTestId("delete-selected")).toHaveTextContent("Delete Selected (2)")
 
       fireEvent.keyDown(window, { key: "Escape" })
@@ -1256,11 +1297,11 @@ describe("/new route", () => {
     it("delete selected requires confirmation then removes the blocks", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
-        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
       })
 
-      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [role='treeitem']")!, { ctrlKey: true })
       fireEvent.click(screen.getByTestId("delete-selected"))
 
       expect(screen.getByText("Delete 2 blocks?")).toBeInTheDocument()
@@ -1278,11 +1319,11 @@ describe("/new route", () => {
     it("cancel keeps the blocks and the selection", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
-        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
       })
 
-      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [role='treeitem']")!, { ctrlKey: true })
       fireEvent.click(screen.getByTestId("delete-selected"))
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
 
@@ -1294,11 +1335,11 @@ describe("/new route", () => {
     it("delete key opens the confirmation dialog", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
-        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
       })
 
-      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [role='treeitem']")!, { ctrlKey: true })
       fireEvent.keyDown(window, { key: "Delete" })
 
       expect(screen.getByText("Delete 2 blocks?")).toBeInTheDocument()
@@ -1307,42 +1348,48 @@ describe("/new route", () => {
     it("duplicate selected duplicates every selected block", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
-        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
       })
 
-      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-      fireEvent.click(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b3'] [role='treeitem']")!, { ctrlKey: true })
       fireEvent.click(screen.getByTestId("duplicate-selected"))
 
       await waitFor(() => {
-        expect(container.querySelectorAll("[data-testid='sortable-block']").length).toBe(5)
+        expect(container.querySelectorAll("[data-block-id] [role='treeitem']").length).toBe(5)
       })
     })
 
     it("duplicate selected inserts each copy after its original preserving selection order", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
-        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
       })
 
-      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-      fireEvent.click(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b3'] [role='treeitem']")!, { ctrlKey: true })
       fireEvent.click(screen.getByTestId("duplicate-selected"))
 
       await waitFor(() => {
-        expect(container.querySelectorAll("[data-testid='sortable-block']").length).toBe(5)
+        expect(container.querySelectorAll("[data-block-id] [role='treeitem']").length).toBe(5)
       })
-      const names = Array.from(container.querySelectorAll("[data-block-id] [data-testid='sortable-block']")).map((el) => el.textContent)
-      expect(names).toEqual(["First Block", "First Block (copy)", "Second Block", "Third Block", "Third Block (copy)"])
+      const names = Array.from(container.querySelectorAll("[data-block-id] [role='treeitem']")).map((el) => el.getAttribute("aria-label"))
+      expect(names).toEqual([
+        "First Block, Section",
+        "First Block (copy), Section",
+        "Second Block, Code Block",
+        "Third Block, Image",
+        "Third Block (copy), Image",
+      ])
       expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
     })
 
     describe("drag and drop reordering", () => {
       async function renderedBlockNames(container: HTMLElement): Promise<string[]> {
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
-        return Array.from(container.querySelectorAll("[data-block-id] [data-testid='sortable-block']")).map((el) => el.textContent ?? "")
+        return Array.from(container.querySelectorAll("[data-block-id] [role='treeitem']")).map((el) => el.getAttribute("aria-label") ?? "")
       }
 
       it("reorders a single block on drop and pushes one undo snapshot", async () => {
@@ -1350,13 +1397,21 @@ describe("/new route", () => {
         await waitFor(() => {
           expect(screen.getByTestId("dnd-context")).toBeInTheDocument()
         })
-        expect(await renderedBlockNames(container)).toEqual(["First Block", "Second Block", "Third Block"])
+        expect(await renderedBlockNames(container)).toEqual([
+          "First Block, Section",
+          "Second Block, Code Block",
+          "Third Block, Image",
+        ])
 
         act(() => {
           dndHandlers.onDragEnd!({ active: { id: "b1" }, over: { id: "b3" } })
         })
 
-        expect(await renderedBlockNames(container)).toEqual(["Second Block", "Third Block", "First Block"])
+        expect(await renderedBlockNames(container)).toEqual([
+          "Second Block, Code Block",
+          "Third Block, Image",
+          "First Block, Section",
+        ])
         expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
       })
 
@@ -1370,7 +1425,11 @@ describe("/new route", () => {
           dndHandlers.onDragEnd!({ active: { id: "b1" }, over: { id: "b1" } })
         })
 
-        expect(await renderedBlockNames(container)).toEqual(["First Block", "Second Block", "Third Block"])
+        expect(await renderedBlockNames(container)).toEqual([
+          "First Block, Section",
+          "Second Block, Code Block",
+          "Third Block, Image",
+        ])
         expect(mockUseDraftFns.pushUndo).not.toHaveBeenCalled()
       })
 
@@ -1384,18 +1443,22 @@ describe("/new route", () => {
           dndHandlers.onDragEnd!({ active: { id: "b1" }, over: null })
         })
 
-        expect(await renderedBlockNames(container)).toEqual(["First Block", "Second Block", "Third Block"])
+        expect(await renderedBlockNames(container)).toEqual([
+          "First Block, Section",
+          "Second Block, Code Block",
+          "Third Block, Image",
+        ])
         expect(mockUseDraftFns.pushUndo).not.toHaveBeenCalled()
       })
 
       it("moves a multi-selection as a group on drag end", async () => {
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
 
-        fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-        fireEvent.click(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!, { ctrlKey: true })
+        fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+        fireEvent.click(container.querySelector("[data-block-id='b3'] [role='treeitem']")!, { ctrlKey: true })
         act(() => {
           dndHandlers.onDragStart!({ active: { id: "b1" } })
         })
@@ -1403,7 +1466,11 @@ describe("/new route", () => {
           dndHandlers.onDragEnd!({ active: { id: "b1" }, over: { id: "b2" } })
         })
 
-        expect(await renderedBlockNames(container)).toEqual(["First Block", "Third Block", "Second Block"])
+        expect(await renderedBlockNames(container)).toEqual([
+          "First Block, Section",
+          "Third Block, Image",
+          "Second Block, Code Block",
+        ])
         expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
       })
     })
@@ -1411,17 +1478,19 @@ describe("/new route", () => {
     it("selection mode checkboxes toggle membership without collapsing", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
-        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
       })
 
       fireEvent.click(screen.getByTestId("select-blocks"))
-      fireEvent.click(screen.getByTestId("check-b1"))
-      fireEvent.click(screen.getByTestId("check-b2"))
-      fireEvent.click(screen.getByTestId("check-b1"))
+      const check = (id: string) => container.querySelector(`[data-block-id='${id}'] [role='checkbox']`)
+      await waitFor(() => expect(check("b1")).not.toBeNull())
+      fireEvent.click(check("b1")!)
+      fireEvent.click(check("b2")!)
+      fireEvent.click(check("b1")!)
 
       expect(screen.getByTestId("delete-selected")).toHaveTextContent("Delete Selected (1)")
-      expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("false")
-      expect(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("true")
+      expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")!.getAttribute("data-in-selection")).toBe("false")
+      expect(container.querySelector("[data-block-id='b2'] [role='treeitem']")!.getAttribute("data-in-selection")).toBe("true")
     })
 
     describe("PDF import", () => {
@@ -1447,7 +1516,7 @@ describe("/new route", () => {
       it("extracts structure and shows the review dialog", async () => {
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
         mockImportDocument.mockResolvedValue(sampleResult(3))
         const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
@@ -1470,7 +1539,7 @@ describe("/new route", () => {
       it("appends the kept items as blocks", async () => {
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
         mockImportDocument.mockResolvedValue(sampleResult(1))
         const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
@@ -1490,7 +1559,7 @@ describe("/new route", () => {
       it("respects items excluded in the review dialog", async () => {
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
         mockImportDocument.mockResolvedValue(sampleResult(1))
         const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
@@ -1514,7 +1583,7 @@ describe("/new route", () => {
       it("shows an error when nothing could be extracted", async () => {
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
         mockImportDocument.mockResolvedValue({
           source: "pdf",
@@ -1541,7 +1610,7 @@ describe("/new route", () => {
         } as any)
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
         mockImportDocument.mockResolvedValue({
           source: "pdf",
@@ -1637,7 +1706,7 @@ describe("/new route", () => {
       it("inserts a dropped image at the drop position", async () => {
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
         mockBlockRects(["b1", "b2", "b3"])
         const target = screen.getByTestId("blocks-drop-target")
@@ -1661,7 +1730,7 @@ describe("/new route", () => {
       it("inserts a dropped code file at the drop position", async () => {
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
         mockBlockRects(["b1", "b2", "b3"])
         const target = screen.getByTestId("blocks-drop-target")
@@ -1680,7 +1749,7 @@ describe("/new route", () => {
       it("computes the drop position from the drop event when dragover was missed", async () => {
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
         mockBlockRects(["b1", "b2", "b3"])
         const target = screen.getByTestId("blocks-drop-target")
@@ -1696,21 +1765,22 @@ describe("/new route", () => {
       it("positions drops relative to the filtered list while search is active", async () => {
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
         mockBlockRects(["b1", "b2", "b3"])
         fireEvent.change(screen.getByPlaceholderText("Search blocks..."), { target: { value: "Second" } })
+        // The filter keeps the matching block plus its section ancestor chain.
         await waitFor(() => {
-          expect(screen.getByTestId("blocks-drop-target").querySelectorAll("[data-block-id]")).toHaveLength(1)
+          expect(screen.getByTestId("blocks-drop-target").querySelectorAll("[data-block-id]")).toHaveLength(2)
         })
         const target = screen.getByTestId("blocks-drop-target")
         const img = new File(["fake-png"], "photo.png", { type: "image/png" })
 
-        await actDrag(target, "dragover", [img], 30)
+        await actDrag(target, "dragover", [img], 120)
         await waitFor(() => {
           expect(container.querySelector("[data-drop-indicator]")).toBeInTheDocument()
         })
-        await actDrag(target, "drop", [img], 30)
+        await actDrag(target, "drop", [img], 120)
 
         fireEvent.change(screen.getByPlaceholderText("Search blocks..."), { target: { value: "" } })
         await waitFor(() => {
@@ -1721,7 +1791,7 @@ describe("/new route", () => {
       it("inserts mixed image and code drops at the drop position", async () => {
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b1'] [role='treeitem']")).toBeInTheDocument()
         })
         mockBlockRects(["b1", "b2", "b3"])
         const target = screen.getByTestId("blocks-drop-target")
@@ -1845,11 +1915,12 @@ describe("/new route", () => {
             ? Promise.resolve({ run_id: "run-1", file_path: "/Runs/Test_Document/Second_Block/Second_Block.py", command: "python3 'Second_Block.py'" })
             : Promise.resolve(undefined),
         )
-        await renderNewRoute()
+        const { container } = await renderNewRoute()
         await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
-        await waitFor(() => expect(screen.getAllByTestId("sortable-block")).toHaveLength(3))
+        await waitFor(() => expect(container.querySelectorAll("[data-block-id] [role='treeitem']")).toHaveLength(3))
 
-        fireEvent.click(screen.getByTestId("run-b2"))
+        fireEvent.click(container.querySelector("[data-block-id='b2'] [aria-label='Actions for Second Block']")!)
+        fireEvent.click(screen.getByText("Run in Terminal"))
         await waitFor(() => {
           expect(mockDesktopInvoke).toHaveBeenCalledWith("run_code_block", {
             blockId: "b2",
@@ -1929,11 +2000,11 @@ describe("/new route", () => {
       it("cleans up pty sessions when a code block is deleted", async () => {
         const { container } = await renderNewRoute()
         await waitFor(() => {
-          expect(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")).toBeInTheDocument()
+          expect(container.querySelector("[data-block-id='b2'] [role='treeitem']")).toBeInTheDocument()
         })
 
-        fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
-        fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+        fireEvent.click(container.querySelector("[data-block-id='b1'] [role='treeitem']")!)
+        fireEvent.click(container.querySelector("[data-block-id='b2'] [role='treeitem']")!, { ctrlKey: true })
         fireEvent.click(screen.getByTestId("delete-selected"))
         fireEvent.click(screen.getByRole("button", { name: "Delete (2)" }))
 

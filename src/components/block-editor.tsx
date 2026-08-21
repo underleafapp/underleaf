@@ -64,6 +64,7 @@ import { serializeTableForAi, serializeChartForAi, displayTable, displayChart, b
 import { InlineAiActions, MathInlineAi, InlineStructuredAi, MermaidInlineAi } from "@/components/inline-ai"
 import { ColorPicker } from "@/components/ui/color-picker"
 import { SlashCommandProvider } from "@/components/slash-command-context"
+import { useActiveBlockActions } from "@/components/active-block-actions"
 
 const EquationPdfPreview = lazy(() => import("@/components/equation-pdf-preview").then((m) => ({ default: m.EquationPdfPreview })))
 
@@ -355,6 +356,7 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as SectionBlockData
   const level = d.level || 1
   const columns = d.columns || 1
+  const activeActions = useActiveBlockActions()
   return (
     <FieldGroup>
       <Field>
@@ -464,6 +466,8 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
             placeholder="Write in Markdown..."
             style={fontStyle(d.fontFamily)}
             enableSlashCommands
+            onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock(); return true } : undefined}
+            onDeleteEmpty={activeActions ? () => { activeActions.removeCurrentBlock(); return true } : undefined}
           />
         </FieldContent>
       </Field>
@@ -1225,6 +1229,7 @@ function TocEditor({ block, onUpdate }: BlockEditorProps) {
 
 function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as AppendixBlockData
+  const activeActions = useActiveBlockActions()
   return (
     <FieldGroup>
       <Field>
@@ -1244,6 +1249,8 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
             placeholder="Appendix content..."
             style={fontStyle(d.fontFamily)}
             enableSlashCommands
+            onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock(); return true } : undefined}
+            onDeleteEmpty={activeActions ? () => { activeActions.removeCurrentBlock(); return true } : undefined}
           />
         </FieldContent>
       </Field>

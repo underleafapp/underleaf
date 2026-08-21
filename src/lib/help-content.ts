@@ -89,11 +89,25 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Arranging & Organizing",
         content: [
-          { type: "p", text: "Drag the grip handle (six dots) on any block to reorder it in the sidebar." },
+          { type: "p", text: "Drag the grip handle (six dots) on any row in the Blocks sidebar to reorder it. The outline mirrors your document's heading hierarchy, so you can collapse sections or search across all block content." },
           { type: "ul", items: [
             "Selection mode: click the ⋯ menu next to the title → \"Select blocks\" to enter multi-select mode",
             "Bulk operations: select multiple blocks to delete or rearrange them",
           ]},
+        ],
+      },
+      {
+        heading: "The Document Canvas",
+        content: [
+          { type: "p", text: "All blocks live on one continuous canvas. The block you're working on expands into its editor; everything else stays readable as a live preview. Scroll the page and blocks activate automatically as they reach the top — click any preview to jump in, or pick a row from the outline." },
+          { type: "kbd-list", items: [
+            { key: "↑ / ↓", desc: "Previous / next block (when not typing)" },
+            { key: "Alt+↑ / Alt+↓", desc: "Previous / next block (also while typing)" },
+            { key: "Enter", desc: "At the end of a text block, create the next one" },
+            { key: "Backspace", desc: "On an empty text block, remove it" },
+            { key: "Escape", desc: "Collapse the active block back to its preview" },
+          ]},
+          { type: "p", text: "Use the sliders icon at the top right of the canvas to switch column width and text size. Drag the ⠿ handle to reorder blocks, and \"+\" to insert any block type." },
         ],
       },
       {
@@ -370,6 +384,18 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             { key: "Cmd+Enter", desc: "Compile PDF (show preview)" },
             { key: "Cmd+Shift+Enter", desc: "Compile & download PDF" },
             { key: "Cmd+/", desc: "Open help center" },
+          ]},
+        ],
+      },
+      {
+        heading: "Document Canvas",
+        content: [
+          { type: "kbd-list", items: [
+            { key: "↑ / ↓", desc: "Move between blocks (when not typing)" },
+            { key: "Alt+↑ / Alt+↓", desc: "Previous / next block (also while typing)" },
+            { key: "Enter", desc: "At the end of a text block, create the next one" },
+            { key: "Backspace", desc: "On an empty text block, remove it" },
+            { key: "Escape", desc: "Collapse the active block back to its preview" },
           ]},
         ],
       },
