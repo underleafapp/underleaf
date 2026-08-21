@@ -55,23 +55,12 @@ export function extractJson(raw: string): unknown | null {
   return extractBalancedJson(out)
 }
 
-function extractBalancedJson(source: string): unknown | null {
-  const CLOSE: Record<string, string> = { "{": "}", "[": "]" }
-  let start = -1
-  let open: "{" | "[" | null = null
-  for (let i = 0; i < source.length; i++) {
-    const ch = source[i]
-    if (ch === "{" || ch === "[") {
-      start = i
-      open = ch
-      break
-    }
-  }
-  if (start === -1 || !open) return null
-
+function parseBalancedCandidate(source: string, start: number, open: "{" | "["): unknown | null {
+  const close = open === "{" ? "}" : "]"
   let depth = 0
   let inString = false
   let escaped = false
+
   for (let i = start; i < source.length; i++) {
     const ch = source[i]
     if (inString) {
@@ -85,10 +74,20 @@ function extractBalancedJson(source: string): unknown | null {
       continue
     }
     if (ch === open) depth++
-    else if (ch === CLOSE[open]) {
+    else if (ch === close) {
       depth--
       if (depth === 0) return tryParse(source.slice(start, i + 1))
     }
+  }
+  return null
+}
+
+function extractBalancedJson(source: string): unknown | null {
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i]
+    if (ch !== "{" && ch !== "[") continue
+    const parsed = parseBalancedCandidate(source, i, ch)
+    if (parsed !== null) return parsed
   }
   return null
 }
