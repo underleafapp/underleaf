@@ -143,7 +143,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   refreshUser: async () => {
     set({ loading: true })
     const data = await fetchFullUser()
-    set({ user: data.user, loading: false })
+    set({ user: data.user, loading: false, effectiveUserId: data.user ? data.user.id : getUserId() })
     applyUserOnboardingState(data.user)
     return data.user
   },
@@ -173,7 +173,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       })
     }
 
-    set({ user: data.user, loading: false })
+    set({ user: data.user, loading: false, effectiveUserId: data.user ? data.user.id : anonymousId })
     applyUserOnboardingState(data.user)
   },
 }))
