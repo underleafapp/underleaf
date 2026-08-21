@@ -114,20 +114,19 @@ export async function createSession(
     ).bind(sessionId, userId, now, expiresAt).run()
   )
 
-  const activeCount = await d1Query(
+  // Keep the newest sessions with one set-based mutation. A separate COUNT
+  // followed by LIMIT (count - max) can over-prune when concurrent creators
+  // both observe the same stale count before either deletion runs.
+  await d1Query(
     db.prepare(
-      "SELECT COUNT(*) as count FROM sessions WHERE user_id = ? AND expires_at > ? AND deleted_at IS NULL"
-    ).bind(userId, now).first<{ count: number }>()
-  ).catch(() => null)
-
-  if (activeCount && activeCount.count > MAX_ACTIVE_SESSIONS_PER_USER) {
-    await db.prepare(
       `UPDATE sessions SET deleted_at = ? WHERE id IN (
-        SELECT id FROM sessions WHERE user_id = ? AND expires_at > ? AND deleted_at IS NULL
-        ORDER BY expires_at ASC LIMIT ?
+        SELECT id FROM sessions
+        WHERE user_id = ? AND expires_at > ? AND deleted_at IS NULL
+        ORDER BY expires_at DESC, created_at DESC, id DESC
+        LIMIT -1 OFFSET ?
       )`
-    ).bind(now, userId, now, activeCount.count - MAX_ACTIVE_SESSIONS_PER_USER).run()
-  }
+    ).bind(now, userId, now, MAX_ACTIVE_SESSIONS_PER_USER).run()
+  )
 
   const cookie = serializeCookie(SESSION_COOKIE, sessionId, SESSION_TTL_DAYS * 24 * 60 * 60)
   return { sessionId, cookie }
