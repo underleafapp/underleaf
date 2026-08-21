@@ -1,4 +1,4 @@
-import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handleSubscriptionUpdated, type Env, type WebhookPayload } from "./webhook-utils"
+import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handleSubscriptionUpdated, handlePaymentSucceeded, handlePaymentFailed, type Env, type WebhookPayload } from "./webhook-utils"
 import type { Logger } from "../utils/logger"
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -71,6 +71,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       case "subscription.updated":
       case "subscription.plan_changed":
         await handleSubscriptionUpdated(env, event, logger)
+        break
+      case "payment.succeeded":
+        await handlePaymentSucceeded(env, event, logger)
+        break
+      case "payment.failed":
+        await handlePaymentFailed(env, event, logger)
         break
       default:
         logger.info("Unhandled webhook event", { type: event.type })

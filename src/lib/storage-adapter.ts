@@ -179,6 +179,13 @@ export function parseUnderleafFile(json: string): UnderleafImport | { error: str
   if (!validation.valid) return { error: validation.error }
 
   const data = validation.data
+  const seenIds = new Set<string>()
+  for (const b of data.blocks) {
+    if (seenIds.has(b.id)) {
+      return { error: `Found duplicate block id "${b.id}" in .underleaf file` }
+    }
+    seenIds.add(b.id)
+  }
   const blocks = deserializeBlocksFromData(data.blocks, data.images)
 
   return {
@@ -200,20 +207,32 @@ function desktopFileBaseName(title: string): string {
   return sanitized || "Untitled"
 }
 
-function parseVersionSnapshots(raw: string): VersionSnapshot[] {
+/** File name for direct document writes: unlike the Save As dialog default
+ * there is no "Untitled" fallback, so an empty title yields a dotfile. */
+function desktopSaveFileName(title: string): string {
+  return `${title.replace(/[^a-zA-Z0-9_-]/g, "_")}.underleaf`
+}
+
+/**
+ * Parses a versions sidecar. Returns null only when the content is not JSON at
+ * all (corrupt file) so callers can refuse to build on it; valid JSON of the
+ * wrong shape recovers to an empty history.
+ */
+function parseVersionSnapshots(raw: string): VersionSnapshot[] | null {
+  let parsed: unknown
   try {
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((value): value is VersionSnapshot => {
-      if (typeof value !== "object" || value === null) return false
-      const candidate = value as Record<string, unknown>
-      return typeof candidate.id === "string"
-        && typeof candidate.timestamp === "number"
-        && Number.isFinite(candidate.timestamp)
-    })
+    parsed = JSON.parse(raw)
   } catch {
-    return []
+    return null
   }
+  if (!Array.isArray(parsed)) return []
+  return parsed.filter((value): value is VersionSnapshot => {
+    if (typeof value !== "object" || value === null) return false
+    const candidate = value as Record<string, unknown>
+    return typeof candidate.id === "string"
+      && typeof candidate.timestamp === "number"
+      && Number.isFinite(candidate.timestamp)
+  })
 }
 
 // --- Desktop File Storage ---
@@ -228,7 +247,7 @@ const desktopStorage = {
       await invoke("write_underleaf_file", { path: currentPath, data: JSON.stringify(data, null, 2) })
     } else {
       const dir = await invoke<string>("get_documents_dir")
-      const path = `${dir}/${desktopFileBaseName(title)}.underleaf`
+      const path = `${dir}/${desktopSaveFileName(title)}`
       await invoke("write_underleaf_file", { path, data: JSON.stringify(data, null, 2) })
       currentFilePath = path
     }
@@ -329,6 +348,14 @@ const desktopStorage = {
     try {
       const raw = await invoke<string>("read_underleaf_file", { path }).catch(() => "[]")
       const existing = parseVersionSnapshots(raw)
+      if (existing === null) {
+        // A returned id becomes the parent pointer of later snapshots, so it
+        // must only be handed out once the snapshot is actually persisted. A
+        // corrupt versions file would be overwritten with a fresh single-entry
+        // file, destroying unreadable history — refuse instead.
+        logger.warn(`[storage-adapter] refusing to snapshot onto a corrupt versions file: ${path}`)
+        return ""
+      }
 
       const serializedBlocks = _blocks.map(b => {
         const serialized = serializeBlock(b)
@@ -375,6 +402,10 @@ const desktopStorage = {
     try {
       const raw = await invoke<string>("read_underleaf_file", { path })
       const all = parseVersionSnapshots(raw)
+      if (all === null) {
+        logger.warn(`[storage-adapter] desktop versions file is corrupt: ${path}`)
+        return []
+      }
       // No draftId filter: the versions file is already per-document, and the
       // in-memory draft id may legitimately differ (e.g. a deleted file was
       // recreated from its template under the same path — old history must
@@ -414,7 +445,7 @@ const desktopStorage = {
     return chain
   },
 
-  async deleteVersionSnapshot(_id: string): Promise<void> {
+  async deleteVersionSnapshot(_snapshotId: string, _draftId?: string): Promise<void> {
     try {
       const dir = await invoke<string>("get_documents_dir")
       const files = await invoke<string[]>("list_directory", { path: dir })
@@ -423,7 +454,8 @@ const desktopStorage = {
         try {
           const raw = await invoke<string>("read_underleaf_file", { path: file })
           const snaps = parseVersionSnapshots(raw)
-          const idx = snaps.findIndex(s => s.id === _id)
+          if (snaps === null) continue
+          const idx = snaps.findIndex(s => s.id === _snapshotId)
           if (idx !== -1) {
             snaps.splice(idx, 1)
             await invoke("write_underleaf_file", { path: file, data: JSON.stringify(snaps, null, 2) })
