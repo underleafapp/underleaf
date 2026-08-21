@@ -114,7 +114,24 @@ function chunkByGaps(lines: RawLine[], gapFactor: number): RawLine[][] {
 }
 
 function joinLines(lines: RawLine[]): string {
-  return lines.map((l) => l.text.trim()).filter(Boolean).join(" ")
+  let result = ""
+  for (const line of lines) {
+    const text = line.text.trim()
+    if (!text) continue
+    if (!result) {
+      result = text
+      continue
+    }
+    // PDF text extraction commonly preserves a visual line-break inside a
+    // hyphenated word. Repair only an unambiguous letter/number continuation;
+    // prose with an intentional terminal hyphen remains untouched otherwise.
+    if (/[\p{L}\p{N}]-$/u.test(result) && /^[\p{L}\p{N}]/u.test(text)) {
+      result = result.slice(0, -1) + text
+    } else {
+      result += ` ${text}`
+    }
+  }
+  return result
 }
 
 export function classifyPage(lines: RawLine[], page: number, options?: ClassifyOptions): ImportItem[] {
@@ -130,7 +147,7 @@ export function classifyPage(lines: RawLine[], page: number, options?: ClassifyO
     .filter((l) => !BULLET_RE.test(l.text) && !ORDERED_RE.test(l.text))
     .map((l) => l.size)
   const roughMedian = median(roughSizes)
-  const bodySizes = roughSizes.filter((s) => roughMedian <= 0 || s <= roughMedian * 1.3)
+  const bodySizes = roughSizes.filter((s) => roughMedian <= 0 || s <= roughMedian * 1.15)
   const bodyMedian = median(bodySizes)
 
   // Median gap between consecutive lines; paragraph breaks are gaps well
@@ -194,6 +211,7 @@ export function classifyPage(lines: RawLine[], page: number, options?: ClassifyO
         j++
       }
       if (listItems.length > 0) {
+        const firstMarker = lines[i]?.text.match(/^(\d{1,3})[.)]\s+/)
         items.push({
           kind: "list",
           page,
@@ -201,6 +219,7 @@ export function classifyPage(lines: RawLine[], page: number, options?: ClassifyO
           engine: "text",
           y: listY,
           ordered,
+          ...(ordered && firstMarker ? { start: Number(firstMarker[1]) } : {}),
           items: listItems,
         })
       }

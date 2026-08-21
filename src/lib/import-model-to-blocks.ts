@@ -241,7 +241,7 @@ export function importModelToBlocks(
           id: crypto.randomUUID(),
           type: "list",
           name: getDefaultBlockName("list"),
-          data: { ordered: item.ordered, items: listItems, start: 1 },
+          data: { ordered: item.ordered, items: listItems, start: item.start ?? 1 },
         })
         markContent(page)
         break
@@ -324,6 +324,19 @@ export function importModelToBlocks(
           type: "blockquote",
           name: getDefaultBlockName("blockquote"),
           data: { quote, variant: "bordered" },
+        })
+        markContent(page)
+        break
+      }
+      case "footnote": {
+        const content = sanitizeImportText(item.text, MAX_IMPORT_BLOCKQUOTE_CHARS).trim()
+        if (!content) break
+        flushSection()
+        blocks.push({
+          id: crypto.randomUUID(),
+          type: "footnote",
+          name: getDefaultBlockName("footnote"),
+          data: { content, ...(item.label ? { label: sanitizeImportText(item.label, MAX_IMPORT_CAPTION_CHARS).trim() } : {}) },
         })
         markContent(page)
         break

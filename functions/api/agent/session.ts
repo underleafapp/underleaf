@@ -137,7 +137,20 @@ export async function saveSession(
       ? session.blocks.slice(0, MAX_SESSION_BLOCKS)
       : session.blocks
 
-    const serializedMessages = JSON.stringify(messages)
+    // Image bytes are hydrated only for the active model request. Persist the
+    // owner-scoped upload reference, never the potentially large data URL.
+    const persistedMessages = messages.map((message) => {
+      if (!Array.isArray(message.content)) return message
+      return {
+        ...message,
+        content: message.content.map((part) => {
+          if (part?.type !== "image_data") return part
+          const { data: _data, ...reference } = part
+          return { ...reference, type: "image_ref" }
+        }),
+      }
+    })
+    const serializedMessages = JSON.stringify(persistedMessages)
     const serializedBlocks = JSON.stringify(blocks)
     const pdfOptions = JSON.stringify(session.pdfOptions)
     const blockDefaults = session.blockDefaults ? JSON.stringify(session.blockDefaults) : null

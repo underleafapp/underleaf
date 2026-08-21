@@ -65,9 +65,9 @@ describe("getPreview", () => {
     expect(getPreview(block({ language: "rust" }, { type: "code" }))).toBe("rust")
   })
 
-  it("shows the image caption or an upload prompt", () => {
+  it("shows the image caption or an empty preview", () => {
     expect(getPreview(block({ caption: "Diagram" }, { type: "image" }))).toBe("Diagram")
-    expect(getPreview(block({}, { type: "image" }))).toBe("Upload an image")
+    expect(getPreview(block({}, { type: "image" }))).toBe("")
   })
 
   it("shows the problem number", () => {
@@ -350,6 +350,15 @@ describe("SortableBlock interactions", () => {
   it("shows Enable in the menu for a disabled block", () => {
     renderBlock({ block: block({ heading: "H" }, { disabled: true }), onToggleDisabled: vi.fn() })
     expect(screen.getByRole("button", { name: "Enable" })).toBeInTheDocument()
+  })
+
+  it("dims disabled content without making the card transparent", () => {
+    const { container } = renderBlock({ block: block({ heading: "H" }, { disabled: true }) })
+    const card = container.querySelector('[data-slot="card"]')!
+    const content = card.querySelector('[data-slot="card-content"]')!
+
+    expect(card.className).not.toContain("opacity-50")
+    expect(content.className).toContain("opacity-50")
   })
 
   it("runs a code block from the menu", () => {

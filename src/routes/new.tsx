@@ -26,7 +26,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, SlidersIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, RocketIcon, SignInIcon, ClipboardIcon, CursorIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, RocketIcon, SignInIcon, ClipboardIcon, CursorIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, PlayIcon, UploadIcon, TerminalIcon, CheckSquareIcon, CopyIcon, EyeIcon, EyeSlashIcon, CodeIcon, FloppyDiskIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -55,9 +55,9 @@ import {
 } from "@/lib/block-operations"
 import { Analytics } from "@/lib/analytics"
 import { useAuth } from "@/lib/auth"
-import { useRegisterCommands } from "@/components/command-menu"
+import { useRegisterCommands, type Command } from "@/components/command-menu"
 import { OnboardingTour } from "@/components/onboarding-tour"
-import { TOUR_BLOCK_ADDED_EVENT, TOUR_COMPILE_EVENT } from "@/lib/onboarding"
+import { consumeNewSignupPending, hasNewSignupPending, isTourCompleted, TOUR_BLOCK_ADDED_EVENT, TOUR_COMPILE_EVENT } from "@/lib/onboarding"
 import { useTheme } from "@/lib/theme-provider"
 import {
   DropdownMenu,
@@ -87,6 +87,7 @@ import { SwipeableChatItem } from "@/components/swipeable-chat-item"
 import { BlockPickerPopover } from "@/components/block-picker-popover"
 import { BlockPickerDock } from "@/components/block-picker-dock"
 import { BlockEditor } from "@/components/block-editor"
+import { FocusModeEditor } from "@/components/focus-mode-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
 import { motion, AnimatePresence } from "motion/react"
@@ -109,7 +110,7 @@ import type { MenuAction } from "@/lib/desktop-menu-actions"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 
 
-import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile, validateDocxFile, isImageFile } from "@/lib/validation"
+import { validateBlocks, validatePdfOptions, validateImageFile, isImageFile } from "@/lib/validation"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError } from "@/lib/typst"
 import { useCompileStore } from "@/lib/compile-store"
@@ -125,11 +126,15 @@ import { TemplatePicker } from "@/components/template-picker"
 import { SaveTemplateDialog } from "@/components/save-template-dialog"
 import { DownloadDialog } from "@/components/download-dialog"
 import { ImportDialog } from "@/components/import-dialog"
-import { PdfImportReviewDialog } from "@/components/pdf-import-review-dialog"
+import { DocumentImportReviewDialog } from "@/components/document-import-review-dialog"
 import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storage"
 import { importModelToBlocks } from "@/lib/import-model-to-blocks"
-import type { ImportItem, PdfImportResult } from "@/lib/import-model"
+import { releaseImportPreviews, type DocumentImportResult, type ImportItem } from "@/lib/import-model"
+import { releasePreviewUrl } from "@/lib/image-preview-lifecycle"
+import { importDocument, mergeCloudOcrResult } from "@/lib/document-import"
 import { getBlockLimit as getBlockLimitForPlan, getImageLimit as getImageLimitForPlan, getPdfImportLimits } from "@/lib/plan-limits"
+import { BLOCK_CATALOG } from "@/lib/block-catalog"
+import { modDisplay } from "@/lib/platform"
 
 import type { TemplateDefinition } from "@/types/template"
 import { SignInDialog } from "@/components/sign-in-dialog"
@@ -245,7 +250,7 @@ function NewAssignment() {
   const { user, effectiveUserId, loading } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
 
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, pushUndo, pushUndoDebounced, beginUndoTransaction, cancelUndoTransaction, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan, fallbackTemplate)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, pushUndoDebounced, finalizeUndoGroup, beginUndoTransaction, cancelUndoTransaction, saveStatus, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan, fallbackTemplate)
   const isDesktop = useBreakpoint("desktop")
   const isWide = useBreakpoint("wide")
 
@@ -458,10 +463,70 @@ function NewAssignment() {
   const imageInputRef = useRef<HTMLInputElement>(null)
   const mainRef = useRef<HTMLElement>(null)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
+  const [focusMode, setFocusMode] = useState(false)
+  const [focusActiveBlockId, setFocusActiveBlockId] = useState<string | null>(null)
+  const focusEntryTabRef = useRef<"editor" | "agent">("editor")
+  const focusDraftIdRef = useRef(draftId)
+
+  const enterFocusMode = useCallback(() => {
+    const currentBlocks = useDraftStore.getState().blocks
+    const persistedSelection = useDraftStore.getState().selectedId
+    const initialBlockId = currentBlocks.some((block) => block.id === persistedSelection)
+      ? persistedSelection
+      : currentBlocks[0]?.id ?? null
+    focusEntryTabRef.current = centerTab
+    setCenterTab("editor")
+    setMobileBlocksOpen(false)
+    setFocusActiveBlockId(initialBlockId)
+    setFocusMode(true)
+    if (initialBlockId) focusEditorBlock(initialBlockId)
+  }, [centerTab])
+
+  const exitFocusMode = useCallback(() => {
+    const activeElement = document.activeElement
+    if (activeElement instanceof HTMLElement) activeElement.blur()
+    finalizeUndoGroup()
+    const currentSelection = useDraftStore.getState().selectedId
+    const activeStillExists = focusActiveBlockId
+      && useDraftStore.getState().blocks.some((block) => block.id === focusActiveBlockId)
+    if (activeStillExists && currentSelection !== focusActiveBlockId) {
+      setSelectedId(focusActiveBlockId)
+    }
+    setFocusMode(false)
+    setCenterTab(focusEntryTabRef.current)
+  }, [finalizeUndoGroup, focusActiveBlockId, setSelectedId])
+
+  const activateFocusBlock = useCallback((blockId: string) => {
+    if (!useDraftStore.getState().blocks.some((block) => block.id === blockId)) return
+    const activeElement = document.activeElement
+    if (activeElement instanceof HTMLElement) activeElement.blur()
+    finalizeUndoGroup()
+    setFocusActiveBlockId(blockId)
+    focusEditorBlock(blockId)
+  }, [finalizeUndoGroup])
+
+  useEffect(() => {
+    if (focusDraftIdRef.current === draftId) return
+    focusDraftIdRef.current = draftId
+    setFocusMode(false)
+    setFocusActiveBlockId(null)
+  }, [draftId])
+
+  useEffect(() => {
+    if (!focusMode) return
+    if (blocks.length === 0) {
+      setFocusActiveBlockId(null)
+      return
+    }
+    if (!blocks.some((block) => block.id === focusActiveBlockId)) {
+      setFocusActiveBlockId(blocks[0].id)
+    }
+  }, [blocks, focusActiveBlockId, focusMode])
 
   useEffect(() => subscribeToEditorNavigation(() => setCenterTab("editor")), [])
   const [previewOpen, setPreviewOpen] = useState(false)
   const [tourOpen, setTourOpen] = useState(false)
+  const signupUpgradeShownRef = useRef(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
   const [importDialogOpen, setImportDialogOpen] = useState(false)
   const importDialogRef = useRef<{
@@ -471,10 +536,24 @@ function NewAssignment() {
     onNewDraft: () => void
     onAppend: () => void
   } | null>(null)
-  const [pdfImport, setPdfImport] = useState<{ file: File; result: PdfImportResult } | null>(null)
+  const [pdfImport, setPdfImport] = useState<{ file: File; result: DocumentImportResult } | null>(null)
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
   const [customTemplates, setCustomTemplates] = useState<TemplateDefinition[]>([])
+
+  const openSignupUpgrade = useCallback(() => {
+    if (signupUpgradeShownRef.current || !consumeNewSignupPending()) return
+    signupUpgradeShownRef.current = true
+    setShowUpgradeDialog("signup")
+  }, [])
+
+  // If the new account had already completed the local tour before signing
+  // up, there is no tour callback to wait for. Show the offer on first render.
+  useEffect(() => {
+    if (isLoaded && !loading && userPlan !== "anonymous" && isTourCompleted() && hasNewSignupPending()) {
+      openSignupUpgrade()
+    }
+  }, [isLoaded, loading, openSignupUpgrade, userPlan])
 
   const openTemplatePicker = () => {
     loadCustomTemplates().then(setCustomTemplates).catch((err) => {
@@ -754,15 +833,13 @@ function NewAssignment() {
             const store = useDraftStore.getState()
             const current = store.blocks.find((b) => b.id === id && b.type === "image")
             const oldPreview = (current?.data as ImageBlockData | undefined)?.preview
-            if (oldPreview && oldPreview.startsWith("blob:")) {
-              URL.revokeObjectURL(oldPreview)
-            }
             const updatedBlocks = store.blocks.map((b) =>
               b.id === id && b.type === "image"
                 ? { ...b, data: { ...b.data, imageUrl: result.url, contentType: result.contentType, file: null, preview: "" } } as Block
                 : b,
             )
             store.setBlocks(updatedBlocks)
+            releasePreviewUrl(oldPreview)
             setStatus(id, "done")
             return result
           } catch (err) {
@@ -835,7 +912,7 @@ function NewAssignment() {
           const newId = crypto.randomUUID()
           const storage = getStorage()
           await storage.save(newId, result.title, result.pdfOptions, newBlocks, null, result.template, undefined)
-          await switchDraft(newId)
+          await navigate({ to: "/new", search: { draft: newId } })
           toast.success(`Imported "${result.title}"`)
         },
         onAppend: () => {
@@ -992,6 +1069,15 @@ function NewAssignment() {
     if (!deleteTargetIds) return
     const ids = deleteTargetIds
     setDeleteTargetIds(null)
+    if (focusMode && focusActiveBlockId && ids.includes(focusActiveBlockId)) {
+      const liveBlocks = useDraftStore.getState().blocks
+      const removedIds = new Set(ids)
+      const activeIndex = liveBlocks.findIndex((block) => block.id === focusActiveBlockId)
+      const next = liveBlocks.slice(Math.max(activeIndex + 1, 0)).find((block) => !removedIds.has(block.id))
+        ?? liveBlocks.slice(0, Math.max(activeIndex, 0)).reverse().find((block) => !removedIds.has(block.id))
+        ?? null
+      setFocusActiveBlockId(next?.id ?? null)
+    }
     removeBlocks(ids)
   }
 
@@ -1006,14 +1092,15 @@ function NewAssignment() {
     return { ...data } as Block["data"]
   }
 
-  const duplicateBlocks = (ids: string[]) => {
+  const duplicateBlocks = (ids: string[], selectCopies = true): string[] => {
+    const currentBlocks = useDraftStore.getState().blocks
     const targets = ids
-      .map((id) => findBlockById(blocks, id))
+      .map((id) => findBlockById(currentBlocks, id))
       .filter((b): b is Block => Boolean(b))
-    if (targets.length === 0) return
-    if (!canAddBlocks(blocks, targets.length)) return
+    if (targets.length === 0) return []
+    if (!canAddBlocks(currentBlocks, targets.length)) return []
     const imageTargets = targets.filter((t) => t.type === "image").length
-    if (imageTargets > 0 && !canAddImages(blocks, imageTargets)) return
+    if (imageTargets > 0 && !canAddImages(currentBlocks, imageTargets)) return []
     pushUndo()
     const copies: Block[] = targets.map((t) => ({
       id: crypto.randomUUID(),
@@ -1035,25 +1122,30 @@ function NewAssignment() {
       }
       return result
     })
-    setSelectedId(copyIds[copyIds.length - 1])
-    setSelectedIds(copyIds)
+    if (selectCopies) {
+      setSelectedId(copyIds[copyIds.length - 1])
+      setSelectedIds(copyIds)
+    }
     for (const t of targets) {
-      Analytics.blockAdded(t.type, blocks.length + targets.length)
+      Analytics.blockAdded(t.type, currentBlocks.length + targets.length)
     }
     window.dispatchEvent(new Event(TOUR_BLOCK_ADDED_EVENT))
+    return copyIds
   }
 
-  const addBlock = (type: BlockType) => {
-    if (!canAddBlocks(blocks, 1)) return
-    if (type === "image" && !canAddImages(blocks, 1)) return
+  const addBlock = (type: BlockType, selectBlock = true): string | null => {
+    const currentBlocks = useDraftStore.getState().blocks
+    if (!canAddBlocks(currentBlocks, 1)) return null
+    if (type === "image" && !canAddImages(currentBlocks, 1)) return null
     pushUndo()
     const id = crypto.randomUUID()
     const defaults = blockDefaults[type as keyof BlockDefaultsMap] as Record<string, unknown> | undefined
     const data = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
-    setBlocks((prev) => [...prev, { id, type, data, name: getDefaultBlockName(type) }])
-    setSelectedId(id)
-    Analytics.blockAdded(type, blocks.length + 1)
+    useDraftStore.getState().setBlocks([...currentBlocks, { id, type, data, name: getDefaultBlockName(type) }])
+    if (selectBlock) setSelectedId(id)
+    Analytics.blockAdded(type, currentBlocks.length + 1)
     window.dispatchEvent(new Event(TOUR_BLOCK_ADDED_EVENT))
+    return id
   }
 
   const toggleBlocksDisabled = (ids: string[]) => {
@@ -1088,7 +1180,7 @@ function NewAssignment() {
       )
   }
 
-  const insertBlockAt = (id: string, type: BlockType, offset: number): string | null => {
+  const insertBlockAt = (id: string, type: BlockType, offset: number, selectBlock = true): string | null => {
     const currentBlocks = useDraftStore.getState().blocks
     if (!currentBlocks.some((block) => block.id === id)) return null
     if (!canAddBlocks(currentBlocks, 1)) return null
@@ -1099,9 +1191,11 @@ function NewAssignment() {
     const data = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
     const newBlock: Block = { id: newId, type, data, name: getDefaultBlockName(type) }
     useDraftStore.getState().setBlocks(insertBlockAtOperation(currentBlocks, id, newBlock, offset))
-    setSelectedId(newId)
-    setSelectedIds([])
-    setSelectionMode(false)
+    if (selectBlock) {
+      setSelectedId(newId)
+      setSelectedIds([])
+      setSelectionMode(false)
+    }
     Analytics.blockAdded(type, currentBlocks.length + 1)
     window.dispatchEvent(new Event(TOUR_BLOCK_ADDED_EVENT))
     return newId
@@ -2023,7 +2117,7 @@ function NewAssignment() {
           const newId = crypto.randomUUID()
           const storage = getStorage()
           await storage.save(newId, result.title, result.pdfOptions, newBlocks, null, result.template, undefined)
-          await switchDraft(newId)
+          await navigate({ to: "/new", search: { draft: newId } })
           toast.success(`Imported "${result.title}"`)
         },
         onAppend: () => {
@@ -2045,24 +2139,16 @@ function NewAssignment() {
   }
 
   const handleImportPdf = async (file: File) => {
-    const validationError = validatePdfFile(file)
-    if (validationError) {
-      toast.error(validationError)
-      return
-    }
     const loadingToast = toast.loading("Extracting structure from PDF...")
     try {
-      const { extractPdfStructure } = await import("@/lib/pdf-import")
-      const isAuthenticated = Boolean(userRef.current && userRef.current.plan !== "anonymous")
       let lastProgress = 0
-      const result = await extractPdfStructure(file, {
-        useVision: true,
-        isAuthenticated,
-        onProgress: (page, total) => {
-          const pct = Math.round((page / total) * 100)
+      const result = await importDocument(file, {
+        localOcr: true,
+        onProgress: ({ stage, completed, total }) => {
+          const pct = stage === "extracting" || stage === "local-ocr" ? Math.round((completed / Math.max(1, total)) * 100) : 100
           if (pct !== lastProgress) {
             lastProgress = pct
-            toast.loading(`Extracting structure from PDF... ${pct}%`, { id: "pdf-import" })
+            toast.loading(`${stage === "local-ocr" ? "Recovering text locally" : "Extracting structure from PDF"}... ${pct}%`, { id: "pdf-import" })
           }
         },
       })
@@ -2075,7 +2161,13 @@ function NewAssignment() {
       }
 
       setPdfImport({ file, result })
-      Analytics.fileImported("pdf", result.items.length)
+      Analytics.fileImported("pdf", result.items.length, {
+        pageCount: result.totalPages,
+        warningCount: result.warnings?.length ?? 0,
+        durationMs: result.stats?.durationMs,
+        partial: result.pages.some((page) => page.engine === "failed"),
+        localOcr: true,
+      })
     } catch (err: any) {
       toast.dismiss(loadingToast)
       toast.dismiss("pdf-import")
@@ -2085,92 +2177,113 @@ function NewAssignment() {
   }
   useEffect(() => { handleImportPdfRef.current = handleImportPdf }, [handleImportPdf])
 
-  const applyPdfImport = (items: ImportItem[], mode: "new" | "append") => {
+  const retryPdfImportPage = async (pageNumber: number): Promise<void> => {
     const source = pdfImport
-    if (!source) return
-    const newBlocks = importModelToBlocks(items)
+    if (!source) throw new Error("Import session expired. Please select the file again.")
+    const isAuthenticated = Boolean(userRef.current && userRef.current.plan !== "anonymous")
+    if (!isAuthenticated) throw new Error("Sign in to retry a page with AI reconstruction")
+
+    const { extractScannedPages } = await import("@/lib/pdf-import/vision")
+    const vision = await extractScannedPages(source.file, {
+      pageNumbers: [pageNumber],
+      isAuthenticated: true,
+    })
+    const oldPageItems = source.result.items.filter((item) => item.page === pageNumber)
+    releaseImportPreviews(oldPageItems)
+    setPdfImport((current) => {
+      if (!current) return current
+      return { ...current, result: mergeCloudOcrResult(current.result, vision, [pageNumber]) }
+    })
+  }
+
+  const requestCloudOcr = async (pageNumbers: number[]): Promise<void> => {
+    const source = pdfImport
+    if (!source || source.result.source !== "pdf") return
+    const isAuthenticated = Boolean(userRef.current && userRef.current.plan !== "anonymous")
+    if (!isAuthenticated) throw new Error("Sign in to use cloud OCR")
+    const { extractScannedPages } = await import("@/lib/pdf-import/vision")
+    const cloud = await extractScannedPages(source.file, { pageNumbers, isAuthenticated: true })
+    setPdfImport((current) => current ? { ...current, result: mergeCloudOcrResult(current.result, cloud, pageNumbers) } : current)
+  }
+
+  const applyPdfImport = async (items: ImportItem[], mode: "new" | "append", options: { insertPageBreaks: boolean }) => {
+    const source = pdfImport
+    if (!source) throw new Error("Import session expired. Please select the file again.")
+    const newBlocks = importModelToBlocks(items, options)
+    const keptPreviews = new Set(items.flatMap((item) => item.kind === "image" && item.preview ? [item.preview] : []))
+
+    if (newBlocks.length === 0) {
+      throw new Error("The selected content could not be converted into editor blocks")
+    }
+    if (mode === "append") {
+      if (!canAddBlocks(blocksRef.current, newBlocks.length)) {
+        throw new Error("This import exceeds your block limit")
+      }
+      const imageCount = newBlocks.filter((block) => block.type === "image").length
+      if (imageCount > 0 && !canAddImages(blocksRef.current, imageCount)) {
+        throw new Error("This import exceeds your image limit")
+      }
+    }
+
     const fileName = source.file.name
-    setPdfImport(null)
     if (mode === "new") {
-      void (async () => {
-        try {
-          const newId = crypto.randomUUID()
-          const storage = getStorage()
-          await storage.save(newId, source.result.title, pdfOptions, newBlocks, null, undefined, undefined)
-          await switchDraft(newId)
-          toast.success(`Imported "${source.result.title}"`)
-        } catch (err: any) {
-          toast.error(err?.message || "Failed to create the new draft")
-          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
-        }
-      })()
+      const newId = crypto.randomUUID()
+      const storage = getStorage()
+      // Keep the review dialog open until the draft is persisted: on failure
+      // the dialog surfaces the error and lets the user retry instead of
+      // leaving them with nothing but a missed toast. Previews stay alive so
+      // the dialog keeps rendering the source while it is still open.
+      try {
+        await storage.save(newId, source.result.title, pdfOptions, newBlocks, null, undefined, undefined)
+      } catch (err) {
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
+        throw err
+      }
+      releaseImportPreviews(source.result.items, keptPreviews)
+      setPdfImport(null)
+      try {
+        // Change the route after the write so useDraft performs its normal
+        // hydration path for the new identifier. Calling switchDraft directly
+        // can silently no-op when the draft index has not observed the write yet.
+        await navigate({ to: "/new", search: { draft: newId } })
+        toast.success(`Imported "${source.result.title}"`)
+      } catch (err) {
+        // The draft is saved server-side; only opening it failed.
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
+        toast.error("The draft was created, but opening it failed. Find it in your drafts list.")
+      }
     } else {
+      releaseImportPreviews(source.result.items, keptPreviews)
+      setPdfImport(null)
       pushUndo()
-      setBlocks((prev) => {
-        if (!canAddBlocks(prev, newBlocks.length)) return prev
-        const imageCount = newBlocks.filter(b => b.type === "image").length
-        if (imageCount > 0 && !canAddImages(prev, imageCount)) return prev
-        return [...prev, ...newBlocks]
-      })
+      setBlocks((prev) => [...prev, ...newBlocks])
       setSelectedId(newBlocks[0]?.id)
       toast.success(`Appended ${newBlocks.length} block(s) from "${fileName}"`)
     }
   }
 
   const handleImportDocx = async (file: File) => {
-    const validationError = validateDocxFile(file)
-    if (validationError) {
-      toast.error(validationError)
-      return
-    }
     const loadingToast = toast.loading("Converting Word document...")
     try {
-      const { extractDocx } = await import("@/lib/docx-extract")
-      const result = await extractDocx(file)
+      const result = await importDocument(file, {
+        localOcr: false,
+        onProgress: ({ stage, completed, total }) => toast.loading(`Converting Word document... ${stage === "extracting" ? Math.round((completed / Math.max(1, total)) * 100) : 100}%`, { id: "docx-import" }),
+      })
       toast.dismiss(loadingToast)
-      if (result.sections.length === 0) {
+      toast.dismiss("docx-import")
+      if (result.items.length === 0) {
         toast.error("No content could be extracted from this Word document")
         return
       }
-      const totalWords = result.sections.reduce((sum, s) => sum + s.content.split(/\s+/).filter(Boolean).length, 0)
-      const fileName = file.name
-      const summary = `${result.sections.length} section(s) · ~${totalWords.toLocaleString()} words extracted`
-      const newBlocks: Block[] = result.sections.map((section) => ({
-        id: crypto.randomUUID(),
-        type: "section" as const,
-        name: section.heading || `Section`,
-        data: {
-          heading: section.heading,
-          content: section.content,
-          level: 1,
-        },
-      }))
-      Analytics.fileImported("docx", newBlocks.length)
-      openImportDialogRef.current?.({
-        fileName,
-        fileType: "docx",
-        summary,
-        onNewDraft: async () => {
-          const newId = crypto.randomUUID()
-          const storage = getStorage()
-          await storage.save(newId, result.title, pdfOptions, newBlocks, null, undefined, undefined)
-          await switchDraft(newId)
-          toast.success(`Imported "${result.title}"`)
-        },
-        onAppend: () => {
-          pushUndo()
-          setBlocks((prev) => {
-            if (!canAddBlocks(prev, newBlocks.length)) return prev
-            const imageCount = newBlocks.filter(b => b.type === "image").length
-            if (imageCount > 0 && !canAddImages(prev, imageCount)) return prev
-            return [...prev, ...newBlocks]
-          })
-          setSelectedId(newBlocks[0]?.id)
-          toast.success(`Appended ${newBlocks.length} section(s) from "${fileName}"`)
-        },
+      setPdfImport({ file, result })
+      Analytics.fileImported("docx", result.items.length, {
+        pageCount: result.totalPages,
+        warningCount: result.warnings?.length ?? 0,
+        durationMs: result.stats?.durationMs,
       })
     } catch (err: any) {
       toast.dismiss(loadingToast)
+      toast.dismiss("docx-import")
       toast.error(err?.message || "Failed to import Word document")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "docxImport" })
     }
@@ -2213,6 +2326,337 @@ function NewAssignment() {
     saveNow(true)
   }
 
+  const editorCommands = useMemo<Command[]>(() => {
+    const compileCommand: Command = compile.isPending
+      ? {
+          id: "cancel-compilation",
+          label: "Cancel Compilation",
+          description: "Stop the current PDF build",
+          icon: XIcon,
+          shortcut: modDisplay("Cmd+Enter"),
+          keywords: ["compile", "abort", "stop", "build"],
+          onSelect: handleAbortCompile,
+        }
+      : {
+          id: "compile-pdf",
+          label: "Compile PDF",
+          description: isUploadingImages ? "Wait for images to finish uploading" : "Build a fresh PDF preview",
+          icon: PlayIcon,
+          shortcut: modDisplay("Cmd+Enter"),
+          keywords: ["build", "render", "preview", "typst"],
+          disabled: isUploadingImages,
+          onSelect: handleCompile,
+        }
+
+    const commands: Command[] = [
+      {
+        id: "open-document",
+        label: "Open Document",
+        description: "Open an Underleaf document from your device",
+        icon: UploadIcon,
+        shortcut: modDisplay("Cmd+Alt+O"),
+        keywords: ["import", "file", "underleaf", "load"],
+        onSelect: () => {
+          if (isDesktopEnv()) handleOpenFile()
+          else handleOpenFileBrowser()
+        },
+      },
+      {
+        id: "save-document",
+        label: "Save",
+        description: "Save the current document",
+        icon: FloppyDiskIcon,
+        shortcut: modDisplay("Cmd+S"),
+        keywords: ["write", "persist"],
+        onSelect: saveNow,
+      },
+      {
+        id: "save-as-template",
+        label: "Save as Template",
+        description: "Turn this document into a reusable template",
+        icon: BookIcon,
+        keywords: ["template", "duplicate", "reuse"],
+        onSelect: handleSaveAsTemplate,
+      },
+      {
+        id: "import-underleaf",
+        label: "Import .underleaf",
+        description: "Bring an Underleaf document into this workspace",
+        icon: UploadIcon,
+        keywords: ["open", "file", "import"],
+        onSelect: handleOpenFileBrowser,
+      },
+      {
+        id: "import-pdf",
+        label: "Import PDF",
+        description: "Extract document content from a PDF",
+        icon: FileTextIcon,
+        keywords: ["upload", "extract", "document"],
+        onSelect: handleOpenPdfFileBrowser,
+      },
+      {
+        id: "import-docx",
+        label: "Import Word Document",
+        description: "Extract content from a .docx file",
+        icon: FileTextIcon,
+        keywords: ["word", "docx", "upload", "extract"],
+        onSelect: handleOpenDocxFileBrowser,
+      },
+      {
+        id: "import-image",
+        label: "Import Image",
+        description: "Add one or more images to the document",
+        icon: FileTextIcon,
+        keywords: ["picture", "photo", "upload", "figure"],
+        onSelect: handleOpenImageFileBrowser,
+      },
+      ...(canUndo ? [{
+        id: "undo",
+        label: "Undo",
+        description: "Reverse the last document change",
+        icon: ArrowCounterClockwiseIcon,
+        shortcut: modDisplay("Cmd+Z"),
+        keywords: ["back", "revert"],
+        onSelect: undo,
+      }] : []),
+      ...(canRedo ? [{
+        id: "redo",
+        label: "Redo",
+        description: "Restore the last undone change",
+        icon: ArrowClockwiseIcon,
+        shortcut: modDisplay("Cmd+Shift+Z"),
+        keywords: ["forward", "restore"],
+        onSelect: redo,
+      }] : []),
+      {
+        id: "version-history",
+        label: "Version History",
+        description: "Review and restore saved versions",
+        icon: ClockCounterClockwiseIcon,
+        shortcut: modDisplay("Cmd+Alt+Y"),
+        keywords: ["versions", "restore", "snapshots"],
+        onSelect: handleOpenVersionHistory,
+      },
+      {
+        id: "select-all-blocks",
+        label: "Select All Blocks",
+        description: `Select all ${blocks.length} blocks in this document`,
+        icon: CheckSquareIcon,
+        shortcut: modDisplay("Cmd+A"),
+        keywords: ["selection", "blocks", "edit"],
+        disabled: blocks.length === 0,
+        onSelect: handleSelectAll,
+      },
+      ...(selectionMode ? [{
+        id: "finish-selection",
+        label: "Finish Selection",
+        description: "Leave multi-select mode",
+        icon: CheckIcon,
+        keywords: ["done", "select", "cancel"],
+        onSelect: handleDeselectAll,
+      }] : [{
+        id: "start-selection",
+        label: "Select Blocks",
+        description: "Choose multiple blocks for a batch action",
+        icon: CheckSquareIcon,
+        keywords: ["selection", "multi-select", "batch"],
+        onSelect: handleStartSelection,
+      }]),
+      ...(selectedIds.length > 0 ? [
+        {
+          id: "deselect-all-blocks",
+          label: `Deselect All (${selectedIds.length})`,
+          description: "Clear the current block selection",
+          icon: XIcon,
+          keywords: ["selection", "clear"],
+          onSelect: handleDeselectAll,
+        },
+        {
+          id: "duplicate-selected-blocks",
+          label: `Duplicate Selected (${selectedIds.length})`,
+          description: "Copy the selected blocks in place",
+          icon: CopyIcon,
+          keywords: ["copy", "clone", "selection"],
+          onSelect: () => duplicateBlocks(selectedIds),
+        },
+        {
+          id: "delete-selected-blocks",
+          label: `Delete Selected (${selectedIds.length})`,
+          description: "Remove the selected blocks",
+          icon: TrashIcon,
+          keywords: ["remove", "selection", "delete"],
+          onSelect: () => requestDeleteBlocks(),
+        },
+      ] : []),
+      compileCommand,
+      {
+        id: "download-pdf",
+        label: "Download PDF",
+        description: isUploadingImages ? "Wait for images to finish uploading" : "Compile and download the PDF",
+        icon: DownloadSimpleIcon,
+        shortcut: modDisplay("Cmd+Shift+Enter"),
+        keywords: ["export", "build", "file"],
+        disabled: compile.isPending || isUploadingImages,
+        onSelect: handleDownloadClick,
+      },
+      {
+        id: "export-docx",
+        label: "Export as Word",
+        description: "Create a .docx version of this document",
+        icon: FileTextIcon,
+        keywords: ["word", "docx", "download"],
+        disabled: compile.isPending || isUploadingImages,
+        onSelect: handleExportDocx,
+      },
+      {
+        id: "export-markdown",
+        label: "Export as Markdown",
+        description: "Export the document as Markdown text",
+        icon: FileTextIcon,
+        keywords: ["md", "text", "download"],
+        onSelect: handleExportMarkdown,
+      },
+      {
+        id: "export-html",
+        label: "Export as HTML",
+        description: "Export the document as a web page",
+        icon: CodeIcon,
+        keywords: ["web", "html", "download"],
+        onSelect: handleExportHtml,
+      },
+      {
+        id: "export-underleaf",
+        label: "Export as .underleaf",
+        description: "Download an editable Underleaf document",
+        icon: DownloadSimpleIcon,
+        keywords: ["backup", "file", "download"],
+        onSelect: handleExportUnderleaf,
+      },
+      ...(isWide ? [{
+        id: "toggle-pdf-preview",
+        label: showPdfPreview ? "Hide PDF Preview" : "Show PDF Preview",
+        description: showPdfPreview ? "Give the editor more room" : "Open the live PDF preview",
+        icon: showPdfPreview ? EyeSlashIcon : EyeIcon,
+        keywords: ["preview", "pdf", "panel"],
+        onSelect: handleTogglePdfPreview,
+      }] : []),
+      ...(isDesktopEnv() ? [{
+        id: "toggle-terminal",
+        label: showTerminal ? "Hide Terminal" : "Show Terminal",
+        description: "Open the local code terminal",
+        icon: TerminalIcon,
+        keywords: ["shell", "console", "code", "desktop"],
+        onSelect: () => setShowTerminal((value) => !value),
+      }] : []),
+      {
+        id: "toggle-block-toolbar",
+        label: showBlockDock ? "Hide Block Toolbar" : "Show Block Toolbar",
+        description: "Toggle the quick insert toolbar",
+        icon: SquaresFourIcon,
+        keywords: ["blocks", "insert", "dock", "toolbar"],
+        onSelect: () => setShowBlockDock(!showBlockDock),
+      },
+      {
+        id: "toggle-agent-tab",
+        label: pdfOptions.showAgentTab ? "Hide AI Agent Tab" : "Show AI Agent Tab",
+        description: "Toggle the document assistant panel",
+        icon: ChatTextIcon,
+        keywords: ["ai", "assistant", "chat", "panel"],
+        onSelect: () => setPdfOptions((options) => ({ ...options, showAgentTab: !options.showAgentTab })),
+      },
+      {
+        id: "toggle-source-tab",
+        label: pdfOptions.showSourceTab ? "Hide Source Tab" : "Show Source Tab",
+        description: "Toggle the raw Typst source panel",
+        icon: CodeIcon,
+        keywords: ["typst", "source", "code"],
+        onSelect: () => setPdfOptions((options) => ({ ...options, showSourceTab: !options.showSourceTab })),
+      },
+      {
+        id: "document-settings",
+        label: "Document Settings",
+        description: "Configure fonts, layout, and PDF options",
+        icon: SlidersIcon,
+        keywords: ["preferences", "pdf", "layout", "fonts"],
+        onSelect: () => setSettingsOpen(true),
+      },
+      ...([
+        ["pageNumbers", "Page Numbers", pdfOptions.pageNumbers ?? true],
+        ["header", "Header", pdfOptions.header ?? false],
+        ["footer", "Footer", pdfOptions.footer ?? true],
+        ["syntaxHighlighting", "Syntax Highlighting", pdfOptions.syntaxHighlighting ?? true],
+        ["lineNumbers", "Code Line Numbers", pdfOptions.lineNumbers ?? false],
+      ] as Array<[string, string, boolean]>).map(([key, label, enabled]) => ({
+        id: `toggle-${key}`,
+        label: `${enabled ? "Hide" : "Show"} ${label}`,
+        description: `Toggle ${label.toLowerCase()} in the generated PDF`,
+        icon: CheckIcon,
+        keywords: ["document", "pdf", label.toLowerCase()],
+        onSelect: () => setPdfOptions((options) => ({ ...options, [key]: !options[key as keyof typeof options] })),
+      })),
+      ...BLOCK_CATALOG.map((block) => ({
+        id: `insert-block-${block.type}`,
+        label: `Insert ${block.label}`,
+        description: `Add a ${block.label.toLowerCase()} to the document`,
+        icon: block.icon,
+        keywords: ["insert", "block", ...block.keywords],
+        disabled: blocks.length >= getBlockLimit(),
+        onSelect: () => addBlock(block.type),
+      })),
+    ]
+
+    return commands
+  }, [
+    addBlock,
+    blocks.length,
+    canRedo,
+    canUndo,
+    compile.isPending,
+    duplicateBlocks,
+    handleCompile,
+    handleDownloadClick,
+    handleExportDocx,
+    handleExportHtml,
+    handleExportMarkdown,
+    handleExportUnderleaf,
+    handleOpenDocxFileBrowser,
+    handleOpenFile,
+    handleOpenFileBrowser,
+    handleOpenImageFileBrowser,
+    handleOpenPdfFileBrowser,
+    handleOpenVersionHistory,
+    handleSaveAsTemplate,
+    handleStartSelection,
+    handleTogglePdfPreview,
+    isDesktop,
+    isUploadingImages,
+    isWide,
+    pdfOptions,
+    redo,
+    requestDeleteBlocks,
+    saveNow,
+    selectedIds,
+    selectionMode,
+    setPdfOptions,
+    setSettingsOpen,
+    setShowBlockDock,
+    showBlockDock,
+    showPdfPreview,
+    showTerminal,
+    undo,
+    userPlan,
+  ])
+
+  useRegisterCommands("Editor", editorCommands)
+
+  useRegisterCommands("View", useMemo(() => [{
+    id: "toggle-focus-mode",
+    label: focusMode ? "Exit Focus Mode" : "Enter Focus Mode",
+    description: focusMode ? "Return to the standard editor layout" : "Write in a distraction-free document canvas",
+    shortcut: modDisplay("Cmd+Shift+F"),
+    onSelect: focusMode ? exitFocusMode : enterFocusMode,
+  }], [enterFocusMode, exitFocusMode, focusMode]))
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const isInput = isEditingTarget(e.target)
@@ -2253,6 +2697,13 @@ function NewAssignment() {
         }
 
         switch (e.key.toLowerCase()) {
+          case "f":
+            if (e.shiftKey && !e.altKey) {
+              e.preventDefault()
+              if (focusMode) exitFocusMode()
+              else enterFocusMode()
+            }
+            break
           case "s":
             if (!e.altKey) {
               e.preventDefault()
@@ -2338,7 +2789,7 @@ function NewAssignment() {
 
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleNewDraft, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs, handleSelectAll, selectionMode, selectedIds, requestDeleteBlocks])
+  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleNewDraft, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs, handleSelectAll, selectionMode, selectedIds, requestDeleteBlocks, focusMode, enterFocusMode, exitFocusMode])
 
   useEffect(() => {
     const handlePaste = async (e: ClipboardEvent) => {
@@ -2568,6 +3019,68 @@ function NewAssignment() {
   }, [isWide, pdfOptions, showBlockDock, showPdfPreview, theme])
 
   const selected = isLoaded ? findBlockById(blocks, selectedId ?? "") : null
+  const availableBlockLabels = useMemo(() => collectBlockLabels(blocks, {
+    figureLabels: pdfOptions.figureLabels,
+    tableLabels: pdfOptions.tableLabels,
+    mathLabels: pdfOptions.mathLabels,
+  }), [blocks, pdfOptions.figureLabels, pdfOptions.mathLabels, pdfOptions.tableLabels])
+
+  const moveFocusBlock = (blockId: string, direction: -1 | 1) => {
+    const currentBlocks = useDraftStore.getState().blocks
+    const currentIndex = currentBlocks.findIndex((block) => block.id === blockId)
+    const targetIndex = currentIndex + direction
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= currentBlocks.length) return
+    finalizeUndoGroup()
+    pushUndo()
+    useDraftStore.getState().setBlocks(reorderSingleBlock(currentBlocks, blockId, currentBlocks[targetIndex].id))
+    setFocusActiveBlockId(blockId)
+    focusEditorBlock(blockId)
+    Analytics.blockReordered(currentBlocks.length)
+  }
+
+  const duplicateFocusBlock = (blockId: string) => {
+    finalizeUndoGroup()
+    const copyIds = duplicateBlocks([blockId], false)
+    const copyId = copyIds[copyIds.length - 1]
+    if (!copyId) return
+    setFocusActiveBlockId(copyId)
+    focusEditorBlock(copyId)
+  }
+
+  const insertFocusBlockAfter = (blockId: string, type: BlockType = "section") => {
+    finalizeUndoGroup()
+    const newId = insertBlockAt(blockId, type, 1, false)
+    if (!newId) return false
+    setFocusActiveBlockId(newId)
+    focusEditorBlock(newId)
+    return true
+  }
+
+  const renderDocumentBlockEditor = (block: Block) => (
+    <BlockEditor
+      block={block}
+      onUpdate={updateBlock}
+      onNameChange={renameBlock}
+      enforceMandatory={pdfOptions.enforceMandatory}
+      syntaxHighlighting={pdfOptions.syntaxHighlighting}
+      onRunCodeBlock={isDesktopEnv() ? handleRunCodeBlock : undefined}
+      onSaveBlockDefaults={saveBlockDefault}
+      onClearBlockDefaults={clearBlockDefault}
+      blockDefaultsExist={!!blockDefaults[block.type as keyof BlockDefaultsMap]}
+      availableLabels={availableBlockLabels}
+      canInsertBlock={(type) => canInsertBlockAt(block.id, type)}
+      onSlashCommandOpen={beginUndoTransaction}
+      onSlashCommandCancel={cancelUndoTransaction}
+      onInsertBlock={(type) => focusMode
+        ? insertFocusBlockAfter(block.id, type)
+        : (() => {
+            const newId = insertBlockAt(block.id, type, 1)
+            if (!newId) return false
+            focusEditorBlock(newId)
+            return true
+          })()}
+    />
+  )
 
   function matchesSearch(block: Block, query: string): boolean {
     if (!query.trim()) return true
@@ -2797,7 +3310,7 @@ function NewAssignment() {
           }
         }}
       />
-      <EditorToolbar
+      {!focusMode && <EditorToolbar
         data-tour="toolbar"
         compilePending={compile.isPending}
         onUndo={undo}
@@ -2833,16 +3346,20 @@ function NewAssignment() {
         onOpenPreview={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }}
         hasUnviewedBlocks={hasUnviewedBlocks}
         hasUnviewedCompile={hasUnviewedCompile}
-      />
-      <div className="flex flex-1 min-h-0 relative md:pt-2 mac:md:pt-0">
+        onEnterFocusMode={enterFocusMode}
+        onDuplicateBlock={(id) => duplicateBlocks([id])}
+        onMoveBlockToTop={moveBlocksToTopFor}
+        onMoveBlockToBottom={moveBlocksToBottomFor}
+      />}
+      <div className={cn("flex flex-1 min-h-0 relative", focusMode ? "md:pt-0" : "md:pt-2 mac:md:pt-0")}>
         <BlockPickerDock
           data-tour="dock"
           onAdd={addBlock}
-          visible={showBlockDock}
+          visible={showBlockDock && !focusMode}
           canAddBlocks={canAddBlocks}
           canAddImages={canAddImages}
         />
-        <div className={cn("flex-col mb-3 mac:mb-0", isDesktop ? "flex" : "hidden md:flex shrink-0 w-80")} style={isDesktop ? { width: leftPanelWidth, flexShrink: 0 } : undefined}>
+        <div className={cn("flex-col mb-3 mac:mb-0", isDesktop ? "flex" : "hidden md:flex shrink-0 w-80", focusMode && "!hidden")} style={isDesktop ? { width: leftPanelWidth, flexShrink: 0 } : undefined}>
           <div className={cn("flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden relative transition-opacity duration-200 mac:bg-transparent mac:dark:bg-transparent mac:rounded-none mac:border-r mac:border-border/60", isDraggingFile && "opacity-50")}>
             <AnimatePresence>
               {showBlocksOverlay && (
@@ -3086,12 +3603,12 @@ function NewAssignment() {
 
         </div>
 
-        <div
+        {!focusMode && <div
           className="hidden xl:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
           onMouseDown={handleLeftResizeStart}
         >
           <div className="size-1 rounded-full bg-transparent group-hover:bg-border/60 transition-colors duration-200" />
-        </div>
+        </div>}
 
       <Sheet open={versionHistoryOpen} onOpenChange={(open) => { setVersionHistoryOpen(open); if (open) { loadVersions(); setRestoredVersionId(null) } }}>
         <SheetContent side="right" className="w-80 p-0 flex flex-col">
@@ -3198,7 +3715,7 @@ function NewAssignment() {
         if (v === "agent") { setHasUnviewedAgentMessage(false); syncAgentBadge(false) }
         if (v === "editor") setHasUnviewedEditorSelection(false);
       }} className="flex-1 flex flex-col min-w-0 min-h-0 relative">
-        {pdfOptions.showAgentTab && (
+        {pdfOptions.showAgentTab && !focusMode && (
           <div className="hidden md:flex items-center justify-center shrink-0 py-1 absolute top-3 left-0 right-0 z-10">
             <TabsList className="h-11 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none inline-flex items-center overflow-hidden relative">
               <TabsTrigger
@@ -3270,10 +3787,16 @@ function NewAssignment() {
           </div>
         )}
 
-        <main ref={mainRef} className={cn("flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background md:rounded-2xl md:mb-3 md:pt-8 touch-pan-y mac:bg-transparent mac:dark:bg-transparent mac:md:rounded-none mac:md:mb-0", !showPdfPreview && "wide:mr-3 mac:wide:mr-0")}>
+        <main ref={mainRef} className={cn(
+          "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background touch-pan-y",
+          focusMode
+            ? "m-0 rounded-none"
+            : "md:rounded-2xl md:mb-3 md:pt-8 mac:bg-transparent mac:dark:bg-transparent mac:md:rounded-none mac:md:mb-0",
+          !focusMode && !showPdfPreview && "wide:mr-3 mac:wide:mr-0",
+        )}>
 
         {/* Mobile toolbar */}
-        <div className="flex md:hidden items-center justify-between px-3 py-2 border-none shrink-0 relative min-h-[44px]">
+        {!focusMode && <div className="flex md:hidden items-center justify-between px-3 py-2 border-none shrink-0 relative min-h-[44px]">
           <div className="shrink-0 flex items-center gap-1 z-20">
             <Button variant="secondary" size="icon-sm" className="rounded-full" onClick={handleOpenVersionHistory} data-cuelume-press title="Version history">
               <ClockCounterClockwiseIcon className="size-4" />
@@ -3524,10 +4047,10 @@ function NewAssignment() {
             <SlidersIcon className="size-4" />
           </Button>
         </div>
-      </div>
+      </div>}
 
         {/* Mobile quick actions */}
-        <div className="md:hidden flex items-center justify-between gap-1 px-3 py-1.5 border-none relative min-h-[40px]">
+        {!focusMode && <div className="md:hidden flex items-center justify-between gap-1 px-3 py-1.5 border-none relative min-h-[40px]">
           {pdfOptions.showAgentTab && (
             <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 z-10">
               <Tabs value={centerTab} onValueChange={(v) => { 
@@ -3624,11 +4147,51 @@ function NewAssignment() {
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-        </div>
+        </div>}
 
 
-          <TabsContent value="editor" keepMounted className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)] transition-opacity duration-200 data-[state=inactive]:hidden data-[state=active]:animate-in data-[state=active]:fade-in-50">
-            {selected ? (
+          <TabsContent value="editor" keepMounted className={cn(
+            "flex-1 flex flex-col min-h-0 outline-none transition-opacity duration-200 data-[state=inactive]:hidden data-[state=active]:animate-in data-[state=active]:fade-in-50",
+            focusMode ? "overflow-hidden p-0" : "overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)]",
+          )}>
+            {focusMode ? (
+              <FocusModeEditor
+                blocks={blocks}
+                activeBlockId={focusActiveBlockId}
+                title={title}
+                saveStatus={saveStatus}
+                canUndo={canUndo}
+                canRedo={canRedo}
+                onTitleChange={(nextTitle) => {
+                  pushUndoDebounced()
+                  setTitle(nextTitle)
+                }}
+                onSelect={activateFocusBlock}
+                onMove={moveFocusBlock}
+                onDuplicate={duplicateFocusBlock}
+                onDelete={(blockId) => {
+                  finalizeUndoGroup()
+                  requestDeleteBlocks([blockId])
+                }}
+                onInsertAfter={(blockId) => { insertFocusBlockAfter(blockId) }}
+                onAddFirstBlock={() => {
+                  finalizeUndoGroup()
+                  const newId = addBlock("section", false)
+                  if (!newId) return
+                  setFocusActiveBlockId(newId)
+                  focusEditorBlock(newId)
+                }}
+                onUndo={undo}
+                onRedo={redo}
+                onOpenPreview={() => {
+                  Analytics.previewOpened()
+                  setPreviewOpen(true)
+                  setHasUnviewedCompile(false)
+                }}
+                onExit={exitFocusMode}
+                renderEditor={renderDocumentBlockEditor}
+              />
+            ) : selected ? (
               <div>
                 {selectedIds.length > 1 && (
                   <div className="mb-2">
@@ -3637,31 +4200,7 @@ function NewAssignment() {
                     </span>
                   </div>
                 )}
-                <BlockEditor
-                  block={selected}
-                  onUpdate={updateBlock}
-                  onNameChange={renameBlock}
-                  enforceMandatory={pdfOptions.enforceMandatory}
-                  syntaxHighlighting={pdfOptions.syntaxHighlighting}
-                  onRunCodeBlock={isDesktopEnv() ? handleRunCodeBlock : undefined}
-                  onSaveBlockDefaults={saveBlockDefault}
-                  onClearBlockDefaults={clearBlockDefault}
-                  blockDefaultsExist={!!blockDefaults[selected.type as keyof BlockDefaultsMap]}
-                  availableLabels={collectBlockLabels(blocks, {
-                    figureLabels: pdfOptions.figureLabels,
-                    tableLabels: pdfOptions.tableLabels,
-                    mathLabels: pdfOptions.mathLabels,
-                  })}
-                  canInsertBlock={(type) => canInsertBlockAt(selected.id, type)}
-                  onSlashCommandOpen={beginUndoTransaction}
-                  onSlashCommandCancel={cancelUndoTransaction}
-                  onInsertBlock={(type) => {
-                    const newId = insertBlockAt(selected.id, type, 1)
-                    if (!newId) return false
-                    focusEditorBlock(newId)
-                    return true
-                  }}
-                />
+                {renderDocumentBlockEditor(selected)}
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
@@ -3726,7 +4265,7 @@ function NewAssignment() {
       </main>
       </Tabs>
 
-        {showPdfPreview && isWide && (
+        {!focusMode && showPdfPreview && isWide && (
           <>
             <div
               className="hidden wide:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
@@ -3759,7 +4298,7 @@ function NewAssignment() {
       {isDesktopEnv() && (
         <TerminalPanel
           ref={terminalRef}
-          visible={showTerminal}
+          visible={showTerminal && !focusMode}
           onClose={() => setShowTerminal(false)}
           runState={runState}
           onKillRun={handleKillRun}
@@ -3807,9 +4346,11 @@ function NewAssignment() {
                       ? userPlan === "free"
                         ? "You've reached the 30-image limit for your current plan. Upgrade to Premium for unlimited images."
                         : "You've reached the 10-image limit. Sign in for higher limits or upgrade to Premium for unlimited images."
-                      : showUpgradeDialog === "templates"
-                        ? "Publishing templates to the marketplace is a Premium feature. Upgrade to publish."
-                        : "Upgrade to Premium for access to higher limits and better features."}
+                        : showUpgradeDialog === "templates"
+                          ? "Publishing templates to the marketplace is a Premium feature. Upgrade to publish."
+                          : showUpgradeDialog === "signup"
+                            ? "Your free account is ready. Upgrade to Premium for higher limits, unlimited images, and more powerful features."
+                          : "Upgrade to Premium for access to higher limits and better features."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
@@ -4036,14 +4577,20 @@ function NewAssignment() {
         }}
       />
 
-      <PdfImportReviewDialog
+      <DocumentImportReviewDialog
         open={pdfImport !== null}
         file={pdfImport?.file as File}
-        result={pdfImport?.result as PdfImportResult}
+        result={pdfImport?.result as DocumentImportResult}
         limits={getPdfImportLimits(userPlan)}
-        onCancel={() => setPdfImport(null)}
-        onNewDraft={(items) => applyPdfImport(items, "new")}
-        onAppend={(items) => applyPdfImport(items, "append")}
+        onCancel={() => {
+          if (pdfImport) releaseImportPreviews(pdfImport.result.items)
+          setPdfImport(null)
+        }}
+        onRetryPage={userPlan !== "anonymous" ? retryPdfImportPage : undefined}
+        cloudOcrPages={pdfImport?.result.source === "pdf" ? pdfImport.result.pages.filter((page) => page.engine === "failed").map((page) => page.number) : []}
+        onCloudOcr={userPlan !== "anonymous" ? requestCloudOcr : undefined}
+        onNewDraft={(items, options) => applyPdfImport(items, "new", options)}
+        onAppend={(items, options) => applyPdfImport(items, "append", options)}
       />
 
       {userPlan !== "anonymous" && (
@@ -4053,6 +4600,7 @@ function NewAssignment() {
           canChat={userPlan !== "anonymous"}
           open={tourOpen}
           onOpenChange={setTourOpen}
+          onEnd={openSignupUpgrade}
           onStepActive={handleTourStepActive}
           autoStart={isDesktop}
         />

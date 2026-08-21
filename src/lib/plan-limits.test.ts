@@ -9,6 +9,7 @@ describe("normalizePlan", () => {
     expect(normalizePlan("free")).toBe("free")
     expect(normalizePlan("pro")).toBe("pro")
     expect(normalizePlan("premium")).toBe("premium")
+    expect(normalizePlan(" Premium ")).toBe("premium")
   })
 })
 
@@ -36,5 +37,6 @@ describe("getPdfImportLimits", () => {
     expect(getPdfImportLimits("pro")).toEqual({ blockLimit: 50, imageLimit: 10 })
     expect(getPdfImportLimits("anonymous")).toEqual({ blockLimit: 50, imageLimit: 10 })
     expect(getPdfImportLimits("premium")).toBeUndefined()
+    expect(getPdfImportLimits(" Premium ")).toBeUndefined()
   })
 })

@@ -1,4 +1,5 @@
 const TOUR_COMPLETED_KEY = "underleaf:tour-completed"
+const NEW_SIGNUP_PENDING_KEY = "underleaf:new-signup-pending"
 const ONBOARDING_COMPLETE_URL = "/api/auth/onboarding-complete"
 
 export const TOUR_BLOCK_ADDED_EVENT = "underleaf:onboarding:block-added"
@@ -23,6 +24,34 @@ export function resetTourCompleted(): void {
   try {
     localStorage.removeItem(TOUR_COMPLETED_KEY)
   } catch {}
+}
+
+/**
+ * Keeps the one-time post-signup offer alive while the OAuth redirect moves
+ * through the landing page and into the editor. Session storage prevents the
+ * offer from resurfacing in a later browser session.
+ */
+export function markNewSignupPending(): void {
+  try {
+    sessionStorage.setItem(NEW_SIGNUP_PENDING_KEY, "true")
+  } catch {}
+}
+
+export function hasNewSignupPending(): boolean {
+  try {
+    return sessionStorage.getItem(NEW_SIGNUP_PENDING_KEY) === "true"
+  } catch {
+    return false
+  }
+}
+
+/** Consumes the pending signup offer exactly once. */
+export function consumeNewSignupPending(): boolean {
+  if (!hasNewSignupPending()) return false
+  try {
+    sessionStorage.removeItem(NEW_SIGNUP_PENDING_KEY)
+  } catch {}
+  return true
 }
 
 /**

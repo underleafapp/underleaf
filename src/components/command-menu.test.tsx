@@ -45,7 +45,7 @@ describe("CommandMenu", () => {
     )
   }
 
-  type FixtureCommand = { id: string; label: string; onSelect: () => void }
+  type FixtureCommand = { id: string; label: string; description?: string; keywords?: string[]; shortcut?: string; onSelect: () => void }
 
   function RegisteringFixture({ commands }: { commands: FixtureCommand[] }) {
     useRegisterCommands("Custom", commands)
@@ -63,6 +63,7 @@ describe("CommandMenu", () => {
 
   afterEach(() => {
     queryClient.clear()
+    localStorage.removeItem("underleaf-command-menu-recent:v1")
     mockDesktop.isDesktop = false
     cleanup()
   })
@@ -217,6 +218,55 @@ describe("CommandMenu", () => {
     await openMenu()
     expect(screen.getByText("Export PDF")).toBeDefined()
     expect(screen.getByText("⇧⌘E")).toBeDefined()
+  })
+
+  it("renders command descriptions in the action hub", async () => {
+    render(
+      <TestWrapper>
+        <RegisteringFixture commands={[{ id: "c1", label: "Export PDF", description: "Build and download a PDF", onSelect: () => {} }]} />
+      </TestWrapper>,
+    )
+    await openMenu()
+    expect(screen.getByText("Build and download a PDF")).toBeDefined()
+  })
+
+  it("promotes selected commands to Suggested and removes their duplicate", async () => {
+    const action = vi.fn()
+    render(
+      <TestWrapper>
+        <RegisteringFixture commands={[{ id: "c1", label: "Archive Draft", onSelect: action }]} />
+      </TestWrapper>,
+    )
+    await openMenu()
+    fireEvent.click(screen.getByText("Archive Draft"))
+    expect(action).toHaveBeenCalledTimes(1)
+
+    await openMenu()
+    expect(screen.getByText("Suggested")).toBeDefined()
+    expect(screen.getAllByText("Archive Draft")).toHaveLength(1)
+  })
+
+  it("deduplicates recent commands and keeps the history capped at eight", async () => {
+    localStorage.setItem(
+      "underleaf-command-menu-recent:v1",
+      JSON.stringify(["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"]),
+    )
+    render(
+      <TestWrapper>
+        <RegisteringFixture
+          commands={Array.from({ length: 9 }, (_, index) => ({
+            id: `c${index + 1}`,
+            label: `Command ${index + 1}`,
+            onSelect: () => {},
+          }))}
+        />
+      </TestWrapper>,
+    )
+    await openMenu()
+    fireEvent.click(screen.getByText("Command 1"))
+    expect(JSON.parse(localStorage.getItem("underleaf-command-menu-recent:v1")!)).toEqual([
+      "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8",
+    ])
   })
 
   it("shows recent documents from draft storage", async () => {

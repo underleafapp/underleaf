@@ -20,6 +20,7 @@ export interface ModelInfo {
   name: string
   provider: "openai" | "google" | "deepseek"
   supportsReasoning: boolean
+  supportsVision: boolean
   reasoningEffortOptions?: ReasoningEffort[]
   defaultReasoningEffort?: ReasoningEffort
   description?: string
@@ -35,6 +36,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     name: "GPT-5.4 Mini",
     provider: "openai",
     supportsReasoning: false,
+    supportsVision: false,
     description: "Intelligent model for complex document edits",
   },
   "gpt-5.4-nano": {
@@ -42,6 +44,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     name: "GPT-5.4 Nano",
     provider: "openai",
     supportsReasoning: false,
+    supportsVision: false,
     description: "Ultra-fast model for quick block tweaks",
   },
   "gpt-5.4": {
@@ -49,6 +52,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     name: "GPT-5.4",
     provider: "openai",
     supportsReasoning: false,
+    supportsVision: false,
     description: "Flagship model for complex writing",
   },
   "gpt-5.6-sol": {
@@ -56,6 +60,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     name: "GPT-5.6 Sol",
     provider: "openai",
     supportsReasoning: false,
+    supportsVision: false,
     description: "Advanced reasoning for structured docs",
   },
   "gpt-5.6-terra": {
@@ -63,20 +68,25 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     name: "GPT-5.6 Terra",
     provider: "openai",
     supportsReasoning: false,
+    supportsVision: false,
     description: "High-speed model for creative layouts",
   },
   "gpt-5.6-luna": {
     id: "gpt-5.6-luna",
     name: "GPT-5.6 Luna",
     provider: "openai",
-    supportsReasoning: false,
-    description: "Compact model for precise edits",
+    supportsReasoning: true,
+    supportsVision: true,
+    reasoningEffortOptions: ["low", "medium", "high"],
+    defaultReasoningEffort: "medium",
+    description: "Multimodal model for precise document edits",
   },
   "o3": {
     id: "o3",
     name: "O3",
     provider: "openai",
     supportsReasoning: true,
+    supportsVision: false,
     reasoningEffortOptions: DEFAULT_REASONING_EFFORTS,
     defaultReasoningEffort: "medium",
     description: "Deep reasoning engine for STEM & math",
@@ -86,6 +96,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     name: "O3 Mini",
     provider: "openai",
     supportsReasoning: true,
+    supportsVision: false,
     reasoningEffortOptions: DEFAULT_REASONING_EFFORTS,
     defaultReasoningEffort: "medium",
     description: "Fast reasoning for code & math",
@@ -95,6 +106,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     name: "O4 Mini",
     provider: "openai",
     supportsReasoning: true,
+    supportsVision: false,
     reasoningEffortOptions: DEFAULT_REASONING_EFFORTS,
     defaultReasoningEffort: "medium",
     description: "Compact reasoning for rapid logic tasks",
@@ -104,6 +116,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     name: "Gemini 3.6 Flash",
     provider: "google",
     supportsReasoning: true,
+    supportsVision: true,
     reasoningEffortOptions: ["low", "medium", "high"],
     defaultReasoningEffort: "medium",
     description: "Fast multimodal model with reasoning",
@@ -113,6 +126,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     name: "Gemini 3.5 Flash Lite",
     provider: "google",
     supportsReasoning: false,
+    supportsVision: true,
     description: "Default free model for basic edits",
   },
   "deepseek-v4-flash": {
@@ -120,6 +134,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     name: "DeepSeek V4 Flash",
     provider: "deepseek",
     supportsReasoning: true,
+    supportsVision: false,
     reasoningEffortOptions: ["none", "low", "high", "max"],
     defaultReasoningEffort: "low",
     description: "Advanced reasoning model for complex documents",

@@ -32,6 +32,7 @@ import {
   ImageIcon,
   CopyIcon,
   RocketIcon,
+  CornersOutIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -100,6 +101,10 @@ interface EditorToolbarProps {
   onOpenPreview?: () => void
   hasUnviewedBlocks?: boolean
   hasUnviewedCompile?: boolean
+  onEnterFocusMode?: () => void
+  onDuplicateBlock?: (id: string) => void
+  onMoveBlockToTop?: (id: string) => void
+  onMoveBlockToBottom?: (id: string) => void
 }
 
 export function EditorToolbar({
@@ -137,6 +142,10 @@ export function EditorToolbar({
   onOpenPreview,
   hasUnviewedBlocks,
   hasUnviewedCompile,
+  onEnterFocusMode,
+  onDuplicateBlock,
+  onMoveBlockToTop,
+  onMoveBlockToBottom,
 }: EditorToolbarProps) {
   const canUndo = useDraftStore((s) => s.canUndo)
   const canRedo = useDraftStore((s) => s.canRedo)
@@ -295,7 +304,18 @@ export function EditorToolbar({
 
         <div ref={rightGroupRef} className="flex items-center gap-1">
 
-        <DocumentOutline />
+        {onEnterFocusMode && (
+          <Tooltip>
+            <TooltipTrigger render={<Button variant="secondary" size="icon" onClick={onEnterFocusMode} aria-label="Enter focus mode"><CornersOutIcon className="size-4" /></Button>} />
+            <TooltipContent side="bottom">Focus mode ({modDisplay("Cmd+Shift+F")})</TooltipContent>
+          </Tooltip>
+        )}
+
+        <DocumentOutline
+          onDuplicateBlock={onDuplicateBlock}
+          onMoveBlockToTop={onMoveBlockToTop}
+          onMoveBlockToBottom={onMoveBlockToBottom}
+        />
         <DocumentHealth onRetrySave={onSave} />
 
         {/* Cmd+K */}

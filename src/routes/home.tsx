@@ -38,8 +38,9 @@ import {
 import { genDraftId, cn } from "@/lib/utils"
 import { getStorage, importFromUnderleafFile } from "@/lib/storage-adapter"
 import { importModelToBlocks } from "@/lib/import-model-to-blocks"
-import type { PdfImportResult } from "@/lib/import-model"
-import { PdfImportReviewDialog } from "@/components/pdf-import-review-dialog"
+import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-model"
+import { DocumentImportReviewDialog } from "@/components/document-import-review-dialog"
+import { importDocument, mergeCloudOcrResult } from "@/lib/document-import"
 import { getBuiltInTemplates, getStartingTemplate } from "@/lib/template-registry"
 import { defaultPdfOptions } from "@/lib/pdf-options"
 import { toast } from "sonner"
@@ -60,7 +61,7 @@ import {
 } from "@/components/ui/dialog"
 
 import { isDesktop } from "@/lib/desktop-env"
-import { validatePdfFile, validateDocxFile, isImageFile, validateImageFile } from "@/lib/validation"
+import { isImageFile, validateImageFile } from "@/lib/validation"
 import { uploadWithRetry } from "@/lib/upload-service"
 import { assertImageDecodable } from "@/lib/image-compression"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
@@ -148,7 +149,7 @@ function DocumentsPage() {
   const [marketSearch, setMarketSearch] = useState("")
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateDefinition | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
-  const [pdfImport, setPdfImport] = useState<{ file: File; result: PdfImportResult } | null>(null)
+  const [pdfImport, setPdfImport] = useState<{ file: File; result: DocumentImportResult } | null>(null)
 
   useEffect(() => {
     if (!isError || loadErrorReportedRef.current) return
@@ -284,6 +285,15 @@ function DocumentsPage() {
       setRenameTarget(null)
     }
 
+  const requestCloudOcr = async (pageNumbers: number[]): Promise<void> => {
+    const source = pdfImport
+    if (!source || source.result.source !== "pdf") return
+    if (!user || user.plan === "anonymous") throw new Error("Sign in to use cloud OCR")
+    const { extractScannedPages } = await import("@/lib/pdf-import/vision")
+    const cloud = await extractScannedPages(source.file, { pageNumbers, isAuthenticated: true })
+    setPdfImport((current) => current ? { ...current, result: mergeCloudOcrResult(current.result, cloud, pageNumbers) } : current)
+  }
+
   const handleFileImport = 
     async (file: File) => {
       if (file.name.endsWith(".underleaf")) {
@@ -305,69 +315,57 @@ function DocumentsPage() {
         )
         Analytics.fileImported("underleaf", result.blocks.length)
         toast.success(`Imported "${result.title}"`)
-        navigate({ to: "/new", search: { draft: newId } })
+        await navigate({ to: "/new", search: { draft: newId } })
         return
       }
 
       if (file.type === "application/pdf" || file.name.endsWith(".pdf")) {
-        const validationError = validatePdfFile(file)
-        if (validationError) {
-          toast.error(validationError)
-          return
-        }
         const loadingToast = toast.loading("Extracting structure from PDF...")
         try {
-          const { extractPdfStructure } = await import("@/lib/pdf-import")
-          const isAuthenticated = Boolean(user && user.plan !== "anonymous")
-          const result = await extractPdfStructure(file, {
-            useVision: true,
-            isAuthenticated,
+          const result = await importDocument(file, {
+            localOcr: true,
+            onProgress: ({ stage, completed, total }) => {
+              const pct = stage === "extracting" || stage === "local-ocr" ? Math.round((completed / Math.max(1, total)) * 100) : 100
+              toast.loading(`${stage === "local-ocr" ? "Recovering text locally" : "Extracting structure from PDF"}... ${pct}%`, { id: "home-import" })
+            },
           })
           toast.dismiss(loadingToast)
+          toast.dismiss("home-import")
           if (result.items.length === 0) {
             toast.error("No content could be extracted from this PDF")
             return
           }
           setPdfImport({ file, result })
-          Analytics.fileImported("pdf", result.items.length)
+          Analytics.fileImported("pdf", result.items.length, {
+            pageCount: result.totalPages,
+            warningCount: result.warnings?.length ?? 0,
+            durationMs: result.stats?.durationMs,
+            partial: result.pages.some((page) => page.engine === "failed"),
+            localOcr: true,
+          })
         } catch (err: any) {
           toast.dismiss(loadingToast)
+          toast.dismiss("home-import")
           toast.error(err?.message || "Failed to import PDF")
         }
         return
       }
 
       if (file.name.endsWith(".docx")) {
-        const validationError = validateDocxFile(file)
-        if (validationError) {
-          toast.error(validationError)
-          return
-        }
         const loadingToast = toast.loading("Converting Word document...")
         try {
-          const { extractDocx } = await import("@/lib/docx-extract")
-          const result = await extractDocx(file)
+          const result = await importDocument(file, { localOcr: false })
           toast.dismiss(loadingToast)
-          if (result.sections.length === 0) {
+          if (result.items.length === 0) {
             toast.error("No content could be extracted from this Word document")
             return
           }
-          const newBlocks: Block[] = result.sections.map((section) => ({
-            id: crypto.randomUUID(),
-            type: "section" as const,
-            name: section.heading || "Section",
-            data: {
-              heading: section.heading,
-              content: section.content,
-              level: 1,
-            },
-          }))
-          const newId = genDraftId()
-          const storage = getStorage()
-          await storage.save(newId, result.title, defaultPdfOptions, newBlocks, null, undefined, undefined)
-          Analytics.fileImported("docx", newBlocks.length)
-          toast.success(`Imported "${result.title}"`)
-          navigate({ to: "/new", search: { draft: newId } })
+          setPdfImport({ file, result })
+          Analytics.fileImported("docx", result.items.length, {
+            pageCount: result.totalPages,
+            warningCount: result.warnings?.length ?? 0,
+            durationMs: result.stats?.durationMs,
+          })
         } catch (err: any) {
           toast.dismiss(loadingToast)
           toast.error(err?.message || "Failed to import Word document")
@@ -1133,28 +1131,43 @@ function DocumentsPage() {
         </DialogContent>
       </Dialog>
 
-      <PdfImportReviewDialog
+      <DocumentImportReviewDialog
         open={pdfImport !== null}
         file={pdfImport?.file as File}
-        result={pdfImport?.result as PdfImportResult}
+        result={pdfImport?.result as DocumentImportResult}
         limits={getPdfImportLimits(user?.plan)}
-        onCancel={() => setPdfImport(null)}
-        onNewDraft={(items) => {
-          const source = pdfImport
-          if (!source) return
-          const newBlocks = importModelToBlocks(items)
+        onCancel={() => {
+          if (pdfImport) releaseImportPreviews(pdfImport.result.items)
           setPdfImport(null)
-          void (async () => {
-            try {
-              const newId = genDraftId()
-              const storage = getStorage()
-              await storage.save(newId, source.result.title, defaultPdfOptions, newBlocks, null, undefined, undefined)
-              toast.success(`Imported "${source.result.title}"`)
-              navigate({ to: "/new", search: { draft: newId } })
-            } catch (err: any) {
-              toast.error(err?.message || "Failed to create the new draft")
-            }
-          })()
+        }}
+        cloudOcrPages={pdfImport?.result.source === "pdf" ? pdfImport.result.pages.filter((page) => page.engine === "failed").map((page) => page.number) : []}
+        onCloudOcr={user?.plan !== "anonymous" ? requestCloudOcr : undefined}
+        onNewDraft={async (items, options) => {
+          const source = pdfImport
+          if (!source) throw new Error("Import session expired. Please select the file again.")
+          const newBlocks = importModelToBlocks(items, options)
+          if (newBlocks.length === 0) throw new Error("The selected content could not be converted into editor blocks")
+          const keptPreviews = new Set(items.flatMap((item) => item.kind === "image" && item.preview ? [item.preview] : []))
+          const newId = genDraftId()
+          const storage = getStorage()
+          // Keep the review dialog open until the draft is persisted: on
+          // failure the dialog surfaces the error and lets the user retry.
+          try {
+            await storage.save(newId, source.result.title, defaultPdfOptions, newBlocks, null, undefined, undefined)
+          } catch (err) {
+            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
+            throw err
+          }
+          releaseImportPreviews(source.result.items, keptPreviews)
+          setPdfImport(null)
+          try {
+            await navigate({ to: "/new", search: { draft: newId } })
+            toast.success(`Imported "${source.result.title}"`)
+          } catch (err) {
+            // The draft is saved server-side; only opening it failed.
+            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
+            toast.error("The draft was created, but opening it failed. Find it in your drafts list.")
+          }
         }}
       />
     </div>

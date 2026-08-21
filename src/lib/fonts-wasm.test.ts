@@ -7,7 +7,7 @@ import { inflateSync } from "node:zlib"
 import { createHash } from "node:crypto"
 import { $typst, TypstSnippet } from "@myriaddreamin/typst.ts/contrib/snippet"
 import { CompileFormatEnum } from "@myriaddreamin/typst.ts/compiler"
-import { FONT_CATALOG, catalogFontUrls } from "@/lib/fonts"
+import { FONT_CATALOG, catalogFontUrls, fontFacesForFamily } from "@/lib/fonts"
 import { pdfHasMagic } from "@/test/typst-wasm-server"
 
 // Real-WASM integration test for the bundled font catalog. Runs the exact
@@ -137,6 +137,7 @@ describe("real WASM: bundled font catalog", { timeout: 240_000 }, () => {
 
   it("distinguishes static faces: bold, italic and bold-italic each render differently", async () => {
     for (const family of FONT_CATALOG) {
+      if (fontFacesForFamily(family).length < 4) continue
       const [regular, bold, italic, boldItalic] = await Promise.all([
         compileSource(`#text(font: "${family.family}")[FaceCheck]`),
         compileSource(`#text(font: "${family.family}", weight: "bold")[FaceCheck]`),

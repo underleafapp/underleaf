@@ -74,6 +74,15 @@ describe("buildLines", () => {
   it("handles empty input", () => {
     expect(buildLines([])).toEqual([])
   })
+
+  it("keeps RTL fragments in right-to-left order", () => {
+    const lines = buildLines([
+      frag("א", 40, 10, { dir: "rtl" }),
+      frag("ב", 20, 10, { dir: "rtl" }),
+    ])
+    expect(lines[0].text).toBe("אב")
+    expect(lines[0].direction).toBe("rtl")
+  })
 })
 
 describe("median", () => {

@@ -1,15 +1,25 @@
+const SPECIAL_CHARS = new Set(["[", "]", "#", "$", "<", ">", "*", "_", "@"])
+
 export function escapeTypst(text: string): string {
-  return text
-    .replace(/\\/g, "\\\\")
-    .replace(/\[/g, "\\[")
-    .replace(/\]/g, "\\]")
-    .replace(/#/g, "\\#")
-    .replace(/\$/g, "\\$")
-    .replace(/</g, "\\<")
-    .replace(/>/g, "\\>")
-    .replace(/\*/g, "\\*")
-    .replace(/_/g, "\\_")
-    .replace(/@/g, "\\@")
+  let out = ""
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === "\\") {
+      const next = text[i + 1]
+      // An escaped special ("\\#") is already legal Typst: escape only the
+      // backslash and keep the following character literal so it is not
+      // double-escaped.
+      if (next !== undefined && SPECIAL_CHARS.has(next)) {
+        out += "\\\\" + next
+        i++
+        continue
+      }
+      out += "\\\\"
+      continue
+    }
+    out += SPECIAL_CHARS.has(char) ? "\\" + char : char
+  }
+  return out
 }
 
 export function esc(val: string): string {

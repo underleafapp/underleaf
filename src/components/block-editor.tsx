@@ -35,9 +35,9 @@ import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 import { Checkbox } from "@/components/ui/checkbox"
 
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { FONT_CATALOG, FONT_CATEGORIES, DEFAULT_FONT_FAMILY, fontDisplayLabel, fontIdForStoredValue, cssFontStack } from "@/lib/fonts"
+import { FONT_CATALOG, FONT_CATEGORIES, FONT_CATEGORY_LABELS, DEFAULT_FONT_FAMILY, fontDisplayLabel, fontIdForStoredValue, cssFontStack } from "@/lib/fonts"
 import { useDraftImageUpload } from "@/hooks/use-draft-image-upload"
 import { useDraftStore } from "@/lib/draft-store"
 import { useUploadStore } from "@/lib/upload-store"
@@ -219,6 +219,7 @@ function FontFamilyPicker({ value, onChange }: { value?: string; onChange: (v: s
         </SelectGroup>
         {FONT_CATEGORIES.map((category) => (
           <SelectGroup key={category}>
+            <SelectLabel>{FONT_CATEGORY_LABELS[category]}</SelectLabel>
             {FONT_CATALOG.filter((f) => f.category === category).map((f) => (
               <SelectItem key={f.id} value={f.id} style={{ fontFamily: f.family }}>
                 {f.family}
@@ -481,6 +482,14 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
   const [localCode, setLocalCode] = useState(d.code)
   const emittedCodeRef = useRef(d.code)
   const codeUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const flushCodeUpdate = () => {
+    if (!codeUpdateTimerRef.current) return
+    clearTimeout(codeUpdateTimerRef.current)
+    codeUpdateTimerRef.current = null
+    onUpdate(block.id, { code: emittedCodeRef.current })
+  }
+  const flushCodeUpdateRef = useRef(flushCodeUpdate)
+  flushCodeUpdateRef.current = flushCodeUpdate
 
   useEffect(() => {
     if (d.code !== emittedCodeRef.current) {
@@ -495,7 +504,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
 
   useEffect(() => {
     return () => {
-      if (codeUpdateTimerRef.current) clearTimeout(codeUpdateTimerRef.current)
+      flushCodeUpdateRef.current()
     }
   }, [])
 
@@ -638,6 +647,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
             <Editor
               value={localCode}
               onValueChange={handleCodeChange}
+              onBlur={flushCodeUpdate}
               highlight={highlight}
               padding={12}
               className="font-mono text-sm md:text-[13px] md:leading-relaxed"
@@ -3088,5 +3098,3 @@ function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
     </FieldGroup>
   )
 }
-
-

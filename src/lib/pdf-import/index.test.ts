@@ -40,14 +40,14 @@ const LONG_TEXT =
 const LONG_TEXT_2 =
   "And this is the second page content which also should be pretty long to make sure we have enough characters"
 
-function mockPage(opts: { text?: string; ops?: { fn: number; args: unknown[] }[] }) {
+function mockPage(opts: { text?: string; textItems?: { str: string; transform: number[]; width?: number; height?: number; fontName?: string }[]; viewportTransform?: number[]; ops?: { fn: number; args: unknown[] }[] }) {
   return {
-    getViewport: () => ({ width: 600, height: 800, scale: 1, transform: [1, 0, 0, 1, 0, 0] }),
+    getViewport: () => ({ width: 600, height: 800, scale: 1, transform: opts.viewportTransform ?? [1, 0, 0, 1, 0, 0] }),
     getTextContent: () =>
       Promise.resolve({
-        items: opts.text
+        items: opts.textItems ?? (opts.text
           ? [{ str: opts.text, transform: [12, 0, 0, 12, 20, 20], width: 100, height: 12, fontName: "f1" }]
-          : [],
+          : []),
       }),
     getOperatorList: () =>
       Promise.resolve({
@@ -61,6 +61,7 @@ function mockPage(opts: { text?: string; ops?: { fn: number; args: unknown[] }[]
 function mockDoc(pages: ReturnType<typeof mockPage>[]) {
   mockGetDocument.mockReturnValue({
     promise: Promise.resolve({
+      destroy: vi.fn().mockResolvedValue(undefined),
       numPages: pages.length,
       getPage: vi.fn(async (n: number) => pages[n - 1]),
     }),
@@ -103,12 +104,25 @@ describe("extractPdfStructure", () => {
     expect(mockExtractScannedPages).not.toHaveBeenCalled()
   })
 
+  it("orders text using the page viewport rather than raw PDF coordinates", async () => {
+    mockDoc([mockPage({
+      viewportTransform: [1, 0, 0, -1, 0, 800],
+      textItems: [
+        { str: "bottom", transform: [12, 0, 0, 12, 20, 100], width: 80, height: 12, fontName: "f1" },
+        { str: "middle", transform: [12, 0, 0, 12, 20, 430], width: 80, height: 12, fontName: "f1" },
+        { str: "top", transform: [12, 0, 0, 12, 20, 760], width: 60, height: 12, fontName: "f1" },
+      ],
+    })])
+    const result = await extractPdfStructure(file, { rasterizeFigures: false })
+    expect(result.items[0]).toMatchObject({ kind: "paragraph", text: "top middle bottom" })
+  })
+
   it("marks scanned pages as failed when vision is disabled", async () => {
     mockDoc([mockPage({ text: LONG_TEXT }), mockPage({})])
     const result = await extractPdfStructure(file, { rasterizeFigures: false })
     expect(result.pages).toEqual([
       { number: 1, engine: "text" },
-      { number: 2, engine: "failed" },
+      { number: 2, engine: "failed", confidence: "low", warnings: ["No selectable text layer was found."] },
     ])
     expect(result.items).toHaveLength(1)
   })

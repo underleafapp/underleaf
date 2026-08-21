@@ -130,6 +130,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
 
   const lastGlobalRevisionRef = useRef(-1)
   const lastVersionTimeRef = useRef(0)
+  const inFlightSaveRef = useRef(false)
+  const pendingVisibilitySaveRef = useRef(false)
+  const pendingBeforeUnloadSaveRef = useRef(false)
 
   function hasChanged(): boolean {
     return useDraftStore.getState().globalRevision !== lastGlobalRevisionRef.current
@@ -140,6 +143,15 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
   // dirty so the pending/next autosave cannot accidentally skip it.
   function syncDirtyTracking(revision = useDraftStore.getState().globalRevision) {
     lastGlobalRevisionRef.current = revision
+  }
+
+  // Persisted-revision bookkeeping for both dirty trackers: the local ref
+  // guards the next autosave decision, and the store's savedRevision feeds
+  // the document-health "unsaved changes" signal. Math.max ordering in
+  // markSaved keeps a late-resolving stale save from regressing state.
+  function acknowledgePersisted(revision?: number) {
+    syncDirtyTracking(revision ?? useDraftStore.getState().globalRevision)
+    useDraftStore.getState().markSaved(revision)
   }
 
   useEffect(() => {
@@ -175,7 +187,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
           agentSessionId: null,
         })
         releasePreviewUrls(discardedPreviews)
-        syncDirtyTracking()
+        acknowledgePersisted()
       }
 
       if (requestedDraftId && fallbackTemplate) {
@@ -230,7 +242,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
           const revision = useDraftStore.getState().globalRevision
           try {
             await storage.save(requestedDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, def.id, undefined, maxDrafts, getDefaultVariables())
-            syncDirtyTracking(revision)
+            acknowledgePersisted(revision)
             Analytics.draftCreated(def.id)
             if (!isDesktop()) {
               const metas = await storage.list().catch(() => [])
@@ -278,9 +290,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     const revision = s.globalRevision
     s.setSaveStatus("saving")
     const storage = getStorage()
+    inFlightSaveRef.current = true
     try {
       await storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)
-      syncDirtyTracking(revision)
+      acknowledgePersisted(revision)
     } catch (err) {
       useDraftStore.getState().setSaveStatus("error")
       const msg = err instanceof Error ? err.message : "Failed to save draft"
@@ -288,6 +301,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "autoSaveUnhandled" })
       toast.error(msg)
       return
+    } finally {
+      inFlightSaveRef.current = false
+      flushQueuedPageHideSaves()
     }
     try {
       await storage.saveVersionSnapshot(s.draftId, s.title, s.blocks, s.selectedId, s.pdfOptions, s.variables, { type: "manual_save" })
@@ -307,9 +323,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     const revision = s.globalRevision
     s.setSaveStatus("saving")
     const storage = getStorage()
+    inFlightSaveRef.current = true
     try {
       await storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)
-      syncDirtyTracking(revision)
+      acknowledgePersisted(revision)
     } catch (err) {
       useDraftStore.getState().setSaveStatus("error")
       const msg = err instanceof Error ? err.message : "Failed to auto-save"
@@ -317,6 +334,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "autoSaveUnhandled" })
       toast.error(msg)
       return
+    } finally {
+      inFlightSaveRef.current = false
+      flushQueuedPageHideSaves()
     }
     const now = Date.now()
     if (now - lastVersionTimeRef.current > 30000) {
@@ -350,52 +370,90 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     }
   }, [saveStatus])
 
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.hidden) {
-        const s = useDraftStore.getState()
-        if (!hasChanged()) return
-        const revision = s.globalRevision
-        const payload = {
-          title: s.title,
-          pdfOptions: s.pdfOptions,
-          blocks: serializeBlocks(s.blocks),
-          selectedId: s.selectedId,
-          template: s.template,
-          agentSessionId: s.agentSessionId,
-          variables: s.variables,
-          updatedAt: Date.now(),
-        }
-        try {
-          const hasLocalFiles = s.blocks.some((block) => block.type === "image" && Boolean((block.data as Record<string, unknown>).file))
-          if (hasLocalFiles) {
-            const storage = getStorage()
-            storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).then(() => {
-              syncDirtyTracking(revision)
-            }).catch((err) => {
-              logger.warn(`[useDraft] visibility change save failed: ${err instanceof Error ? err.message : String(err)}`)
-              captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
-            })
-            return
-          }
-          const payloadJson = JSON.stringify(payload)
-          const keepalive = new Blob([payloadJson]).size <= 60_000
-          fetch(getApiUrl(`/api/drafts/${s.draftId}`), {
-            method: "PUT",
-            headers: apiHeaders(),
-            body: payloadJson,
-            keepalive,
-          }).then((res) => {
-            if (res.ok) syncDirtyTracking(revision)
-          }).catch((err) => {
-            logger.warn(`[useDraft] visibility change save failed: ${err instanceof Error ? err.message : String(err)}`)
-            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
-          })
-        } catch (err) {
+  // Best-effort save when the tab is hidden. Reads fresh state at execution
+  // time so a queued invocation always persists the latest revision.
+  const runVisibilitySave = () => {
+    const s = useDraftStore.getState()
+    if (!hasChanged()) return
+    const revision = s.globalRevision
+    const payload = {
+      title: s.title,
+      pdfOptions: s.pdfOptions,
+      blocks: serializeBlocks(s.blocks),
+      selectedId: s.selectedId,
+      template: s.template,
+      agentSessionId: s.agentSessionId,
+      variables: s.variables,
+      updatedAt: Date.now(),
+    }
+    try {
+      const hasLocalFiles = s.blocks.some((block) => block.type === "image" && Boolean((block.data as Record<string, unknown>).file))
+      if (hasLocalFiles) {
+        const storage = getStorage()
+        storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).then(() => {
+          acknowledgePersisted(revision)
+        }).catch((err) => {
           logger.warn(`[useDraft] visibility change save failed: ${err instanceof Error ? err.message : String(err)}`)
           captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
-        }
+        })
+        return
       }
+      const payloadJson = JSON.stringify(payload)
+      const keepalive = new Blob([payloadJson]).size <= 60_000
+      fetch(getApiUrl(`/api/drafts/${s.draftId}`), {
+        method: "PUT",
+        headers: apiHeaders(),
+        body: payloadJson,
+        keepalive,
+      }).then((res) => {
+        if (res.ok) acknowledgePersisted(revision)
+      }).catch((err) => {
+        logger.warn(`[useDraft] visibility change save failed: ${err instanceof Error ? err.message : String(err)}`)
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
+      })
+    } catch (err) {
+      logger.warn(`[useDraft] visibility change save failed: ${err instanceof Error ? err.message : String(err)}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
+    }
+  }
+
+  const runBeforeUnloadSave = () => {
+    const s = useDraftStore.getState()
+    if (!hasChanged()) return
+    const revision = s.globalRevision
+    const storage = getStorage()
+    storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).then(() => {
+      acknowledgePersisted(revision)
+    }).catch((err) => {
+      logger.warn("[useDraft] beforeunload save failed", { error: err instanceof Error ? err.message : String(err) })
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "beforeunload_save" })
+    })
+  }
+
+  // A page-hide save must never run concurrently with an in-flight draft
+  // save: it would race the same revision out of order. Queue it and fire
+  // once the in-flight save settles, persisting the then-latest state.
+  const flushQueuedPageHideSaves = () => {
+    if (inFlightSaveRef.current) return
+    if (pendingVisibilitySaveRef.current) {
+      pendingVisibilitySaveRef.current = false
+      if (document.hidden) runVisibilitySave()
+    }
+    if (pendingBeforeUnloadSaveRef.current) {
+      pendingBeforeUnloadSaveRef.current = false
+      runBeforeUnloadSave()
+    }
+  }
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (!document.hidden) return
+      if (!hasChanged()) return
+      if (inFlightSaveRef.current) {
+        pendingVisibilitySaveRef.current = true
+        return
+      }
+      runVisibilitySave()
     }
     document.addEventListener("visibilitychange", handleVisibility)
     return () => document.removeEventListener("visibilitychange", handleVisibility)
@@ -403,17 +461,15 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
 
   useEffect(() => {
     if (!isLoaded) return
-    const handleBeforeUnload = (_event: BeforeUnloadEvent) => {
-      const s = useDraftStore.getState()
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       if (!hasChanged()) return
-      const revision = s.globalRevision
-      const storage = getStorage()
-      storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).then(() => {
-        syncDirtyTracking(revision)
-      }).catch((err) => {
-        logger.warn("[useDraft] beforeunload save failed", { error: err instanceof Error ? err.message : String(err) })
-        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "beforeunload_save" })
-      })
+      event.preventDefault()
+      event.returnValue = ""
+      if (inFlightSaveRef.current) {
+        pendingBeforeUnloadSaveRef.current = true
+        return
+      }
+      runBeforeUnloadSave()
     }
     window.addEventListener("beforeunload", handleBeforeUnload)
     return () => window.removeEventListener("beforeunload", handleBeforeUnload)
@@ -509,6 +565,13 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     }
   }
 
+  // End the current typing burst without creating a new history entry. This
+  // is used when focus moves between block editors so edits in two different
+  // blocks never collapse into a single undo step.
+  const finalizeUndoGroup = () => {
+    void flushPendingUndo.flush()
+  }
+
   useEffect(() => {
     return () => {
       flushPendingUndo.cancel()
@@ -597,7 +660,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
       agentSessionId: draft.agentSessionId ?? null,
     })
     releasePreviewUrls(discardedPreviews)
-    syncDirtyTracking(useDraftStore.getState().globalRevision)
+    acknowledgePersisted(useDraftStore.getState().globalRevision)
     const metas = await storage.list().catch(() => [])
     useDraftStore.getState().setRecentDrafts(metas)
     Analytics.draftSwitched()
@@ -645,7 +708,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
 
       const revision = useDraftStore.getState().globalRevision
       await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts, getDefaultVariables())
-      syncDirtyTracking(revision)
+      acknowledgePersisted(revision)
       Analytics.draftCreated(tid)
 
       if (!isDesktop()) {
@@ -723,6 +786,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     canRedo,
     pushUndo,
     pushUndoDebounced,
+    finalizeUndoGroup,
     beginUndoTransaction,
     cancelUndoTransaction,
     saveStatus,

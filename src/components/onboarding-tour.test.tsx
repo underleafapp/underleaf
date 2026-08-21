@@ -60,14 +60,15 @@ interface HarnessProps {
   initialOpen?: boolean
   autoStart?: boolean
   onStepActive?: (stepId: string) => void
+  onEnd?: () => void
 }
 
-function Harness({ ready = true, canAddBlocks = true, canChat = true, includeDock = true, initialOpen = true, autoStart = true, onStepActive }: HarnessProps) {
+function Harness({ ready = true, canAddBlocks = true, canChat = true, includeDock = true, initialOpen = true, autoStart = true, onStepActive, onEnd }: HarnessProps) {
   const [open, setOpen] = useState(initialOpen)
   return (
     <div>
       <Anchors includeDock={includeDock} />
-      <OnboardingTour ready={ready} canAddBlocks={canAddBlocks} canChat={canChat} open={open} onOpenChange={setOpen} onStepActive={onStepActive} autoStart={autoStart} />
+      <OnboardingTour ready={ready} canAddBlocks={canAddBlocks} canChat={canChat} open={open} onOpenChange={setOpen} onStepActive={onStepActive} onEnd={onEnd} autoStart={autoStart} />
     </div>
   )
 }
@@ -376,6 +377,17 @@ describe("OnboardingTour", () => {
     expect(isTourCompleted()).toBe(true)
     expect(Analytics.tourSkipped).toHaveBeenCalledOnce()
     expect(Analytics.tourStarted).toHaveBeenCalledOnce()
+  })
+
+  it("notifies the host when the tour ends", async () => {
+    const onEnd = vi.fn()
+    render(<Harness onEnd={onEnd} />)
+    stubAllAnchors()
+    await waitFor(() => expect(screen.getByText("Welcome to Underleaf")).toBeInTheDocument())
+
+    fireEvent.click(screen.getByText("Skip"))
+
+    await waitFor(() => expect(onEnd).toHaveBeenCalledOnce())
   })
 
   it("Escape closes the tour and marks it completed", async () => {

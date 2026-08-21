@@ -64,7 +64,7 @@ const BLOCKS_PROMPT = `You are a document reconstruction engine. Analyze the pag
 
 - {"kind":"heading","level":1,"text":"..."} — a section heading. "level" is 1 for the largest titles, up to 6 for the smallest.
 - {"kind":"paragraph","text":"..."} — normal prose. Plain text, no markdown syntax.
-- {"kind":"list","ordered":true,"items":["...","..."]} — a bullet (ordered:false) or numbered (ordered:true) list. One list block per contiguous run.
+- {"kind":"list","ordered":true,"start":3,"items":["...","..."]} — a bullet (ordered:false) or numbered (ordered:true) list. Include the first printed number as "start" when it is not 1. One list block per contiguous run.
 - {"kind":"table","headers":["..."],"rows":[["...","..."]]} — a table. "headers" is optional; when present every row must have exactly the same number of cells. Extract cell text faithfully.
 - {"kind":"math","expression":"...","display":true} — an equation, written as a single-line LaTeX expression (e.g. \\frac{a}{b}, x^2, \\int_0^1 x\\,dx). Never use multi-line environments (align, cases, split) or "\\\\" row breaks.
 - {"kind":"code","code":"...","language":"python"} — a code listing. "language" is optional (omit when unknown).

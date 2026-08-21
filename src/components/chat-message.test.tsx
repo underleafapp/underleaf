@@ -57,6 +57,17 @@ describe("ChatMessage", () => {
     expect(screen.getByText("text")).toBeInTheDocument()
   })
 
+  it("highlights constant-like identifiers in assistant messages", () => {
+    const { container } = render(<ChatMessage role="assistant" content="IMPORTANT NOTE: Set API_KEY or api_key before using HTTP_404." />)
+
+    expect(screen.getByText("IMPORTANT")).toHaveClass("chat-token")
+    expect(screen.getByText("NOTE")).toHaveClass("chat-token")
+    expect(screen.getByText("API_KEY")).toHaveClass("chat-token")
+    expect(screen.getByText("HTTP_404")).toHaveClass("chat-token")
+    expect(container.textContent).toContain("api_key")
+    expect(container.querySelectorAll(".chat-token")).toHaveLength(4)
+  })
+
   it("renders empty content gracefully", () => {
     const { container } = render(<ChatMessage role="assistant" content="" />)
     expect(container.firstChild).toBeInTheDocument()
@@ -113,4 +124,3 @@ describe("ChatMessage", () => {
     expect(screen.getByText("test.pdf")).toBeInTheDocument()
   })
 })
-

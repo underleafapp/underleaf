@@ -1,6 +1,6 @@
-import type { Env, Session } from "./types"
-import { OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST } from "./types"
+import type { Env, Session, SessionMessagePart } from "./types"
 import type { AgentMode } from "./types"
+import { OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST, PREMIUM_AGENT_MODEL } from "./types"
 import type { Logger } from "../utils/logger"
 import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
@@ -68,6 +68,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     modelPreference?: string
     reasoningEffort?: string
     mode?: AgentMode
+
     attachments?: Array<{
       filename?: string
       text?: string
@@ -90,18 +91,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const openAiApiKeys = typeof env.OPENAI_API_KEYS === "string"
     ? env.OPENAI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
     : env.OPENAI_API_KEY ? [env.OPENAI_API_KEY] : []
-  const deepSeekApiKeys = typeof env.DEEPSEEK_API_KEYS === "string"
-    ? env.DEEPSEEK_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
-    : env.DEEPSEEK_API_KEY ? [env.DEEPSEEK_API_KEY] : []
-
   const modelPreference = body.modelPreference ?? "auto"
-  const reasoningEffort = body.reasoningEffort
+  const reasoningEffort = userPlan === "premium"
+    ? (["low", "medium", "high"] as const).includes(body.reasoningEffort as "low" | "medium" | "high")
+      ? body.reasoningEffort
+      : "medium"
+    : body.reasoningEffort
 
   if (modelPreference === "auto") {
-    // DeepSeek is premium-only, so a free-plan user needs a usable OpenAI or
-    // Gemini key. Premium users may run on any configured provider.
+    // Premium agent chat is pinned to Luna. Free users retain provider auto-routing.
     const hasUsableKey = userPlan === "premium"
-      ? openAiApiKeys.length > 0 || geminiApiKeys.length > 0 || deepSeekApiKeys.length > 0
+      ? openAiApiKeys.length > 0
       : openAiApiKeys.length > 0 || geminiApiKeys.length > 0
     if (!hasUsableKey) {
       return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
@@ -113,7 +113,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const isOpenAIModel = OPENAI_MODELS_LIST.includes(modelPreference)
     const isGeminiModel = GEMINI_MODELS_LIST.includes(modelPreference)
     const isDeepSeekModel = DEEPSEEK_MODELS_LIST.includes(modelPreference)
+    if (userPlan === "premium" && modelPreference !== PREMIUM_AGENT_MODEL) {
+      return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
     if (isOpenAIModel) {
+      if (modelPreference === PREMIUM_AGENT_MODEL && userPlan !== "premium") {
+        return new Response(JSON.stringify({ error: "PREMIUM_REQUIRED" }), {
+          status: 403,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
       if (!openAiApiKeys.length) {
         return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
           status: 503,
@@ -128,18 +140,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         })
       }
     } else if (isDeepSeekModel) {
-      if (userPlan !== "premium") {
-        return new Response(JSON.stringify({ error: "PREMIUM_REQUIRED" }), {
-          status: 403,
-          headers: { "Content-Type": "application/json", ...corsHeaders },
-        })
-      }
-      if (!deepSeekApiKeys.length) {
-        return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
-          status: 503,
-          headers: { "Content-Type": "application/json", ...corsHeaders },
-        })
-      }
+      return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
     }
   }
 
@@ -147,7 +151,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     logger.info("[REQUEST]", {
       geminiKeyCount: geminiApiKeys.length,
       openAiKeyCount: openAiApiKeys.length,
-      deepSeekKeyCount: deepSeekApiKeys.length,
       userPlan, userId,
       hasBlocks: !!body.blocks?.length,
       blockCount: body.blocks?.length ?? 0,
@@ -350,7 +353,24 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       session.agentContinuationClaimId = null
       session.agentContinuationClaimedUntil = null
       session.turnIndex = (session.turnIndex ?? 0) + 1
-      session.messages.push({ role: "user", content: userMsgContent })
+      const imageAttachments = (body.attachments ?? []).filter((attachment) =>
+        typeof attachment.url === "string"
+        && attachment.url.length > 0
+        && typeof attachment.contentType === "string"
+        && attachment.contentType.startsWith("image/"),
+      )
+      const userContent: string | SessionMessagePart[] = imageAttachments.length > 0
+        ? [
+            { type: "text", text: userMsgContent },
+            ...imageAttachments.map((attachment) => ({
+              type: "image_ref",
+              url: attachment.url,
+              contentType: attachment.contentType,
+              filename: attachment.filename || "image",
+            })),
+          ]
+        : userMsgContent
+      session.messages.push({ role: "user", content: userContent })
     }
     session.status = "active"
 

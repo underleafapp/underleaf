@@ -4,6 +4,7 @@ import { resolve } from "node:path"
 import {
   FONT_CATALOG,
   FONT_IDS,
+  fontFacesForFamily,
   DEFAULT_FONT_FAMILY,
   catalogFontUrls,
   cssFontStack,
@@ -14,6 +15,13 @@ import {
 } from "@/lib/fonts"
 
 const PUBLIC_FONTS = resolve(import.meta.dirname, "../../public/fonts")
+
+const FACE_META = {
+  regular: ["regular", 400, "normal"],
+  bold: ["bold", 700, "normal"],
+  italic: ["italic", 400, "italic"],
+  boldItalic: ["bold-italic", 700, "italic"],
+} as const
 
 describe("font catalog integrity", () => {
   it("has unique ids and unique family names", () => {
@@ -40,7 +48,7 @@ describe("font catalog integrity", () => {
 
   it("references only existing font files with TTF magic and a sane size", () => {
     const urls = catalogFontUrls()
-    expect(urls).toHaveLength(FONT_CATALOG.length * 4)
+    expect(urls).toHaveLength(FONT_CATALOG.reduce((count, family) => count + fontFacesForFamily(family).length, 0))
     for (const url of urls) {
       const rel = url.replace(/^\/fonts\//, "")
       const file = resolve(PUBLIC_FONTS, rel)
@@ -73,12 +81,8 @@ describe("font catalog integrity", () => {
       declared.add(`${m[1]}|${m[2]}|${m[3]}`)
     }
     for (const f of FONT_CATALOG) {
-      for (const [file, weight, style] of [
-        ["regular", 400, "normal"],
-        ["bold", 700, "normal"],
-        ["italic", 400, "italic"],
-        ["bold-italic", 700, "italic"],
-      ] as const) {
+      for (const face of fontFacesForFamily(f)) {
+        const [file, weight, style] = FACE_META[face]
         const key = `${f.family}|${weight}|${style}`
         expect(declared.has(key), `missing @font-face for ${key} (file ${file})`).toBe(true)
         expect(css).toContain(`/fonts/catalog/${f.id}/${file}.ttf`)
@@ -89,7 +93,9 @@ describe("font catalog integrity", () => {
   it("covers the ASCII printable range plus common punctuation in every face", () => {
     // No subsetting accident may strip characters users actually type.
     for (const f of FONT_CATALOG) {
-      for (const file of Object.values(f.files)) {
+      for (const face of fontFacesForFamily(f)) {
+        const file = f.files[face]
+        if (!file) throw new Error(`${f.id} is missing its declared ${face} file`)
         const bytes = readFileSync(resolve(PUBLIC_FONTS, file.replace(/^\/fonts\//, "")))
         const raw = bytes.toString("latin1")
         // 'a' must exist somewhere in the glyph stream — cheap sanity that
@@ -105,6 +111,7 @@ describe("resolveFontFamily", () => {
   it("resolves catalog ids", () => {
     expect(resolveFontFamily("lora")).toBe("Lora")
     expect(resolveFontFamily("source-serif-4")).toBe("Source Serif 4")
+    expect(resolveFontFamily("caveat")).toBe("Caveat")
   })
 
   it("resolves legacy raw family names", () => {

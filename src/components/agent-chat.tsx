@@ -99,6 +99,7 @@ interface AttachmentData {
   filename: string
   text: string
   preview: string
+  contentType: string
 }
 
 interface ChatEntry {
@@ -147,6 +148,10 @@ interface RawMessagePart {
   args?: Record<string, unknown>
   input?: Record<string, unknown>
   output?: Record<string, unknown>
+  url?: string
+  contentType?: string
+  filename?: string
+  data?: string
 }
 
 function isSystemMessage(msg: RawMessage): boolean {
@@ -178,7 +183,10 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
 
   for (const msg of messages) {
     if (msg.role === "user") {
-      const content = typeof msg.content === "string" ? msg.content : ""
+      const parts = Array.isArray(msg.content) ? msg.content : []
+      const content = typeof msg.content === "string"
+        ? msg.content
+        : parts.filter(isTextPart).map((part) => part.text).join("\n")
       if (isSystemMessage(msg)) {
         if (content.includes("COMPILATION DIAGNOSIS:") || content.includes("COMPILATION RESULT: ERROR")) {
           const cleanText = content.replace(/^SYSTEM:\s*/i, "")
@@ -188,7 +196,15 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
       }
 
       if (!firstUserMessage) firstUserMessage = content
-      entries.push({ id: nextEntryId(), type: "message", role: "user", content })
+      const attachments = parts
+        .filter((part) => (part.type === "image_ref" || part.type === "image_data") && typeof part.filename === "string")
+        .map((part) => ({
+          filename: part.filename!,
+          text: "",
+          preview: part.url ?? "",
+          contentType: part.contentType ?? "image/*",
+        }))
+      entries.push({ id: nextEntryId(), type: "message", role: "user", content, attachments: attachments.length > 0 ? attachments : undefined })
     } else if (msg.role === "assistant") {
       const content = msg.content
       if (typeof content === "string" && content) {
@@ -324,13 +340,32 @@ const toolLabels: Record<ToolCallName, string> = {
   showChanges: "Showed changes",
 }
 
-function ThinkingIndicator() {
+const thinkingPhrases = [
+  "Thinking…",
+  "Reasoning…",
+  "Connecting ideas…",
+  "Checking the details…",
+  "Shaping a response…",
+  "Polishing the result…",
+]
+
+function ThinkingIndicator({ play }: { play: boolean }) {
   return (
     <Marker role="status">
       <MarkerIcon>
         <SpinnerIcon className="size-3 animate-spin" />
       </MarkerIcon>
-      <MarkerContent className="shimmer">Thinking...</MarkerContent>
+      <MarkerContent className="shimmer min-w-[10ch] whitespace-nowrap">
+        <TextFlip
+          play={play}
+          as={motion.span}
+          interval={1.8}
+          transition={{ duration: 0.3, ease: "easeInOut" }}
+          className="align-baseline"
+        >
+          {thinkingPhrases.map((phrase) => <span key={phrase}>{phrase}</span>)}
+        </TextFlip>
+      </MarkerContent>
     </Marker>
   )
 }
@@ -475,19 +510,18 @@ export function AgentChat({
   }>({ open: false, type: "budget", retryAfter: null })
   const [signInOpen, setSignInOpen] = useState(false)
   const [modelName, setModelName] = useState<string>(
-    user?.plan === "premium" ? "DeepSeek V4 Flash" : user ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite"
+    user?.plan === "premium" ? MODEL_REGISTRY["gpt-5.6-luna"].name : user ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite"
   )
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(
-    user?.plan === "premium" ? "low" : "none"
+    user?.plan === "premium" ? "medium" : "none"
   )
   const [agentMode, setAgentMode] = useState<AgentMode>("build")
 
   useEffect(() => {
-    // Keep the reasoning effort within the premium model's options when the
-    // plan changes (e.g. a free user who upgraded with a stale "medium").
+    // Keep the reasoning effort within Luna's options when the plan changes.
     if (userPlan === "premium") {
-      const valid = MODEL_REGISTRY["deepseek-v4-flash"].reasoningEffortOptions ?? []
-      setReasoningEffort((prev) => (valid as string[]).includes(prev) ? prev : "low")
+      const valid = MODEL_REGISTRY["gpt-5.6-luna"].reasoningEffortOptions ?? []
+      setReasoningEffort((prev) => (valid as string[]).includes(prev) ? prev : "medium")
     }
   }, [userPlan])
 
@@ -1002,6 +1036,7 @@ export function AgentChat({
                 draftId,
                 continuationToken,
                 mode: "build",
+                modelPreference: userPlan === "premium" ? "gpt-5.6-luna" : "auto",
                 reasoningEffort: userPlan === "premium" ? reasoningEffort : undefined,
               }
             : {
@@ -1012,7 +1047,13 @@ export function AgentChat({
                 title: latestTitleRef.current,
                 pdfOptions: latestPdfOptionsRef.current,
                 blockDefaults,
-                modelPreference: "auto",
+                modelPreference: userPlan === "premium" ? "gpt-5.6-luna" : "auto",
+                attachments: attachments?.map((attachment) => ({
+                  filename: attachment.filename,
+                  text: attachment.text,
+                  url: attachment.preview,
+                  contentType: attachment.contentType,
+                })),
                 reasoningEffort: userPlan === "premium" ? reasoningEffort : undefined,
                 mode: requestMode,
               }),
@@ -2122,12 +2163,12 @@ export function AgentChat({
 
               {status === "thinking" && (
                 <MessageScrollerItem messageId="thinking-indicator">
-                  <ThinkingIndicator />
+                  <ThinkingIndicator play={animationsActive} />
                 </MessageScrollerItem>
               )}
               {status === "compiling" && (
                 <MessageScrollerItem messageId="compiling-indicator">
-                  <ThinkingIndicator />
+                  <ThinkingIndicator play={animationsActive} />
                 </MessageScrollerItem>
               )}
 
@@ -2164,6 +2205,7 @@ export function AgentChat({
               filename: a.filename,
               text: a.text,
               preview: a.preview,
+              contentType: a.contentType,
             }))
             sendMessage(text, false, false, atts)
           }}

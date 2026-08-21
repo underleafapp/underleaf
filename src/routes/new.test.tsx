@@ -4,6 +4,7 @@ import { render, screen, waitFor, fireEvent, act } from "@testing-library/react"
 const { mockUseDraftFns, mockDraftConfig, dndHandlers } = vi.hoisted(() => ({
   mockUseDraftFns: {
     setTemplate: vi.fn(),
+    setSelectedId: vi.fn(),
     setTitle: vi.fn(),
     setPdfOptions: vi.fn(),
     setVariables: vi.fn(),
@@ -15,6 +16,7 @@ const { mockUseDraftFns, mockDraftConfig, dndHandlers } = vi.hoisted(() => ({
     redo: vi.fn(),
     pushUndo: vi.fn(),
     pushUndoDebounced: vi.fn(),
+    finalizeUndoGroup: vi.fn(),
     saveNow: vi.fn(),
     loadVersions: vi.fn(),
     restoreVersion: vi.fn(),
@@ -25,10 +27,12 @@ const { mockUseDraftFns, mockDraftConfig, dndHandlers } = vi.hoisted(() => ({
 
 const { mockUseBreakpoint } = vi.hoisted(() => ({ mockUseBreakpoint: vi.fn(() => true) }))
 
+const { mockOnboardingTour } = vi.hoisted(() => ({ mockOnboardingTour: vi.fn() }))
 
 const { mockDraftStoreState } = vi.hoisted(() => ({
   mockDraftStoreState: {
     blocks: [] as any[],
+    selectedId: null as string | null,
     setBlocks: (() => undefined) as (blocks: any[]) => void,
   },
 }))
@@ -75,8 +79,13 @@ vi.mock("@/lib/use-draft", async () => {
   return {
     useDraft: () => {
       const [blocks, setBlocks] = useState(initialBlocks)
-      const [selectedId, setSelectedId] = useState<string | null>(null)
+      const [selectedId, setSelectedIdState] = useState<string | null>(null)
+      const setSelectedId = (next: string | null | ((previous: string | null) => string | null)) => {
+        mockUseDraftFns.setSelectedId(next)
+        setSelectedIdState(next)
+      }
       mockDraftStoreState.blocks = blocks
+      mockDraftStoreState.selectedId = selectedId
       mockDraftStoreState.setBlocks = setBlocks
       return {
         isLoaded: true,
@@ -110,6 +119,7 @@ vi.mock("@/lib/use-draft", async () => {
         canRedo: false,
         pushUndo: mockUseDraftFns.pushUndo,
         pushUndoDebounced: mockUseDraftFns.pushUndoDebounced,
+        finalizeUndoGroup: mockUseDraftFns.finalizeUndoGroup,
         saveStatus: "idle",
         saveNow: mockUseDraftFns.saveNow,
         versions: [],
@@ -124,6 +134,7 @@ vi.mock("@/lib/draft-store", () => ({
   useDraftStore: {
     getState: () => ({
       blocks: mockDraftStoreState.blocks,
+      selectedId: mockDraftStoreState.selectedId,
       setBlocks: mockDraftStoreState.setBlocks,
       captureSnapshot: () => ({ blocks: [] }),
       replaceDraftState: vi.fn(),
@@ -139,7 +150,10 @@ vi.mock("@/components/command-menu", () => ({
 }))
 
 vi.mock("@/components/onboarding-tour", () => ({
-  OnboardingTour: () => null,
+  OnboardingTour: (props: { onEnd?: () => void }) => {
+    mockOnboardingTour(props)
+    return <button data-testid="onboarding-end" onClick={props.onEnd}>End onboarding</button>
+  },
 }))
 
 vi.mock("@/lib/use-compile", () => ({
@@ -338,6 +352,11 @@ vi.mock("@/lib/pdf-import", () => ({
   extractPdfStructure: vi.fn(),
 }))
 
+vi.mock("@/lib/document-import", () => ({
+  importDocument: vi.fn(),
+  mergeCloudOcrResult: vi.fn((result: unknown) => result),
+}))
+
 vi.mock("react-pdf", () => ({
   Document: ({ children }: any) => <div data-testid="pdf-document">{children}</div>,
   Page: ({ pageNumber }: any) => <div data-testid="pdf-page" data-page={pageNumber} />,
@@ -439,11 +458,12 @@ vi.mock("@/components/agent-chat", () => ({
 }))
 
 vi.mock("@/components/editor-toolbar", () => ({
-  EditorToolbar: ({ onSave, onUndo, onRedo, onStartSelection, onDeselectAll, onDeleteSelected, onDuplicateSelected, selectionMode, checkedCount }: any) => (
+  EditorToolbar: ({ onSave, onUndo, onRedo, onStartSelection, onDeselectAll, onDeleteSelected, onDuplicateSelected, onEnterFocusMode, selectionMode, checkedCount }: any) => (
     <div data-testid="editor-menubar">
       <button onClick={onSave} data-testid="save-btn">Save</button>
       <button onClick={onUndo} data-testid="undo-btn">Undo</button>
       <button onClick={onRedo} data-testid="redo-btn">Redo</button>
+      <button onClick={onEnterFocusMode} data-testid="focus-mode-btn">Focus mode</button>
       {!selectionMode && checkedCount <= 1 ? (
         <button onClick={onStartSelection} data-testid="select-blocks">Select Blocks</button>
       ) : (
@@ -701,12 +721,16 @@ vi.mock("@phosphor-icons/react", () => {
     TextAlignRightIcon: createIcon("align-right"),
     PlayIcon: createIcon("play"),
     CopyIcon: createIcon("copy"),
+    ArrowCounterClockwiseIcon: createIcon("undo"),
+    FloppyDiskIcon: createIcon("floppy-disk"),
+    UploadIcon: createIcon("upload"),
     BroomIcon: createIcon("broom"),
     EyeSlashIcon: createIcon("eye-slash"),
     EyeIcon: createIcon("eye"),
     TerminalIcon: createIcon("terminal"),
     CodeIcon: createIcon("code"),
     SquareIcon: createIcon("square"),
+    CornersInIcon: createIcon("corners-in"),
 
     RowsIcon: createIcon("rows"),
     NumberCircleOneIcon: createIcon("number-1"),
@@ -726,6 +750,7 @@ vi.mock("@phosphor-icons/react", () => {
     UserIcon: createIcon("user"),
     BriefcaseIcon: createIcon("briefcase"),
     GitForkIcon: createIcon("git-fork"),
+    GitBranchIcon: createIcon("git-branch"),
     ArrowFatLineUpIcon: createIcon("arrow-fat-up"),
     ArrowFatLineDownIcon: createIcon("arrow-fat-down"),
     ArrowUpIcon: createIcon("arrow-up"),
@@ -733,12 +758,10 @@ vi.mock("@phosphor-icons/react", () => {
     KeyboardIcon: createIcon("keyboard"),
     ShieldIcon: createIcon("shield"),
     SignInIcon: createIcon("sign-in"),
-    UploadIcon: createIcon("upload"),
     ImageIcon: createIcon("image"),
     SlidersHorizontalIcon: createIcon("sliders-h"),
     LayoutIcon: createIcon("layout"),
     KeyIcon: createIcon("key"),
-    ArrowCounterClockwiseIcon: createIcon("undo"),
     FolderOpenIcon: createIcon("folder"),
     SpinnerGapIcon: createIcon("spinner"),
     SpinnerIcon: createIcon("spinner-2"),
@@ -755,15 +778,15 @@ vi.mock("@phosphor-icons/react", () => {
 })
 
 import { Route } from "./new"
-import { extractPdfStructure } from "@/lib/pdf-import"
+import { importDocument } from "@/lib/document-import"
 import { useRegisterCommands } from "@/components/command-menu"
 import { desktopOpenFile, desktopSaveAs } from "@/lib/storage-adapter"
 import { useCompileStore } from "@/lib/compile-store"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { toast } from "sonner"
-import type { PdfImportResult } from "@/lib/import-model"
+import type { DocumentImportResult } from "@/lib/import-model"
 
-const mockExtractPdfStructure = vi.mocked(extractPdfStructure)
+const mockImportDocument = vi.mocked(importDocument)
 const mockDesktopOpenFile = vi.mocked(desktopOpenFile)
 const mockDesktopSaveAs = vi.mocked(desktopSaveAs)
 
@@ -800,6 +823,8 @@ describe("/new route", () => {
   describe("NewAssignment component", () => {
     beforeEach(() => {
       vi.clearAllMocks()
+      sessionStorage.clear()
+      mockDraftConfig.showAgentTab = undefined
       mockPdfPreview.onPreviewReady = null
       mockIsDesktop.mockReturnValue(false)
       mockUseAuth.mockReturnValue({
@@ -815,6 +840,16 @@ describe("/new route", () => {
         expect(container.querySelector("[data-testid='editor-menubar']")).toBeInTheDocument()
       }, { timeout: 15_000 })
     }, 20_000)
+
+    it("opens the upgrade dialog when signup onboarding ends", async () => {
+      sessionStorage.setItem("underleaf:new-signup-pending", "true")
+      await renderNewRoute()
+
+      fireEvent.click(screen.getByTestId("onboarding-end"))
+
+      expect(screen.getByText("Your free account is ready. Upgrade to Premium for higher limits, unlimited images, and more powerful features.")).toBeInTheDocument()
+      expect(sessionStorage.getItem("underleaf:new-signup-pending")).toBeNull()
+    })
 
     it("ignores a corrupt persisted center tab value", async () => {
       localStorage.setItem("underleaf:centerTab:test-draft-id", "garbage")
@@ -855,6 +890,74 @@ describe("/new route", () => {
       await renderNewRoute()
       const commands = vi.mocked(useRegisterCommands).mock.calls.flatMap(([, cmds]) => cmds as { id: string }[])
       expect(commands.some((c) => c.id === "replay-tour")).toBe(true)
+    })
+
+    it("registers the context-aware editor command hub", async () => {
+      await renderNewRoute()
+      const editorCall = vi.mocked(useRegisterCommands).mock.calls.find(([group]) => group === "Editor")
+      expect(editorCall).toBeDefined()
+      const commands = (editorCall?.[1] ?? []) as { id: string; label: string }[]
+      expect(commands.map((command) => command.id)).toEqual(expect.arrayContaining([
+        "open-document",
+        "save-document",
+        "compile-pdf",
+        "download-pdf",
+        "document-settings",
+        "insert-block-section",
+        "insert-block-mermaid",
+      ]))
+    })
+
+    it("enters a full-document focus canvas without persisting block navigation", async () => {
+      await renderNewRoute()
+      fireEvent.click(screen.getByTestId("focus-mode-btn"))
+
+      expect(await screen.findByRole("region", { name: "Focus mode editor" })).toBeInTheDocument()
+      expect(screen.queryByTestId("editor-menubar")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("pdf-preview")).not.toBeInTheDocument()
+      expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1")
+      expect(document.querySelectorAll("[data-focus-block-id]")).toHaveLength(3)
+      expect(mockUseDraftFns.setSelectedId).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole("button", { name: /Edit Second Block, block 2 of 3/i }))
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b2"))
+      expect(mockUseDraftFns.setSelectedId).not.toHaveBeenCalled()
+      expect(mockUseDraftFns.finalizeUndoGroup).toHaveBeenCalledTimes(1)
+
+      fireEvent.click(screen.getByRole("button", { name: "Exit focus mode" }))
+      await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+      expect(mockUseDraftFns.setSelectedId).toHaveBeenCalledWith("b2")
+    })
+
+    it("toggles focus mode with Cmd+Shift+F even from an editor field", async () => {
+      await renderNewRoute()
+
+      fireEvent.keyDown(window, { key: "f", metaKey: true, shiftKey: true })
+      const titleInput = await screen.findByRole("textbox", { name: "Document title" })
+      expect(screen.getByRole("region", { name: "Focus mode editor" })).toBeInTheDocument()
+
+      titleInput.focus()
+      fireEvent.keyDown(titleInput, { key: "f", metaKey: true, shiftKey: true })
+      await waitFor(() => expect(screen.queryByRole("region", { name: "Focus mode editor" })).not.toBeInTheDocument())
+      expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
+    })
+
+    it("inserts slash-command blocks relative to the active focus row", async () => {
+      await renderNewRoute()
+      fireEvent.click(screen.getByTestId("focus-mode-btn"))
+      await screen.findByRole("region", { name: "Focus mode editor" })
+
+      fireEvent.click(screen.getByTestId("slash-insert-section"))
+
+      await waitFor(() => {
+        const focusRows = Array.from(document.querySelectorAll<HTMLElement>("[data-focus-block-id]"))
+        expect(focusRows).toHaveLength(4)
+        expect(focusRows[0].dataset.focusBlockId).toBe("b1")
+        expect(focusRows[2].dataset.focusBlockId).toBe("b2")
+        expect(screen.getByTestId("block-editor")).not.toHaveAttribute("data-block-id", "b1")
+      })
+      expect(mockUseDraftFns.setSelectedId).not.toHaveBeenCalled()
+      expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
     })
 
     it("does not register the replay tour command for anonymous users", async () => {
@@ -1328,8 +1431,9 @@ describe("/new route", () => {
         })
       }
 
-      function sampleResult(totalPages = 1): PdfImportResult {
+      function sampleResult(totalPages = 1): DocumentImportResult {
         return {
+          source: "pdf",
           items: [
             { kind: "heading", page: 1, confidence: "high", engine: "text", level: 1, text: "Title" },
             { kind: "paragraph", page: 1, confidence: "high", engine: "text", text: "Body text" },
@@ -1345,15 +1449,14 @@ describe("/new route", () => {
         await waitFor(() => {
           expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
         })
-        mockExtractPdfStructure.mockResolvedValue(sampleResult(3))
+        mockImportDocument.mockResolvedValue(sampleResult(3))
         const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
 
         await dropPdf(container, pdf)
 
         await waitFor(() => {
-          expect(mockExtractPdfStructure).toHaveBeenCalledWith(pdf, expect.objectContaining({
-            useVision: true,
-            isAuthenticated: true,
+          expect(mockImportDocument).toHaveBeenCalledWith(pdf, expect.objectContaining({
+            localOcr: true,
           }))
         })
         await waitFor(() => {
@@ -1369,7 +1472,7 @@ describe("/new route", () => {
         await waitFor(() => {
           expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
         })
-        mockExtractPdfStructure.mockResolvedValue(sampleResult(1))
+        mockImportDocument.mockResolvedValue(sampleResult(1))
         const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
 
         await dropPdf(container, pdf)
@@ -1389,7 +1492,7 @@ describe("/new route", () => {
         await waitFor(() => {
           expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
         })
-        mockExtractPdfStructure.mockResolvedValue(sampleResult(1))
+        mockImportDocument.mockResolvedValue(sampleResult(1))
         const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
 
         await dropPdf(container, pdf)
@@ -1413,7 +1516,8 @@ describe("/new route", () => {
         await waitFor(() => {
           expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
         })
-        mockExtractPdfStructure.mockResolvedValue({
+        mockImportDocument.mockResolvedValue({
+          source: "pdf",
           items: [],
           title: "Scanned Doc",
           totalPages: 1,
@@ -1439,7 +1543,8 @@ describe("/new route", () => {
         await waitFor(() => {
           expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
         })
-        mockExtractPdfStructure.mockResolvedValue({
+        mockImportDocument.mockResolvedValue({
+          source: "pdf",
           items: [],
           title: "Scanned Doc",
           totalPages: 1,
@@ -1450,8 +1555,8 @@ describe("/new route", () => {
         await dropPdf(container, pdf)
 
         await waitFor(() => {
-          expect(mockExtractPdfStructure).toHaveBeenCalledWith(pdf, expect.objectContaining({
-            isAuthenticated: false,
+          expect(mockImportDocument).toHaveBeenCalledWith(pdf, expect.objectContaining({
+            localOcr: true,
           }))
         })
         await waitFor(() => {

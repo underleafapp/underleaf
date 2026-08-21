@@ -17,6 +17,7 @@ export interface ExtractScannedPagesOptions {
   isAuthenticated: boolean
   /** Called as pages finish (done, total). */
   onProgress?: (done: number, total: number) => void
+  signal?: AbortSignal
 }
 
 export interface ScannedPagesResult {
@@ -53,12 +54,12 @@ function parseRetryAfter(headers: Headers | undefined): number | null {
   return null
 }
 
-interface PagePng {
+export interface PagePng {
   blob: Blob
   inkRatio: number
 }
 
-async function renderPageToPng(page: unknown): Promise<PagePng> {
+export async function renderPageToPng(page: unknown, scale = VISION_PAGE_SCALE): Promise<PagePng> {
   const pdfPage = page as {
     getViewport: (opts: { scale: number }) => { width: number; height: number }
     render: (opts: {
@@ -66,36 +67,91 @@ async function renderPageToPng(page: unknown): Promise<PagePng> {
       viewport: { width: number; height: number }
     }) => { promise: Promise<void> }
   }
-  const viewport = pdfPage.getViewport({ scale: VISION_PAGE_SCALE })
+  const viewport = pdfPage.getViewport({ scale })
   const canvas = document.createElement("canvas")
   canvas.width = Math.max(1, Math.round(viewport.width))
   canvas.height = Math.max(1, Math.round(viewport.height))
-  const ctx = canvas.getContext("2d")
-  if (!ctx) throw new Error("Canvas 2D context unavailable")
-  await pdfPage.render({ canvasContext: ctx, viewport }).promise
+  try {
+    const ctx = canvas.getContext("2d")
+    if (!ctx) throw new Error("Canvas 2D context unavailable")
+    await pdfPage.render({ canvasContext: ctx, viewport }).promise
 
   // Ink analysis on a sampled grid — blank pages are never sent to the API.
-  let nonWhite = 0
-  let sampled = 0
-  try {
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-    for (let y = 0; y < canvas.height; y += INK_SAMPLE_STEP) {
-      for (let x = 0; x < canvas.width; x += INK_SAMPLE_STEP) {
-        const i = (y * canvas.width + x) * 4
-        sampled++
-        if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) nonWhite++
+    let nonWhite = 0
+    let sampled = 0
+    try {
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+      for (let y = 0; y < canvas.height; y += INK_SAMPLE_STEP) {
+        for (let x = 0; x < canvas.width; x += INK_SAMPLE_STEP) {
+          const i = (y * canvas.width + x) * 4
+          sampled++
+          if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) nonWhite++
+        }
       }
+    } catch {
+      // getImageData can fail on tainted canvases; assume non-blank.
+      sampled = 1
+      nonWhite = 1
     }
-  } catch {
-    // getImageData can fail on tainted canvases; assume non-blank.
-    sampled = 1
-    nonWhite = 1
-  }
 
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Canvas toBlob failed"))), "image/png")
-  })
-  return { blob, inkRatio: sampled > 0 ? nonWhite / sampled : 1 }
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Canvas toBlob failed"))), "image/png")
+    })
+    return { blob, inkRatio: sampled > 0 ? nonWhite / sampled : 1 }
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
+  }
+}
+
+export interface LocalOcrPagesResult {
+  items: ImportItem[]
+  blankPages: number[]
+  failedPages: number[]
+}
+
+/**
+ * OCR pages locally with Tesseract. This deliberately returns plain
+ * paragraphs: a local OCR engine is useful for recovering readable text, but
+ * should not invent structure that the user has not reviewed yet.
+ */
+export async function extractLocalOcrPages(
+  file: File,
+  pageNumbers: number[],
+  options?: { onProgress?: (done: number, total: number) => void; signal?: AbortSignal },
+): Promise<LocalOcrPagesResult> {
+  const result: LocalOcrPagesResult = { items: [], blankPages: [], failedPages: [] }
+  if (pageNumbers.length === 0) return result
+
+  const { withPdfDocument } = await import("@/lib/pdfjs-setup")
+  const { ocrImage } = await import("@/lib/ocr")
+  return withPdfDocument({ data: await file.arrayBuffer() }, async (loadedPdf) => {
+    const pdf = loadedPdf as unknown as { getPage: (n: number) => Promise<unknown> }
+    let completed = 0
+    for (const pageNumber of pageNumbers) {
+      if (options?.signal?.aborted) throw new DOMException("Import cancelled", "AbortError")
+      try {
+        const page = await pdf.getPage(pageNumber)
+        const { blob, inkRatio } = await renderPageToPng(page, 1.5)
+        if (inkRatio < BLANK_INK_RATIO) {
+          result.blankPages.push(pageNumber)
+        } else {
+          const text = (await ocrImage(new File([blob], `page-${pageNumber}.png`, { type: "image/png" }))).trim()
+          if (text) {
+            result.items.push({ kind: "paragraph", page: pageNumber, confidence: "low", engine: "local-ocr", text })
+          } else {
+            result.failedPages.push(pageNumber)
+          }
+        }
+      } catch {
+        if (options?.signal?.aborted) throw new DOMException("Import cancelled", "AbortError")
+        result.failedPages.push(pageNumber)
+      }
+      completed++
+      options?.onProgress?.(completed, pageNumbers.length)
+    }
+    return result
+  }, { signal: options?.signal })
 }
 
 /** POST one page image for structured reconstruction, with retry/backoff. */
@@ -167,13 +223,9 @@ export async function extractScannedPages(
     return result
   }
 
-  const { pdfjs } = await import("react-pdf")
-  const { ensurePdfjsWorker } = await import("@/lib/pdfjs-setup")
-  ensurePdfjsWorker()
-
-  const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise as {
-    getPage: (n: number) => Promise<unknown>
-  }
+  const { withPdfDocument } = await import("@/lib/pdfjs-setup")
+  return withPdfDocument({ data: await file.arrayBuffer() }, async (loadedPdf) => {
+  const pdf = loadedPdf as unknown as { getPage: (n: number) => Promise<unknown> }
 
   const queue = [...options.pageNumbers]
   let completed = 0
@@ -184,6 +236,7 @@ export async function extractScannedPages(
 
   const worker = async (): Promise<void> => {
     while (queue.length > 0) {
+      if (options.signal?.aborted) throw new DOMException("Import cancelled", "AbortError")
       const pageNumber = queue.shift()!
       try {
         const page = await pdf.getPage(pageNumber)
@@ -212,6 +265,7 @@ export async function extractScannedPages(
           }
         }
       } catch {
+        if (options.signal?.aborted) throw new DOMException("Import cancelled", "AbortError")
         result.failedPages.push(pageNumber)
       }
       completed++
@@ -225,4 +279,5 @@ export async function extractScannedPages(
 
   result.items.sort((a, b) => a.page - b.page)
   return result
+  }, { signal: options.signal })
 }

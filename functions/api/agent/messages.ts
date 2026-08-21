@@ -1,9 +1,4 @@
 // Attachment marker line appended by the chat input: "--- Image: <url> ---".
-// The URL (uploaded /api/uploads/..., blob:, or data:) is only meaningful to
-// the browser for rendering — the model already receives the OCR text from
-// the "--- From: <name> ---" block above it. DeepSeek V4 is text-only and the
-// other providers can stall fetching the URL, so strip the line before the
-// prompt is built. Session history keeps it so thumbnails still render.
 const IMAGE_REFERENCE_LINE_RE = /^---\s*image:[^\n]*\n?/gim
 
 export function stripImagesFromText(text: string): string {
@@ -29,15 +24,22 @@ export function sanitizeMessages(messages: any[]): any[] {
     if (Array.isArray(msg.content)) {
       if (msg.role === "user") {
         const textParts: string[] = []
+        const imageParts: any[] = []
         for (const part of msg.content) {
           if (!part || typeof part !== "object") continue
           if (part.type === "text" && typeof part.text === "string") {
             textParts.push(part.text)
           } else if (part.type === "image" || part.type === "file") {
             textParts.push("[attachment]")
+          } else if (part.type === "image_ref" || part.type === "image_data") {
+            // Keep structured image parts so multimodal providers can receive
+            // the pixels. Persistence strips image_data back to image_ref.
+            imageParts.push(part)
           }
         }
-        return { ...msg, content: textParts.join("\n") || "[empty message]" }
+        return imageParts.length > 0
+          ? { ...msg, content: [{ type: "text", text: textParts.join("\n") || "[empty message]" }, ...imageParts] }
+          : { ...msg, content: textParts.join("\n") || "[empty message]" }
       }
 
       const filteredParts = msg.content.filter((part: any) => {

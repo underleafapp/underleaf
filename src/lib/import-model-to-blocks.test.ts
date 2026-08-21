@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { ImportItem } from "./import-model"
+import type { ImportItem, ListImportItem } from "./import-model"
 import { importModelToBlocks } from "./import-model-to-blocks"
 
 function heading(text: string, level = 1, page = 1): ImportItem {
@@ -10,7 +10,7 @@ function paragraph(text: string, page = 1): ImportItem {
   return { kind: "paragraph", text, page, confidence: "high" }
 }
 
-function listItem(ordered: boolean, items: string[], page = 1): ImportItem {
+function listItem(ordered: boolean, items: string[], page = 1): ListImportItem {
   return { kind: "list", ordered, items, page, confidence: "high" }
 }
 
@@ -149,8 +149,8 @@ describe("importModelToBlocks", () => {
 
   describe("lists", () => {
     it("maps ordered and unordered lists", () => {
-      const [ordered] = importModelToBlocks([listItem(true, ["1", "2"])])
-      expect(ordered).toMatchObject({ type: "list", data: { ordered: true, items: ["1", "2"], start: 1 } })
+      const [ordered] = importModelToBlocks([{ ...listItem(true, ["1", "2"]), start: 3 }])
+      expect(ordered).toMatchObject({ type: "list", data: { ordered: true, items: ["1", "2"], start: 3 } })
       const [unordered] = importModelToBlocks([listItem(false, ["a"])])
       expect(unordered).toMatchObject({ type: "list", data: { ordered: false, items: ["a"] } })
     })

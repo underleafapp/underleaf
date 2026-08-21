@@ -65,6 +65,11 @@ vi.mock("@/lib/pdf-import", () => ({
   extractPdfStructure: vi.fn(),
 }))
 
+vi.mock("@/lib/document-import", () => ({
+  importDocument: vi.fn(),
+  mergeCloudOcrResult: vi.fn((result: unknown) => result),
+}))
+
 vi.mock("react-pdf", () => ({
   Document: ({ children }: any) => <div data-testid="pdf-document">{children}</div>,
   Page: ({ pageNumber }: any) => <div data-testid="pdf-page" data-page={pageNumber} />,
@@ -148,6 +153,10 @@ vi.mock("@phosphor-icons/react", () => ({
   FrameCornersIcon: () => <svg />,
   SparkleIcon: () => <svg />,
   GhostIcon: () => <svg />,
+  ArrowClockwiseIcon: () => <svg />,
+  MinusIcon: () => <svg />,
+  QuotesIcon: () => <svg />,
+  TableIcon: () => <svg />,
 }))
 
 vi.mock("@/components/ui/button", () => ({
@@ -220,11 +229,11 @@ import { isDesktop } from "@/lib/desktop-env"
 import { loadDraftMetas, deleteDrafts, renameDraft } from "@/lib/draft-storage"
 import { getBuiltInTemplates } from "@/lib/template-registry"
 import { listMarketplaceTemplates } from "@/lib/marketplace"
-import { extractPdfStructure } from "@/lib/pdf-import"
+import { importDocument } from "@/lib/document-import"
 import { toast } from "sonner"
-import type { PdfImportResult } from "@/lib/import-model"
+import type { DocumentImportResult } from "@/lib/import-model"
 
-const mockExtractPdfStructure = vi.mocked(extractPdfStructure)
+const mockImportDocument = vi.mocked(importDocument)
 
 const mockUseAuth = vi.mocked(useAuth)
 const mockIsDesktop = vi.mocked(isDesktop)
@@ -537,8 +546,9 @@ describe("DocumentsPage (home route)", () => {
   })
 
   describe("PDF import", () => {
-    function sampleResult(): PdfImportResult {
+    function sampleResult(): DocumentImportResult {
       return {
+        source: "pdf",
         items: [
           { kind: "paragraph", page: 1, confidence: "high", engine: "text", text: "Imported body text" },
         ],
@@ -556,15 +566,14 @@ describe("DocumentsPage (home route)", () => {
       await waitFor(() => {
         expect(screen.getByText(/my documents/i)).toBeInTheDocument()
       })
-      mockExtractPdfStructure.mockResolvedValue(sampleResult())
+      mockImportDocument.mockResolvedValue(sampleResult())
       const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
 
       fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
 
       await waitFor(() => {
-        expect(mockExtractPdfStructure).toHaveBeenCalledWith(pdf, expect.objectContaining({
-          useVision: true,
-          isAuthenticated: true,
+        expect(mockImportDocument).toHaveBeenCalledWith(pdf, expect.objectContaining({
+          localOcr: true,
         }))
       })
       await waitFor(() => {
@@ -579,12 +588,45 @@ describe("DocumentsPage (home route)", () => {
       expect(vi.mocked(toast.error)).not.toHaveBeenCalled()
     })
 
+    it("keeps the review dialog open when saving the new draft fails", async () => {
+      const { getStorage } = await import("@/lib/storage-adapter")
+      vi.mocked(getStorage).mockImplementation(() => ({
+        save: vi.fn().mockRejectedValue(new Error("boom")),
+        list: vi.fn().mockResolvedValue([]),
+      }) as any)
+      try {
+        await renderHome()
+        await waitFor(() => {
+          expect(screen.getByText(/my documents/i)).toBeInTheDocument()
+        })
+        mockImportDocument.mockResolvedValue(sampleResult())
+        const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
+
+        fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
+        await waitFor(() => {
+          expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument()
+        })
+
+        fireEvent.click(screen.getByText("Import as new draft"))
+        await waitFor(() => {
+          expect(screen.getByText("boom")).toBeInTheDocument()
+        })
+        // The dialog stays open for a retry instead of silently closing.
+        expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument()
+        expect(mockNavigate).not.toHaveBeenCalled()
+        expect(vi.mocked(toast.success)).not.toHaveBeenCalled()
+      } finally {
+        vi.mocked(getStorage).mockImplementation(() => ({ save: vi.fn() }) as any)
+      }
+    })
+
     it("shows an error when nothing could be extracted", async () => {
       await renderHome()
       await waitFor(() => {
         expect(screen.getByText(/my documents/i)).toBeInTheDocument()
       })
-      mockExtractPdfStructure.mockResolvedValue({
+      mockImportDocument.mockResolvedValue({
+        source: "pdf",
         items: [],
         title: "Scanned Doc",
         totalPages: 1,

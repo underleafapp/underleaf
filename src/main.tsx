@@ -12,7 +12,14 @@ import { initSentry } from "@/lib/sentry"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { staleReloadGuard } from "@/lib/stale-bundle-guard"
 import { isDesktop, isMacOS } from "@/lib/desktop-env"
+import { markNewSignupPending } from "@/lib/onboarding"
 import "./index.css"
+
+// Capture this before route guards can redirect the OAuth callback away from
+// the landing page. The editor consumes it after the onboarding tour ends.
+if (new URLSearchParams(window.location.search).has("is_new")) {
+  markNewSignupPending()
+}
 
 if (isDesktop()) {
   document.documentElement.classList.add("desktop")

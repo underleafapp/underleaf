@@ -360,12 +360,16 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
               isMultiSelected && "ring-2 ring-primary/60 dark:ring-primary/40 mac:ring-[color-mix(in_srgb,var(--mac-accent)_50%,transparent)]",
               isDragging && "invisible",
               isBeingMultiDragged && "invisible",
-              block.disabled && "opacity-50",
               isCulprit && !isSelected && "ring-2 ring-red-400 dark:ring-red-500"
             )}
             onClick={onSelect}
           >
-            <CardContent className="flex items-center gap-1.5 px-2 min-h-[38px]">
+            <CardContent className={cn(
+              "flex items-center gap-1.5 px-2 min-h-[38px]",
+              // Keep the card background opaque so mobile swipe actions cannot
+              // bleed through; dim the controls and text instead.
+              block.disabled && "opacity-50",
+            )}>
               {showCheckbox && (
                 <button type="button"
                   onClick={(e) => { e.stopPropagation(); onToggleCheck?.() }}
@@ -664,7 +668,7 @@ export function getPreview(block: Block): string {
     case "cover": return d.title || "Untitled"
     case "section": return d.heading || "No heading"
     case "code": return `${d.language}`
-    case "image": return d.caption || "Upload an image"
+    case "image": return d.caption || ""
     case "problem": return `Q${d.number}`
     case "table": return d.headers?.filter(Boolean).join(", ") || "New table"
     case "toc": return d.title || "Table of Contents"

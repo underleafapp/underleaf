@@ -140,6 +140,8 @@ interface OnboardingTourProps {
   canChat: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Notified after the tour is completed or skipped. */
+  onEnd?: () => void
   /** Notified whenever the active step changes (e.g. to reveal tab-gated UI before measuring). */
   onStepActive?: (stepId: string) => void
   /**
@@ -183,7 +185,7 @@ function clipHole(rect: RectLike): string {
   )`
 }
 
-export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChange, onStepActive, autoStart = true }: OnboardingTourProps) {
+export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChange, onEnd, onStepActive, autoStart = true }: OnboardingTourProps) {
   const [stepIndex, setStepIndex] = useState(0)
   const [anchorRect, setAnchorRect] = useState<RectLike | null>(null)
   const [tooltipPos, setTooltipPos] = useState<{ top: number; left: number } | null>(null)
@@ -224,7 +226,8 @@ export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChang
     setAnchorRect(null)
     setTooltipPos(null)
     onOpenChange(false)
-  }, [onOpenChange])
+    onEnd?.()
+  }, [onEnd, onOpenChange])
 
   const close = useCallback(() => {
     markTourCompleted()
@@ -233,7 +236,8 @@ export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChang
     setAnchorRect(null)
     setTooltipPos(null)
     onOpenChange(false)
-  }, [onOpenChange])
+    onEnd?.()
+  }, [onEnd, onOpenChange])
 
   const goToStep = useCallback((index: number) => {
     setStepIndex(Math.max(0, Math.min(index, TOUR_STEPS.length - 1)))

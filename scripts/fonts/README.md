@@ -1,9 +1,10 @@
 # Font catalog pipeline
 
 Underleaf ships a curated set of open-source fonts. Every font is bundled in
-`public/fonts/catalog/<id>/` (four latin-subsetted static TTFs per family:
-regular, bold, italic, bold-italic) and preloaded into the Typst WASM
-compiler at page load.
+`public/fonts/catalog/<id>/` (latin-subsetted static TTFs per family) and
+preloaded into the Typst WASM compiler at page load. Standard families ship
+regular, bold, italic and bold-italic faces; display families may declare only
+the faces they provide.
 
 ## Single source of truth
 
