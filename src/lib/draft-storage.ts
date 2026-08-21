@@ -362,11 +362,13 @@ export async function saveVersionSnapshot(
       body: JSON.stringify(snapshot),
     })
 
-    if (!res.ok && res.status !== 429) {
-      // Snapshots are best-effort recovery points — a rejection (e.g. the
-      // document exceeds the server's snapshot size cap) must never surface as
-      // a failed autosave. Log it and continue without a snapshot.
-      reportOrSuppress(res, "saveVersionSnapshot")
+    if (!res.ok) {
+      // A returned id is used as a parent pointer by later snapshots, so only
+      // expose it when this snapshot actually exists server-side. Rejections
+      // remain best-effort failures and must not surface as autosave errors.
+      if (res.status !== 429) {
+        reportOrSuppress(res, "saveVersionSnapshot")
+      }
       return ""
     }
     return snapshotId
@@ -441,74 +443,41 @@ export async function restoreBlocksFromSnapshot(snapshot: VersionSnapshot): Prom
   return snapshot.data.blocks.map((r) => deserializeBlock(r))
 }
 
-export async function deleteVersionSnapshot(id: string, draftId?: string): Promise<void> {
-  if (!draftId) return
+export async function deleteVersionSnapshot(draftId: string, snapshotId: string): Promise<void> {
   try {
-    const res = await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots`), {
+    await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots/${snapshotId}`), {
       method: "DELETE",
       headers: apiHeaders(),
       credentials: "same-origin",
-      body: JSON.stringify({ id }),
     })
-    if (!res.ok && res.status !== 404) {
-      reportOrSuppress(res, "deleteVersionSnapshot")
-    }
   } catch (err) {
     reportOrSuppress(err, "deleteVersionSnapshot")
   }
 }
 
-interface CachedChatData {
+export interface ChatSessionCache {
   sessionId: string
-  entries: unknown[]
-  sessionName: string
-  status: string
+  messages: Array<{ role: "user" | "assistant"; content: string }>
+  blocks: Block[]
+  title: string
+  pdfOptions: PdfOptions
   updatedAt: number
 }
 
-export async function cacheChatSession(sessionId: string, data: { entries: unknown[]; sessionName: string; status: string }): Promise<void> {
-  try {
-    const payload = { sessionId, ...data, updatedAt: Date.now() }
-    await fetch(getApiUrl(`/api/agent/sessions/${sessionId}/cache`), {
-      method: "PUT",
-      headers: apiHeaders(),
-      credentials: "same-origin",
-      body: JSON.stringify(payload),
-    })
-  } catch (err) {
-    logger.warn(`[draft-storage] cacheChatSession failed: ${err instanceof Error ? err.message : String(err)}`)
-  }
+const chatSessionCache = new Map<string, ChatSessionCache>()
+
+export async function cacheChatSession(session: ChatSessionCache): Promise<void> {
+  chatSessionCache.set(session.sessionId, session)
 }
 
-export async function getCachedChatSession(sessionId: string): Promise<CachedChatData | null> {
-  try {
-    const res = await fetch(getApiUrl(`/api/agent/sessions/${sessionId}/cache`), {
-      headers: apiHeaders(),
-      credentials: "same-origin",
-    })
-    if (!res.ok) return null
-    return await res.json() as CachedChatData
-  } catch (err) {
-    logger.warn(`[draft-storage] getCachedChatSession failed: ${err instanceof Error ? err.message : String(err)}`)
-    return null
-  }
+export async function getCachedChatSession(sessionId: string): Promise<ChatSessionCache | null> {
+  return chatSessionCache.get(sessionId) ?? null
 }
 
 export async function deleteCachedChatSession(sessionId: string): Promise<void> {
-  try {
-    await fetch(getApiUrl(`/api/agent/sessions/${sessionId}/cache`), {
-      method: "DELETE",
-      headers: apiHeaders(),
-      credentials: "same-origin",
-    })
-  } catch (err) {
-    logger.warn(`[draft-storage] deleteCachedChatSession failed: ${err instanceof Error ? err.message : String(err)}`)
-  }
+  chatSessionCache.delete(sessionId)
 }
 
-function reportOrSuppress(err: unknown, context: string): void {
-  if (onStorageError) {
-    onStorageError(err, context)
-  }
-  logger.warn(`[draft-storage] ${context} failed: ${err instanceof Error ? err.message : String(err)}`)
+function reportOrSuppress(err: unknown, context: string) {
+  onStorageError?.(err, context)
 }
