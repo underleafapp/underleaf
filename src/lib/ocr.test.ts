@@ -59,9 +59,11 @@ if (typeof File.prototype.arrayBuffer === "undefined") {
 vi.mock("@/lib/docx-extract", () => ({
   extractDocx: vi.fn(() =>
     Promise.resolve({
-      sections: [
-        { heading: "Intro", content: "First section" },
-        { heading: "Body", content: "Second section" },
+      items: [
+        { kind: "heading", level: 2, text: "Intro" },
+        { kind: "paragraph", text: "First section" },
+        { kind: "heading", level: 2, text: "Body" },
+        { kind: "paragraph", text: "Second section" },
       ],
     })
   ),

@@ -201,6 +201,26 @@ describe("saveSession", () => {
     expect(mockLogger.error).not.toHaveBeenCalled()
   })
 
+  it("persists image references without hydrated image data", async () => {
+    const { db, bindMock } = mockDb()
+    const session: Session = {
+      id: "sess_1",
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: "What is this?" },
+          { type: "image_data", url: "/api/uploads/img-1", data: "data:image/png;base64,SECRET", contentType: "image/png", filename: "image.png" },
+        ],
+      }],
+      blocks: [], blocksVersion: 0, title: "Test", pdfOptions: {}, status: "active",
+      updatedAt: Date.now(),
+    }
+    await saveSession(db, "user1", session, mockLogger)
+    const serialized = bindMock.mock.calls[0]?.[4]
+    expect(serialized).toContain("image_ref")
+    expect(serialized).not.toContain("SECRET")
+  })
+
   it("handles DB errors gracefully", async () => {
     const { db, runMock } = mockDb()
     runMock.mockRejectedValue(new Error("DB error"))

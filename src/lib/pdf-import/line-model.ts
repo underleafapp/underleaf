@@ -17,6 +17,10 @@ export interface RawFragment {
   size: number
   /** True when the glyph comes from a monospace font family. */
   monospace?: boolean
+  /** Text direction reported by PDF.js. */
+  dir?: "ltr" | "rtl" | "ttb"
+  /** PDF.js marks the final text item on a hard source line with hasEOL. */
+  hasEOL?: boolean
 }
 
 export interface RawLine {
@@ -25,7 +29,7 @@ export interface RawLine {
   minX: number
   /** Rightmost fragment edge. */
   maxX: number
-  /** Baseline of the line (first fragment's y). */
+  /** Baseline of the line (deepest fragment y). */
   y: number
   /** Fragments joined in reading order. */
   text: string
@@ -33,6 +37,10 @@ export interface RawLine {
   size: number
   /** True when any fragment is bold. */
   bold: boolean
+  /** Dominant text direction for the line. */
+  direction?: "ltr" | "rtl" | "ttb"
+  /** True when one of the fragments ends a source text line. */
+  hasEOL?: boolean
 }
 
 export interface BuildLinesOptions {
@@ -45,7 +53,14 @@ export interface BuildLinesOptions {
 }
 
 const DEFAULT_Y_TOLERANCE_FACTOR = 0.9
-const DEFAULT_X_GAP_FACTOR = 1.5
+/** Absolute floor for the x-gap that separates two lines on one baseline. */
+const MIN_X_GAP = 8
+/**
+ * Fragments at most this large are "genuinely small" (super/subscripts), so
+ * their baseline tolerance is sized against the dominant text on the line.
+ * Larger pairs (e.g. heading vs body) stay strictly separated.
+ */
+const SMALL_FRAGMENT_MAX = 10
 
 export function median(values: number[]): number {
   if (values.length === 0) return 0
@@ -54,10 +69,10 @@ export function median(values: number[]): number {
   return sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
 }
 
-function joinFragmentText(line: RawLine): string {
+function joinFragmentText(fragments: RawFragment[]): string {
   let out = ""
   let prevRight = -Infinity
-  for (const frag of line.fragments) {
+  for (const frag of fragments) {
     const gap = frag.x - prevRight
     out += (gap > 2 && out !== "") ? ` ${frag.text}` : frag.text
     prevRight = frag.x + frag.width
@@ -65,57 +80,138 @@ function joinFragmentText(line: RawLine): string {
   return out
 }
 
+function lineDirection(fragments: RawFragment[]): "ltr" | "rtl" | "ttb" | undefined {
+  const directions = fragments
+    .map((fragment) => fragment.dir)
+    .filter((direction): direction is "ltr" | "rtl" | "ttb" => Boolean(direction))
+  if (directions.length === 0) return undefined
+  const counts = new Map<"ltr" | "rtl" | "ttb", number>()
+  for (const direction of directions) counts.set(direction, (counts.get(direction) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
+}
+
+interface Row {
+  fragments: RawFragment[]
+  /** Deepest baseline seen in the row so far. */
+  y: number
+  /** Maximum fragment size seen in the row so far. */
+  size: number
+}
+
+function joinsRow(frag: RawFragment, row: Row, yToleranceFactor: number): boolean {
+  const smaller = Math.min(row.size, frag.height)
+  const larger = Math.max(row.size, frag.height)
+  // Small super/subscripts can ride a noticeably different baseline, while
+  // two ordinary lines with different heading/body sizes should remain
+  // separate rows. Only genuinely small fragments get the generous,
+  // larger-text-scaled tolerance.
+  const isSmallFragment = smaller <= SMALL_FRAGMENT_MAX && smaller / larger < 0.75
+  const baselineSize = isSmallFragment ? larger : smaller
+  return Math.abs(frag.y - row.y) <= baselineSize * yToleranceFactor
+}
+
+function toLine(fragments: RawFragment[]): RawLine {
+  const direction = lineDirection(fragments)
+  const ordered = [...fragments]
+  if (direction === "rtl") ordered.sort((a, b) => b.x - a.x)
+  let minX = Infinity
+  let maxX = -Infinity
+  let y = -Infinity
+  let size = -Infinity
+  let bold = false
+  let hasEOL = false
+  for (const frag of fragments) {
+    minX = Math.min(minX, frag.x)
+    maxX = Math.max(maxX, frag.x + frag.width)
+    // The deepest baseline wins — a superscript must not drag the line's
+    // baseline up (that would skew edge-band and heading detection).
+    y = Math.max(y, frag.y)
+    size = Math.max(size, frag.size)
+    bold = bold || frag.bold
+    hasEOL = hasEOL || Boolean(frag.hasEOL)
+  }
+  return {
+    fragments: ordered,
+    minX,
+    maxX,
+    y,
+    text: joinFragmentText(ordered),
+    size,
+    bold,
+    direction,
+    hasEOL,
+  }
+}
+
 export function buildLines(fragments: RawFragment[], options?: BuildLinesOptions): RawLine[] {
   const yToleranceFactor = options?.yToleranceFactor ?? DEFAULT_Y_TOLERANCE_FACTOR
 
   const sorted = [...fragments].sort((a, b) => a.y - b.y || a.x - b.x)
 
-  // A fragment joins an existing line when its baseline is within ~one line
-  // height of the line's baseline AND it overlaps the line's x-range (or
-  // sits within a word-gap of it). The generous y rule lets super/subscripts
-  // (raised/lowered baselines) join their parent line; the x rule keeps
-  // side-by-side columns apart.
-  const lines: RawLine[] = []
+  // Phase 1 — cluster fragments into visual rows by baseline proximity.
+  // The generous small-fragment rule lets super/subscripts join their
+  // parent row; everything else needs to sit within ~one line height.
+  const rows: Row[] = []
   for (const frag of sorted) {
-    const gap = Math.max(8, frag.height * DEFAULT_X_GAP_FACTOR)
-    let target: RawLine | null = null
-    for (const line of lines) {
-      const yOk = Math.abs(frag.y - line.y) <= Math.max(line.size, frag.height) * yToleranceFactor
-      const xOk = frag.x <= line.maxX + gap && frag.x + frag.width >= line.minX - gap
-      if (yOk && xOk) {
-        target = line
-        break
-      }
-    }
-
-    if (target) {
-      target.fragments.push(frag)
-      target.minX = Math.min(target.minX, frag.x)
-      target.maxX = Math.max(target.maxX, frag.x + frag.width)
-      target.size = Math.max(target.size, frag.size)
-      // The deepest baseline wins — a superscript must not drag the line's
-      // baseline up (that would skew edge-band and heading detection).
-      target.y = Math.max(target.y, frag.y)
-      if (frag.bold) target.bold = true
+    const row = rows[rows.length - 1]
+    if (row && joinsRow(frag, row, yToleranceFactor)) {
+      row.fragments.push(frag)
+      row.y = Math.max(row.y, frag.y)
+      row.size = Math.max(row.size, frag.size)
     } else {
-      lines.push({
-        fragments: [frag],
-        minX: frag.x,
-        maxX: frag.x + frag.width,
-        y: frag.y,
-        text: frag.text,
-        size: frag.size,
-        bold: frag.bold,
-      })
+      rows.push({ fragments: [frag], y: frag.y, size: frag.size })
     }
   }
 
-  for (const line of lines) {
-    line.fragments.sort((a, b) => a.x - b.x)
-    line.text = joinFragmentText(line)
+  // Median gap between row baselines: x-gaps comparable to it read as
+  // column breaks rather than word spacing.
+  const rowGaps: number[] = []
+  for (let i = 1; i < rows.length; i++) {
+    const gap = rows[i].y - rows[i - 1].y
+    if (gap > 0) rowGaps.push(gap)
+  }
+  const leading = median(rowGaps)
+
+  // Phase 2 — split each row into lines at column-scale x-gaps. On
+  // multi-row pages a gap of about half the leading already indicates a
+  // second column; a lone row (title/formula lines) only breaks at gaps
+  // comparable to three quarters of its own span.
+  const multiRow = rows.length > 1 && leading > 0
+  const intraRowGaps: number[] = []
+  const lines: RawLine[] = []
+  for (const row of rows) {
+    const frags = [...row.fragments].sort((a, b) => a.x - b.x)
+    const span = frags[frags.length - 1].x + frags[frags.length - 1].width - frags[0].x
+    const threshold = multiRow ? Math.max(MIN_X_GAP, leading / 2) : Math.max(MIN_X_GAP, span * 0.75)
+    let segment: RawFragment[] = []
+    const flush = (): void => {
+      if (segment.length > 0) lines.push(toLine(segment))
+      segment = []
+    }
+    for (let i = 0; i < frags.length; i++) {
+      if (i > 0) {
+        const prev = frags[i - 1]
+        const gap = frags[i].x - (prev.x + prev.width)
+        intraRowGaps.push(gap)
+        if (gap >= threshold) flush()
+      }
+      segment.push(frags[i])
+    }
+    flush()
   }
 
   lines.sort((a, b) => a.y - b.y || a.minX - b.minX)
+
+  // A page whose every intra-row gap is tighter than its own leading reads
+  // as aligned columns (e.g. a grid of short labels): emit column-major so
+  // reading order follows each column top-to-bottom before moving right.
+  if (multiRow && intraRowGaps.length > 0 && Math.max(...intraRowGaps) < leading) {
+    const bucket = (line: RawLine): number => Math.round(line.minX / leading)
+    lines.sort(
+      (a, b) => bucket(a) - bucket(b) || a.y - b.y || a.minX - b.minX,
+    )
+  }
+
   return lines
 }
 

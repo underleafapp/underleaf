@@ -96,6 +96,14 @@ describe("classifyPage", () => {
     expect(items[0]).toMatchObject({ kind: "list", ordered: true, items: ["one", "two"] })
   })
 
+  it("preserves the first number of an ordered list", () => {
+    const items = classifyPage(buildLines([
+      line("3. three", 0),
+      line("4. four", 16),
+    ]), 1)
+    expect(items[0]).toMatchObject({ kind: "list", ordered: true, start: 3 })
+  })
+
   it("keeps em-dashes that are not list bullets", () => {
     const items = classifyPage(buildLines([
       line("The result—shown below—is clear.", 0),

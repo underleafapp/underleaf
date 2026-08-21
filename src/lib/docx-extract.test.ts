@@ -25,7 +25,7 @@ beforeEach(() => {
 })
 
 describe("extractDocx", () => {
-  it("extracts sections from a simple docx with headings", async () => {
+  it("extracts a shared import model from a simple docx with headings", async () => {
     mockConvertToHtml.mockResolvedValue({ value: "<h1>Intro</h1><p>Content</p>", warnings: [] })
     mockTurndown.mockReturnValue("# Intro\n\nContent")
 
@@ -33,8 +33,12 @@ describe("extractDocx", () => {
     const result = await extractDocx(file)
 
     expect(result.title).toBe("test")
-    expect(result.sections).toHaveLength(1)
-    expect(result.sections[0].heading).toBe("Intro")
+    expect(result.source).toBe("docx")
+    expect(result.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "heading", level: 1, text: "Intro" }),
+      expect.objectContaining({ kind: "paragraph" }),
+    ]))
+    expect(result.items.find((item) => item.kind === "paragraph")).toMatchObject({ text: expect.stringContaining("Content") })
   })
 
   it("uses filename as title", async () => {
@@ -53,9 +57,7 @@ it("handles docx with no headings", async () => {
     const file = new File(["fake"], "test.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
     const result = await extractDocx(file)
 
-    expect(result.sections).toHaveLength(1)
-    expect(result.sections[0].heading).toBe("")
-    expect(result.sections[0].content).toBe("Plain text")
+    expect(result.items).toEqual([expect.objectContaining({ kind: "paragraph", text: "Plain text" })])
   })
 
   it("rejects on mammoth conversion failure", async () => {
@@ -72,12 +74,14 @@ it("handles docx with no headings", async () => {
     await expect(extractDocx(file)).rejects.toThrow("File read error")
   })
 
-  it("rejects on turndown failure", async () => {
+  it("recovers readable text when a rich-text conversion fails", async () => {
     mockConvertToHtml.mockResolvedValue({ value: "<p>Content</p>", warnings: [] })
     mockTurndown.mockImplementation(() => { throw new Error("Turndown error") })
 
     const file = new File(["fake"], "test.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
-    await expect(extractDocx(file)).rejects.toThrow("Turndown error")
+    await expect(extractDocx(file)).resolves.toMatchObject({
+      items: [{ kind: "paragraph", text: "Content" }],
+    })
   })
 
   it("logs mammoth warnings", async () => {
@@ -92,15 +96,16 @@ it("handles docx with no headings", async () => {
     consoleWarn.mockRestore()
   })
 
-  it("splits multiple headings into sections", async () => {
+  it("preserves multiple heading levels in source order", async () => {
     mockConvertToHtml.mockResolvedValue({ value: "<h1>A</h1><p>a</p><h2>B</h2><p>b</p>", warnings: [] })
     mockTurndown.mockReturnValue("# A\n\na\n\n## B\n\nb")
 
     const file = new File(["fake"], "test.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
     const result = await extractDocx(file)
 
-    expect(result.sections).toHaveLength(2)
-    expect(result.sections[0].heading).toBe("A")
-    expect(result.sections[1].heading).toBe("B")
+    expect(result.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "heading", level: 1, text: "A" }),
+      expect.objectContaining({ kind: "heading", level: 2, text: "B" }),
+    ]))
   })
 })

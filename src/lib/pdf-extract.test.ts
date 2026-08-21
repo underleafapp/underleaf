@@ -26,9 +26,11 @@ vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({
 
 function makeMockPdf(pages: Array<Array<{ str: string; transform: number[]; height: number; fontName: string }>>) {
   return {
+    destroy: vi.fn().mockResolvedValue(undefined),
     numPages: pages.length,
     getPage: (n: number) =>
       Promise.resolve({
+        getViewport: () => ({ width: 600, height: 800, scale: 1, transform: [1, 0, 0, 1, 0, 0] }),
         getTextContent: () =>
           Promise.resolve({
             items: pages[n - 1],
@@ -93,14 +95,17 @@ describe("extractTextFromPdf", () => {
   })
 
   it("handles error during PDF loading", async () => {
+    const destroy = vi.fn().mockResolvedValue(undefined)
     mockGetDocument.mockReturnValue({
       get promise() { return Promise.reject(new Error("Corrupt PDF")) },
+      destroy,
     })
 
     const { extractTextFromPdf } = await import("./pdf-extract")
     await expect(
       extractTextFromPdf(new File(["corrupt"], "bad.pdf", { type: "application/pdf" })),
     ).rejects.toThrow("Corrupt PDF")
+    expect(destroy).toHaveBeenCalledOnce()
   })
 
   it("detects bold fonts and formats as headings", async () => {
@@ -134,7 +139,7 @@ describe("extractTextFromPdf", () => {
       new File(["data"], "test.pdf", { type: "application/pdf" }),
     )
 
-    expect(result.pages[0].text).toContain("Hello   World")
+    expect(result.pages[0].text).toContain("Hello World")
   })
 
   it("separates different y-position items into paragraphs", async () => {

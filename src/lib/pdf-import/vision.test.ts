@@ -9,7 +9,8 @@ vi.mock("react-pdf", () => ({
   pdfjs: { GlobalWorkerOptions: {}, getDocument: mockGetDocument },
 }))
 
-vi.mock("@/lib/pdfjs-setup", () => ({
+vi.mock("@/lib/pdfjs-setup", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/pdfjs-setup")>(),
   ensurePdfjsWorker: mockEnsureWorker,
 }))
 
@@ -54,6 +55,7 @@ function blackPixelImageData(width: number, height: number): ImageData {
 function mockPdf(pages: number): void {
   mockGetDocument.mockReturnValue({
     promise: Promise.resolve({
+      destroy: vi.fn().mockResolvedValue(undefined),
       numPages: pages,
       getPage: vi.fn(async () => ({
         getViewport: () => ({ width: 100, height: 100 }),

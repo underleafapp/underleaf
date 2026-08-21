@@ -70,6 +70,7 @@ export interface InputAttachment {
   filename: string
   preview: string
   text: string
+  contentType: string
 }
 
 interface ChatInputProps {
@@ -458,10 +459,10 @@ export function ChatInput({
             if (isImageFile(a.file)) {
               const preview = urlMap.get(a.id)
               if (!preview) return ""
-              inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text })
+              inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text, contentType: a.file.type })
               return `--- From: ${a.file.name} ---\n${a.text}\n--- Image: ${preview} ---`
             }
-            inputAttachments.push({ id: a.id, filename: a.file.name, preview: "", text: a.text })
+            inputAttachments.push({ id: a.id, filename: a.file.name, preview: "", text: a.text, contentType: a.file.type })
             return `--- From: ${a.file.name} ---\n${a.text}`
           })
           .filter(Boolean)
@@ -474,12 +475,7 @@ export function ChatInput({
       } else {
         const attachmentTexts = doneAttachments
           .map((a) => {
-            if (isImageFile(a.file)) {
-              const preview = URL.createObjectURL(a.file)
-              inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text })
-            } else {
-              inputAttachments.push({ id: a.id, filename: a.file.name, preview: "", text: a.text })
-            }
+            inputAttachments.push({ id: a.id, filename: a.file.name, preview: "", text: a.text, contentType: a.file.type })
             return `--- From: ${a.file.name} ---\n${a.text}`
           })
           .join("\n\n")
@@ -674,18 +670,20 @@ export function ChatInput({
           )}
         </div>
         <div className="flex items-center justify-between px-1 pt-1 z-10">
-          <div className="flex items-center">
-            {modelName && (() => {
-              // Premium users run a fixed advanced model with an adjustable
-              // reasoning effort instead of a model picker. Everyone else gets
-              // a fixed model label with no picker.
+          <div className="flex items-center gap-0.5">
+            {modelName && userPlan !== "anonymous" && (() => {
+              // Premium users run Luna with an adjustable reasoning effort.
+              // Everyone else gets a fixed model label with no picker.
               if (userPlan === "premium") {
-                const premiumModel = MODEL_REGISTRY["deepseek-v4-flash"]
+                const premiumModel = MODEL_REGISTRY["gpt-5.6-luna"]
                 const effortOptions = premiumModel.reasoningEffortOptions ?? []
                 const effortLabel = reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1)
                 return (
                   <DropdownMenu>
-                    <DropdownMenuTrigger className="h-7 border-none bg-transparent px-2 text-xs font-normal text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-none gap-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 flex items-center rounded-md">
+                    <DropdownMenuTrigger
+                      disabled={disabled || blockSend}
+                      className="h-7 border-none bg-transparent px-2 text-xs font-normal text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-none gap-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 flex items-center rounded-md"
+                    >
                       <span>{modelName} · {effortLabel}</span>
                       <CaretDownIcon className="size-3 text-muted-foreground shrink-0" />
                     </DropdownMenuTrigger>

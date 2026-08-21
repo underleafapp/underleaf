@@ -52,6 +52,12 @@ function clusterColumns(lines: RawLine[], pageWidth: number, minLines: number, g
   return clusters
 }
 
+function isMostlyRtl(lines: RawLine[]): boolean {
+  const rtl = lines.filter((line) => line.direction === "rtl").length
+  const directional = lines.filter((line) => line.direction === "rtl" || line.direction === "ltr").length
+  return directional > 0 && rtl > directional / 2
+}
+
 function toReadingOrder(lines: RawLine[], pageWidth: number, options: Required<ReorderOptions>): RawLine[] {
   const separatorRatio = options.separatorRatio
   const minLines = options.minLinesPerColumn
@@ -65,7 +71,8 @@ function toReadingOrder(lines: RawLine[], pageWidth: number, options: Required<R
     const columns = clusterColumns(lines, pageWidth, minLines, gapRatio)
     if (columns === null || columns.length <= 1) return lines
     const ordered: RawLine[] = []
-    for (const column of columns) {
+    const columnsInReadingOrder = isMostlyRtl(lines) ? [...columns].reverse() : columns
+    for (const column of columnsInReadingOrder) {
       column.sort((a, b) => a.y - b.y)
       ordered.push(...column)
     }
@@ -88,7 +95,8 @@ function toReadingOrder(lines: RawLine[], pageWidth: number, options: Required<R
       result.push(...section)
       return
     }
-    for (const column of columns) {
+    const columnsInReadingOrder = isMostlyRtl(section) ? [...columns].reverse() : columns
+    for (const column of columnsInReadingOrder) {
       column.sort((a, b) => a.y - b.y)
       result.push(...column)
     }

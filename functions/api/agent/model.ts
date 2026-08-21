@@ -1,7 +1,8 @@
 import OpenAI from "openai"
 import { GoogleGenAI } from "@google/genai"
 import type { Provider, Env, StreamChunk } from "./types"
-import { DEFAULT_MODELS, OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST, DEEPSEEK_BASE_URL } from "./types"
+import { DEFAULT_MODELS, OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST, DEEPSEEK_BASE_URL, PREMIUM_AGENT_MODEL } from "./types"
+import { stripImagesFromText } from "./messages"
 import type { Logger } from "../utils/logger"
 
 interface StreamResponseResult {
@@ -27,7 +28,7 @@ interface StreamResponseParams {
 }
 
 const REASONING_MODELS_OPENAI = new Set([
-  "o3", "o3-mini", "o4-mini",
+  "o3", "o3-mini", "o4-mini", "gpt-5.6-luna",
 ])
 
 const REASONING_MODELS_GEMINI = new Set([
@@ -153,11 +154,11 @@ export function selectProvider(
   const { hasOpenAI, hasGemini, hasDeepSeek, userPlan } = options
 
   if (modelPreference === "auto") {
-    // Premium users default to DeepSeek V4 Flash when a key is configured.
-    if (userPlan === "premium" && hasDeepSeek) return { provider: "deepseek" }
+    // Premium agent chat is pinned to Luna. This is intentionally independent
+    // of any legacy DeepSeek configuration still present in the environment.
+    if (userPlan === "premium") return { provider: "openai", modelName: PREMIUM_AGENT_MODEL }
     if (hasOpenAI) return { provider: "openai" }
     if (hasGemini) return { provider: "gemini" }
-    if (hasDeepSeek) return { provider: "deepseek" }
     return { provider: "openai" }
   }
 
@@ -212,8 +213,24 @@ export function convertToOpenAIMessages(systemPrompt: string, messages: any[], p
     if (!msg || typeof msg !== "object") continue
 
     if (msg.role === "user") {
-      const content = typeof msg.content === "string" ? msg.content : extractTextFromParts(msg.content)
-      result.push({ role: "user", content })
+      if (typeof msg.content === "string") {
+        result.push({ role: "user", content: msg.content })
+      } else if (Array.isArray(msg.content)) {
+        const content: any[] = []
+        for (const part of msg.content) {
+          if (!part || typeof part !== "object") continue
+          if (part.type === "text" && typeof part.text === "string") {
+            content.push({ type: "text", text: stripImagesFromText(part.text) })
+          } else if ((part.type === "image_data" || part.type === "image_url") && typeof part.data === "string") {
+            content.push({ type: "image_url", image_url: { url: part.data } })
+          } else if (part.type === "image_ref" && typeof part.url === "string") {
+            // Public URLs remain usable in local/dev environments. Production
+            // requests hydrate protected upload refs to image_data first.
+            content.push({ type: "image_url", image_url: { url: part.url } })
+          }
+        }
+        result.push({ role: "user", content: content.length > 0 ? content : [{ type: "text", text: "" }] })
+      }
     } else if (msg.role === "assistant") {
       if (typeof msg.content === "string") {
         result.push({ role: "assistant", content: msg.content })

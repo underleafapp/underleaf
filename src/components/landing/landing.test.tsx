@@ -66,6 +66,15 @@ describe("landing components", () => {
   it("LandingTestimonials renders testimonials", () => {
     render(<LandingTestimonials />)
     expect(screen.getAllByRole("blockquote").length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/write in blocks: text, code, math/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/getting 10\/10 in lab assignments/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Pranav").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Tanmay Aaglave").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Dhruv Jain").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Piyush Aggarwal").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Student").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Shared by early.tools").length).toBeGreaterThan(0)
+    expect(screen.queryAllByText(/^my friend$|^my roommate$/i)).toHaveLength(0)
   })
 
   it("SectionHeading renders title and description", () => {

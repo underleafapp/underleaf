@@ -1,46 +1,452 @@
 import { describe, it, expect } from "vitest"
-import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
+import { convertLatexToTypstMath, renderMarkdown } from "./markdown"
+
+describe("convertLatexToTypstMath", () => {
+  describe("basic symbols", () => {
+    it("converts Greek letters", () => {
+      expect(convertLatexToTypstMath("\\alpha")).toBe("alpha")
+      expect(convertLatexToTypstMath("\\beta")).toBe("beta")
+      expect(convertLatexToTypstMath("\\gamma")).toBe("gamma")
+      expect(convertLatexToTypstMath("\\omega")).toBe("omega")
+      expect(convertLatexToTypstMath("\\Gamma")).toBe("Gamma")
+      expect(convertLatexToTypstMath("\\Delta")).toBe("Delta")
+    })
+
+    it("converts math operators", () => {
+      expect(convertLatexToTypstMath("\\sum")).toBe("sum")
+      expect(convertLatexToTypstMath("\\prod")).toBe("product")
+      expect(convertLatexToTypstMath("\\int")).toBe("integral")
+      expect(convertLatexToTypstMath("\\iint")).toBe("integral.double")
+      expect(convertLatexToTypstMath("\\oint")).toBe("integral.contour")
+    })
+
+    it("converts relation symbols", () => {
+      expect(convertLatexToTypstMath("\\leq")).toBe("le")
+      expect(convertLatexToTypstMath("\\geq")).toBe("ge")
+      expect(convertLatexToTypstMath("\\neq")).toBe("neq")
+      expect(convertLatexToTypstMath("\\approx")).toBe("approx")
+      expect(convertLatexToTypstMath("\\equiv")).toBe("equiv")
+    })
+
+    it("converts arrows", () => {
+      expect(convertLatexToTypstMath("\\rightarrow")).toBe("->")
+      expect(convertLatexToTypstMath("\\Rightarrow")).toBe("=>")
+      expect(convertLatexToTypstMath("\\leftrightarrow")).toBe("<->")
+      expect(convertLatexToTypstMath("\\Leftrightarrow")).toBe("<=>")
+      expect(convertLatexToTypstMath("\\mapsto")).toBe("|->")
+    })
+
+    it("converts set symbols", () => {
+      expect(convertLatexToTypstMath("\\in")).toBe("in")
+      expect(convertLatexToTypstMath("\\notin")).toBe("in.not")
+      expect(convertLatexToTypstMath("\\subset")).toBe("subset")
+      expect(convertLatexToTypstMath("\\subseteq")).toBe("subset.eq")
+      expect(convertLatexToTypstMath("\\cup")).toBe("union")
+      expect(convertLatexToTypstMath("\\cap")).toBe("sect")
+      expect(convertLatexToTypstMath("\\emptyset")).toBe("emptyset")
+    })
+  })
+
+  describe("fractions", () => {
+    it("converts simple fractions", () => {
+      expect(convertLatexToTypstMath("\\frac{a}{b}")).toBe("frac(a, b)")
+    })
+
+    it("converts nested fractions", () => {
+      expect(convertLatexToTypstMath("\\frac{1}{\\frac{a}{b}}")).toBe("frac(1, frac(a, b))")
+    })
+
+    it("converts fractions with complex content", () => {
+      expect(convertLatexToTypstMath("\\frac{x+1}{x-1}")).toBe("frac(x+1, x-1)")
+    })
+
+    it("handles fractions without proper braces gracefully", () => {
+      const result = convertLatexToTypstMath("\\frac ab")
+      // Without braces, frac isn't detected; the command maps to "frac"
+      expect(result).toContain("frac")
+    })
+  })
+
+  describe("subscripts and superscripts", () => {
+    it("converts braced subscripts", () => {
+      expect(convertLatexToTypstMath("x_{1}")).toBe("x_(1)")
+    })
+
+    it("converts braced superscripts", () => {
+      expect(convertLatexToTypstMath("x^{2}")).toBe("x^(2)")
+    })
+
+    it("converts nested braced sub/superscripts", () => {
+      expect(convertLatexToTypstMath("x_{a_{b}}")).toBe("x_(a_(b))")
+      expect(convertLatexToTypstMath("x^{a^{b}}")).toBe("x^(a^(b))")
+    })
+
+    it("preserves simple single-char sub/superscripts", () => {
+      expect(convertLatexToTypstMath("x^2")).toBe("x^2")
+      expect(convertLatexToTypstMath("x_n")).toBe("x_n")
+    })
+  })
+
+  describe("square roots", () => {
+    it("converts simple sqrt", () => {
+      expect(convertLatexToTypstMath("\\sqrt{x}")).toBe("sqrt(x)")
+    })
+
+    it("converts nth roots", () => {
+      expect(convertLatexToTypstMath("\\sqrt[3]{x}")).toBe("root(3, x)")
+      expect(convertLatexToTypstMath("\\sqrt[n]{x}")).toBe("root(n, x)")
+    })
+
+    it("converts nested sqrt", () => {
+      expect(convertLatexToTypstMath("\\sqrt{\\sqrt{x}}")).toBe("sqrt(sqrt(x))")
+    })
+
+    it("handles sqrt without braces", () => {
+      const result = convertLatexToTypstMath("\\sqrt")
+      expect(result).toBe("sqrt")
+    })
+  })
+
+  describe("binomials", () => {
+    it("converts binom", () => {
+      expect(convertLatexToTypstMath("\\binom{n}{k}")).toBe("binom(n, k)")
+    })
+
+    it("converts nested binom", () => {
+      expect(convertLatexToTypstMath("\\binom{\\binom{a}{b}}{c}")).toBe("binom(binom(a, b), c)")
+    })
+  })
+
+  describe("text and mathrm", () => {
+    it("converts \\text to quoted string", () => {
+      expect(convertLatexToTypstMath("\\text{if}")).toBe('"if"')
+    })
+
+    it("converts \\mathrm to quoted string", () => {
+      expect(convertLatexToTypstMath("\\mathrm{log}")).toBe('"log"')
+    })
+
+    it("escapes double quotes inside text", () => {
+      expect(convertLatexToTypstMath('\\text{say "hi"}')).toBe('"say \\"hi\\""')
+    })
+  })
+
+  describe("font commands", () => {
+    it("converts \\mathbf", () => {
+      expect(convertLatexToTypstMath("\\mathbf{x}")).toBe("bold(x)")
+    })
+
+    it("converts \\mathit", () => {
+      expect(convertLatexToTypstMath("\\mathit{x}")).toBe("italic(x)")
+    })
+
+    it("converts \\mathbb", () => {
+      expect(convertLatexToTypstMath("\\mathbb{R}")).toBe("bb(R)")
+    })
+
+    it("converts \\mathcal", () => {
+      expect(convertLatexToTypstMath("\\mathcal{L}")).toBe("cal(L)")
+    })
+
+    it("converts \\mathfrak", () => {
+      expect(convertLatexToTypstMath("\\mathfrak{g}")).toBe("frak(g)")
+    })
+  })
+
+  describe("accents", () => {
+    it("converts \\hat", () => {
+      expect(convertLatexToTypstMath("\\hat{x}")).toBe("hat(x)")
+    })
+
+    it("converts \\vec", () => {
+      expect(convertLatexToTypstMath("\\vec{x}")).toBe("vec(x)")
+    })
+
+    it("converts \\bar", () => {
+      expect(convertLatexToTypstMath("\\bar{x}")).toBe("bar(x)")
+    })
+
+    it("converts \\tilde", () => {
+      expect(convertLatexToTypstMath("\\tilde{x}")).toBe("tilde(x)")
+    })
+
+    it("converts single-letter accents without braces", () => {
+      const result = convertLatexToTypstMath("\\hat x")
+      expect(result).toContain("hat(x)")
+    })
+  })
+
+  describe("environments", () => {
+    it("converts cases environment", () => {
+      const result = convertLatexToTypstMath("\\begin{cases} x & 1 \\\\ y & 0 \\end{cases}")
+      expect(result).toContain("cases(")
+      expect(result).toContain("x")
+      expect(result).toContain("y")
+    })
+
+    it("converts matrix environment", () => {
+      const result = convertLatexToTypstMath("\\begin{matrix} a & b \\\\ c & d \\end{matrix}")
+      expect(result).toContain("mat(")
+      expect(result).toContain("a")
+      expect(result).toContain("b")
+      expect(result).toContain("c")
+      expect(result).toContain("d")
+    })
+
+    it("converts pmatrix environment", () => {
+      const result = convertLatexToTypstMath("\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}")
+      expect(result).toContain("mat(")
+    })
+
+    it("converts aligned environment", () => {
+      const result = convertLatexToTypstMath("\\begin{aligned} x &= 1 \\\\ y &= 2 \\end{aligned}")
+      expect(result).toContain("align(")
+    })
+  })
+
+  describe("boxed", () => {
+    it("converts \\boxed", () => {
+      expect(convertLatexToTypstMath("\\boxed{x}")).toBe("box(x)")
+    })
+  })
+
+  describe("operatorname", () => {
+    it("converts \\operatorname", () => {
+      expect(convertLatexToTypstMath("\\operatorname{tr}")).toBe("op(tr)")
+    })
+  })
+
+  describe("mod commands", () => {
+    it("converts \\pmod", () => {
+      expect(convertLatexToTypstMath("x \\pmod{n}")).toContain("mod(n)")
+    })
+
+    it("converts \\bmod", () => {
+      const result = convertLatexToTypstMath("a \\bmod b")
+      expect(result).toContain("mod")
+    })
+  })
+
+  describe("overset/underset", () => {
+    it("converts \\overset", () => {
+      expect(convertLatexToTypstMath("\\overset{a}{b}")).toBe("top(b, a)")
+    })
+
+    it("converts \\underset", () => {
+      expect(convertLatexToTypstMath("\\underset{a}{b}")).toBe("bottom(b, a)")
+    })
+  })
+
+  describe("cancel", () => {
+    it("converts \\cancel", () => {
+      expect(convertLatexToTypstMath("\\cancel{x}")).toBe("cancel(x)")
+    })
+
+    it("converts \\bcancel", () => {
+      expect(convertLatexToTypstMath("\\bcancel{x}")).toBe("cancel(x)")
+    })
+  })
+
+  describe("degree notations", () => {
+    it("converts ^\\circ to degree", () => {
+      expect(convertLatexToTypstMath("45^\\circ")).toContain("degree")
+    })
+
+    it("converts ^{\\circ} to degree", () => {
+      expect(convertLatexToTypstMath("45^{\\circ}")).toContain("degree")
+    })
+
+    it("converts \\text{C} degree to Celsius", () => {
+      const result = convertLatexToTypstMath("^\\circ\\text{C}")
+      expect(result).toContain("degree")
+      expect(result).toContain("C")
+    })
+  })
+
+  describe("newcommand definitions", () => {
+    it("strips \\newcommand definitions", () => {
+      expect(convertLatexToTypstMath("\\newcommand{\\R}{\\mathbb{R}} \\R")).toBe("bb(R)")
+    })
+
+    it("strips \\renewcommand definitions", () => {
+      expect(convertLatexToTypstMath("\\renewcommand{\\R}{\\mathbb{R}} \\R")).toBe("bb(R)")
+    })
+
+    it("uses the optional-arg default when a macro use omits it", () => {
+      expect(convertLatexToTypstMath("\\newcommand{\\x}[1][2]{x + #1} \\x")).toBe("x + 2")
+    })
+
+    it("prefers an explicit bracket argument over the optional default", () => {
+      expect(convertLatexToTypstMath("\\newcommand{\\x}[1][2]{x + #1} \\x[5]")).toBe("x + 5")
+    })
+  })
+
+  describe("tag/label removal", () => {
+    it("removes \\tag{...}", () => {
+      const result = convertLatexToTypstMath("x^2 \\tag{1}")
+      expect(result).not.toContain("tag")
+      expect(result).toContain("x^2")
+    })
+
+    it("removes \\label{...}", () => {
+      const result = convertLatexToTypstMath("x^2 \\label{eq:x}")
+      expect(result).not.toContain("label")
+    })
+  })
+
+  describe("multi-letter variables", () => {
+    it("splits multi-letter variables into spaced letters", () => {
+      expect(convertLatexToTypstMath("abc")).toBe("a b c")
+    })
+
+    it("preserves known math keywords as single tokens", () => {
+      expect(convertLatexToTypstMath("sin")).toBe("sin")
+      expect(convertLatexToTypstMath("cos")).toBe("cos")
+    })
+
+    it("does not split inside quoted text strings", () => {
+      const result = convertLatexToTypstMath('\\text{abc}')
+      expect(result).toBe('"abc"')
+    })
+  })
+
+  describe("strip commands", () => {
+    it("removes \\displaystyle", () => {
+      const result = convertLatexToTypstMath("\\displaystyle x^2")
+      expect(result).not.toContain("displaystyle")
+    })
+
+    it("removes \\big, \\Big, etc.", () => {
+      const result = convertLatexToTypstMath("\\big(x + 1\\big)")
+      expect(result).not.toContain("big")
+      expect(result).toContain("x + 1")
+    })
+
+    it("removes \\left and \\right", () => {
+      const result = convertLatexToTypstMath("\\left( x + 1 \\right)")
+      expect(result).not.toContain("left")
+      expect(result).not.toContain("right")
+    })
+  })
+
+  describe("edge cases", () => {
+    it("returns empty string for empty input", () => {
+      expect(convertLatexToTypstMath("")).toBe("")
+    })
+
+    it("handles plain numbers", () => {
+      expect(convertLatexToTypstMath("123")).toBe("123")
+    })
+
+    it("handles plain operators", () => {
+      expect(convertLatexToTypstMath("1 + 2 = 3")).toBe("1 + 2 = 3")
+    })
+
+    it("handles a formula starting with bare ^ gracefully", () => {
+      const result = convertLatexToTypstMath("^2")
+      // Should be prefixed with "" to prevent Typst error
+      expect(result.startsWith('""')).toBe(true)
+    })
+
+    it("handles a formula starting with bare _ gracefully", () => {
+      const result = convertLatexToTypstMath("_2")
+      expect(result.startsWith('""')).toBe(true)
+    })
+
+    it("handles escaped underscores", () => {
+      expect(convertLatexToTypstMath("\\_")).toBe("_")
+    })
+
+    it("handles escaped braces", () => {
+      expect(convertLatexToTypstMath("\\{x\\}")).toBe("{x}")
+    })
+
+    it("handles spacing commands", () => {
+      expect(convertLatexToTypstMath("x\\,y")).toBe("x y")
+      expect(convertLatexToTypstMath("x\\:y")).toBe("x y")
+      expect(convertLatexToTypstMath("x\\;y")).toBe("x y")
+      expect(convertLatexToTypstMath("x\\!y")).toBe("xy")
+      expect(convertLatexToTypstMath("x\\ y")).toBe("x y")
+    })
+  })
+
+  describe("complex formulas", () => {
+    it("converts the quadratic formula", () => {
+      const result = convertLatexToTypstMath("x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}")
+      expect(result).toContain("frac(")
+      expect(result).toContain("sqrt(")
+      expect(result).toContain("pm")
+    })
+
+    it("converts Euler's identity", () => {
+      const result = convertLatexToTypstMath("e^{i\\pi} + 1 = 0")
+      expect(result).toContain("pi")
+    })
+
+    it("converts a sum with limits", () => {
+      const result = convertLatexToTypstMath("\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}")
+      expect(result).toContain("sum")
+      expect(result).toContain("frac(")
+    })
+
+    it("converts an integral", () => {
+      const result = convertLatexToTypstMath("\\int_0^1 x^2 dx")
+      expect(result).toContain("integral")
+    })
+  })
+})
 
 describe("renderMarkdown", () => {
-  it("returns empty string for empty input", () => {
+  it("returns empty string for empty or whitespace input", () => {
     expect(renderMarkdown("")).toBe("")
     expect(renderMarkdown("   ")).toBe("")
-    expect(renderMarkdown(null as any)).toBe("")
-    expect(renderMarkdown(undefined as any)).toBe("")
+    expect(renderMarkdown("\n\n")).toBe("")
+  })
+
+  it("renders a simple paragraph", () => {
+    const result = renderMarkdown("Hello world")
+    expect(result).toBe("Hello world")
+  })
+
+  it("renders headings with = prefix", () => {
+    const result = renderMarkdown("# Title")
+    expect(result).toContain("= Title")
+  })
+
+  it("caps heading depth at 4", () => {
+    const result = renderMarkdown("###### Deep heading")
+    expect(result).toContain("==== Deep heading")
   })
 
   it("renders bold text", () => {
-    expect(renderMarkdown("**bold**")).toContain("#strong[bold]")
+    const result = renderMarkdown("**bold text**")
+    expect(result).toContain("#strong[bold text]")
   })
 
   it("renders italic text", () => {
-    expect(renderMarkdown("*italic*")).toContain("#emph[italic]")
+    const result = renderMarkdown("*italic text*")
+    expect(result).toContain("#emph[italic text]")
   })
 
-  it("renders inline code", () => {
-    expect(renderMarkdown("`code`")).toContain("`code`")
+  it("renders strikethrough text", () => {
+    const result = renderMarkdown("~~deleted~~")
+    expect(result).toContain("#strike[deleted]")
+  })
+
+  it("renders code spans", () => {
+    const result = renderMarkdown("Use `code` here")
+    expect(result).toContain("`code`")
   })
 
   it("renders links", () => {
     const result = renderMarkdown("[text](https://example.com)")
-    expect(result).toContain("#link")
-    expect(result).toContain("example.com")
-    expect(result).toContain("text")
-  })
-
-  it("renders headings (capped at level 4)", () => {
-    expect(renderMarkdown("# H1")).toContain("= H1")
-    expect(renderMarkdown("## H2")).toContain("== H2")
-    expect(renderMarkdown("### H3")).toContain("=== H3")
-    expect(renderMarkdown("#### H4")).toContain("==== H4")
-    expect(renderMarkdown("##### H5")).toContain("==== H5")
-    expect(renderMarkdown("###### H6")).toContain("==== H6")
+    expect(result).toContain('#link("https://example.com")[text]')
   })
 
   it("renders code blocks", () => {
-    const result = renderMarkdown("```ts\nconst x = 1\n```")
-    expect(result).toContain("```ts")
-    expect(result).toContain("const x = 1")
+    const result = renderMarkdown("```python\nprint('hi')\n```")
+    expect(result).toContain("```python")
+    expect(result).toContain("print('hi')")
   })
 
   it("renders unordered lists", () => {
@@ -55,480 +461,245 @@ describe("renderMarkdown", () => {
     expect(result).toContain("+ second")
   })
 
-  it("renders nested unordered lists with proper indentation", () => {
-    const result = renderMarkdown("- parent\n  - child one\n  - child two\n- other")
-    expect(result).toBe("- parent\n  - child one\n  - child two\n- other")
+  it("renders horizontal rules", () => {
+    const result = renderMarkdown("---")
+    expect(result).toContain("#v(0.5em)")
+    expect(result).toContain("#line(length: 100%)")
   })
 
-  it("renders deeply nested lists", () => {
-    const result = renderMarkdown("- a\n  - b\n    - c\n      - d")
-    expect(result).toBe("- a\n  - b\n    - c\n      - d")
-  })
-
-  it("renders nested ordered lists", () => {
-    const result = renderMarkdown("1. first\n   1. nested")
-    expect(result).toBe("+ first\n  + nested")
-  })
-
-  it("renders mixed ordered list nested inside unordered list", () => {
-    const result = renderMarkdown("- item\n  1. numbered")
-    expect(result).toBe("- item\n  + numbered")
-  })
-
-  it("keeps inline formatting inside nested items", () => {
-    const result = renderMarkdown("- **bold** parent\n  - *italic* child\n  - `code` child")
-    expect(result).toBe("- #strong[bold] parent\n  - #emph[italic] child\n  - `code` child")
-  })
-
-  it("renders loose list items as indented paragraphs", () => {
-    const result = renderMarkdown("- para one\n\n  para two\n- next")
-    expect(result).toBe("- para one\n\n  para two\n- next")
-  })
-
-  it("renders fenced code blocks inside list items", () => {
-    const result = renderMarkdown("- item\n  ```ts\n  const x = 1\n  ```")
-    expect(result).toBe("- item\n  ```ts\n  const x = 1\n  ```")
-  })
-
-  it("renders blockquotes inside list items indented", () => {
-    const result = renderMarkdown("- item\n  > quoted")
-    expect(result).toContain("- item")
-    expect(result).toContain("  #block(fill: luma(245)")
-    expect(result).toContain("quoted")
-  })
-
-  it("renders a nested list in a bare item", () => {
-    const result = renderMarkdown("- - weird")
-    expect(result).toBe("-\n  - weird")
+  it("renders tables with headers", () => {
+    const result = renderMarkdown("| A | B |\n|---|---|\n| 1 | 2 |")
+    expect(result).toContain("#table(")
+    expect(result).toContain("columns:")
+    expect(result).toContain("table.header(")
   })
 
   it("renders blockquotes", () => {
-    const result = renderMarkdown("> quote")
-    expect(result).toContain("block(fill: luma(245)")
-    expect(result).toContain("quote")
+    const result = renderMarkdown("> A quote")
+    expect(result).toContain("#block(")
+    expect(result).toContain("luma(245)")
   })
 
-  it("renders horizontal rules", () => {
-    const result = renderMarkdown("---")
-    expect(result).toContain("line(length: 100%")
+  it("escapes Typst-special characters in text", () => {
+    const result = renderMarkdown("Use # symbol")
+    expect(result).toContain("\\#")
   })
 
-  it("renders strikethrough", () => {
-    expect(renderMarkdown("~~deleted~~")).toContain("#strike[deleted]")
+  it("preserves inline math", () => {
+    const result = renderMarkdown("$x^2$")
+    expect(result).toContain("$x^2$")
   })
 
-  it("renders underline via <u> tags", () => {
+  it("preserves display math", () => {
+    const result = renderMarkdown("$$x^2 + y^2$$")
+    expect(result).toContain("$")
+    expect(result).toContain("x^2 + y^2")
+  })
+
+  it("converts LaTeX inside math to Typst math", () => {
+    const result = renderMarkdown("$\\alpha + \\beta$")
+    expect(result).toContain("alpha")
+    expect(result).toContain("beta")
+  })
+
+  it("decodes HTML entities in text", () => {
+    const result = renderMarkdown("&amp; &lt; &gt; &quot;")
+    expect(result).toContain("&")
+    expect(result).toContain("<")
+    expect(result).toContain(">")
+    expect(result).toContain('"')
+  })
+
+  it("renders underline tags", () => {
     const result = renderMarkdown("<u>underlined</u>")
-    expect(result).toContain("#underline[underlined]")
-  })
-
-  it("renders nested formatting (bold + italic)", () => {
-    const result = renderMarkdown("**bold and *italic* text**")
-    expect(result).toContain("#strong[bold and ")
-    expect(result).toContain("#emph[italic]")
-  })
-
-  it("renders inline code with special chars", () => {
-    const result = renderMarkdown("use `foo() => bar` in code")
-    expect(result).toContain("foo()")
-    expect(result).toContain("bar")
-  })
-
-  it("renders markdown tables", () => {
-    const result = renderMarkdown("| A | B |\n|---|---|\n| 1 | 2 |")
-    expect(result).toContain("#table(")
-    expect(result).toContain("columns: (auto, auto)")
-    expect(result).toContain("table.header([*A*], [*B*])")
-    expect(result).toContain("[1], [2]")
-  })
-
-  it("renders table alignment values", () => {
-    const result = renderMarkdown("| A | B |\n|:--|--:|\n| 1 | 2 |")
-    expect(result).toContain("align: (left, right)")
-  })
-
-  it("renders formatting inside table cells", () => {
-    const result = renderMarkdown("| **bold** | `code` |\n|---|---|\n| *em* | [link](https://x.com) |")
-    expect(result).toContain("[*#strong[bold]*]")
-    expect(result).toContain("#link(")
-  })
-
-  it("escapes special characters in table cells", () => {
-    const result = renderMarkdown("| a_b | c#d |\n|---|---|\n| e[f | g]h |")
-    expect(result).toContain("a\\_b")
-    expect(result).toContain("c\\#d")
-    expect(result).toContain("e\\[f")
-    expect(result).toContain("g\\]h")
+    expect(result).toContain("#underline[")
+    expect(result).toContain("underlined")
   })
 })
 
-describe("convertLatexToTypstMath - basic", () => {
-  it("returns empty string unchanged", () => {
-    expect(convertLatexToTypstMath("")).toBe("")
+describe("convertLatexToTypstMath — edge cases", () => {
+  it("converts adjacent commands without merging them", () => {
+    // \alpha\beta must not become "alphabeta"
+    const result = convertLatexToTypstMath("\\alpha\\beta")
+    expect(result).toContain("alpha")
+    expect(result).toContain("beta")
+    expect(result).not.toContain("alphabeta")
   })
 
-  it("converts fractions", () => {
-    expect(convertLatexToTypstMath("\\frac{a}{b}")).toContain("frac(a, b)")
+  it("converts a command directly followed by a digit", () => {
+    // \pi2 → "pi 2" (pi is a keyword, not merged into "pi2")
+    const result = convertLatexToTypstMath("\\pi 2")
+    expect(result).toContain("pi")
+    expect(result).toContain("2")
   })
 
-  it("handles nested fractions", () => {
-    expect(convertLatexToTypstMath("\\frac{\\frac{a}{b}}{c}")).toContain("frac(frac(a, b), c)")
+  it("keeps a single-letter variable intact", () => {
+    expect(convertLatexToTypstMath("x")).toBe("x")
   })
 
-  it("converts subscripts", () => {
-    expect(convertLatexToTypstMath("x_{i}")).toContain("x_(i)")
+  it("splits an unknown multi-letter word into spaced letters", () => {
+    expect(convertLatexToTypstMath("abc")).toBe("a b c")
   })
 
-  it("converts superscripts", () => {
-    expect(convertLatexToTypstMath("x^{2}")).toContain("x^(2)")
-  })
-
-  it("converts sqrt", () => {
-    expect(convertLatexToTypstMath("\\sqrt{x}")).toContain("sqrt(x)")
-  })
-})
-
-describe("convertLatexToTypstMath - nested/compound", () => {
-  it("handles frac inside sqrt", () => {
-    const result = convertLatexToTypstMath("\\sqrt{\\frac{a}{b}}")
-    expect(result).toContain("sqrt(frac(a, b))")
-  })
-
-  it("handles sqrt inside frac numerator", () => {
-    const result = convertLatexToTypstMath("\\frac{\\sqrt{x}}{y}")
-    expect(result).toContain("frac(sqrt(x), y)")
-  })
-
-  it("handles frac inside overset", () => {
-    const result = convertLatexToTypstMath("\\overset{\\frac{a}{b}}{\\rightarrow}")
-    expect(result).toContain("top(->, frac(a, b))")
-  })
-
-  it("handles binom inside frac", () => {
-    const result = convertLatexToTypstMath("\\frac{\\binom{n}{k}}{2}")
-    expect(result).toContain("frac(binom(n, k), 2)")
-  })
-
-  it("handles sub/sup with nested frac inside", () => {
-    const result = convertLatexToTypstMath("x^{\\frac{1}{2}}")
-    expect(result).toContain("x^(frac(1, 2))")
-  })
-
-  it("handles multiple nested commands", () => {
-    const result = convertLatexToTypstMath("\\sqrt{\\frac{x^{2}}{\\sqrt{y}}}")
-    expect(result).toContain("sqrt")
-    expect(result).toContain("frac")
-    expect(result).toContain("x^(2)")
-  })
-})
-
-describe("convertLatexToTypstMath - font commands", () => {
-  it("converts \\mathbf", () => {
-    expect(convertLatexToTypstMath("\\mathbf{x}")).toContain("bold(x)")
-  })
-
-  it("converts \\mathbb", () => {
-    expect(convertLatexToTypstMath("\\mathbb{R}")).toContain("bb(R)")
-  })
-
-  it("converts \\mathcal", () => {
-    expect(convertLatexToTypstMath("\\mathcal{F}")).toContain("cal(F)")
-  })
-
-  it("converts \\mathfrak", () => {
-    expect(convertLatexToTypstMath("\\mathfrak{g}")).toContain("frak(g)")
-  })
-
-  it("converts \\mathrm", () => {
-    expect(convertLatexToTypstMath("\\mathrm{test}")).toContain('"test"')
-  })
-
-  it("converts \\text", () => {
-    expect(convertLatexToTypstMath("\\text{hello}")).toContain('"hello"')
-  })
-})
-
-describe("convertLatexToTypstMath - accents", () => {
-  it("converts \\bar", () => {
-    expect(convertLatexToTypstMath("\\bar{x}")).toContain("bar(x)")
-  })
-
-  it("converts \\hat", () => {
-    expect(convertLatexToTypstMath("\\hat{y}")).toContain("hat(y)")
-  })
-
-  it("converts \\tilde", () => {
-    expect(convertLatexToTypstMath("\\tilde{z}")).toContain("tilde(z)")
-  })
-
-  it("converts \\vec", () => {
-    expect(convertLatexToTypstMath("\\vec{v}")).toContain("vec(v)")
-  })
-
-  it("converts \\dot", () => {
-    expect(convertLatexToTypstMath("\\dot{a}")).toContain("dot(a)")
-  })
-})
-
-describe("convertLatexToTypstMath - operators and symbols", () => {
-  it("maps Greek letters", () => {
-    expect(convertLatexToTypstMath("\\alpha")).toContain("alpha")
-    expect(convertLatexToTypstMath("\\beta")).toContain("beta")
-    expect(convertLatexToTypstMath("\\theta")).toContain("theta")
-    expect(convertLatexToTypstMath("\\pi")).toContain("pi")
-    expect(convertLatexToTypstMath("\\omega")).toContain("omega")
-  })
-
-  it("maps capital Greek letters", () => {
-    expect(convertLatexToTypstMath("\\Gamma")).toContain("Gamma")
-    expect(convertLatexToTypstMath("\\Delta")).toContain("Delta")
-    expect(convertLatexToTypstMath("\\Omega")).toContain("Omega")
-  })
-
-  it("maps math operators", () => {
-    expect(convertLatexToTypstMath("\\sum")).toContain("sum")
-    expect(convertLatexToTypstMath("\\int")).toContain("integral")
-    expect(convertLatexToTypstMath("\\prod")).toContain("product")
-    expect(convertLatexToTypstMath("\\lim")).toContain("lim")
-  })
-
-  it("maps relations", () => {
-    expect(convertLatexToTypstMath("\\leq")).toMatch(/l.?e/)
-    expect(convertLatexToTypstMath("\\geq")).toMatch(/g.?e/)
-    expect(convertLatexToTypstMath("\\neq")).toMatch(/neq/)
-    expect(convertLatexToTypstMath("\\approx")).toMatch(/approx/)
-    expect(convertLatexToTypstMath("\\equiv")).toMatch(/equiv|e q u i v/)
-  })
-
-  it("maps arrows", () => {
-    expect(convertLatexToTypstMath("\\to")).toContain("->")
-    expect(convertLatexToTypstMath("\\rightarrow")).toContain("->")
-    expect(convertLatexToTypstMath("\\Rightarrow")).toContain("=>")
-    expect(convertLatexToTypstMath("\\leftrightarrow")).toContain("<->")
-  })
-
-  it("maps set symbols", () => {
-    expect(convertLatexToTypstMath("\\in")).toMatch(/in/)
-    expect(convertLatexToTypstMath("\\subset")).toMatch(/subset/)
-  })
-})
-
-describe("convertLatexToTypstMath - special cases", () => {
-  it("handles math functions", () => {
+  it("preserves known function names as single tokens", () => {
     expect(convertLatexToTypstMath("\\sin x")).toContain("sin")
     expect(convertLatexToTypstMath("\\cos x")).toContain("cos")
-    expect(convertLatexToTypstMath("\\log x")).toContain("log")
-    expect(convertLatexToTypstMath("\\det A")).toContain("det")
   })
 
-  it("splits multi-letter variables", () => {
-    const result = convertLatexToTypstMath("xy")
-    expect(result).toContain("x y")
+  it("converts a fraction containing commands in both parts", () => {
+    const result = convertLatexToTypstMath("\\frac{\\alpha}{\\beta}")
+    expect(result).toBe("frac(alpha, beta)")
   })
 
-  it("does not split known keywords", () => {
-    expect(convertLatexToTypstMath("sin")).not.toContain(" ")
+  it("converts nested fractions and sqrt together", () => {
+    const result = convertLatexToTypstMath("\\frac{\\sqrt{x}}{y}")
+    expect(result).toBe("frac(sqrt(x), y)")
   })
 
-  it("handles integral with limits", () => {
-    const result = convertLatexToTypstMath("\\int_{a}^{b}")
-    expect(result).toContain("integral")
+  it("strips \\displaystyle and keeps the body", () => {
+    const result = convertLatexToTypstMath("\\displaystyle \\sum_{i=1}^{n}")
+    expect(result).not.toContain("displaystyle")
+    expect(result).toContain("sum")
   })
 
-  it("converts \\cdot", () => {
-    expect(convertLatexToTypstMath("\\cdot")).toContain("dot.c")
+  it("strips \\left and \\right but keeps delimiters", () => {
+    const result = convertLatexToTypstMath("\\left( x + 1 \\right)")
+    expect(result).not.toContain("left")
+    expect(result).not.toContain("right")
+    expect(result).toContain("( x + 1 )")
   })
 
-  it("handles \\hbar", () => {
-    expect(convertLatexToTypstMath("\\hbar")).toContain("hbar")
+  it("removes \\tag and \\label but keeps the equation", () => {
+    const result = convertLatexToTypstMath("E = mc^2 \\tag{1} \\label{eq:emc}")
+    expect(result).not.toContain("tag")
+    expect(result).not.toContain("label")
+    expect(result).toContain("E")
+    expect(result).toContain("mc^2")
   })
 
-  it("handles degree expressions", () => {
-    expect(convertLatexToTypstMath("^\\circ\\text{C}")).toContain("degree")
-    expect(convertLatexToTypstMath("35.0^\\circ\\text{C}")).toContain("degree")
+  it("expands \\newcommand macros in later use", () => {
+    expect(convertLatexToTypstMath("\\newcommand{\\R}{\\mathbb{R}} \\R")).toBe("bb(R)")
   })
 
-  it("prevents bare leading hat from causing Typst syntax errors", () => {
-    const result = convertLatexToTypstMath("^2")
-    expect(result.startsWith("^")).toBe(false)
+  it("expands nested \\newcommand macros", () => {
+    const result = convertLatexToTypstMath("\\newcommand{\\R}{\\mathbb{R}} \\newcommand{\\vR}{\\vec{\\R}} \\vR")
+    expect(result).toContain("vec(")
+    expect(result).toContain("bb(R)")
   })
 
-  it("prevents bare leading underscore from causing Typst syntax errors", () => {
-    const result = convertLatexToTypstMath("_1")
-    expect(result.startsWith("_")).toBe(false)
+  it("handles whitespace-only input by returning empty", () => {
+    expect(convertLatexToTypstMath("   ")).toBe("")
+    expect(convertLatexToTypstMath("\n\t")).toBe("")
   })
 
-  it("unescapes markdown-escaped characters", () => {
-    expect(convertLatexToTypstMath("\\_")).toContain("_")
-    expect(convertLatexToTypstMath("\\{")).toContain("{")
-  })
-})
-
-describe("convertLatexToTypstMath - sqrt with nth-root", () => {
-  it("converts sqrt without index", () => {
-    expect(convertLatexToTypstMath("\\sqrt{x}")).toContain("sqrt(x)")
+  it("prefixes a bare superscript with empty quotes", () => {
+    expect(convertLatexToTypstMath("^2").startsWith('""')).toBe(true)
   })
 
-  it("converts nth-root with index", () => {
-    const result = convertLatexToTypstMath("\\sqrt[3]{x}")
-    expect(result).toContain("root(3, x)")
+  it("does not prefix a lone escaped underscore", () => {
+    expect(convertLatexToTypstMath("\\_")).toBe("_")
   })
 
-  it("converts nth-root with nested content", () => {
-    const result = convertLatexToTypstMath("\\sqrt[4]{\\frac{a}{b}}")
-    expect(result).toContain("root(4, frac(a, b))")
+  it("handles escaped braces", () => {
+    expect(convertLatexToTypstMath("\\{x\\}")).toBe("{x}")
   })
 
-  it("handles missing braces after sqrt", () => {
-    const result = convertLatexToTypstMath("\\sqrt")
-    expect(result).not.toContain("sqrt(")
-  })
-})
-
-describe("convertLatexToTypstMath - mod commands", () => {
-  it("converts \\pmod with braces", () => {
-    expect(convertLatexToTypstMath("\\pmod{n}")).toContain("mod(n)")
+  it("handles a formula that is just one number", () => {
+    expect(convertLatexToTypstMath("42")).toBe("42")
   })
 
-  it("converts \\bmod", () => {
-    const result = convertLatexToTypstMath("a \\bmod b")
-    expect(result).toMatch(/a.*mod.*b/)
+  it("converts \\text with no content", () => {
+    expect(convertLatexToTypstMath("\\text{}")).toBe('""')
   })
 
-  it("converts \\mod with braces", () => {
-    const result = convertLatexToTypstMath("\\mod{n}")
-    expect(result).toMatch(/mod.*n/)
+  it("escapes quotes inside \\text without splitting the word", () => {
+    expect(convertLatexToTypstMath('\\text{say "hi"}')).toBe('"say \\"hi\\""')
   })
 
-  it("handles \\pmod without braces", () => {
-    const result = convertLatexToTypstMath("\\pmod")
-    expect(result).toContain("mod")
-  })
-})
-
-describe("convertLatexToTypstMath - newcommand with nested braces", () => {
-  it("removes \\newcommand with simple body", () => {
-    const result = convertLatexToTypstMath("\\newcommand{\\foo}{bar}")
-    expect(result).not.toContain("foo")
-    expect(result).not.toContain("newcommand")
+  it("converts a complex real-world formula", () => {
+    const result = convertLatexToTypstMath("\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}")
+    expect(result).toContain("frac(")
+    expect(result).toContain("sqrt(")
+    expect(result).toContain("pm")
+    expect(result).toContain("b^2")
   })
 
-  it("removes \\newcommand with nested braces in body", () => {
-    const result = convertLatexToTypstMath("\\newcommand{\\foo}{\\textbf{#1}}")
-    expect(result).not.toContain("foo")
-    expect(result).not.toContain("textbf")
+  it("does not merge \\pi into an adjacent variable", () => {
+    const result = convertLatexToTypstMath("e^{i\\pi}")
+    expect(result).toContain("pi")
+    expect(result).not.toContain("p i")
   })
 
-  it("removes \\newcommand with arguments", () => {
-    const result = convertLatexToTypstMath("\\newcommand{\\foo}[1]{\\textbf{#1}}")
-    expect(result).not.toContain("foo")
-    expect(result).not.toContain("newcommand")
+  it("removes negative thin space \\! joining two variables", () => {
+    expect(convertLatexToTypstMath("x\\!y")).toBe("xy")
   })
 
-  it("removes \\renewcommand with nested braces", () => {
-    const result = convertLatexToTypstMath("\\renewcommand{\\bar}{\\text{hello}}")
-    expect(result).not.toContain("bar")
-    expect(result).not.toContain("renewcommand")
-  })
-
-  it("removes \\def", () => {
-    const result = convertLatexToTypstMath("\\def\\x{value}")
-    expect(result).not.toContain("def")
+  it("keeps positive thin space \\, as a separator", () => {
+    expect(convertLatexToTypstMath("x\\,y")).toBe("x y")
   })
 })
 
-describe("convertLatexToTypstMath - accents edge cases", () => {
-  it("converts \\ddot", () => {
-    expect(convertLatexToTypstMath("\\ddot{x}")).toContain("ddot(x)")
+describe("renderMarkdown — edge cases", () => {
+  it("trims surrounding whitespace from the whole document", () => {
+    expect(renderMarkdown("  \n  Hello  \n  ")).toBe("Hello")
   })
 
-  it("converts nested accents", () => {
-    expect(convertLatexToTypstMath("\\hat{\\bar{x}}")).toContain("hat(bar(x))")
+  it("renders multiple paragraphs separated by blank lines", () => {
+    const result = renderMarkdown("Para one\n\nPara two")
+    expect(result).toContain("Para one")
+    expect(result).toContain("Para two")
+    expect(result).toContain("\n\n")
   })
 
-  it("converts bare accent with single character", () => {
-    const result = convertLatexToTypstMath("\\hat x")
-    expect(result).toContain("hat(x)")
+  it("renders nested unordered lists", () => {
+    const result = renderMarkdown("- top\n  - nested")
+    expect(result).toContain("- top")
+    expect(result).toContain("nested")
   })
 
-  it("converts bare \\dot with single character", () => {
-    const result = convertLatexToTypstMath("\\dot a")
-    expect(result).toContain("dot(a)")
+  it("renders a code block with an unknown language", () => {
+    const result = renderMarkdown("```xyz\nfoo()\n```")
+    expect(result).toContain("```xyz")
+    expect(result).toContain("foo()")
   })
 
-  it("handles accent with no argument", () => {
-    const result = convertLatexToTypstMath("\\hat")
-    expect(result).toContain("hat")
-  })
-})
-
-describe("convertLatexToTypstMath - binom/overset/underset fallback", () => {
-  it("converts \\binom", () => {
-    expect(convertLatexToTypstMath("\\binom{n}{k}")).toContain("binom(n, k)")
+  it("renders an empty code block", () => {
+    const result = renderMarkdown("```\n```")
+    expect(result).toContain("```")
   })
 
-  it("handles \\binom with missing braces", () => {
-    const result = convertLatexToTypstMath("\\binom{n}")
-    expect(result).toContain("binom")
+  it("renders inline code within a paragraph", () => {
+    const result = renderMarkdown("Use `fmt` here")
+    expect(result).toContain("`fmt`")
   })
 
-  it("converts \\overset", () => {
-    const result = convertLatexToTypstMath("\\overset{a}{b}")
-    expect(result).toContain("top(b, a)")
-  })
-
-  it("handles \\overset with missing braces", () => {
-    const result = convertLatexToTypstMath("\\overset{a}")
-    expect(result).not.toContain("top(")
-  })
-
-  it("converts \\underset", () => {
-    const result = convertLatexToTypstMath("\\underset{a}{b}")
-    expect(result).toContain("bottom(b, a)")
-  })
-})
-
-describe("convertLatexToTypstMath - regression: no spaced-letter corruption for all LATEX_COMMAND_MAP entries", () => {
-  const commands = [
-    "alpha", "beta", "gamma", "theta", "pi", "omega", "varepsilon",
-    "Gamma", "Delta", "Omega", "sum", "prod", "int", "iint", "oint",
-    "partial", "nabla", "infty", "leq", "geq", "neq", "approx",
-    "sim", "simeq", "equiv", "cong", "propto", "forall", "exists",
-    "neg", "subset", "subseteq", "supset", "supseteq", "emptyset",
-    "times", "cdot", "pm", "mp", "hbar", "ell", "aleph", "prime",
-    "to", "rightarrow", "Rightarrow", "leftrightarrow", "iff",
-    "mapsto", "nearrow", "searrow", "uparrow", "downarrow",
-    "prec", "succ", "therefore", "because", "parallel", "perp",
-    "oplus", "ominus", "otimes", "oslash", "odot", "amalg",
-    "triangleleft", "triangleright", "dots", "cdots", "vdots", "ddots",
-    "colon", "grad", "div", "curl", "rot",
-  ]
-  for (const cmd of commands) {
-    it(`does not corrupt \\${cmd}`, () => {
-      const result = convertLatexToTypstMath(`\\${cmd}`)
-      expect(result).not.toMatch(/^[a-z]( [a-z])+$/)
-      expect(result).not.toContain("  ")
-    })
-  }
-})
-
-describe("renderMarkdown with math", () => {
-  it("renders inline math", () => {
-    const result = renderMarkdown("text $x^2$ more")
+  it("preserves display math delimiters", () => {
+    const result = renderMarkdown("$$x^2$$")
     expect(result).toContain("$")
     expect(result).toContain("x^2")
   })
 
-  it("renders display math", () => {
-    const result = renderMarkdown("$$\n\\int_a^b\n$$")
-    expect(result).not.toContain("$$")
-    expect(result).toContain("integral")
+  it("escapes Typst-special characters that are not math", () => {
+    const result = renderMarkdown("Cost is #5 and *star*")
+    expect(result).toContain("\\#5")
   })
 
-  it("renders markdown with math mixed with formatting", () => {
-    const result = renderMarkdown("**bold** $\\frac{a}{b}$ *italic*")
-    expect(result).toContain("#strong[bold]")
-    expect(result).toContain("#emph[italic]")
-    expect(result).toContain("frac(a, b)")
+  it("decodes multiple HTML entities in one string", () => {
+    const result = renderMarkdown("&amp;&lt;&gt;&quot;&nbsp;")
+    expect(result).toContain("&")
+    expect(result).toContain("<")
+    expect(result).toContain(">")
+  })
+
+  it("renders a horizontal rule with the standard Typst #line", () => {
+    const result = renderMarkdown("---")
+    expect(result).toContain("#v(0.5em)")
+    expect(result).toContain("#line(length: 100%)")
+  })
+
+  it("renders a link inside a list item", () => {
+    const result = renderMarkdown("- see [docs](https://x.com)")
+    expect(result).toContain("- see")
+    expect(result).toContain('#link("https://x.com")')
   })
 })

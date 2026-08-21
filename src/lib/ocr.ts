@@ -254,9 +254,21 @@ export async function extractFileText(file: File, opts?: ExtractFileTextOptions)
   if (name.endsWith(".docx")) {
     const { extractDocx } = await import("./docx-extract")
     const result = await extractDocx(file)
-    return result.sections
-      .map((s) => (s.heading ? `## ${s.heading}\n${s.content}` : s.content))
-      .join("\n\n")
+    return result.items.map((item) => {
+      switch (item.kind) {
+        case "heading": return `${"#".repeat(item.level)} ${item.text}`
+        case "paragraph": return item.text
+        case "list": return item.items.map((entry, index) => `${item.ordered ? `${index + 1}.` : "-"} ${entry}`).join("\n")
+        case "code": return item.code
+        case "blockquote": return `> ${item.text}`
+        case "footnote": return `[${item.label ?? "Footnote"}] ${item.text}`
+        case "table": return [...(item.headers.length > 0 ? [item.headers] : []), ...item.rows].map((row) => row.join(" | ")).join("\n")
+        case "math": return item.expression
+        case "image": return item.caption ? `[Image: ${item.caption}]` : "[Image]"
+        case "hr": return "---"
+        case "pagebreak": return ""
+      }
+    }).filter(Boolean).join("\n\n")
   }
 
   throw new Error(`Unsupported file type: ${file.type || name}`)

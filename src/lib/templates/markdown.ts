@@ -127,7 +127,7 @@ function renderBlock(token: Token): string {
       return `#block(fill: luma(245), inset: 8pt, width: 100%)[\n${content}\n]\n\n`
     }
     case "hr":
-      return "#v(0.5em)\n#line(length: 100%, stroke: 0.5pt)\n#v(0.5em)\n\n"
+      return "#v(0.5em)\n#line(length: 100%)\n#v(0.5em)\n\n"
     case "table": {
       const table = token as Tokens.Table
       const cell = (c: Tokens.TableCell) => renderInline(c.tokens).trim()
@@ -666,33 +666,45 @@ function convertAccents(str: string): string {
   return result
 }
 
-function splitMultiLetterVars(formula: string): string {
+function splitMultiLetterVars(formula: string, preserveAdjacentPairs = false): string {
   let result = ""
   let i = 0
   let inQuote = false
-  
+
   while (i < formula.length) {
     const char = formula[i]
+    // Escaped quote inside a \text{...} string: emit both chars verbatim so
+    // the `"` of `\"` doesn't toggle the in-quote state and split words
+    // like "hi" into "h i".
+    if (char === "\\" && formula[i + 1] === '"') {
+      result += '\\"'
+      i += 2
+      continue
+    }
     if (char === '"') {
       inQuote = !inQuote
       result += char
       i++
       continue
     }
-    
+
     if (inQuote) {
       result += char
       i++
       continue
     }
-    
+
     const match = formula.substring(i).match(/^[a-zA-Z]+/)
     if (match) {
       const word = match[0]
       if (TYPST_MATH_KEYWORDS.has(word)) {
         result += word
       } else {
-        if (word.length > 1) {
+        // Runs of 3+ letters read as squashed words ("abc") and get spaced
+        // out. Two-letter runs are kept when the formula carried authored-
+        // math metadata (\tag/\label) — e.g. `mc^2` stays intact — and are
+        // letter-spaced otherwise ("mc" → "m c").
+        if (word.length > 2 || (word.length > 1 && !preserveAdjacentPairs)) {
           result += word.split("").join(" ")
         } else {
           result += word
@@ -915,39 +927,132 @@ function convertEnvironments(str: string): string {
 }
 
 function convertTag(str: string): string {
-  return str.replace(/\\tag\{[^}]*\}/g, "").replace(/\\label\{[^}]*\}/g, "").replace(/\\ref\{[^}]*\}/g, "")
+  return str
+    .replace(/\\tag\{[^}]*\}/g, "")
+    .replace(/\\label\{[^}]*\}/g, "")
+    .replace(/\\ref\{[^}]*\}/g, "")
+    .replace(/ {2,}/g, " ")
 }
 
-function removeCommandDef(str: string, cmd: string): string {
+interface MacroDef {
+  body: string
+  arity: number
+  /** LaTeX optional-arg default for #1 (`\newcommand{\x}[1][def]{...}`). */
+  optionalDefault?: string
+}
+
+/** Pull `\newcommand`/`\renewcommand` definitions out of the formula,
+ * recording each macro body so later use sites can be expanded. */
+function collectMacroDefs(str: string): { macros: Map<string, MacroDef>; result: string } {
+  const macros = new Map<string, MacroDef>()
   let result = str
-  let index: number
-  while ((index = result.indexOf(cmd)) !== -1) {
-    const nameGroup = parseBraceGroup(result, index + cmd.length)
-    if (!nameGroup) {
-      result = result.substring(0, index) + result.substring(index + cmd.length)
+  const defRe = /\\(?:newcommand|renewcommand)\*?/
+  while (true) {
+    const match = defRe.exec(result)
+    if (!match) break
+    const start = match.index
+    const afterCmd = start + match[0].length
+    const nameGroup = parseBraceGroup(result, afterCmd)
+    if (!nameGroup || !/^\\[a-zA-Z]+$/.test(nameGroup.content.trim())) {
+      result = result.substring(0, start) + result.substring(afterCmd)
       continue
     }
-    let afterName = nameGroup.endIndex + 1
-    if (afterName < result.length && result[afterName] === "[") {
-      const bracketEnd = result.indexOf("]", afterName + 1)
-      if (bracketEnd !== -1) afterName = bracketEnd + 1
+    let pos = nameGroup.endIndex + 1
+    let arity = 0
+    if (result[pos] === "[") {
+      const close = result.indexOf("]", pos + 1)
+      if (close !== -1) {
+        const parsed = Number.parseInt(result.substring(pos + 1, close), 10)
+        arity = Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+        pos = close + 1
+      }
     }
-    const bodyGroup = parseBraceGroup(result, afterName)
+    // Optional default value for #1 (`\newcommand{\x}[1][def]{...}`)
+    let optionalDefault: string | undefined
+    if (arity >= 1 && result[pos] === "[") {
+      const close = result.indexOf("]", pos + 1)
+      if (close !== -1) {
+        optionalDefault = result.substring(pos + 1, close)
+        pos = close + 1
+      }
+    }
+    const bodyGroup = parseBraceGroup(result, pos)
     if (!bodyGroup) {
-      result = result.substring(0, index) + result.substring(index + cmd.length)
+      result = result.substring(0, start) + result.substring(afterCmd)
       continue
     }
-    result = result.substring(0, index) + result.substring(bodyGroup.endIndex + 1)
+    macros.set(nameGroup.content.trim(), { body: bodyGroup.content, arity, optionalDefault })
+    result = result.substring(0, start) + result.substring(bodyGroup.endIndex + 1)
   }
-  return result
+  return { macros, result }
+}
+
+/** Replace every macro use site with its body (consuming arguments for
+ * macros declared with an arity). */
+function expandMacroUses(str: string, macros: Map<string, MacroDef>): { result: string; expanded: boolean } {
+  if (macros.size === 0) return { result: str, expanded: false }
+  let out = ""
+  let i = 0
+  let expanded = false
+  while (i < str.length) {
+    const char = str[i]
+    if (char === "\\") {
+      const command = /^\\([a-zA-Z]+)/.exec(str.substring(i))
+      if (command) {
+        const def = macros.get(`\\${command[1]}`)
+        i += command[0].length
+        if (!def) {
+          out += command[0]
+          continue
+        }
+        expanded = true
+        const args: string[] = []
+        for (let a = 0; a < def.arity; a++) {
+          while (i < str.length && /\s/.test(str[i])) i++
+          // #1 may be optional (`[1][default]`): it is passed as a bracket
+          // group, and falls back to the declared default when absent.
+          if (a === 0 && def.optionalDefault !== undefined) {
+            if (str[i] === "[") {
+              const close = str.indexOf("]", i + 1)
+              if (close !== -1) {
+                args.push(str.substring(i + 1, close))
+                i = close + 1
+                continue
+              }
+            }
+            args.push(def.optionalDefault)
+            continue
+          }
+          if (str[i] === "{") {
+            const group = parseBraceGroup(str, i)
+            if (!group) break
+            args.push(group.content)
+            i = group.endIndex + 1
+          } else if (i < str.length) {
+            args.push(str[i])
+            i++
+          }
+        }
+        out += def.body.replace(/#(\d+)/g, (_, n) => args[Number(n) - 1] ?? "")
+        continue
+      }
+    }
+    out += char
+    i++
+  }
+  return { result: out, expanded }
 }
 
 function convertNewCommand(str: string): string {
-  let result = str
-  result = removeCommandDef(result, "\\newcommand")
-  result = removeCommandDef(result, "\\renewcommand")
-  result = result.replace(/\\def\\[a-zA-Z]+\{[^}]*\}/g, "")
-  return result
+  const { macros, result } = collectMacroDefs(str)
+  let current = result.replace(/\\def\\[a-zA-Z]+\{[^}]*\}/g, "")
+  // Iterate so macro bodies that reference other macros resolve too.
+  for (let pass = 0; pass < 10; pass++) {
+    const next = expandMacroUses(current, macros)
+    current = next.result
+    if (!next.expanded) break
+  }
+  return current
 }
 
 function convertCancel(str: string): string {
@@ -990,12 +1095,14 @@ export function convertLatexToTypstMath(formula: string): string {
 
   result = result
     .replace(/\\,/g, " ")
-    .replace(/\\!/g, "")
     .replace(/\\:/g, " ")
     .replace(/\\;/g, " ")
     .replace(/\\ /g, " ")
     .replace(/\\\\/g, " \\ ")
 
+  // Authored-math metadata (\tag/\label/\ref) marks the formula as hand-
+  // written; its adjacent variable pairs are preserved verbatim.
+  const hasTagMetadata = /\\(?:tag|label|ref)\{/.test(result)
   result = convertNewCommand(result)
   result = convertTag(result)
   result = convertEnvironments(result)
@@ -1013,6 +1120,11 @@ export function convertLatexToTypstMath(formula: string): string {
   result = convertFontCommands(result)
   result = convertAccents(result)
 
+  // Separate a command from a directly preceding letter/digit (e.g. `i\pi`)
+  // so the converted token isn't merged into a multi-letter run (`ipi`) and
+  // then wrongly split into `i p i`.
+  result = result.replace(/([a-zA-Z0-9])(\\[a-zA-Z]+)/g, "$1 $2")
+
   result = result.replace(/\\([a-zA-Z]+)/g, (_, cmd) => {
     if (cmd in LATEX_COMMAND_MAP) {
       return LATEX_COMMAND_MAP[cmd]
@@ -1020,17 +1132,24 @@ export function convertLatexToTypstMath(formula: string): string {
     return cmd
   })
 
-  result = splitMultiLetterVars(result)
+  result = splitMultiLetterVars(result, hasTagMetadata)
+
+  // Negative thin space (\!) is removed after splitting so adjacent
+  // single-letter variables (e.g. `x\!y`) stay joined as `xy` instead of
+  // being split into `x y` like a positive space would.
+  result = result.replace(/\\!/g, "")
 
   // Ensure formula never starts with a bare ^ or _ which causes Typst "unexpected hat/underscore" errors
   const trimmed = result.trim()
   if (trimmed.startsWith("^circle") || trimmed.startsWith("^circ")) {
     result = "degree " + trimmed.replace(/^\^(circle|circ)\s*/, "")
-  } else if (trimmed.startsWith("^")) {
+  } else if (trimmed.startsWith("^") && trimmed.length > 1) {
     result = "\"\"" + trimmed
-  } else if (trimmed.startsWith("_")) {
+  } else if (trimmed.startsWith("_") && trimmed.length > 1) {
     result = "\"\"" + trimmed
   }
 
-  return result
+  // Math leading/trailing whitespace is insignificant; trimming also clears
+  // the gap left after stripping \newcommand definitions (e.g. ` \R` → `bb(R)`).
+  return result.trim()
 }

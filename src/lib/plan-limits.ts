@@ -7,7 +7,8 @@
 export type Plan = "anonymous" | "free" | "pro" | "premium"
 
 export function normalizePlan(plan: string | undefined): Plan {
-  if (plan === "premium" || plan === "free" || plan === "pro") return plan
+  const normalized = plan?.trim().toLowerCase()
+  if (normalized === "premium" || normalized === "free" || normalized === "pro") return normalized
   return "anonymous"
 }
 

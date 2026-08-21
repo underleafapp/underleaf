@@ -127,6 +127,7 @@ describe("initAuth", () => {
 
     const s = useAuthStore.getState()
     expect(s.user).toEqual(USER)
+    expect(s.effectiveUserId).toBe(USER.id)
     expect(s.loading).toBe(false)
     expect(mockApplyOnboardingState).toHaveBeenCalledWith(USER)
   })
@@ -308,6 +309,7 @@ describe("refreshUser", () => {
 
     expect(result).toEqual(USER)
     expect(useAuthStore.getState().user).toEqual(USER)
+    expect(useAuthStore.getState().effectiveUserId).toBe(USER.id)
     expect(useAuthStore.getState().loading).toBe(false)
     expect(mockApplyOnboardingState).toHaveBeenCalledWith(USER)
   })

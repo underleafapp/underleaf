@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 
-const { isTourCompleted, markTourCompleted, resetTourCompleted, applyUserOnboardingState, persistTourCompletion } = await import("./onboarding")
+const { isTourCompleted, markTourCompleted, resetTourCompleted, applyUserOnboardingState, persistTourCompletion, markNewSignupPending, hasNewSignupPending, consumeNewSignupPending } = await import("./onboarding")
 
 beforeEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
 })
 
 afterEach(() => {
@@ -11,6 +12,18 @@ afterEach(() => {
 })
 
 describe("onboarding", () => {
+  describe("new signup offer", () => {
+    it("persists and consumes the pending signup marker once", () => {
+      expect(hasNewSignupPending()).toBe(false)
+
+      markNewSignupPending()
+      expect(hasNewSignupPending()).toBe(true)
+      expect(consumeNewSignupPending()).toBe(true)
+      expect(hasNewSignupPending()).toBe(false)
+      expect(consumeNewSignupPending()).toBe(false)
+    })
+  })
+
   describe("tour completion flag", () => {
     it("returns false by default", () => {
       expect(isTourCompleted()).toBe(false)

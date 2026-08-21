@@ -21,10 +21,11 @@ import {
   SelectContent,
   SelectGroup,
   SelectItem,
+  SelectLabel,
 } from "@/components/ui/select"
 import { useDraftStore } from "@/lib/draft-store"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
-import { FONT_CATALOG, FONT_CATEGORIES, DEFAULT_FONT_FAMILY, fontDisplayLabel, fontIdForStoredValue } from "@/lib/fonts"
+import { FONT_CATALOG, FONT_CATEGORIES, FONT_CATEGORY_LABELS, DEFAULT_FONT_FAMILY, fontDisplayLabel, fontIdForStoredValue } from "@/lib/fonts"
 import type { PdfOptions } from "@/lib/api"
 import type { Block } from "@/types/block"
 
@@ -220,6 +221,7 @@ function TypographyTab({
             </SelectGroup>
             {FONT_CATEGORIES.map((category) => (
               <SelectGroup key={category}>
+                <SelectLabel>{FONT_CATEGORY_LABELS[category]}</SelectLabel>
                 {FONT_CATALOG.filter((f) => f.category === category).map((f) => (
                   <SelectItem key={f.id} value={f.id} style={{ fontFamily: f.family }}>
                     {f.family}

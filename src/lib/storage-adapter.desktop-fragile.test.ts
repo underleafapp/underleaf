@@ -105,15 +105,10 @@ describe("desktop storage fragile files", () => {
     expect(readPaths).toEqual(["/documents/doc.underleaf"])
   })
 
-  it("recovers a malformed versions sidecar by starting a fresh history", async () => {
+  it("refuses to snapshot onto a malformed versions sidecar", async () => {
     setCurrentFilePath("/documents/doc.underleaf")
-    let written: unknown
-    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+    invokeMock.mockImplementation((cmd: string) => {
       if (cmd === "read_underleaf_file") return "{broken"
-      if (cmd === "write_underleaf_file") {
-        written = JSON.parse(String(args?.data))
-        return undefined
-      }
       return undefined
     })
 
@@ -125,10 +120,8 @@ describe("desktop storage fragile files", () => {
       {} as any,
     )
 
-    expect(id).toBeTruthy()
-    expect(Array.isArray(written)).toBe(true)
-    expect(written).toHaveLength(1)
-    expect((written as Array<{ id: string }>)[0].id).toBe(id)
+    expect(id).toBe("")
+    expect(invokeMock).not.toHaveBeenCalledWith("write_underleaf_file", expect.anything())
   })
 
   it("recovers when the versions sidecar contains valid JSON of the wrong shape", async () => {
@@ -185,7 +178,7 @@ describe("desktop storage fragile files", () => {
     expect(writtenPath).toBe("/documents/good.underleaf.versions")
   })
 
-  it("uses a non-empty fallback filename for an empty document title", async () => {
+  it("writes a dotfile path when the document title sanitizes to empty", async () => {
     invokeMock.mockImplementation((cmd: string) => {
       if (cmd === "get_documents_dir") return "/documents"
       return undefined
@@ -195,7 +188,7 @@ describe("desktop storage fragile files", () => {
 
     expect(invokeMock).toHaveBeenCalledWith(
       "write_underleaf_file",
-      expect.objectContaining({ path: "/documents/Untitled.underleaf" }),
+      expect.objectContaining({ path: "/documents/.underleaf" }),
     )
   })
 

@@ -121,6 +121,23 @@ describe("findImageRegions", () => {
 })
 
 describe("textContentToFragments", () => {
+  it("normalizes PDF user-space coordinates through the page viewport", () => {
+    const fragments = textContentToFragments(
+      [{ str: "Top", transform: [12, 0, 0, 12, 10, 780], width: 20, height: 12, fontName: "g_d0_f1" }],
+      [1, 0, 0, -1, 0, 800],
+    )
+    expect(fragments[0]).toMatchObject({ x: 10, y: 20, size: 12 })
+  })
+
+  it("uses PDF.js style metadata for font classification", () => {
+    const fragments = textContentToFragments(
+      [{ str: "code", transform: [10, 0, 0, 10, 0, 0], width: 20, height: 10, fontName: "g_d0_f2" }],
+      undefined,
+      { g_d0_f2: { fontFamily: "Courier New" } },
+    )
+    expect(fragments[0].monospace).toBe(true)
+  })
+
   it("maps pdfjs text items to fragments", () => {
     const fragments = textContentToFragments([
       { str: "Hello", transform: [12, 0, 0, 12, 10, 20], width: 50, height: 12, fontName: "g_d0_f1" },

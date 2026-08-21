@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
   MAX_IMPORT_ITEMS,
   MAX_IMPORT_PARAGRAPH_CHARS,
   MAX_IMPORT_TABLE_ROWS,
   parseImportItems,
+  releaseImportPreviews,
   sanitizeImportText,
 } from "./import-model"
 
@@ -18,6 +19,20 @@ describe("sanitizeImportText", () => {
 
   it("does not trim", () => {
     expect(sanitizeImportText("  x  ")).toBe("  x  ")
+  })
+})
+
+describe("releaseImportPreviews", () => {
+  it("releases discarded previews but preserves adopted ones", () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    const items = [
+      { kind: "image", page: 1, confidence: "medium", x: 0, y: 0, width: 10, height: 10, preview: "blob:discard" } as const,
+      { kind: "image", page: 1, confidence: "medium", x: 0, y: 0, width: 10, height: 10, preview: "blob:keep" } as const,
+    ]
+    releaseImportPreviews(items, new Set(["blob:keep"]))
+    expect(revoke).toHaveBeenCalledWith("blob:discard")
+    expect(revoke).not.toHaveBeenCalledWith("blob:keep")
+    revoke.mockRestore()
   })
 })
 
@@ -118,6 +133,9 @@ describe("parseImportItems", () => {
     expect(parseImportItems([{ kind: "list", ordered: "yes", items: [] }]).ok).toBe(false)
     expect(parseImportItems([{ kind: "list", ordered: false, items: "a" }]).ok).toBe(false)
     expect(parseImportItems([{ kind: "list", ordered: false, items: [1] }]).ok).toBe(false)
+    const numbered = parseImportItems([{ kind: "list", ordered: true, start: 3, items: ["c"] }])
+    expect(numbered.ok).toBe(true)
+    if (numbered.ok) expect(numbered.items[0]).toMatchObject({ start: 3 })
   })
 
   it("parses code with an optional language", () => {

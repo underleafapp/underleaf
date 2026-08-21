@@ -69,10 +69,10 @@ describe("selectProvider", () => {
     expect(result.provider).toBe("openai")
   })
 
-  it("defaults premium users to DeepSeek when a DeepSeek key is configured", () => {
+  it("defaults premium users to Luna regardless of legacy DeepSeek keys", () => {
     const result = selectProvider("auto", { hasOpenAI: true, hasGemini: true, hasDeepSeek: true, userPlan: "premium" })
-    expect(result.provider).toBe("deepseek")
-    expect(result.modelName).toBeUndefined()
+    expect(result.provider).toBe("openai")
+    expect(result.modelName).toBe("gpt-5.6-luna")
   })
 
   it("does not route free users to DeepSeek on auto even when a key exists", () => {
@@ -80,9 +80,10 @@ describe("selectProvider", () => {
     expect(result.provider).toBe("openai")
   })
 
-  it("falls back to DeepSeek on auto when it is the only provider key", () => {
+  it("does not fall back to DeepSeek when it is the only provider key", () => {
     const result = selectProvider("auto", { hasOpenAI: false, hasGemini: false, hasDeepSeek: true, userPlan: "premium" })
-    expect(result.provider).toBe("deepseek")
+    expect(result.provider).toBe("openai")
+    expect(result.modelName).toBe("gpt-5.6-luna")
   })
 
   it("falls back to OpenAI when no keys available (auto)", () => {
@@ -227,6 +228,23 @@ describe("convertToOpenAIMessages", () => {
     const msgs = [{ role: "user", content: "Hello" }]
     const result = convertToOpenAIMessages(systemPrompt, msgs)
     expect(result[1]).toEqual({ role: "user", content: "Hello" })
+  })
+
+  it("converts hydrated Luna image parts to native image content", () => {
+    const result = convertToOpenAIMessages(systemPrompt, [{
+      role: "user",
+      content: [
+        { type: "text", text: "Describe this image" },
+        { type: "image_data", data: "data:image/png;base64,AAAA" },
+      ],
+    }])
+    expect(result[1]).toEqual({
+      role: "user",
+      content: [
+        { type: "text", text: "Describe this image" },
+        { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+      ],
+    })
   })
 
   it("skips null/undefined messages", () => {

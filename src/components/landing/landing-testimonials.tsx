@@ -20,20 +20,32 @@ const TESTIMONIALS = [
   {
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Tanmay%20Aaglave",
     authorName: "Tanmay Aaglave",
-    authorTagline: "My Friend",
+    authorTagline: "Student",
     quote: "No more formatting hell. Doing college assignments actually feels clean now.",
   },
   {
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Dhruv%20Jain",
     authorName: "Dhruv Jain",
-    authorTagline: "My Roommate",
+    authorTagline: "Student",
     quote: "Fuck MS Word. Underleaf is just so much better and more intuitive.",
   },
   {
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Piyush%20Aggarwal",
     authorName: "Piyush Aggarwal",
-    authorTagline: "My Friend",
+    authorTagline: "Student",
     quote: "How the hell is this so smooth? The PDF compiles literally instantly.",
+  },
+  {
+    authorAvatar: "https://api.dicebear.com/10.x/shapes/svg?seed=early.tools",
+    authorName: "early.tools",
+    authorTagline: "Shared by early.tools",
+    quote: "Write in blocks: text, code, math, charts, screenshots, and get a PDF that looks designed. Tell the AI what to change and review it before it lands.",
+  },
+  {
+    authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Pranav",
+    authorName: "Pranav",
+    authorTagline: "Student",
+    quote: "I’m getting 10/10 in lab assignments while my friends are getting 9 or 8. I don’t know why?",
   },
 ]
 
@@ -64,7 +76,7 @@ export function LandingTestimonials() {
 
                     <TestimonialAuthor>
                       <TestimonialAvatar>
-                        <TestimonialAvatarImg src={item.authorAvatar} />
+                        <TestimonialAvatarImg src={item.authorAvatar} alt={`${item.authorName} avatar`} />
                         <TestimonialAvatarRing />
                       </TestimonialAvatar>
 

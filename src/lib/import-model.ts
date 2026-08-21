@@ -9,9 +9,32 @@
  * control-character-stripped (`sanitizeImportText`) before use.
  */
 
+export type ImportSource = "pdf" | "docx"
+
 export type ImportConfidence = "high" | "medium" | "low"
 
-export type ImportEngine = "text" | "vision"
+export type ImportEngine = "text" | "docx" | "local-ocr" | "vision"
+
+export type ImportPageStatus = "text" | "docx" | "local-ocr" | "cloud-vision" | "blank" | "skipped" | "failed"
+
+export type ImportWarningSeverity = "info" | "warning" | "error"
+
+export interface ImportWarning {
+  code: string
+  message: string
+  severity: ImportWarningSeverity
+  page?: number
+  itemId?: string
+}
+
+export interface ImportStats {
+  itemCount: number
+  pageCount: number
+  blockCount: number
+  imageCount: number
+  warningCount: number
+  durationMs?: number
+}
 
 export type ImportItemKind =
   | "heading"
@@ -22,6 +45,7 @@ export type ImportItemKind =
   | "table"
   | "image"
   | "blockquote"
+  | "footnote"
   | "hr"
   | "pagebreak"
 
@@ -34,12 +58,13 @@ export const IMPORT_ITEM_KINDS: readonly ImportItemKind[] = [
   "table",
   "image",
   "blockquote",
+  "footnote",
   "hr",
   "pagebreak",
 ]
 
 export const IMPORT_CONFIDENCES: readonly ImportConfidence[] = ["high", "medium", "low"]
-export const IMPORT_ENGINES: readonly ImportEngine[] = ["text", "vision"]
+export const IMPORT_ENGINES: readonly ImportEngine[] = ["text", "docx", "local-ocr", "vision"]
 
 // Sane upper bounds for every importable payload. Engines never exceed them;
 // `parseImportItems` enforces them strictly (vision responses), and the
@@ -61,6 +86,10 @@ export const MAX_IMPORT_CAPTION_CHARS = 500
 export const MAX_IMPORT_BLOCKQUOTE_CHARS = 10_000
 
 interface ImportItemBase {
+  /** Stable identifier within one import attempt. */
+  id?: string
+  /** Source pipeline that produced the item. */
+  source?: ImportSource
   /** 1-based page number this item was extracted from. */
   page: number
   /** Confidence in the reconstruction; drives review-UI flags. */
@@ -91,6 +120,8 @@ export interface ParagraphImportItem extends ImportItemBase {
 export interface ListImportItem extends ImportItemBase {
   kind: "list"
   ordered: boolean
+  /** Original first number for ordered lists, when available. */
+  start?: number
   items: string[]
 }
 
@@ -132,6 +163,12 @@ export interface BlockquoteImportItem extends ImportItemBase {
   text: string
 }
 
+export interface FootnoteImportItem extends ImportItemBase {
+  kind: "footnote"
+  text: string
+  label?: string
+}
+
 export interface HrImportItem extends ImportItemBase {
   kind: "hr"
 }
@@ -149,6 +186,7 @@ export type ImportItem =
   | TableImportItem
   | ImageImportItem
   | BlockquoteImportItem
+  | FootnoteImportItem
   | HrImportItem
   | PageBreakImportItem
 
@@ -156,6 +194,11 @@ export interface PdfPageInfo {
   number: number
   /** Which engine produced this page's content. */
   engine: ImportEngine | "blank" | "failed"
+  status?: ImportPageStatus
+  /** Optional quality signal for deterministic or AI reconstruction. */
+  confidence?: ImportConfidence
+  /** Human-readable reasons the page may need review. */
+  warnings?: string[]
 }
 
 export interface PdfImportResult {
@@ -164,6 +207,25 @@ export interface PdfImportResult {
   totalPages: number
   /** Per-page engine metadata for the review UI (blank/failed pages too). */
   pages: PdfPageInfo[]
+  warnings?: ImportWarning[]
+  stats?: ImportStats
+}
+
+/** Shared result shape used by PDF and DOCX importers. */
+export interface DocumentImportResult extends PdfImportResult {
+  source: ImportSource
+}
+
+/** Release temporary raster previews that were not adopted by an image block. */
+export function releaseImportPreviews(items: ImportItem[], keep = new Set<string>()): void {
+  const released = new Set<string>()
+  for (const item of items) {
+    if (item.kind !== "image" || !item.preview || keep.has(item.preview) || released.has(item.preview)) continue
+    if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(item.preview)
+    }
+    released.add(item.preview)
+  }
 }
 
 const CONTROL_CHAR_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g
@@ -290,6 +352,10 @@ function parseItem(raw: unknown, index: number): ItemParseResult {
       if (!Array.isArray(raw.items)) {
         return { ok: false, error: `${ctx} (list) 'items' must be an array` }
       }
+      const startValue = raw.start === undefined ? 1 : asInt(raw.start)
+      if (startValue === null || startValue < 1 || startValue > MAX_IMPORT_PAGE) {
+        return { ok: false, error: `${ctx} (list) 'start' must be a positive integer` }
+      }
       if (raw.items.length > MAX_IMPORT_LIST_ITEMS) {
         return { ok: false, error: `${ctx} (list) has more than ${MAX_IMPORT_LIST_ITEMS} items` }
       }
@@ -305,7 +371,7 @@ function parseItem(raw: unknown, index: number): ItemParseResult {
         }
         items.push(item)
       }
-      return { ok: true, item: { ...base, kind, ordered: orderedValue, items } }
+      return { ok: true, item: { ...base, kind, ordered: orderedValue, ...(raw.start !== undefined ? { start: startValue } : {}), items } }
     }
     case "code": {
       const codeRaw = asString(raw.code)
@@ -441,6 +507,21 @@ function parseItem(raw: unknown, index: number): ItemParseResult {
         return { ok: false, error: `${ctx} (blockquote) 'text' exceeds ${MAX_IMPORT_BLOCKQUOTE_CHARS} characters` }
       }
       return { ok: true, item: { ...base, kind, text } }
+    }
+    case "footnote": {
+      const textRaw = asString(raw.text)
+      if (textRaw === null) {
+        return { ok: false, error: `${ctx} (footnote) 'text' must be a string` }
+      }
+      const text = sanitizeImportText(textRaw)
+      if (text.length > MAX_IMPORT_BLOCKQUOTE_CHARS) {
+        return { ok: false, error: `${ctx} (footnote) 'text' exceeds ${MAX_IMPORT_BLOCKQUOTE_CHARS} characters` }
+      }
+      const labelRaw = raw.label === undefined ? undefined : asString(raw.label)
+      if (raw.label !== undefined && labelRaw === null) {
+        return { ok: false, error: `${ctx} (footnote) 'label' must be a string` }
+      }
+      return { ok: true, item: { ...base, kind, text, ...(labelRaw !== null && labelRaw !== undefined ? { label: sanitizeImportText(labelRaw, MAX_IMPORT_CAPTION_CHARS).trim() } : {}) } }
     }
     case "hr":
       return { ok: true, item: { ...base, kind } }

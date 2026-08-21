@@ -388,6 +388,15 @@ html.mac.dark ::-webkit-scrollbar-thumb:hover {
   --typeset-leading: 1.6;
   --typeset-flow: 1em;
 }
+
+.typeset-chat .chat-token {
+  color: oklch(0.52 0.16 205);
+}
+
+.dark .typeset-chat .chat-token {
+  color: oklch(0.76 0.13 205);
+}
+
 /* Override PrismJS default operator background */
 .token.operator,
 .token.entity,
@@ -514,4 +523,3 @@ span[data-dynamic-variable] {
     height: 24px;
   }
 }
-

@@ -118,4 +118,49 @@ describe("DocumentOutline", () => {
     fireEvent.keyDown(search, { key: "ArrowDown" })
     expect(intro).toHaveFocus()
   })
+
+  it("exposes row actions that keep the popover open", async () => {
+    const onDuplicateBlock = vi.fn()
+    const onMoveBlockToTop = vi.fn()
+    const onMoveBlockToBottom = vi.fn()
+    render(<DocumentOutline onDuplicateBlock={onDuplicateBlock} onMoveBlockToTop={onMoveBlockToTop} onMoveBlockToBottom={onMoveBlockToBottom} />)
+    fireEvent.click(screen.getByRole("button", { name: "Document outline" }))
+
+    const actions = await screen.findByRole("group", { name: "Actions for Revenue" })
+    fireEvent.click(within(actions).getByRole("button", { name: "Duplicate Revenue" }))
+    fireEvent.click(within(actions).getByRole("button", { name: "Move Revenue to top" }))
+    fireEvent.click(within(actions).getByRole("button", { name: "Move Revenue to bottom" }))
+
+    expect(onDuplicateBlock).toHaveBeenCalledWith("chart")
+    expect(onMoveBlockToTop).toHaveBeenCalledWith("chart")
+    expect(onMoveBlockToBottom).toHaveBeenCalledWith("chart")
+    expect(screen.queryByRole("tree", { name: "Document blocks" })).toBeInTheDocument()
+  })
+
+  it("triggers row actions from the keyboard", async () => {
+    const onDuplicateBlock = vi.fn()
+    const onMoveBlockToTop = vi.fn()
+    const onMoveBlockToBottom = vi.fn()
+    render(<DocumentOutline onDuplicateBlock={onDuplicateBlock} onMoveBlockToTop={onMoveBlockToTop} onMoveBlockToBottom={onMoveBlockToBottom} />)
+    fireEvent.click(screen.getByRole("button", { name: "Document outline" }))
+    const code = await screen.findByRole("treeitem", { name: "Code Block" })
+    code.focus()
+
+    fireEvent.keyDown(code, { key: "d" })
+    expect(onDuplicateBlock).toHaveBeenCalledWith("code")
+    fireEvent.keyDown(code, { key: "Home", altKey: true })
+    expect(onMoveBlockToTop).toHaveBeenCalledWith("code")
+    fireEvent.keyDown(code, { key: "End", altKey: true })
+    expect(onMoveBlockToBottom).toHaveBeenCalledWith("code")
+
+    fireEvent.keyDown(code, { key: "D", shiftKey: true })
+    expect(onDuplicateBlock).toHaveBeenCalledTimes(1)
+  })
+
+  it("renders no row actions when no handlers are provided", async () => {
+    render(<DocumentOutline />)
+    fireEvent.click(screen.getByRole("button", { name: "Document outline" }))
+    await screen.findByRole("treeitem", { name: "Introduction, Section" })
+    expect(screen.queryByRole("group", { name: /Actions for/ })).not.toBeInTheDocument()
+  })
 })

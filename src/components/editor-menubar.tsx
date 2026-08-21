@@ -15,7 +15,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, FlowArrowIcon, ScribbleLoopIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadSimpleIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon, IconContext,   RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon } from "@phosphor-icons/react"
+import { BookIcon, FileTextIcon, QuestionIcon, PlayIcon, DownloadSimpleIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon, IconContext } from "@phosphor-icons/react"
 import {
   Menubar,
   MenubarContent,
@@ -46,6 +46,7 @@ import { AccountSettings } from "@/components/account-settings"
 
 import type { BlockType } from "@/types/block"
 import { blockColors } from "@/components/sortable-block"
+import { BLOCK_GROUPS, BLOCK_ICONS } from "@/lib/block-catalog"
 import { useDraftStore } from "@/lib/draft-store"
 import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 
@@ -89,72 +90,11 @@ function saveActionOrder(order: string[]) {
   } catch {}
 }
 
-const blockIcon: Record<BlockType, typeof FileTextIcon> = {
-  cover: BookIcon,
-  section: FileTextIcon,
-  code: CodeIcon,
-  image: ImageIcon,
-  problem: QuestionIcon,
-  table: TableIcon,
-  toc: ListIcon,
-  appendix: BookmarkIcon,
-  hr: MinusIcon,
-  pagebreak: ArrowLineDownIcon,
-  math: SigmaIcon,
-  barchart: ChartBarHorizontalIcon,
-  mermaid: FlowArrowIcon,
-  drawing: ScribbleLoopIcon,
-  callout: WarningIcon,
-  blockquote: QuotesIcon,
-  definition: BookOpenIcon,
-  contact: UserIcon,
-  experience: BriefcaseIcon,
-  education: GraduationCapIcon,
-  project: GitBranchIcon,
-  shape: RowsIcon,
-  list: ListBulletsIcon,
-  footnote: NumberCircleOneIcon,
-  ref: LinkIcon,
-  bibliography: BookOpenTextIcon,
-}
-
-const structureBlocks: { type: BlockType; label: string }[] = [
-  { type: "cover", label: "Cover Page" },
-  { type: "toc", label: "Table of Contents" },
-  { type: "section", label: "Section" },
-  { type: "appendix", label: "Appendix" },
-  { type: "pagebreak", label: "Page Break" },
-  { type: "hr", label: "Divider" },
-]
-
-const contentBlocks: { type: BlockType; label: string }[] = [
-  { type: "code", label: "Code Block" },
-  { type: "image", label: "Image" },
-  { type: "table", label: "Table" },
-  { type: "math", label: "Math" },
-  { type: "barchart", label: "Bar Chart" },
-  { type: "mermaid", label: "Mermaid Diagram" },
-  { type: "drawing", label: "Drawing" },
-  { type: "problem", label: "Problem" },
-  { type: "callout", label: "Callout" },
-  { type: "blockquote", label: "Block Quote" },
-  { type: "definition", label: "Definition" },
-]
-
-const resumeBlocks: { type: BlockType; label: string }[] = [
-  { type: "contact", label: "Contact" },
-  { type: "experience", label: "Experience" },
-  { type: "education", label: "Education" },
-  { type: "project", label: "Project" },
-]
-
-const layoutBlocks: { type: BlockType; label: string }[] = [
-  { type: "shape", label: "Shape" },
-  { type: "list", label: "List" },
-  { type: "footnote", label: "Footnote" },
-  { type: "ref", label: "Reference" },
-  { type: "bibliography", label: "Bibliography" },
-]
+const blockIcon = BLOCK_ICONS
+const structureBlocks = BLOCK_GROUPS[0].items
+const contentBlocks = BLOCK_GROUPS[1].items
+const resumeBlocks = BLOCK_GROUPS[2].items
+const layoutBlocks = BLOCK_GROUPS[3].items
 
 interface QuickAction {
   id: string

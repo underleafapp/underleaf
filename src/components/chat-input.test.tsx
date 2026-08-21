@@ -212,12 +212,12 @@ describe("ChatInput", () => {
       <ChatInput
         onSend={() => {}}
         userPlan="premium"
-        modelName="DeepSeek V4 Flash"
-        reasoningEffort="low"
+        modelName="GPT-5.6 Luna"
+        reasoningEffort="medium"
         onReasoningEffortChange={() => {}}
       />,
     )
-    expect(screen.getByText("DeepSeek V4 Flash · Low")).toBeInTheDocument()
+    expect(screen.getByText("GPT-5.6 Luna · Medium")).toBeInTheDocument()
     expect(screen.queryByText("Auto")).not.toBeInTheDocument()
     expect(screen.getAllByText("Build").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Plan").length).toBeGreaterThan(0)
@@ -244,13 +244,30 @@ describe("ChatInput", () => {
       <ChatInput
         onSend={() => {}}
         userPlan="premium"
-        modelName="DeepSeek V4 Flash"
-        reasoningEffort="low"
+        modelName="GPT-5.6 Luna"
+        reasoningEffort="medium"
         onReasoningEffortChange={onReasoningEffortChange}
       />,
     )
-    await user.click(screen.getByText("Max"))
-    expect(onReasoningEffortChange).toHaveBeenCalledWith("max")
+    await user.click(screen.getByText("High"))
+    expect(onReasoningEffortChange).toHaveBeenCalledWith("high")
+  })
+
+  it("updates the agent mode for free and premium users", async () => {
+    const user = userEvent.setup()
+    const onModeChange = vi.fn()
+    render(
+      <ChatInput
+        onSend={() => {}}
+        userPlan="free"
+        modelName="GPT-5.4 Mini"
+        mode="build"
+        onModeChange={onModeChange}
+      />,
+    )
+
+    await user.click(screen.getByRole("button", { name: /Plan.*Think through the changes/i }))
+    expect(onModeChange).toHaveBeenCalledWith("plan")
   })
 
 

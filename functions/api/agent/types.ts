@@ -1,6 +1,7 @@
 export interface Env {
   AGENT_SESSIONS: KVNamespace
   DB: D1Database
+  DATA_BUCKET?: R2Bucket
   GEMINI_API_KEY?: string
   GEMINI_API_KEYS?: string
   OPENAI_API_KEY?: string
@@ -26,6 +27,8 @@ export const DEFAULT_MODELS = {
   deepseekDefault: "deepseek-v4-flash",
 }
 
+export const PREMIUM_AGENT_MODEL = "gpt-5.6-luna"
+
 export const OPENAI_MODELS_LIST = [
   "gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.6-sol",
   "gpt-5.6-terra", "gpt-5.6-luna", "o3", "o3-mini", "o4-mini",
@@ -50,6 +53,10 @@ export interface SessionMessagePart {
   input?: Record<string, unknown>
   output?: Record<string, unknown>
   toolCallId?: string
+  url?: string
+  contentType?: string
+  filename?: string
+  data?: string
 }
 
 export interface Session {

@@ -564,6 +564,26 @@ describe("useDraft", () => {
     vi.useRealTimers()
   })
 
+  it("finalizes typing when focus moves to another block", async () => {
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    act(() => { result.current.setTitle("Before") })
+    act(() => { result.current.pushUndoDebounced() })
+    act(() => { result.current.setTitle("First block edit") })
+    act(() => { result.current.finalizeUndoGroup() })
+    act(() => { result.current.pushUndoDebounced() })
+    act(() => { result.current.setTitle("Second block edit") })
+    act(() => { result.current.finalizeUndoGroup() })
+
+    act(() => { result.current.undo() })
+    expect(result.current.title).toBe("First block edit")
+    act(() => { result.current.undo() })
+    expect(result.current.title).toBe("Before")
+    vi.useRealTimers()
+  })
+
   it("pushUndoDebounced clears the redo stack immediately", async () => {
     const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))

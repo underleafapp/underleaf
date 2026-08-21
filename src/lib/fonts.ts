@@ -9,17 +9,20 @@
 // preloaded — a doc-level or per-block selection that resolves to nothing
 // falls back to the document default instead of silently mis-rendering.
 
-export type FontCategory = "serif" | "sans" | "mono"
+export type FontCategory = "serif" | "sans" | "handwriting" | "mono"
+
+export const FONT_FACE_NAMES = ["regular", "bold", "italic", "boldItalic"] as const
+export type FontFaceName = (typeof FONT_FACE_NAMES)[number]
 
 export interface FontFaceFiles {
   /** Public URL path of the Regular face (weight 400, upright). */
   regular: string
   /** Weight 700, upright. */
   bold: string
-  /** Weight 400, italic. */
-  italic: string
-  /** Weight 700, italic. */
-  boldItalic: string
+  /** Weight 400, italic, when the family provides one. */
+  italic?: string
+  /** Weight 700, italic, when the family provides one. */
+  boldItalic?: string
 }
 
 export interface FontFamily {
@@ -33,6 +36,8 @@ export interface FontFamily {
   license: "OFL-1.1"
   /** Provenance of the bundled binaries, for reproducibility. */
   source?: string
+  /** Faces to acquire and expose. Omitted for the standard four-face families. */
+  faces?: readonly FontFaceName[]
 }
 
 export const FONT_CATALOG: FontFamily[] = [
@@ -128,6 +133,18 @@ export const FONT_CATALOG: FontFamily[] = [
     },
   },
   {
+    id: "caveat",
+    family: "Caveat",
+    category: "handwriting",
+    license: "OFL-1.1",
+    source: "https://github.com/google/fonts/tree/main/ofl/caveat",
+    faces: ["regular", "bold"],
+    files: {
+      regular: "/fonts/catalog/caveat/regular.ttf",
+      bold: "/fonts/catalog/caveat/bold.ttf",
+    },
+  },
+  {
     id: "jetbrains-mono",
     family: "JetBrains Mono",
     category: "mono",
@@ -172,7 +189,18 @@ export const FONT_IDS = FONT_CATALOG.map((f) => f.id)
 
 export type FontId = (typeof FONT_CATALOG)[number]["id"]
 
-export const FONT_CATEGORIES: FontCategory[] = ["serif", "sans", "mono"]
+export const FONT_CATEGORIES: FontCategory[] = ["serif", "sans", "handwriting", "mono"]
+
+export const FONT_CATEGORY_LABELS: Record<FontCategory, string> = {
+  serif: "Serif",
+  sans: "Sans",
+  handwriting: "Handwriting",
+  mono: "Monospace",
+}
+
+export function fontFacesForFamily(family: FontFamily): readonly FontFaceName[] {
+  return family.faces ?? FONT_FACE_NAMES
+}
 
 /**
  * The family that renders when nothing is configured. Bundled with the app
@@ -242,5 +270,5 @@ export function cssFontStack(value?: string | null): string | undefined {
 
 /** Every font file the Typst compiler must preload, in catalog order. */
 export function catalogFontUrls(): string[] {
-  return FONT_CATALOG.flatMap((f) => Object.values(f.files))
+  return FONT_CATALOG.flatMap((f) => fontFacesForFamily(f).map((face) => f.files[face]).filter((url): url is string => Boolean(url)))
 }

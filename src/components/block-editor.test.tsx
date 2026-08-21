@@ -258,6 +258,7 @@ vi.mock("@/components/ui/select", () => ({
   ),
   SelectContent: ({ children }: any) => <div>{children}</div>,
   SelectGroup: ({ children }: any) => <div>{children}</div>,
+  SelectLabel: ({ children }: any) => <div>{children}</div>,
   SelectItem: ({ children, value }: any) => <div data-value={value}>{children}</div>,
   SelectTrigger: ({ children }: any) => <button>{children}</button>,
   SelectValue: ({ placeholder }: any) => <span>{placeholder}</span>,
@@ -341,6 +342,19 @@ describe("BlockEditor", () => {
     act(() => { vi.advanceTimersByTime(1) })
     expect(onUpdate).toHaveBeenCalledTimes(1)
     expect(onUpdate).toHaveBeenCalledWith("test-id", { code: "print(23)" })
+    vi.useRealTimers()
+  })
+
+  it("flushes a pending code edit when its editor unmounts", () => {
+    vi.useFakeTimers()
+    const onUpdate = vi.fn()
+    const { unmount } = render(<BlockEditor block={makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)} onUpdate={onUpdate} />)
+
+    fireEvent.change(screen.getByTestId("code-editor"), { target: { value: "print(2)" } })
+    unmount()
+
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(onUpdate).toHaveBeenCalledWith("test-id", { code: "print(2)" })
     vi.useRealTimers()
   })
 

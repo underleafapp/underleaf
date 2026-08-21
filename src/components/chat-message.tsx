@@ -3,6 +3,7 @@ import { CopyIcon, CheckIcon, CaretDownIcon, CaretRightIcon, FileTextIcon, Image
 import { ErrorBoundary } from "@/components/error-boundary"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+import type { Element, ElementContent, Root } from "hast"
 import {
   Message,
   MessageContent,
@@ -230,6 +231,54 @@ export function stripAgentScaffolding(text: string): string {
   return result.trim()
 }
 
+// Color any all-caps word or identifier without maintaining a keyword list.
+// The two-character minimum avoids turning the normal pronoun "I" into a token.
+const chatTokenPattern = /\b[A-Z][A-Z0-9_]*[A-Z0-9]\b/g
+
+function rehypeHighlightChatTokens() {
+  return (tree: Root) => {
+    const visit = (parent: Root | Element) => {
+      const nextChildren: Array<ElementContent | Root["children"][number]> = []
+
+      for (const child of parent.children) {
+        if (child.type === "text") {
+          chatTokenPattern.lastIndex = 0
+          let lastIndex = 0
+          let match: RegExpExecArray | null
+
+          while ((match = chatTokenPattern.exec(child.value)) !== null) {
+            if (match.index > lastIndex) {
+              nextChildren.push({ type: "text", value: child.value.slice(lastIndex, match.index) })
+            }
+            nextChildren.push({
+              type: "element",
+              tagName: "span",
+              properties: { className: ["chat-token"] },
+              children: [{ type: "text", value: match[0] }],
+            })
+            lastIndex = match.index + match[0].length
+          }
+
+          if (lastIndex > 0) {
+            if (lastIndex < child.value.length) {
+              nextChildren.push({ type: "text", value: child.value.slice(lastIndex) })
+            }
+          } else {
+            nextChildren.push(child)
+          }
+        } else {
+          if (child.type === "element") visit(child)
+          nextChildren.push(child)
+        }
+      }
+
+      parent.children = nextChildren as typeof parent.children
+    }
+
+    visit(tree)
+  }
+}
+
 function MarkdownContent({ content, isStreaming }: { content: string; isStreaming?: boolean }) {
   if (!content && !isStreaming) return null
 
@@ -237,7 +286,7 @@ function MarkdownContent({ content, isStreaming }: { content: string; isStreamin
 
   return (
     <div className="inline">
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlightChatTokens]}>
         {cleaned}
       </ReactMarkdown>
     </div>

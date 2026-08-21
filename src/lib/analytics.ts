@@ -265,8 +265,22 @@ export const Analytics = {
     trackEvent("source_view_toggled", { enabled })
   },
 
-  fileImported(fileType: string, blockCount: number): void {
-    trackEvent("file_imported", { file_type: fileType, block_count: blockCount })
+  fileImported(fileType: string, blockCount: number, metadata?: {
+    pageCount?: number
+    warningCount?: number
+    durationMs?: number
+    partial?: boolean
+    localOcr?: boolean
+  }): void {
+    trackEvent("file_imported", {
+      file_type: fileType,
+      block_count: blockCount,
+      ...(metadata?.pageCount !== undefined ? { page_count: metadata.pageCount } : {}),
+      ...(metadata?.warningCount !== undefined ? { warning_count: metadata.warningCount } : {}),
+      ...(metadata?.durationMs !== undefined ? { duration_ms: metadata.durationMs } : {}),
+      ...(metadata?.partial !== undefined ? { partial: metadata.partial } : {}),
+      ...(metadata?.localOcr !== undefined ? { local_ocr: metadata.localOcr } : {}),
+    })
   },
 
   templateChanged(templateId: string): void {

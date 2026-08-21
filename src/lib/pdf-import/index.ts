@@ -1,5 +1,5 @@
-import { pdfjs } from "react-pdf"
 import { OPS } from "pdfjs-dist"
+import { withPdfDocument } from "@/lib/pdfjs-setup"
 import type { ImportItem, PdfImportResult, PdfPageInfo } from "@/lib/import-model"
 import { buildLines, type RawLine } from "./line-model"
 import { reorderByColumns } from "./columns"
@@ -10,6 +10,7 @@ import { textContentToFragments } from "./text-layer"
 import { rasterizeRegion } from "./raster"
 import { extractScannedPages } from "./vision"
 import { groupRows, findTableRowGroups } from "./table-rows"
+import { MAX_IMPORT_PDF_PAGES } from "@/lib/import-validation"
 
 /**
  * Reverse-import engine for PDFs: deterministic text-layer extraction with a
@@ -38,6 +39,9 @@ export interface ExtractPdfStructureOptions {
   useVision?: boolean
   /** Required for vision; matches the `/api/ocr` auth gate. */
   isAuthenticated?: boolean
+  /** Called immediately before any scanned pages are sent for AI reconstruction. */
+  onVisionStart?: (pageNumbers: number[]) => void
+  signal?: AbortSignal
 }
 
 const FIGURE_OPS: PdfOps = {
@@ -50,7 +54,7 @@ const FIGURE_OPS: PdfOps = {
 
 export interface PdfPageLike {
   getViewport(opts: { scale: number }): { width: number; height: number; scale: number; transform: number[] }
-  getTextContent(): Promise<{ items: unknown[] }>
+  getTextContent(): Promise<{ items: unknown[]; styles?: Record<string, { fontFamily?: string; vertical?: boolean }> }>
   getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[] }>
   render(opts: {
     canvasContext: CanvasRenderingContext2D
@@ -70,7 +74,11 @@ async function extractPage(page: PdfPageLike): Promise<PageResult> {
   const pageHeight = viewport.height
 
   const textContent = await page.getTextContent()
-  const fragments = textContentToFragments(textContent.items as Parameters<typeof textContentToFragments>[0])
+  const fragments = textContentToFragments(
+    textContent.items as Parameters<typeof textContentToFragments>[0],
+    viewport.transform,
+    textContent.styles,
+  )
   const lines = buildLines(fragments)
 
   // Protect table rows from column reordering (a 2-column table would
@@ -97,20 +105,44 @@ async function extractPage(page: PdfPageLike): Promise<PageResult> {
  * layers and near-empty chrome without imposing a text-length floor, so
  * legitimate short pages (epigraphs, "See Figure 3") stay on the local
  * deterministic path instead of being shipped to the vision engine. */
-const MIN_LETTER_RATIO = 0.25
+const MIN_LETTER_RATIO = 0.12
 
-function hasUsableText(lines: RawLine[]): boolean {
+interface TextQuality {
+  usable: boolean
+  confidence: "high" | "medium" | "low"
+  warnings: string[]
+}
+
+function assessTextQuality(lines: RawLine[]): TextQuality {
+  const text = lines.map((line) => line.text).join(" ")
   let letters = 0
   let nonSpace = 0
-  for (const line of lines) {
-    for (const ch of line.text) {
-      if (ch === " " || ch === "\t") continue
-      nonSpace++
-      if (/[a-zA-Z]/.test(ch)) letters++
-    }
+  let suspicious = 0
+  for (const ch of text) {
+    if (/\s/u.test(ch)) continue
+    nonSpace++
+    if (/\p{L}/u.test(ch)) letters++
+    if (ch === "\uFFFD" || /[\uE000-\uF8FF]/u.test(ch)) suspicious++
   }
-  if (nonSpace === 0) return false
-  return letters / nonSpace >= MIN_LETTER_RATIO
+
+  if (nonSpace === 0) {
+    return { usable: false, confidence: "low", warnings: ["No selectable text layer was found."] }
+  }
+
+  const letterRatio = letters / nonSpace
+  const suspiciousRatio = suspicious / nonSpace
+  const warnings: string[] = []
+  if (suspiciousRatio > 0.01) warnings.push("The text layer contains unusual or replacement glyphs.")
+  if (letterRatio < 0.35) warnings.push("The text layer contains little recognizable text.")
+  if (lines.length === 0) warnings.push("The page has no usable text lines.")
+
+  const usable = letterRatio >= MIN_LETTER_RATIO && suspiciousRatio <= 0.2
+  const confidence = !usable || warnings.length > 1
+    ? "low"
+    : warnings.length === 1 || letterRatio < 0.5
+      ? "medium"
+      : "high"
+  return { usable, confidence, warnings }
 }
 
 /**
@@ -128,20 +160,33 @@ export async function extractPdfStructure(
   const onProgress = options?.onProgress
 
   const data = await file.arrayBuffer()
-  const pdf = await pdfjs.getDocument({ data }).promise as {
+  return withPdfDocument({ data }, async (loadedPdf) => {
+  const pdf = loadedPdf as unknown as {
     numPages: number
     getPage: (n: number) => Promise<PdfPageLike>
   }
   const totalPages = pdf.numPages
+  if (!Number.isInteger(totalPages) || totalPages < 1) throw new Error("PDF contains no readable pages")
+  if (totalPages > MAX_IMPORT_PDF_PAGES) throw new Error(`PDF has too many pages (maximum ${MAX_IMPORT_PDF_PAGES})`)
   const title = file.name.replace(/\.pdf$/i, "")
 
   const pages: PageLines[] = []
   const figuresByPage = new Map<number, ImageRegion[]>()
+  const pageByNumber = new Map<number, PdfPageLike>()
+  const pageErrors = new Map<number, string>()
   for (let p = 1; p <= totalPages; p++) {
-    const page = await pdf.getPage(p)
-    const result = await extractPage(page)
-    pages.push({ pageNumber: p, pageHeight: result.pageHeight, lines: result.lines })
-    figuresByPage.set(p, result.figures)
+    if (options?.signal?.aborted) throw new DOMException("Import cancelled", "AbortError")
+    try {
+      const page = await pdf.getPage(p)
+      pageByNumber.set(p, page)
+      const result = await extractPage(page)
+      pages.push({ pageNumber: p, pageHeight: result.pageHeight, lines: result.lines })
+      figuresByPage.set(p, result.figures)
+    } catch (error) {
+      pageErrors.set(p, error instanceof Error ? error.message : "Page extraction failed")
+      pages.push({ pageNumber: p, pageHeight: 0, lines: [] })
+      figuresByPage.set(p, [])
+    }
     onProgress?.(p, totalPages)
   }
 
@@ -149,19 +194,26 @@ export async function extractPdfStructure(
 
   // Text-layer usability drives both the engine labels and the scanned-page
   // selection; compute it once per page.
-  const usableByPage = new Map(cleaned.map((p) => [p.pageNumber, hasUsableText(p.lines)]))
+  const qualityByPage = new Map(cleaned.map((p) => [p.pageNumber, assessTextQuality(p.lines)]))
 
   const items: ImportItem[] = []
   const pageEngines: PdfPageInfo[] = []
 
   for (let p = 1; p <= totalPages; p++) {
+    if (options?.signal?.aborted) throw new DOMException("Import cancelled", "AbortError")
     const pageLines = cleaned[p - 1]
     const textItems = classifyPage(pageLines.lines, p)
     items.push(...textItems)
 
     // A page with a usable text layer is fully handled deterministically.
-    if (usableByPage.get(p)) {
-      pageEngines.push({ number: p, engine: "text" })
+    const quality = qualityByPage.get(p)!
+    if (quality.usable) {
+      pageEngines.push({
+        number: p,
+        engine: "text",
+        ...(quality.confidence !== "high" ? { confidence: quality.confidence } : {}),
+        ...(quality.warnings.length > 0 ? { warnings: quality.warnings } : {}),
+      })
     }
 
     // Rasterize this page's figures; they carry the same page and y
@@ -170,7 +222,8 @@ export async function extractPdfStructure(
     // never sent anywhere.
     if (rasterizeFigures) {
       for (const region of figuresByPage.get(p) ?? []) {
-        const page = await pdf.getPage(p)
+        const page = pageByNumber.get(p)
+        if (!page) continue
         const rasterized = await rasterizeRegion(page, region, p).catch(() => null)
         if (!rasterized) continue
         items.push({
@@ -192,14 +245,16 @@ export async function extractPdfStructure(
   // Scanned pages: vision reconstruction with per-page fallbacks.
   if (useVision && isAuthenticated) {
     const scannedPages = cleaned
-      .filter((pageLines) => !usableByPage.get(pageLines.pageNumber))
+      .filter((pageLines) => !qualityByPage.get(pageLines.pageNumber)?.usable)
       .map((pageLines) => pageLines.pageNumber)
 
     if (scannedPages.length > 0) {
+      options?.onVisionStart?.(scannedPages)
       const vision = await extractScannedPages(file, {
         pageNumbers: scannedPages,
         isAuthenticated,
         onProgress: (done, total) => onProgress?.(totalPages - total + done, totalPages),
+        signal: options?.signal,
       })
 
       items.push(...vision.items)
@@ -238,9 +293,19 @@ export async function extractPdfStructure(
     if (engine) {
       pagesInfo.push({ number: p, engine })
     } else {
-      pagesInfo.push({ number: p, engine: usableByPage.get(p) ? "text" : "failed" })
+      const quality = qualityByPage.get(p)
+      pagesInfo.push({
+        number: p,
+        engine: quality?.usable ? "text" : "failed",
+        ...(quality && quality.confidence !== "high" ? { confidence: quality.confidence } : {}),
+        warnings: [
+          ...(quality?.warnings ?? []),
+          ...(pageErrors.has(p) ? [`Page extraction failed: ${pageErrors.get(p)}`] : []),
+        ].filter(Boolean),
+      })
     }
   }
 
   return { items, title, totalPages, pages: pagesInfo }
+  }, { signal: options?.signal })
 }

@@ -33,9 +33,48 @@ const OVERALL_TIMEOUT_MS = 180_000
 const MAX_VERIFICATION_ATTEMPTS = 2
 const MAX_LESSONS = 12
 
+function toBase64(bytes: ArrayBuffer): string {
+  const view = new Uint8Array(bytes)
+  let binary = ""
+  const chunkSize = 0x8000
+  for (let offset = 0; offset < view.length; offset += chunkSize) {
+    binary += String.fromCharCode(...view.subarray(offset, Math.min(offset + chunkSize, view.length)))
+  }
+  return btoa(binary)
+}
+
+async function materializeImageReferences(session: Session, env: Env, userId: string, logger: Logger): Promise<void> {
+  if (!env.DATA_BUCKET) return
+
+  for (const message of session.messages) {
+    if (message.role !== "user" || !Array.isArray(message.content)) continue
+    for (const part of message.content) {
+      if (part?.type !== "image_ref" || typeof part.url !== "string") continue
+      try {
+        const pathname = new URL(part.url, "https://underleaf.local").pathname
+        const uploadId = pathname.match(/^\/api\/uploads\/([0-9a-f-]{36})$/i)?.[1]
+        if (!uploadId) continue
+        const row = await env.DB.prepare(
+          "SELECT r2_key FROM uploads WHERE id = ? AND user_id = ? AND type = ?",
+        ).bind(uploadId, userId, "chat-image").first<{ r2_key: string }>()
+        if (!row?.r2_key) continue
+        const object = await env.DATA_BUCKET.get(row.r2_key)
+        if (!object) continue
+        const contentType = part.contentType || object.httpMetadata?.contentType || "image/jpeg"
+        part.type = "image_data"
+        part.data = `data:${contentType};base64,${toBase64(await object.arrayBuffer())}`
+      } catch (error) {
+        logger.warn("Failed to materialize chat image for Luna", { error })
+      }
+    }
+  }
+}
+
 export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   const { env, session, userId, send, writer, userPlan, mode = "build", logger, modelPreference, reasoningEffort, budgetReservation, skipTotalSettlement, clientSignal } = params
   const overallTimeoutMs = params.overallTimeoutMs ?? OVERALL_TIMEOUT_MS
+
+  await materializeImageReferences(session, env, userId, logger)
 
   const initialBlocks = JSON.stringify(session.blocks)
   const initialTitle = session.title
@@ -44,14 +83,12 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
   const hasServerOpenAIKey = !!(typeof env.OPENAI_API_KEYS === "string" ? env.OPENAI_API_KEYS : env.OPENAI_API_KEY)
   const hasServerGeminiKey = !!(typeof env.GEMINI_API_KEYS === "string" ? env.GEMINI_API_KEYS : env.GEMINI_API_KEY)
-  const hasServerDeepSeekKey = !!(typeof env.DEEPSEEK_API_KEYS === "string" ? env.DEEPSEEK_API_KEYS : env.DEEPSEEK_API_KEY)
-
   let provider: Provider
   let modelName: string
   const selected = selectProvider(modelPreference, {
     hasOpenAI: hasServerOpenAIKey,
     hasGemini: hasServerGeminiKey,
-    hasDeepSeek: hasServerDeepSeekKey,
+    hasDeepSeek: false,
     userPlan,
   })
   provider = selected.provider
@@ -90,9 +127,18 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   }
 
   try {
-    const lastUserMsgContent = [...session.messages].reverse().find(
-      m => m.role === "user" && typeof m.content === "string" && !m.content.startsWith("SYSTEM")
-    )?.content
+    const lastUserMessage = [...session.messages].reverse().find(
+      m => m.role === "user" && (
+        Array.isArray(m.content)
+        || (typeof m.content === "string" && !m.content.startsWith("SYSTEM"))
+      ),
+    )
+    const lastUserMsgContent = typeof lastUserMessage?.content === "string"
+      ? lastUserMessage.content
+      : lastUserMessage?.content
+        ?.filter((part) => part.type === "text")
+        .map((part) => part.text ?? "")
+        .join("\n")
     const taskComplexity = classifyTask(lastUserMsgContent, (session.blocks ?? []).length, session.messages)
 
     // Dynamic step budget based on complexity
@@ -372,7 +418,10 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
           // Do not route a failed Gemini request back to itself.
           const altProvider: Provider = "gemini"
           const altKeys = provider !== "gemini" ? getApiKeys(env, altProvider) : []
-          if (altKeys.length > 0) {
+          // Active premium routing is pinned to Luna. The DeepSeek branch is
+          // retained only for legacy low-level compatibility tests/sessions;
+          // the request handler rejects new DeepSeek selections.
+          if ((userPlan !== "premium" || provider === "deepseek") && altKeys.length > 0) {
             logger.info(`${provider} keys exhausted, falling back to ${altProvider}`)
             const altResult = await streamGemini({
               provider: "gemini",
@@ -571,7 +620,6 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         if (consecutiveErrorCount >= 3) {
           logger.warn("3 consecutive error steps, breaking loop to prevent infinite retries")
           stopReason = "tool_error_limit"
-          if (session.status !== "complete") session.status = "waiting"
           break
         }
       } else {

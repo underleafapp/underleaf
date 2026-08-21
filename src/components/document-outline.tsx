@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react"
 import {
+  ArrowLineDownIcon,
+  ArrowLineUpIcon,
   CaretDownIcon,
   CaretRightIcon,
   CircleIcon,
+  CopyIcon,
   ListIcon,
   MagnifyingGlassIcon,
 } from "@phosphor-icons/react"
@@ -15,7 +18,13 @@ import { useDraftStore } from "@/lib/draft-store"
 import { cn } from "@/lib/utils"
 import { getDefaultBlockName } from "@/types/block"
 
-export function DocumentOutline() {
+interface DocumentOutlineProps {
+  onDuplicateBlock?: (id: string) => void
+  onMoveBlockToTop?: (id: string) => void
+  onMoveBlockToBottom?: (id: string) => void
+}
+
+export function DocumentOutline({ onDuplicateBlock, onMoveBlockToTop, onMoveBlockToBottom }: DocumentOutlineProps) {
   const blocks = useDraftStore((state) => state.blocks)
   const selectedId = useDraftStore((state) => state.selectedId)
   const [open, setOpen] = useState(false)
@@ -81,6 +90,21 @@ export function DocumentOutline() {
 
   const handleRowKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number, id: string, parentId: string | null, hasChildren: boolean) => {
     const collapseEnabled = !query.trim()
+    if (event.key === "d" && !event.metaKey && !event.ctrlKey && !event.altKey && onDuplicateBlock) {
+      event.preventDefault()
+      onDuplicateBlock(id)
+      return
+    }
+    if (event.altKey && event.key === "Home" && onMoveBlockToTop) {
+      event.preventDefault()
+      onMoveBlockToTop(id)
+      return
+    }
+    if (event.altKey && event.key === "End" && onMoveBlockToBottom) {
+      event.preventDefault()
+      onMoveBlockToBottom(id)
+      return
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
       focusRow(Math.max(0, Math.min(visible.length - 1, index + (event.key === "ArrowDown" ? 1 : -1))))
@@ -172,50 +196,114 @@ export function DocumentOutline() {
             const typeLabel = getDefaultBlockName(node.type)
             const baseRowLabel = node.title === typeLabel ? node.title : `${node.title}, ${typeLabel}`
             const rowLabel = node.disabled ? `${baseRowLabel}, Hidden` : baseRowLabel
+            const hasActions = Boolean(onDuplicateBlock || onMoveBlockToTop || onMoveBlockToBottom)
             return (
-              <button
-                key={node.id}
-                ref={(element) => {
-                  if (element) rowRefs.current.set(node.id, element)
-                  else rowRefs.current.delete(node.id)
-                }}
-                type="button"
-                role="treeitem"
-                aria-level={depth + 1}
-                aria-selected={selectedId === node.id}
-                aria-expanded={hasChildren ? !isCollapsed : undefined}
-                aria-label={rowLabel}
-                tabIndex={activeId === node.id ? 0 : -1}
-                onFocus={() => setActiveId(node.id)}
-                onClick={() => navigate(node.id)}
-                onKeyDown={(event) => handleRowKeyDown(event, index, node.id, parentId, hasChildren)}
-                className={cn(
-                  "flex min-w-0 w-full items-center rounded-md py-1.5 pr-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50",
-                  selectedId === node.id && "bg-accent text-accent-foreground",
-                  node.disabled && "opacity-55",
-                )}
-                style={{ paddingLeft: `${Math.min(depth, 6) * 14}px` }}
-              >
-                {hasChildren ? (
-                  <span
-                    aria-hidden="true"
-                    data-testid={`outline-toggle-${node.id}`}
-                    title={`${isCollapsed ? "Expand" : "Collapse"} ${node.title}`}
-                    onClick={(event) => handleToggleClick(event, node.id)}
-                    className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted"
-                  >
-                    {isCollapsed ? <CaretRightIcon /> : <CaretDownIcon />}
+              <div key={node.id} className="group relative flex items-center">
+                <button
+                  ref={(element) => {
+                    if (element) rowRefs.current.set(node.id, element)
+                    else rowRefs.current.delete(node.id)
+                  }}
+                  type="button"
+                  role="treeitem"
+                  aria-level={depth + 1}
+                  aria-selected={selectedId === node.id}
+                  aria-expanded={hasChildren ? !isCollapsed : undefined}
+                  aria-label={rowLabel}
+                  tabIndex={activeId === node.id ? 0 : -1}
+                  onFocus={() => setActiveId(node.id)}
+                  onClick={() => navigate(node.id)}
+                  onKeyDown={(event) => handleRowKeyDown(event, index, node.id, parentId, hasChildren)}
+                  className={cn(
+                    "flex min-w-0 w-full items-center rounded-md py-1.5 pr-2 text-left outline-none transition-colors group-hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50",
+                    selectedId === node.id && "bg-accent text-accent-foreground",
+                    node.disabled && "opacity-55",
+                  )}
+                  style={{ paddingLeft: `${Math.min(depth, 6) * 14}px` }}
+                >
+                  {hasChildren ? (
+                    <span
+                      aria-hidden="true"
+                      data-testid={`outline-toggle-${node.id}`}
+                      title={`${isCollapsed ? "Expand" : "Collapse"} ${node.title}`}
+                      onClick={(event) => handleToggleClick(event, node.id)}
+                      className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted"
+                    >
+                      {isCollapsed ? <CaretRightIcon /> : <CaretDownIcon />}
+                    </span>
+                  ) : <span className="flex size-6 shrink-0 items-center justify-center"><CircleIcon className="size-1.5 fill-current text-muted-foreground/60" /></span>}
+                  <span className="flex min-w-0 flex-1 items-center gap-2 px-2">
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium" title={node.title}>{node.title}</span>
+                    {node.title !== typeLabel && <span className="shrink-0 text-[10px] text-muted-foreground">{typeLabel}</span>}
+                    {node.disabled && <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[9px] text-muted-foreground">Hidden</span>}
                   </span>
-                ) : <span className="flex size-6 shrink-0 items-center justify-center"><CircleIcon className="size-1.5 fill-current text-muted-foreground/60" /></span>}
-                <span className="flex min-w-0 flex-1 items-center gap-2 px-2">
-                  <span className="min-w-0 flex-1 truncate text-xs font-medium" title={node.title}>{node.title}</span>
-                  {node.title !== typeLabel && <span className="shrink-0 text-[10px] text-muted-foreground">{typeLabel}</span>}
-                  {node.disabled && <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[9px] text-muted-foreground">Hidden</span>}
-                </span>
-              </button>
+                </button>
+                {hasActions && (
+                  <div
+                    className="absolute right-1.5 flex items-center gap-0.5 rounded-md border bg-background/95 p-0.5 opacity-0 shadow-sm transition-opacity focus-within:opacity-100 group-hover:opacity-100"
+                    role="group"
+                    aria-label={`Actions for ${node.title}`}
+                  >
+                    {onDuplicateBlock && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        tabIndex={-1}
+                        aria-label={`Duplicate ${node.title}`}
+                        title="Duplicate (D)"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onDuplicateBlock(node.id)
+                        }}
+                      >
+                        <CopyIcon />
+                      </Button>
+                    )}
+                    {onMoveBlockToTop && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        tabIndex={-1}
+                        aria-label={`Move ${node.title} to top`}
+                        title="Move to top (Alt+Home)"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onMoveBlockToTop(node.id)
+                        }}
+                      >
+                        <ArrowLineUpIcon />
+                      </Button>
+                    )}
+                    {onMoveBlockToBottom && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        tabIndex={-1}
+                        aria-label={`Move ${node.title} to bottom`}
+                        title="Move to bottom (Alt+End)"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onMoveBlockToBottom(node.id)
+                        }}
+                      >
+                        <ArrowLineDownIcon />
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
             )
           })}
         </div>
+        {(onDuplicateBlock || onMoveBlockToTop || onMoveBlockToBottom) && (
+          <div className="border-t px-3 py-2 text-[10px] text-muted-foreground">
+            <span>D duplicate</span>
+            <span className="mx-1.5">·</span>
+            <span>Alt+Home to top</span>
+            <span className="mx-1.5">·</span>
+            <span>Alt+End to bottom</span>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   )
