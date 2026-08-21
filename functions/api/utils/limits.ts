@@ -30,6 +30,10 @@ export const MAX_HELP_AGENT_BODY = 512 * 1024
 
 type JsonResult<T> = { ok: true; body: T } | { ok: false; response: Response }
 
+function utf8ByteLength(value: string): number {
+  return new TextEncoder().encode(value).byteLength
+}
+
 /**
  * Read and parse a JSON request body while enforcing a maximum size.
  * Prefers the Content-Length header for a cheap early rejection; falls back
@@ -51,7 +55,7 @@ export async function readJsonBody<T>(request: Request, maxBytes: number): Promi
     return { ok: false, response: json({ error: "Invalid request body" }, 400) }
   }
 
-  if (text.length > maxBytes) {
+  if (utf8ByteLength(text) > maxBytes) {
     return { ok: false, response: json({ error: "Request body too large" }, 413) }
   }
 
@@ -62,10 +66,10 @@ export async function readJsonBody<T>(request: Request, maxBytes: number): Promi
   }
 }
 
-/** Serialized byte length of a value; saturates on un-serializable input. */
+/** Serialized UTF-8 byte length of a value; saturates on un-serializable input. */
 export function serializedSize(value: unknown): number {
   try {
-    return JSON.stringify(value).length
+    return utf8ByteLength(JSON.stringify(value))
   } catch {
     return Number.MAX_SAFE_INTEGER
   }
@@ -74,8 +78,10 @@ export function serializedSize(value: unknown): number {
 /** Parse an integer query param, clamping to [0, max], falling back otherwise. */
 export function sanitizeInt(raw: string | null, fallback: number, max: number): number {
   if (raw === null || raw === "") return fallback
-  const parsed = Number.parseInt(raw, 10)
-  if (!Number.isFinite(parsed) || parsed < 0) return fallback
+  const normalized = raw.trim()
+  if (!/^\d+$/.test(normalized)) return fallback
+  const parsed = Number(normalized)
+  if (!Number.isFinite(parsed)) return fallback
   return Math.min(parsed, max)
 }
 

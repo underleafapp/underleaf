@@ -130,20 +130,34 @@ export async function toggleUpvote(
   return (await res.json()) as { upvoted: boolean; upvotes: number }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
 export function normalizeMarketplaceTemplate(raw: Record<string, unknown>): TemplateDefinition {
-  const pdfDefaults = parseJsonField<Record<string, unknown> | null>(raw.pdf_defaults, null)
-  const styleDefaults = parseJsonField<Record<string, unknown> | null>(raw.style_defaults, null)
+  const parsedInitialBlocks = parseJsonField<unknown>(raw.initial_blocks, [])
+  const parsedPdfDefaults = parseJsonField<unknown>(raw.pdf_defaults, null)
+  const parsedStyleDefaults = parseJsonField<unknown>(raw.style_defaults, null)
+  const parsedTags = parseJsonField<unknown>(raw.tags, [])
+
+  const initialBlocks = Array.isArray(parsedInitialBlocks) ? parsedInitialBlocks as InitialBlock[] : []
+  const pdfDefaults = isRecord(parsedPdfDefaults) ? parsedPdfDefaults : undefined
+  const styleDefaults = isRecord(parsedStyleDefaults) ? parsedStyleDefaults as StyleDefaults : undefined
+  const tags = Array.isArray(parsedTags) && parsedTags.every((tag) => typeof tag === "string")
+    ? parsedTags
+    : []
+
   return {
     id: raw.id as string,
     name: raw.name as string,
     description: (raw.description as string) ?? "",
     category: (raw.category as string) as TemplateDefinition["category"],
     icon: (raw.icon as string) ?? undefined,
-    initialBlocks: parseJsonField<InitialBlock[]>(raw.initial_blocks, []),
-    pdfDefaults: pdfDefaults ?? undefined,
-    styleDefaults: (styleDefaults ?? undefined) as StyleDefaults | undefined,
+    initialBlocks,
+    pdfDefaults,
+    styleDefaults,
     preamble: (raw.preamble as string) ?? undefined,
-    tags: parseJsonField<string[]>(raw.tags, []),
+    tags,
     featured: (raw.featured as number) === 1,
     upvotes: (raw.upvotes as number) ?? 0,
     hasUpvoted: (raw.hasUpvoted as boolean) ?? false,

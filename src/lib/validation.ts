@@ -427,25 +427,29 @@ function migrateUnderleafFile(data: Record<string, unknown>): Record<string, unk
   if (version === CURRENT_FORMAT_VERSION) return data
 
   const migrated = { ...data }
-  let v = version
+  let currentVersion = version
 
   // v1 → v2: new block types (shape, list, footnote, ref, bibliography) and
   // new optional fields (columns, label, backgroundColor, borderColor, etc.) were added.
   // All new fields are optional with defaults — no transform needed.
-  // Just bump the version marker.
-  if (v === 1) v = 2
+  if (currentVersion === 1) {
+    migrated.version = 2
+    currentVersion = 2
+  }
 
   // v2 → v3: variables field added
-  if (v === 2) {
+  if (currentVersion === 2) {
     if (!("variables" in migrated)) migrated.variables = []
-    v = 3
+    migrated.version = 3
+    currentVersion = 3
   }
 
   // v3 → v4: new block type (drawing) and its optional fields were added.
   // All new fields are optional with defaults — no transform needed.
-  if (v === 3) v = 4
+  if (currentVersion === 3) {
+    migrated.version = 4
+  }
 
-  migrated.version = v
   return migrated
 }
 
@@ -462,17 +466,7 @@ export function validateUnderleafFile(raw: unknown): { valid: true; data: Underl
   }
 
   const result = UnderleafFileSchema.safeParse(migrated)
-  if (result.success) {
-    const seenIds = new Set<string>()
-    for (let i = 0; i < result.data.blocks.length; i++) {
-      const id = result.data.blocks[i].id
-      if (seenIds.has(id)) {
-        return { valid: false, error: `blocks.${i}.id: duplicate block id "${id}"` }
-      }
-      seenIds.add(id)
-    }
-    return { valid: true, data: result.data }
-  }
+  if (result.success) return { valid: true, data: result.data }
 
   const firstIssue = result.error.issues[0]
   const path = firstIssue?.path?.join(".") || ""
