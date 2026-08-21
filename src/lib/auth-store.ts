@@ -37,6 +37,15 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   provider: "Sign-in failed. Please try again.",
 }
 
+// A persistently failing session migration runs on every boot. Retrying every
+// boot is desirable (the migration heals when storage does), but reporting
+// every attempt to Sentry would burn quota with one event per user per boot —
+// so reporting is throttled per failure kind, while logging still fires.
+// The throttle markers live in localStorage, so they are per-browser, not
+// per-user: on a shared device, one user's failure inside another user's
+// window suppresses that user's Sentry event. Accepted tradeoff — logging
+// still fires for every failure, and localStorage has no per-user keying at
+// this layer.
 const MIGRATE_REPORT_PREFIX = "underleaf:migrate-report"
 const MIGRATE_REPORT_THROTTLE_MS = 6 * 60 * 60 * 1000
 const MIGRATE_FAILURE_KINDS = ["status", "incomplete", "exception"] as const
@@ -55,6 +64,7 @@ function shouldReportMigrateFailure(kind: string): boolean {
     localStorage.setItem(key, String(now))
     return true
   } catch {
+    // localStorage unavailable: don't throttle (and don't crash).
     return true
   }
 }
@@ -90,6 +100,9 @@ async function migrateSessions(anonymousId: string): Promise<void> {
       reportMigrateFailure("status", new Error(`migrateSessions returned ${res.status}`))
       return
     }
+    // A skipped or partially failed draft migration leaves the anonymous
+    // drafts intact but unowned by the signed-in account; surface it so the
+    // failure is detectable and can be retried on the next init.
     const body = await res.json() as { draftsSkipped?: boolean; draftsFailed?: string[] }
     if (body.draftsSkipped || (body.draftsFailed && body.draftsFailed.length > 0)) {
       const detail = body.draftsSkipped
@@ -99,6 +112,8 @@ async function migrateSessions(anonymousId: string): Promise<void> {
       reportMigrateFailure("incomplete", new Error(`migrateSessions incomplete: ${detail}`))
       return
     }
+    // A full success means any previous failure was transient: reset the
+    // throttle so a new, distinct failure is reported promptly.
     clearMigrateFailureReports()
   } catch (err) {
     logger.warn(`[auth] migrateSessions failed: ${err instanceof Error ? err.message : String(err)}`)
