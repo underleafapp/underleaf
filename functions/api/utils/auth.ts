@@ -121,12 +121,19 @@ export async function createSession(
   ).catch(() => null)
 
   if (activeCount && activeCount.count > MAX_ACTIVE_SESSIONS_PER_USER) {
-    await db.prepare(
-      `UPDATE sessions SET deleted_at = ? WHERE id IN (
-        SELECT id FROM sessions WHERE user_id = ? AND expires_at > ? AND deleted_at IS NULL
-        ORDER BY expires_at ASC LIMIT ?
-      )`
-    ).bind(now, userId, now, activeCount.count - MAX_ACTIVE_SESSIONS_PER_USER).run()
+    // The count is only a cheap gate. The mutation itself computes overflow
+    // from current rows, so concurrent creators cannot both delete based on
+    // the same stale (count - max) value and over-prune the session set.
+    await d1Query(
+      db.prepare(
+        `UPDATE sessions SET deleted_at = ? WHERE id IN (
+          SELECT id FROM sessions
+          WHERE user_id = ? AND expires_at > ? AND deleted_at IS NULL
+          ORDER BY expires_at DESC, created_at DESC, id DESC
+          LIMIT -1 OFFSET ?
+        )`
+      ).bind(now, userId, now, MAX_ACTIVE_SESSIONS_PER_USER).run()
+    )
   }
 
   const cookie = serializeCookie(SESSION_COOKIE, sessionId, SESSION_TTL_DAYS * 24 * 60 * 60)
