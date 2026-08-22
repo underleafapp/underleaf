@@ -24,10 +24,12 @@ import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
 import { Icon } from "@iconify/react"
-import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, BookmarkIcon, ArrowClockwiseIcon, ListBulletsIcon, ListNumbersIcon, TextIndentIcon, TextOutdentIcon, TrashIcon } from "@phosphor-icons/react"
+import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, ArrowClockwiseIcon, ListBulletsIcon, ListNumbersIcon, TextIndentIcon, TextOutdentIcon, TrashIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
-import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
+import { FontFamilyPicker, fontStyle } from "@/components/font-family-picker"
+import { VariantPicker } from "@/components/variant-picker"
+import { BlockSettings, SettingsRow, SettingsSection } from "@/components/block-shell"
 import { Input } from "@/components/ui/input"
 import { InputBorderless } from "@/components/ui/input-borderless"
 import { TextareaBorderless } from "@/components/ui/textarea-borderless"
@@ -35,10 +37,10 @@ import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 import { Checkbox } from "@/components/ui/checkbox"
 
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { FONT_CATALOG, FONT_CATEGORIES, FONT_CATEGORY_LABELS, DEFAULT_FONT_FAMILY, fontDisplayLabel, fontIdForStoredValue, cssFontStack } from "@/lib/fonts"
 import { useDraftImageUpload } from "@/hooks/use-draft-image-upload"
+import { useInView } from "@/hooks/use-in-view"
 import { useDraftStore } from "@/lib/draft-store"
 import { useUploadStore } from "@/lib/upload-store"
 import { releasePreviewUrl } from "@/lib/image-preview-lifecycle"
@@ -51,7 +53,7 @@ import ReactCrop, { type Crop } from "react-image-crop"
 import "react-image-crop/dist/ReactCrop.css"
 
 import { useAuth } from "@/lib/auth"
-import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, DrawingBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, BlockType, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, DrawingBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner, previewCommand, slugifyFileName } from "@/lib/code-runners"
 import { isDesktop } from "@/lib/desktop-env"
 import { getDefaultBlockName } from "@/types/block"
@@ -128,7 +130,6 @@ export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, s
 
 function BlockEditorInner(props: BlockEditorProps) {
   switch (props.block.type) {
-    case "cover": return <CoverEditor {...props} />
     case "section": return <SectionEditor {...props} />
     case "code": return <CodeEditor {...props} />
     case "image": return <ImageEditor {...props} />
@@ -172,177 +173,6 @@ function handleTabKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
   }
 }
 
-function VariantPicker({ options, value, onChange }: { options: { value: string; label: string; preview: React.ReactNode }[]; value: string; onChange: (v: string) => void }) {
-  return (
-    <div className="overflow-x-auto flex gap-2 py-1 -mx-1 px-1">
-      {options.map((opt) => (
-        <button type="button"
-          key={opt.value}
-          onClick={() => onChange(opt.value)}
-          className={cn(
-            "flex flex-col items-stretch shrink-0 w-24 rounded-lg border cursor-pointer transition-all overflow-hidden",
-            value === opt.value
-              ? "border-primary ring-1 ring-primary bg-primary/5"
-              : "border-border hover:border-muted-foreground/30"
-          )}
-        >
-          <div className="h-11 flex items-center justify-center p-2 bg-muted/20 border-b border-border/50">
-            {opt.preview}
-          </div>
-          <div className="px-2 py-1.5 text-xs font-medium text-center leading-tight">
-            {opt.label}
-          </div>
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function FontFamilyPicker({ value, onChange }: { value?: string; onChange: (v: string) => void }) {
-  // Items are keyed by catalog id; a stored legacy family name must map back
-  // to its id or the item is never highlighted. Base UI's SelectValue renders
-  // the raw value, so a custom renderer maps the id back to the family name.
-  const display = fontIdForStoredValue(value) ?? ""
-  return (
-    <Select value={display} onValueChange={(v) => onChange(v ?? "")}>
-      <SelectTrigger className="h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none w-44">
-        <SelectValue placeholder="Document default">
-          {(v: string | null) =>
-            v
-              ? fontDisplayLabel(v) || v
-              : `Document default (${DEFAULT_FONT_FAMILY})`
-          }
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          <SelectItem value="">Document default ({DEFAULT_FONT_FAMILY})</SelectItem>
-        </SelectGroup>
-        {FONT_CATEGORIES.map((category) => (
-          <SelectGroup key={category}>
-            <SelectLabel>{FONT_CATEGORY_LABELS[category]}</SelectLabel>
-            {FONT_CATALOG.filter((f) => f.category === category).map((f) => (
-              <SelectItem key={f.id} value={f.id} style={{ fontFamily: f.family }}>
-                {f.family}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
-
-/** Inline style mirroring a block's chosen font in the editor UI. */
-function fontStyle(value?: string): React.CSSProperties | undefined {
-  const family = cssFontStack(value)
-  return family ? { fontFamily: family } : undefined
-}
-
-function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist }: BlockEditorProps) {
-  const d = block.data as CoverBlockData
-  const [lines, setLines] = useState(d.lines || [])
-  useEffect(() => { setLines(d.lines || []) }, [d.lines])
-
-  const updateLine = (i: number, field: "label" | "value", val: string) => {
-    const next = lines.map((l, j) => j === i ? { ...l, [field]: val } : l)
-    setLines(next)
-    onUpdate(block.id, { lines: next })
-  }
-
-  const addLine = () => {
-    const next = [...lines, { label: "", value: "" }]
-    setLines(next)
-    onUpdate(block.id, { lines: next })
-  }
-
-  const removeLine = (i: number) => {
-    const next = lines.filter((_, j) => j !== i)
-    setLines(next)
-    onUpdate(block.id, { lines: next })
-  }
-
-  return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel className="w-full">
-          <div className="flex justify-between items-center w-full">
-            <span>Style</span>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => onSaveBlockDefaults?.("cover", { title: d.title, author: d.author, subject: d.subject, date: d.date, college: d.college, registrationNumber: d.registrationNumber, variant: d.variant, lines: d.lines })}
-              >
-                <BookmarkIcon className="size-3.5" data-icon="inline-start" />
-                Save as default
-              </Button>
-              {blockDefaultsExist && (
-                <Button variant="ghost" size="xs" onClick={() => onClearBlockDefaults?.("cover")}>
-                  <XIcon weight="regular" className="size-3.5" />
-                  Clear defaults
-                </Button>
-              )}
-            </div>
-          </div>
-        </FieldLabel>
-        <FieldContent>
-          <VariantPicker
-            value={d.variant || "centered"}
-            onChange={(v) => onUpdate(block.id, { variant: v })}
-            options={[
-              { value: "centered", label: "Centered", preview: <div className="flex flex-col items-center justify-center h-full text-center"><div className="text-[10px] font-bold leading-tight">Title</div><div className="text-[8px] text-muted-foreground leading-tight">Author</div></div> },
-              { value: "minimal", label: "Minimal", preview: <div className="flex flex-col items-start justify-center h-full w-full"><div className="text-[10px] font-bold leading-tight">Title</div><div className="w-full border-t border-border my-0.5"></div><div className="text-[8px] text-muted-foreground leading-tight">Author</div></div> },
-              { value: "academic", label: "Academic", preview: <div className="flex flex-col items-center justify-center h-full w-full"><div className="text-[8px] text-muted-foreground leading-tight">College</div><div className="w-3/4 border-t border-border my-0.5"></div><div className="text-[10px] font-bold leading-tight">Title</div></div> },
-            ]}
-          />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={`cover-title-${block.id}`}>{enforceMandatory ? <span className="text-destructive">Title *</span> : "Title"}</FieldLabel>
-        <FieldContent><InputBorderless id={`cover-title-${block.id}`} value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Document Title" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={`cover-author-${block.id}`}>{enforceMandatory ? <span className="text-destructive">Author *</span> : "Author"}</FieldLabel>
-        <FieldContent><InputBorderless id={`cover-author-${block.id}`} value={d.author} onChange={(e) => onUpdate(block.id, { author: e.target.value })} placeholder="Author Name" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={`cover-subject-${block.id}`}>Subject</FieldLabel>
-        <FieldContent><InputBorderless id={`cover-subject-${block.id}`} value={d.subject} onChange={(e) => onUpdate(block.id, { subject: e.target.value })} placeholder="Subject" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={`cover-date-${block.id}`}>Date</FieldLabel>
-        <FieldContent><InputBorderless id={`cover-date-${block.id}`} value={d.date} onChange={(e) => onUpdate(block.id, { date: e.target.value })} placeholder="2025-01-01" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={`cover-college-${block.id}`}>College</FieldLabel>
-        <FieldContent><InputBorderless id={`cover-college-${block.id}`} value={d.college} onChange={(e) => onUpdate(block.id, { college: e.target.value })} placeholder="University Name" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={`cover-regno-${block.id}`}>Reg. No.</FieldLabel>
-        <FieldContent><InputBorderless id={`cover-regno-${block.id}`} value={d.registrationNumber} onChange={(e) => onUpdate(block.id, { registrationNumber: e.target.value })} placeholder="Registration Number" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Custom Lines</FieldLabel>
-        <FieldContent>
-          {lines.map((l, i) => (
-            <div key={i} className="flex gap-2 items-center mb-1">
-              <InputBorderless className="flex-[2]" value={l.label} onChange={(e) => updateLine(i, "label", e.target.value)} placeholder="Label" aria-label={`Custom line ${i + 1} label`} style={fontStyle(d.fontFamily)} />
-              <InputBorderless className="flex-[3]" value={l.value} onChange={(e) => updateLine(i, "value", e.target.value)} placeholder="Value" aria-label={`Custom line ${i + 1} value`} style={fontStyle(d.fontFamily)} />
-              <Button variant="ghost" size="icon-xs" onClick={() => removeLine(i)} aria-label="Remove line"><XIcon weight="regular" /></Button>
-            </div>
-          ))}
-          <Button variant="outline" size="xs" onClick={addLine} className="mt-1"><PlusIcon weight="regular" /> Add line</Button>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
-  )
-}
-
 const HEADING_LEVELS: { label: string; value: HeadingLevel }[] = [
   { label: "H1", value: 1 },
   { label: "H2", value: 2 },
@@ -352,16 +182,25 @@ const HEADING_LEVELS: { label: string; value: HeadingLevel }[] = [
   { label: "H6", value: 6 },
 ]
 
+const GHOST_INPUT_CLASS = "h-auto border-none bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
+
 function SectionEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as SectionBlockData
   const level = d.level || 1
   const columns = d.columns || 1
   const activeActions = useActiveBlockActions()
+  const decorative = d.variant === "decorative"
+  const headingSizeClass =
+    level <= 1 ? "text-2xl md:text-[2rem]"
+    : level === 2 ? "text-xl md:text-2xl"
+    : level === 3 ? "text-lg md:text-xl"
+    : level === 4 ? "text-base md:text-lg"
+    : "text-sm md:text-base"
+
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Style</FieldLabel>
-        <FieldContent>
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Style">
           <VariantPicker
             value={d.variant || "plain"}
             onChange={(v) => onUpdate(block.id, { variant: v })}
@@ -370,108 +209,117 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
               { value: "decorative", label: "Decorative", preview: <div className="flex items-center justify-center h-full gap-1"><div className="w-[3px] h-4 bg-indigo-500 rounded-full shrink-0"></div><span className="text-xs font-bold">Heading</span></div> },
             ]}
           />
-        </FieldContent>
-      </Field>
-      {d.variant === "decorative" && (
-        <Field>
-          <FieldLabel>Accent Color</FieldLabel>
-          <FieldContent>
+        </SettingsSection>
+        {decorative && (
+          <SettingsRow label="Accent">
             <ColorPicker
               value={d.accentColor || ""}
               onChange={(v) => onUpdate(block.id, { accentColor: v || undefined })}
             />
-            {!d.accentColor && <p className="text-[10px] text-muted-foreground mt-1">Falls back to the document accent color (or indigo)</p>}
-          </FieldContent>
-        </Field>
-      )}
-      <Field>
-        <FieldLabel>Heading</FieldLabel>
-        <FieldContent><InputBorderless value={d.heading} onChange={(e) => onUpdate(block.id, { heading: e.target.value })} placeholder="Section heading" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Level</FieldLabel>
-        <FieldContent>
-          <div className="flex gap-1">
-            {HEADING_LEVELS.map(({ label, value }) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => onUpdate(block.id, { level: value })}
-                className={cn(
-                  "flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-semibold transition-colors",
-                  level === value
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Columns</FieldLabel>
-        <FieldContent>
-          <div className="flex gap-1">
-            {([1, 2, 3] as const).map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => onUpdate(block.id, { columns: n === 1 ? undefined : n })}
-                className={cn(
-                  "flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-semibold transition-colors",
-                  columns === n
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-                )}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Content Alignment</FieldLabel>
-        <FieldContent><AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Label (for cross-ref)</FieldLabel>
-        <FieldContent><InputBorderless value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="sec:intro" className="text-xs font-mono" /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Background</FieldLabel>
-        <FieldContent>
-          <ColorPicker
-            value={d.backgroundColor || ""}
-            onChange={(v) => onUpdate(block.id, { backgroundColor: v || undefined })}
+          </SettingsRow>
+        )}
+        <SettingsSection title="Layout">
+          <SettingsRow label="Level">
+            <div className="flex gap-1">
+              {HEADING_LEVELS.map(({ label, value }) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => onUpdate(block.id, { level: value })}
+                  aria-label={`Heading level ${value}`}
+                  aria-pressed={level === value}
+                  className={cn(
+                    "flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-semibold transition-colors cursor-pointer",
+                    level === value
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </SettingsRow>
+          <SettingsRow label="Columns">
+            <div className="flex gap-1">
+              {([1, 2, 3] as const).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => onUpdate(block.id, { columns: n === 1 ? undefined : n })}
+                  aria-label={`${n} column${n > 1 ? "s" : ""}`}
+                  aria-pressed={columns === n}
+                  className={cn(
+                    "flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-semibold transition-colors cursor-pointer",
+                    columns === n
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+                  )}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </SettingsRow>
+          <SettingsRow label="Align">
+            <AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} />
+          </SettingsRow>
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+          <SettingsRow label="Background">
+            <ColorPicker
+              value={d.backgroundColor || ""}
+              onChange={(v) => onUpdate(block.id, { backgroundColor: v || undefined })}
+            />
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title="Cross-reference">
+          <InputBorderless
+            value={d.label || ""}
+            onChange={(e) => onUpdate(block.id, { label: e.target.value })}
+            placeholder="sec:intro"
+            className="h-8 text-xs font-mono bg-transparent dark:bg-transparent"
           />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Content (Markdown)</FieldLabel>
-        <FieldContent>
+        </SettingsSection>
+        <SettingsSection title="AI assist">
           <InlineAiActions
             text={d.content}
             onResult={(newText) => onUpdate(block.id, { content: newText })}
           />
-          <MarkdownEditor
-            value={d.content}
-            onChange={(v) => onUpdate(block.id, { content: v })}
-            placeholder="Write in Markdown..."
-            style={fontStyle(d.fontFamily)}
-            enableSlashCommands
-            onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock(); return true } : undefined}
-            onDeleteEmpty={activeActions ? () => { activeActions.removeCurrentBlock(); return true } : undefined}
-          />
-        </FieldContent>
-      </Field>
-    </FieldGroup>
+        </SettingsSection>
+      </BlockSettings>
+      <div
+        className={cn("flex items-center gap-2 rounded-sm", decorative && "border-l-[3px] py-0.5 pl-2")}
+        style={decorative ? { borderColor: d.accentColor || "#6366f1" } : undefined}
+      >
+        <InputBorderless
+          value={d.heading}
+          onChange={(e) => onUpdate(block.id, { heading: e.target.value })}
+          placeholder={`Heading ${level}`}
+          aria-label="Section heading"
+          className={cn("h-auto border-none bg-transparent px-0 font-semibold tracking-tight shadow-none focus-visible:ring-0 dark:bg-transparent", headingSizeClass)}
+          style={fontStyle(d.fontFamily)}
+        />
+      </div>
+      <MarkdownEditor
+        value={d.content}
+        onChange={(v) => onUpdate(block.id, { content: v })}
+        placeholder="Write, or type / for blocks…"
+        style={fontStyle(d.fontFamily)}
+        enableSlashCommands
+        variant="inline"
+        minHeight="72px"
+        onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock(); return true } : undefined}
+        onDeleteEmpty={activeActions ? () => {
+          if (!d.heading.trim()) {
+            activeActions.removeCurrentBlock()
+            return true
+          }
+          return false
+        } : undefined}
+      />
+    </div>
   )
 }
 
@@ -564,13 +412,12 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
   }
 
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Language</FieldLabel>
-        <FieldContent>
-          <div className="flex items-center gap-2 flex-wrap">
+    <div className="space-y-2">
+      <BlockSettings>
+        <SettingsSection title="Code">
+          <SettingsRow label="Language">
             <Select value={d.language || "python"} onValueChange={(value) => onUpdate(block.id, { language: value ?? "python" })}>
-              <SelectTrigger className="w-40 h-8" aria-label="Select language">
+              <SelectTrigger className="w-36 h-8" aria-label="Select language">
                 <SelectValue placeholder="Select language" />
               </SelectTrigger>
               <SelectContent>
@@ -594,74 +441,73 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
                 </SelectGroup>
               </SelectContent>
             </Select>
-            {canRun && (
-              <>
-                <Button
-                  variant={running ? "secondary" : "default"}
-                  size="xs"
-                  onClick={handleRun}
-                  disabled={running}
-                  className="gap-1 shrink-0"
-                >
-                  {running ? <SpinnerGapIcon className="size-3 animate-spin" /> : <PlayIcon weight="regular" className="size-3" />}
-                  {running ? "Running" : "Run"}
-                </Button>
-                <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <span className="font-mono text-[11px] text-muted-foreground/60">{commandPreview ?? ""}</span>
-                  <InputBorderless
-                    value={cliArgs}
-                    onChange={(e) => setCliArgs(e.target.value)}
-                    placeholder="args"
-                    className="w-28 h-7 text-xs font-mono"
-                    onKeyDown={(e) => { if (e.key === "Enter") handleRun() }}
-                  />
-                </div>
-              </>
-            )}
-            {isDesktopEnv && !runner && (
-              <span className="text-[11px] text-muted-foreground/60">Not executable</span>
-            )}
-          </div>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Background</FieldLabel>
-        <FieldContent>
-          <ColorPicker
-            value={d.backgroundColor || ""}
-            onChange={(v) => onUpdate(block.id, { backgroundColor: v || undefined })}
-          />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Code</FieldLabel>
-        <FieldContent>
-          <InlineAiActions
-            text={d.code}
-            onResult={(newCode) => onUpdate(block.id, { code: newCode })}
-            context="code"
-          />
-          <div className="w-full min-h-[120px] rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 overflow-hidden relative group">
-            <button type="button"
-              onClick={handleCopy}
-              className="absolute top-2 right-2 z-10 size-7 flex items-center justify-center rounded-md bg-background/80 border opacity-0 group-hover:opacity-100 transition-opacity hover:bg-accent"
-            >
-              {copied ? <CheckIcon className="size-3.5 text-green-500" /> : <CopyIcon className="size-3.5 text-muted-foreground" />}
-            </button>
-            <Editor
-              value={localCode}
-              onValueChange={handleCodeChange}
-              onBlur={flushCodeUpdate}
-              highlight={highlight}
-              padding={12}
-              className="font-mono text-sm md:text-[13px] md:leading-relaxed"
-              textareaClassName="outline-none"
-              style={{ minHeight: "120px" }}
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Background">
+            <ColorPicker
+              value={d.backgroundColor || ""}
+              onChange={(v) => onUpdate(block.id, { backgroundColor: v || undefined })}
             />
-          </div>
-        </FieldContent>
-      </Field>
-    </FieldGroup>
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      {(canRun || (isDesktopEnv && !runner)) && (
+        <div className="flex items-center gap-2 flex-wrap">
+          {canRun && (
+            <>
+              <Button
+                variant={running ? "secondary" : "default"}
+                size="xs"
+                onClick={handleRun}
+                disabled={running}
+                className="gap-1 shrink-0"
+              >
+                {running ? <SpinnerGapIcon className="size-3 animate-spin" /> : <PlayIcon weight="regular" className="size-3" />}
+                {running ? "Running" : "Run"}
+              </Button>
+              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                <span className="font-mono text-[11px] text-muted-foreground/60">{commandPreview ?? ""}</span>
+                <InputBorderless
+                  value={cliArgs}
+                  onChange={(e) => setCliArgs(e.target.value)}
+                  placeholder="args"
+                  className="w-28 h-7 text-xs font-mono"
+                  onKeyDown={(e) => { if (e.key === "Enter") handleRun() }}
+                />
+              </div>
+            </>
+          )}
+          {isDesktopEnv && !runner && (
+            <span className="text-[11px] text-muted-foreground/60">Not executable</span>
+          )}
+        </div>
+      )}
+      <InlineAiActions
+        text={d.code}
+        onResult={(newCode) => onUpdate(block.id, { code: newCode })}
+        context="code"
+      />
+      <div className="w-full min-h-[120px] rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 overflow-hidden relative group">
+        <button type="button"
+          onClick={handleCopy}
+          aria-label={copied ? "Copied" : "Copy code"}
+          className="absolute top-2 right-2 z-10 size-7 flex items-center justify-center rounded-md bg-background/80 border opacity-0 group-hover:opacity-100 transition-opacity hover:bg-accent cursor-pointer"
+        >
+          {copied ? <CheckIcon className="size-3.5 text-green-500" /> : <CopyIcon className="size-3.5 text-muted-foreground" />}
+        </button>
+        <Editor
+          value={localCode}
+          onValueChange={handleCodeChange}
+          onBlur={flushCodeUpdate}
+          highlight={highlight}
+          padding={12}
+          className="font-mono text-sm md:text-[13px] md:leading-relaxed"
+          textareaClassName="outline-none"
+          style={{ minHeight: "120px" }}
+        />
+      </div>
+    </div>
   )
 }
 
@@ -925,11 +771,51 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   }
 
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Image</FieldLabel>
-        <FieldContent>
-          <div
+    <div className="space-y-2">
+      <BlockSettings>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Label">
+            <InputBorderless value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="fig:my-image" className="w-36 text-xs font-mono" />
+          </SettingsRow>
+          <SettingsRow label="Align">
+            <AlignmentPicker value={d.caption ? "center" : d.alignment} disabled={!!d.caption} onChange={(v) => onUpdate(block.id, { alignment: v })} />
+          </SettingsRow>
+          {d.caption && <p className="text-[10px] text-muted-foreground -mt-1">Not available when captioned (figure centres in PDF)</p>}
+          <SettingsRow label="Width">
+            <Slider value={parseInt(d.width || "100")} onValueChange={(v) => onUpdate(block.id, { width: `${v}%` })} aria-label="Image width" className="w-32" />
+          </SettingsRow>
+          <SettingsRow label="Rounded">
+            <Slider
+              value={d.borderRadius ?? 0}
+              onValueChange={(v) => onUpdate(block.id, { borderRadius: v })}
+              min={0}
+              max={20}
+              step={1}
+              suffix=" pt"
+              className="w-32"
+            />
+          </SettingsRow>
+          <SettingsRow label="Border">
+            <ColorPicker
+              value={d.borderColor || ""}
+              onChange={(v) => onUpdate(block.id, { borderColor: v || undefined })}
+            />
+            {d.borderColor && (
+              <InputBorderless
+                type="number"
+                min={0.5}
+                max={10}
+                step={0.5}
+                value={d.borderWidth ?? 1}
+                onChange={(e) => onUpdate(block.id, { borderWidth: parseFloat(e.target.value) || 1 })}
+                aria-label="Border width"
+                className="w-14 h-7 text-xs"
+              />
+            )}
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <div
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
@@ -1017,102 +903,49 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                 <FieldError message={fileError} />
               </>
             )}
-          </div>
-        </FieldContent>
-      </Field>
+      </div>
       {isCropping && (
-        <Field>
-          <FieldContent>
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground shrink-0">Aspect:</span>
-                <div className="flex flex-wrap gap-1">
-                  {ASPECT_PRESETS.map((p) => (
-                    <Button
-                      key={p.label}
-                      variant={cropAspect === p.value ? "default" : "ghost"}
-                      size="sm"
-                      onClick={() => setCropAspect(p.value)}
-                    >
-                      {p.label}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <Button size="sm" onClick={applyCrop} className="gap-1">
-                  <CheckIcon weight="bold" className="size-3.5" />
-                  Apply Crop
-                </Button>
-                <Button variant="ghost" size="sm" onClick={cancelCrop}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          </FieldContent>
-        </Field>
-      )}
-      <Field>
-        <FieldLabel>Caption</FieldLabel>
-        <FieldContent><InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Image caption" /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Label (for cross-ref)</FieldLabel>
-        <FieldContent><InputBorderless value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="fig:my-image" className="text-xs font-mono" /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Alignment</FieldLabel>
-        <FieldContent>
-          <AlignmentPicker value={d.caption ? "center" : d.alignment} disabled={!!d.caption} onChange={(v) => onUpdate(block.id, { alignment: v })} />
-          {d.caption && <p className="text-[10px] text-muted-foreground mt-1">Not available when captioned (figure centres in PDF)</p>}
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Width</FieldLabel>
-        <FieldContent><Slider value={parseInt(d.width || "100")} onValueChange={(v) => onUpdate(block.id, { width: `${v}%` })} aria-label="Image width" /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Rounded</FieldLabel>
-        <FieldContent>
-          <Slider
-            value={d.borderRadius ?? 0}
-            onValueChange={(v) => onUpdate(block.id, { borderRadius: v })}
-            min={0}
-            max={20}
-            step={1}
-            suffix=" pt"
-          />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Border</FieldLabel>
-        <FieldContent>
+        <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
-            <ColorPicker
-              value={d.borderColor || ""}
-              onChange={(v) => onUpdate(block.id, { borderColor: v || undefined })}
-            />
-            {d.borderColor && (
-              <InputBorderless
-                type="number"
-                min={0.5}
-                max={10}
-                step={0.5}
-                value={d.borderWidth ?? 1}
-                onChange={(e) => onUpdate(block.id, { borderWidth: parseFloat(e.target.value) || 1 })}
-                className="w-14 h-7 text-xs"
-              />
-            )}
+            <span className="text-xs text-muted-foreground shrink-0">Aspect:</span>
+            <div className="flex flex-wrap gap-1">
+              {ASPECT_PRESETS.map((p) => (
+                <Button
+                  key={p.label}
+                  variant={cropAspect === p.value ? "default" : "ghost"}
+                  size="sm"
+                  onClick={() => setCropAspect(p.value)}
+                >
+                  {p.label}
+                </Button>
+              ))}
+            </div>
           </div>
-        </FieldContent>
-      </Field>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={applyCrop} className="gap-1">
+              <CheckIcon weight="bold" className="size-3.5" />
+              Apply Crop
+            </Button>
+            <Button variant="ghost" size="sm" onClick={cancelCrop}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      <InputBorderless
+        value={d.caption}
+        onChange={(e) => onUpdate(block.id, { caption: e.target.value })}
+        placeholder="Image caption"
+        aria-label="Image caption"
+        className={cn(GHOST_INPUT_CLASS, "text-sm text-muted-foreground")}
+      />
       <DescriptionSection
         ocrText={d.ocrText || ""}
         hasFile={!!d.file}
         ocrLoading={ocrLoading}
         onRetry={handleRetryOcr}
       />
-    </FieldGroup>
+    </div>
   )
 }
 
@@ -1160,11 +993,11 @@ function DescriptionSection({
 function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as ProblemBlockData
   const [numError, setNumError] = useState<string | null>(null)
+  const boxed = (d.variant || "standard") === "boxed"
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Style</FieldLabel>
-        <FieldContent>
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Style">
           <VariantPicker
             value={d.variant || "standard"}
             onChange={(v) => onUpdate(block.id, { variant: v })}
@@ -1174,56 +1007,72 @@ function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
               { value: "boxed", label: "Boxed", preview: <div className="flex flex-col border border-border rounded-sm w-full text-left"><div className="px-1.5 py-1"><div className="flex flex-col gap-px"><div className="text-[10px] font-bold leading-tight">Problem 1</div><div className="text-[8px] text-muted-foreground leading-tight">question</div></div></div></div> },
             ]}
           />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Number</FieldLabel>
-        <FieldContent>
-          <InputBorderless
-            type="number"
-            min={1}
-            value={d.number}
-            onChange={(e) => {
-              const v = parseInt(e.target.value)
-              if (isNaN(v) || v < 1) setNumError("Must be a positive number")
-              else setNumError(null)
-              onUpdate(block.id, { number: v || 1 })
-            }}
-            className={cn(numError && "border-destructive")}
-          />
+        </SettingsSection>
+        <SettingsSection title="Numbering">
+          <SettingsRow label="Number">
+            <InputBorderless
+              type="number"
+              min={1}
+              value={d.number}
+              onChange={(e) => {
+                const v = parseInt(e.target.value)
+                if (isNaN(v) || v < 1) setNumError("Must be a positive number")
+                else setNumError(null)
+                onUpdate(block.id, { number: v || 1 })
+              }}
+              className={cn("h-8 w-20", numError && "border-destructive")}
+            />
+          </SettingsRow>
           <FieldError message={numError} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Question</FieldLabel>
-        <FieldContent>
-          <MarkdownEditor value={d.question} onChange={(v) => onUpdate(block.id, { question: v })} placeholder="Question" style={fontStyle(d.fontFamily)} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Solution</FieldLabel>
-        <FieldContent>
-          <MarkdownEditor value={d.solution} onChange={(v) => onUpdate(block.id, { solution: v })} placeholder="Solution" style={fontStyle(d.fontFamily)} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
+        </SettingsSection>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <div className={cn("space-y-0.5", boxed && "rounded-lg border p-3")}>
+        <p className="text-[13px] font-bold tracking-tight" style={fontStyle(d.fontFamily)}>Problem {d.number ?? 1}</p>
+        <MarkdownEditor
+          value={d.question}
+          onChange={(v) => onUpdate(block.id, { question: v })}
+          placeholder="Question"
+          style={fontStyle(d.fontFamily)}
+          variant="inline"
+          minHeight="48px"
+        />
+        <div className="italic text-muted-foreground">
+          <MarkdownEditor
+            value={d.solution}
+            onChange={(v) => onUpdate(block.id, { solution: v })}
+            placeholder="Solution"
+            style={fontStyle(d.fontFamily)}
+            variant="inline"
+            minHeight="48px"
+          />
+        </div>
+      </div>
+    </div>
   )
 }
 
 function TocEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as TocBlockData
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Title</FieldLabel>
-        <FieldContent><InputBorderless value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Table of Contents" /></FieldContent>
-      </Field>
-      <p className="text-xs text-muted-foreground">The table of contents is auto-generated from section headings.</p>
-    </FieldGroup>
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Info">
+          <p className="text-xs text-muted-foreground">The table of contents is auto-generated from section headings.</p>
+        </SettingsSection>
+      </BlockSettings>
+      <InputBorderless
+        value={d.title}
+        onChange={(e) => onUpdate(block.id, { title: e.target.value })}
+        placeholder="Table of Contents"
+        aria-label="Table of contents title"
+        className={cn(GHOST_INPUT_CLASS, "text-lg font-semibold tracking-tight")}
+      />
+    </div>
   )
 }
 
@@ -1231,34 +1080,40 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as AppendixBlockData
   const activeActions = useActiveBlockActions()
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Title</FieldLabel>
-        <FieldContent><InputBorderless value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Appendix title" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Content (Markdown)</FieldLabel>
-        <FieldContent>
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title="AI assist">
           <InlineAiActions
             text={d.content}
             onResult={(newText) => onUpdate(block.id, { content: newText })}
           />
-          <MarkdownEditor
-            value={d.content}
-            onChange={(v) => onUpdate(block.id, { content: v })}
-            placeholder="Appendix content..."
-            style={fontStyle(d.fontFamily)}
-            enableSlashCommands
-            onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock(); return true } : undefined}
-            onDeleteEmpty={activeActions ? () => { activeActions.removeCurrentBlock(); return true } : undefined}
-          />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
+        </SettingsSection>
+      </BlockSettings>
+      <InputBorderless
+        value={d.title}
+        onChange={(e) => onUpdate(block.id, { title: e.target.value })}
+        placeholder="Appendix title"
+        aria-label="Appendix title"
+        className={cn(GHOST_INPUT_CLASS, "text-xl md:text-2xl font-semibold tracking-tight")}
+        style={fontStyle(d.fontFamily)}
+      />
+      <MarkdownEditor
+        value={d.content}
+        onChange={(v) => onUpdate(block.id, { content: v })}
+        placeholder="Appendix content..."
+        style={fontStyle(d.fontFamily)}
+        enableSlashCommands
+        variant="inline"
+        minHeight="72px"
+        onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock(); return true } : undefined}
+        onDeleteEmpty={activeActions ? () => { activeActions.removeCurrentBlock(); return true } : undefined}
+      />
+    </div>
   )
 }
 
@@ -1301,10 +1156,9 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
   }
 
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Style</FieldLabel>
-        <FieldContent>
+    <div className="space-y-2">
+      <BlockSettings>
+        <SettingsSection title="Style">
           <VariantPicker
             value={d.variant || "default"}
             onChange={(v) => onUpdate(block.id, { variant: v })}
@@ -1313,27 +1167,21 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
               { value: "minimal", label: "Minimal", preview: <div className="grid grid-cols-2 gap-1 w-full"><div className="bg-muted/30 h-2 rounded-sm"></div><div className="bg-muted/30 h-2 rounded-sm"></div><div className="bg-muted/30 h-2 rounded-sm"></div><div className="bg-muted/30 h-2 rounded-sm"></div></div> },
             ]}
           />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Caption</FieldLabel>
-        <FieldContent><InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Table caption" /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>
-          <div className="flex items-center gap-2 mb-1">
-            <span>Table</span>
-            <label className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground cursor-pointer ml-auto">
-              <Checkbox
-                checked={d.showHeader !== false}
-                onCheckedChange={(checked) => onUpdate(block.id, { showHeader: checked })}
-              />
-              Header row
-            </label>
-          </div>
-        </FieldLabel>
-        <FieldContent>
-          <InlineStructuredAi
+        </SettingsSection>
+        <SettingsSection title="Table">
+          <SettingsRow label="Header row">
+            <Checkbox
+              checked={d.showHeader !== false}
+              onCheckedChange={(checked) => onUpdate(block.id, { showHeader: checked })}
+              aria-label="Show header row"
+            />
+          </SettingsRow>
+          <SettingsRow label="Caption">
+            <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Table caption" className="w-40 text-xs" />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <InlineStructuredAi
             context="table"
             text={serializeTableForAi({ headers, rows })}
             display={displayTable({ headers, rows })}
@@ -1419,27 +1267,25 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
             <div className="flex justify-center mt-1">
               <button type="button"
                 onClick={addRow}
-                className="w-6 h-6 flex items-center justify-center text-xs text-muted-foreground hover:text-primary hover:bg-muted/50 rounded-full border border-border transition-colors"
+                className="w-6 h-6 flex items-center justify-center text-xs text-muted-foreground hover:text-primary hover:bg-muted/50 rounded-full border border-border transition-colors cursor-pointer"
               >
                 +
               </button>
             </div>
-          </div>
-        </FieldContent>
-      </Field>
-    </FieldGroup>
+      </div>
+    </div>
   )
 }
 
 function HrEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as HrBlockData
+  const variant = d.variant || "line"
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Style</FieldLabel>
-        <FieldContent>
+    <div>
+      <BlockSettings>
+        <SettingsSection title="Style">
           <VariantPicker
-            value={d.variant || "line"}
+            value={variant}
             onChange={(v) => onUpdate(block.id, { variant: v })}
             options={[
               { value: "line", label: "Line", preview: <div className="w-full flex items-center justify-center"><div className="w-4/5 border-t border-muted-foreground/40"></div></div> },
@@ -1449,19 +1295,46 @@ function HrEditor({ block, onUpdate }: BlockEditorProps) {
               { value: "spacer", label: "Spacer", preview: <div className="flex flex-col items-center justify-center gap-1 w-full"><div className="w-3/5 border-t border-muted-foreground/20"></div><div className="w-3/5 border-t border-muted-foreground/20"></div></div> },
             ]}
           />
-        </FieldContent>
-      </Field>
-    </FieldGroup>
+        </SettingsSection>
+      </BlockSettings>
+      <div aria-hidden="true" className="pointer-events-none">
+        {variant === "line" && <div className="my-3 h-px bg-muted-foreground/40" />}
+        {(variant === "dashed" || variant === "dotted") && (
+          <div
+            className={cn(
+              "my-3 h-[2px] border-t-2 border-muted-foreground/40",
+              variant === "dashed" ? "border-dashed" : "border-dotted",
+            )}
+          />
+        )}
+        {variant === "thick" && <div className="my-3 h-1 bg-foreground/30" />}
+        {variant === "spacer" && (
+          <div className="my-3 flex flex-col gap-2">
+            <div className="h-px bg-muted-foreground/20" />
+            <div className="h-px bg-muted-foreground/20" />
+          </div>
+        )}
+      </div>
+    </div>
   )
+}
+
+const CALLOUT_VARIANTS: Record<string, { icon: typeof InfoIcon; face: string }> = {
+  info: { icon: InfoIcon, face: "border-blue-500/30 bg-blue-500/[0.04]" },
+  warning: { icon: WarningIcon, face: "border-amber-500/40 bg-amber-500/[0.05]" },
+  tip: { icon: LightbulbIcon, face: "border-emerald-500/30 bg-emerald-500/[0.04]" },
+  danger: { icon: XCircleIcon, face: "border-red-500/30 bg-red-500/[0.04]" },
+  note: { icon: NotePencilIcon, face: "border-border bg-muted/30" },
 }
 
 function CalloutEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as CalloutBlockData
+  const variant = CALLOUT_VARIANTS[d.variant || "info"] ?? CALLOUT_VARIANTS.info
+  const Icon = variant.icon
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Style</FieldLabel>
-        <FieldContent>
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Style">
           <VariantPicker
             value={d.variant || "info"}
             onChange={(v) => onUpdate(block.id, { variant: v })}
@@ -1473,38 +1346,42 @@ function CalloutEditor({ block, onUpdate }: BlockEditorProps) {
               { value: "note", label: "Note", preview: <div className="flex items-center justify-center h-full"><NotePencilIcon className="size-5 text-muted-foreground" /></div> },
             ]}
           />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Content (Markdown)</FieldLabel>
-        <FieldContent>
+        </SettingsSection>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title="AI assist">
           <InlineAiActions
             text={d.content}
             onResult={(newText) => onUpdate(block.id, { content: newText })}
           />
-          <MarkdownEditor
-            value={d.content}
-            onChange={(v) => onUpdate(block.id, { content: v })}
-            placeholder="Write callout content in Markdown..."
-            style={fontStyle(d.fontFamily)}
-          />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
+        </SettingsSection>
+      </BlockSettings>
+      <div className={cn("flex gap-2.5 rounded-lg border p-3", variant.face)}>
+        <Icon className="mt-1 size-4 shrink-0" weight="fill" aria-hidden="true" />
+        <MarkdownEditor
+          value={d.content}
+          onChange={(v) => onUpdate(block.id, { content: v })}
+          placeholder="Callout…"
+          style={fontStyle(d.fontFamily)}
+          enableSlashCommands={false}
+          variant="inline"
+          minHeight="48px"
+        />
+      </div>
+    </div>
   )
 }
 
 function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as BlockquoteBlockData
+  const bordered = (d.variant || "bordered") === "bordered"
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Style</FieldLabel>
-        <FieldContent>
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Style">
           <VariantPicker
             value={d.variant || "bordered"}
             onChange={(v) => onUpdate(block.id, { variant: v })}
@@ -1513,53 +1390,61 @@ function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
               { value: "minimal", label: "Minimal", preview: <div className="flex items-center justify-center h-full"><div className="w-4/5 h-3/5 rounded border border-muted-foreground/20 bg-muted/10"></div></div> },
             ]}
           />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Quote</FieldLabel>
-        <FieldContent>
+        </SettingsSection>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Accent">
+            <ColorPicker
+              value={d.accentColor || ""}
+              onChange={(v) => onUpdate(block.id, { accentColor: v || undefined })}
+            />
+          </SettingsRow>
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title="AI assist">
           <InlineAiActions
             text={d.quote}
             onResult={(newText) => onUpdate(block.id, { quote: newText })}
           />
-          <MarkdownEditor
-            value={d.quote}
-            onChange={(v) => onUpdate(block.id, { quote: v })}
-            placeholder="Write the quoted text in Markdown..."
-            style={fontStyle(d.fontFamily)}
-          />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Citation (optional)</FieldLabel>
-        <FieldContent>
-          <InputBorderless value={d.citation || ""} onChange={(e) => onUpdate(block.id, { citation: e.target.value })} placeholder="Author, Source" style={fontStyle(d.fontFamily)} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Accent Color</FieldLabel>
-        <FieldContent>
-          <ColorPicker
-            value={d.accentColor || ""}
-            onChange={(v) => onUpdate(block.id, { accentColor: v || undefined })}
-          />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
+        </SettingsSection>
+      </BlockSettings>
+      <div
+        className={cn(
+          "rounded-md py-0.5",
+          bordered && "border-l-2 pl-4",
+          !bordered && "border px-3",
+        )}
+        style={d.accentColor ? { borderColor: d.accentColor } : undefined}
+      >
+        <MarkdownEditor
+          value={d.quote}
+          onChange={(v) => onUpdate(block.id, { quote: v })}
+          placeholder="Quote…"
+          style={fontStyle(d.fontFamily)}
+          variant="inline"
+          minHeight="56px"
+        />
+        <InputBorderless
+          value={d.citation || ""}
+          onChange={(e) => onUpdate(block.id, { citation: e.target.value })}
+          placeholder="— Author, Source"
+          aria-label="Citation"
+          className="mt-1 h-auto border-none bg-transparent px-0 text-xs italic text-muted-foreground shadow-none focus-visible:ring-0 dark:bg-transparent"
+          style={fontStyle(d.fontFamily)}
+        />
+      </div>
+    </div>
   )
 }
 
 function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as DefinitionBlockData
+  const card = d.variant === "card"
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Style</FieldLabel>
-        <FieldContent>
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Style">
           <VariantPicker
             value={d.variant || "inline"}
             onChange={(v) => onUpdate(block.id, { variant: v })}
@@ -1568,45 +1453,59 @@ function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
               { value: "card", label: "Card", preview: <div className="flex flex-col items-center justify-center h-full gap-0.5"><div className="w-3/4 h-2 rounded bg-muted-foreground/30"></div><div className="w-full h-3 rounded border border-muted-foreground/20 bg-muted/10"></div></div> },
             ]}
           />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Term</FieldLabel>
-        <FieldContent>
-          <InputBorderless value={d.term} onChange={(e) => onUpdate(block.id, { term: e.target.value })} placeholder="Term to define" style={fontStyle(d.fontFamily)} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Definition</FieldLabel>
-        <FieldContent>
-          <MarkdownEditor value={d.definition} onChange={(v) => onUpdate(block.id, { definition: v })} placeholder="Definition in Markdown..." style={fontStyle(d.fontFamily)} />
-        </FieldContent>
-      </Field>
-      {d.variant === "card" && (
-        <Field>
-          <FieldLabel>Card Background</FieldLabel>
-          <FieldContent>
-            <ColorPicker
-              value={d.cardBackground || ""}
-              onChange={(v) => onUpdate(block.id, { cardBackground: v || undefined })}
-            />
-          </FieldContent>
-        </Field>
-      )}
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
+        </SettingsSection>
+        <SettingsSection title="Appearance">
+          {card && (
+            <SettingsRow label="Background">
+              <ColorPicker
+                value={d.cardBackground || ""}
+                onChange={(v) => onUpdate(block.id, { cardBackground: v || undefined })}
+              />
+            </SettingsRow>
+          )}
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <div
+        className={cn("space-y-0.5 rounded-md py-0.5", card && "border p-3")}
+        style={card && d.cardBackground ? { backgroundColor: d.cardBackground } : undefined}
+      >
+        <InputBorderless
+          value={d.term}
+          onChange={(e) => onUpdate(block.id, { term: e.target.value })}
+          placeholder="Term"
+          aria-label="Term"
+          className="h-auto border-none bg-transparent px-0 font-semibold shadow-none focus-visible:ring-0 dark:bg-transparent"
+          style={fontStyle(d.fontFamily)}
+        />
+        <MarkdownEditor
+          value={d.definition}
+          onChange={(v) => onUpdate(block.id, { definition: v })}
+          placeholder="Definition…"
+          style={fontStyle(d.fontFamily)}
+          variant="inline"
+          minHeight="48px"
+        />
+      </div>
+    </div>
   )
 }
 
 function PageBreakEditor() {
-  return <p className="text-sm text-muted-foreground py-2">Page break. No configuration needed.</p>
+  return (
+    <div aria-hidden="true" className="flex items-center gap-3 py-2 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+      <span className="h-px flex-1 border-t border-dashed" />
+      Page break
+      <span className="h-px flex-1 border-t border-dashed" />
+    </div>
+  )
 }
 
 function MathEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as MathBlockData
+  const { ref, inView } = useInView<HTMLDivElement>()
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const compileSeqRef = useRef(0)
   const [pdfBytes, setPdfBytes] = useState<Uint8Array<ArrayBuffer> | null>(null)
@@ -1617,6 +1516,7 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
     const seq = ++compileSeqRef.current
     setPdfBytes(null)
     setCompileError(null)
+    if (!inView) return
     previewTimerRef.current = setTimeout(() => {
       if (!d.equation.trim()) return
       // Compiles are serialized globally on the shared WASM compiler instance
@@ -1639,62 +1539,54 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
       compileSeqRef.current++
       if (previewTimerRef.current) clearTimeout(previewTimerRef.current)
     }
-  }, [d.equation, d.isBlock])
+  }, [d.equation, d.isBlock, inView])
 
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Equation (Typst math)</FieldLabel>
-        <FieldContent>
-          <MathInlineAi
-            text={d.equation}
-            onResult={(eq) => onUpdate(block.id, { equation: eq })}
-          />
-          <TextareaBorderless
-            value={d.equation}
-            onChange={(e) => onUpdate(block.id, { equation: e.target.value })}
-            placeholder="x^2 + y^2 = z^2"
-            className="min-h-[60px] font-mono text-sm"
-            onKeyDown={handleTabKey}
-          />
-          {compileError && <FieldError message={compileError} />}
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Display</FieldLabel>
-        <FieldContent>
-          <select
-            value={d.isBlock ? "block" : "inline"}
-            onChange={(e) => onUpdate(block.id, { isBlock: e.target.value === "block" })}
-            className="h-8 rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
-          >
-            <option value="block">Block (centered)</option>
-            <option value="inline">Inline</option>
-          </select>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Caption</FieldLabel>
-        <FieldContent><InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Equation caption (optional)" /></FieldContent>
-      </Field>
+    <div ref={ref} className="space-y-2">
+      <BlockSettings>
+        <SettingsSection title="Layout">
+          <SettingsRow label="Mode">
+            <select
+              aria-label="Display mode"
+              value={d.isBlock ? "block" : "inline"}
+              onChange={(e) => onUpdate(block.id, { isBlock: e.target.value === "block" })}
+              className="h-8 cursor-pointer rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
+            >
+              <option value="block">Block (centered)</option>
+              <option value="inline">Inline</option>
+            </select>
+          </SettingsRow>
+          <SettingsRow label="Caption">
+            <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Equation caption (optional)" className="w-40 text-xs" />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <MathInlineAi
+        text={d.equation}
+        onResult={(eq) => onUpdate(block.id, { equation: eq })}
+      />
+      <TextareaBorderless
+        value={d.equation}
+        onChange={(e) => onUpdate(block.id, { equation: e.target.value })}
+        placeholder="x^2 + y^2 = z^2"
+        className="min-h-[60px] font-mono text-sm"
+        onKeyDown={handleTabKey}
+      />
+      {compileError && <FieldError message={compileError} />}
       {d.equation.trim() && (
-        <Field>
-          <FieldLabel>Preview</FieldLabel>
-          <FieldContent>
-            <div className="w-full min-h-[60px] rounded-lg border bg-white overflow-hidden">
-              <Suspense fallback={null}>
-                <EquationPdfPreview pdfBytes={pdfBytes} width={500} />
-              </Suspense>
-            </div>
-          </FieldContent>
-        </Field>
+        <div className="w-full min-h-[60px] rounded-lg border bg-white overflow-hidden">
+          <Suspense fallback={null}>
+            <EquationPdfPreview pdfBytes={pdfBytes} width={500} />
+          </Suspense>
+        </div>
       )}
-    </FieldGroup>
+    </div>
   )
 }
 
 function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as MermaidBlockData
+  const { ref, inView } = useInView<HTMLDivElement>()
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const renderSeqRef = useRef(0)
   const [svg, setSvg] = useState<string | null>(null)
@@ -1704,6 +1596,10 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
   useEffect(() => {
     if (previewTimerRef.current) clearTimeout(previewTimerRef.current)
     const seq = ++renderSeqRef.current
+    if (!inView) {
+      setRendering(false)
+      return
+    }
     const source = d.source?.trim()
     setRenderError(null)
     if (!source) {
@@ -1736,94 +1632,76 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
       renderSeqRef.current++
       if (previewTimerRef.current) clearTimeout(previewTimerRef.current)
     }
-  }, [d.source, d.theme])
+  }, [d.source, d.theme, inView])
 
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Diagram source (Mermaid)</FieldLabel>
-        <FieldContent>
-          <MermaidInlineAi
-            source={d.source ?? ""}
-            theme={d.theme}
-            onResult={(src) => onUpdate(block.id, { source: src })}
-          />
-          <TextareaBorderless
-            value={d.source ?? ""}
-            onChange={(e) => onUpdate(block.id, { source: e.target.value })}
-            placeholder={"flowchart LR\n  A[Start] --> B{Decision}\n  B -->|Yes| C[Continue]"}
-            className="min-h-[140px] font-mono text-sm"
-            onKeyDown={handleTabKey}
-            spellCheck={false}
-          />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Preview</FieldLabel>
-        <FieldContent>
-          <div className="w-full min-h-[80px] rounded-lg border bg-white overflow-hidden p-3 relative">
-            {svg ? (
-              <>
-                <div className="svg-fit" dangerouslySetInnerHTML={{ __html: svg }} />
-                {rendering && (
-                  <div className="absolute top-1 right-1 text-[10px] text-muted-foreground bg-background/80 rounded px-1.5 py-0.5">
-                    Rendering…
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="text-sm text-muted-foreground flex items-center justify-center min-h-[80px]">
-                {rendering ? "Rendering…" : renderError ? <span className="text-destructive">{renderError}</span> : "Enter Mermaid source to preview"}
+    <div ref={ref} className="space-y-2">
+      <BlockSettings>
+        <SettingsSection title="Style">
+          <SettingsRow label="Theme">
+            <select
+              aria-label="Mermaid theme"
+              value={d.theme || "default"}
+              onChange={(e) => onUpdate(block.id, { theme: e.target.value })}
+              className="h-8 cursor-pointer rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
+            >
+              <option value="default">Default</option>
+              <option value="neutral">Neutral</option>
+              <option value="forest">Forest</option>
+              <option value="dark">Dark</option>
+            </select>
+          </SettingsRow>
+          <SettingsRow label="Width">
+            <select
+              aria-label="Mermaid width"
+              value={d.width || "100%"}
+              onChange={(e) => onUpdate(block.id, { width: e.target.value })}
+              className="h-8 cursor-pointer rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
+            >
+              <option value="100%">Full width</option>
+              <option value="85%">85%</option>
+              <option value="70%">70%</option>
+              <option value="50%">50%</option>
+            </select>
+          </SettingsRow>
+          <SettingsRow label="Align">
+            <AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} />
+          </SettingsRow>
+          <SettingsRow label="Caption">
+            <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Diagram caption (optional)" className="w-40 text-xs" />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <MermaidInlineAi
+        source={d.source ?? ""}
+        theme={d.theme}
+        onResult={(src) => onUpdate(block.id, { source: src })}
+      />
+      <TextareaBorderless
+        value={d.source ?? ""}
+        onChange={(e) => onUpdate(block.id, { source: e.target.value })}
+        placeholder={"flowchart LR\n  A[Start] --> B{Decision}\n  B -->|Yes| C[Continue]"}
+        className="min-h-[140px] font-mono text-sm"
+        onKeyDown={handleTabKey}
+        spellCheck={false}
+      />
+      <div className="w-full min-h-[80px] rounded-lg border bg-white overflow-hidden p-3 relative">
+        {svg ? (
+          <>
+            <div className="svg-fit" dangerouslySetInnerHTML={{ __html: svg }} />
+            {rendering && (
+              <div className="absolute top-1 right-1 text-[10px] text-muted-foreground bg-background/80 rounded px-1.5 py-0.5">
+                Rendering…
               </div>
             )}
+          </>
+        ) : (
+          <div className="text-sm text-muted-foreground flex items-center justify-center min-h-[80px]">
+            {rendering ? "Rendering…" : renderError ? <span className="text-destructive">{renderError}</span> : "Enter Mermaid source to preview"}
           </div>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Theme</FieldLabel>
-        <FieldContent>
-          <select
-            aria-label="Mermaid theme"
-            value={d.theme || "default"}
-            onChange={(e) => onUpdate(block.id, { theme: e.target.value })}
-            className="h-8 rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
-          >
-            <option value="default">Default</option>
-            <option value="neutral">Neutral</option>
-            <option value="forest">Forest</option>
-            <option value="dark">Dark</option>
-          </select>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Width</FieldLabel>
-        <FieldContent>
-          <select
-            aria-label="Mermaid width"
-            value={d.width || "100%"}
-            onChange={(e) => onUpdate(block.id, { width: e.target.value })}
-            className="h-8 rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
-          >
-            <option value="100%">Full width</option>
-            <option value="85%">85%</option>
-            <option value="70%">70%</option>
-            <option value="50%">50%</option>
-          </select>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Alignment</FieldLabel>
-        <FieldContent>
-          <AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Caption</FieldLabel>
-        <FieldContent>
-          <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Diagram caption (optional)" />
-        </FieldContent>
-      </Field>
-    </FieldGroup>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -1925,76 +1803,66 @@ function DrawingEditor({ block, onUpdate }: BlockEditorProps) {
   const isMobile = useBreakpoint("mobile")
 
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Canvas</FieldLabel>
-        <FieldContent>
-          {/* The board is 4:3, so the wrapper keeps that ratio at any width and
-              the fixed-board surface fills it without letterboxing. The canvas
-              is always white (theme pinned to light) because the PDF page it
-              lands on is white too. The background is hex, not the "white"
-              keyword: drawesome's cursor luminance check only understands hex
-              colours, and a named colour would paint the brush cursor
-              white-on-white (invisible on the canvas). The swipe-to-reveal
-              block gesture must not hijack strokes: horizontal pointer
-              movement on the canvas (or its toolbar) is drawing, not a
-              swipe, so the wrapper opts out via the same data-no-swipe guard
-              the drag handle uses. */}
-          <div data-no-swipe className="w-full bg-white rounded-lg border overflow-hidden" style={{ aspectRatio: "4 / 3" }}>
-            <Draw
-              ref={drawRef}
-              board={DRAWING_BOARD}
-              background="#ffffff"
-              theme="light"
-              initialStrokes={strokes}
-              onChange={handleChange}
-              // Undo/redo live in the document's history, not drawesome's
-              // internal stacks (its Ctrl+Z/Y would drift apart from the
-              // document, and document-level restore would leave dead entries
-              // in the canvas's own history). Hiding the controls and the
-              // shortcuts makes the canvas a pure input surface.
-              controls={{ undo: false, clear: false, minimize: false, custom: !isMobile }}
-              shortcuts={false}
-              // On phones the full bar is wider than the canvas and gets
-              // clipped, so shed the fixed-position hover tooltips, fold size
-              // and opacity into the per-tool popover, offer the short
-              // palette, and drop the hex/spectrum picker.
-              tooltips={!isMobile}
-              settings={isMobile ? "tool" : "bar"}
-              swatches={isMobile ? SWATCHES_COMPACT : undefined}
-            />
-          </div>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Width</FieldLabel>
-        <FieldContent>
-          <select
-            aria-label="Drawing width"
-            value={d.width || "100%"}
-            onChange={(e) => onUpdate(block.id, { width: e.target.value })}
-            className="h-8 rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
-          >
-            <option value="100%">Full width</option>
-            <option value="85%">85%</option>
-            <option value="70%">70%</option>
-            <option value="50%">50%</option>
-          </select>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Alignment</FieldLabel>
-        <FieldContent>
-          <AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Caption</FieldLabel>
-        <FieldContent>
+    <div className="space-y-2">
+      {/* The board is 4:3, so the wrapper keeps that ratio at any width and
+          the fixed-board surface fills it without letterboxing. The canvas
+          is always white (theme pinned to light) because the PDF page it
+          lands on is white too. The background is hex, not the "white"
+          keyword: drawesome's cursor luminance check only understands hex
+          colours, and a named colour would paint the brush cursor
+          white-on-white (invisible on the canvas). The swipe-to-reveal
+          block gesture must not hijack strokes: horizontal pointer
+          movement on the canvas (or its toolbar) is drawing, not a
+          swipe, so the wrapper opts out via the same data-no-swipe guard
+          the drag handle uses. */}
+      <div data-no-swipe className="w-full bg-white rounded-lg border overflow-hidden" style={{ aspectRatio: "4 / 3" }}>
+        <Draw
+          ref={drawRef}
+          board={DRAWING_BOARD}
+          background="#ffffff"
+          theme="light"
+          initialStrokes={strokes}
+          onChange={handleChange}
+          // Undo/redo live in the document's history, not drawesome's
+          // internal stacks (its Ctrl+Z/Y would drift apart from the
+          // document, and document-level restore would leave dead entries
+          // in the canvas's own history). Hiding the controls and the
+          // shortcuts makes the canvas a pure input surface.
+          controls={{ undo: false, clear: false, minimize: false, custom: !isMobile }}
+          shortcuts={false}
+          // On phones the full bar is wider than the canvas and gets
+          // clipped, so shed the fixed-position hover tooltips, fold size
+          // and opacity into the per-tool popover, offer the short
+          // palette, and drop the hex/spectrum picker.
+          tooltips={!isMobile}
+          settings={isMobile ? "tool" : "bar"}
+          swatches={isMobile ? SWATCHES_COMPACT : undefined}
+        />
+      </div>
+      <BlockSettings>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Width">
+            <select
+              aria-label="Drawing width"
+              value={d.width || "100%"}
+              onChange={(e) => onUpdate(block.id, { width: e.target.value })}
+              className="h-8 rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
+            >
+              <option value="100%">Full width</option>
+              <option value="85%">85%</option>
+              <option value="70%">70%</option>
+              <option value="50%">50%</option>
+            </select>
+          </SettingsRow>
+          <SettingsRow label="Align">
+            <AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} />
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title="Caption">
           <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Drawing caption (optional)" />
-        </FieldContent>
-      </Field>
-    </FieldGroup>
+        </SettingsSection>
+      </BlockSettings>
+    </div>
   )
 }
 
@@ -2009,12 +1877,50 @@ const defaultChartColors = [
   "#14B8A6",
 ]
 
+function QuietAddButton({ label, children, onClick, className }: { label: string; children: React.ReactNode; onClick: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={cn(
+        "flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-xs text-muted-foreground/70 transition-colors hover:text-foreground",
+        className,
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
 function LinkInput({ value, onChange, onRemove, style }: { value: { label: string; url: string }; onChange: (v: { label: string; url: string }) => void; onRemove: () => void; style?: React.CSSProperties }) {
   return (
-    <div className="flex gap-2 items-center mb-1">
-      <InputBorderless className="flex-1" value={value.label} onChange={(e) => onChange({ ...value, label: e.target.value })} placeholder="Label" style={style} />
-      <InputBorderless className="flex-[2]" value={value.url} onChange={(e) => onChange({ ...value, url: e.target.value })} placeholder="https://..." />
-      <Button variant="ghost" size="icon-xs" onClick={onRemove}><XIcon weight="regular" /></Button>
+    <div className="group/link-row flex w-full items-center gap-1.5">
+      <InputBorderless
+        className={cn(GHOST_INPUT_CLASS, "w-24 shrink-0 text-xs")}
+        value={value.label}
+        onChange={(e) => onChange({ ...value, label: e.target.value })}
+        placeholder="Label"
+        aria-label="Link label"
+        style={style}
+      />
+      <InputBorderless
+        className={cn(GHOST_INPUT_CLASS, "min-w-0 flex-1 text-xs text-muted-foreground")}
+        value={value.url}
+        onChange={(e) => onChange({ ...value, url: e.target.value })}
+        placeholder="https://..."
+        aria-label="Link URL"
+        style={style}
+      />
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={onRemove}
+        aria-label="Remove link"
+        className="shrink-0 opacity-0 transition-opacity group-focus-within/link-row:opacity-100 group-hover/link-row:opacity-100"
+      >
+        <XIcon weight="regular" className="size-3" />
+      </Button>
     </div>
   )
 }
@@ -2022,11 +1928,10 @@ function LinkInput({ value, onChange, onRemove, style }: { value: { label: strin
 function BulletListEditor({ bullets, onChange, style }: { bullets: string[]; onChange: (v: string[]) => void; style?: React.CSSProperties }) {
   const items = bullets?.length ? bullets : [""]
   return (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       {items.map((b, i) => (
-        <div key={i} className="flex gap-2 items-start">
-          <span className="text-xs text-muted-foreground mt-1.5 shrink-0">•</span>
-          <div className="flex-1">
+        <div key={i} className="group/bullet-row flex items-start gap-1.5">
+          <span className="pt-1 leading-5 text-muted-foreground select-none" aria-hidden="true">•</span>
           <TextareaBorderless
             value={b}
             onChange={(e) => {
@@ -2035,15 +1940,25 @@ function BulletListEditor({ bullets, onChange, style }: { bullets: string[]; onC
               onChange(next)
             }}
             placeholder="Bullet point"
-            className="min-h-[32px] text-xs"
+            aria-label={`Bullet ${i + 1}`}
+            className={cn(GHOST_INPUT_CLASS, "min-h-[28px] py-1 text-xs")}
             style={style}
             onKeyDown={handleTabKey}
           />
-          </div>
-          <Button variant="ghost" size="icon-xs" className="mt-1 shrink-0" onClick={() => onChange(items.filter((_, j) => j !== i))}><XIcon weight="regular" /></Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => onChange(items.filter((_, j) => j !== i))}
+            aria-label={`Remove bullet ${i + 1}`}
+            className="mt-0.5 shrink-0 opacity-0 transition-opacity group-focus-within/bullet-row:opacity-100 group-hover/bullet-row:opacity-100"
+          >
+            <XIcon weight="regular" className="size-3" />
+          </Button>
         </div>
       ))}
-      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><PlusIcon weight="regular" /> Add bullet</Button>
+      <QuietAddButton label="Add bullet" className="mt-0.5" onClick={() => onChange([...items, ""])}>
+        <PlusIcon weight="regular" className="size-3" /> Bullet
+      </QuietAddButton>
     </div>
   )
 }
@@ -2051,14 +1966,31 @@ function BulletListEditor({ bullets, onChange, style }: { bullets: string[]; onC
 function TagsEditor({ tags, onChange, placeholder, style }: { tags: string[]; onChange: (v: string[]) => void; placeholder?: string; style?: React.CSSProperties }) {
   const items = tags?.length ? tags : [""]
   return (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       {items.map((t, i) => (
-        <div key={i} className="flex gap-2 items-center">
-          <InputBorderless value={t} onChange={(e) => { const next = [...items]; next[i] = e.target.value; onChange(next) }} placeholder={placeholder || "Tag"} className="h-7 text-xs flex-1" style={style} />
-          <Button variant="ghost" size="icon-xs" onClick={() => onChange(items.filter((_, j) => j !== i))}><XIcon weight="regular" /></Button>
+        <div key={i} className="group/tag-row flex items-center gap-1.5">
+          <InputBorderless
+            value={t}
+            onChange={(e) => { const next = [...items]; next[i] = e.target.value; onChange(next) }}
+            placeholder={placeholder || "Tag"}
+            aria-label={`Tag ${i + 1}`}
+            className={cn(GHOST_INPUT_CLASS, "h-7 flex-1 text-xs")}
+            style={style}
+          />
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => onChange(items.filter((_, j) => j !== i))}
+            aria-label={`Remove tag ${i + 1}`}
+            className="shrink-0 opacity-0 transition-opacity group-focus-within/tag-row:opacity-100 group-hover/tag-row:opacity-100"
+          >
+            <XIcon weight="regular" className="size-3" />
+          </Button>
         </div>
       ))}
-      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><PlusIcon weight="regular" /> Add</Button>
+      <QuietAddButton label="Add technology" className="mt-0.5" onClick={() => onChange([...items, ""])}>
+        <PlusIcon weight="regular" className="size-3" /> Technology
+      </QuietAddButton>
     </div>
   )
 }
@@ -2086,11 +2018,12 @@ function ContactEditor({ block, onUpdate }: BlockEditorProps) {
     onUpdate(block.id, { links: next })
   }
 
+  const stacked = d.layout === "stacked"
+
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Layout</FieldLabel>
-        <FieldContent>
+    <div className="space-y-2">
+      <BlockSettings>
+        <SettingsSection title="Style">
           <VariantPicker
             value={d.layout || "horizontal"}
             onChange={(v) => onUpdate(block.id, { layout: v })}
@@ -2099,210 +2032,321 @@ function ContactEditor({ block, onUpdate }: BlockEditorProps) {
               { value: "stacked", label: "Stacked", preview: <div className="flex flex-col items-center justify-center w-full"><div className="text-[10px] font-bold">Name</div><div className="text-[7px] text-muted-foreground">email</div></div> },
             ]}
           />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Name</FieldLabel>
-        <FieldContent><InputBorderless value={d.name} onChange={(e) => onUpdate(block.id, { name: e.target.value })} placeholder="John Doe" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Title</FieldLabel>
-        <FieldContent><InputBorderless value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Software Engineer" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Email</FieldLabel>
-        <FieldContent><InputBorderless value={d.email} onChange={(e) => onUpdate(block.id, { email: e.target.value })} placeholder="john@example.com" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Phone</FieldLabel>
-        <FieldContent><InputBorderless value={d.phone} onChange={(e) => onUpdate(block.id, { phone: e.target.value })} placeholder="(555) 123-4567" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Location</FieldLabel>
-        <FieldContent><InputBorderless value={d.location} onChange={(e) => onUpdate(block.id, { location: e.target.value })} placeholder="San Francisco, CA" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Links</FieldLabel>
-        <FieldContent>
-          {links.map((l, i) => (
-            <LinkInput key={i} value={l} onChange={(v) => updateLink(i, v)} onRemove={() => removeLink(i)} style={fontStyle(d.fontFamily)} />
-          ))}
-          <Button variant="outline" size="xs" onClick={addLink}><PlusIcon weight="regular" /> Add link</Button>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
+        </SettingsSection>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <div className={cn("space-y-0.5", stacked && "flex flex-col items-center text-center")}>
+        <InputBorderless
+          value={d.name}
+          onChange={(e) => onUpdate(block.id, { name: e.target.value })}
+          placeholder="John Doe"
+          aria-label="Name"
+          className={cn(GHOST_INPUT_CLASS, "w-full text-xl font-semibold tracking-tight md:text-2xl")}
+          style={fontStyle(d.fontFamily)}
+        />
+        <InputBorderless
+          value={d.title}
+          onChange={(e) => onUpdate(block.id, { title: e.target.value })}
+          placeholder="Software Engineer"
+          aria-label="Title"
+          className={cn(GHOST_INPUT_CLASS, "w-full text-sm text-muted-foreground")}
+          style={fontStyle(d.fontFamily)}
+        />
+        <div className={cn("flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5", stacked && "justify-center")}>
+          <InputBorderless
+            value={d.email}
+            onChange={(e) => onUpdate(block.id, { email: e.target.value })}
+            placeholder="john@example.com"
+            aria-label="Email"
+            className={cn(GHOST_INPUT_CLASS, "min-w-0 text-xs text-muted-foreground")}
+            style={fontStyle(d.fontFamily)}
+          />
+          <span className="text-xs text-muted-foreground" aria-hidden="true">·</span>
+          <InputBorderless
+            value={d.phone}
+            onChange={(e) => onUpdate(block.id, { phone: e.target.value })}
+            placeholder="(555) 123-4567"
+            aria-label="Phone"
+            className={cn(GHOST_INPUT_CLASS, "min-w-0 text-xs text-muted-foreground")}
+            style={fontStyle(d.fontFamily)}
+          />
+          <span className="text-xs text-muted-foreground" aria-hidden="true">·</span>
+          <InputBorderless
+            value={d.location}
+            onChange={(e) => onUpdate(block.id, { location: e.target.value })}
+            placeholder="San Francisco, CA"
+            aria-label="Location"
+            className={cn(GHOST_INPUT_CLASS, "min-w-0 text-xs text-muted-foreground")}
+            style={fontStyle(d.fontFamily)}
+          />
+        </div>
+      </div>
+      <div className={cn("flex flex-col gap-0.5", stacked && "items-center")}>
+        {links.map((l, i) => (
+          <LinkInput key={i} value={l} onChange={(v) => updateLink(i, v)} onRemove={() => removeLink(i)} style={fontStyle(d.fontFamily)} />
+        ))}
+        <QuietAddButton label="Add link" onClick={addLink}>
+          <PlusIcon weight="regular" className="size-3" /> Link
+        </QuietAddButton>
+      </div>
+    </div>
   )
 }
 
 function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as ExperienceBlockData
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Company</FieldLabel>
-        <FieldContent><InputBorderless value={d.company} onChange={(e) => onUpdate(block.id, { company: e.target.value })} placeholder="Company name" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Location</FieldLabel>
-        <FieldContent><InputBorderless value={d.location} onChange={(e) => onUpdate(block.id, { location: e.target.value })} placeholder="City, State" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Role</FieldLabel>
-        <FieldContent><InputBorderless value={d.role} onChange={(e) => onUpdate(block.id, { role: e.target.value })} placeholder="Software Engineer" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Start Date</FieldLabel>
-        <FieldContent><InputBorderless value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Jan 2020" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>End Date</FieldLabel>
-        <FieldContent>
-          <div className="flex items-center gap-2">
-            <InputBorderless value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Dec 2022" disabled={d.isCurrent} className="flex-1" style={fontStyle(d.fontFamily)} />
-            <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer shrink-0">
-              <Checkbox checked={d.isCurrent} onCheckedChange={(checked) => onUpdate(block.id, { isCurrent: checked })} />
-              Present
-            </label>
-          </div>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Description (Markdown)</FieldLabel>
-        <FieldContent>
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title="AI assist">
           <InlineAiActions
             text={d.description}
             onResult={(v) => onUpdate(block.id, { description: v })}
           />
-          <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe your role..." style={fontStyle(d.fontFamily)} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Bullet Points</FieldLabel>
-        <FieldContent>
           <InlineAiActions
             text={bulletsToText(d.bullets)}
             onResult={(v) => onUpdate(block.id, { bullets: textToBullets(v) })}
           />
-          <BulletListEditor bullets={d.bullets} onChange={(v) => onUpdate(block.id, { bullets: v })} style={fontStyle(d.fontFamily)} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Technologies</FieldLabel>
-        <FieldContent>
-          <TagsEditor tags={d.technologies} onChange={(v) => onUpdate(block.id, { technologies: v })} placeholder="React, TypeScript..." style={fontStyle(d.fontFamily)} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
+        </SettingsSection>
+      </BlockSettings>
+      <div className="space-y-0.5">
+        <div className="flex items-start justify-between gap-3">
+          <InputBorderless
+            value={d.role}
+            onChange={(e) => onUpdate(block.id, { role: e.target.value })}
+            placeholder="Software Engineer"
+            aria-label="Role"
+            className={cn(GHOST_INPUT_CLASS, "min-w-0 flex-1 font-semibold")}
+            style={fontStyle(d.fontFamily)}
+          />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <InputBorderless
+              value={d.startDate}
+              onChange={(e) => onUpdate(block.id, { startDate: e.target.value })}
+              placeholder="Jan 2020"
+              aria-label="Start date"
+              className={cn(GHOST_INPUT_CLASS, "w-28 text-xs text-muted-foreground")}
+              style={fontStyle(d.fontFamily)}
+            />
+            <span className="text-xs text-muted-foreground" aria-hidden="true">–</span>
+            {d.isCurrent ? (
+              <span className="w-28 text-xs text-muted-foreground">Present</span>
+            ) : (
+              <InputBorderless
+                value={d.endDate}
+                onChange={(e) => onUpdate(block.id, { endDate: e.target.value })}
+                placeholder="Dec 2022"
+                aria-label="End date"
+                className={cn(GHOST_INPUT_CLASS, "w-28 text-xs text-muted-foreground")}
+                style={fontStyle(d.fontFamily)}
+              />
+            )}
+            <label className="ml-0.5 flex shrink-0 cursor-pointer items-center gap-1 text-xs text-muted-foreground">
+              <Checkbox checked={d.isCurrent} onCheckedChange={(checked) => onUpdate(block.id, { isCurrent: checked })} aria-label="Currently in this role" />
+            </label>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <InputBorderless
+            value={d.company}
+            onChange={(e) => onUpdate(block.id, { company: e.target.value })}
+            placeholder="Company name"
+            aria-label="Company"
+            className={cn(GHOST_INPUT_CLASS, "min-w-0 flex-1 text-sm text-muted-foreground")}
+            style={fontStyle(d.fontFamily)}
+          />
+          <InputBorderless
+            value={d.location}
+            onChange={(e) => onUpdate(block.id, { location: e.target.value })}
+            placeholder="City, State"
+            aria-label="Location"
+            className={cn(GHOST_INPUT_CLASS, "shrink-0 text-sm text-muted-foreground")}
+            style={fontStyle(d.fontFamily)}
+          />
+        </div>
+      </div>
+      <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe your role..." style={fontStyle(d.fontFamily)} variant="inline" minHeight="48px" />
+      <BulletListEditor bullets={d.bullets} onChange={(v) => onUpdate(block.id, { bullets: v })} style={fontStyle(d.fontFamily)} />
+      <TagsEditor tags={d.technologies} onChange={(v) => onUpdate(block.id, { technologies: v })} placeholder="React, TypeScript..." style={fontStyle(d.fontFamily)} />
+    </div>
   )
 }
 
 function EducationEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as EducationBlockData
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>School</FieldLabel>
-        <FieldContent><InputBorderless value={d.school} onChange={(e) => onUpdate(block.id, { school: e.target.value })} placeholder="University name" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Degree</FieldLabel>
-        <FieldContent><InputBorderless value={d.degree} onChange={(e) => onUpdate(block.id, { degree: e.target.value })} placeholder="B.S." style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Field of Study</FieldLabel>
-        <FieldContent><InputBorderless value={d.field} onChange={(e) => onUpdate(block.id, { field: e.target.value })} placeholder="Computer Science" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Start Date</FieldLabel>
-        <FieldContent><InputBorderless value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Sep 2016" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>End Date</FieldLabel>
-        <FieldContent><InputBorderless value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Jun 2020" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>GPA</FieldLabel>
-        <FieldContent><InputBorderless value={d.gpa} onChange={(e) => onUpdate(block.id, { gpa: e.target.value })} placeholder="3.8 / 4.0" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Honors</FieldLabel>
-        <FieldContent><InputBorderless value={d.honors} onChange={(e) => onUpdate(block.id, { honors: e.target.value })} placeholder="Cum Laude, Dean's List" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Relevant Coursework</FieldLabel>
-        <FieldContent><TextareaBorderless value={d.relevantCoursework} onChange={(e) => onUpdate(block.id, { relevantCoursework: e.target.value })} placeholder="Algorithms, Data Structures, OS..." className="min-h-[60px]" style={fontStyle(d.fontFamily)} onKeyDown={handleTabKey} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <div className="space-y-0.5">
+        <div className="flex items-start justify-between gap-3">
+          <InputBorderless
+            value={d.school}
+            onChange={(e) => onUpdate(block.id, { school: e.target.value })}
+            placeholder="University name"
+            aria-label="School"
+            className={cn(GHOST_INPUT_CLASS, "min-w-0 flex-1 font-semibold")}
+            style={fontStyle(d.fontFamily)}
+          />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <InputBorderless
+              value={d.startDate}
+              onChange={(e) => onUpdate(block.id, { startDate: e.target.value })}
+              placeholder="Sep 2016"
+              aria-label="Start date"
+              className={cn(GHOST_INPUT_CLASS, "w-28 text-xs text-muted-foreground")}
+              style={fontStyle(d.fontFamily)}
+            />
+            <span className="text-xs text-muted-foreground" aria-hidden="true">–</span>
+            <InputBorderless
+              value={d.endDate}
+              onChange={(e) => onUpdate(block.id, { endDate: e.target.value })}
+              placeholder="Jun 2020"
+              aria-label="End date"
+              className={cn(GHOST_INPUT_CLASS, "w-28 text-xs text-muted-foreground")}
+              style={fontStyle(d.fontFamily)}
+            />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+          <InputBorderless
+            value={d.degree}
+            onChange={(e) => onUpdate(block.id, { degree: e.target.value })}
+            placeholder="B.S."
+            aria-label="Degree"
+            className={cn(GHOST_INPUT_CLASS, "min-w-0 flex-1 text-sm text-muted-foreground")}
+            style={fontStyle(d.fontFamily)}
+          />
+          <span className="text-sm text-muted-foreground" aria-hidden="true">·</span>
+          <InputBorderless
+            value={d.field}
+            onChange={(e) => onUpdate(block.id, { field: e.target.value })}
+            placeholder="Computer Science"
+            aria-label="Field of study"
+            className={cn(GHOST_INPUT_CLASS, "min-w-0 flex-1 text-sm text-muted-foreground")}
+            style={fontStyle(d.fontFamily)}
+          />
+        </div>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <InputBorderless
+            value={d.gpa}
+            onChange={(e) => onUpdate(block.id, { gpa: e.target.value })}
+            placeholder="3.8 / 4.0"
+            aria-label="GPA"
+            className={cn(GHOST_INPUT_CLASS, "w-32 shrink-0 text-xs text-muted-foreground")}
+            style={fontStyle(d.fontFamily)}
+          />
+          <InputBorderless
+            value={d.honors}
+            onChange={(e) => onUpdate(block.id, { honors: e.target.value })}
+            placeholder="Cum Laude, Dean's List"
+            aria-label="Honors"
+            className={cn(GHOST_INPUT_CLASS, "min-w-0 flex-1 text-xs text-muted-foreground")}
+            style={fontStyle(d.fontFamily)}
+          />
+        </div>
+        <TextareaBorderless
+          value={d.relevantCoursework}
+          onChange={(e) => onUpdate(block.id, { relevantCoursework: e.target.value })}
+          placeholder="Algorithms, Data Structures, OS..."
+          aria-label="Relevant coursework"
+          className={cn(GHOST_INPUT_CLASS, "min-h-[60px] py-1 text-xs text-muted-foreground")}
+          style={fontStyle(d.fontFamily)}
+          onKeyDown={handleTabKey}
+        />
+      </div>
+    </div>
   )
 }
 
 function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as ProjectBlockData
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Project Name</FieldLabel>
-        <FieldContent><InputBorderless value={d.name} onChange={(e) => onUpdate(block.id, { name: e.target.value })} placeholder="Project name" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Role</FieldLabel>
-        <FieldContent><InputBorderless value={d.role} onChange={(e) => onUpdate(block.id, { role: e.target.value })} placeholder="Lead Developer" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>URL</FieldLabel>
-        <FieldContent><InputBorderless value={d.url} onChange={(e) => onUpdate(block.id, { url: e.target.value })} placeholder="https://github.com/user/project" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Start Date</FieldLabel>
-        <FieldContent><InputBorderless value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Jan 2021" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>End Date</FieldLabel>
-        <FieldContent><InputBorderless value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Jun 2021" style={fontStyle(d.fontFamily)} /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Description (Markdown)</FieldLabel>
-        <FieldContent>
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title="AI assist">
           <InlineAiActions
             text={d.description}
             onResult={(v) => onUpdate(block.id, { description: v })}
           />
-          <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe the project..." style={fontStyle(d.fontFamily)} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Bullet Points</FieldLabel>
-        <FieldContent>
           <InlineAiActions
             text={bulletsToText(d.bullets)}
             onResult={(v) => onUpdate(block.id, { bullets: textToBullets(v) })}
           />
-          <BulletListEditor bullets={d.bullets} onChange={(v) => onUpdate(block.id, { bullets: v })} style={fontStyle(d.fontFamily)} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Technologies</FieldLabel>
-        <FieldContent>
-          <TagsEditor tags={d.technologies} onChange={(v) => onUpdate(block.id, { technologies: v })} placeholder="React, Node.js..." style={fontStyle(d.fontFamily)} />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
+        </SettingsSection>
+      </BlockSettings>
+      <div className="space-y-0.5">
+        <div className="flex items-start justify-between gap-3">
+          <InputBorderless
+            value={d.name}
+            onChange={(e) => onUpdate(block.id, { name: e.target.value })}
+            placeholder="Project name"
+            aria-label="Project name"
+            className={cn(GHOST_INPUT_CLASS, "min-w-0 flex-1 font-semibold")}
+            style={fontStyle(d.fontFamily)}
+          />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <InputBorderless
+              value={d.startDate}
+              onChange={(e) => onUpdate(block.id, { startDate: e.target.value })}
+              placeholder="Jan 2021"
+              aria-label="Start date"
+              className={cn(GHOST_INPUT_CLASS, "w-28 text-xs text-muted-foreground")}
+              style={fontStyle(d.fontFamily)}
+            />
+            <span className="text-xs text-muted-foreground" aria-hidden="true">–</span>
+            <InputBorderless
+              value={d.endDate}
+              onChange={(e) => onUpdate(block.id, { endDate: e.target.value })}
+              placeholder="Jun 2021"
+              aria-label="End date"
+              className={cn(GHOST_INPUT_CLASS, "w-28 text-xs text-muted-foreground")}
+              style={fontStyle(d.fontFamily)}
+            />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <InputBorderless
+            value={d.role}
+            onChange={(e) => onUpdate(block.id, { role: e.target.value })}
+            placeholder="Lead Developer"
+            aria-label="Role"
+            className={cn(GHOST_INPUT_CLASS, "min-w-0 flex-1 text-sm text-muted-foreground")}
+            style={fontStyle(d.fontFamily)}
+          />
+          <InputBorderless
+            value={d.url}
+            onChange={(e) => onUpdate(block.id, { url: e.target.value })}
+            placeholder="https://github.com/user/project"
+            aria-label="Project URL"
+            className={cn(GHOST_INPUT_CLASS, "shrink-0 text-sm text-primary underline underline-offset-2")}
+            style={fontStyle(d.fontFamily)}
+          />
+        </div>
+      </div>
+      <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe the project..." style={fontStyle(d.fontFamily)} variant="inline" minHeight="48px" />
+      <BulletListEditor bullets={d.bullets} onChange={(v) => onUpdate(block.id, { bullets: v })} style={fontStyle(d.fontFamily)} />
+      <TagsEditor tags={d.technologies} onChange={(v) => onUpdate(block.id, { technologies: v })} placeholder="React, Node.js..." style={fontStyle(d.fontFamily)} />
+    </div>
   )
 }
 
@@ -2449,47 +2493,33 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
   }
 
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Title</FieldLabel>
-        <FieldContent>
-          <div className="flex items-center gap-2">
+    <div className="space-y-2">
+      <BlockSettings>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Corner radius">
             <InputBorderless
-              value={d.title}
-              onChange={(e) => onUpdate(block.id, { title: e.target.value })}
-              placeholder="Chart title"
-              className="flex-1"
+              type="number"
+              min={0}
+              max={10}
+              value={d.barBorderRadius ?? 1}
+              onChange={(e) => onUpdate(block.id, { barBorderRadius: parseFloat(e.target.value) || 0 })}
+              aria-label="Corner radius"
+              className="w-16 h-7 text-xs font-mono text-center"
             />
-            <Button variant="outline" size="xs" onClick={() => {
-              onUpdate(block.id, {
-                labels: ["Jan", "Feb", "Mar", "Apr"],
-                datasets: [{ label: "Sales", data: [30, 45, 25, 60] }],
-                colors: defaultChartColors.slice(0, 1),
-                title: "",
-                caption: "",
-                barBorderRadius: 1,
-                showValues: false,
-              })
-            }}><PlusIcon weight="regular" className="size-3" /> Sample</Button>
-          </div>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>
-          <div className="flex items-center justify-between mb-1">
-            <span>Data Table</span>
-            <div className="flex items-center gap-1">
-              <Button variant="outline" size="xs" onClick={addLabel}>
-                <PlusIcon weight="regular" className="size-3" /> Label
-              </Button>
-              <Button variant="outline" size="xs" onClick={addDataset}>
-                <PlusIcon weight="regular" className="size-3" /> Series
-              </Button>
-            </div>
-          </div>
-        </FieldLabel>
-        <FieldContent>
-          <InlineStructuredAi
+          </SettingsRow>
+          <SettingsRow label="Values on bars">
+            <Checkbox
+              checked={d.showValues ?? false}
+              onCheckedChange={(checked) => onUpdate(block.id, { showValues: checked })}
+              aria-label="Show values on bars"
+            />
+          </SettingsRow>
+          <SettingsRow label="Caption">
+            <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Figure caption (optional)" className="w-40 text-xs" />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <InlineStructuredAi
             context="chart"
             text={serializeChartForAi({ title: d.title, labels: d.labels, datasets: d.datasets })}
             display={displayChart({ title: d.title, labels: d.labels, datasets: d.datasets })}
@@ -2505,8 +2535,19 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
               labels: (data.labels ?? []) as string[],
               datasets: (data.datasets ?? []) as { label: string; data: number[] }[],
             })}
-          />
-          <div className="overflow-x-auto">
+      />
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted-foreground">Data table</span>
+        <div className="flex items-center gap-1">
+          <Button variant="outline" size="xs" onClick={addLabel}>
+            <PlusIcon weight="regular" className="size-3" /> Label
+          </Button>
+          <Button variant="outline" size="xs" onClick={addDataset}>
+            <PlusIcon weight="regular" className="size-3" /> Series
+          </Button>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr>
@@ -2576,53 +2617,36 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                 ))}
               </tbody>
             </table>
-          </div>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Caption</FieldLabel>
-        <FieldContent><InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Figure caption (optional)" /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Design</FieldLabel>
-        <FieldContent>
-          <div className="flex items-center gap-4">
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>Corner radius</span>
-              <InputBorderless
-                type="number"
-                min={0}
-                max={10}
-                value={d.barBorderRadius ?? 1}
-                onChange={(e) => onUpdate(block.id, { barBorderRadius: parseFloat(e.target.value) || 0 })}
-                className="h-7 w-16 text-xs font-mono text-center"
-              />
-              <span className="text-[10px]">pt</span>
-            </label>
-            <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
-              <Checkbox
-                checked={d.showValues ?? false}
-                onCheckedChange={(checked) => onUpdate(block.id, { showValues: checked })}
-              />
-              Show values on bars
-            </label>
-          </div>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Preview</FieldLabel>
-        <FieldContent>
-          {chartValidationError ? (
-            <p className="flex items-center gap-1 text-xs text-destructive p-3 border rounded-lg bg-muted/20">
+      </div>
+      <div className="flex items-center gap-2">
+        <InputBorderless
+          value={d.title}
+          onChange={(e) => onUpdate(block.id, { title: e.target.value })}
+          placeholder="Chart title"
+          aria-label="Chart title"
+          className={cn(GHOST_INPUT_CLASS, "flex-1")}
+        />
+        <Button variant="outline" size="xs" onClick={() => {
+          onUpdate(block.id, {
+            labels: ["Jan", "Feb", "Mar", "Apr"],
+            datasets: [{ label: "Sales", data: [30, 45, 25, 60] }],
+            colors: defaultChartColors.slice(0, 1),
+            title: "",
+            caption: "",
+            barBorderRadius: 1,
+            showValues: false,
+          })
+        }}><PlusIcon weight="regular" className="size-3" /> Sample</Button>
+      </div>
+      {chartValidationError ? (
+        <p className="flex items-center gap-1 text-xs text-destructive p-3 border rounded-lg bg-muted/20">
 <WarningCircleIcon className="size-3 shrink-0" />
-              {chartValidationError}
-            </p>
-          ) : (
-            <canvas ref={canvasRef} className="w-full max-h-48 border rounded-lg bg-white dark:bg-neutral-900" />
-          )}
-        </FieldContent>
-      </Field>
-    </FieldGroup>
+          {chartValidationError}
+        </p>
+      ) : (
+        <canvas ref={canvasRef} className="w-full max-h-48 border rounded-lg bg-white dark:bg-neutral-900" />
+      )}
+    </div>
   )
 }
 
@@ -2634,55 +2658,55 @@ function ShapeEditor({ block, onUpdate }: BlockEditorProps) {
     { value: "line", label: "Line", preview: <div className="w-full h-full flex items-center justify-center"><div className="w-6 h-0 border-t-2 border-foreground/60" /></div> },
   ]
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Shape</FieldLabel>
-        <FieldContent>
+    <div>
+      <BlockSettings>
+        <SettingsSection title="Style">
           <VariantPicker
             value={d.shapeType}
             onChange={(v) => onUpdate(block.id, { shapeType: v })}
             options={SHAPE_OPTIONS}
           />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Width</FieldLabel>
-        <FieldContent><Slider value={parseInt(d.width || "100")} onValueChange={(v) => onUpdate(block.id, { width: `${v}%` })} aria-label="Shape width" /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Height</FieldLabel>
-        <FieldContent><InputBorderless value={d.height} onChange={(e) => onUpdate(block.id, { height: e.target.value })} placeholder="50pt" /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Fill</FieldLabel>
-        <FieldContent>
-          <ColorPicker
-            value={d.fill || ""}
-            onChange={(v) => onUpdate(block.id, { fill: v })}
-          />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Stroke</FieldLabel>
-        <FieldContent>
-          <div className="flex items-center gap-2">
+        </SettingsSection>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Width">
+            <Slider value={parseInt(d.width || "100")} onValueChange={(v) => onUpdate(block.id, { width: `${v}%` })} aria-label="Shape width" />
+          </SettingsRow>
+          <SettingsRow label="Height">
+            <InputBorderless value={d.height} onChange={(e) => onUpdate(block.id, { height: e.target.value })} placeholder="50pt" />
+          </SettingsRow>
+          <SettingsRow label="Fill">
             <ColorPicker
-              value={d.stroke || ""}
-              onChange={(v) => onUpdate(block.id, { stroke: v })}
+              value={d.fill || ""}
+              onChange={(v) => onUpdate(block.id, { fill: v })}
             />
-            <InputBorderless
-              type="number"
-              min={0.5}
-              max={10}
-              step={0.5}
-              value={d.strokeWidth}
-              onChange={(e) => onUpdate(block.id, { strokeWidth: parseFloat(e.target.value) || 1 })}
-              className="w-14 h-7 text-xs"
-            />
-          </div>
-        </FieldContent>
-      </Field>
-    </FieldGroup>
+          </SettingsRow>
+          <SettingsRow label="Stroke">
+            <div className="flex items-center gap-2">
+              <ColorPicker
+                value={d.stroke || ""}
+                onChange={(v) => onUpdate(block.id, { stroke: v })}
+              />
+              <InputBorderless
+                type="number"
+                min={0.5}
+                max={10}
+                step={0.5}
+                value={d.strokeWidth}
+                onChange={(e) => onUpdate(block.id, { strokeWidth: parseFloat(e.target.value) || 1 })}
+                className="w-14 h-7 text-xs"
+              />
+            </div>
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <div className="flex justify-center py-2">
+        <svg width={`${parseInt(d.width || "100")}%`} viewBox="0 0 100 60" preserveAspectRatio="xMidYMid meet" style={{ maxHeight: 80 }} role="img" aria-label="Shape preview">
+          {d.shapeType === "rect" && <rect x="10" y="10" width="80" height="40" rx="4" fill={d.fill || "none"} stroke={d.stroke || "#94a3b8"} strokeWidth={Number(d.strokeWidth) || 1} />}
+          {d.shapeType === "circle" && <circle cx="50" cy="30" r="24" fill={d.fill || "none"} stroke={d.stroke || "#94a3b8"} strokeWidth={Number(d.strokeWidth) || 1} />}
+          {d.shapeType === "line" && <line x1="10" y1="30" x2="90" y2="30" stroke={d.stroke || "#94a3b8"} strokeWidth={Number(d.strokeWidth) || 1} />}
+        </svg>
+      </div>
+    </div>
   )
 }
 
@@ -2814,10 +2838,23 @@ function outdentItemAt(tree: ListItemNode[], path: number[]): ListItemNode[] {
   return moveUp(tree, path)
 }
 
+function insertItemAt(tree: ListItemNode[], path: number[], node: ListItemNode): ListItemNode[] {
+  const insert = (nodes: ListItemNode[], p: number[]): ListItemNode[] => {
+    const i = p[0]
+    if (p.length > 1) {
+      return nodes.map((n, idx) => (idx === i ? { ...n, children: insert(n.children, p.slice(1)) } : n))
+    }
+    return [...nodes.slice(0, i + 1), node, ...nodes.slice(i + 1)]
+  }
+  return insert(tree, path)
+}
+
 function ListEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as ListBlockData
   const [tree, setTree] = useState<ListItemNode[]>(() => parseListItems(d.items))
+  const [pendingFocusId, setPendingFocusId] = useState<string | null>(null)
   const lastEmitted = useRef<string[] | null>(null)
+  const itemRefs = useRef(new Map<string, HTMLInputElement>())
 
   useEffect(() => {
     const items = d.items || [""]
@@ -2825,6 +2862,12 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
     if (prev && prev.length === items.length && prev.every((v, i) => v === items[i])) return
     setTree(parseListItems(items))
   }, [d.items])
+
+  useEffect(() => {
+    if (!pendingFocusId) return
+    itemRefs.current.get(pendingFocusId)?.focus()
+    setPendingFocusId(null)
+  }, [pendingFocusId, tree])
 
   const commit = (next: ListItemNode[]) => {
     const items = serializeListItems(next, d.ordered)
@@ -2835,9 +2878,10 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
 
   const updateItemText = (path: number[], text: string) => commit(setItemTextAt(tree, path, text))
 
-  const addItem = () => {
+  const addItemAfter = (path?: number[]) => {
     const node: ListItemNode = { id: crypto.randomUUID(), text: "", children: [] }
-    commit([...tree, node])
+    commit(path ? insertItemAt(tree, path, node) : [...tree, node])
+    setPendingFocusId(node.id)
   }
 
   const removeItem = (path: number[]) => commit(removeItemAt(tree, path))
@@ -2862,101 +2906,124 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
   const rows = flattenTree(tree)
 
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Type</FieldLabel>
-        <FieldContent>
-          <div className="flex gap-1">
-            <button
-              type="button"
-              onClick={() => toggleOrdered(false)}
-              className={cn(
-                "flex h-7 items-center justify-center rounded-md px-3 text-xs font-semibold transition-colors",
-                !d.ordered ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
-              )}
-            >
-              <ListBulletsIcon className="size-3.5 mr-1" /> Bullet
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleOrdered(true)}
-              className={cn(
-                "flex h-7 items-center justify-center rounded-md px-3 text-xs font-semibold transition-colors",
-                d.ordered ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
-              )}
-            >
-              <ListNumbersIcon className="size-3.5 mr-1" /> Numbered
-            </button>
+    <div className="space-y-0.5 py-0.5">
+      <BlockSettings>
+        <SettingsSection title="Style">
+          <SettingsRow label="Type">
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => toggleOrdered(false)}
+                aria-label="Bullet list"
+                aria-pressed={!d.ordered}
+                className={cn(
+                  "flex h-7 items-center justify-center rounded-md px-3 text-xs font-semibold transition-colors cursor-pointer",
+                  !d.ordered ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
+                )}
+              >
+                <ListBulletsIcon className="size-3.5 mr-1" /> Bullet
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleOrdered(true)}
+                aria-label="Numbered list"
+                aria-pressed={d.ordered}
+                className={cn(
+                  "flex h-7 items-center justify-center rounded-md px-3 text-xs font-semibold transition-colors cursor-pointer",
+                  d.ordered ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
+                )}
+              >
+                <ListNumbersIcon className="size-3.5 mr-1" /> Numbered
+              </button>
+            </div>
+          </SettingsRow>
+          {d.ordered && (
+            <SettingsRow label="Start at">
+              <InputBorderless
+                type="number"
+                min={1}
+                value={d.start || 1}
+                onChange={(e) => onUpdate(block.id, { start: parseInt(e.target.value) || 1 })}
+                className="h-8 w-20"
+              />
+            </SettingsRow>
+          )}
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      {rows.map((row) => {
+        const isFirstInLevel = row.path[row.path.length - 1] === 0
+        return (
+          <div key={row.node.id} className="group/list-row relative flex items-start gap-2" style={{ paddingLeft: row.depth * 20 }}>
+            <span className="w-4 shrink-0 select-none pt-0.5 text-center text-sm leading-6 text-muted-foreground">{d.ordered ? `${row.number}.` : "•"}</span>
+            <InputBorderless
+              ref={(element) => {
+                if (element) itemRefs.current.set(row.node.id, element)
+                else itemRefs.current.delete(row.node.id)
+              }}
+              value={row.node.text}
+              onChange={(e) => updateItemText(row.path, e.target.value)}
+              placeholder={`Item ${row.number}`}
+              aria-label={`List item ${row.number}`}
+              className="h-auto flex-1 border-none bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
+              style={fontStyle(d.fontFamily)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  addItemAfter(row.path)
+                  return
+                }
+                if (e.key === "Tab") {
+                  e.preventDefault()
+                  if (e.shiftKey) outdentItem(row.path)
+                  else indentItem(row.path)
+                }
+              }}
+            />
+            <div className="absolute -right-1 top-0 hidden items-center gap-0.5 opacity-0 transition-opacity group-focus-within/list-row:opacity-100 group-hover/list-row:opacity-100 md:flex">
+              <Button variant="ghost" size="icon-xs" title="Indent" onClick={() => indentItem(row.path)} disabled={isFirstInLevel}><TextIndentIcon weight="regular" /></Button>
+              <Button variant="ghost" size="icon-xs" title="Outdent" onClick={() => outdentItem(row.path)} disabled={row.path.length < 2}><TextOutdentIcon weight="regular" /></Button>
+              <Button variant="ghost" size="icon-xs" title="Remove item" onClick={() => removeItem(row.path)} disabled={rows.length <= 1}><XIcon weight="regular" /></Button>
+            </div>
           </div>
-        </FieldContent>
-      </Field>
-      {d.ordered && (
-        <Field>
-          <FieldLabel>Start at</FieldLabel>
-          <FieldContent>
-            <InputBorderless type="number" min={1} value={d.start || 1} onChange={(e) => onUpdate(block.id, { start: parseInt(e.target.value) || 1 })} className="w-20" />
-          </FieldContent>
-        </Field>
-      )}
-      <Field>
-        <FieldLabel>Items</FieldLabel>
-        <FieldContent>
-          {rows.map((row) => {
-            const isFirstInLevel = row.path[row.path.length - 1] === 0
-            return (
-              <div key={row.node.id} className="flex gap-2 items-center mb-1" style={{ paddingLeft: row.depth * 20 }}>
-                <span className="text-xs text-muted-foreground w-4 shrink-0">{d.ordered ? `${row.number}.` : "•"}</span>
-                <InputBorderless
-                  value={row.node.text}
-                  onChange={(e) => updateItemText(row.path, e.target.value)}
-                  placeholder={`Item ${row.number}`}
-                  className="flex-1"
-                  style={fontStyle(d.fontFamily)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Tab") {
-                      e.preventDefault()
-                      if (e.shiftKey) outdentItem(row.path)
-                      else indentItem(row.path)
-                    }
-                  }}
-                />
-                <Button variant="ghost" size="icon-xs" title="Indent" onClick={() => indentItem(row.path)} disabled={isFirstInLevel}><TextIndentIcon weight="regular" /></Button>
-                <Button variant="ghost" size="icon-xs" title="Outdent" onClick={() => outdentItem(row.path)} disabled={row.path.length < 2}><TextOutdentIcon weight="regular" /></Button>
-                <Button variant="ghost" size="icon-xs" title="Remove item" onClick={() => removeItem(row.path)} disabled={rows.length <= 1}><XIcon weight="regular" /></Button>
-              </div>
-            )
-          })}
-          <Button variant="outline" size="xs" onClick={addItem} className="mt-1"><PlusIcon weight="regular" /> Add item</Button>
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
+        )
+      })}
+      <button
+        type="button"
+        onClick={() => addItemAfter()}
+        aria-label="Add item"
+        className="mt-0.5 flex items-center gap-1 rounded-md px-1 py-0.5 text-xs text-muted-foreground/70 opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 md:opacity-0 group-hover/canvas-block:opacity-100"
+      >
+        <PlusIcon weight="regular" className="size-3" /> Item
+      </button>
+    </div>
   )
 }
 
 function FootnoteEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as FootnoteBlockData
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Content (Markdown)</FieldLabel>
-        <FieldContent>
-          <MarkdownEditor
-            value={d.content}
-            onChange={(v) => onUpdate(block.id, { content: v })}
-            placeholder="Footnote text..."
-            style={fontStyle(d.fontFamily)}
-          />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Font Family</FieldLabel>
-        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
-      </Field>
-    </FieldGroup>
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <div className="text-xs text-muted-foreground">
+        <MarkdownEditor
+          value={d.content}
+          onChange={(v) => onUpdate(block.id, { content: v })}
+          placeholder="Footnote text…"
+          style={fontStyle(d.fontFamily)}
+          variant="inline"
+          minHeight="48px"
+        />
+      </div>
+    </div>
   )
 }
 
@@ -2976,59 +3043,47 @@ function RefEditor({ block, onUpdate, availableLabels = [] }: BlockEditorProps) 
 
   if (labels.length === 0 && !rawTarget) {
     return (
-      <FieldGroup>
-        <Field>
-          <FieldLabel>Target Label</FieldLabel>
-          <FieldContent>
-            <p className="text-xs text-muted-foreground">No labeled blocks in this document yet — add a label to a section or figure to make it referenceable.</p>
-          </FieldContent>
-        </Field>
-      </FieldGroup>
+      <p className="text-xs text-muted-foreground">No labeled blocks in this document yet — add a label to a section or figure to make it referenceable.</p>
     )
   }
 
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Target Label</FieldLabel>
-        <FieldContent>
-          <Select value={value} onValueChange={(v) => onUpdate(block.id, { target: v === NO_TARGET_VALUE ? "" : v })}>
-            <SelectTrigger className="w-full h-8" aria-label="Select target label">
-              <SelectValue placeholder="Select a target label">
-                {(v: unknown) => {
-                  if (!v || v === NO_TARGET_VALUE) return "No target"
-                  const match = labels.find((l) => l.label === v)
-                  if (match?.description) return `${match.label} — ${match.description}`
-                  return String(v)
-                }}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false} align="start" className="min-w-0 w-max max-w-80">
-              <SelectGroup>
-                <SelectItem value={NO_TARGET_VALUE}>No target</SelectItem>
-                {labels.map((l) => (
-                  <SelectItem key={l.label} value={l.label}>
-                    <span className="font-mono min-w-0 truncate">{l.label}</span>
-                    {l.description ? <span className="min-w-0 truncate text-muted-foreground">— {l.description}</span> : null}
-                  </SelectItem>
-                ))}
-                {rawTarget && !listed ? (
-                  <SelectItem value={normTarget}>
-                    <span className="font-mono line-through min-w-0 truncate decoration-muted-foreground/60">{rawTarget}</span>
-                    <span className="text-destructive">— label not found</span>
-                  </SelectItem>
-                ) : null}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          {rawTarget && !listed ? (
-            <p className="text-xs text-destructive mt-1.5" data-testid="dangling-target-warning">
-              Label &ldquo;{rawTarget}&rdquo; does not exist in this document — the PDF will fail to compile. Pick a label below or choose &ldquo;No target&rdquo;.
-            </p>
-          ) : null}
-        </FieldContent>
-      </Field>
-    </FieldGroup>
+    <div className="space-y-1.5">
+      <Select value={value} onValueChange={(v) => onUpdate(block.id, { target: v === NO_TARGET_VALUE ? "" : v })}>
+        <SelectTrigger className="w-auto min-w-40 h-8 rounded-full bg-muted/50 border-none shadow-none px-3 text-xs" aria-label="Select target label">
+          <SelectValue placeholder="Select a target label">
+            {(v: unknown) => {
+              if (!v || v === NO_TARGET_VALUE) return "No target"
+              const match = labels.find((l) => l.label === v)
+              if (match?.description) return `${match.label} — ${match.description}`
+              return String(v)
+            }}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false} align="start" className="min-w-0 w-max max-w-80">
+          <SelectGroup>
+            <SelectItem value={NO_TARGET_VALUE}>No target</SelectItem>
+            {labels.map((l) => (
+              <SelectItem key={l.label} value={l.label}>
+                <span className="font-mono min-w-0 truncate">{l.label}</span>
+                {l.description ? <span className="min-w-0 truncate text-muted-foreground">— {l.description}</span> : null}
+              </SelectItem>
+            ))}
+            {rawTarget && !listed ? (
+              <SelectItem value={normTarget}>
+                <span className="font-mono line-through min-w-0 truncate decoration-muted-foreground/60">{rawTarget}</span>
+                <span className="text-destructive">— label not found</span>
+              </SelectItem>
+            ) : null}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+      {rawTarget && !listed ? (
+        <p className="text-xs text-destructive mt-1.5" data-testid="dangling-target-warning">
+          Label &ldquo;{rawTarget}&rdquo; does not exist in this document — the PDF will fail to compile. Pick a label below or choose &ldquo;No target&rdquo;.
+        </p>
+      ) : null}
+    </div>
   )
 }
 
@@ -3069,39 +3124,49 @@ function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
   }, [entries])
 
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Title</FieldLabel>
-        <FieldContent><InputBorderless value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="References" /></FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Entries</FieldLabel>
-        <FieldContent>
-          {entries.map((e, i) => (
-            <div key={i} className="border rounded-lg p-3 mb-2 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium">Entry {i + 1}</span>
-                <Button variant="ghost" size="icon-xs" onClick={() => removeEntry(i)}><TrashIcon className="size-3" /></Button>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <InputBorderless value={e.key} onChange={(v) => updateEntry(i, "key", v.target.value)} placeholder="Key" className="text-xs font-mono" />
-                <InputBorderless value={e.author} onChange={(v) => updateEntry(i, "author", v.target.value)} placeholder="Author" className="text-xs" />
-                {String(e.key || "").trim() && duplicateKeys.has(String(e.key).trim()) ? (
-                  <p className="text-xs text-amber-600 dark:text-amber-500 col-span-2 -mt-1" data-testid="duplicate-key-hint">
-                    Duplicate key — the PDF auto-renames repeats (e.g. <span className="font-mono">{String(e.key).trim()}-2</span>) so every entry still renders.
-                  </p>
-                ) : null}
-                <InputBorderless value={e.title} onChange={(v) => updateEntry(i, "title", v.target.value)} placeholder="Title" className="text-xs col-span-2" />
-                <InputBorderless value={e.year} onChange={(v) => updateEntry(i, "year", v.target.value)} placeholder="Year" className="text-xs" />
-                <InputBorderless value={e.journal || e.publisher || ""} onChange={(v) => updateEntry(i, e.journal !== undefined ? "journal" : "publisher", v.target.value)} placeholder="Journal/Publisher" className="text-xs" />
-                {e.journal !== undefined && <InputBorderless value={e.volume || ""} onChange={(v) => updateEntry(i, "volume", v.target.value)} placeholder="Volume" className="text-xs" />}
-                <InputBorderless value={e.url || ""} onChange={(v) => updateEntry(i, "url", v.target.value)} placeholder="URL" className="text-xs col-span-2" />
-              </div>
+    <div className="space-y-2">
+      <InputBorderless
+        value={d.title}
+        onChange={(e) => onUpdate(block.id, { title: e.target.value })}
+        placeholder="References"
+        aria-label="Bibliography title"
+        className={cn(GHOST_INPUT_CLASS, "text-lg font-semibold")}
+      />
+      <div className="space-y-2">
+        {entries.map((e, i) => (
+          <div key={i} className="group/bib-entry relative border rounded-lg p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium">Entry {i + 1}</span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => removeEntry(i)}
+                aria-label={`Remove entry ${i + 1}`}
+                className="opacity-0 transition-opacity group-focus-within/bib-entry:opacity-100 group-hover/bib-entry:opacity-100"
+              >
+                <TrashIcon className="size-3" />
+              </Button>
             </div>
-          ))}
-          <Button variant="outline" size="xs" onClick={addEntry} className="mt-1"><PlusIcon weight="regular" /> Add entry</Button>
-        </FieldContent>
-      </Field>
-    </FieldGroup>
+            <div className="grid grid-cols-2 gap-2">
+              <InputBorderless value={e.key} onChange={(v) => updateEntry(i, "key", v.target.value)} placeholder="Key" className="text-xs font-mono" />
+              <InputBorderless value={e.author} onChange={(v) => updateEntry(i, "author", v.target.value)} placeholder="Author" className="text-xs" />
+              {String(e.key || "").trim() && duplicateKeys.has(String(e.key).trim()) ? (
+                <p className="text-xs text-amber-600 dark:text-amber-500 col-span-2 -mt-1" data-testid="duplicate-key-hint">
+                  Duplicate key — the PDF auto-renames repeats (e.g. <span className="font-mono">{String(e.key).trim()}-2</span>) so every entry still renders.
+                </p>
+              ) : null}
+              <InputBorderless value={e.title} onChange={(v) => updateEntry(i, "title", v.target.value)} placeholder="Title" className="text-xs col-span-2" />
+              <InputBorderless value={e.year} onChange={(v) => updateEntry(i, "year", v.target.value)} placeholder="Year" className="text-xs" />
+              <InputBorderless value={e.journal || e.publisher || ""} onChange={(v) => updateEntry(i, e.journal !== undefined ? "journal" : "publisher", v.target.value)} placeholder="Journal/Publisher" className="text-xs" />
+              {e.journal !== undefined && <InputBorderless value={e.volume || ""} onChange={(v) => updateEntry(i, "volume", v.target.value)} placeholder="Volume" className="text-xs" />}
+              <InputBorderless value={e.url || ""} onChange={(v) => updateEntry(i, "url", v.target.value)} placeholder="URL" className="text-xs col-span-2" />
+            </div>
+          </div>
+        ))}
+        <QuietAddButton label="Add entry" onClick={addEntry}>
+          <PlusIcon weight="regular" className="size-3" /> Entry
+        </QuietAddButton>
+      </div>
+    </div>
   )
 }

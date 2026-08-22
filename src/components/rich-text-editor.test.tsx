@@ -63,6 +63,7 @@ function createMockEditor() {
   return {
     isEditable: true,
     isFocused: false,
+    isDestroyed: false,
     isActive: mockIsActive,
     chain: () => ({
       ...chainable(),
@@ -73,6 +74,8 @@ function createMockEditor() {
     },
     getHTML: mockGetHTML,
     view: createMockView(),
+    on: vi.fn(),
+    off: vi.fn(),
     destroy: vi.fn(),
   }
 }
@@ -104,19 +107,10 @@ vi.mock("@/lib/slash-commands", () => ({
   filterSlashCommands: () => [{ type: "section", label: "Section", keywords: ["section"] }],
 }))
 
-vi.mock("@phosphor-icons/react", () => ({
-  TextBIcon: () => <span data-testid="icon-bold" />,
-  TextItalicIcon: () => <span data-testid="icon-italic" />,
-  TextUnderlineIcon: () => <span data-testid="icon-underline" />,
-  CodeIcon: () => <span data-testid="icon-code" />,
-  ListIcon: () => <span data-testid="icon-list" />,
-  ListNumbersIcon: () => <span data-testid="icon-list-numbers" />,
-  TextHOneIcon: () => <span data-testid="icon-h1" />,
-  TextHTwoIcon: () => <span data-testid="icon-h2" />,
-  TextHThreeIcon: () => <span data-testid="icon-h3" />,
-  LinkIcon: () => <span data-testid="icon-link" />,
-  NotePencilIcon: () => <span data-testid="icon-note-pencil" />,
-}))
+vi.mock("@phosphor-icons/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@phosphor-icons/react")>()
+  return { ...actual }
+})
 
 import { RichTextEditor } from "./rich-text-editor"
 import { useEditor } from "@tiptap/react"

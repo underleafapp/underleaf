@@ -18,6 +18,7 @@ vi.mock("@/components/block-editor", () => ({
 }))
 
 import { DocumentCanvas, type DocumentCanvasProps } from "./document-canvas"
+import { BlockSettings } from "./block-shell"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 
 function block(id: string, type = "section", data: Record<string, unknown> = {}): any {
@@ -35,7 +36,6 @@ function props(overrides: Partial<DocumentCanvasProps> = {}): DocumentCanvasProp
     activeBlockId: "intro",
     title: "Doc",
     onTitleChange: vi.fn(),
-    onActivate: vi.fn(),
     onScrollActivate: vi.fn(),
     onMove: vi.fn(),
     onDuplicate: vi.fn(),
@@ -58,11 +58,15 @@ afterEach(() => {
 })
 
 describe("DocumentCanvas", () => {
-  it("renders the active block as an editor and the rest as previews", () => {
+  it("renders unified block types as persistent editors", () => {
     render(<DocumentCanvas {...props()} />)
-    expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "intro")
-    expect(screen.getByRole("button", { name: /Edit Mermaid Diagram, block 2 of 3/i })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /Edit Outro, block 3 of 3/i })).toBeInTheDocument()
+    const editors = screen.getAllByTestId("block-editor")
+    expect(editors).toHaveLength(3)
+    expect(editors[0]).toHaveAttribute("data-block-id", "intro")
+    expect(editors[1]).toHaveAttribute("data-block-id", "diagram")
+    expect(editors[2]).toHaveAttribute("data-block-id", "outro")
+    // Mermaid is a unified type now: it never swaps to a preview row.
+    expect(screen.queryByRole("button", { name: /Edit Mermaid Diagram, block 2 of 3/i })).not.toBeInTheDocument()
     expect(screen.getByDisplayValue("Doc")).toBeInTheDocument()
   })
 
@@ -73,19 +77,15 @@ describe("DocumentCanvas", () => {
     expect(onAddFirstBlock).toHaveBeenCalledTimes(1)
   })
 
-  it("activates a preview on click and keyboard", () => {
-    const onActivate = vi.fn()
-    render(<DocumentCanvas {...props({ onActivate })} />)
+  it("renders every block as a persistent editor with no preview rows", () => {
+    const blocks = [...props().blocks, block("contents", "toc", { title: "Contents" })]
+    render(<DocumentCanvas {...props({ blocks })} />)
 
-    fireEvent.click(screen.getByRole("button", { name: /Edit Outro/i }))
-    expect(onActivate).toHaveBeenCalledWith("outro")
-
-    const row = screen.getByRole("button", { name: /Edit Mermaid Diagram/i })
-    fireEvent.keyDown(row, { key: "Enter" })
-    expect(onActivate).toHaveBeenCalledWith("diagram")
+    expect(screen.queryByRole("button", { name: /Edit Contents/i })).not.toBeInTheDocument()
+    expect(screen.getAllByTestId("block-editor")).toHaveLength(4)
   })
 
-  it("renders rich previews for math, code, tables and charts", () => {
+  it("renders persistent editors for math, code, tables and charts", () => {
     const blocks = [
       block("m", "math", { equation: "x^2" }),
       block("c", "code", { code: "print(1)" }),
@@ -94,12 +94,24 @@ describe("DocumentCanvas", () => {
       block("hr", "hr", {}),
     ]
     render(<DocumentCanvas {...props({ blocks, activeBlockId: null })} />)
-    // Math previews fall back to the raw equation while compiling.
-    expect(screen.getByText("x^2")).toBeInTheDocument()
-    expect(screen.getByText("print(1)")).toBeInTheDocument()
-    expect(screen.getByText("A")).toBeInTheDocument()
-    // Block quotes without a resolvable title fall back to the type name.
-    expect(screen.getByText("Block Quote")).toBeInTheDocument()
+    // Every type renders its editor persistently — there is no preview DOM.
+    const editors = screen.getAllByTestId("block-editor")
+    expect(editors.map((editor) => editor.getAttribute("data-block-id"))).toEqual(["m", "c", "t", "q", "hr"])
+    expect(screen.queryByText("x^2")).not.toBeInTheDocument()
+  })
+
+  it("exposes registered block settings through the gutter popover", () => {
+    const renderEditor = (b: any) => (
+      <div data-testid="block-editor" data-block-id={b.id}>
+        <BlockSettings>
+          <div data-testid="block-settings-content">Section settings</div>
+        </BlockSettings>
+      </div>
+    )
+    render(<DocumentCanvas {...props({ renderEditor })} />)
+    const trigger = screen.getByRole("button", { name: /Settings for Intro/i })
+    fireEvent.click(trigger)
+    expect(screen.getByTestId("block-settings-content")).toBeInTheDocument()
   })
 
   it("updates the document title through the canvas input", () => {

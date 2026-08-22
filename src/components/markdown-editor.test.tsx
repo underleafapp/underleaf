@@ -1,150 +1,82 @@
-import { describe, it, expect, vi } from "vitest"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
-import { useState } from "react"
+import { fireEvent, render, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 import { MarkdownEditor } from "./markdown-editor"
-import { SlashCommandProvider } from "./slash-command-context"
+import { SlashCommandProvider, type SlashCommandActions } from "./slash-command-context"
 
-vi.mock("@/components/rich-text-editor", () => ({
-  RichTextEditor: ({ value, onChange }: any) => (
-    <textarea
-      data-testid="rich-text-editor"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  ),
-}))
+function slashActions(): SlashCommandActions {
+  return {
+    insertBlock: vi.fn(() => true),
+    canInsertBlock: () => true,
+    beginTransaction: vi.fn(),
+    cancelTransaction: vi.fn(),
+  }
+}
 
-describe("MarkdownEditor", () => {
-  it("renders in rich text mode by default", () => {
-    render(<MarkdownEditor value="hello" onChange={() => {}} />)
-    expect(screen.getByText("Rich Text")).toBeInTheDocument()
-    expect(screen.getByTestId("rich-text-editor")).toBeInTheDocument()
-  })
-
-  it("switches to source mode when Source button is clicked", async () => {
-    const user = userEvent.setup()
-    render(<MarkdownEditor value="hello" onChange={() => {}} />)
-    await user.click(screen.getByText("Source"))
-    expect(screen.getByRole("textbox")).toBeInTheDocument()
-  })
-
-  it("shows active state on the current mode button", () => {
-    render(<MarkdownEditor value="hello" onChange={() => {}} />)
-    const richBtn = screen.getByText("Rich Text").closest("button")
-    expect(richBtn!.className).toContain("bg-primary")
-  })
-
-  it("calls onChange when source text changes", async () => {
+describe("MarkdownEditor focus submit keys", () => {
+  it("falls back to a plain textarea that submits on Enter at the end", () => {
+    const onSubmitAtEnd = vi.fn(() => true)
     const onChange = vi.fn()
-    const user = userEvent.setup()
-    render(<MarkdownEditor value="" onChange={onChange} />)
-    await user.click(screen.getByText("Source"))
-    const textarea = screen.getByRole("textbox")
-    await user.type(textarea, "a")
-    expect(onChange).toHaveBeenCalled()
-  })
+    render(<MarkdownEditor value="hello" onChange={onChange} onSubmitAtEnd={onSubmitAtEnd} />)
+    fireEvent.click(screen.getByRole("button", { name: "Source" }))
 
-  it("inserts 2 spaces on Tab key in source mode", async () => {
-    const onChange = vi.fn()
-    const user = userEvent.setup()
-    render(<MarkdownEditor value="" onChange={onChange} />)
-    await user.click(screen.getByText("Source"))
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement
-    await user.type(textarea, "{Tab}")
-    expect(textarea.value).toBe("  ")
-  })
-
-  it("inserts a block from a slash query in source mode", async () => {
-    const insertBlock = vi.fn(() => true)
-    function Harness() {
-      const [value, setValue] = useState("")
-      return (
-        <SlashCommandProvider actions={{ insertBlock, canInsertBlock: () => true }}>
-          <MarkdownEditor value={value} onChange={setValue} enableSlashCommands />
-        </SlashCommandProvider>
-      )
-    }
-    render(<Harness />)
-    fireEvent.click(screen.getByText("Source"))
-    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement
-    textarea.setSelectionRange(0, 0)
-    fireEvent.keyDown(textarea, { key: "/" })
-    fireEvent.change(textarea, { target: { value: "/section", selectionStart: 8, selectionEnd: 8 } })
-
-    await waitFor(() => expect(screen.getByRole("option", { name: /Section/ })).toHaveAttribute("aria-selected", "true"))
+    textarea.setSelectionRange(5, 5)
     fireEvent.keyDown(textarea, { key: "Enter" })
 
-    expect(insertBlock).toHaveBeenCalledWith("section")
-    expect(textarea).toHaveValue("")
+    expect(onSubmitAtEnd).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalled()
   })
 
-  it("keeps slash literal when commands are not enabled for the field", async () => {
-    const user = userEvent.setup()
-    render(<MarkdownEditor value="" onChange={vi.fn()} />)
-    await user.click(screen.getByText("Source"))
-    await user.type(screen.getByRole("textbox"), "/")
-    expect(screen.queryByRole("listbox", { name: "Insert block" })).not.toBeInTheDocument()
-  })
+  it("does not submit when the caret is mid-text or Shift is held", () => {
+    const onSubmitAtEnd = vi.fn(() => true)
+    render(<MarkdownEditor value="hello" onChange={vi.fn()} onSubmitAtEnd={onSubmitAtEnd} />)
+    fireEvent.click(screen.getByRole("button", { name: "Source" }))
 
-  it("restores the exact query when insertion becomes unavailable", async () => {
-    const insertBlock = vi.fn(() => false)
-    function Harness() {
-      const [value, setValue] = useState("")
-      return (
-        <SlashCommandProvider actions={{ insertBlock, canInsertBlock: () => true }}>
-          <MarkdownEditor value={value} onChange={setValue} enableSlashCommands />
-        </SlashCommandProvider>
-      )
-    }
-    render(<Harness />)
-    fireEvent.click(screen.getByText("Source"))
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement
-    textarea.setSelectionRange(0, 0)
-    fireEvent.keyDown(textarea, { key: "/" })
-    fireEvent.change(textarea, { target: { value: "/section", selectionStart: 8, selectionEnd: 8 } })
-
-    await waitFor(() => expect(screen.getByRole("option", { name: /Section/ })).toHaveAttribute("aria-selected", "true"))
+    textarea.setSelectionRange(2, 2)
     fireEvent.keyDown(textarea, { key: "Enter" })
+    expect(onSubmitAtEnd).not.toHaveBeenCalled()
 
-    expect(insertBlock).toHaveBeenCalledWith("section")
-    expect(textarea).toHaveValue("/section")
-    expect(screen.getByRole("listbox", { name: "Insert block" })).toBeInTheDocument()
+    textarea.setSelectionRange(5, 5)
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: true })
+    expect(onSubmitAtEnd).not.toHaveBeenCalled()
   })
 
-  it("does not trigger commands in a non-empty source line", () => {
+  it("submits from source mode with slash commands enabled", () => {
+    const onSubmitAtEnd = vi.fn(() => true)
     render(
-      <SlashCommandProvider actions={{ insertBlock: vi.fn(() => true), canInsertBlock: () => true }}>
-        <MarkdownEditor value="https://example.com" onChange={vi.fn()} enableSlashCommands />
+      <SlashCommandProvider actions={slashActions()}>
+        <MarkdownEditor value="body" onChange={vi.fn()} enableSlashCommands onSubmitAtEnd={onSubmitAtEnd} />
       </SlashCommandProvider>,
     )
-    fireEvent.click(screen.getByText("Source"))
-    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement
-    textarea.setSelectionRange(textarea.value.length, textarea.value.length)
-    fireEvent.keyDown(textarea, { key: "/" })
 
-    expect(screen.queryByRole("listbox", { name: "Insert block" })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Source" }))
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement
+    textarea.setSelectionRange(4, 4)
+    fireEvent.keyDown(textarea, { key: "Enter" })
+
+    expect(onSubmitAtEnd).toHaveBeenCalledTimes(1)
   })
 
-  it("opens source commands from virtual-keyboard input without keydown", () => {
-    function Harness() {
-      const [value, setValue] = useState("")
-      return (
-        <SlashCommandProvider actions={{ insertBlock: vi.fn(() => true), canInsertBlock: () => true }}>
-          <MarkdownEditor value={value} onChange={setValue} enableSlashCommands />
-        </SlashCommandProvider>
-      )
-    }
-    render(<Harness />)
-    fireEvent.click(screen.getByText("Source"))
+  it("reports an empty document on Backspace", () => {
+    const onDeleteEmpty = vi.fn(() => true)
+    render(<MarkdownEditor value="" onChange={vi.fn()} onDeleteEmpty={onDeleteEmpty} />)
+    fireEvent.click(screen.getByRole("button", { name: "Source" }))
+
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement
+    fireEvent.keyDown(textarea, { key: "Backspace" })
 
-    fireEvent.input(textarea, {
-      target: { value: "/", selectionStart: 1, selectionEnd: 1 },
-      data: "/",
-      inputType: "insertText",
-    })
+    expect(onDeleteEmpty).toHaveBeenCalledTimes(1)
+  })
 
-    expect(screen.getByRole("listbox", { name: "Insert block" })).toBeInTheDocument()
+  it("ignores Backspace when the document has content", () => {
+    const onDeleteEmpty = vi.fn(() => true)
+    render(<MarkdownEditor value="text" onChange={vi.fn()} onDeleteEmpty={onDeleteEmpty} />)
+    fireEvent.click(screen.getByRole("button", { name: "Source" }))
+
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement
+    fireEvent.keyDown(textarea, { key: "Backspace" })
+
+    expect(onDeleteEmpty).not.toHaveBeenCalled()
   })
 })

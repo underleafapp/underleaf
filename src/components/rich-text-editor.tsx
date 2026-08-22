@@ -18,6 +18,7 @@ import { logger } from "@/lib/client-logger"
 import TurndownService from "turndown"
 import { DynamicVariable } from "@/components/dynamic-variable-extension"
 import { SlashCommandMenu, SLASH_COMMAND_LIST_ID, type SlashMenuPosition } from "@/components/slash-command-menu"
+import { SelectionToolbar } from "@/components/selection-toolbar"
 import { useSlashCommandActions } from "@/components/slash-command-context"
 import { filterSlashCommands } from "@/lib/slash-commands"
 import type { BlockType } from "@/types/block"
@@ -100,6 +101,10 @@ interface RichTextEditorProps {
   minHeight?: string
   /** Optional CSS style for the ProseMirror surface. */
   style?: CSSProperties
+  /** Enter pressed with the caret at the very end of the document (outside code/lists). Return true if handled. */
+  onSubmitAtEnd?: () => boolean
+  /** Backspace pressed on an empty document. Return true if handled. */
+  onDeleteEmpty?: () => boolean
 }
 
 function MenuBar({ editor }: { editor: Editor | null }) {
@@ -151,12 +156,16 @@ function Quote1(props: { className?: string }) {
   )
 }
 
-export function RichTextEditor({ value, onChange, placeholder, minHeight = "200px", style }: RichTextEditorProps) {
+export function RichTextEditor({ value, onChange, placeholder, minHeight = "200px", style, onSubmitAtEnd, onDeleteEmpty }: RichTextEditorProps) {
   const slashActions = useSlashCommandActions()
   const slashActionsRef = useRef(slashActions)
   slashActionsRef.current = slashActions
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
+  const submitAtEndRef = useRef(onSubmitAtEnd)
+  submitAtEndRef.current = onSubmitAtEnd
+  const deleteEmptyRef = useRef(onDeleteEmpty)
+  deleteEmptyRef.current = onDeleteEmpty
   const lastEmittedValueRef = useRef<string | null>(null)
   const slashViewRef = useRef<EditorView | null>(null)
   const slashCommitInProgressRef = useRef(false)
@@ -310,6 +319,31 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
       return false
     }
 
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !event.metaKey && !event.ctrlKey && submitAtEndRef.current) {
+      const { state } = view
+      const { selection } = state
+      const parentType = selection.$from.parent.type.name
+      if (
+        selection.empty
+        && selection.to === state.doc.content.size - 1
+        && parentType !== "codeBlock"
+        && parentType !== "listItem"
+        && submitAtEndRef.current()
+      ) {
+        event.preventDefault()
+        return true
+      }
+    }
+    if (event.key === "Backspace" && !event.isComposing && deleteEmptyRef.current) {
+      const { state } = view
+      if (state.doc.childCount <= 1 && state.doc.textContent.length === 0) {
+        if (deleteEmptyRef.current()) {
+          event.preventDefault()
+          return true
+        }
+      }
+    }
+
     if (event.key !== "/" || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return false
     return openSlashMenu(view, view.state.selection.from, view.state.selection.to)
   }
@@ -353,7 +387,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
     onBlur: () => closeSlashMenu(),
     editorProps: {
       attributes: {
-        class: "prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] px-3 py-2 cursor-text caret-foreground",
+        class: "prose prose-sm dark:prose-invert max-w-none focus:outline-none px-3 py-2 cursor-text caret-foreground",
       },
       handlePaste: (view, event) => {
         const text = event.clipboardData?.getData("text/plain")
@@ -453,7 +487,8 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
       }}
     >
       <MenuBar editor={editor} />
-      <EditorContent editor={editor} data-editor-primary className="flex-1 [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[200px] [&_.ProseMirror]:h-full [&_.ProseMirror]:cursor-text [&_.ProseMirror]:caret-foreground" style={style} />
+      <EditorContent editor={editor} data-editor-primary className="flex-1 [&_.ProseMirror]:outline-none [&_.ProseMirror]:h-full [&_.ProseMirror]:cursor-text [&_.ProseMirror]:caret-foreground" style={style} />
+      <SelectionToolbar editor={editor} />
       {slashMenu && slashActions && (
         <SlashCommandMenu
           query={slashMenu.query}

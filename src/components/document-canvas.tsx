@@ -1,12 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CopyIcon,
-  DotsSixVerticalIcon,
   PlusIcon,
   SlidersHorizontalIcon,
-  TrashIcon,
 } from "@phosphor-icons/react"
 import {
   DndContext,
@@ -17,33 +12,21 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core"
-import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
-import { CSS } from "@dnd-kit/utilities"
+import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { BlockPickerContent } from "@/components/block-picker-popover"
+import { BlockShell } from "@/components/block-shell"
 import { getOutlineTitle } from "@/lib/document-outline"
 import { ActiveBlockActionsProvider } from "@/components/active-block-actions"
-import { BarChartBlockPreview, CodeBlockPreview, MathBlockPreview, MermaidBlockPreview, TableBlockPreview } from "@/components/block-previews"
-import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { countDocumentWords } from "@/lib/document-stats"
 import { cn } from "@/lib/utils"
-import type { BarChartBlockData, Block, BlockType, MermaidTheme, TableBlockData } from "@/types/block"
+import type { Block, BlockType } from "@/types/block"
 
 export interface DocumentCanvasProps {
   blocks: Block[]
   activeBlockId: string | null
   title: string
   onTitleChange: (title: string) => void
-  /** Explicit activation (click / keyboard / sidebar): the parent focuses the block editor. */
-  onActivate: (blockId: string) => void
   /** Passive activation while scrolling: expands the block without stealing focus. */
   onScrollActivate: (blockId: string) => void
   onMove: (blockId: string, direction: -1 | 1) => void
@@ -56,101 +39,6 @@ export interface DocumentCanvasProps {
   renderEditor: (block: Block) => ReactNode
 }
 
-function textPreview(block: Block): string {
-  const data = block.data as Record<string, unknown>
-  const preferredKeys = ["content", "code", "text", "question", "solution", "description", "body", "expression"]
-  for (const key of preferredKeys) {
-    const value = data[key]
-    if (typeof value === "string" && value.trim()) {
-      const trimmed = value.trim()
-      return trimmed.length > 1_600 ? `${trimmed.slice(0, 1_600)}…` : trimmed
-    }
-  }
-  return ""
-}
-
-const BlockPreview = memo(function BlockPreview({ block }: { block: Block }) {
-  const data = block.data as Record<string, unknown>
-  const preview = textPreview(block)
-  const title = getOutlineTitle(block)
-  const imageSource = typeof data.preview === "string" && data.preview
-    ? data.preview
-    : typeof data.imageUrl === "string"
-      ? data.imageUrl
-      : null
-
-  if (block.type === "hr") return <div className="my-4 h-px bg-border" />
-  if (block.type === "pagebreak") {
-    return <div className="my-4 flex items-center gap-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground"><span className="h-px flex-1 border-t border-dashed" />Page break<span className="h-px flex-1 border-t border-dashed" /></div>
-  }
-  if (block.type === "image" && imageSource) {
-    return (
-      <figure className="space-y-2">
-        <img src={imageSource} alt={typeof data.alt === "string" ? data.alt : ""} loading="lazy" decoding="async" className="max-h-80 max-w-full rounded-lg object-contain" />
-        {typeof data.caption === "string" && data.caption && <figcaption className="text-xs text-muted-foreground">{data.caption}</figcaption>}
-      </figure>
-    )
-  }
-  if (block.type === "code") {
-    return preview ? <CodeBlockPreview code={preview} /> : <p className="text-sm italic text-muted-foreground">Empty code block</p>
-  }
-  if (block.type === "math" && typeof data.equation === "string" && data.equation.trim()) {
-    return <MathBlockPreview equation={data.equation} isBlock={data.isBlock !== false} />
-  }
-  if (block.type === "mermaid" && typeof data.source === "string" && data.source.trim()) {
-    return <MermaidBlockPreview source={data.source} theme={typeof data.theme === "string" ? data.theme as MermaidTheme : undefined} />
-  }
-  if (block.type === "barchart") {
-    const chartData = block.data as BarChartBlockData
-    const hasChartData = (Array.isArray(chartData.labels) && chartData.labels.length > 0)
-      || (Array.isArray(chartData.datasets) && chartData.datasets.some((dataset) => Array.isArray(dataset.data) && dataset.data.length > 0))
-    if (hasChartData) return <BarChartBlockPreview data={chartData} />
-  }
-  if (block.type === "table") {
-    const tableData = block.data as TableBlockData
-    if ((Array.isArray(tableData.headers) && tableData.headers.length > 0) || (Array.isArray(tableData.rows) && tableData.rows.length > 0)) {
-      return <TableBlockPreview data={tableData} />
-    }
-  }
-  if (block.type === "blockquote") {
-    return <blockquote className="border-l-2 border-foreground/25 pl-4 text-sm italic text-foreground/80 whitespace-pre-wrap">{preview || title}</blockquote>
-  }
-  if (block.type === "section" || block.type === "appendix") {
-    const level = typeof data.level === "number" ? data.level : 1
-    return (
-      <div className="space-y-2">
-        <p className={cn("font-semibold tracking-tight", level <= 1 ? "text-2xl" : level === 2 ? "text-xl" : "text-lg")}>{title}</p>
-        <p className={cn("whitespace-pre-wrap text-sm leading-7 text-foreground/80", !preview && "italic text-muted-foreground")}>{preview || "Empty text block — click to write"}</p>
-      </div>
-    )
-  }
-  return (
-    <div className="space-y-1.5">
-      <p className="text-sm font-semibold">{title}</p>
-      <p className={cn("whitespace-pre-wrap text-sm leading-6 text-foreground/75", !preview && "text-muted-foreground")}>{preview || `${block.type.charAt(0).toUpperCase()}${block.type.slice(1)} block`}</p>
-    </div>
-  )
-})
-
-function InsertBlockPicker({ ariaLabel, className, children, onInsert }: {
-  ariaLabel: string
-  className?: string
-  children: ReactNode
-  onInsert: (type: BlockType) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const pinnedTypes = useEditorUIStore((s) => s.pinnedBlockTypes)
-  const onTogglePin = useEditorUIStore((s) => s.togglePinnedType)
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="sm" className={className} aria-label={ariaLabel}>{children}</Button>} />
-      <PopoverContent align="start" className="w-56 max-h-[70vh] overflow-y-auto p-2 pb-3" sideOffset={6}>
-        <BlockPickerContent onAdd={onInsert} onClose={() => setOpen(false)} pinnedTypes={pinnedTypes} onTogglePin={onTogglePin} />
-      </PopoverContent>
-    </Popover>
-  )
-}
-
 interface CanvasBlockRowProps {
   block: Block
   index: number
@@ -158,7 +46,6 @@ interface CanvasBlockRowProps {
   active: boolean
   menuOpen: boolean
   onMenuOpenChange: (blockId: string | null) => void
-  onSelect: (blockId: string) => void
   onMove: (blockId: string, direction: -1 | 1) => void
   onDuplicate: (blockId: string) => void
   onDelete: (blockId: string) => void
@@ -175,7 +62,6 @@ function CanvasBlockRow({
   active,
   menuOpen,
   onMenuOpenChange,
-  onSelect,
   onMove,
   onDuplicate,
   onDelete,
@@ -185,104 +71,32 @@ function CanvasBlockRow({
   rowRef,
 }: CanvasBlockRowProps) {
   const blockTitle = getOutlineTitle(block)
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: block.id })
 
   return (
-    <article
-      ref={(element) => {
-        setNodeRef(element)
-        rowRef?.(element)
-      }}
-      data-canvas-block-id={block.id}
-      data-active={active || undefined}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn(
-        "group/canvas-block relative rounded-xl py-3 pl-2 pr-12 transition-colors md:px-4",
-        active ? "bg-muted/35 ring-1 ring-border/50" : "hover:bg-muted/25",
-        block.disabled && "opacity-55",
-        isDragging && "z-20 bg-background shadow-lg ring-1 ring-border opacity-90",
-      )}
+    <BlockShell
+      id={block.id}
+      title={blockTitle}
+      index={index}
+      count={count}
+      active={active}
+      disabled={block.disabled}
+      menuOpen={menuOpen}
+      onMenuOpenChange={onMenuOpenChange}
+      onMove={onMove}
+      onDuplicate={onDuplicate}
+      onDelete={onDelete}
+      onInsertAfter={onInsertAfter}
+      rowRef={rowRef}
     >
-      <div className="absolute right-1 top-2 flex items-center gap-0.5 transition-opacity md:-left-8 md:right-auto md:top-3 md:opacity-0 md:group-hover/canvas-block:opacity-100 md:group-focus-within/canvas-block:opacity-100">
-        <InsertBlockPicker
-          ariaLabel={`Insert block after ${blockTitle}`}
-          className="size-7 p-0"
-          onInsert={(type) => onInsertAfter(block.id, type)}
-        >
-          <PlusIcon className="size-3.5" />
-        </InsertBlockPicker>
-        <DropdownMenu open={menuOpen} onOpenChange={(open) => onMenuOpenChange(open ? block.id : null)}>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Actions for ${blockTitle}, block ${index + 1} of ${count}`}
-                className={cn(isDragging ? "cursor-grabbing" : "cursor-grab touch-none")}
-                {...attributes}
-                {...listeners}
-              >
-                <DotsSixVerticalIcon className="size-4" />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="start" className="w-44">
-            <DropdownMenuItem disabled={index === 0} onClick={() => onMove(block.id, -1)}><ArrowUpIcon className="size-4" />Move up</DropdownMenuItem>
-            <DropdownMenuItem disabled={index === count - 1} onClick={() => onMove(block.id, 1)}><ArrowDownIcon className="size-4" />Move down</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onDuplicate(block.id)}><CopyIcon className="size-4" />Duplicate</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => onDelete(block.id)}><TrashIcon className="size-4" />Delete</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-
-      {active ? (
-        <ActiveBlockActionsProvider
-          actions={{
-            createNextBlock: () => onInsertAfter(block.id),
-            removeCurrentBlock: () => onDeleteEmpty(block.id),
-          }}
-        >
-          <div key={block.id}>{renderEditor(block)}</div>
-        </ActiveBlockActionsProvider>
-      ) : (
-        <div
-          role="button"
-          tabIndex={0}
-          aria-label={`Edit ${blockTitle}, block ${index + 1} of ${count}`}
-          className="block w-full cursor-pointer rounded-lg px-2 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-          onClick={(event) => {
-            if ((event.target as HTMLElement).closest("button")) return
-            onSelect(block.id)
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault()
-              onSelect(block.id)
-            }
-          }}
-        >
-          <BlockPreview block={block} />
-        </div>
-      )}
-
-      <div className="mt-2 flex justify-center md:hidden">
-        <InsertBlockPicker
-          ariaLabel={`Add block below ${blockTitle}`}
-          className="gap-1"
-          onInsert={(type) => onInsertAfter(block.id, type)}
-        >
-          <PlusIcon className="size-3" />Add below
-        </InsertBlockPicker>
-      </div>
-    </article>
+      <ActiveBlockActionsProvider
+        actions={{
+          createNextBlock: () => onInsertAfter(block.id),
+          removeCurrentBlock: () => onDeleteEmpty(block.id),
+        }}
+      >
+        <div key={block.id}>{renderEditor(block)}</div>
+      </ActiveBlockActionsProvider>
+    </BlockShell>
   )
 }
 
@@ -351,7 +165,6 @@ export function DocumentCanvas({
   activeBlockId,
   title,
   onTitleChange,
-  onActivate,
   onScrollActivate,
   onMove,
   onDuplicate,
@@ -529,7 +342,6 @@ export function DocumentCanvas({
                       active={block.id === activeBlockId}
                       menuOpen={menuOpenFor === block.id}
                       onMenuOpenChange={setMenuOpenFor}
-                      onSelect={onActivate}
                       onMove={onMove}
                       onDuplicate={onDuplicate}
                       onDelete={onDelete}

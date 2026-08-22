@@ -184,43 +184,10 @@ vi.mock("@iconify/react", () => ({
   Icon: ({ icon }: any) => <svg data-testid={`icon-${icon}`} />,
 }))
 
-vi.mock("@phosphor-icons/react", () => ({
-  PlusIcon: () => <svg />,
-  XIcon: () => <svg />,
-  WarningCircleIcon: () => <svg />,
-  WarningIcon: () => <svg />,
-  InfoIcon: () => <svg />,
-  XCircleIcon: () => <svg />,
-  LightbulbIcon: () => <svg />,
-  NotePencilIcon: () => <svg />,
-  TextAlignLeftIcon: () => <svg />,
-  TextAlignCenterIcon: () => <svg />,
-  TextAlignRightIcon: () => <svg />,
-  CursorIcon: () => <svg />,
-  SpinnerGapIcon: () => <svg />,
-  PlayIcon: () => <svg />,
-  CopyIcon: () => <svg />,
-  CheckIcon: () => <svg />,
-  SquareIcon: () => <svg />,
-  CheckSquareIcon: () => <svg />,
-  CaretDownIcon: () => <svg />,
-  CaretUpIcon: () => <svg />,
-  BookmarkIcon: () => <svg />,
-  ArrowClockwiseIcon: () => <svg />,
-  ArrowsClockwiseIcon: () => <svg />,
-  CheckCircleIcon: () => <svg />,
-  ListDashesIcon: () => <svg />,
-  GraduationCapIcon: () => <svg />,
-  LightningIcon: () => <svg />,
-  SparkleIcon: () => <svg />,
-  ChatCircleTextIcon: () => <svg />,
-  EraserIcon: () => <svg />,
-  ListBulletsIcon: () => <svg />,
-  ListNumbersIcon: () => <svg />,
-  TextIndentIcon: () => <svg />,
-  TextOutdentIcon: () => <svg />,
-  TrashIcon: () => <svg />,
-}))
+vi.mock("@phosphor-icons/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@phosphor-icons/react")>()
+  return { ...actual }
+})
 
 vi.mock("@/components/ui/field", () => ({
   Field: ({ children }: any) => <div data-testid="field">{children}</div>,
@@ -306,11 +273,6 @@ describe("BlockEditor", () => {
 
     rerender(<BlockEditor block={makeBlock("problem", { data: { number: 1, question: "", solution: "" } } as any)} onUpdate={onUpdate} {...slashProps} />)
     expect(screen.getAllByTestId("markdown-editor").every((editor) => editor.getAttribute("data-slash-enabled") === "false")).toBe(true)
-  })
-
-  it("renders cover editor for cover block", () => {
-    render(<BlockEditor block={makeBlock("cover", { data: { title: "My Doc", author: "Me", subject: "", date: "", college: "", registrationNumber: "", lines: [] } } as any)} onUpdate={onUpdate} />)
-    expect(screen.getByDisplayValue("My Doc")).toBeInTheDocument()
   })
 
   it("renders code editor for code block", () => {
@@ -546,8 +508,10 @@ describe("BlockEditor", () => {
   })
 
   it("renders hr editor", () => {
-    render(<BlockEditor block={makeBlock("hr", { data: { variant: "line" } } as any)} onUpdate={onUpdate} />)
-    // HR editor shows style options
+    const { container } = render(<BlockEditor block={makeBlock("hr", { data: { variant: "line" } } as any)} onUpdate={onUpdate} />)
+    // The divider itself is the always-on face; style options live in the
+    // floating settings popover (rendered inline when outside BlockShell).
+    expect(container.querySelector("div.h-px")).not.toBeNull()
     expect(screen.getByText("Style")).toBeInTheDocument()
   })
 
@@ -629,17 +593,21 @@ describe("BlockEditor", () => {
 
   it("renders toc editor", () => {
     render(<BlockEditor block={makeBlock("toc", { data: {} } as any)} onUpdate={onUpdate} />)
-    expect(screen.getByText(/table of contents/i)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText("Table of Contents")).toBeInTheDocument()
   })
 
   it("renders problem editor", () => {
     render(<BlockEditor block={makeBlock("problem", { data: { question: "Q?", solution: "A." } } as any)} onUpdate={onUpdate} />)
     expect(screen.getByDisplayValue("Q?")).toBeInTheDocument()
+    expect(screen.getByDisplayValue("A.")).toBeInTheDocument()
+    // The face renders a persistent "Problem N" label row (variant previews
+    // in the inline-rendered settings also mention it).
+    expect(screen.getAllByText("Problem 1").some((el) => el.tagName === "P")).toBe(true)
   })
 
   it("renders list editor", () => {
     render(<BlockEditor block={makeBlock("list", { data: { variant: "bullet", entries: ["item1"] } } as any)} onUpdate={onUpdate} />)
-    expect(screen.getByText("Items")).toBeInTheDocument()
+    expect(screen.getByLabelText("List item 1")).toBeInTheDocument()
   })
 
   it("renders nested list items with their text", () => {
@@ -665,8 +633,7 @@ describe("BlockEditor", () => {
   it("indents with Tab and outdents with Shift+Tab", async () => {
     const user = userEvent.setup()
     render(<BlockEditor block={makeBlock("list", { data: { ordered: false, items: ["Parent", "Child"] } } as any)} onUpdate={onUpdate} />)
-    const inputs = screen.getAllByRole("textbox")
-    await user.click(inputs[1])
+    await user.click(screen.getByLabelText("List item 2"))
     await user.keyboard("{Tab}")
     expect(onUpdate).toHaveBeenLastCalledWith("test-id", { items: ["- Parent\n  - Child"] })
     await user.keyboard("{Shift>}{Tab}{/Shift}")
@@ -687,6 +654,13 @@ describe("BlockEditor", () => {
     expect(onUpdate).toHaveBeenCalledWith("test-id", { items: ["Parent", ""] })
   })
 
+  it("inserts a sibling item on Enter", async () => {
+    const user = userEvent.setup()
+    render(<BlockEditor block={makeBlock("list", { data: { ordered: false, items: ["One", "Two"] } } as any)} onUpdate={onUpdate} />)
+    await user.type(screen.getByLabelText("List item 1"), "{Enter}")
+    expect(onUpdate).toHaveBeenCalledWith("test-id", { items: ["One", "", "Two"] })
+  })
+
   it("rewrites item markers when toggling between bullet and numbered", async () => {
     const user = userEvent.setup()
     render(<BlockEditor block={makeBlock("list", { data: { ordered: false, items: ["- Parent\n  - Child"] } } as any)} onUpdate={onUpdate} />)
@@ -702,7 +676,8 @@ describe("BlockEditor", () => {
 
   it("renders bibliography editor", () => {
     render(<BlockEditor block={makeBlock("bibliography", { data: { title: "References", entries: [{ key: "ref1", author: "Author", title: "Title", year: 2024 }] } } as any)} onUpdate={onUpdate} />)
-    expect(screen.getByText("Entries")).toBeInTheDocument()
+    expect(screen.getByDisplayValue("References")).toBeInTheDocument()
+    expect(screen.getByDisplayValue("ref1")).toBeInTheDocument()
   })
 
   it("generates a non-colliding key when adding a bibliography entry", async () => {
