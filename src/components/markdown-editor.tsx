@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react"
+import { CodeIcon, TextAaIcon } from "@phosphor-icons/react"
 import { RichTextEditor } from "@/components/rich-text-editor"
 import { SlashCommandMenu, SLASH_COMMAND_LIST_ID, type SlashMenuPosition } from "@/components/slash-command-menu"
 import { SlashCommandProvider, useSlashCommandActions, type SlashCommandActions } from "@/components/slash-command-context"
@@ -14,6 +15,35 @@ interface MarkdownEditorProps {
   /** Optional font stack mirroring the block's PDF font in the editor. */
   style?: CSSProperties
   enableSlashCommands?: boolean
+  /** Enter pressed with the caret at the end (source mode). Return true if handled. */
+  onSubmitAtEnd?: () => boolean
+  /** Backspace pressed on an empty value. Return true if handled. */
+  onDeleteEmpty?: () => boolean
+  /** Inline renders no resting chrome: the mode toggle is hover-revealed and the surface hugs the document flow. */
+  variant?: "default" | "inline"
+  minHeight?: string
+}
+
+function handleFocusSubmitKeys(
+  event: { key: string; nativeEvent: { isComposing: boolean }; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; preventDefault: () => void },
+  getCaretState: () => { atEnd: boolean; empty: boolean },
+  onSubmitAtEnd?: () => boolean,
+  onDeleteEmpty?: () => boolean,
+): boolean {
+  if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey) return false
+  if (event.key === "Enter" && !event.shiftKey && onSubmitAtEnd && getCaretState().atEnd) {
+    if (onSubmitAtEnd()) {
+      event.preventDefault()
+      return true
+    }
+  }
+  if (event.key === "Backspace" && onDeleteEmpty && getCaretState().empty) {
+    if (onDeleteEmpty()) {
+      event.preventDefault()
+      return true
+    }
+  }
+  return false
 }
 
 function handleTabKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -30,7 +60,7 @@ function handleTabKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
   }
 }
 
-function SourceMarkdownEditor({ value, onChange, placeholder, style, actions }: Omit<MarkdownEditorProps, "enableSlashCommands"> & {
+function SourceMarkdownEditor({ value, onChange, placeholder, style, actions, onSubmitAtEnd, onDeleteEmpty }: Omit<MarkdownEditorProps, "enableSlashCommands"> & {
   actions: SlashCommandActions
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -152,6 +182,18 @@ function SourceMarkdownEditor({ value, onChange, placeholder, style, actions }: 
       handleTabKey(event)
       return
     }
+    if (handleFocusSubmitKeys(
+      event,
+      () => {
+        const textarea = event.currentTarget
+        return {
+          atEnd: textarea.selectionStart === textarea.selectionEnd && textarea.selectionEnd === textarea.value.length,
+          empty: textarea.value.length === 0 && textarea.selectionStart === 0 && textarea.selectionEnd === 0,
+        }
+      },
+      onSubmitAtEnd,
+      onDeleteEmpty,
+    )) return
     if (event.key !== "/" || event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
     const textarea = event.currentTarget
     const from = textarea.selectionStart
@@ -223,40 +265,72 @@ function SourceMarkdownEditor({ value, onChange, placeholder, style, actions }: 
   )
 }
 
-export function MarkdownEditor({ value, onChange, placeholder, style, enableSlashCommands = false }: MarkdownEditorProps) {
+export function MarkdownEditor({ value, onChange, placeholder, style, enableSlashCommands = false, onSubmitAtEnd, onDeleteEmpty, variant = "default", minHeight }: MarkdownEditorProps) {
   const [mode, setMode] = useState<"rich" | "source">("rich")
   const inheritedSlashActions = useSlashCommandActions()
   const slashActions = enableSlashCommands ? inheritedSlashActions : null
+  const inline = variant === "inline"
 
   return (
-    <div>
-
-      <div className="flex items-center gap-1 mb-2">
-        <button
-          type="button"
-          onClick={() => setMode("rich")}
-          className={cn(
-            "px-2.5 py-1 text-xs font-medium rounded-md transition-colors",
-            mode === "rich"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted"
-          )}
-        >
-          Rich Text
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode("source")}
-          className={cn(
-            "px-2.5 py-1 text-xs font-medium rounded-md transition-colors",
-            mode === "source"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted"
-          )}
-        >
-          Source
-        </button>
-      </div>
+    <div className={cn("relative", inline && "group/md")}>
+      {!inline && (
+        <div className="flex items-center gap-1 mb-2">
+          <button
+            type="button"
+            onClick={() => setMode("rich")}
+            className={cn(
+              "px-2.5 py-1 text-xs font-medium rounded-md transition-colors",
+              mode === "rich"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted"
+            )}
+          >
+            Rich Text
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("source")}
+            className={cn(
+              "px-2.5 py-1 text-xs font-medium rounded-md transition-colors",
+              mode === "source"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted"
+            )}
+          >
+            Source
+          </button>
+        </div>
+      )}
+      {inline && (
+        <div className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/md:opacity-100">
+          <button
+            type="button"
+            onClick={() => setMode("rich")}
+            aria-label="Rich text mode"
+            aria-pressed={mode === "rich"}
+            title="Rich text"
+            className={cn(
+              "flex size-6 items-center justify-center rounded-md bg-background/80 backdrop-blur transition-colors",
+              mode === "rich" ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <TextAaIcon className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("source")}
+            aria-label="Markdown source mode"
+            aria-pressed={mode === "source"}
+            title="Markdown source"
+            className={cn(
+              "flex size-6 items-center justify-center rounded-md bg-background/80 backdrop-blur transition-colors",
+              mode === "source" ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <CodeIcon className="size-3.5" />
+          </button>
+        </div>
+      )}
       <SlashCommandProvider actions={slashActions}>
         {mode === "rich" ? (
           <RichTextEditor
@@ -264,16 +338,34 @@ export function MarkdownEditor({ value, onChange, placeholder, style, enableSlas
             onChange={onChange}
             placeholder={placeholder}
             style={style}
+            minHeight={inline ? (minHeight ?? "72px") : minHeight}
+            onSubmitAtEnd={onSubmitAtEnd}
+            onDeleteEmpty={onDeleteEmpty}
           />
         ) : slashActions ? (
-          <SourceMarkdownEditor value={value} onChange={onChange} placeholder={placeholder} style={style} actions={slashActions} />
+          <SourceMarkdownEditor value={value} onChange={onChange} placeholder={placeholder} style={style} actions={slashActions} onSubmitAtEnd={onSubmitAtEnd} onDeleteEmpty={onDeleteEmpty} />
         ) : (
           <TextareaBorderless
             value={value}
             onChange={(e) => onChange(e.target.value)}
             placeholder={placeholder}
             className="min-h-[100px]"
-            onKeyDown={handleTabKey}
+            onKeyDown={(event) => {
+              handleTabKey(event)
+              if (event.defaultPrevented) return
+              handleFocusSubmitKeys(
+                event,
+                () => {
+                  const textarea = event.currentTarget
+                  return {
+                    atEnd: textarea.selectionStart === textarea.selectionEnd && textarea.selectionEnd === textarea.value.length,
+                    empty: textarea.value.length === 0 && textarea.selectionStart === 0 && textarea.selectionEnd === 0,
+                  }
+                },
+                onSubmitAtEnd,
+                onDeleteEmpty,
+              )
+            }}
             style={style}
           />
         )}

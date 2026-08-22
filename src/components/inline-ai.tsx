@@ -42,7 +42,7 @@ interface MermaidAiProposal extends InlineAiProposal {
  * structured). Posts to /api/inline-ai, toasts + reports failures, and
  * returns the parsed response body (or null on any error).
  */
-function useInlineAiRun({ context = "text", analyticsId, sentryContext = "inlineAi" }: {
+export function useInlineAiRun({ context = "text", analyticsId, sentryContext = "inlineAi" }: {
   context?: string
   analyticsId?: string
   sentryContext?: string

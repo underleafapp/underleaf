@@ -34,6 +34,8 @@ const { mockDraftStoreState } = vi.hoisted(() => ({
     blocks: [] as any[],
     selectedId: null as string | null,
     setBlocks: (() => undefined) as (blocks: any[]) => void,
+    pdfOptions: { pageNumbers: true, margin: "normal", paperSize: "a4" } as any,
+    setPdfOptions: (() => undefined) as ((v: unknown) => void),
   },
 }))
 
@@ -131,17 +133,29 @@ vi.mock("@/lib/use-draft", async () => {
 })
 
 vi.mock("@/lib/draft-store", () => ({
-  useDraftStore: {
-    getState: () => ({
-      blocks: mockDraftStoreState.blocks,
-      selectedId: mockDraftStoreState.selectedId,
-      setBlocks: mockDraftStoreState.setBlocks,
-      captureSnapshot: () => ({ blocks: [] }),
-      replaceDraftState: vi.fn(),
-    }),
-    subscribe: () => () => {},
-    setState: vi.fn(),
-  },
+  useDraftStore: Object.assign(
+    (selector: (state: any) => any) =>
+      selector({
+        blocks: mockDraftStoreState.blocks,
+        selectedId: mockDraftStoreState.selectedId,
+        pdfOptions: mockDraftStoreState.pdfOptions,
+        setPdfOptions: mockDraftStoreState.setPdfOptions,
+        setBlocks: mockDraftStoreState.setBlocks,
+      }),
+    {
+      getState: () => ({
+        blocks: mockDraftStoreState.blocks,
+        selectedId: mockDraftStoreState.selectedId,
+        pdfOptions: mockDraftStoreState.pdfOptions,
+        setBlocks: mockDraftStoreState.setBlocks,
+        setPdfOptions: mockDraftStoreState.setPdfOptions,
+        captureSnapshot: () => ({ blocks: [] }),
+        replaceDraftState: vi.fn(),
+      }),
+      subscribe: () => () => {},
+      setState: vi.fn(),
+    },
+  ),
 }))
 
 vi.mock("@/components/command-menu", () => ({
@@ -394,7 +408,7 @@ vi.mock("@/components/sortable-block", async () => {
 })
 
 vi.mock("@/components/document-canvas", () => ({
-  DocumentCanvas: ({ blocks, activeBlockId, title, onTitleChange, onActivate, onAddFirstBlock, renderEditor }: any) => (
+  DocumentCanvas: ({ blocks, activeBlockId, title, onTitleChange, onAddFirstBlock, renderEditor }: any) => (
     <div data-testid="document-canvas" data-active-block={activeBlockId ?? ""}>
       <input
         aria-label="Document title"
@@ -406,16 +420,7 @@ vi.mock("@/components/document-canvas", () => ({
       ) : (
         blocks.map((block: any) => (
           <div key={block.id} data-canvas-block-id={block.id} data-active={block.id === activeBlockId || undefined}>
-            {block.id === activeBlockId ? (
-              renderEditor(block)
-            ) : (
-              <button
-                type="button"
-                onClick={() => onActivate(block.id)}
-              >
-                {`Edit block ${block.id}`}
-              </button>
-            )}
+            {renderEditor(block)}
           </div>
         ))
       )}
@@ -924,21 +929,22 @@ describe("/new route", () => {
       await renderNewRoute()
       await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
       expect(screen.getByTestId("document-canvas")).toBeInTheDocument()
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b1"))
       expect(screen.queryByTestId("sortable-block")).not.toBeInTheDocument()
       // The initial pick restores the canvas only; it must not write selection.
       expect(mockUseDraftFns.setSelectedId).not.toHaveBeenCalled()
     })
 
-    it("activates a block from the canvas preview and syncs the persisted selection", async () => {
+    it("renders every block editor persistently regardless of the active block", async () => {
       await renderNewRoute()
       await screen.findByTestId("document-canvas")
 
-      fireEvent.click(screen.getByRole("button", { name: "Edit block b2" }))
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b2"))
-      expect(mockUseDraftFns.setSelectedId).toHaveBeenCalledWith("b2")
-      expect(mockUseDraftFns.finalizeUndoGroup).toHaveBeenCalled()
-      expect(document.querySelector("[data-canvas-block-id='b2']")).toHaveAttribute("data-active")
+      const editors = await waitFor(() => {
+        const found = screen.getAllByTestId("block-editor")
+        expect(found).toHaveLength(3)
+        return found
+      })
+      expect(editors.map((editor) => editor.getAttribute("data-block-id"))).toEqual(["b1", "b2", "b3"])
     })
 
     it("activates a block from the outline sidebar", async () => {
@@ -946,18 +952,19 @@ describe("/new route", () => {
       await waitFor(() => expect(screen.getByRole("tree", { name: "Document blocks" })).toBeInTheDocument())
 
       fireEvent.click(document.querySelector("[data-block-id='b3'] [role='treeitem']")!)
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b3"))
+      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b3"))
       expect(mockUseDraftFns.setSelectedId).toHaveBeenCalledWith("b3")
     })
 
     it("deactivates the active block on Escape and stays collapsed until reactivated", async () => {
       await renderNewRoute()
       await screen.findByTestId("document-canvas")
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b1"))
 
       fireEvent.keyDown(window, { key: "Escape" })
       await waitFor(() => expect(screen.getByTestId("document-canvas").getAttribute("data-active-block")).toBe(""))
-      expect(screen.getAllByRole("button", { name: /Edit block b\d/ })).toHaveLength(3)
+      // Editors stay mounted after deactivation — no preview swap anymore.
+      expect(screen.getAllByTestId("block-editor")).toHaveLength(3)
 
       // A second Escape is a no-op (no mode to exit anymore).
       fireEvent.keyDown(window, { key: "Escape" })
@@ -967,36 +974,36 @@ describe("/new route", () => {
     it("moves the active block with arrow keys and Alt+arrows while editing", async () => {
       await renderNewRoute()
       await screen.findByTestId("document-canvas")
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b1"))
 
       fireEvent.keyDown(window, { key: "ArrowDown" })
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b2"))
+      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b2"))
 
       fireEvent.keyDown(window, { key: "ArrowUp" })
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b1"))
 
-      const editorInput = () => screen.getByTestId("block-editor-input")
+      const editorInput = () => document.querySelector<HTMLElement>("[data-canvas-block-id='b1'] [data-testid='block-editor-input']")!
       // While editing inside a canvas row, Alt+arrows still move the activation.
       fireEvent.keyDown(editorInput(), { key: "ArrowDown", altKey: true, code: "ArrowDown" })
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b2"))
+      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b2"))
 
       fireEvent.keyDown(editorInput(), { key: "ArrowUp", altKey: true, code: "ArrowUp" })
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b1"))
     })
 
     it("inserts slash-command blocks after the active block and activates the new one", async () => {
       await renderNewRoute()
       await screen.findByTestId("document-canvas")
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b1"))
 
-      fireEvent.click(screen.getByTestId("slash-insert-section"))
+      fireEvent.click(document.querySelector("[data-active] [data-testid='slash-insert-section']")!)
 
       await waitFor(() => {
         const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-canvas-block-id]"))
         expect(rows).toHaveLength(4)
         expect(rows[0].dataset.canvasBlockId).toBe("b1")
         expect(rows[2].dataset.canvasBlockId).toBe("b2")
-        expect(screen.getByTestId("block-editor")).not.toHaveAttribute("data-block-id", "b1")
+        expect(screen.getByTestId("document-canvas").getAttribute("data-active-block")).not.toBe("b1")
       })
       expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
     })
@@ -1108,9 +1115,9 @@ describe("/new route", () => {
     it("inserts a slash-command block immediately after the edited block", async () => {
       await renderNewRoute()
       fireEvent.click(document.querySelector("[data-block-id='b1'] [role='treeitem']")!)
-      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b1"))
 
-      fireEvent.click(screen.getByTestId("slash-insert-section"))
+      fireEvent.click(document.querySelector("[data-active] [data-testid='slash-insert-section']")!)
 
       await waitFor(() => {
         const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-block-id] [role='treeitem']"))
@@ -1121,7 +1128,7 @@ describe("/new route", () => {
           expect.stringContaining("Second Block"),
           expect.stringContaining("Third Block"),
         ])
-        expect(screen.getByTestId("block-editor")).not.toHaveAttribute("data-block-id", "b1")
+        expect(screen.getByTestId("document-canvas").getAttribute("data-active-block")).not.toBe("b1")
       })
       expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
     })

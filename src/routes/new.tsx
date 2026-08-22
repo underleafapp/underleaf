@@ -407,21 +407,9 @@ function NewAssignment() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [showDocxLimitDialog, setShowDocxLimitDialog] = useState(false)
   const [showDownloadDialog, setShowDownloadDialog] = useState(false)
-  const [dialogCompressionEnabled, setDialogCompressionEnabled] = useState(false)
-  const [dialogCompressionLevel, setDialogCompressionLevel] = useState(70)
 
   const handleDownloadClick = () => {
-    setDialogCompressionEnabled(pdfOptions.imageCompression?.enabled ?? false)
-    setDialogCompressionLevel(pdfOptions.imageCompression?.level ?? 70)
     setShowDownloadDialog(true)
-  }
-
-  const handleConfirmDownload = () => {
-    handleCompileAndDownload(
-      dialogCompressionEnabled
-        ? { enabled: true, level: dialogCompressionLevel }
-        : { enabled: false },
-    )
   }
 
   const handleSaveAsTemplate = () => {
@@ -1325,7 +1313,7 @@ function NewAssignment() {
   }
 
   const validateBlocksFn = () => {
-    return validateBlocks(blocks, pdfOptions.enforceMandatory)
+    return validateBlocks(blocks)
   }
 
   const lastValidationRef = useRef<{ errors: Record<string, string>; blocks: Block[]; enforce: boolean } | null>(null)
@@ -1341,7 +1329,7 @@ function NewAssignment() {
     if (changed.size === 0) return { ...last.errors }
     const errors = { ...last.errors }
     for (const id of changed) delete errors[id]
-    const partial = validateBlocks(blocks.filter((b) => changed.has(b.id)), pdfOptions.enforceMandatory).errors
+    const partial = validateBlocks(blocks.filter((b) => changed.has(b.id))).errors
     Object.assign(errors, partial)
     lastValidationRef.current = { errors, blocks, enforce: pdfOptions.enforceMandatory }
     return errors
@@ -1706,7 +1694,7 @@ function NewAssignment() {
     createNewDraft(templateOrId)
   }
 
-  const handleCompileAndDownload = async (compressionOverride?: { enabled: boolean; level?: number }) => {
+  const handleCompileAndDownload = async () => {
     if (userPlan === "anonymous") {
       Analytics.downloadSignInRequired()
       setShowUpgradeSignInDialog(true)
@@ -1724,9 +1712,6 @@ function NewAssignment() {
     }
 
     const effectiveTitle = await autoTitleIfNeeded()
-    const effectivePdfOptions = compressionOverride
-      ? { ...pdfOptions, imageCompression: compressionOverride }
-      : pdfOptions
 
     useCompileStore.getState().incrementCompileKey()
     const check = validateBlocksFn()
@@ -1735,7 +1720,7 @@ function NewAssignment() {
       toast.error(firstError || "Some blocks have invalid data")
       return
     }
-    const pdfErrors = validatePdfOptions(effectivePdfOptions)
+    const pdfErrors = validatePdfOptions(pdfOptions)
     if (Object.keys(pdfErrors).length > 0) {
       toast.error(`PDF settings error: ${Object.values(pdfErrors)[0]}`)
       return
@@ -1758,7 +1743,7 @@ function NewAssignment() {
       })
     }
     try {
-      const pdfBytes = await compilePdf(effectivePdfOptions, effectiveTitle)
+      const pdfBytes = await compilePdf(pdfOptions, effectiveTitle)
       Analytics.compileSucceeded(performance.now() - start)
       Analytics.exportPdf()
       const blob = new Blob([pdfBytes], { type: "application/pdf" })
@@ -1797,7 +1782,7 @@ function NewAssignment() {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
         const sourceMap = err instanceof CompileError ? err.sourceMap : undefined
         const diagnostics = err instanceof CompileError ? err.diagnostics : []
-        const diagnosis = await diagnoseCompilationErrors(blocks, title, effectivePdfOptions, sourceMap, diagnostics)
+        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions, sourceMap, diagnostics)
 
         if (diagnosis.nonBlockError) {
           useCompileStore.getState().setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)
@@ -3478,17 +3463,21 @@ function NewAssignment() {
             <>
               <div data-tour="blocks-list" data-testid="blocks-drop-target" className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2 scroll-fade-b" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 {blocks.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
-                    <BookIcon className="size-10 opacity-40" />
-                    <p className="text-sm">No blocks yet</p>
-                    <p className="text-xs max-w-48">Add a cover page, section, or any block to get started, or start from a template</p>
-                    <div className="grid grid-cols-3 gap-2 mt-1">
-                      {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
+                  <div className="flex h-full flex-col items-center justify-center gap-3.5 px-6 text-center text-muted-foreground">
+                    <div aria-hidden="true" className="flex size-12 items-center justify-center rounded-2xl bg-background shadow-sm ring-1 ring-border/70">
+                      <BookIcon className="size-6 text-muted-foreground/50" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium text-foreground">No blocks yet</p>
+                      <p className="mx-auto max-w-44 text-xs leading-relaxed">Add a section, code block, or any block to get started, or start from a template</p>
+                    </div>
+                    <div className="mt-1 grid grid-cols-3 gap-1.5">
+                      {(["section", "code", "image", "toc", "table"] as const).map((type) => {
                         const Icon = icons[type]
                         return (
-                          <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
-                            <Icon className="size-3.5" />
-                            {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
+                          <Button key={type} variant="secondary" size="xs" className="rounded-lg px-2" onClick={() => addBlock(type)}>
+                            <Icon className={cn("size-3 shrink-0", showBlockIconColors ? (blockColors[type] ?? "text-muted-foreground") : "text-muted-foreground")} />
+                            {type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
                           </Button>
                         )
                       })}
@@ -3892,17 +3881,21 @@ function NewAssignment() {
                     <>
                       <div data-testid="blocks-drop-target" className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                         {blocks.length === 0 ? (
-                          <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4 py-8">
-                            <BookIcon className="size-10 opacity-40" />
-                            <p className="text-sm">No blocks yet</p>
-                            <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
-                            <div className="grid grid-cols-3 gap-2 mt-1">
-                              {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
+                          <div className="flex h-full flex-col items-center justify-center gap-3.5 px-6 py-8 text-center text-muted-foreground">
+                            <div aria-hidden="true" className="flex size-12 items-center justify-center rounded-2xl bg-background shadow-sm ring-1 ring-border/70">
+                              <BookIcon className="size-6 text-muted-foreground/50" />
+                            </div>
+                            <div className="space-y-1">
+                              <p className="text-sm font-medium text-foreground">No blocks yet</p>
+                              <p className="mx-auto max-w-44 text-xs leading-relaxed">Add a section, code block, or any block to get started</p>
+                            </div>
+                            <div className="mt-1 grid grid-cols-3 gap-1.5">
+                              {(["section", "code", "image", "toc", "table"] as const).map((type) => {
                                 const Icon = icons[type]
                                 return (
-                                  <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
-                                    <Icon className={cn("size-3.5", showBlockIconColors ? (blockColors[type] ?? "") : "")} />
-                                    {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
+                                  <Button key={type} variant="secondary" size="xs" className="rounded-lg px-2" onClick={() => addBlock(type)}>
+                                    <Icon className={cn("size-3 shrink-0", showBlockIconColors ? (blockColors[type] ?? "text-muted-foreground") : "text-muted-foreground")} />
+                                    {type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
                                   </Button>
                                 )
                               })}
@@ -4172,7 +4165,6 @@ function NewAssignment() {
                 pushUndoDebounced()
                 setTitle(nextTitle)
               }}
-              onActivate={activateBlock}
               onScrollActivate={scrollActivateBlock}
               onMove={moveActiveBlock}
               onDuplicate={duplicateActiveBlock}
@@ -4391,13 +4383,7 @@ function NewAssignment() {
       <DownloadDialog
         open={showDownloadDialog}
         onOpenChange={setShowDownloadDialog}
-        compressionEnabled={dialogCompressionEnabled}
-        compressionLevel={dialogCompressionLevel}
-        onCompressionChange={(enabled, level) => {
-          setDialogCompressionEnabled(enabled)
-          setDialogCompressionLevel(level)
-        }}
-        onDownload={handleConfirmDownload}
+        onDownload={handleCompileAndDownload}
         disabled={compile.isPending || isUploadingImages}
       />
 
