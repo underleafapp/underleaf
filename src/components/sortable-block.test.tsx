@@ -56,11 +56,6 @@ describe("getPreview", () => {
     expect(getPreview(block({}))).toBe("No heading")
   })
 
-  it("shows the cover title or Untitled", () => {
-    expect(getPreview(block({ title: "Thesis" }, { type: "cover" }))).toBe("Thesis")
-    expect(getPreview(block({}, { type: "cover" }))).toBe("Untitled")
-  })
-
   it("shows the code language", () => {
     expect(getPreview(block({ language: "rust" }, { type: "code" }))).toBe("rust")
   })

@@ -132,6 +132,32 @@ export const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: "setCover",
+    description: "Create, update, enable, or disable the document's cover page (NOT a block — a document-level setting rendered before all blocks). Pass only the fields to change; call with enabled:false to remove the cover page.",
+    parameters: {
+      type: "object",
+      properties: {
+        enabled: { type: "boolean", description: "Whether the cover page is included in the PDF" },
+        title: { type: "string" },
+        author: { type: "string" },
+        subject: { type: "string" },
+        date: { type: "string", description: "Date text, e.g. 'January 2026' or {{currentDate}}" },
+        college: { type: "string" },
+        registrationNumber: { type: "string" },
+        lines: {
+          type: "array",
+          description: "Custom label/value lines (max 20)",
+          items: {
+            type: "object",
+            properties: { label: { type: "string" }, value: { type: "string" } },
+            required: ["label", "value"],
+          },
+        },
+        variant: { type: "string", enum: ["centered", "minimal", "academic"] },
+      },
+    },
+  },
+  {
     name: "selectTemplate",
     description: "Select a template and populate the document with its block presets. For INITIALIZING brand-new documents ONLY.",
     parameters: {
@@ -216,8 +242,6 @@ export const TOOL_DEFINITIONS = [
 
 function getDefaultData(type: string): Record<string, unknown> {
   switch (type) {
-    case "cover":
-      return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [], variant: "" }
     case "section":
       return { heading: "", content: "", variant: "", level: 1 }
     case "code":
@@ -275,7 +299,7 @@ function getDefaultData(type: string): Record<string, unknown> {
 
 // ─── Deep Structural Validation ────────────────────────────────────────
 
-const SINGLETON_BLOCK_TYPES = new Set(["cover", "toc", "bibliography", "appendix"])
+const SINGLETON_BLOCK_TYPES = new Set(["toc", "bibliography", "appendix"])
 
 function validateBlockContentDeep(type: string, data: Record<string, unknown>, name?: string, index?: number): string | null {
   const label = name || `${type} block${index !== undefined ? ` #${index + 1}` : ""}`
@@ -316,13 +340,6 @@ function validateBlockContentDeep(type: string, data: Record<string, unknown>, n
       const validLanguages = ["python", "js", "ts", "java", "cpp", "c", "go", "rust", "bash", "sql", "html", "css"]
       if (language && language !== "" && !validLanguages.includes(language)) {
         return `${label}: Unknown language "${language}". Valid options: ${validLanguages.join(", ")}`
-      }
-      break
-    }
-    case "cover": {
-      const lines = data.lines as Array<{ label?: string; value?: string }> | undefined
-      if (lines && lines.length > 20) {
-        return `${label}: Cover page has ${lines.length} custom lines. Maximum is 20.`
       }
       break
     }
@@ -421,12 +438,6 @@ function validateStructuralConstraints(blocks: any[]): string | null {
     if (count > 1) {
       return `Document has ${count} ${singletonType} blocks. Only one ${singletonType} block is allowed.`
     }
-  }
-
-  // Check cover is at position 0 (if present)
-  const coverIdx = blocks.findIndex(b => b?.type === "cover")
-  if (coverIdx > 0) {
-    return "Cover block must be the first block in the document. Move it to position 0."
   }
 
   // Check pagebreak is not first or last
@@ -739,7 +750,17 @@ export function executeTool(
   try {
     switch (name) {
       case "setBlocks": {
-        const rawBlocks = args.blocks as Array<Record<string, unknown>> | undefined
+        let rawBlocks = args.blocks as Array<Record<string, unknown>> | undefined
+        // Legacy sessions (pre-coverPage) may include cover blocks in a
+        // wholesale rewrite. Hoist the first one into pdfOptions.coverPage
+        // and drop all of them instead of erroring.
+        const legacyCovers = (rawBlocks ?? []).filter((b) => b?.type === "cover") as Array<Record<string, unknown>>
+        if (legacyCovers.length > 0) {
+          rawBlocks = rawBlocks!.filter((b) => b?.type !== "cover")
+          const first = legacyCovers.find((b) => !b.disabled) ?? legacyCovers[0]
+          executeTool("setCover", { enabled: !first.disabled, ...(first.data as Record<string, unknown> | undefined) }, session, initialBlocks)
+          args.blocks = rawBlocks
+        }
         // Deep structural validation
         if (rawBlocks) {
           const structuralErr = validateStructuralConstraints(rawBlocks)
@@ -846,6 +867,12 @@ export function executeTool(
       }
 
       case "addBlock": {
+        // Legacy sessions (pre-coverPage) may replay addBlock(type:"cover").
+        // Convert to the setCover equivalent instead of erroring.
+        if (args.type === "cover") {
+          const legacy = executeTool("setCover", { enabled: !args.disabled, ...(args.data as Record<string, unknown> | undefined) }, session, initialBlocks)
+          return { ...legacy, toolName: name }
+        }
         const id = crypto.randomUUID()
         const rawData = normalizeBlockData(args.type as string, args.data as Record<string, unknown> | undefined)
         if (args.type === "math" && typeof rawData.equation === "string") {
@@ -1055,6 +1082,47 @@ export function executeTool(
         return { toolName: name, success: true, state: { pdfOptions: session.pdfOptions } }
       }
 
+      case "setCover": {
+        const current = (session.pdfOptions.coverPage as Record<string, unknown> | undefined) ?? {
+          enabled: false,
+          title: "",
+          author: "",
+          subject: "",
+          date: "",
+          college: "",
+          registrationNumber: "",
+          lines: [],
+        }
+
+        const updates = args ?? {}
+        const lines = updates.lines as Array<{ label?: unknown; value?: unknown }> | undefined
+        if (lines !== undefined) {
+          if (!Array.isArray(lines)) {
+            return { toolName: name, success: false, error: "setCover lines must be an array of {label, value} objects." }
+          }
+          if (lines.length > 20) {
+            return { toolName: name, success: false, error: `setCover supports at most 20 custom lines, got ${lines.length}.` }
+          }
+        }
+        if (updates.variant !== undefined && !["centered", "minimal", "academic"].includes(String(updates.variant))) {
+          return { toolName: name, success: false, error: 'setCover variant must be "centered", "minimal", or "academic".' }
+        }
+        if (updates.enabled === undefined) updates.enabled = true
+
+        const next: Record<string, unknown> = { ...current }
+        for (const key of ["enabled", "title", "author", "subject", "date", "college", "registrationNumber", "lines", "variant"] as const) {
+          if (updates[key] !== undefined) next[key] = updates[key]
+        }
+        // An enabled cover with no content renders as a near-blank page —
+        // require at least a title so the model always commits something.
+        if (next.enabled && !String(next.title ?? "").trim() && updates.title === undefined) {
+          return { toolName: name, success: false, error: "setCover requires a non-empty title when enabling the cover page." }
+        }
+
+        session.pdfOptions = { ...session.pdfOptions, coverPage: next }
+        return { toolName: name, success: true, state: { pdfOptions: session.pdfOptions } }
+      }
+
       case "selectTemplate": {
         const templateId = args?.templateId
         if (!templateId || !TEMPLATES[templateId]) {
@@ -1074,6 +1142,9 @@ export function executeTool(
           data: { ...getDefaultData(preset.type), ...preset.data },
         }))
         session.blocks = newBlocks
+        if (template.pdfOptions) {
+          session.pdfOptions = { ...session.pdfOptions, ...template.pdfOptions }
+        }
         return { toolName: name, success: true, state: { blocks: session.blocks, title: session.title, pdfOptions: session.pdfOptions } }
       }
 

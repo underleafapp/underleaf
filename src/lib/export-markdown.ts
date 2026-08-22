@@ -25,20 +25,6 @@ function mdLines(value: unknown): string[] {
 }
 
 const mdRenderers: Partial<Record<BlockType, MdRenderer>> = {
-  cover: (data) => {
-    const lines: string[] = []
-    if (data.title?.trim()) lines.push(`# ${data.title.trim()}`)
-    const meta = [data.author, data.subject, data.college, data.date, data.registrationNumber]
-      .map((v: unknown) => String(v ?? "").trim())
-      .filter(Boolean)
-    if (meta.length > 0) lines.push(meta.join(" · "))
-    for (const line of data.lines || []) {
-      if (line?.label || line?.value) lines.push(`**${line.label || ""}**: ${line.value || ""}`.trim())
-    }
-    if (lines.length > 0) lines.push("---")
-    return lines
-  },
-
   section: (data) => {
     const level = Math.min(6, Math.max(1, Number(data.level) || 2))
     const heading = String(data.heading ?? "").trim()
@@ -299,9 +285,27 @@ async function resolveEmbeddedMedia(
 
 async function assembleMarkdown(title: string, blocks: Block[], opts?: PortableExportOptions): Promise<string> {
   const media = await resolveEmbeddedMedia(blocks, opts?.pdfOptions)
-  const hasCover = blocks.some((b) => b.type === "cover" && !b.disabled)
   const parts: string[] = []
-  if (!hasCover && title.trim()) parts.push(`# ${title.trim()}`)
+
+  // The cover page (document-level config) replaces the top-level heading.
+  const cover = opts?.pdfOptions?.coverPage
+  if (cover?.enabled) {
+    const lines: string[] = []
+    if (cover.title?.trim()) lines.push(`# ${cover.title.trim()}`)
+    const meta = [cover.author, cover.subject, cover.college, cover.date, cover.registrationNumber]
+      .map((v) => String(v ?? "").trim())
+      .filter(Boolean)
+    if (meta.length > 0) lines.push(meta.join(" · "))
+    for (const line of cover.lines ?? []) {
+      if (line?.label || line?.value) lines.push(`**${line.label || ""}**: ${line.value || ""}`.trim())
+    }
+    if (lines.length > 0) {
+      lines.push("---")
+      parts.push(lines.join("\n"))
+    }
+  } else if (title.trim()) {
+    parts.push(`# ${title.trim()}`)
+  }
 
   for (const block of blocks) {
     if (block.disabled) continue

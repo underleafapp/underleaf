@@ -45,7 +45,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "What is Underleaf?",
         content: [
-          { type: "p", text: "Underleaf is a document editor that turns assignments and reports into beautiful PDFs. You compose documents as blocks (cover page, sections, code, images, math, charts, and more), arrange them with drag-and-drop, and compile to PDF using the Typst typesetting engine, entirely in your browser." },
+          { type: "p", text: "Underleaf is a document editor that turns assignments and reports into beautiful PDFs. You compose documents as blocks (sections, code, images, math, charts, and more), arrange them with drag-and-drop, and compile to PDF using the Typst typesetting engine, entirely in your browser." },
           { type: "badges", items: ["Cloud storage", "No account needed", "Optional AI (opt-in)", "Free"] },
         ],
       },
@@ -76,7 +76,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "Quick-add: buttons shown in empty states when no blocks exist",
             "Image drag-drop: drag image files from your computer onto the block list",
           ]},
-          { type: "badges", items: ["24 block types", "Cover, Section, Code, Image, Math, Bar Chart, Problem, Table, TOC, Appendix, Divider, Page Break, Callout, Block Quote, Definition, Contact, Experience, Education, Project, List, Footnote, Cross-Reference, Bibliography, Shape"] },
+          { type: "badges", items: ["24 block types", "Section, Code, Image, Math, Bar Chart, Problem, Table, TOC, Appendix, Divider, Page Break, Callout, Block Quote, Definition, Contact, Experience, Education, Project, List, Footnote, Cross-Reference, Bibliography, Shape"] },
         ],
       },
       {
@@ -132,7 +132,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "Accent color: sets the color for headings, links, table strokes, and list markers throughout the PDF",
             "Margins: Compact (1.5cm), Normal (2.5cm), Wide (3.5cm)",
             "Paper size: A4, US Letter, Legal, A3, A5, or B5",
-            "Enforce mandatory fields: require cover title and author before compiling",
+            "Enforce mandatory fields: require the cover page title and author before compiling",
           ]},
         ],
       },
@@ -177,14 +177,14 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Cover Page",
         content: [
           { type: "badges", items: ["Centered", "Minimal", "Academic"] },
-          { type: "p", text: "Fields: title, author, subject, date, college, registration number, and custom label/value lines." },
+          { type: "p", text: "The cover page is not a block — it lives in the Export dialog (Download ▸ Export PDF). Toggle it on to design the first page of your PDF with a live preview." },
           { type: "ul", items: [
             "Centered: large centered title with metadata below (default style)",
             "Minimal: left-aligned bold title with gray separator line and compact metadata",
             "Academic: college header with rule, structured fields, and custom lines",
           ]},
-          { type: "p", text: "Custom label/value lines are supported in all three styles." },
-          { type: "p", text: "Tip: enable \"Enforce Mandatory Fields\" in Document settings to require title and author before compiling." },
+          { type: "p", text: "Fields: title, author, subject, date, college, registration number, and custom label/value lines. Cover fields are also available as {{title}}-style variables everywhere in the document." },
+          { type: "p", text: "Tip: enable \"Enforce Mandatory Fields\" in Document settings to require a cover title and author before compiling." },
         ],
       },
       {

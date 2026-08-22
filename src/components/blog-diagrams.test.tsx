@@ -6,7 +6,7 @@ describe("blog diagrams", () => {
   it("BlockModelDiagram shows the block types and compiled document", () => {
     render(<BlockModelDiagram />)
     expect(screen.getByText("Blocks")).toBeInTheDocument()
-    for (const label of ["Cover", "Section", "Code", "Image", "Math", "Chart", "Table", "TOC"]) {
+    for (const label of ["Section", "Code", "Image", "Math", "Chart", "Table", "TOC"]) {
       expect(screen.getByText(label)).toBeInTheDocument()
     }
     expect(screen.getByText("Compiled Document")).toBeInTheDocument()

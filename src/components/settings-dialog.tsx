@@ -27,7 +27,6 @@ import { useDraftStore } from "@/lib/draft-store"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { FONT_CATALOG, FONT_CATEGORIES, FONT_CATEGORY_LABELS, DEFAULT_FONT_FAMILY, fontDisplayLabel, fontIdForStoredValue } from "@/lib/fonts"
 import type { PdfOptions } from "@/lib/api"
-import type { Block } from "@/types/block"
 
 interface SettingsDialogProps {
   open: boolean
@@ -311,13 +310,11 @@ function ContentTab({
   setPdfOptions,
   variables,
   setVariables,
-  coverBlock,
 }: {
   pdfOptions: PdfOptions
   setPdfOptions: (v: PdfOptions | ((prev: PdfOptions) => PdfOptions)) => void
   variables: { key: string; value: string }[]
   setVariables: (v: { key: string; value: string }[]) => void
-  coverBlock?: Block
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -487,17 +484,20 @@ function ContentTab({
       <Separator />
       <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Variables</p>
       <div className="flex flex-col gap-2">
-        {coverBlock && (
+        {pdfOptions.coverPage && (
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] text-muted-foreground/70 font-medium">From Cover Page</span>
+            <span className="text-[11px] text-muted-foreground/70 font-medium">
+              From Cover Page{!pdfOptions.coverPage.enabled ? " (off)" : ""}
+            </span>
             {(["title", "author", "subject", "date", "college", "registrationNumber"] as const).map(
               (field) => {
-                const coverData = coverBlock.data as Record<string, unknown>
                 return (
                   <div key={field} className="flex items-center justify-between text-xs">
                     <code className="text-muted-foreground">{`{{${field}}}`}</code>
                     <span className="text-muted-foreground/50 truncate ml-2 max-w-24 text-right">
-                      {coverData[field] ? String(coverData[field]) : "\u2014"}
+                      {(pdfOptions.coverPage as unknown as Record<string, unknown>)[field]
+                        ? String((pdfOptions.coverPage as unknown as Record<string, unknown>)[field])
+                        : "\u2014"}
                     </span>
                   </div>
                 )
@@ -644,7 +644,6 @@ function DocumentSettingsContent() {
   const setPdfOptions = useDraftStore((s) => s.setPdfOptions)
   const variables = useDraftStore((s) => s.variables)
   const setVariables = useDraftStore((s) => s.setVariables)
-  const coverBlock = useDraftStore((s) => s.blocks.find((b) => b.type === "cover" && !b.disabled))
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col flex-1 min-h-0 gap-0">
@@ -677,7 +676,7 @@ function DocumentSettingsContent() {
           <TypographyTab pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} />
         </TabsContent>
         <TabsContent value="content">
-          <ContentTab pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} variables={variables} setVariables={setVariables} coverBlock={coverBlock} />
+          <ContentTab pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} variables={variables} setVariables={setVariables} />
         </TabsContent>
       </div>
     </Tabs>

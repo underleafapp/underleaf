@@ -371,6 +371,8 @@ export function generateAccomplishmentSummary(session: { messages?: any[]; title
           addAction("Set document title")
         } else if (toolName === "setPdfOption") {
           addAction("Configured page layout")
+        } else if (toolName === "setCover") {
+          addAction(args.enabled === false ? "Removed cover page" : "Updated cover page")
         } else if (toolName === "selectTemplate") {
           addAction("Applied template")
         }
@@ -472,7 +474,7 @@ function hasPriorDocEdits(messages?: any[]): boolean {
   if (!Array.isArray(messages)) return false
   const editingTools = new Set([
     "addBlock", "insertBlock", "updateBlock", "patchBlockContent",
-    "removeBlock", "setBlocks", "reorderBlocks", "setTitle", "setPdfOption", "selectTemplate",
+    "removeBlock", "setBlocks", "reorderBlocks", "setTitle", "setPdfOption", "setCover", "selectTemplate",
   ])
   for (const msg of messages) {
     if (!msg || msg.role !== "assistant" || !Array.isArray(msg.content)) continue

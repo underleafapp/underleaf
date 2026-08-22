@@ -45,7 +45,7 @@ describe("blocksToInitialBlocks", () => {
 
   it("keeps non-empty nested objects", () => {
     const [result] = blocksToInitialBlocks([
-      makeBlock("cover", { meta: { title: "T" }, emptyMeta: { a: "", b: null } }),
+      makeBlock("section", { meta: { title: "T" }, emptyMeta: { a: "", b: null } }),
     ])
     expect(result.overrides).toEqual({ meta: { title: "T" } })
   })
@@ -63,21 +63,21 @@ describe("blocksToInitialBlocks", () => {
 describe("extractStyleDefaults", () => {
   it("picks the majority variant per block type", () => {
     const result = extractStyleDefaults([
-      makeBlock("cover", { variant: "minimal" }),
-      makeBlock("cover", { variant: "minimal" }),
-      makeBlock("cover", { variant: "classic" }),
+      makeBlock("code", { variant: "minimal" }),
+      makeBlock("code", { variant: "minimal" }),
+      makeBlock("code", { variant: "terminal" }),
       makeBlock("callout", { variant: "info" }),
     ])
-    expect(result.cover).toBe("minimal")
+    expect((result as any).code).toBe("minimal")
     expect(result.callout).toBe("info")
   })
 
   it("picks the first variant on ties", () => {
     const result = extractStyleDefaults([
-      makeBlock("cover", { variant: "a" }),
-      makeBlock("cover", { variant: "b" }),
+      makeBlock("code", { variant: "a" }),
+      makeBlock("code", { variant: "b" }),
     ])
-    expect(result.cover).toBe("a")
+    expect((result as any).code).toBe("a")
   })
 
   it("ignores blocks without a variant", () => {

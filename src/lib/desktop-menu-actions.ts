@@ -35,7 +35,6 @@ export const MENU_ACTIONS = [
 export type MenuAction = (typeof MENU_ACTIONS)[number]
 
 export const MENU_INSERT_BLOCK_TYPES = [
-  "cover",
   "toc",
   "section",
   "appendix",

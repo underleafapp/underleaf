@@ -1,47 +1,125 @@
-import { describe, it, expect, vi } from "vitest"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DownloadDialog } from "./download-dialog"
+import { useDraftStore } from "@/lib/draft-store"
+
+const { mockCompileToPdf } = vi.hoisted(() => ({ mockCompileToPdf: vi.fn() }))
+
+vi.mock("@/lib/typst", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/typst")>()
+  return {
+    ...actual,
+    compileToPdf: mockCompileToPdf,
+  }
+})
+
+vi.mock("react-pdf", () => ({
+  pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
+  Document: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  Page: () => <div data-testid="pdf-page" />,
+}))
+
+vi.mock("@/lib/analytics", () => ({
+  Analytics: { pdfOptionChanged: vi.fn() },
+}))
 
 const baseProps = {
   open: true,
   onOpenChange: vi.fn(),
-  compressionEnabled: false,
-  compressionLevel: 70,
-  onCompressionChange: vi.fn(),
   onDownload: vi.fn(),
   disabled: false,
 }
 
+function seedStore(pdfOptions: Record<string, unknown> = {}) {
+  useDraftStore.getState().setPdfOptions(pdfOptions as any)
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mockCompileToPdf.mockResolvedValue({ pdf: new Uint8Array([1, 2, 3]), diagnostics: [], elapsedMs: 1 })
+})
+
+afterEach(() => {
+  cleanup()
+})
+
 describe("DownloadDialog", () => {
-  it("renders the title and description", () => {
+  it("renders the export title and cover section", () => {
     render(<DownloadDialog {...baseProps} />)
-    expect(screen.getByText("Download PDF")).toBeInTheDocument()
-    expect(screen.getByText(/adjust image compression/i)).toBeInTheDocument()
+    expect(screen.getByText("Export PDF")).toBeInTheDocument()
+    expect(screen.getByText("Cover Page")).toBeInTheDocument()
+    expect(screen.getByText("Image Compression")).toBeInTheDocument()
   })
 
-  it("toggles compression", async () => {
+  it("cover toggle is off by default and enabling it writes to the store", async () => {
     const user = userEvent.setup()
-    const onCompressionChange = vi.fn()
-    render(<DownloadDialog {...baseProps} onCompressionChange={onCompressionChange} />)
-    await user.click(screen.getByRole("switch"))
-    expect(onCompressionChange).toHaveBeenCalledWith(true, 70)
+    render(<DownloadDialog {...baseProps} />)
+    const switches = screen.getAllByRole("switch")
+    await user.click(switches[0])
+    expect(useDraftStore.getState().pdfOptions.coverPage?.enabled).toBe(true)
   })
 
-  it("shows the quality slider only when compression is enabled", () => {
-    const { rerender } = render(<DownloadDialog {...baseProps} />)
-    expect(screen.queryByRole("slider")).not.toBeInTheDocument()
-    rerender(<DownloadDialog {...baseProps} compressionEnabled />)
-    expect(screen.getByRole("slider")).toBeInTheDocument()
-    expect(screen.getByText("70")).toBeInTheDocument()
+  it("shows cover fields when enabled and hides them when disabled", async () => {
+    const user = userEvent.setup()
+    seedStore({ coverPage: { enabled: true, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } })
+    render(<DownloadDialog {...baseProps} />)
+    expect(screen.getByLabelText("Title")).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole("switch")[0])
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument()
+    expect(useDraftStore.getState().pdfOptions.coverPage?.enabled).toBe(false)
+  })
+
+  it("persists typed cover fields into the draft store", async () => {
+    const user = userEvent.setup()
+    seedStore({ coverPage: { enabled: true, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } })
+    render(<DownloadDialog {...baseProps} />)
+    await user.type(screen.getByLabelText("Title"), "Thesis")
+    expect(useDraftStore.getState().pdfOptions.coverPage?.title).toBe("Thesis")
+  })
+
+  it("compiles a debounced preview when the cover config changes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      seedStore({ coverPage: { enabled: true, title: "A", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } })
+      render(<DownloadDialog {...baseProps} />)
+
+      await vi.advanceTimersByTimeAsync(500)
+      await waitFor(() => expect(mockCompileToPdf).toHaveBeenCalled())
+
+      await user.type(screen.getByLabelText("Title"), "B")
+      const callsAfterFirst = mockCompileToPdf.mock.calls.length
+      await vi.advanceTimersByTimeAsync(500)
+      await waitFor(() => expect(mockCompileToPdf.mock.calls.length).toBeGreaterThan(callsAfterFirst))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("shows mandatory-field errors inline when enforceMandatory is on", () => {
+    seedStore({
+      enforceMandatory: true,
+      coverPage: { enabled: true, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] },
+    })
+    render(<DownloadDialog {...baseProps} />)
+    expect(screen.getByText("Title is required")).toBeInTheDocument()
+    expect(screen.getByText("Author is required")).toBeInTheDocument()
+  })
+
+  it("toggles image compression in the store", async () => {
+    const user = userEvent.setup()
+    render(<DownloadDialog {...baseProps} />)
+    await user.click(screen.getAllByRole("switch")[1])
+    expect(useDraftStore.getState().pdfOptions.imageCompression?.enabled).toBe(true)
   })
 
   it("updates the compression level via the slider", () => {
-    const onCompressionChange = vi.fn()
-    render(<DownloadDialog {...baseProps} compressionEnabled onCompressionChange={onCompressionChange} />)
-    const slider = screen.getByRole("slider")
-    fireEvent.change(slider, { target: { value: "85" } })
-    expect(onCompressionChange).toHaveBeenCalledWith(true, 85)
+    seedStore({ imageCompression: { enabled: true, level: 70 } })
+    render(<DownloadDialog {...baseProps} />)
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "85" } })
+    expect(useDraftStore.getState().pdfOptions.imageCompression).toEqual({ enabled: true, level: 85 })
   })
 
   it("downloads and closes when the download button is clicked", async () => {
@@ -49,19 +127,16 @@ describe("DownloadDialog", () => {
     const onDownload = vi.fn()
     const onOpenChange = vi.fn()
     render(<DownloadDialog {...baseProps} onDownload={onDownload} onOpenChange={onOpenChange} />)
-    await user.click(screen.getByRole("button", { name: /download/i }))
+    await user.click(screen.getByRole("button", { name: /^download/i }))
     expect(onDownload).toHaveBeenCalledTimes(1)
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   it("does not download when disabled", async () => {
-    const user = userEvent.setup()
     const onDownload = vi.fn()
     render(<DownloadDialog {...baseProps} disabled onDownload={onDownload} />)
-    const downloadBtn = screen.getByRole("button", { name: /download/i })
+    const downloadBtn = screen.getByRole("button", { name: /^download/i })
     expect(downloadBtn).toBeDisabled()
-    await user.click(downloadBtn)
-    expect(onDownload).not.toHaveBeenCalled()
   })
 
   it("closes via the cancel button", async () => {

@@ -65,7 +65,7 @@ import { SignInDialog } from "@/components/sign-in-dialog"
 import { isEditingTarget } from "@/lib/is-editing-target"
 import { isDesktop } from "@/lib/desktop-env"
 
-type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks" | "showChanges"
+type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "setCover" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks" | "showChanges"
 
 // The server remains the source of truth for full history. Keeping only the
 // newest entries client-side bounds both React state and the rendered DOM.
@@ -316,6 +316,7 @@ const toolIcons: Record<ToolCallName, typeof CheckSquareIcon> = {
   reorderBlocks: ArrowsDownUpIcon,
   setTitle: FileTextIcon,
   setPdfOption: SlidersHorizontalIcon,
+  setCover: BookOpenIcon,
   selectTemplate: LayoutIcon,
   compileDocument: PlayIcon,
   revertChanges: ArrowCounterClockwiseIcon,
@@ -333,6 +334,7 @@ const toolLabels: Record<ToolCallName, string> = {
   reorderBlocks: "Reordered blocks",
   setTitle: "Set title",
   setPdfOption: "Set PDF option",
+  setCover: "Set cover page",
   selectTemplate: "Selected template",
   compileDocument: "Compiled document",
   revertChanges: "Reverted proposed changes",

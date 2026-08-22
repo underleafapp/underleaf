@@ -1,5 +1,4 @@
 import {
-  BookOpenIcon,
   FileTextIcon,
   CodeSimpleIcon,
   CalculatorIcon,
@@ -25,7 +24,6 @@ import {
 import { SectionHeading } from "@/components/landing/section-heading"
 
 const BLOCK_TYPES_SHOWCASE = [
-  { id: "cover", icon: BookOpenIcon, title: "Cover Pages", description: "Academic title pages with college name, subject, registration number, and design variants." },
   { id: "section", icon: FileTextIcon, title: "Rich Text & Sections", description: "Markdown editor with callout banners, block quotes, and structured headings." },
   { id: "code", icon: CodeSimpleIcon, title: "Syntax Highlighting", description: "Multi-language code snippets with line numbers and syntax highlighting." },
   { id: "math", icon: CalculatorIcon, title: "Math & Equations", description: "Inline and block equations rendered with publication-grade precision." },

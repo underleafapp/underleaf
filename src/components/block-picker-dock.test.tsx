@@ -35,9 +35,9 @@ describe("BlockPickerDock", () => {
   })
 
   it("renders a button for each pinned block type with its label", () => {
-    useEditorUIStore.getState().setPinnedBlockTypes(["cover", "code", "image"])
+    useEditorUIStore.getState().setPinnedBlockTypes(["toc", "code", "image"])
     render(<BlockPickerDock {...defaultProps} />)
-    expect(screen.getByRole("button", { name: "Cover Page" })).toBeDefined()
+    expect(screen.getByRole("button", { name: "Table of Contents" })).toBeDefined()
     expect(screen.getByRole("button", { name: "Code Block" })).toBeDefined()
     expect(screen.getByRole("button", { name: "Image" })).toBeDefined()
     expect(screen.queryByText(/Use Add Block/)).toBeNull()
@@ -52,9 +52,9 @@ describe("BlockPickerDock", () => {
   })
 
   it("disables every pinned block when the block limit is reached", () => {
-    useEditorUIStore.getState().setPinnedBlockTypes(["cover", "code"])
+    useEditorUIStore.getState().setPinnedBlockTypes(["toc", "code"])
     render(<BlockPickerDock {...defaultProps} canAddBlocks={() => false} />)
-    expect(screen.getByRole("button", { name: "Cover Page" }).hasAttribute("disabled")).toBe(true)
+    expect(screen.getByRole("button", { name: "Table of Contents" }).hasAttribute("disabled")).toBe(true)
     expect(screen.getByRole("button", { name: "Code Block" }).hasAttribute("disabled")).toBe(true)
   })
 
@@ -72,12 +72,12 @@ describe("BlockPickerDock", () => {
       data: {} as Block["data"],
     })
     const canAddBlocks = vi.fn<(blocks: Block[]) => boolean>(() => false)
-    useDraftStore.getState().setBlocks([block("cover", "b1"), block("section", "b2")])
+    useDraftStore.getState().setBlocks([block("toc", "b1"), block("section", "b2")])
     useEditorUIStore.getState().setPinnedBlockTypes(["code"])
     render(<BlockPickerDock {...defaultProps} canAddBlocks={canAddBlocks} />)
     expect(canAddBlocks).toHaveBeenCalledTimes(1)
     const received = canAddBlocks.mock.calls[0][0]
-    expect(received.map((b) => b.type)).toEqual(["cover", "section"])
+    expect(received.map((b) => b.type)).toEqual(["toc", "section"])
     expect(screen.getByRole("button", { name: "Code Block" }).hasAttribute("disabled")).toBe(true)
   })
 
@@ -143,13 +143,13 @@ describe("BlockPickerDock", () => {
 
   it("applies block icon colors when enabled and none when disabled", () => {
     useEditorUIStore.getState().setShowBlockIconColors(false)
-    useEditorUIStore.getState().setPinnedBlockTypes(["cover"])
+    useEditorUIStore.getState().setPinnedBlockTypes(["appendix"])
     const plain = render(<BlockPickerDock {...defaultProps} />)
-    expect(plain.container.querySelector("svg")?.getAttribute("class")).not.toContain("text-amber-500")
+    expect(plain.container.querySelector("svg")?.getAttribute("class")).not.toContain("text-indigo-500")
 
     cleanup()
     useEditorUIStore.getState().setShowBlockIconColors(true)
     const colored = render(<BlockPickerDock {...defaultProps} />)
-    expect(colored.container.querySelector("svg")?.getAttribute("class")).toContain("text-amber-500")
+    expect(colored.container.querySelector("svg")?.getAttribute("class")).toContain("text-indigo-500")
   })
 })

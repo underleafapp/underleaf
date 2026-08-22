@@ -1090,7 +1090,6 @@ function renderProjectBlock(data: any): Paragraph[] {
 }
 
 const docxRenderers: DocxRendererMap = {
-  cover: (data, _imageMap, labels) => renderCoverBlock(data, labels),
   section: (data, _imageMap, labels) => renderSectionBlock(data, labels),
   code: (data) => renderCodeBlock(data),
   image: (data, _imageMap, labels) => renderImageBlock(data, _imageMap as Map<string, ArrayBuffer>, labels),
@@ -1169,6 +1168,14 @@ export async function blocksToDocxBlob(
   }
 
   const children: (Paragraph | Table)[] = []
+
+  // Cover page (document-level config) renders before all blocks.
+  const cover = options?.coverPage
+  if (cover?.enabled) {
+    children.push(...renderCoverBlock(cover, options))
+    children.push(new Paragraph({ children: [new PageBreak()] }))
+  }
+
   for (const block of blocks) {
     children.push(...renderBlock(block, imageMap, options))
   }

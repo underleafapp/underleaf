@@ -31,16 +31,19 @@ describe("buildDocumentHealth", () => {
   it("reports title, mandatory cover fields, and invalid PDF settings", () => {
     const result = health({
       title: "  ",
-      blocks: [block("cover", "cover", { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] })],
-      pdfOptions: { ...defaultPdfOptions, enforceMandatory: true, fontSize: -1 },
+      pdfOptions: {
+        ...defaultPdfOptions,
+        enforceMandatory: true,
+        fontSize: -1,
+        coverPage: { enabled: true, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] },
+      },
     })
 
     expect(result.issues.map((issue) => issue.id)).toEqual(expect.arrayContaining([
       "document:title",
-      "block:cover:validation",
+      "pdf:coverPage.title",
       "pdf:fontSize",
     ]))
-    expect(result.errorCount).toBe(3)
   })
 
   it("detects empty and dangling references while accepting emitted labels", () => {

@@ -13,7 +13,7 @@ import type { BlockType } from "@/types/block"
 const categories: { label: string; types: BlockType[] }[] = [
   {
     label: "Structure",
-    types: ["cover", "toc", "section", "appendix", "pagebreak", "hr"],
+    types: ["toc", "section", "appendix", "pagebreak", "hr"],
   },
   {
     label: "Content",
@@ -34,7 +34,6 @@ const categories: { label: string; types: BlockType[] }[] = [
 ]
 
 const shortLabels: Partial<Record<BlockType, string>> = {
-  cover: "Cover",
   toc: "TOC",
   hr: "Divider",
   math: "Math",
@@ -44,7 +43,7 @@ interface BlockPickerPopoverProps {
   onAddBlock: (type: BlockType) => void
 }
 
-function BlockPickerContent({ onAdd, onClose, pinnedTypes, onTogglePin }: { onAdd: (type: BlockType) => void; onClose: () => void; pinnedTypes: BlockType[]; onTogglePin: (type: BlockType) => void }) {
+export function BlockPickerContent({ onAdd, onClose, pinnedTypes, onTogglePin }: { onAdd: (type: BlockType) => void; onClose: () => void; pinnedTypes: BlockType[]; onTogglePin: (type: BlockType) => void }) {
   const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   return (
     <>

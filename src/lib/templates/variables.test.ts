@@ -50,11 +50,9 @@ describe("buildUserVariableMap", () => {
 })
 
 describe("buildVariableContext", () => {
-  it("extracts cover block fields", () => {
-    const blocks = [
-      { id: "1", type: "cover", data: { title: "My Doc", author: "Me", subject: "Math", college: "MIT", registrationNumber: "123", date: "2024" } },
-    ]
-    const ctx = buildVariableContext(blocks, [])
+  it("extracts cover page fields from the config", () => {
+    const coverPage = { title: "My Doc", author: "Me", subject: "Math", college: "MIT", registrationNumber: "123", date: "2024" }
+    const ctx = buildVariableContext(coverPage, [])
     expect(ctx.cover).not.toBeNull()
     expect(ctx.cover!.title).toBe("My Doc")
     expect(ctx.cover!.author).toBe("Me")
@@ -64,22 +62,20 @@ describe("buildVariableContext", () => {
     expect(ctx.cover!.date).toBe("2024")
   })
 
-  it("returns null cover when no cover block exists", () => {
-    const blocks = [{ id: "1", type: "section", data: {} }]
-    const ctx = buildVariableContext(blocks, [])
+  it("returns null cover when no cover config exists", () => {
+    const ctx = buildVariableContext(null, [])
     expect(ctx.cover).toBeNull()
   })
 
-  it("handles cover block with missing fields", () => {
-    const blocks = [{ id: "1", type: "cover", data: { title: "Only Title" } }]
-    const ctx = buildVariableContext(blocks, [])
+  it("handles cover config with missing fields", () => {
+    const ctx = buildVariableContext({ title: "Only Title" }, [])
     expect(ctx.cover!.title).toBe("Only Title")
     expect(ctx.cover!.author).toBe("")
     expect(ctx.cover!.date).toBe("")
   })
 
   it("populates builtIn date fields", () => {
-    const ctx = buildVariableContext([], [])
+    const ctx = buildVariableContext(null, [])
     expect(ctx.builtIn.currentYear).toMatch(/^\d{4}$/)
     expect(ctx.builtIn.currentMonth).toBeTruthy()
     expect(ctx.builtIn.currentDay).toMatch(/^\d+$/)
@@ -87,7 +83,7 @@ describe("buildVariableContext", () => {
   })
 
   it("passes user variables through", () => {
-    const ctx = buildVariableContext([], [{ key: "foo", value: "bar" }])
+    const ctx = buildVariableContext(null, [{ key: "foo", value: "bar" }])
     expect(ctx.userVariables.get("foo")).toBe("bar")
   })
 })

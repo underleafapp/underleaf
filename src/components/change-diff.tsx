@@ -13,7 +13,6 @@ export interface ChangeRecord {
 
 function blockSummary(block: Block): string {
   const data = block.data as Record<string, unknown>
-  if (block.type === "cover") return (data.title as string) || "Cover"
   if (block.type === "section") return `"${(data.heading as string) || "Untitled"}"`
   if (block.type === "code") return `${(data.language as string) || "code"} ${data.code ? `(${String(data.code).length} chars)` : ""}`
   if (block.type === "image") return (data.caption as string) || (data.file ? "Image" : "Empty image")

@@ -52,7 +52,7 @@ describe("TOOL_DEFINITIONS", () => {
       "addBlock", "askUser", "complete", "compileDocument",
       "insertBlock", "patchBlockContent", "readBlock", "readBlocks",
       "removeBlock", "reorderBlocks", "selectTemplate",
-      "setBlocks", "setPdfOption", "setTitle", "showChanges",
+      "setBlocks", "setCover", "setPdfOption", "setTitle", "showChanges",
       "updateBlock",
     ].sort())
   })
@@ -104,7 +104,7 @@ describe("executeTool — setBlocks", () => {
     expect(result.error).toContain("Duplicate")
   })
 
-  it("rejects structural errors (cover not first)", () => {
+  it("hoists legacy cover blocks into pdfOptions.coverPage (last write wins)", () => {
     const session = makeSession()
     const result = executeTool("setBlocks", {
       reasoning: "test",
@@ -113,21 +113,22 @@ describe("executeTool — setBlocks", () => {
         { id: "b2", type: "cover", data: { title: "T", author: "A", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
       ],
     }, session, EMPTY_INITIAL_BLOCKS)
-    expect(result.success).toBe(false)
-    expect(result.error).toMatch(/cover.*first/i)
+    expect(result.success).toBe(true)
+    expect((session.blocks as any[]).some((b) => b.type === "cover")).toBe(false)
+    expect((session.pdfOptions as any).coverPage.title).toBe("T")
   })
 
-  it("rejects structural errors (double singleton)", () => {
+  it("rejects structural errors (double toc singleton)", () => {
     const session = makeSession()
     const result = executeTool("setBlocks", {
       reasoning: "test",
       blocks: [
-        { id: "b1", type: "cover", data: { title: "T", author: "A", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
-        { id: "b2", type: "cover", data: { title: "T2", author: "B", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
+        { id: "b1", type: "toc", data: { title: "Contents" } },
+        { id: "b2", type: "toc", data: { title: "Contents" } },
       ],
     }, session, EMPTY_INITIAL_BLOCKS)
     expect(result.success).toBe(false)
-    expect(result.error).toMatch(/only one.*cover/i)
+    expect(result.error).toMatch(/only one.*toc/i)
   })
 
   it("rejects pagebreak as first block", () => {
@@ -290,15 +291,13 @@ describe("executeTool — setBlocks", () => {
     expect(result.error).toMatch(/LaTeX/i)
   })
 
-  it("rejects cover with too many lines", () => {
+  it("rejects a cover page with too many lines via setCover", () => {
     const session = makeSession()
     const lines = Array.from({ length: 25 }, (_, i) => ({ label: `L${i}`, value: `V${i}` }))
-    const result = executeTool("setBlocks", {
-      reasoning: "test",
-      blocks: [{
-        id: "cv1", type: "cover",
-        data: { title: "T", author: "A", subject: "", date: "", college: "", registrationNumber: "", lines },
-      }],
+    const result = executeTool("setCover", {
+      enabled: true,
+      title: "T",
+      lines,
     }, session, EMPTY_INITIAL_BLOCKS)
     expect(result.success).toBe(false)
     expect(result.error).toMatch(/20/)
@@ -811,6 +810,78 @@ describe("executeTool — setTitle", () => {
 })
 
 // ─── setPdfOption ────────────────────────────────────────────────────────
+
+describe("executeTool — setCover", () => {
+  it("creates and enables a cover page", () => {
+    const session = makeSession()
+    const result = executeTool("setCover", {
+      enabled: true,
+      title: "My Thesis",
+      author: "Ada",
+      variant: "academic",
+    }, session, EMPTY_INITIAL_BLOCKS)
+    expect(result.success).toBe(true)
+    const cover = (session.pdfOptions as any).coverPage
+    expect(cover.enabled).toBe(true)
+    expect(cover.title).toBe("My Thesis")
+    expect(cover.author).toBe("Ada")
+    expect(cover.variant).toBe("academic")
+    expect(result.state?.pdfOptions).toBe(session.pdfOptions)
+  })
+
+  it("merges partial updates without dropping existing fields", () => {
+    const session = makeSession()
+    executeTool("setCover", { title: "T", author: "A" }, session, EMPTY_INITIAL_BLOCKS)
+    const second = executeTool("setCover", { subject: "Physics", lines: [{ label: "L", value: "V" }] }, session, EMPTY_INITIAL_BLOCKS)
+    expect(second.success).toBe(true)
+    const cover = (session.pdfOptions as any).coverPage
+    expect(cover.title).toBe("T")
+    expect(cover.author).toBe("A")
+    expect(cover.subject).toBe("Physics")
+    expect(cover.lines).toEqual([{ label: "L", value: "V" }])
+  })
+
+  it("disables the cover page while keeping its data", () => {
+    const session = makeSession()
+    executeTool("setCover", { title: "T" }, session, EMPTY_INITIAL_BLOCKS)
+    executeTool("setCover", { enabled: false }, session, EMPTY_INITIAL_BLOCKS)
+    const cover = (session.pdfOptions as any).coverPage
+    expect(cover.enabled).toBe(false)
+    expect(cover.title).toBe("T")
+  })
+
+  it("rejects an invalid variant", () => {
+    const session = makeSession()
+    const result = executeTool("setCover", { title: "T", variant: "wild" }, session, EMPTY_INITIAL_BLOCKS)
+    expect(result.success).toBe(false)
+    expect(result.error).toMatch(/variant/i)
+  })
+
+  it("rejects more than 20 custom lines", () => {
+    const session = makeSession()
+    const lines = Array.from({ length: 21 }, (_, i) => ({ label: `L${i}`, value: "V" }))
+    const result = executeTool("setCover", { title: "T", lines }, session, EMPTY_INITIAL_BLOCKS)
+    expect(result.success).toBe(false)
+  })
+
+  it("rejects enabling without any title", () => {
+    const session = makeSession()
+    const result = executeTool("setCover", { enabled: true }, session, EMPTY_INITIAL_BLOCKS)
+    expect(result.success).toBe(false)
+    expect(result.error).toMatch(/title/i)
+  })
+
+  it("replays legacy addBlock(type:'cover') calls as setCover", () => {
+    const session = makeSession()
+    const result = executeTool("addBlock", {
+      type: "cover",
+      data: { title: "Legacy Cover", author: "Old Session" },
+    }, session, EMPTY_INITIAL_BLOCKS)
+    expect(result.success).toBe(true)
+    expect((session.blocks as any[]).some((b) => b.type === "cover")).toBe(false)
+    expect((session.pdfOptions as any).coverPage.title).toBe("Legacy Cover")
+  })
+})
 
 describe("executeTool — setPdfOption", () => {
   it("sets a single option via key+value", () => {

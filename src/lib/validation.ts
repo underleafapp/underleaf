@@ -10,7 +10,11 @@ const hexColor = z.string().regex(/^(#[0-9a-fA-F]{3,6}|)$/, "Must be a valid hex
 // falls back to the document font for anything unresolvable.
 const fontFamilyField = z.string().max(64).optional()
 
-export const CoverBlockSchema = z.object({
+// Cover page is document-level configuration on PdfOptions, not a block.
+// Permissive like every other schema: unknown fields pass through and
+// unresolvable fonts fall back at render time instead of failing validation.
+export const CoverPageSchema = z.object({
+  enabled: z.boolean().default(false),
   title: z.string().default(""),
   author: z.string().default(""),
   subject: z.string().default(""),
@@ -18,7 +22,7 @@ export const CoverBlockSchema = z.object({
   college: z.string().default(""),
   registrationNumber: z.string().default(""),
   lines: z.array(z.object({ label: z.string().default(""), value: z.string().default("") })).default([]),
-  variant: z.string().optional(),
+  variant: z.enum(["centered", "minimal", "academic"]).optional(),
   fontFamily: fontFamilyField,
 }).passthrough()
 
@@ -291,7 +295,6 @@ const commonBlockFields = {
 }
 
 export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
-  z.object({ ...commonBlockFields, type: z.literal("cover"), data: CoverBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("section"), data: SectionBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("code"), data: CodeBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("image"), data: StoredImageBlockSchema }),
@@ -322,7 +325,6 @@ export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
 export const BlockTypeEnum = z.enum(ALL_BLOCK_TYPES)
 
 export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
-  z.object({ ...commonBlockFields, type: z.literal("cover"), data: CoverBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("section"), data: SectionBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("code"), data: CodeBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("image"), data: ImageBlockSchema }),
@@ -385,6 +387,7 @@ export const PdfOptionsSchema = z.object({
   pdfAuthor: z.string().optional(),
   pdfKeywords: z.string().optional(),
   imageCompression: z.object({ enabled: z.boolean(), level: z.number().min(1).max(100).optional() }).optional(),
+  coverPage: CoverPageSchema.optional(),
 }).passthrough()
 
 export const VariableDefinitionSchema = z.object({
@@ -481,7 +484,7 @@ type ValidationResult = {
 
 const KNOWN_TYPES = new Set<string>(ALL_BLOCK_TYPES)
 
-export function validateBlocks(blocks: Block[], enforceMandatory: boolean): ValidationResult {
+export function validateBlocks(blocks: Block[]): ValidationResult {
   const errors: Record<string, string> = {}
 
   for (const block of blocks) {
@@ -498,12 +501,6 @@ export function validateBlocks(blocks: Block[], enforceMandatory: boolean): Vali
         errors[block.id] = "Invalid block data"
       }
     }
-
-    if (enforceMandatory && block.type === "cover") {
-      const d = block.data as any || {}
-      if (!d.title?.trim()) errors[block.id] = errors[block.id] || "Title is required"
-      if (!d.author?.trim()) errors[block.id] = (errors[block.id] || "") + (errors[block.id] ? "; " : "") + "Author is required"
-    }
   }
 
   return { valid: Object.keys(errors).length === 0, errors }
@@ -511,16 +508,30 @@ export function validateBlocks(blocks: Block[], enforceMandatory: boolean): Vali
 
 export function validatePdfOptions(options: Partial<PdfOptions>): Record<string, string> {
   const result = PdfOptionsSchema.safeParse(options)
+  const errs: Record<string, string> = {}
   if (!result.success) {
     const issues = (result as any).error?.issues || (result as any).issues || []
-    const errs: Record<string, string> = {}
     for (const issue of issues) {
       const path = issue.path?.join(".") || "unknown"
       errs[path] = issue.message
     }
-    return errs
   }
-  return {}
+
+  // Cover-page rules that depend on other options (schema can't express
+  // the enforceMandatory interaction). Keys use the coverPage.* path so the
+  // export dialog can highlight the exact field.
+  const cover = options.coverPage
+  if (cover?.enabled) {
+    if (options.enforceMandatory) {
+      if (!cover.title?.trim()) errs["coverPage.title"] = "Title is required"
+      if (!cover.author?.trim()) errs["coverPage.author"] = "Author is required"
+    }
+    if ((cover.lines?.length ?? 0) > 20) {
+      errs["coverPage.lines"] = "Cover pages support at most 20 custom lines"
+    }
+  }
+
+  return errs
 }
 
 const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "svg", "heic", "heif"])

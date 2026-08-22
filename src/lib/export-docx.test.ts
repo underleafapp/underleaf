@@ -49,13 +49,22 @@ describe("blocksToDocxBlob", () => {
   it("renders all cover variants with different sizes", async () => {
     const sizes: number[] = []
     for (const variant of ["centered", "minimal", "academic"] as const) {
-      const blob = await blocksToDocxBlob("Doc", [
-        { id: "1", type: "cover", data: { title: "Report", author: "A", subject: "S", college: "C", registrationNumber: "123", date: "2024", lines: [{ label: "Course", value: "CS101" }], variant } },
-      ] as any[], [], { accentColor: "e11d48" })
+      const blob = await blocksToDocxBlob("Doc", [], [], {
+        accentColor: "e11d48",
+        coverPage: { enabled: true, title: "Report", author: "A", subject: "S", college: "C", registrationNumber: "123", date: "2024", lines: [{ label: "Course", value: "CS101" }], variant },
+      })
       expect(blob).toBeInstanceOf(Blob)
       sizes.push(blob.size)
     }
     expect(new Set(sizes).size).toBeGreaterThan(1)
+  })
+
+  it("omits the cover page when disabled or absent", async () => {
+    const withCover = await blocksToDocxBlob("Doc", [], [], {
+      coverPage: { enabled: true, title: "Report", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] },
+    })
+    const withoutCover = await blocksToDocxBlob("Doc", [], [], {})
+    expect(withoutCover.size).toBeLessThan(withCover.size)
   })
 
   it("renders all HR variants", async () => {

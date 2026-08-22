@@ -4,7 +4,6 @@ import { Badge } from "@/components/ui/badge"
 import { icons, blockColors } from "@/components/sortable-block"
 
 const BLOCK_TYPES: Array<{ type: keyof typeof icons; label: string }> = [
-  { type: "cover", label: "Cover" },
   { type: "section", label: "Section" },
   { type: "code", label: "Code" },
   { type: "image", label: "Image" },

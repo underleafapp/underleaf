@@ -121,14 +121,13 @@ export interface StreamChunk {
 }
 
 export const BLOCK_TYPES = [
-  "cover", "section", "code", "image", "problem", "table", "toc",
+  "section", "code", "image", "problem", "table", "toc",
   "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "drawing", "callout",
   "blockquote", "definition", "contact", "experience", "education",
   "project", "shape", "list", "footnote", "ref", "bibliography",
 ] as const
 
 export const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
-  cover: new Set(["title", "author", "registrationNumber", "subject", "college", "date", "lines", "variant"]),
   section: new Set(["heading", "content", "variant", "alignment", "level", "columns", "label", "backgroundColor", "accentColor"]),
   code: new Set(["language", "code", "variant", "backgroundColor"]),
   image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview", "description", "ocrText", "label", "borderColor", "borderWidth", "descriptionTimestamp"]),
@@ -160,29 +159,34 @@ export const TEMPLATES: Record<string, {
   name: string
   description: string
   blockPresets: Array<{ type: string; data: Record<string, unknown> }>
+  pdfOptions?: Record<string, unknown>
 }> = {
   "lab-report": {
     name: "Lab Report",
     description: "Standard lab report with cover, objective, methodology, code, and results",
     blockPresets: [
-      { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
       { type: "section", data: { heading: "Objective", content: "" } },
       { type: "section", data: { heading: "Methodology", content: "" } },
       { type: "code", data: { language: "python", code: "" } },
       { type: "section", data: { heading: "Results", content: "" } },
     ],
+    pdfOptions: {
+      coverPage: { enabled: true, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [], variant: "academic" },
+    },
   },
   "research-paper": {
     name: "Research Paper",
-    description: "Academic paper with abstract/cover, table of contents, introduction, methodology, results, and conclusion",
+    description: "Academic paper with cover, table of contents, introduction, methodology, results, and conclusion",
     blockPresets: [
-      { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
       { type: "toc", data: { title: "Table of Contents" } },
       { type: "section", data: { heading: "Introduction", content: "" } },
       { type: "section", data: { heading: "Methodology", content: "" } },
       { type: "section", data: { heading: "Results", content: "" } },
       { type: "section", data: { heading: "Conclusion", content: "" } },
     ],
+    pdfOptions: {
+      coverPage: { enabled: true, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [], variant: "centered" },
+    },
   },
   "resume": {
     name: "Resume",
@@ -198,7 +202,6 @@ export const TEMPLATES: Record<string, {
     name: "Thesis Chapter",
     description: "Academic thesis chapter with formal cover, table of contents, introduction, literature review, methodology, results, and conclusion",
     blockPresets: [
-      { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [{ label: "Supervisor", value: "" }] } },
       { type: "toc", data: { title: "Table of Contents" } },
       { type: "section", data: { heading: "Introduction", content: "" } },
       { type: "section", data: { heading: "Literature Review", content: "" } },
@@ -206,6 +209,9 @@ export const TEMPLATES: Record<string, {
       { type: "section", data: { heading: "Results", content: "" } },
       { type: "section", data: { heading: "Conclusion", content: "" } },
     ],
+    pdfOptions: {
+      coverPage: { enabled: true, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [{ label: "Supervisor", value: "" }], variant: "academic" },
+    },
   },
   "custom": {
     name: "Custom / Freeform",

@@ -48,7 +48,7 @@ describe("SlashCommandMenu", () => {
       <SlashCommandMenu
         query=""
         position={position}
-        activeType="cover"
+        activeType="code"
         canInsert={() => true}
         onActiveTypeChange={onActiveTypeChange}
         onSelect={vi.fn()}
@@ -67,7 +67,7 @@ describe("SlashCommandMenu", () => {
       <SlashCommandMenu
         query=""
         position={position}
-        activeType="cover"
+        activeType="code"
         canInsert={() => true}
         onActiveTypeChange={vi.fn()}
         onSelect={vi.fn()}

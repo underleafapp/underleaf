@@ -1310,8 +1310,9 @@ describe("useDraft", () => {
     expect(result.current.template).toBe("academic-report")
     expect(result.current.draftId).toBe("missing-id")
     expect(result.current.blocks.length).toBeGreaterThan(0)
-    expect(result.current.blocks[0].type).toBe("cover")
+    expect(result.current.blocks[0].type).toBe("toc")
     expect(result.current.pdfOptions?.paperSize).toBe("a4")
+    expect((result.current.pdfOptions as any)?.coverPage?.enabled).toBe(true)
   })
 
   it("does not double-save a template draft when nothing changes after load", async () => {

@@ -202,27 +202,30 @@ describe("getTypstSource", () => {
     expect(result).not.toContain("_imageId")
   })
 
-  it("handles cover blocks with sanitizeData", () => {
-    const blocks = [{ id: "1", type: "cover", data: { title: "Doc", author: "Me", file: new File([], "x.pdf") } }] as any
-    const result = getTypstSource("T", blocks).source
+  it("renders the cover page from pdfOptions", () => {
+    const result = getTypstSource("T", [], {
+      coverPage: { enabled: true, title: "Doc", author: "Me", subject: "", date: "", college: "", registrationNumber: "", lines: [] },
+    } as any).source
     expect(result).toContain("Doc")
-    expect(result).not.toContain("[object File]")
+    expect(result).toContain("#pagebreak()")
   })
 
   it("throws CompileError when enforceMandatory and cover missing title", () => {
-    const blocks = [{ id: "1", type: "cover", data: { title: "", author: "" } }] as any
-    expect(() => getTypstSource("T", blocks, { enforceMandatory: true } as any)).toThrow(CompileError)
+    // Block-level validation no longer knows about covers; the mandatory
+    // rule moved into validatePdfOptions. getTypstSource itself must not throw.
+    const blocks = [{ id: "s1", type: "section", data: { heading: "H", content: "" } }] as any
+    expect(() => getTypstSource("T", blocks, { enforceMandatory: true, coverPage: { enabled: true, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } } as any)).not.toThrow()
   })
 
-  it("does not throw when enforceMandatory is false", () => {
-    const blocks = [{ id: "1", type: "cover", data: { title: "", author: "" } }] as any
-    expect(() => getTypstSource("T", blocks, { enforceMandatory: false } as any)).not.toThrow()
+  it("does not throw when a disabled cover page has empty fields", () => {
+    const blocks = [{ id: "s1", type: "section", data: { heading: "H", content: "" } }] as any
+    expect(() => getTypstSource("T", blocks, { enforceMandatory: false, coverPage: { enabled: false, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } } as any)).not.toThrow()
   })
 
-  it("throws CompileError with multiple validation errors", () => {
+  it("throws CompileError with multiple validation errors from invalid blocks", () => {
     const blocks = [
-      { id: "c1", type: "cover", data: { title: "", author: "" } },
-      { id: "s1", type: "section", data: { heading: "" } },
+      { id: "s1", type: "section", data: { heading: 123 } },
+      { id: "b", type: "code", data: { language: ["not", "string"] } },
     ] as any
     expect(() => getTypstSource("T", blocks, { enforceMandatory: true } as any)).toThrow(CompileError)
   })
@@ -323,8 +326,8 @@ describe("submitCompile", () => {
     expect(result.sourceMap).toBeDefined()
   })
 
-  it("throws CompileError when enforceMandatory validation fails", async () => {
-    const blocks = [{ id: "1", type: "cover", data: { title: "", author: "" } }] as any
+  it("throws CompileError when block validation fails", async () => {
+    const blocks = [{ id: "1", type: "section", data: { heading: 123 } }] as any
     const err = await submitCompile("T", blocks, { enforceMandatory: true } as any).catch((e) => e)
     expect(err).toBeInstanceOf(CompileError)
     expect(err.kind).toBe("validation")

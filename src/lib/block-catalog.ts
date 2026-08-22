@@ -1,6 +1,5 @@
 import {
   ArrowLineDownIcon,
-  BookIcon,
   BookOpenIcon,
   BookOpenTextIcon,
   BookmarkIcon,
@@ -38,7 +37,6 @@ export type BlockCatalogItem = {
 }
 
 export const BLOCK_ICONS: Record<BlockType, BlockIcon> = {
-  cover: BookIcon,
   section: FileTextIcon,
   code: CodeIcon,
   image: ImageIcon,
@@ -67,7 +65,6 @@ export const BLOCK_ICONS: Record<BlockType, BlockIcon> = {
 }
 
 const BLOCK_LABELS: Record<BlockType, string> = {
-  cover: "Cover Page",
   section: "Section",
   code: "Code Block",
   image: "Image",
@@ -96,7 +93,6 @@ const BLOCK_LABELS: Record<BlockType, string> = {
 }
 
 const BLOCK_KEYWORDS: Record<BlockType, string[]> = {
-  cover: ["title", "front page"],
   section: ["heading", "text", "chapter"],
   code: ["programming", "snippet", "source"],
   image: ["picture", "photo", "figure"],
@@ -134,7 +130,7 @@ export const BLOCK_CATALOG: BlockCatalogItem[] = (Object.keys(BLOCK_LABELS) as B
 export const BLOCK_GROUPS: Array<{ group: string; items: BlockCatalogItem[] }> = [
   {
     group: "Structure",
-    items: ["cover", "toc", "section", "appendix", "pagebreak", "hr"].map(
+    items: ["toc", "section", "appendix", "pagebreak", "hr"].map(
       (type) => BLOCK_CATALOG.find((item) => item.type === type)!,
     ),
   },

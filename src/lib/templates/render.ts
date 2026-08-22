@@ -3,7 +3,7 @@ import { renderCover } from "./cover-styles"
 import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
 import { escapeTypst, typstStr, normalizeColor, sanitizeLabel } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
-import { TEXT_FONT_BLOCK_TYPES, type Block, type StyleDefaults, type VariableDefinition } from "@/types/block"
+import { TEXT_FONT_BLOCK_TYPES, type Block, type CoverPageConfig, type StyleDefaults, type VariableDefinition } from "@/types/block"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "./variables"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 
@@ -54,6 +54,8 @@ export interface PdfOptions {
   pdfAuthor?: string
   pdfKeywords?: string
   imageCompression?: { enabled: boolean; level?: number }
+  /** Document-level cover page (export-dialog toggle). Absent/disabled → none emitted. */
+  coverPage?: CoverPageConfig
 }
 
 const defaultOptions: PdfOptions = {
@@ -396,7 +398,6 @@ function wrapLabel(output: string, label?: string): string {
 }
 
 const renderers: TypstRendererMap = {
-  cover: (data, opts) => renderCover(data, data.variant ?? opts?.styleDefaults?.cover),
   section: (data, opts) => {
     const variant = data.variant ?? opts?.styleDefaults?.section
     return renderSection({ ...data, content: renderMarkdown(data.content || "") }, variant, opts)
@@ -517,6 +518,20 @@ function renderSyntaxHighlighting(_enabled: boolean): string {
 }`
 }
 
+/** Source-map id for the document-level cover page region. */
+export const COVER_SOURCE_ID = "__cover__"
+
+/**
+ * Resolve template variables inside the cover config and render it to
+ * Typst, including the scoped per-cover font override. Returns null when
+ * no cover page is enabled.
+ */
+function renderCoverOutput(coverPage: CoverPageConfig | null | undefined, context: ReturnType<typeof buildVariableContext>): string | null {
+  if (!coverPage) return null
+  const resolved = resolveBlockData(coverPage as unknown as Record<string, unknown>, context) as unknown as CoverPageConfig
+  return applyBlockFont(renderCover(resolved, resolved.variant), resolved.fontFamily)
+}
+
 export function renderTemplate(
   title: string,
   blocks: any[],
@@ -524,8 +539,11 @@ export function renderTemplate(
   variables?: VariableDefinition[]
 ): { source: string; sourceMap: SourceMapEntry[] } {
   const opts = { ...defaultOptions, ...options }
+  // Variables resolve from the cover config even when the cover page is
+  // disabled — toggling the page off must not silently break {{title}} etc.
+  const activeCover = opts.coverPage?.enabled ? opts.coverPage : null
 
-  const context = buildVariableContext(blocks, variables || [])
+  const context = buildVariableContext(opts.coverPage ?? null, variables || [])
   const resolvedTitle = resolveVariables(title, context)
   const resolvedBlocks = blocks.map((b) => ({
     ...b,
@@ -539,6 +557,13 @@ export function renderTemplate(
   parts.push("")
 
   const blockOutputs: Array<{ blockId: string; output: string }> = []
+
+  const coverOut = renderCoverOutput(activeCover, context)
+  if (coverOut) {
+    blockOutputs.push({ blockId: COVER_SOURCE_ID, output: coverOut })
+    parts.push(coverOut)
+  }
+
   for (const block of resolvedBlocks) {
     const render = (renderers as any)[block.type]
     if (!render) continue
@@ -583,4 +608,21 @@ export function renderSingleBlockOutput(block: Block, options?: Partial<PdfOptio
     out = applyBlockFont(out, (block.data as { fontFamily?: string }).fontFamily)
   }
   return out
+}
+
+/**
+ * Typst source for a cover-page-only document, using the same page setup
+ * as a full compile so the export dialog's live preview is pixel-faithful.
+ * Returns null when no cover page is enabled.
+ */
+export function buildCoverPreviewSource(options?: Partial<PdfOptions>): string | null {
+  const opts = { ...defaultOptions, ...options }
+  const activeCover = opts.coverPage?.enabled ? opts.coverPage : null
+  if (!activeCover) return null
+
+  const context = buildVariableContext(activeCover, [])
+  const out = renderCoverOutput(activeCover, context)
+  if (!out) return null
+
+  return [renderPageSetup("", opts), "", out].join("\n\n")
 }
