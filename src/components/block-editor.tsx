@@ -548,35 +548,6 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
   return (
     <div className="space-y-2">
       <BlockSettings>
-        <SettingsSection title="Code">
-          <SettingsRow label="Language">
-            <Select value={d.language || "python"} onValueChange={(value) => onUpdate(block.id, { language: value ?? "python" })}>
-              <SelectTrigger className="w-36 h-8" aria-label="Select language">
-                <SelectValue placeholder="Select language" />
-              </SelectTrigger>
-              <SelectContent>
-              <SelectGroup>
-                  <SelectItem value="python"><Icon icon="devicon-plain:python" className="size-4" />Python</SelectItem>
-                  <SelectItem value="javascript"><Icon icon="devicon-plain:javascript" className="size-4" />JavaScript</SelectItem>
-                  <SelectItem value="typescript"><Icon icon="devicon-plain:typescript" className="size-4" />TypeScript</SelectItem>
-                  <SelectItem value="java"><Icon icon="devicon-plain:java" className="size-4" />Java</SelectItem>
-                  <SelectItem value="cpp"><Icon icon="devicon-plain:cplusplus" className="size-4" />C++</SelectItem>
-                  <SelectItem value="c"><Icon icon="devicon:c" className="size-4" />C</SelectItem>
-                  <SelectItem value="csharp"><Icon icon="devicon-plain:csharp" className="size-4" />C#</SelectItem>
-                  <SelectItem value="go"><Icon icon="devicon-plain:go" className="size-4" />Go</SelectItem>
-                  <SelectItem value="rust"><Icon icon="devicon-plain:rust" className="size-4" />Rust</SelectItem>
-                  <SelectItem value="bash"><Icon icon="devicon-plain:bash" className="size-4" />Bash</SelectItem>
-                  <SelectItem value="sql"><Icon icon="devicon-plain:azuresqldatabase" className="size-4" />SQL</SelectItem>
-                  <SelectItem value="html"><Icon icon="devicon-plain:html5" className="size-4" />HTML</SelectItem>
-                  <SelectItem value="css"><Icon icon="devicon-plain:css3" className="size-4" />CSS</SelectItem>
-                  <SelectItem value="json"><Icon icon="devicon-plain:json" className="size-4" />JSON</SelectItem>
-                  <SelectItem value="yaml"><Icon icon="devicon-plain:yaml" className="size-4" />YAML</SelectItem>
-                  <SelectItem value="markdown"><Icon icon="devicon:markdown" className="size-4" color="currentColor" />Markdown</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </SettingsRow>
-        </SettingsSection>
         <SettingsSection title="Appearance">
           <SettingsRow label="Background">
             <ColorPicker
@@ -629,14 +600,41 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
           },
         }]}
       />
-      <div className="w-full min-h-[120px] rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 overflow-hidden relative group">
-        <button type="button"
-          onClick={handleCopy}
-          aria-label={copied ? "Copied" : "Copy code"}
-          className="absolute top-2 right-2 z-10 size-7 flex items-center justify-center rounded-md bg-background/80 border opacity-0 group-hover:opacity-100 transition-opacity hover:bg-accent cursor-pointer"
-        >
-          {copied ? <CheckIcon className="size-3.5 text-green-500" /> : <CopyIcon className="size-3.5 text-muted-foreground" />}
-        </button>
+      <div className="w-full min-h-[100px] rounded-lg bg-muted/40 dark:bg-muted/20 overflow-hidden relative group">
+        <div className="absolute top-2 right-2 z-10 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+          <Select value={d.language || "python"} onValueChange={(value) => onUpdate(block.id, { language: value ?? "python" })}>
+            <SelectTrigger size="sm" className="h-6 px-2 text-[11px] font-mono bg-background/80 hover:bg-background border border-border/50 shadow-xs text-muted-foreground hover:text-foreground">
+              <SelectValue placeholder="Language" />
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectGroup>
+                <SelectItem value="python"><Icon icon="devicon-plain:python" className="size-3.5" />Python</SelectItem>
+                <SelectItem value="javascript"><Icon icon="devicon-plain:javascript" className="size-3.5" />JavaScript</SelectItem>
+                <SelectItem value="typescript"><Icon icon="devicon-plain:typescript" className="size-3.5" />TypeScript</SelectItem>
+                <SelectItem value="java"><Icon icon="devicon-plain:java" className="size-3.5" />Java</SelectItem>
+                <SelectItem value="cpp"><Icon icon="devicon-plain:cplusplus" className="size-3.5" />C++</SelectItem>
+                <SelectItem value="c"><Icon icon="devicon:c" className="size-3.5" />C</SelectItem>
+                <SelectItem value="csharp"><Icon icon="devicon-plain:csharp" className="size-3.5" />C#</SelectItem>
+                <SelectItem value="go"><Icon icon="devicon-plain:go" className="size-3.5" />Go</SelectItem>
+                <SelectItem value="rust"><Icon icon="devicon-plain:rust" className="size-3.5" />Rust</SelectItem>
+                <SelectItem value="bash"><Icon icon="devicon-plain:bash" className="size-3.5" />Bash</SelectItem>
+                <SelectItem value="sql"><Icon icon="devicon-plain:azuresqldatabase" className="size-3.5" />SQL</SelectItem>
+                <SelectItem value="html"><Icon icon="devicon-plain:html5" className="size-3.5" />HTML</SelectItem>
+                <SelectItem value="css"><Icon icon="devicon-plain:css3" className="size-3.5" />CSS</SelectItem>
+                <SelectItem value="json"><Icon icon="devicon-plain:json" className="size-3.5" />JSON</SelectItem>
+                <SelectItem value="yaml"><Icon icon="devicon-plain:yaml" className="size-3.5" />YAML</SelectItem>
+                <SelectItem value="markdown"><Icon icon="devicon:markdown" className="size-3.5" color="currentColor" />Markdown</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <button type="button"
+            onClick={handleCopy}
+            aria-label={copied ? "Copied" : "Copy code"}
+            className="size-6 flex items-center justify-center rounded-md bg-background/80 hover:bg-background border border-border/50 shadow-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+          >
+            {copied ? <CheckIcon className="size-3.5 text-green-500" /> : <CopyIcon className="size-3.5" />}
+          </button>
+        </div>
         <Editor
           value={localCode}
           onValueChange={handleCodeChange}
@@ -644,8 +642,8 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
           highlight={highlight}
           padding={12}
           className="font-mono text-sm md:text-[13px] md:leading-relaxed"
-          textareaClassName="outline-none"
-          style={{ minHeight: "120px" }}
+          textareaClassName="outline-none ring-0 focus:outline-none focus:ring-0 border-0"
+          style={{ minHeight: "100px" }}
         />
       </div>
     </div>

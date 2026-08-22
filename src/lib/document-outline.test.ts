@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { buildDocumentOutline, filterDocumentOutline, flattenDocumentOutline, getOutlineTitle } from "./document-outline"
+import {
+  buildDocumentOutline,
+  computeHeadingNumbers,
+  filterDocumentOutline,
+  flattenDocumentOutline,
+  getAppendixLetter,
+  getOutlineTitle,
+} from "./document-outline"
 import type { Block } from "@/types/block"
 
 const block = (id: string, type: Block["type"], data: Record<string, unknown> = {}, name?: string): Block => ({
@@ -116,5 +123,45 @@ describe("document outline", () => {
 
     const tree = buildDocumentOutline([block("future", "section", data)])
     expect(filterDocumentOutline(tree, "deeply preserved")[0].id).toBe("future")
+  })
+
+  it("converts index numbers to appendix letters correctly", () => {
+    expect(getAppendixLetter(1)).toBe("A")
+    expect(getAppendixLetter(2)).toBe("B")
+    expect(getAppendixLetter(26)).toBe("Z")
+    expect(getAppendixLetter(27)).toBe("AA")
+  })
+
+  it("computes multi-level hierarchical heading numbers accurately", () => {
+    const blocks: Block[] = [
+      block("s1", "section", { heading: "Introduction", level: 1 }),
+      block("p1", "paragraph", { content: "text" }),
+      block("h1", "heading", { text: "Background", level: 2 }),
+      block("c1", "code", { code: "x = 1" }),
+      block("h2", "heading", { text: "Related Work", level: 2 }),
+      block("h3", "heading", { text: "Early Research", level: 3 }),
+      block("s2", "section", { heading: "Methods", level: 1 }),
+      block("h4", "heading", { text: "Architecture", level: 2 }),
+      block("disabled_h", "heading", { text: "Hidden", level: 2 }, undefined),
+      block("app1", "appendix", { title: "Proofs" }),
+      block("app_sub", "heading", { text: "Lemma 1", level: 2 }),
+      block("app2", "appendix", { title: "Data" }),
+    ]
+    // Mark disabled block
+    blocks[8].disabled = true
+
+    const numbers = computeHeadingNumbers(blocks)
+    expect(numbers.get("s1")).toBe("1")
+    expect(numbers.get("p1")).toBeUndefined()
+    expect(numbers.get("h1")).toBe("1.1")
+    expect(numbers.get("c1")).toBeUndefined()
+    expect(numbers.get("h2")).toBe("1.2")
+    expect(numbers.get("h3")).toBe("1.2.1")
+    expect(numbers.get("s2")).toBe("2")
+    expect(numbers.get("h4")).toBe("2.1")
+    expect(numbers.get("disabled_h")).toBeUndefined()
+    expect(numbers.get("app1")).toBe("A")
+    expect(numbers.get("app_sub")).toBe("A.1")
+    expect(numbers.get("app2")).toBe("B")
   })
 })

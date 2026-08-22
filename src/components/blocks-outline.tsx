@@ -19,8 +19,6 @@ import {
   ArrowFatLineDownIcon,
   ArrowFatLineUpIcon,
   ArrowUpIcon,
-  CaretDownIcon,
-  CaretRightIcon,
   CheckSquareIcon,
   CodeIcon,
   CopyIcon,
@@ -43,16 +41,19 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { InputBorderless } from "@/components/ui/input-borderless"
 import { DropIndicator } from "@/components/drop-indicator"
-import { buildDocumentOutline, filterDocumentOutline, flattenDocumentOutline, type DocumentOutlineNode } from "@/lib/document-outline"
+import {
+  computeHeadingNumbers,
+  getBlockSearchText,
+  getOutlineTitle,
+  structuralLevel,
+  type DocumentOutlineNode,
+} from "@/lib/document-outline"
 import { icons as blockIcons, blockColors, type BlockRowActions } from "@/components/sortable-block"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { canExportBlockSvg } from "@/lib/export-block"
 import { cn } from "@/lib/utils"
 import { getDefaultBlockName } from "@/types/block"
 import type { Block } from "@/types/block"
-
-const INDENT_STEP_PX = 12
-const ROW_BASE_PADDING_PX = 8
 
 export interface BlocksOutlineProps {
   blocks: Block[]
@@ -79,10 +80,8 @@ export interface BlocksOutlineProps {
 interface OutlineRowProps {
   node: DocumentOutlineNode
   block: Block
-  depth: number
-  isCollapsed: boolean
+  headingNumber?: string | null
   isActive: boolean
-  containsActive: boolean
   isChecked: boolean
   isInSelection: boolean
   isMultiSelected: boolean
@@ -97,7 +96,6 @@ interface OutlineRowProps {
   canExportPng: boolean
   actions: BlockRowActions
   registerRef: (id: string, element: HTMLDivElement | null) => void
-  onToggleCollapse: (id: string) => void
 }
 
 function sectionTextClass(level: number): string {
@@ -109,10 +107,8 @@ function sectionTextClass(level: number): string {
 const OutlineRow = memo(function OutlineRow({
   node,
   block,
-  depth,
-  isCollapsed,
+  headingNumber,
   isActive,
-  containsActive,
   isChecked,
   isInSelection,
   isMultiSelected,
@@ -127,7 +123,6 @@ const OutlineRow = memo(function OutlineRow({
   canExportPng,
   actions,
   registerRef,
-  onToggleCollapse,
 }: OutlineRowProps) {
   const [editingName, setEditingName] = useState(false)
   const [draftName, setDraftName] = useState(node.title)
@@ -168,7 +163,7 @@ const OutlineRow = memo(function OutlineRow({
   const Icon = blockIcons[node.type]
   const typeLabel = getDefaultBlockName(node.type)
   const level = node.level ?? 0
-  const isSection = node.type === "section" || node.type === "appendix"
+  const isSection = node.type === "section" || node.type === "appendix" || node.type === "heading"
 
   return (
     <div
@@ -177,9 +172,6 @@ const OutlineRow = memo(function OutlineRow({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn("group/outline-row relative", dragging && "invisible", isBeingMultiDragged && "invisible")}
     >
-      {depth > 0 && (
-        <span aria-hidden="true" className={cn("pointer-events-none absolute bottom-0 top-0 w-px bg-border/45", containsActive && "bg-foreground/25")} style={{ left: ROW_BASE_PADDING_PX }} />
-      )}
       {isActive && (
         <span aria-hidden="true" className="pointer-events-none absolute bottom-1 top-1 w-[2.5px] rounded-full bg-primary mac:bg-[color-mix(in_srgb,var(--mac-accent)_85%,transparent)]" style={{ left: 1 }} />
       )}
@@ -187,10 +179,9 @@ const OutlineRow = memo(function OutlineRow({
         ref={registerRowRef}
         role="treeitem"
         data-in-selection={isInSelection ? "true" : "false"}
-        aria-level={depth + 1}
+        aria-level={1}
         aria-selected={isActive}
-        aria-expanded={node.children.length > 0 ? !isCollapsed : undefined}
-        aria-label={`${node.title}${showTypeLabel ? `, ${typeLabel}` : ""}${node.disabled ? ", Hidden" : ""}`}
+        aria-label={`${headingNumber ? `${headingNumber} ` : ""}${node.title}${showTypeLabel ? `, ${typeLabel}` : ""}${node.disabled ? ", Hidden" : ""}`}
         tabIndex={isActive ? 0 : -1}
         onClick={(event) => actions.select(node.id, event)}
         onDoubleClick={() => {
@@ -206,15 +197,14 @@ const OutlineRow = memo(function OutlineRow({
           }
         }}
         className={cn(
-          "flex min-w-0 w-full cursor-pointer select-none items-center gap-1.5 rounded-lg py-1.5 pr-1 text-left outline-none transition-colors",
+          "flex min-w-0 w-full cursor-pointer select-none items-center gap-1.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors",
           "hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/40",
-          isActive ? "bg-accent/70 text-accent-foreground" : containsActive ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+          isActive ? "bg-accent/70 text-accent-foreground" : "text-muted-foreground hover:text-foreground",
           node.disabled && "opacity-55",
           isInSelection && !isActive && "bg-accent/35",
           isMultiSelected && "bg-accent/50",
           hasCulprit && !isActive && "ring-1 ring-red-400/70 dark:ring-red-500/70",
         )}
-        style={{ paddingLeft: ROW_BASE_PADDING_PX + depth * INDENT_STEP_PX }}
       >
         {selectionMode && (
           <span
@@ -255,6 +245,12 @@ const OutlineRow = memo(function OutlineRow({
           />
         )}
 
+        {headingNumber && (
+          <span className="shrink-0 font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
+            {headingNumber}
+          </span>
+        )}
+
         {editingName ? (
           <InputBorderless
             ref={inputRef}
@@ -292,23 +288,6 @@ const OutlineRow = memo(function OutlineRow({
             className={cn("size-1.5 shrink-0 rounded-full", statusDot === "error" ? "bg-red-400" : "bg-amber-400")}
             title={statusDot === "error" ? "Validation error" : "Modified since last compile"}
           />
-        )}
-
-        {node.children.length > 0 && (
-          <span
-            role="button"
-            aria-hidden="true"
-            data-testid={`outline-toggle-${node.id}`}
-            title={`${isCollapsed ? "Expand" : "Collapse"} ${node.title}`}
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              onToggleCollapse(node.id)
-            }}
-            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
-          >
-            {isCollapsed ? <CaretRightIcon className="size-3.5" /> : <CaretDownIcon className="size-3.5" />}
-          </span>
         )}
 
         <DropdownMenu>
@@ -420,7 +399,6 @@ export function BlocksOutline({
   onDragCancel,
   dragOverlay,
 }: BlocksOutlineProps) {
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -428,71 +406,48 @@ export function BlocksOutline({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
-  const tree = useMemo(() => buildDocumentOutline(blocks), [blocks])
+  const headingNumbers = useMemo(() => computeHeadingNumbers(blocks), [blocks])
+
+  const allNodes = useMemo(() => {
+    return blocks.map((block, index) => ({
+      id: block.id,
+      type: block.type,
+      title: getOutlineTitle(block),
+      index,
+      level: structuralLevel(block),
+      disabled: Boolean(block.disabled),
+      searchText: getBlockSearchText(block),
+      headingNumber: headingNumbers.get(block.id) ?? null,
+      children: [],
+    }))
+  }, [blocks, headingNumbers])
+
   const searching = query.trim().length > 0
-  const filtered = useMemo(() => filterDocumentOutline(tree, query), [query, tree])
-  const flatFull = useMemo(() => flattenDocumentOutline(tree), [tree])
-  const visible = useMemo(
-    () => flattenDocumentOutline(filtered, searching ? new Set() : collapsed),
-    [collapsed, filtered, searching],
-  )
+  const visible = useMemo(() => {
+    if (!searching) return allNodes
+    const q = query.trim().toLowerCase()
+    return allNodes.filter((node) => {
+      const typeLabel = getDefaultBlockName(node.type)
+      const searchable = `${node.headingNumber ?? ""} ${node.title} ${node.searchText} ${typeLabel} ${node.type}`.toLowerCase()
+      return searchable.includes(q)
+    })
+  }, [allNodes, query, searching])
 
-  const parentById = useMemo(() => {
-    const map = new Map<string, string | null>()
-    for (const entry of flatFull) map.set(entry.node.id, entry.parentId)
-    return map
-  }, [flatFull])
-
-  const activeAncestors = useMemo(() => {
-    const ancestors = new Set<string>()
-    if (!activeBlockId) return ancestors
-    let parentId = parentById.get(activeBlockId) ?? null
-    while (parentId) {
-      ancestors.add(parentId)
-      parentId = parentById.get(parentId) ?? null
-    }
-    return ancestors
-  }, [activeBlockId, parentById])
-
-  // Reveal the active block: expand its ancestors and keep its row scrolled
-  // into view inside the sidebar.
   useEffect(() => {
     if (!activeBlockId) return
-    setCollapsed((current) => {
-      if (!searching) {
-        const next = new Set(current)
-        let changed = false
-        let parentId = parentById.get(activeBlockId) ?? null
-        while (parentId) {
-          changed = next.delete(parentId) || changed
-          parentId = parentById.get(parentId) ?? null
-        }
-        if (changed) return next
-      }
-      return current
-    })
     const frame = requestAnimationFrame(() => {
       rowRefs.current.get(activeBlockId)?.scrollIntoView({ block: "nearest" })
     })
     return () => cancelAnimationFrame(frame)
-  }, [activeBlockId, parentById, searching])
+  }, [activeBlockId])
 
   useEffect(() => {
-    onVisibleOrderChange?.(visible.map(({ node }) => node.id))
+    onVisibleOrderChange?.(visible.map((node) => node.id))
   }, [onVisibleOrderChange, visible])
 
   const registerRef = useCallback((id: string, element: HTMLDivElement | null) => {
     if (element) rowRefs.current.set(id, element)
     else rowRefs.current.delete(id)
-  }, [])
-
-  const toggleCollapse = useCallback((id: string) => {
-    setCollapsed((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
   }, [])
 
   if (blocks.length === 0) return null
@@ -505,11 +460,11 @@ export function BlocksOutline({
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
-      <SortableContext items={visible.map(({ node }) => node.id)} strategy={verticalListSortingStrategy}>
+      <SortableContext items={visible.map((node) => node.id)} strategy={verticalListSortingStrategy}>
         <div className="space-y-0.5" role="tree" aria-label="Document blocks">
-          {visible.map(({ node, depth }, index) => {
+          {visible.map((node, index) => {
             const isActive = node.id === activeBlockId
-            const statusDot = validationErrors[node.id] ? "error" as const : modifiedIds.has(node.id) ? "modified" as const : null
+            const statusDot = validationErrors[node.id] ? ("error" as const) : modifiedIds.has(node.id) ? ("modified" as const) : null
             return (
               <div key={node.id}>
                 {fileDropIndex !== null && fileDropIndex !== undefined && index === fileDropIndex && (
@@ -518,10 +473,8 @@ export function BlocksOutline({
                 <OutlineRow
                   node={node}
                   block={blocksById.get(node.id) ?? ({ id: node.id, type: node.type, data: {} } as Block)}
-                  depth={depth}
-                  isCollapsed={collapsed.has(node.id) && !searching}
+                  headingNumber={node.headingNumber}
                   isActive={isActive}
-                  containsActive={!isActive && activeAncestors.has(node.id)}
                   isChecked={checkedIds.has(node.id)}
                   isInSelection={checkedIds.has(node.id)}
                   isMultiSelected={checkedIds.size > 1 && checkedIds.has(node.id)}
@@ -536,7 +489,6 @@ export function BlocksOutline({
                   canExportPng={Boolean(actions.exportBlock)}
                   actions={actions}
                   registerRef={registerRef}
-                  onToggleCollapse={toggleCollapse}
                 />
               </div>
             )
