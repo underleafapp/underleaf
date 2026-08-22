@@ -22,7 +22,6 @@ import {
   CheckSquareIcon,
   CodeIcon,
   CopyIcon,
-  DotsSixVerticalIcon,
   DotsThreeIcon,
   EyeIcon,
   EyeSlashIcon,

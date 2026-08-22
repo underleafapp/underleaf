@@ -608,22 +608,22 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
             </SelectTrigger>
             <SelectContent align="end">
               <SelectGroup>
-                <SelectItem value="python"><Icon icon="devicon-plain:python" className="size-3.5" />Python</SelectItem>
-                <SelectItem value="javascript"><Icon icon="devicon-plain:javascript" className="size-3.5" />JavaScript</SelectItem>
-                <SelectItem value="typescript"><Icon icon="devicon-plain:typescript" className="size-3.5" />TypeScript</SelectItem>
-                <SelectItem value="java"><Icon icon="devicon-plain:java" className="size-3.5" />Java</SelectItem>
-                <SelectItem value="cpp"><Icon icon="devicon-plain:cplusplus" className="size-3.5" />C++</SelectItem>
-                <SelectItem value="c"><Icon icon="devicon:c" className="size-3.5" />C</SelectItem>
-                <SelectItem value="csharp"><Icon icon="devicon-plain:csharp" className="size-3.5" />C#</SelectItem>
-                <SelectItem value="go"><Icon icon="devicon-plain:go" className="size-3.5" />Go</SelectItem>
-                <SelectItem value="rust"><Icon icon="devicon-plain:rust" className="size-3.5" />Rust</SelectItem>
-                <SelectItem value="bash"><Icon icon="devicon-plain:bash" className="size-3.5" />Bash</SelectItem>
-                <SelectItem value="sql"><Icon icon="devicon-plain:azuresqldatabase" className="size-3.5" />SQL</SelectItem>
-                <SelectItem value="html"><Icon icon="devicon-plain:html5" className="size-3.5" />HTML</SelectItem>
-                <SelectItem value="css"><Icon icon="devicon-plain:css3" className="size-3.5" />CSS</SelectItem>
-                <SelectItem value="json"><Icon icon="devicon-plain:json" className="size-3.5" />JSON</SelectItem>
-                <SelectItem value="yaml"><Icon icon="devicon-plain:yaml" className="size-3.5" />YAML</SelectItem>
-                <SelectItem value="markdown"><Icon icon="devicon:markdown" className="size-3.5" color="currentColor" />Markdown</SelectItem>
+                <SelectItem value="python">Python</SelectItem>
+                <SelectItem value="javascript">JavaScript</SelectItem>
+                <SelectItem value="typescript">TypeScript</SelectItem>
+                <SelectItem value="java">Java</SelectItem>
+                <SelectItem value="cpp">C++</SelectItem>
+                <SelectItem value="c">C</SelectItem>
+                <SelectItem value="csharp">C#</SelectItem>
+                <SelectItem value="go">Go</SelectItem>
+                <SelectItem value="rust">Rust</SelectItem>
+                <SelectItem value="bash">Bash</SelectItem>
+                <SelectItem value="sql">SQL</SelectItem>
+                <SelectItem value="html">HTML</SelectItem>
+                <SelectItem value="css">CSS</SelectItem>
+                <SelectItem value="json">JSON</SelectItem>
+                <SelectItem value="yaml">YAML</SelectItem>
+                <SelectItem value="markdown">Markdown</SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>
