@@ -1,6 +1,8 @@
 // Single source of truth for the block-type list. BlockType is derived from
 // it, so the union and the array cannot drift apart.
 export const ALL_BLOCK_TYPES = [
+  "heading",
+  "paragraph",
   "section",
   "code",
   "image",
@@ -64,6 +66,8 @@ export interface WithTextFont {
  * ref, table).
  */
 export const TEXT_FONT_BLOCK_TYPES: readonly BlockType[] = [
+  "heading",
+  "paragraph",
   "section",
   "problem",
   "appendix",
@@ -123,8 +127,16 @@ export interface CoverPageConfig extends CoverBlockData {
   enabled: boolean
 }
 
-export function getEmptyCoverPage(): CoverPageConfig {
-  return { enabled: false, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
+export interface HeadingBlockData extends WithTextFont {
+  text: string
+  level: HeadingLevel
+  variant?: SectionVariant
+  accentColor?: string
+  label?: string
+}
+
+export interface ParagraphBlockData extends WithAlignment, WithTextFont {
+  content: string
 }
 
 export interface SectionBlockData extends WithAlignment, WithTextFont {
@@ -355,6 +367,8 @@ export interface BibliographyBlockData {
 }
 
 export type BlockData =
+  | HeadingBlockData
+  | ParagraphBlockData
   | SectionBlockData
   | CodeBlockData
   | ImageBlockData
@@ -396,6 +410,8 @@ export interface Block {
 
 export function getDefaultBlockName(type: BlockType): string {
   const names: Record<BlockType, string> = {
+    heading: "Heading",
+    paragraph: "Paragraph",
     section: "Section",
     code: "Code Block",
     image: "Image",
@@ -427,6 +443,10 @@ export function getDefaultBlockName(type: BlockType): string {
 
 export function getDefaultData(type: BlockType): Block["data"] {
   switch (type) {
+    case "heading":
+      return { text: "", level: 1 }
+    case "paragraph":
+      return { content: "" }
     case "section":
       return { heading: "", content: "" }
     case "code":

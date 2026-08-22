@@ -8,7 +8,7 @@ import { classifyPage } from "./classify"
 import { findImageRegions, type ImageRegion, type PdfOps } from "./figures"
 import { textContentToFragments } from "./text-layer"
 import { rasterizeRegion } from "./raster"
-import { extractScannedPages } from "./vision"
+import { extractScannedPages, extractLocalOcrPages } from "./vision"
 import { groupRows, findTableRowGroups } from "./table-rows"
 import { MAX_IMPORT_PDF_PAGES } from "@/lib/import-validation"
 
@@ -23,16 +23,25 @@ import { MAX_IMPORT_PDF_PAGES } from "@/lib/import-validation"
  * 3. Classify each page into import items (headings, paragraphs, lists,
  *    tables, math, code).
  * 4. Pages without usable text (scanned) go to the vision engine — rendered
- *    to PNG and reconstructed server-side — with per-page fallbacks.
+ *    to PNG and reconstructed server-side — with per-page fallbacks; when
+ *    `localOcr` is set they are instead (or additionally) recovered locally
+ *    with Tesseract, with blank pages detected via ink analysis.
  * 5. Embedded figures are cropped to PNG files (never sent anywhere).
  *
  * Text-layer pages are processed entirely locally; only scanned pages are
  * uploaded for reconstruction (authenticated users only).
  */
 
+/** Coarse stages reported while extraction runs (beyond per-page progress). */
+export type PdfExtractionStage = "extracting" | "local-ocr"
+
 export interface ExtractPdfStructureOptions {
   /** Called after each page is classified (1-based index, total). */
   onProgress?: (page: number, total: number) => void
+  /** Called as coarse extraction stages advance (e.g. local OCR recovery). */
+  onStage?: (stage: PdfExtractionStage, completed: number, total: number) => void
+  /** Recover scanned/low-confidence pages locally (Tesseract) after text-layer extraction. Defaults to false. */
+  localOcr?: boolean
   /** Allow figure rasterization (requires canvas; false in tests/SSR). */
   rasterizeFigures?: boolean
   /** Allow the vision fallback for scanned pages. Defaults to false. */
@@ -157,7 +166,9 @@ export async function extractPdfStructure(
   const rasterizeFigures = options?.rasterizeFigures ?? true
   const useVision = options?.useVision ?? false
   const isAuthenticated = options?.isAuthenticated ?? false
+  const localOcr = options?.localOcr ?? false
   const onProgress = options?.onProgress
+  const onStage = options?.onStage
 
   const data = await file.arrayBuffer()
   return withPdfDocument({ data }, async (loadedPdf) => {
@@ -264,6 +275,46 @@ export async function extractPdfStructure(
         if (blank.has(p)) pageEngines.push({ number: p, engine: "blank" })
         else if (failed.has(p)) pageEngines.push({ number: p, engine: "failed" })
         else pageEngines.push({ number: p, engine: "vision" })
+      }
+    }
+  }
+
+  // Local OCR recovery: pages without a usable text layer (or where vision
+  // failed) are rendered to PNG and read by Tesseract — plain paragraphs
+  // only. Blank pages are detected via ink analysis and never OCRed.
+  if (localOcr) {
+    const engineSoFar = new Map(pageEngines.map((info) => [info.number, info.engine]))
+    const scannedPages = cleaned
+      .map((pageLines) => pageLines.pageNumber)
+      .filter((p) => {
+        const engine = engineSoFar.get(p)
+        return engine === undefined || engine === "failed"
+      })
+
+    if (scannedPages.length > 0) {
+      onStage?.("local-ocr", 0, scannedPages.length)
+      const local = await extractLocalOcrPages(file, scannedPages, {
+        signal: options?.signal,
+        onProgress: (completed, total) => onStage?.("local-ocr", completed, total),
+      })
+
+      items.push(...local.items)
+      const recoveredByPage = new Set(local.items.map((item) => item.page))
+      const blank = new Set(local.blankPages)
+      const failed = new Set(local.failedPages)
+      for (const p of scannedPages) {
+        if (recoveredByPage.has(p)) {
+          pageEngines.push({
+            number: p,
+            engine: "local-ocr",
+            confidence: "low",
+            warnings: ["Recovered with local OCR; review the text carefully."],
+          })
+        } else if (blank.has(p)) {
+          pageEngines.push({ number: p, engine: "blank", warnings: ["The page contains no visible content."] })
+        } else if (!failed.has(p)) {
+          pageEngines.push({ number: p, engine: "failed" })
+        }
       }
     }
   }

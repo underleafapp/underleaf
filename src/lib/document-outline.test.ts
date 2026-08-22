@@ -12,7 +12,7 @@ const block = (id: string, type: Block["type"], data: Record<string, unknown> = 
 describe("document outline", () => {
   it("nests blocks under the nearest section and respects heading levels", () => {
     const tree = buildDocumentOutline([
-      block("cover", "cover", { title: "Report" }),
+      block("toc", "toc", { title: "Report" }),
       block("intro", "section", { heading: "Introduction", level: 1 }),
       block("code", "code", { code: "x" }),
       block("detail", "section", { heading: "Details", level: 2 }),
@@ -20,7 +20,7 @@ describe("document outline", () => {
       block("end", "section", { heading: "Conclusion", level: 1 }),
     ])
 
-    expect(tree.map((node) => node.id)).toEqual(["cover", "intro", "end"])
+    expect(tree.map((node) => node.id)).toEqual(["toc", "intro", "end"])
     expect(tree[1].children.map((node) => node.id)).toEqual(["code", "detail"])
     expect(tree[1].children[1].children.map((node) => node.id)).toEqual(["math"])
   })

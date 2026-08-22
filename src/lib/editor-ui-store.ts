@@ -3,7 +3,7 @@ import { persist } from "zustand/middleware"
 import { ALL_BLOCK_TYPES, type BlockType } from "@/types/block"
 
 const DEFAULT_PINNED_TYPES: BlockType[] = [
-  "toc", "section", "appendix", "pagebreak", "hr",
+  "heading", "paragraph", "toc", "appendix", "pagebreak", "hr",
   "code", "image", "table", "math", "barchart", "mermaid", "drawing", "problem",
   "callout", "blockquote", "definition", "list", "footnote",
 ]

@@ -62,7 +62,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from "@/components/ui/context-menu"
-import type { Block, BlockType, ImageBlockData, BarChartBlockData } from "@/types/block"
+import type { Block, BlockData, BlockType, ImageBlockData, BarChartBlockData } from "@/types/block"
 import { getDefaultBlockName, getDefaultData, ALL_BLOCK_TYPES } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
@@ -74,6 +74,7 @@ import { BlockPickerDock } from "@/components/block-picker-dock"
 import { BlockEditor } from "@/components/block-editor"
 import { DocumentCanvas } from "@/components/document-canvas"
 import { BlocksOutline } from "@/components/blocks-outline"
+import { BlocksEmptyState } from "@/components/blocks-empty-state"
 import { PdfPreview } from "@/components/pdf-preview"
 import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
 import { motion, AnimatePresence } from "motion/react"
@@ -236,7 +237,7 @@ function NewAssignment() {
   const { user, effectiveUserId, loading } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
 
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, pushUndoDebounced, finalizeUndoGroup, beginUndoTransaction, cancelUndoTransaction, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan, fallbackTemplate)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, pushUndoDebounced, finalizeUndoGroup, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan, fallbackTemplate)
   const isDesktop = useBreakpoint("desktop")
   const isWide = useBreakpoint("wide")
 
@@ -251,7 +252,6 @@ function NewAssignment() {
   const setRightPanelWidth = useEditorUIStore((s) => s.setRightPanelWidth)
   const leftSidebarTab = useEditorUIStore((s) => s.leftSidebarTab)
   const setLeftSidebarTab = useEditorUIStore((s) => s.setLeftSidebarTab)
-  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   const [chatSessions, setChatSessions] = useState<{ id: string; title: string; updatedAt?: string | number }[]>([])
   const [isLoadingChatSessions, setIsLoadingChatSessions] = useState(false)
   const [chatSearch, setChatSearch] = useState("")
@@ -464,6 +464,16 @@ function NewAssignment() {
     if (!useDraftStore.getState().blocks.some((block) => block.id === blockId)) return
     setActiveBlockId(blockId)
   }, [])
+
+  // Click on a block body inside the canvas: syncs the outline highlight and
+  // persisted selection without moving focus — the click already placed the
+  // caret exactly where the user wants it.
+  const canvasSelectBlock = useCallback((blockId: string) => {
+    if (!useDraftStore.getState().blocks.some((block) => block.id === blockId)) return
+    finalizeUndoGroup()
+    setActiveBlockId(blockId)
+    setSelectedId(blockId)
+  }, [finalizeUndoGroup, setSelectedId])
 
   // Collapse the active block back to its preview (Escape).
   const deactivateActiveBlock = useCallback(() => {
@@ -1162,17 +1172,6 @@ function NewAssignment() {
     if (ids.size === 0) return
     pushUndo()
     setBlocks((prev) => moveBlocksToBottomOperation(prev, ids))
-  }
-
-  const canInsertBlockAt = (id: string, type: BlockType): boolean => {
-    const currentBlocks = useDraftStore.getState().blocks
-    return currentBlocks.some((block) => block.id === id)
-      && currentBlocks.length < getBlockLimit()
-      && (
-        type !== "image"
-        || userPlan === "premium"
-        || countImages(currentBlocks) < getImageLimitForPlan(userPlan)
-      )
   }
 
   const insertBlockAt = (id: string, type: BlockType, offset: number, selectBlock = true): string | null => {
@@ -3068,7 +3067,7 @@ function NewAssignment() {
     focusEditorBlock(copyId)
   }
 
-  const insertBlockAfterAndActivate = (blockId: string, type: BlockType = "section") => {
+  const insertBlockAfterAndActivate = (blockId: string, type: BlockType = "paragraph") => {
     finalizeUndoGroup()
     const newId = insertBlockAt(blockId, type, 1, false)
     if (!newId) return false
@@ -3076,6 +3075,113 @@ function NewAssignment() {
     setActiveBlockId(newId)
     focusEditorBlock(newId)
     return true
+  }
+
+  const splitCanvasBlock = (blockId: string, remainingText: string, newBlockText: string, type: BlockType = "paragraph") => {
+    finalizeUndoGroup()
+    const currentBlocks = useDraftStore.getState().blocks
+    const index = currentBlocks.findIndex((b) => b.id === blockId)
+    if (index < 0) return
+    const currentBlock = currentBlocks[index]
+
+    pushUndo()
+    const updatedCurrent: Block = {
+      ...currentBlock,
+      data: {
+        ...currentBlock.data,
+        ...(currentBlock.type === "heading" ? { text: remainingText } : { content: remainingText }),
+      } as BlockData,
+    }
+
+    const newId = crypto.randomUUID()
+    const defaults = blockDefaults[type as keyof BlockDefaultsMap] as Record<string, unknown> | undefined
+    const baseData = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
+    const newBlockData = {
+      ...baseData,
+      ...(type === "heading" ? { text: newBlockText } : { content: newBlockText }),
+    }
+    const newBlock: Block = {
+      id: newId,
+      type,
+      data: newBlockData as BlockData,
+      name: getDefaultBlockName(type),
+    }
+
+    const nextBlocks = [
+      ...currentBlocks.slice(0, index),
+      updatedCurrent,
+      newBlock,
+      ...currentBlocks.slice(index + 1),
+    ]
+
+    useDraftStore.getState().setBlocks(nextBlocks)
+    setSelectedId(newId)
+    setActiveBlockId(newId)
+    focusEditorBlock(newId)
+  }
+
+  const mergeCanvasBlockWithPrevious = (blockId: string, currentText = "") => {
+    finalizeUndoGroup()
+    const currentBlocks = useDraftStore.getState().blocks
+    const index = currentBlocks.findIndex((b) => b.id === blockId)
+    if (index <= 0) return
+    const prevBlock = currentBlocks[index - 1]
+
+    if (prevBlock.type === "paragraph" || prevBlock.type === "heading" || prevBlock.type === "section") {
+      pushUndo()
+      const prevData = prevBlock.data as Record<string, unknown>
+      const prevText = String(prevData.content ?? prevData.text ?? prevData.heading ?? "")
+      const mergedText = prevText + currentText
+
+      const updatedPrev: Block = {
+        ...prevBlock,
+        data: {
+          ...prevData,
+          ...(prevBlock.type === "heading" ? { text: mergedText } : { content: mergedText }),
+        } as BlockData,
+      }
+
+      const nextBlocks = [
+        ...currentBlocks.slice(0, index - 1),
+        updatedPrev,
+        ...currentBlocks.slice(index + 1),
+      ]
+
+      useDraftStore.getState().setBlocks(nextBlocks)
+      setSelectedId(prevBlock.id)
+      setActiveBlockId(prevBlock.id)
+      focusEditorBlock(prevBlock.id)
+    } else {
+      deleteActiveBlockEmpty(blockId)
+    }
+  }
+
+  const transformCanvasBlock = (blockId: string, newType: BlockType, initialData?: Record<string, unknown>) => {
+    finalizeUndoGroup()
+    const currentBlocks = useDraftStore.getState().blocks
+    const target = currentBlocks.find((b) => b.id === blockId)
+    if (!target) return
+    const data = {
+      ...getDefaultData(newType),
+      ...(initialData ?? {}),
+    }
+    pushUndo()
+    useDraftStore.getState().setBlocks(
+      currentBlocks.map((b) => (b.id === blockId ? { ...b, type: newType, data, name: getDefaultBlockName(newType) } : b))
+    )
+    focusEditorBlock(blockId)
+  }
+
+  const navigateCanvasBlock = (blockId: string, direction: -1 | 1) => {
+    const currentBlocks = useDraftStore.getState().blocks
+    const index = currentBlocks.findIndex((b) => b.id === blockId)
+    if (index < 0) return
+    const target = currentBlocks[index + direction]
+    if (target) {
+      setSelectedId(target.id)
+      setActiveBlockId(target.id)
+      focusEditorBlock(target.id)
+    }
   }
 
   const deleteActiveBlockEmpty = (blockId: string) => {
@@ -3115,10 +3221,6 @@ function NewAssignment() {
       onClearBlockDefaults={clearBlockDefault}
       blockDefaultsExist={!!blockDefaults[block.type as keyof BlockDefaultsMap]}
       availableLabels={availableBlockLabels}
-      canInsertBlock={(type) => canInsertBlockAt(block.id, type)}
-      onSlashCommandOpen={beginUndoTransaction}
-      onSlashCommandCancel={cancelUndoTransaction}
-      onInsertBlock={(type) => insertBlockAfterAndActivate(block.id, type)}
     />
   )
 
@@ -3463,26 +3565,7 @@ function NewAssignment() {
             <>
               <div data-tour="blocks-list" data-testid="blocks-drop-target" className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2 scroll-fade-b" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 {blocks.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-3.5 px-6 text-center text-muted-foreground">
-                    <div aria-hidden="true" className="flex size-12 items-center justify-center rounded-2xl bg-background shadow-sm ring-1 ring-border/70">
-                      <BookIcon className="size-6 text-muted-foreground/50" />
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium text-foreground">No blocks yet</p>
-                      <p className="mx-auto max-w-44 text-xs leading-relaxed">Add a section, code block, or any block to get started, or start from a template</p>
-                    </div>
-                    <div className="mt-1 grid grid-cols-3 gap-1.5">
-                      {(["section", "code", "image", "toc", "table"] as const).map((type) => {
-                        const Icon = icons[type]
-                        return (
-                          <Button key={type} variant="secondary" size="xs" className="rounded-lg px-2" onClick={() => addBlock(type)}>
-                            <Icon className={cn("size-3 shrink-0", showBlockIconColors ? (blockColors[type] ?? "text-muted-foreground") : "text-muted-foreground")} />
-                            {type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
-                          </Button>
-                        )
-                      })}
-                    </div>
-                  </div>
+                  <BlocksEmptyState onAdd={addBlock} onOpenTemplates={openTemplatePicker} />
                  ) : (
                   renderBlocksOutline()
                 )}
@@ -3881,26 +3964,7 @@ function NewAssignment() {
                     <>
                       <div data-testid="blocks-drop-target" className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                         {blocks.length === 0 ? (
-                          <div className="flex h-full flex-col items-center justify-center gap-3.5 px-6 py-8 text-center text-muted-foreground">
-                            <div aria-hidden="true" className="flex size-12 items-center justify-center rounded-2xl bg-background shadow-sm ring-1 ring-border/70">
-                              <BookIcon className="size-6 text-muted-foreground/50" />
-                            </div>
-                            <div className="space-y-1">
-                              <p className="text-sm font-medium text-foreground">No blocks yet</p>
-                              <p className="mx-auto max-w-44 text-xs leading-relaxed">Add a section, code block, or any block to get started</p>
-                            </div>
-                            <div className="mt-1 grid grid-cols-3 gap-1.5">
-                              {(["section", "code", "image", "toc", "table"] as const).map((type) => {
-                                const Icon = icons[type]
-                                return (
-                                  <Button key={type} variant="secondary" size="xs" className="rounded-lg px-2" onClick={() => addBlock(type)}>
-                                    <Icon className={cn("size-3 shrink-0", showBlockIconColors ? (blockColors[type] ?? "text-muted-foreground") : "text-muted-foreground")} />
-                                    {type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
-                                  </Button>
-                                )
-                              })}
-                            </div>
-                          </div>
+                          <BlocksEmptyState onAdd={addBlock} onOpenTemplates={openTemplatePicker} />
                        ) : (
                           renderBlocksOutline()
                         )}
@@ -4160,12 +4224,8 @@ function NewAssignment() {
             <DocumentCanvas
               blocks={blocks}
               activeBlockId={activeBlockId}
-              title={title}
-              onTitleChange={(nextTitle) => {
-                pushUndoDebounced()
-                setTitle(nextTitle)
-              }}
               onScrollActivate={scrollActivateBlock}
+              onSelect={canvasSelectBlock}
               onMove={moveActiveBlock}
               onDuplicate={duplicateActiveBlock}
               onDelete={(blockId) => {
@@ -4173,16 +4233,21 @@ function NewAssignment() {
                 requestDeleteBlocks([blockId])
               }}
               onInsertAfter={insertBlockAfterAndActivate}
+              onSplitBlock={splitCanvasBlock}
+              onMergeBlock={mergeCanvasBlockWithPrevious}
+              onTransformBlock={transformCanvasBlock}
+              onNavigateVertical={navigateCanvasBlock}
               onReorder={reorderCanvasBlocks}
               onDeleteEmpty={deleteActiveBlockEmpty}
               onAddFirstBlock={() => {
                 finalizeUndoGroup()
-                const newId = addBlock("section", false)
+                const newId = addBlock("paragraph", false)
                 if (!newId) return
                 setSelectedId(newId)
                 setActiveBlockId(newId)
-                focusEditorBlock(newId, { scrollBlock: "center" })
+                focusEditorBlock(newId)
               }}
+              onOpenTemplates={openTemplatePicker}
               renderEditor={renderDocumentBlockEditor}
             />
           </TabsContent>

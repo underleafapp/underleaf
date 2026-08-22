@@ -6,19 +6,36 @@ import {
 } from "@/lib/import-model"
 import { extractDocx, type DocxExtractionOptions } from "@/lib/docx-extract"
 import { extractPdfStructure, type ExtractPdfStructureOptions } from "@/lib/pdf-import"
-import { extractLocalOcrPages } from "@/lib/pdf-import/vision"
 import { validateImportFile } from "@/lib/import-validation"
+
+export type ImportStage = "validating" | "extracting" | "local-ocr" | "ready"
+
+export interface ImportProgress {
+  source?: ImportSource
+  stage: ImportStage
+  completed: number
+  total: number
+}
+
+const IMPORT_STAGE_LABELS: Record<ImportStage, string> = {
+  validating: "Validating file…",
+  extracting: "Extracting structure…",
+  "local-ocr": "Recovering scanned text…",
+  ready: "Finishing up…",
+}
+
+/** Human-readable toast copy for an import progress event. */
+export function describeImportProgress(progress: ImportProgress): string {
+  const label = IMPORT_STAGE_LABELS[progress.stage]
+  if (progress.total > 1) return `${label} ${Math.round((progress.completed / progress.total) * 100)}%`
+  return label
+}
 
 export interface DocumentImportOptions {
   signal?: AbortSignal
   /** Local OCR is enabled by default for scanned/low-confidence PDF pages. */
   localOcr?: boolean
-  onProgress?: (progress: {
-    source: ImportSource
-    stage: "validating" | "extracting" | "local-ocr" | "ready"
-    completed: number
-    total: number
-  }) => void
+  onProgress?: (progress: ImportProgress) => void
   onCloudOcrRequired?: (pageNumbers: number[]) => void
 }
 
@@ -88,30 +105,21 @@ export async function importDocument(file: File, options?: DocumentImportOptions
       rasterizeFigures: true,
       useVision: false,
       isAuthenticated: false,
+      localOcr: options?.localOcr !== false,
       onProgress: (page, total) => options?.onProgress?.({ source, stage: "extracting", completed: page, total }),
+      onStage: (stage, completed, total) => options?.onProgress?.({ source, stage, completed, total }),
     }
     result = { source, ...(await extractPdfStructure(file, pdfOptions)) }
 
-    const failedPages = result.pages.filter((page) => page.engine === "failed").map((page) => page.number)
-    if (options?.localOcr !== false && failedPages.length > 0) {
-      options?.onProgress?.({ source, stage: "local-ocr", completed: 0, total: failedPages.length })
-      const local = await extractLocalOcrPages(file, failedPages, {
-        signal: options?.signal,
-        onProgress: (completed, total) => options?.onProgress?.({ source, stage: "local-ocr", completed, total }),
-      })
-      result.items = [...result.items, ...local.items].sort((a, b) => a.page - b.page || (a.y ?? Number.MAX_SAFE_INTEGER) - (b.y ?? Number.MAX_SAFE_INTEGER))
-      const localByPage = new Map(local.items.map((item) => [item.page, item]))
-      result.pages = result.pages.map((page) => {
-        if (local.blankPages.includes(page.number)) return { ...page, engine: "blank", status: "blank", warnings: ["The page contains no visible content."] }
-        if (localByPage.has(page.number)) return { ...page, engine: "local-ocr", status: "local-ocr", confidence: "low", warnings: ["Recovered with local OCR; review the text carefully."] }
-        return page
-      })
-      const remaining = local.failedPages.length
-      if (remaining > 0) {
-        options?.onCloudOcrRequired?.(local.failedPages)
+    // Pages local recovery could not read are the candidates for optional
+    // authenticated cloud OCR reconstruction.
+    if (options?.localOcr !== false) {
+      const failedPages = result.pages.filter((page) => page.engine === "failed").map((page) => page.number)
+      if (failedPages.length > 0) {
+        options?.onCloudOcrRequired?.(failedPages)
         result.warnings = [
           ...(result.warnings ?? []),
-          { code: "cloud-ocr-consent-required", severity: "info", message: `${remaining} page(s) need optional cloud OCR reconstruction.`, },
+          { code: "cloud-ocr-consent-required", severity: "info", message: `${failedPages.length} page(s) need optional cloud OCR reconstruction.` },
         ]
       }
     }

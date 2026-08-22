@@ -16,17 +16,57 @@ export interface RasterizeOptions {
   maxOutputSide?: number
   /** Longest side (px) of the intermediate full-page render. */
   maxPageRenderSide?: number
+  session?: PageRasterSession
 }
 
 const DEFAULT_MAX_OUTPUT_SIDE = 2000
 const DEFAULT_MAX_PAGE_RENDER_SIDE = 3000
 
-interface PdfPageLike {
+export interface PdfPageLike {
   getViewport(opts: { scale: number }): { width: number; height: number; scale: number }
   render(opts: {
     canvasContext: CanvasRenderingContext2D
     viewport: { width: number; height: number; scale: number }
   }): { promise: Promise<void> }
+}
+
+export interface PageRasterSession {
+  getRenderCanvas(): Promise<HTMLCanvasElement>
+  dispose(): void
+}
+
+export function createPageRasterSession(page: PdfPageLike, options?: { maxPageRenderSide?: number }): PageRasterSession {
+  let canvas: HTMLCanvasElement | null = null
+  let renderPromise: Promise<HTMLCanvasElement> | null = null
+
+  return {
+    async getRenderCanvas() {
+      if (canvas && canvas.width > 0) return canvas
+      if (renderPromise) return renderPromise
+      renderPromise = (async () => {
+        const maxPageRenderSide = options?.maxPageRenderSide ?? DEFAULT_MAX_PAGE_RENDER_SIDE
+        const base = page.getViewport({ scale: 1 })
+        const scale = Math.min(2, maxPageRenderSide / Math.max(base.width, base.height))
+        const viewport = page.getViewport({ scale })
+        canvas = document.createElement("canvas")
+        canvas.width = Math.max(1, Math.round(viewport.width))
+        canvas.height = Math.max(1, Math.round(viewport.height))
+        const pageCtx = canvas.getContext("2d")
+        if (!pageCtx) throw new Error("Canvas 2D context unavailable")
+        await page.render({ canvasContext: pageCtx, viewport }).promise
+        return canvas
+      })()
+      return renderPromise
+    },
+    dispose() {
+      if (canvas) {
+        canvas.width = 0
+        canvas.height = 0
+        canvas = null
+      }
+      renderPromise = null
+    },
+  }
 }
 
 function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -56,8 +96,6 @@ export async function rasterizeRegion(
   const regionMaxSide = Math.max(region.width, region.height)
   if (regionMaxSide <= 0) throw new Error("Empty figure region")
 
-  // One scale that keeps both the full-page render and the crop within
-  // their caps. Scales below 0.05 produce useless crops; guard.
   const scale = Math.min(
     2,
     maxPageRenderSide / Math.max(base.width, base.height),
@@ -65,36 +103,36 @@ export async function rasterizeRegion(
   )
   if (scale <= 0.05) throw new Error("Figure region too small to rasterize")
 
-  const viewport = page.getViewport({ scale })
+  const isSharedSession = !!options?.session
+  const session = options?.session ?? createPageRasterSession(page, { maxPageRenderSide })
+  const pageCanvas = await session.getRenderCanvas()
 
-  const pageCanvas = document.createElement("canvas")
-  pageCanvas.width = Math.max(1, Math.round(viewport.width))
-  pageCanvas.height = Math.max(1, Math.round(viewport.height))
-  const pageCtx = pageCanvas.getContext("2d")
-  if (!pageCtx) throw new Error("Canvas 2D context unavailable")
+  try {
+    const outWidth = Math.max(1, Math.round(Math.min(region.width * scale, maxOutputSide)))
+    const outHeight = Math.max(1, Math.round(Math.min(region.height * scale, maxOutputSide)))
+    const crop = document.createElement("canvas")
+    crop.width = outWidth
+    crop.height = outHeight
+    const cropCtx = crop.getContext("2d")
+    if (!cropCtx) throw new Error("Canvas 2D context unavailable")
+    cropCtx.drawImage(
+      pageCanvas,
+      region.x * scale,
+      region.y * scale,
+      region.width * scale,
+      region.height * scale,
+      0,
+      0,
+      outWidth,
+      outHeight,
+    )
 
-  await page.render({ canvasContext: pageCtx, viewport }).promise
-
-  const outWidth = Math.max(1, Math.round(region.width * scale))
-  const outHeight = Math.max(1, Math.round(region.height * scale))
-  const crop = document.createElement("canvas")
-  crop.width = outWidth
-  crop.height = outHeight
-  const cropCtx = crop.getContext("2d")
-  if (!cropCtx) throw new Error("Canvas 2D context unavailable")
-  cropCtx.drawImage(
-    pageCanvas,
-    region.x * scale,
-    region.y * scale,
-    region.width * scale,
-    region.height * scale,
-    0,
-    0,
-    outWidth,
-    outHeight,
-  )
-
-  const blob = await canvasToPngBlob(crop)
-  const file = new File([blob], `figure-p${pageNumber}.png`, { type: "image/png" })
-  return { file, preview: URL.createObjectURL(file) }
+    const blob = await canvasToPngBlob(crop)
+    const file = new File([blob], `figure-p${pageNumber}.png`, { type: "image/png" })
+    return { file, preview: URL.createObjectURL(file) }
+  } finally {
+    if (!isSharedSession) {
+      session.dispose()
+    }
+  }
 }

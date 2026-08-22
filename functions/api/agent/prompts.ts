@@ -1,4 +1,6 @@
 const BLOCK_TYPES_DOC = `Block types:
+- heading: {text,level?(1-6),label?,variant?(plain|decorative),accentColor?}
+- paragraph: {content(markdown),alignment?(left|center|right|justify)}
 - section: {heading,content(markdown),variant?(plain|decorative),level?(1-6),columns?(1|2|3),label?,backgroundColor?,accentColor?(hex, decorative variant only)}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,variant?(default|minimal|bordered|terminal),backgroundColor?}
 - image: {caption?,description?,ocrText?,width?,alignment?(left|center|right),borderRadius?(0-50),label?,borderColor?,borderWidth?}

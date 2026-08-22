@@ -121,13 +121,15 @@ export interface StreamChunk {
 }
 
 export const BLOCK_TYPES = [
-  "section", "code", "image", "problem", "table", "toc",
+  "heading", "paragraph", "section", "code", "image", "problem", "table", "toc",
   "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "drawing", "callout",
   "blockquote", "definition", "contact", "experience", "education",
   "project", "shape", "list", "footnote", "ref", "bibliography",
 ] as const
 
 export const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
+  heading: new Set(["text", "level", "variant", "accentColor", "label", "fontFamily"]),
+  paragraph: new Set(["content", "alignment", "fontFamily"]),
   section: new Set(["heading", "content", "variant", "alignment", "level", "columns", "label", "backgroundColor", "accentColor"]),
   code: new Set(["language", "code", "variant", "backgroundColor"]),
   image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview", "description", "ocrText", "label", "borderColor", "borderWidth", "descriptionTimestamp"]),

@@ -429,23 +429,13 @@ vi.mock("@/components/document-canvas", () => ({
 }))
 
 vi.mock("@/components/block-editor", () => ({
-  BlockEditor: ({ block, onUpdate, onInsertBlock, canInsertBlock }: any) => (
+  BlockEditor: ({ block, onUpdate }: any) => (
     <div data-testid="block-editor" data-block-id={block.id}>
       <input
         data-testid="block-editor-input"
         value={block.data?.heading || ""}
         onChange={(e) => onUpdate(block.id, { heading: e.target.value })}
       />
-      {onInsertBlock && (
-        <button
-          type="button"
-          data-testid="slash-insert-section"
-          disabled={!canInsertBlock?.("section")}
-          onClick={() => onInsertBlock("section")}
-        >
-          Insert section below
-        </button>
-      )}
     </div>
   ),
 }))
@@ -688,109 +678,17 @@ vi.mock("sonner", () => ({
 
 vi.mock("@phosphor-icons/react", () => {
   const createIcon = (name: string) => () => <svg data-testid={`icon-${name}`} />
-  return {
-    MagnifyingGlassIcon: createIcon("search"),
-    SlidersIcon: createIcon("sliders"),
-    SunIcon: createIcon("sun"),
-    MoonIcon: createIcon("moon"),
-    MonitorIcon: createIcon("monitor"),
-    ListIcon: createIcon("list"),
-    FileTextIcon: createIcon("file-text"),
-    ClockIcon: createIcon("clock"),
-    DotsSixVerticalIcon: createIcon("drag"),
-    XIcon: createIcon("x"),
-    DotsThreeIcon: createIcon("dots"),
-    ClockCounterClockwiseIcon: createIcon("history"),
-    DownloadSimpleIcon: createIcon("download"),
-    PlusIcon: createIcon("plus"),
-    BookIcon: createIcon("book"),
-    CheckIcon: createIcon("check"),
-    TrashIcon: createIcon("trash"),
-    SparkleIcon: createIcon("sparkle"),
-    SquaresFourIcon: createIcon("grid"),
-    ChatTextIcon: createIcon("chat"),
-    PencilIcon: createIcon("pencil"),
-    CheckSquareIcon: createIcon("check-square"),
-    RocketIcon: createIcon("rocket"),
-    UserPlusIcon: createIcon("user-plus"),
-    ClipboardIcon: createIcon("clipboard"),
-    CursorIcon: createIcon("cursor"),
-    CaretDownIcon: createIcon("caret-down"),
-    CaretUpIcon: createIcon("caret-up"),
-    CaretRightIcon: createIcon("caret-right"),
-    CircleIcon: createIcon("circle"),
-    ArrowClockwiseIcon: createIcon("refresh"),
-    ArrowsClockwiseIcon: createIcon("sync"),
-    CheckCircleIcon: createIcon("check-circle"),
-    ListDashesIcon: createIcon("list-dashes"),
-    GraduationCapIcon: createIcon("graduation"),
-    ListBulletsIcon: createIcon("list-bullets"),
-    ListNumbersIcon: createIcon("list-numbers"),
-    WarningCircleIcon: createIcon("warning"),
-    WarningIcon: createIcon("warning-triangle"),
-    InfoIcon: createIcon("info"),
-    XCircleIcon: createIcon("x-circle"),
-    LightbulbIcon: createIcon("bulb"),
-    NotePencilIcon: createIcon("note-pencil"),
-    TextAlignLeftIcon: createIcon("align-left"),
-    TextAlignCenterIcon: createIcon("align-center"),
-    TextAlignRightIcon: createIcon("align-right"),
-    PlayIcon: createIcon("play"),
-    CopyIcon: createIcon("copy"),
-    ArrowCounterClockwiseIcon: createIcon("undo"),
-    FloppyDiskIcon: createIcon("floppy-disk"),
-    UploadIcon: createIcon("upload"),
-    BroomIcon: createIcon("broom"),
-    EyeSlashIcon: createIcon("eye-slash"),
-    EyeIcon: createIcon("eye"),
-    TerminalIcon: createIcon("terminal"),
-    CodeIcon: createIcon("code"),
-    SquareIcon: createIcon("square"),
-    CornersInIcon: createIcon("corners-in"),
-
-    RowsIcon: createIcon("rows"),
-    NumberCircleOneIcon: createIcon("number-1"),
-    LinkIcon: createIcon("link"),
-    BookOpenTextIcon: createIcon("book-open"),
-    QuestionIcon: createIcon("question"),
-    TableIcon: createIcon("table"),
-    BookmarkIcon: createIcon("bookmark"),
-    ArrowLineDownIcon: createIcon("arrow-down"),
-    MinusIcon: createIcon("minus"),
-    SigmaIcon: createIcon("sigma"),
-    ChartBarHorizontalIcon: createIcon("chart"),
-    FlowArrowIcon: createIcon("flow-arrow"),
-    ScribbleLoopIcon: createIcon("scribble-loop"),
-    QuotesIcon: createIcon("quotes"),
-    BookOpenIcon: createIcon("book-open"),
-    UserIcon: createIcon("user"),
-    BriefcaseIcon: createIcon("briefcase"),
-    GitForkIcon: createIcon("git-fork"),
-    GitBranchIcon: createIcon("git-branch"),
-    ArrowFatLineUpIcon: createIcon("arrow-fat-up"),
-    ArrowFatLineDownIcon: createIcon("arrow-fat-down"),
-    ArrowUpIcon: createIcon("arrow-up"),
-    ArrowDownIcon: createIcon("arrow-down"),
-    KeyboardIcon: createIcon("keyboard"),
-    ShieldIcon: createIcon("shield"),
-    SignInIcon: createIcon("sign-in"),
-    ImageIcon: createIcon("image"),
-    SlidersHorizontalIcon: createIcon("sliders-h"),
-    LayoutIcon: createIcon("layout"),
-    KeyIcon: createIcon("key"),
-    FolderOpenIcon: createIcon("folder"),
-    SpinnerGapIcon: createIcon("spinner"),
-    SpinnerIcon: createIcon("spinner-2"),
-    ArrowsInIcon: createIcon("arrows-in"),
-    ArrowsDownUpIcon: createIcon("arrows-up-down"),
-    TextHIcon: createIcon("text-h"),
-    ParagraphIcon: createIcon("paragraph"),
-    MathOperationsIcon: createIcon("math-operations"),
-    ImageSquareIcon: createIcon("image-square"),
-    FrameCornersIcon: createIcon("frame-corners"),
-    GhostIcon: createIcon("ghost"),
-    IconContext: { Provider: ({ children }: any) => <>{children}</> },
-  }
+  return new Proxy(
+    {
+      IconContext: { Provider: ({ children }: any) => <>{children}</> },
+    },
+    {
+      get: (target: any, prop: string) => {
+        if (prop in target) return target[prop]
+        return createIcon(prop.toLowerCase())
+      },
+    },
+  )
 })
 
 import { Route } from "./new"
@@ -807,9 +705,8 @@ const mockDesktopOpenFile = vi.mocked(desktopOpenFile)
 const mockDesktopSaveAs = vi.mocked(desktopSaveAs)
 
 async function renderNewRoute() {
-  const lazyComp = (Route.options as any).component as () => Promise<{ component: any }>
-  const resolved = await lazyComp()
-  return render(<resolved.component />)
+  const Comp = (Route.options as any).component
+  return render(<Comp />)
 }
 
 describe("/new route", () => {
@@ -991,23 +888,6 @@ describe("/new route", () => {
       await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b1"))
     })
 
-    it("inserts slash-command blocks after the active block and activates the new one", async () => {
-      await renderNewRoute()
-      await screen.findByTestId("document-canvas")
-      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b1"))
-
-      fireEvent.click(document.querySelector("[data-active] [data-testid='slash-insert-section']")!)
-
-      await waitFor(() => {
-        const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-canvas-block-id]"))
-        expect(rows).toHaveLength(4)
-        expect(rows[0].dataset.canvasBlockId).toBe("b1")
-        expect(rows[2].dataset.canvasBlockId).toBe("b2")
-        expect(screen.getByTestId("document-canvas").getAttribute("data-active-block")).not.toBe("b1")
-      })
-      expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
-    })
-
     it("does not register the replay tour command for anonymous users", async () => {
       mockUseAuth.mockReturnValue({
         user: { id: "anon", email: "", plan: "anonymous" },
@@ -1110,27 +990,6 @@ describe("/new route", () => {
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
-    })
-
-    it("inserts a slash-command block immediately after the edited block", async () => {
-      await renderNewRoute()
-      fireEvent.click(document.querySelector("[data-block-id='b1'] [role='treeitem']")!)
-      await waitFor(() => expect(screen.getByTestId("document-canvas")).toHaveAttribute("data-active-block", "b1"))
-
-      fireEvent.click(document.querySelector("[data-active] [data-testid='slash-insert-section']")!)
-
-      await waitFor(() => {
-        const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-block-id] [role='treeitem']"))
-        expect(rows).toHaveLength(4)
-        expect(rows.map((row) => row.textContent)).toEqual([
-          expect.stringContaining("First Block"),
-          expect.stringContaining("Section"),
-          expect.stringContaining("Second Block"),
-          expect.stringContaining("Third Block"),
-        ])
-        expect(screen.getByTestId("document-canvas").getAttribute("data-active-block")).not.toBe("b1")
-      })
-      expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
     })
 
     it("shows error state when compile fails", async () => {

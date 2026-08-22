@@ -24,6 +24,10 @@ export interface BlockLabelOptions {
 
 function blockDescription(block: Block): string | undefined {
   const data = block.data as Record<string, unknown>
+  if (block.type === "heading") {
+    const text = typeof data.text === "string" ? data.text.trim() : ""
+    return text || undefined
+  }
   if (block.type === "section") {
     const heading = typeof data.heading === "string" ? data.heading.trim() : ""
     return heading || undefined
@@ -40,6 +44,11 @@ function str(data: Record<string, unknown>, key: string): string {
 // are imported here, never re-mirrored, so the picker cannot drift from what
 // the PDF actually emits. What the picker still encodes on top of emission is
 // referenceability: a label that compiles into `#ref` output.
+
+function headingEmitsLabel(data: Record<string, unknown>): boolean {
+  if (data.variant === "decorative") return false
+  return !!str(data, "text").trim()
+}
 
 function sectionEmitsLabel(data: Record<string, unknown>): boolean {
   // The renderer checks the markdown-rendered content, so render it first —
@@ -74,6 +83,7 @@ const labelEmitting: Record<
   string,
   (data: Record<string, unknown>, opts?: BlockLabelOptions) => boolean
 > = {
+  heading: headingEmitsLabel,
   section: sectionEmitsLabel,
   image: figureEmitsLabel,
   mermaid: figureEmitsLabel,

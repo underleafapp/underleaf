@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentProps, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -6,6 +6,7 @@ import {
   DotsSixVerticalIcon,
   PlusIcon,
   SlidersHorizontalIcon,
+  SparkleIcon,
   TrashIcon,
 } from "@phosphor-icons/react"
 import { useSortable } from "@dnd-kit/sortable"
@@ -20,13 +21,15 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { BlockPickerContent } from "@/components/block-picker-popover"
+import { InlineAiActions, InlineStructuredAi, MathInlineAi, MermaidInlineAi } from "@/components/inline-ai"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { cn } from "@/lib/utils"
 import type { BlockType } from "@/types/block"
 
-export const UNIFIED_BLOCK_TYPES: ReadonlySet<BlockType> = new Set<BlockType>(["section", "blockquote", "callout", "definition", "list", "contact", "experience", "education", "project", "bibliography", "image", "code", "table", "barchart", "math", "mermaid", "problem", "toc", "appendix", "hr", "pagebreak", "drawing", "shape", "footnote", "ref"])
+export const UNIFIED_BLOCK_TYPES: ReadonlySet<BlockType> = new Set<BlockType>(["heading", "paragraph", "section", "blockquote", "callout", "definition", "list", "contact", "experience", "education", "project", "bibliography", "image", "code", "table", "barchart", "math", "mermaid", "problem", "appendix", "hr", "pagebreak", "drawing", "shape", "footnote", "ref"])
 
 const BlockSettingsContext = createContext<((node: ReactNode | null) => void) | null>(null)
+const BlockAiContext = createContext<((targets: BlockAiTarget[] | null) => void) | null>(null)
 
 export function InsertBlockPicker({ ariaLabel, className, children, onInsert }: {
   ariaLabel: string
@@ -82,6 +85,73 @@ export function SettingsRow({ label, children }: { label: string; children: Reac
   )
 }
 
+export interface BlockAiTargetText {
+  id: string
+  label: string
+  kind: "text"
+  props: ComponentProps<typeof InlineAiActions>
+}
+
+export interface BlockAiTargetMath {
+  id: string
+  label: string
+  kind: "math"
+  props: ComponentProps<typeof MathInlineAi>
+}
+
+export interface BlockAiTargetMermaid {
+  id: string
+  label: string
+  kind: "mermaid"
+  props: ComponentProps<typeof MermaidInlineAi>
+}
+
+export interface BlockAiTargetStructured {
+  id: string
+  label: string
+  kind: "structured"
+  props: ComponentProps<typeof InlineStructuredAi>
+}
+
+export type BlockAiTarget =
+  | BlockAiTargetText
+  | BlockAiTargetMath
+  | BlockAiTargetMermaid
+  | BlockAiTargetStructured
+
+function AiPanelRenderer({ target }: { target: BlockAiTarget }) {
+  switch (target.kind) {
+    case "text":
+      return <InlineAiActions {...target.props} />
+    case "math":
+      return <MathInlineAi {...target.props} />
+    case "mermaid":
+      return <MermaidInlineAi {...target.props} />
+    case "structured":
+      return <InlineStructuredAi {...target.props} />
+  }
+}
+
+/**
+ * Registers the block's inline AI targets. Inside a BlockShell a sparkle
+ * button appears in the gutter; clicking it opens a floating panel with the
+ * registered targets (presets, prompt, diff review). Outside a BlockShell
+ * (standalone renders, tests) the target panels render inline instead.
+ */
+export function BlockAiRegister({ targets }: { targets: BlockAiTarget[] }) {
+  const register = useContext(BlockAiContext)
+  const standalone = register === null
+  useEffect(() => {
+    if (standalone) return
+    register(targets)
+    return () => register(null)
+  }, [register, targets, standalone])
+  if (standalone) {
+    return <div className="space-y-2">{targets.map((target) => <AiPanelRenderer key={target.id} target={target} />)}</div>
+  }
+  return null
+}
+
 export interface BlockShellProps {
   id: string
   title: string
@@ -95,6 +165,8 @@ export interface BlockShellProps {
   onDuplicate: (blockId: string) => void
   onDelete: (blockId: string) => void
   onInsertAfter: (blockId: string, type?: BlockType) => void
+  /** Click on the block body (not its chrome): activates it in the outline. */
+  onSelect?: (blockId: string) => void
   rowRef?: (element: HTMLElement | null) => void
   className?: string
   children: ReactNode
@@ -113,6 +185,7 @@ export function BlockShell({
   onDuplicate,
   onDelete,
   onInsertAfter,
+  onSelect,
   rowRef,
   className,
   children,
@@ -121,6 +194,7 @@ export function BlockShell({
   const [hasSettings, setHasSettings] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsVersion, setSettingsVersion] = useState(0)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const settingsOpenRef = useRef(settingsOpen)
   settingsOpenRef.current = settingsOpen
   const registerSettings = useCallback((node: ReactNode | null) => {
@@ -129,6 +203,37 @@ export function BlockShell({
     if (wasNull !== (node === null)) setHasSettings(node !== null)
     else if (settingsOpenRef.current) setSettingsVersion((v) => v + 1)
   }, [])
+
+  const aiTargetsRef = useRef<BlockAiTarget[]>([])
+  const [hasAi, setHasAi] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
+  const [aiVersion, setAiVersion] = useState(0)
+  const [aiSelectedTarget, setAiSelectedTarget] = useState("")
+  const aiOpenRef = useRef(aiOpen)
+  aiOpenRef.current = aiOpen
+  const registerAiTargets = useCallback((targets: BlockAiTarget[] | null) => {
+    const list = targets ?? []
+    const wasEmpty = aiTargetsRef.current.length === 0
+    const isEmpty = list.length === 0
+    aiTargetsRef.current = list
+    if (wasEmpty !== isEmpty) setHasAi(!isEmpty)
+    else if (aiOpenRef.current) setAiVersion((v) => v + 1)
+  }, [])
+
+  // On desktop the settings/AI popovers open from their own gutter triggers.
+  // On mobile those triggers are hidden, so the popovers instead anchor to the
+  // ⋮ actions button the user just interacted with (captured on pointerdown).
+  const pointerAnchorRef = useRef<Element | null>(null)
+  const pickAnchor = useCallback((): Element | null => {
+    const anchor = pointerAnchorRef.current
+    if (!anchor || !anchor.isConnected) return null
+    // Hidden (offline/mobile-switched) anchors must not win over the trigger.
+    return (anchor as HTMLElement).offsetParent === null ? null : anchor
+  }, [])
+  const capturePointer = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    pointerAnchorRef.current = event.currentTarget
+  }, [])
+
   const {
     attributes,
     listeners,
@@ -138,84 +243,169 @@ export function BlockShell({
     isDragging,
   } = useSortable({ id })
 
+  const aiTargets = aiTargetsRef.current
+  const activeAiTarget = aiTargets.find((target) => target.id === aiSelectedTarget) ?? aiTargets[0]
+
+  const menuContent = (
+    <>
+      {hasSettings && (
+        <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
+          <SlidersHorizontalIcon className="size-4" />Settings…
+        </DropdownMenuItem>
+      )}
+      {hasAi && (
+        <DropdownMenuItem onClick={() => setAiOpen(true)}>
+          <SparkleIcon className="size-4" />AI…
+        </DropdownMenuItem>
+      )}
+      {(hasSettings || hasAi) && <DropdownMenuSeparator />}
+      <DropdownMenuItem disabled={index === 0} onClick={() => onMove(id, -1)}><ArrowUpIcon className="size-4" />Move up</DropdownMenuItem>
+      <DropdownMenuItem disabled={index === count - 1} onClick={() => onMove(id, 1)}><ArrowDownIcon className="size-4" />Move down</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => onDuplicate(id)}><CopyIcon className="size-4" />Duplicate</DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem variant="destructive" onClick={() => onDelete(id)}><TrashIcon className="size-4" />Delete</DropdownMenuItem>
+    </>
+  )
+
   return (
     <BlockSettingsContext.Provider value={registerSettings}>
-      <article
-        ref={(element) => {
-          setNodeRef(element)
-          rowRef?.(element)
-        }}
-        data-canvas-block-id={id}
-        data-active={active || undefined}
-        style={{ transform: CSS.Transform.toString(transform), transition }}
-        className={cn(
-          "group/canvas-block relative rounded-xl py-3 pl-2 pr-12 transition-colors outline-none",
-          "md:focus-within:bg-muted/35 md:focus-within:ring-1 md:focus-within:ring-border/50",
-          active ? "bg-muted/35 ring-1 ring-border/50" : "hover:bg-muted/25",
-          disabled && "opacity-55",
-          isDragging && "z-20 bg-background shadow-lg ring-1 ring-border opacity-90",
-          className,
-        )}
-      >
-        <div className="absolute right-1 top-2 flex items-center gap-0.5 transition-opacity md:-left-8 md:right-auto md:top-3 md:opacity-0 md:group-hover/canvas-block:opacity-100 md:group-focus-within/canvas-block:opacity-100">
-          <InsertBlockPicker
-            ariaLabel={`Insert block after ${title}`}
-            className="size-7 p-0"
-            onInsert={(type) => onInsertAfter(id, type)}
-          >
-            <PlusIcon className="size-3.5" />
-          </InsertBlockPicker>
-          {hasSettings && (
-            <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
-              <PopoverTrigger
+      <BlockAiContext.Provider value={registerAiTargets}>
+        <article
+          ref={(element) => {
+            setNodeRef(element)
+            rowRef?.(element)
+          }}
+          data-canvas-block-id={id}
+          data-active={active || undefined}
+          onClick={(event) => {
+            if (!onSelect) return
+            const target = event.target instanceof Element ? event.target.closest("button, a") : null
+            if (target) return
+            onSelect(id)
+          }}
+          style={{ transform: CSS.Transform.toString(transform), transition }}
+          className={cn(
+            "group/canvas-block relative rounded-xl py-3 pl-2 pr-2 transition-colors outline-none",
+            "md:pl-8",
+            "md:focus-within:bg-muted/35 md:focus-within:ring-1 md:focus-within:ring-border/50",
+            active ? "bg-muted/35 ring-1 ring-border/50" : "hover:bg-muted/25",
+            disabled && "opacity-55",
+            isDragging && "z-20 bg-background shadow-lg ring-1 ring-border opacity-90",
+            className,
+          )}
+        >
+          {/* Desktop gutter: 2 consolidated vertical controls (+ to insert, 6-dots for drag & context menu) */}
+          <div className="absolute left-1 top-2 hidden flex-col items-center gap-0.5 transition-opacity md:flex md:opacity-0 md:group-focus-within/canvas-block:opacity-100 md:group-hover/canvas-block:opacity-100">
+            <InsertBlockPicker
+              ariaLabel={`Insert block after ${title}`}
+              className="size-6 p-0 text-muted-foreground hover:text-foreground"
+              onInsert={(type) => onInsertAfter(id, type)}
+            >
+              <PlusIcon className="size-3.5" />
+            </InsertBlockPicker>
+            <DropdownMenu open={menuOpen} onOpenChange={(open) => onMenuOpenChange(open ? id : null)}>
+              <DropdownMenuTrigger
                 render={
-                  <Button variant="ghost" size="icon-sm" aria-label={`Settings for ${title}`}>
-                    <SlidersHorizontalIcon className="size-3.5" />
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Actions for ${title}, block ${index + 1} of ${count}`}
+                    className={cn("size-6 p-0 text-muted-foreground hover:text-foreground", isDragging ? "cursor-grabbing" : "cursor-grab")}
+                    {...attributes}
+                    {...listeners}
+                  >
+                    <DotsSixVerticalIcon className="size-4" />
                   </Button>
                 }
               />
-              <PopoverContent align="start" className="w-64 space-y-4 p-3 text-sm" sideOffset={6} key={settingsVersion}>
+              <DropdownMenuContent align="start" className="w-48">
+                {menuContent}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          {hasAi && (
+            <Popover open={aiOpen} onOpenChange={setAiOpen}>
+              <PopoverContent
+                anchor={pickAnchor}
+                align="start"
+                sideOffset={6}
+                className="w-80 max-w-[90vw] p-2 rounded-xl shadow-lg border border-border/80 bg-popover/95 backdrop-blur-sm"
+                data-ai-revision={aiVersion}
+              >
+                {activeAiTarget && (
+                  <div className="space-y-1.5">
+                    {aiTargets.length > 1 && (
+                      <div className="flex items-center gap-1">
+                        {aiTargets.map((target) => (
+                          <button
+                            key={target.id}
+                            type="button"
+                            onClick={() => setAiSelectedTarget(target.id)}
+                            className={cn(
+                              "rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
+                              target.id === activeAiTarget.id
+                                ? "bg-secondary text-secondary-foreground"
+                                : "text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            {target.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <AiPanelRenderer target={activeAiTarget} />
+                  </div>
+                )}
+              </PopoverContent>
+            </Popover>
+          )}
+
+          {hasSettings && (
+            <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
+              <PopoverContent
+                anchor={pickAnchor}
+                align="start"
+                sideOffset={6}
+                className="w-64 space-y-4 p-3 text-sm"
+                key={settingsVersion}
+              >
                 {settingsRef.current}
               </PopoverContent>
             </Popover>
           )}
-          <DropdownMenu open={menuOpen} onOpenChange={(open) => onMenuOpenChange(open ? id : null)}>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Actions for ${title}, block ${index + 1} of ${count}`}
-                  className={cn(isDragging ? "cursor-grabbing" : "cursor-grab touch-none")}
-                  {...attributes}
-                  {...listeners}
-                >
-                  <DotsSixVerticalIcon className="size-4" />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="start" className="w-44">
-              <DropdownMenuItem disabled={index === 0} onClick={() => onMove(id, -1)}><ArrowUpIcon className="size-4" />Move up</DropdownMenuItem>
-              <DropdownMenuItem disabled={index === count - 1} onClick={() => onMove(id, 1)}><ArrowDownIcon className="size-4" />Move down</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onDuplicate(id)}><CopyIcon className="size-4" />Duplicate</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={() => onDelete(id)}><TrashIcon className="size-4" />Delete</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
 
-        {children}
+          {children}
 
-        <div className="mt-2 flex justify-center md:hidden">
-          <InsertBlockPicker
-            ariaLabel={`Add block below ${title}`}
-            className="gap-1"
-            onInsert={(type) => onInsertAfter(id, type)}
-          >
-            <PlusIcon className="size-3" />Add below
-          </InsertBlockPicker>
-        </div>
-      </article>
+          {/* Mobile: no drag; actions + insert live under the block instead of overlaying content. */}
+          <div className="mt-2 flex items-center justify-center gap-1 md:hidden">
+            <DropdownMenu open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Actions for ${title}, block ${index + 1} of ${count}`}
+                    onPointerDown={capturePointer}
+                  >
+                    <DotsSixVerticalIcon className="size-4" />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="start" className="w-44">
+                {menuContent}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <InsertBlockPicker
+              ariaLabel={`Add block below ${title}`}
+              className="gap-1"
+              onInsert={(type) => onInsertAfter(id, type)}
+            >
+              <PlusIcon className="size-3" />Add below
+            </InsertBlockPicker>
+          </div>
+        </article>
+      </BlockAiContext.Provider>
     </BlockSettingsContext.Provider>
   )
 }

@@ -21,7 +21,8 @@ describe("BlockPickerPopover", () => {
   it("opens the picker and shows category labels with short labels", async () => {
     render(<BlockPickerPopover onAddBlock={onAddBlock} />)
     fireEvent.click(screen.getByRole("button", { name: "Add Block" }))
-    expect(await screen.findByRole("button", { name: /Section/i })).toBeDefined()
+    expect(await screen.findByRole("button", { name: /Heading/i })).toBeDefined()
+    expect(screen.getByRole("button", { name: /Text/i })).toBeDefined()
     expect(screen.getByRole("button", { name: /Divider/i })).toBeDefined()
     expect(screen.getByRole("button", { name: /TOC/i })).toBeDefined()
     expect(screen.getByRole("button", { name: /Math/i })).toBeDefined()
@@ -37,18 +38,18 @@ describe("BlockPickerPopover", () => {
   it("calls onAddBlock and closes when a block type is chosen", async () => {
     render(<BlockPickerPopover onAddBlock={onAddBlock} />)
     fireEvent.click(screen.getByRole("button", { name: "Add Block" }))
-    fireEvent.click(await screen.findByRole("button", { name: /Section/i }))
-    expect(onAddBlock).toHaveBeenCalledWith("section")
+    fireEvent.click(await screen.findByRole("button", { name: /Heading/i }))
+    expect(onAddBlock).toHaveBeenCalledWith("heading")
     await new Promise((r) => setTimeout(r, 0))
-    expect(screen.queryByRole("button", { name: /Section/i })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Heading/i })).toBeNull()
   })
 
   it("pins a block via the pin button", async () => {
     render(<BlockPickerPopover onAddBlock={onAddBlock} />)
     fireEvent.click(screen.getByRole("button", { name: "Add Block" }))
-    const sectionBtn = await screen.findByRole("button", { name: /Section/i })
-    fireEvent.click(within(sectionBtn).getByRole("button", { name: "Pin to dock" }))
-    expect(useEditorUIStore.getState().pinnedBlockTypes).toContain("section")
+    const headingBtn = await screen.findByRole("button", { name: /Heading/i })
+    fireEvent.click(within(headingBtn).getByRole("button", { name: "Pin to dock" }))
+    expect(useEditorUIStore.getState().pinnedBlockTypes).toContain("heading")
     expect(onAddBlock).not.toHaveBeenCalled()
   })
 

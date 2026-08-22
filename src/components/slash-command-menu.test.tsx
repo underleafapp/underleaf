@@ -1,91 +1,85 @@
-import { fireEvent, render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
-import { SlashCommandMenu } from "./slash-command-menu"
-
-const position = { left: 40, top: 40, bottom: 60 }
+import { describe, it, expect, vi } from "vitest"
+import { render, screen, fireEvent } from "@testing-library/react"
+import { SlashCommandMenu, filterSlashCommands, SLASH_COMMANDS } from "./slash-command-menu"
 
 describe("SlashCommandMenu", () => {
-  it("renders filtered commands with listbox semantics", () => {
-    render(
-      <SlashCommandMenu
-        query="diagram"
-        position={position}
-        activeType="mermaid"
-        canInsert={() => true}
-        onActiveTypeChange={vi.fn()}
-        onSelect={vi.fn()}
-      />,
-    )
+  it("filters slash commands by title and keyword", () => {
+    const headingResults = filterSlashCommands("h1")
+    expect(headingResults.some((c) => c.id === "heading-1")).toBe(true)
 
-    expect(screen.getByRole("listbox", { name: "Insert block" })).toBeInTheDocument()
-    expect(screen.getByRole("option", { name: /Mermaid Diagram/ })).toHaveAttribute("aria-selected", "true")
-    expect(screen.queryByRole("option", { name: /Cover Page/ })).not.toBeInTheDocument()
+    const mathResults = filterSlashCommands("math")
+    expect(mathResults.some((c) => c.id === "math")).toBe(true)
+
+    const codeResults = filterSlashCommands("py")
+    expect(codeResults.some((c) => c.id === "code")).toBe(true)
+
+    const quoteResults = filterSlashCommands(">")
+    expect(quoteResults.some((c) => c.id === "blockquote")).toBe(true)
   })
 
-  it("selects enabled commands and never invokes disabled commands", () => {
-    const onSelect = vi.fn()
-    render(
-      <SlashCommandMenu
-        query=""
-        position={position}
-        activeType="section"
-        canInsert={(type) => type !== "image"}
-        onActiveTypeChange={vi.fn()}
-        onSelect={onSelect}
-      />,
-    )
-
-    fireEvent.click(screen.getByRole("option", { name: /Section/ }))
-    fireEvent.click(screen.getByRole("option", { name: /Image/ }))
-    expect(onSelect).toHaveBeenCalledTimes(1)
-    expect(onSelect).toHaveBeenCalledWith("section")
-    expect(screen.getByRole("option", { name: /Image/ })).toBeDisabled()
+  it("returns all commands when query is empty or just slash", () => {
+    expect(filterSlashCommands("").length).toBe(SLASH_COMMANDS.length)
+    expect(filterSlashCommands("/").length).toBe(SLASH_COMMANDS.length)
   })
 
-  it("moves the active command on pointer hover", () => {
-    const onActiveTypeChange = vi.fn()
+  it("renders command items and handles item selection", () => {
+    const handleSelect = vi.fn()
+    const handleClose = vi.fn()
+
     render(
       <SlashCommandMenu
-        query=""
-        position={position}
-        activeType="code"
-        canInsert={() => true}
-        onActiveTypeChange={onActiveTypeChange}
-        onSelect={vi.fn()}
-      />,
+        query="/math"
+        onSelect={handleSelect}
+        onClose={handleClose}
+      />
     )
 
-    fireEvent.mouseEnter(screen.getByRole("option", { name: /Section/ }))
-    expect(onActiveTypeChange).toHaveBeenCalledWith("section")
+    const mathItem = screen.getByText("Math Equation")
+    expect(mathItem).toBeInTheDocument()
+
+    fireEvent.click(mathItem)
+    expect(handleSelect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "math",
+        type: "math",
+      })
+    )
   })
 
-  it("keeps the keyboard-active option visible", () => {
-    const scrollIntoView = vi.fn()
-    const original = HTMLElement.prototype.scrollIntoView
-    HTMLElement.prototype.scrollIntoView = scrollIntoView
-    const { rerender } = render(
+  it("supports keyboard navigation: Enter selects and Escape closes", () => {
+    const handleSelect = vi.fn()
+    const handleClose = vi.fn()
+
+    const { container } = render(
       <SlashCommandMenu
-        query=""
-        position={position}
-        activeType="code"
-        canInsert={() => true}
-        onActiveTypeChange={vi.fn()}
-        onSelect={vi.fn()}
-      />,
+        query="/h1"
+        onSelect={handleSelect}
+        onClose={handleClose}
+      />
     )
 
-    rerender(
-      <SlashCommandMenu
-        query=""
-        position={position}
-        activeType="bibliography"
-        canInsert={() => true}
-        onActiveTypeChange={vi.fn()}
-        onSelect={vi.fn()}
-      />,
+    const menu = container.firstChild as HTMLElement
+    fireEvent.keyDown(menu, { key: "Enter" })
+    expect(handleSelect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "heading-1",
+        type: "heading",
+      })
     )
 
-    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" })
-    HTMLElement.prototype.scrollIntoView = original
+    fireEvent.keyDown(menu, { key: "Escape" })
+    expect(handleClose).toHaveBeenCalled()
+  })
+
+  it("shows empty state when no commands match", () => {
+    render(
+      <SlashCommandMenu
+        query="/nonexistentxyz"
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    )
+
+    expect(screen.getByText("No matching blocks found.")).toBeInTheDocument()
   })
 })

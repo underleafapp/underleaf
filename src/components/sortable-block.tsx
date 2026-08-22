@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, memo, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, FlowArrowIcon, ScribbleLoopIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon, PencilIcon, ArrowFatLineUpIcon, ArrowFatLineDownIcon, ArrowUpIcon, ArrowDownIcon } from "@phosphor-icons/react"
+import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, FlowArrowIcon, ScribbleLoopIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon, PencilIcon, ArrowFatLineUpIcon, ArrowFatLineDownIcon, ArrowUpIcon, ArrowDownIcon, ArticleIcon, TextHOneIcon } from "@phosphor-icons/react"
 import { useDrag } from "@use-gesture/react"
 import { motion, useMotionValue, useSpring } from "motion/react"
 import { cn } from "@/lib/utils"
@@ -20,6 +20,8 @@ import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { canExportBlock, canExportBlockSvg } from "@/lib/export-block"
 
 export const icons: Record<BlockType, typeof FileTextIcon> = {
+  heading: TextHOneIcon,
+  paragraph: ArticleIcon,
   section: FileTextIcon,
   code: CodeIcon,
   image: ImageIcon,
@@ -48,6 +50,8 @@ export const icons: Record<BlockType, typeof FileTextIcon> = {
 }
 
 export const labels: Record<BlockType, string> = {
+  heading: "Heading",
+  paragraph: "Paragraph",
   section: "Section",
   code: "Code Block",
   image: "Image",
@@ -76,6 +80,8 @@ export const labels: Record<BlockType, string> = {
 }
 
 export const blockColors: Record<BlockType, string> = {
+  heading: "text-indigo-500",
+  paragraph: "text-blue-500",
   section: "text-blue-500",
   code: "text-green-500",
   image: "text-purple-500",
