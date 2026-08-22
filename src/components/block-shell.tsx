@@ -223,12 +223,24 @@ export function BlockShell({
   // On desktop the settings/AI popovers open from their own gutter triggers.
   // On mobile those triggers are hidden, so the popovers instead anchor to the
   // ⋮ actions button the user just interacted with (captured on pointerdown).
+  const desktopTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const mobileTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const articleRef = useRef<HTMLElement | null>(null)
   const pointerAnchorRef = useRef<Element | null>(null)
   const pickAnchor = useCallback((): Element | null => {
-    const anchor = pointerAnchorRef.current
-    if (!anchor || !anchor.isConnected) return null
-    // Hidden (offline/mobile-switched) anchors must not win over the trigger.
-    return (anchor as HTMLElement).offsetParent === null ? null : anchor
+    if (pointerAnchorRef.current && pointerAnchorRef.current.isConnected && (pointerAnchorRef.current as HTMLElement).offsetParent !== null) {
+      return pointerAnchorRef.current
+    }
+    if (desktopTriggerRef.current && desktopTriggerRef.current.isConnected && desktopTriggerRef.current.offsetParent !== null) {
+      return desktopTriggerRef.current
+    }
+    if (mobileTriggerRef.current && mobileTriggerRef.current.isConnected && mobileTriggerRef.current.offsetParent !== null) {
+      return mobileTriggerRef.current
+    }
+    if (articleRef.current && articleRef.current.isConnected) {
+      return articleRef.current
+    }
+    return null
   }, [])
   const capturePointer = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     pointerAnchorRef.current = event.currentTarget
@@ -272,6 +284,7 @@ export function BlockShell({
       <BlockAiContext.Provider value={registerAiTargets}>
         <article
           ref={(element) => {
+            articleRef.current = element
             setNodeRef(element)
             rowRef?.(element)
           }}
@@ -306,10 +319,12 @@ export function BlockShell({
               <DropdownMenuTrigger
                 render={
                   <Button
+                    ref={desktopTriggerRef}
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Actions for ${title}, block ${index + 1} of ${count}`}
                     className={cn("size-6 p-0 text-muted-foreground hover:text-foreground", isDragging ? "cursor-grabbing" : "cursor-grab")}
+                    onPointerDown={capturePointer}
                     {...attributes}
                     {...listeners}
                   >
@@ -382,6 +397,7 @@ export function BlockShell({
               <DropdownMenuTrigger
                 render={
                   <Button
+                    ref={mobileTriggerRef}
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Actions for ${title}, block ${index + 1} of ${count}`}
