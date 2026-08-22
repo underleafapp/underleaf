@@ -413,7 +413,7 @@ export function DocumentCanvas({
         onWheel={releaseSpySuppression}
         onTouchStart={releaseSpySuppression}
         onPointerDown={releaseSpySuppression}
-        className="flex-1 overflow-y-auto overscroll-contain scroll-smooth px-4 pb-32 pt-10 md:px-8 md:pt-14 max-md:pb-[calc(8rem+env(safe-area-inset-bottom))]"
+        className="flex-1 overflow-y-auto overscroll-contain scroll-smooth px-4 pb-32 pt-10 md:px-12 md:pt-14 max-md:pb-[calc(8rem+env(safe-area-inset-bottom))]"
       >
         <div className={cn("mx-auto w-full", prefs.wide ? "max-w-5xl" : "max-w-3xl")} style={{ zoom: prefs.zoom }}>
           {blocks.length === 0 ? (
