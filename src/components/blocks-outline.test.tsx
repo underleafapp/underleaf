@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react"
+import { render, screen, fireEvent, cleanup } from "@testing-library/react"
 import { DndContext } from "@dnd-kit/core"
 import { SortableContext } from "@dnd-kit/sortable"
 
@@ -84,23 +84,23 @@ describe("BlocksOutline", () => {
     expect(container.querySelector("[role='tree']")).toBeNull()
   })
 
-  it("nests content under the deepest open section with hierarchy levels", () => {
+  it("renders a flat list with heading numbers for sections", () => {
     setup()
     const [s1, p1, c1, s2] = rows()
     expect(rowId(s1)).toBe("s1")
-    expect(s1.getAttribute("aria-level")).toBe("1")
-    // The level-2 section nests inside s1…
     expect(rowId(p1)).toBe("p1")
-    expect(p1.getAttribute("aria-level")).toBe("2")
-    // …and following non-section blocks nest under that deepest section.
     expect(rowId(c1)).toBe("c1")
-    expect(c1.getAttribute("aria-level")).toBe("3")
     expect(rowId(s2)).toBe("s2")
-    expect(s2.getAttribute("aria-level")).toBe("1")
-    expect(s1.getAttribute("aria-label")).toContain("Intro")
+
+    // Heading numbers
+    expect(s1.textContent).toContain("1")
+    expect(s1.textContent).toContain("Intro")
+    expect(p1.textContent).toContain("1.1")
+    expect(s2.textContent).toContain("2")
+    expect(s2.textContent).toContain("Methods")
   })
 
-  it("marks the active row and expands its ancestors", () => {
+  it("marks the active row", () => {
     setup({ activeBlockId: "c1", blocks: baseBlocks })
     const [, , c1] = rows()
     expect(c1.getAttribute("aria-selected")).toBe("true")
@@ -133,58 +133,6 @@ describe("BlocksOutline", () => {
     // "alpha" lives in s1's content; the filter matches it there.
     setup({ query: "alpha" })
     expect(rows().map((r) => rowId(r))).toEqual(["s1"])
-  })
-
-  it("collapses and expands sections via the toggle", async () => {
-    const { container } = setup()
-    const toggle = container.querySelector("[data-testid='outline-toggle-s1']") as HTMLElement
-    expect(toggle).not.toBeNull()
-
-    fireEvent.click(toggle)
-    await waitFor(() => {
-      expect(rows().map((r) => rowId(r))).toEqual(["s1", "s2"])
-    })
-
-    fireEvent.click(container.querySelector("[data-testid='outline-toggle-s1']") as HTMLElement)
-    await waitFor(() => {
-      expect(rows()).toHaveLength(4)
-    })
-  })
-
-  it("re-expands ancestors when the active block moves into a collapsed branch", async () => {
-    const { container, rerender } = setup()
-    fireEvent.click(container.querySelector("[data-testid='outline-toggle-s1']") as HTMLElement)
-    await waitFor(() => {
-      expect(rows().map((r) => rowId(r))).toEqual(["s1", "s2"])
-    })
-
-    rerender(
-      <DndContext>
-        <SortableContext items={baseBlocks.map((b) => b.id)}>
-          <BlocksOutline
-            blocks={baseBlocks}
-            blocksById={new Map(baseBlocks.map((b) => [b.id, b]))}
-            query=""
-            activeBlockId="p1"
-            selectionMode={false}
-            checkedIds={new Set()}
-            multiDragIds={new Set()}
-            draggedId={null}
-            validationErrors={{}}
-            modifiedIds={new Set()}
-            culpritIds={new Set()}
-            actions={{
-              select: vi.fn(),
-              remove: vi.fn(),
-            }}
-          />
-        </SortableContext>
-      </DndContext>,
-    )
-
-    await waitFor(() => {
-      expect(rows()).toHaveLength(4)
-    })
   })
 
   it("dims disabled blocks and flags them as hidden", () => {
@@ -264,23 +212,15 @@ describe("BlocksOutline", () => {
     expect(codeIconNoColor).toHaveClass("text-muted-foreground")
   })
 
-  it("places dropdown arrow on the right for collapsible sections and omits bullets on leaf nodes", () => {
+  it("displays heading numbers and omits hierarchy indentation and bullets", () => {
     const { container } = setup()
     const s1Row = container.querySelector("[data-block-id='s1'] [role='treeitem']") as HTMLElement
-    const toggle = s1Row.querySelector("[data-testid='outline-toggle-s1']") as HTMLElement
-    expect(toggle).not.toBeNull()
+    expect(s1Row.textContent).toContain("1")
+    expect(s1Row.textContent).toContain("Intro")
 
-    // Ensure toggle is positioned after the title span, not before
-    const titleSpan = s1Row.querySelector("span.truncate") as HTMLElement
-    expect(s1Row.children.length).toBeGreaterThan(0)
-    const childrenArray = Array.from(s1Row.children)
-    const titleIndex = childrenArray.indexOf(titleSpan)
-    const toggleIndex = childrenArray.indexOf(toggle)
-    expect(toggleIndex).toBeGreaterThan(titleIndex)
-
-    // Leaf nodes (like code block c1) have no toggle and no bullets
+    // Leaf nodes (like code block c1) have no bullets and no toggles
     const c1Row = container.querySelector("[data-block-id='c1'] [role='treeitem']") as HTMLElement
-    expect(c1Row.querySelector("[data-testid='outline-toggle-c1']")).toBeNull()
     expect(c1Row.querySelector("svg.fill-current")).toBeNull()
+    expect(c1Row.querySelector("[data-testid^='outline-toggle']")).toBeNull()
   })
 })

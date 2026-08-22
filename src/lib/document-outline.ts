@@ -53,7 +53,7 @@ function collectSearchText(root: unknown, parts: string[], seen: WeakSet<object>
   }
 }
 
-function getBlockSearchText(block: Block): string {
+export function getBlockSearchText(block: Block): string {
   const parts: string[] = []
   collectSearchText(block.name, parts, new WeakSet())
   collectSearchText(block.data, parts, new WeakSet())
@@ -82,13 +82,62 @@ export function getOutlineTitle(block: Block): string {
   return candidates.map(text).find(Boolean) || defaultName
 }
 
-function structuralLevel(block: Block): number | null {
+export function structuralLevel(block: Block): number | null {
   if (block.type === "appendix") return 1
   if (block.type !== "section" && block.type !== "heading") return null
-  const raw = (block.data as Record<string, unknown>).level
+  const raw = (block.data as Record<string, unknown>)?.level
   return typeof raw === "number" && Number.isFinite(raw)
     ? Math.max(1, Math.min(6, Math.round(raw)))
     : 1
+}
+
+export function getAppendixLetter(index: number): string {
+  let num = index
+  let str = ""
+  while (num > 0) {
+    const mod = (num - 1) % 26
+    str = String.fromCharCode(65 + mod) + str
+    num = Math.floor((num - 1) / 26)
+  }
+  return str
+}
+
+export function computeHeadingNumbers(blocks: Block[]): Map<string, string> {
+  const result = new Map<string, string>()
+  const counters: number[] = []
+  let appendixIndex = 0
+
+  for (const block of blocks) {
+    if (block.disabled) continue
+
+    if (block.type === "appendix") {
+      appendixIndex += 1
+      const letter = getAppendixLetter(appendixIndex)
+      result.set(block.id, letter)
+      counters.length = 0
+      continue
+    }
+
+    if (block.type === "section" || block.type === "heading") {
+      const level = structuralLevel(block) ?? 1
+
+      while (counters.length < level) {
+        counters.push(counters.length === level - 1 ? 0 : 1)
+      }
+      counters[level - 1] += 1
+      counters.length = level
+
+      if (appendixIndex > 0) {
+        const letter = getAppendixLetter(appendixIndex)
+        const sub = counters.slice(1).join(".")
+        result.set(block.id, sub ? `${letter}.${sub}` : letter)
+      } else {
+        result.set(block.id, counters.join("."))
+      }
+    }
+  }
+
+  return result
 }
 
 export function buildDocumentOutline(blocks: Block[]): DocumentOutlineNode[] {
