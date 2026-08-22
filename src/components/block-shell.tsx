@@ -285,17 +285,16 @@ export function BlockShell({
           }}
           style={{ transform: CSS.Transform.toString(transform), transition }}
           className={cn(
-            "group/canvas-block relative rounded-xl py-3 pl-2 pr-2 transition-colors outline-none",
-            "md:pl-8",
+            "group/canvas-block relative rounded-xl py-2 px-2 transition-colors outline-none",
             "md:focus-within:bg-muted/35 md:focus-within:ring-1 md:focus-within:ring-border/50",
-            active ? "bg-muted/35 ring-1 ring-border/50" : "hover:bg-muted/25",
+            active ? "bg-muted/35 ring-1 ring-border/50" : "hover:bg-muted/20",
             disabled && "opacity-55",
             isDragging && "z-20 bg-background shadow-lg ring-1 ring-border opacity-90",
             className,
           )}
         >
-          {/* Desktop gutter: 2 consolidated vertical controls (+ to insert, 6-dots for drag & context menu) */}
-          <div className="absolute left-1 top-2 hidden flex-col items-center gap-0.5 transition-opacity md:flex md:opacity-0 md:group-focus-within/canvas-block:opacity-100 md:group-hover/canvas-block:opacity-100">
+          {/* Desktop gutter: 2 consolidated vertical controls (+ to insert, 6-dots for drag & context menu) outside block area */}
+          <div className="absolute -left-7 top-1.5 hidden flex-col items-center gap-0.5 transition-opacity md:flex md:opacity-0 md:group-focus-within/canvas-block:opacity-100 md:group-hover/canvas-block:opacity-100">
             <InsertBlockPicker
               ariaLabel={`Insert block after ${title}`}
               className="size-6 p-0 text-muted-foreground hover:text-foreground"
