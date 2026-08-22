@@ -163,6 +163,22 @@ describe("parseStructuredOutput chart", () => {
     if (result.ok) expect(result.data.title).toBe("")
   })
 
+  it("fills empty dataset labels with stable series names so accepted proposals stay editable", () => {
+    const result = parseStructuredOutput("chart", JSON.stringify({
+      title: "",
+      labels: ["A"],
+      datasets: [{ label: "", data: [1] }, { label: "   ", data: [2] }],
+    }))
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        title: "",
+        labels: ["A"],
+        datasets: [{ label: "Series 1", data: [1] }, { label: "Series 2", data: [2] }],
+      },
+    })
+  })
+
   it("rejects missing or empty labels and datasets", () => {
     expect(parseStructuredOutput("chart", '{"datasets":[]}').ok).toBe(false)
     expect(parseStructuredOutput("chart", '{"labels":[],"datasets":[{"label":"D","data":[]}]}').ok).toBe(false)

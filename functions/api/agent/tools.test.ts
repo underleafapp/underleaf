@@ -255,6 +255,19 @@ describe("executeTool — setBlocks", () => {
     expect(result.error).toMatch(/data points/i)
   })
 
+  it("rejects barchart whose datasets lack a label", () => {
+    const session = makeSession()
+    const result = executeTool("setBlocks", {
+      reasoning: "test",
+      blocks: [{
+        id: "c1", type: "barchart",
+        data: { title: "T", labels: ["A"], datasets: [{ data: [1] }], caption: "" },
+      }],
+    }, session, EMPTY_INITIAL_BLOCKS)
+    expect(result.success).toBe(false)
+    expect(result.error).toMatch(/label/i)
+  })
+
   it("rejects image with invalid borderRadius", () => {
     const session = makeSession()
     const result = executeTool("setBlocks", {

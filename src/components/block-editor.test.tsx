@@ -940,6 +940,29 @@ describe("BlockEditor", () => {
         vi.mocked(validateChartData).mockImplementation(defaultImpl)
       }
     })
+
+    it("heals agent-produced datasets that are missing their label key", () => {
+      const { container } = render(
+        <BlockEditor
+          block={makeBlock("barchart", { data: { title: "T", caption: "", labels: ["A", "B"], datasets: [{ data: [30, 45] }] } } as any)}
+          onUpdate={onUpdate}
+        />,
+      )
+      expect(screen.getByDisplayValue("Series 1")).toBeInTheDocument()
+      fireEvent.change(container.querySelector('td input[type="number"]')!, { target: { value: "42" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { datasets: [{ label: "Series 1", data: [42, 45] }] })
+    })
+
+    it("heals non-string labels and non-array data defensively", () => {
+      render(
+        <BlockEditor
+          block={makeBlock("barchart", { data: { title: "", caption: "", labels: [1, 2], datasets: [{ label: 7, data: "nope" }] } } as any)}
+          onUpdate={onUpdate}
+        />,
+      )
+      expect(screen.getByDisplayValue("Series 1")).toBeInTheDocument()
+      expect(validateChartData).toHaveBeenLastCalledWith(["1", "2"], [{ label: "Series 1", data: [] }])
+    })
   })
 
   describe("code editor language selector", () => {

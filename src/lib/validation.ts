@@ -586,8 +586,8 @@ export function validateChartData(labels: string[], datasets: { label: string; d
   if (labels.length === 0) return "At least one label is required"
   if (datasets.length === 0) return "At least one dataset is required"
   for (const ds of datasets) {
-    if (!ds.label.trim()) return "All datasets must have a label"
-    if (ds.data.length !== labels.length) return `Dataset "${ds.label}" must have ${labels.length} data points`
+    if (typeof ds.label !== "string" || !ds.label.trim()) return "All datasets must have a label"
+    if (!Array.isArray(ds.data) || ds.data.length !== labels.length) return `Dataset "${ds.label}" must have ${labels.length} data points`
   }
   return null
 }

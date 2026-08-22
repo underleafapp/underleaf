@@ -416,6 +416,17 @@ describe("validateChartData", () => {
   it("returns error for mismatched data length", () => {
     expect(validateChartData(["A", "B"], [{ label: "S", data: [1] }])).toContain("2 data points")
   })
+
+  it("returns a label error instead of throwing when a dataset label is missing or not a string", () => {
+    expect(() => validateChartData(["A"], [{ label: undefined as unknown as string, data: [1] }])).not.toThrow()
+    expect(validateChartData(["A"], [{ label: undefined as unknown as string, data: [1] }])).toContain("label")
+    expect(validateChartData(["A"], [{ label: 42 as unknown as string, data: [1] }])).toContain("label")
+  })
+
+  it("returns an error instead of throwing when dataset data is missing", () => {
+    expect(() => validateChartData(["A"], [{ label: "S", data: undefined as unknown as number[] }])).not.toThrow()
+    expect(validateChartData(["A"], [{ label: "S", data: undefined as unknown as number[] }])).toContain("data points")
+  })
 })
 
 describe("validateUnderleafFile", () => {
