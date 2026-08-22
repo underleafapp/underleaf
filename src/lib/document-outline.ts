@@ -82,6 +82,70 @@ export function getOutlineTitle(block: Block): string {
   return candidates.map(text).find(Boolean) || defaultName
 }
 
+/** Returns a short plain-text content hint for display in the outline sidebar. */
+export function getBlockPreview(block: Block): string {
+  const d = block.data as Record<string, unknown>
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
+
+  switch (block.type) {
+    case "heading":
+      return str(d.text)
+    case "paragraph":
+      return str(d.content)
+    case "section":
+      return str(d.content) || str(d.heading)
+    case "code":
+      return str(d.language) ? str(d.language) : ""
+    case "image":
+      return str(d.caption) || str(d.filename) || ""
+    case "table": {
+      const headers = Array.isArray(d.headers) ? (d.headers as string[]).filter(Boolean) : []
+      return headers.length ? headers.join(", ") : str(d.caption)
+    }
+    case "toc":
+      return str(d.title)
+    case "appendix":
+      return str(d.content) || str(d.title)
+    case "math":
+      return str(d.equation)
+    case "barchart":
+      return str(d.title) || str(d.caption)
+    case "mermaid":
+      return str(d.caption) || (str(d.source).split("\n")[0] ?? "")
+    case "drawing":
+      return str(d.caption)
+    case "callout":
+      return str(d.content)
+    case "blockquote":
+      return str(d.quote)
+    case "definition":
+      return str(d.term)
+    case "contact":
+      return str(d.name) || str(d.email)
+    case "experience":
+      return str(d.role) || str(d.company)
+    case "education":
+      return str(d.degree) || str(d.school)
+    case "project":
+      return str(d.name) || str(d.description)
+    case "list": {
+      const items = Array.isArray(d.items) ? (d.items as string[]).filter(Boolean) : []
+      return items.length ? items[0] : ""
+    }
+    case "footnote":
+      return str(d.content)
+    case "ref":
+      return str(d.target)
+    case "bibliography":
+      return str(d.title)
+    case "hr":
+    case "pagebreak":
+    case "shape":
+    default:
+      return ""
+  }
+}
+
 export function structuralLevel(block: Block): number | null {
   if (block.type === "appendix") return 1
   if (block.type !== "section" && block.type !== "heading") return null
