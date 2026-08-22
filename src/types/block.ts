@@ -1,7 +1,6 @@
 // Single source of truth for the block-type list. BlockType is derived from
 // it, so the union and the array cannot drift apart.
 export const ALL_BLOCK_TYPES = [
-  "cover",
   "section",
   "code",
   "image",
@@ -65,7 +64,6 @@ export interface WithTextFont {
  * ref, table).
  */
 export const TEXT_FONT_BLOCK_TYPES: readonly BlockType[] = [
-  "cover",
   "section",
   "problem",
   "appendix",
@@ -95,7 +93,6 @@ export type ProblemVariant = "standard" | "compact" | "boxed"
 export type HrVariant = "line" | "dashed" | "dotted" | "thick" | "spacer"
 
 export type StyleDefaults = {
-  cover?: CoverVariant
   section?: SectionVariant
   code?: CodeVariant
   table?: TableVariant
@@ -115,6 +112,19 @@ export interface CoverBlockData extends WithTextFont {
   registrationNumber: string
   lines: { label: string; value: string }[]
   variant?: CoverVariant
+}
+
+/**
+ * Document-level cover page configuration — not a block. Lives on
+ * `PdfOptions.coverPage`; absent or `enabled: false` means no cover page
+ * is emitted.
+ */
+export interface CoverPageConfig extends CoverBlockData {
+  enabled: boolean
+}
+
+export function getEmptyCoverPage(): CoverPageConfig {
+  return { enabled: false, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
 }
 
 export interface SectionBlockData extends WithAlignment, WithTextFont {
@@ -345,7 +355,6 @@ export interface BibliographyBlockData {
 }
 
 export type BlockData =
-  | CoverBlockData
   | SectionBlockData
   | CodeBlockData
   | ImageBlockData
@@ -387,7 +396,6 @@ export interface Block {
 
 export function getDefaultBlockName(type: BlockType): string {
   const names: Record<BlockType, string> = {
-    cover: "Cover Page",
     section: "Section",
     code: "Code Block",
     image: "Image",
@@ -419,8 +427,6 @@ export function getDefaultBlockName(type: BlockType): string {
 
 export function getDefaultData(type: BlockType): Block["data"] {
   switch (type) {
-    case "cover":
-      return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
     case "section":
       return { heading: "", content: "" }
     case "code":

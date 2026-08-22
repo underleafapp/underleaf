@@ -25,11 +25,12 @@ describe("Flow 2: Compilation Pipeline", () => {
     expect(result.sourceMap).toBeDefined()
   })
 
-  it("getTypstSource includes cover block content", () => {
-    const blocks: Block[] = [
-      { id: "b1", type: "cover" as any, name: undefined, disabled: false, data: { title: "My Paper", author: "Dr. Smith", variant: "centered" } },
-    ]
-    const result = getTypstSource("Cover Test", blocks, defaultPdfOptions)
+  it("getTypstSource includes the cover page from pdfOptions", () => {
+    const blocks: Block[] = []
+    const result = getTypstSource("Cover Test", blocks, {
+      ...defaultPdfOptions,
+      coverPage: { enabled: true, title: "My Paper", author: "Dr. Smith", subject: "", date: "", college: "", registrationNumber: "", lines: [], variant: "centered" },
+    })
     expect(result.source).toContain("My Paper")
     expect(result.source).toContain("Dr. Smith")
   })
@@ -127,7 +128,7 @@ describe("Block Validation", () => {
     const blocks: Block[] = [
       { id: "b1", type: "section" as any, name: undefined, disabled: false, data: { heading: "", content: "" } },
     ]
-    const result = validateBlocks(blocks, true)
+    const result = validateBlocks(blocks)
     expect(typeof result.valid).toBe("boolean")
     expect(result.errors).toBeDefined()
   })
@@ -136,7 +137,7 @@ describe("Block Validation", () => {
     const blocks: Block[] = [
       { id: "b1", type: "section" as any, name: undefined, disabled: false, data: { heading: "H1", content: "C1" } },
     ]
-    const result = validateBlocks(blocks, true)
+    const result = validateBlocks(blocks)
     expect(result.valid).toBe(true)
   })
 })

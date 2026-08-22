@@ -3,7 +3,6 @@ import { getDefaultBlockName, getDefaultData, getDefaultVariables, type BlockTyp
 
 describe("getDefaultBlockName", () => {
   const cases: [BlockType, string][] = [
-    ["cover", "Cover Page"],
     ["section", "Section"],
     ["code", "Code Block"],
     ["image", "Image"],
@@ -37,13 +36,6 @@ describe("getDefaultBlockName", () => {
 })
 
 describe("getDefaultData", () => {
-  it("returns empty string fields for cover", () => {
-    const data = getDefaultData("cover") as any
-    expect(data.title).toBe("")
-    expect(data.author).toBe("")
-    expect(data.lines).toEqual([])
-  })
-
   it("returns default language for code block", () => {
     const data = getDefaultData("code") as any
     expect(data.language).toBe("python")

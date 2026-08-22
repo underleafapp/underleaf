@@ -1,9 +1,9 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import type { BlockType } from "@/types/block"
+import { ALL_BLOCK_TYPES, type BlockType } from "@/types/block"
 
 const DEFAULT_PINNED_TYPES: BlockType[] = [
-  "cover", "toc", "section", "appendix", "pagebreak", "hr",
+  "toc", "section", "appendix", "pagebreak", "hr",
   "code", "image", "table", "math", "barchart", "mermaid", "drawing", "problem",
   "callout", "blockquote", "definition", "list", "footnote",
 ]
@@ -75,6 +75,21 @@ export const useEditorUIStore = create<EditorUIState>()(
     }),
     {
       name: "editor-ui",
+      version: 1,
+      // Drop pinned types that no longer exist in ALL_BLOCK_TYPES (e.g. the
+      // removed "cover" block) so persisted state can never render an
+      // undefined icon component.
+      migrate: (persisted) => {
+        const state = (persisted ?? {}) as Partial<EditorUIState>
+        return {
+          ...state,
+          pinnedBlockTypes: Array.isArray(state.pinnedBlockTypes)
+            ? state.pinnedBlockTypes.filter((t) =>
+                (ALL_BLOCK_TYPES as readonly string[]).includes(t),
+              )
+            : DEFAULT_PINNED_TYPES,
+        } as EditorUIState
+      },
       partialize: (state) => ({
         leftPanelWidth: state.leftPanelWidth,
         rightPanelWidth: state.rightPanelWidth,

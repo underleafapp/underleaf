@@ -1,5 +1,5 @@
 import type { Block } from "@/types/block"
-import type { AppendixBlockData, BlockquoteBlockData, CalloutBlockData, CodeBlockData, CoverBlockData, DefinitionBlockData, ImageBlockData, MathBlockData, SectionBlockData } from "@/types/block"
+import type { AppendixBlockData, BlockquoteBlockData, CalloutBlockData, CodeBlockData, DefinitionBlockData, ImageBlockData, MathBlockData, SectionBlockData } from "@/types/block"
 import { getApiUrl } from "@/lib/api-url"
 
 export const MAX_TITLE_SNIPPETS = 5
@@ -26,10 +26,6 @@ function truncate(text: string, max: number): string {
 
 function extractBlockText(block: Block): string | null {
   switch (block.type) {
-    case "cover": {
-      const data = block.data as CoverBlockData
-      return data.title || null
-    }
     case "section": {
       const data = block.data as SectionBlockData
       return [data.heading, data.content].filter((v) => v.trim().length > 0).join(" — ") || null

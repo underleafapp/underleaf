@@ -233,7 +233,7 @@ function sanitizeData(block: Block): Record<string, unknown> {
 }
 
 export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfOptions, variables?: VariableDefinition[]): { source: string; sourceMap: SourceMapEntry[] } {
-  const validation = validateBlocks(blocks, pdfOptions?.enforceMandatory ?? false)
+  const validation = validateBlocks(blocks)
   if (!validation.valid) {
     const errorMessages = Object.entries(validation.errors)
       .map(([id, msg]) => `${id}: ${msg}`)
@@ -450,7 +450,7 @@ export async function submitCompile(
   variables?: VariableDefinition[],
   signal?: AbortSignal
 ): Promise<CompileResult> {
-  const validation = validateBlocks(blocks, pdfOptions?.enforceMandatory ?? false)
+  const validation = validateBlocks(blocks)
   if (!validation.valid) {
     const errorMessages = Object.entries(validation.errors)
       .map(([id, msg]) => `${id}: ${msg}`)

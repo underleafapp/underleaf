@@ -142,7 +142,7 @@ export function buildDocumentHealth(input: BuildDocumentHealthInput): DocumentHe
     })
   }
 
-  const validation = validateBlocks(blocks, pdfOptions.enforceMandatory)
+  const validation = validateBlocks(blocks)
   for (const [blockId, detail] of Object.entries(validation.errors)) {
     const block = blockById.get(blockId)
     issues.push({

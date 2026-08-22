@@ -25,7 +25,6 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
     category: "blank",
     icon: "file-text",
     initialBlocks: [
-      { type: "cover", overrides: { title: "Welcome to Underleaf", subject: "A guided introduction to writing with blocks", variant: "centered" } },
       { type: "section", name: "How this document works", overrides: { heading: "How this document works", content: "Everything you see is made of blocks: text, images, charts, code, and more. Click any block to edit it, drag to reorder, and watch the PDF update on the right.", level: 1 } },
       { type: "section", name: "Add blocks from the dock", overrides: { heading: "Add blocks from the dock", content: "The dock on the left holds every block type. Click one to append it to your document, or ask the AI Agent to build it for you.", level: 1 } },
       { type: "barchart", overrides: { title: "Blocks you can add", labels: ["Text", "Math", "Chart", "Code", "Image"], datasets: [{ label: "Example", data: [5, 4, 3, 4, 5] }], caption: "Your document can mix any of these" } },
@@ -37,9 +36,9 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
       margin: "normal",
       paperSize: "a4",
       pageNumbers: true,
+      coverPage: { enabled: true, title: "Welcome to Underleaf", subject: "A guided introduction to writing with blocks", variant: "centered" },
     },
     styleDefaults: {
-      cover: "centered",
       section: "plain",
       callout: "tip",
     },
@@ -51,7 +50,6 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
     category: "academic",
     icon: "book",
     initialBlocks: [
-      { type: "cover", overrides: { title: "Report Title", author: "", subject: "", date: "", college: "", registrationNumber: "", variant: "academic" } },
       { type: "toc" },
       { type: "section", name: "Introduction", overrides: { heading: "Introduction", content: "Write your introduction here…", level: 1 } },
       { type: "section", name: "Methodology", overrides: { heading: "Methodology", content: "Describe your methodology here…", level: 1 } },
@@ -62,9 +60,9 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
       margin: "normal",
       paperSize: "a4",
       pageNumbers: true,
+      coverPage: { enabled: true, title: "Report Title", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [], variant: "academic" },
     },
     styleDefaults: {
-      cover: "academic",
       section: "plain",
     },
   },
@@ -75,7 +73,6 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
     category: "technical",
     icon: "code",
     initialBlocks: [
-      { type: "cover", overrides: { title: "Technical Document", variant: "minimal" } },
       { type: "toc" },
       { type: "section", name: "Overview", overrides: { heading: "Overview", content: "Brief overview of the system…", level: 1 } },
       { type: "section", name: "Installation", overrides: { heading: "Installation", content: "Step-by-step installation guide.", level: 1 } },
@@ -89,9 +86,9 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
       margin: "normal",
       paperSize: "a4",
       syntaxHighlighting: true,
+      coverPage: { enabled: true, title: "Technical Document", variant: "minimal" },
     },
     styleDefaults: {
-      cover: "minimal",
       code: "terminal",
       callout: "note",
       definition: "card",
@@ -104,7 +101,6 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
     category: "academic",
     icon: "note-pencil",
     initialBlocks: [
-      { type: "cover", overrides: { title: "Essay Title", variant: "minimal" } },
       { type: "section", name: "Body", overrides: { heading: "", content: "Write your essay here…", level: 1 } },
     ],
     pdfDefaults: {
@@ -112,9 +108,9 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
       paperSize: "a4",
       header: false,
       footer: false,
+      coverPage: { enabled: true, title: "Essay Title", variant: "minimal" },
     },
     styleDefaults: {
-      cover: "minimal",
       section: "plain",
     },
   },
@@ -125,7 +121,6 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
     category: "academic",
     icon: "flask",
     initialBlocks: [
-      { type: "cover", overrides: { title: "Lab Report", variant: "academic" } },
       { type: "section", name: "Objective", overrides: { heading: "Objective", content: "State the objective of the experiment.", level: 1 } },
       { type: "section", name: "Materials", overrides: { heading: "Materials", content: "List materials used.", level: 1 } },
       { type: "section", name: "Procedure", overrides: { heading: "Procedure", content: "Describe the experimental procedure.", level: 1 } },
@@ -138,9 +133,9 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
       paperSize: "a4",
       figureLabels: true,
       tableLabels: true,
+      coverPage: { enabled: true, title: "Lab Report", variant: "academic" },
     },
     styleDefaults: {
-      cover: "academic",
       section: "plain",
       table: "default",
     },

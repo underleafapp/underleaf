@@ -328,8 +328,8 @@ describe("EditorMenubar", () => {
   it("adds blocks of every category from the Insert menu", () => {
     const cb = setup()
     openMenu("Insert")
-    fireEvent.click(screen.getByText("Cover Page"))
-    expect(cb.onAddBlock).toHaveBeenLastCalledWith("cover")
+    fireEvent.click(screen.getByText("Table of Contents"))
+    expect(cb.onAddBlock).toHaveBeenLastCalledWith("toc")
 
     openMenu("Insert")
     fireEvent.click(screen.getByText("Code Block"))

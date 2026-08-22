@@ -38,7 +38,7 @@ describe("user-defaults", () => {
 
   describe("saveBlockDefaults", () => {
     it("persists to localStorage", () => {
-      const data = { cover: { title: "Doc" } }
+      const data = { section: { heading: "Doc" } }
       saveBlockDefaults(data)
       expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual(data)
     })

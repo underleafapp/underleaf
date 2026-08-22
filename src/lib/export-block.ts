@@ -16,7 +16,6 @@ import { logger } from "@/lib/client-logger"
 // Structural/auto-generated blocks (toc, bibliography, refs, page breaks,
 // rules) are excluded because they depend on document context.
 const EXPORTABLE_BLOCK_TYPES: ReadonlySet<BlockType> = new Set<BlockType>([
-  "cover",
   "section",
   "code",
   "image",
@@ -77,10 +76,7 @@ export function compileBlockSource(
   pdfOptions?: Partial<PdfOptions>,
   variables?: VariableDefinition[]
 ): string {
-  const context = buildVariableContext(
-    [{ id: block.id, type: block.type, data: block.data as Record<string, unknown> }],
-    variables ?? []
-  )
+  const context = buildVariableContext(pdfOptions?.coverPage, variables ?? [])
   const resolved: Block = { ...block, data: resolveBlockData(block.data as Record<string, unknown>, context) }
 
   const contentWidthMm = getContentArea(pdfOptions).width

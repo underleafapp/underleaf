@@ -21,8 +21,7 @@ describe("BlockPickerPopover", () => {
   it("opens the picker and shows category labels with short labels", async () => {
     render(<BlockPickerPopover onAddBlock={onAddBlock} />)
     fireEvent.click(screen.getByRole("button", { name: "Add Block" }))
-    const cover = await screen.findByRole("button", { name: /Cover/i })
-    expect(cover).toBeDefined()
+    expect(await screen.findByRole("button", { name: /Section/i })).toBeDefined()
     expect(screen.getByRole("button", { name: /Divider/i })).toBeDefined()
     expect(screen.getByRole("button", { name: /TOC/i })).toBeDefined()
     expect(screen.getByRole("button", { name: /Math/i })).toBeDefined()

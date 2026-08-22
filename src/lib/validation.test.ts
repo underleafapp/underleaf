@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 import {
-  CoverBlockSchema,
+  CoverPageSchema,
   SectionBlockSchema,
   CodeBlockSchema,
   ImageBlockSchema,
@@ -32,7 +32,7 @@ import { TEXT_FONT_BLOCK_TYPES } from "@/types/block"
 
 describe("BlockTypeEnum", () => {
   it("accepts all valid block types", () => {
-    const types = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "drawing", "definition"]
+    const types = ["section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "drawing", "definition"]
     for (const t of types) {
       expect(BlockTypeEnum.parse(t)).toBe(t)
     }
@@ -43,19 +43,30 @@ describe("BlockTypeEnum", () => {
   })
 })
 
-describe("CoverBlockSchema", () => {
-  const valid = { title: "T", author: "A", subject: "S", date: "2024", college: "C", registrationNumber: "R", lines: [{ label: "L", value: "V" }] }
+describe("CoverPageSchema", () => {
+  const valid = { enabled: true, title: "T", author: "A", subject: "S", date: "2024", college: "C", registrationNumber: "R", lines: [{ label: "L", value: "V" }] }
 
-  it("accepts valid cover data", () => {
-    expect(CoverBlockSchema.parse(valid)).toEqual(valid)
+  it("accepts valid cover config", () => {
+    expect(CoverPageSchema.parse(valid)).toEqual(valid)
   })
 
-  it("accepts empty strings", () => {
-    expect(CoverBlockSchema.parse({ title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] })).toBeDefined()
+  it("accepts empty strings and defaults enabled to false", () => {
+    const parsed = CoverPageSchema.parse({ title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] })
+    expect(parsed.enabled).toBe(false)
   })
 
-  it("accepts optional variant", () => {
-    expect(CoverBlockSchema.parse({ ...valid, variant: "academic" }).variant).toBe("academic")
+  it("accepts optional variant enum values", () => {
+    expect(CoverPageSchema.parse({ ...valid, variant: "academic" }).variant).toBe("academic")
+  })
+
+  it("rejects an unknown variant", () => {
+    expect(() => CoverPageSchema.parse({ ...valid, variant: "wild" })).toThrow()
+  })
+
+  it("is wired into PdfOptionsSchema as an optional field", () => {
+    const parsed = PdfOptionsSchema.parse({ coverPage: valid })
+    expect(parsed.coverPage).toEqual(valid)
+    expect(PdfOptionsSchema.parse({}).coverPage).toBeUndefined()
   })
 })
 
@@ -189,7 +200,6 @@ describe("BarChartBlockSchema", () => {
 
 describe("BlockSchema", () => {
   it("accepts all block types via discriminated union", () => {
-    expect(BlockSchema.parse({ id: "1", type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } })).toBeDefined()
     expect(BlockSchema.parse({ id: "2", type: "section", data: { heading: "", content: "" } })).toBeDefined()
     expect(BlockSchema.parse({ id: "3", type: "code", data: { language: "", code: "", caption: "" } })).toBeDefined()
     expect(BlockSchema.parse({ id: "4", type: "image", data: { preview: "", caption: "", width: "" } })).toBeDefined()
@@ -339,32 +349,19 @@ describe("PdfOptionsSchema", () => {
 
 describe("validateBlocks", () => {
   it("returns valid for empty blocks", () => {
-    expect(validateBlocks([], false)).toEqual({ valid: true, errors: {} })
+    expect(validateBlocks([])).toEqual({ valid: true, errors: {} })
   })
 
   it("skips disabled blocks", () => {
-    const blocks = [{ id: "1", type: "cover", disabled: true, data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }] as any
-    expect(validateBlocks(blocks, false)).toEqual({ valid: true, errors: {} })
+    const blocks = [{ id: "1", type: "section", disabled: true, data: { heading: "" } }] as any
+    expect(validateBlocks(blocks)).toEqual({ valid: true, errors: {} })
   })
 
   it("detects invalid block data", () => {
     const blocks = [{ id: "1", type: "section", data: { heading: 123 } }] as any
-    const result = validateBlocks(blocks, false)
+    const result = validateBlocks(blocks)
     expect(result.valid).toBe(false)
     expect(result.errors["1"]).toBeDefined()
-  })
-
-  it("enforces mandatory fields for cover when enforceMandatory is true", () => {
-    const blocks = [{ id: "1", type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }] as any
-    const result = validateBlocks(blocks, true)
-    expect(result.valid).toBe(false)
-    expect(result.errors["1"]).toContain("Title")
-    expect(result.errors["1"]).toContain("Author")
-  })
-
-  it("returns valid for cover with title and author when enforced", () => {
-    const blocks = [{ id: "1", type: "cover", data: { title: "T", author: "A", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }] as any
-    expect(validateBlocks(blocks, true)).toEqual({ valid: true, errors: {} })
   })
 })
 
@@ -589,21 +586,21 @@ describe("validateBlocks edge cases", () => {
       { id: "a", type: "section", data: { heading: 123 } },
       { id: "b", type: "code", data: { language: ["not", "string"] } },
     ] as any
-    const result = validateBlocks(blocks, false)
+    const result = validateBlocks(blocks)
     expect(result.valid).toBe(false)
     expect(Object.keys(result.errors).length).toBe(2)
   })
 
-  it("ignores disabled blocks even with enforceMandatory", () => {
+  it("ignores disabled blocks", () => {
     const blocks = [
-      { id: "1", type: "cover", disabled: true, data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
+      { id: "1", type: "section", disabled: true, data: { heading: 123 } },
     ] as any
-    expect(validateBlocks(blocks, true)).toEqual({ valid: true, errors: {} })
+    expect(validateBlocks(blocks)).toEqual({ valid: true, errors: {} })
   })
 
   it("validates callout blocks correctly", () => {
     const blocks = [{ id: "1", type: "callout", data: { content: "Note" } }] as any
-    expect(validateBlocks(blocks, false)).toEqual({ valid: true, errors: {} })
+    expect(validateBlocks(blocks)).toEqual({ valid: true, errors: {} })
   })
 })
 
@@ -612,6 +609,37 @@ describe("validatePdfOptions edge cases", () => {
     for (const m of ["compact", "normal", "wide"] as const) {
       expect(validatePdfOptions({ margin: m })).toEqual({})
     }
+  })
+
+  it("accepts an enabled cover page with no errors", () => {
+    expect(validatePdfOptions({
+      coverPage: { enabled: true, title: "T", author: "A", subject: "", date: "", college: "", registrationNumber: "", lines: [] },
+    })).toEqual({})
+  })
+
+  it("requires cover title/author when enforceMandatory is on", () => {
+    const errs = validatePdfOptions({
+      enforceMandatory: true,
+      coverPage: { enabled: true, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] },
+    })
+    expect(errs["coverPage.title"]).toContain("Title")
+    expect(errs["coverPage.author"]).toContain("Author")
+  })
+
+  it("skips mandatory checks when the cover page is disabled", () => {
+    const errs = validatePdfOptions({
+      enforceMandatory: true,
+      coverPage: { enabled: false, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] },
+    })
+    expect(errs).toEqual({})
+  })
+
+  it("rejects more than 20 custom lines on the cover page", () => {
+    const lines = Array.from({ length: 21 }, () => ({ label: "L", value: "V" }))
+    const errs = validatePdfOptions({
+      coverPage: { enabled: true, title: "T", author: "A", subject: "", date: "", college: "", registrationNumber: "", lines },
+    })
+    expect(errs["coverPage.lines"]).toBeDefined()
   })
 
   it("rejects invalid margin", () => {
@@ -697,8 +725,9 @@ describe("StoredBlockSchema", () => {
 })
 
 describe("passthrough forward compatibility", () => {
-  it("CoverBlockSchema preserves unknown fields", () => {
-    const result = CoverBlockSchema.parse({
+  it("CoverPageSchema preserves unknown fields", () => {
+    const result = CoverPageSchema.parse({
+      enabled: true,
       title: "T", author: "A", subject: "", date: "", college: "", registrationNumber: "", lines: [],
       newField: "future value",
     })

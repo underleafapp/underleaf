@@ -48,9 +48,8 @@ describe("collectTitleSnippets", () => {
     expect(collectTitleSnippets(blocks)).toEqual([])
   })
 
-  it("collects text from sections, code, math, quotes, callouts, definitions, appendices and covers", () => {
+  it("collects text from sections, code, math, quotes, callouts, definitions and appendices", () => {
     const blocks = [
-      makeBlock("cover", { title: "Quantum Entanglement" }),
       makeBlock("section", { heading: "Introduction", content: "We explore entanglement." }),
       makeBlock("code", { code: "def main(): pass" }),
       makeBlock("math", { equation: "E = mc^2" }),
@@ -60,12 +59,11 @@ describe("collectTitleSnippets", () => {
       makeBlock("appendix", { title: "Extra", content: "Supplemental material" }),
     ]
     const snippets = collectTitleSnippets(blocks, 8)
-    expect(snippets.map((s) => s.kind)).toEqual(Array(8).fill("text"))
-    expect(snippets[0].text).toBe("Quantum Entanglement")
-    expect(snippets[1].text).toContain("Introduction")
-    expect(snippets[1].text).toContain("We explore entanglement.")
-    expect(snippets[2].text).toBe("def main(): pass")
-    expect(snippets[3].text).toBe("E = mc^2")
+    expect(snippets.map((s) => s.kind)).toEqual(Array(7).fill("text"))
+    expect(snippets[0].text).toContain("Introduction")
+    expect(snippets[0].text).toContain("We explore entanglement.")
+    expect(snippets[1].text).toBe("def main(): pass")
+    expect(snippets[2].text).toBe("E = mc^2")
   })
 
   it("skips blocks without text-bearing fields", () => {

@@ -240,26 +240,51 @@ describe("renderTemplate - fonts", () => {
   })
 })
 
-describe("renderTemplate - cover variants", () => {
+describe("renderTemplate - cover page", () => {
+  const coverBase = { enabled: true as const, title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
+
   it("renders centered cover with all fields", () => {
-    const result = renderTemplate("T", [{ type: "cover", id: "1", data: { title: "My Paper", author: "Alice", subject: "Physics", date: "2026", college: "MIT", registrationNumber: "42", lines: [{ label: "Course", value: "CS101" }], variant: "centered" } }]).source
+    const result = renderTemplate("T", [], {
+      coverPage: { ...coverBase, title: "My Paper", author: "Alice", subject: "Physics", date: "2026", college: "MIT", registrationNumber: "42", lines: [{ label: "Course", value: "CS101" }], variant: "centered" },
+    }).source
     expect(result).toContain("center + top")
     expect(result).toContain("My Paper")
     expect(result).toContain("Alice")
     expect(result).toContain("Course: CS101")
+    // The cover renders as page one: its content ends with its own page break.
+    expect(result).toContain("#pagebreak()")
+  })
+
+  it("renders the cover page before all blocks", () => {
+    const result = renderTemplate("T", [{ type: "section", id: "s1", data: { heading: "Intro", content: "Body", level: 1 } }], {
+      coverPage: { ...coverBase, title: "First Page" },
+    }).source
+    expect(result.indexOf("First Page")).toBeLessThan(result.indexOf("= Intro"))
   })
 
   it("renders academic cover with college", () => {
-    const result = renderTemplate("T", [{ type: "cover", id: "1", data: { title: "Thesis", author: "Bob", subject: "CS", date: "2026", college: "Harvard", variant: "academic" } }]).source
+    const result = renderTemplate("T", [], { coverPage: { ...coverBase, title: "Thesis", author: "Bob", subject: "CS", date: "2026", college: "Harvard", variant: "academic" } }).source
     expect(result).toContain("Harvard")
     expect(result).toContain("Thesis")
   })
 
   it("renders minimal cover", () => {
-    const result = renderTemplate("T", [{ type: "cover", id: "1", data: { title: "Report", author: "Charlie", date: "2026", lines: [{ label: "Course", value: "CS101" }], variant: "minimal" } }]).source
+    const result = renderTemplate("T", [], { coverPage: { ...coverBase, title: "Report", author: "Charlie", date: "2026", lines: [{ label: "Course", value: "CS101" }], variant: "minimal" } }).source
     expect(result).toContain("Report")
     expect(result).toContain("Charlie")
     expect(result).toContain("Course: CS101")
+  })
+
+  it("emits nothing for a disabled or missing cover page", () => {
+    const disabled = renderTemplate("T", [], { coverPage: { ...coverBase, enabled: false, title: "Hidden" } }).source
+    expect(disabled).not.toContain("Hidden")
+    const absent = renderTemplate("T", []).source
+    expect(absent).not.toContain("#pagebreak()")
+  })
+
+  it("applies the per-cover font override in a scoped wrapper", () => {
+    const result = renderTemplate("T", [], { coverPage: { ...coverBase, title: "Fancy", fontFamily: "lora" } }).source
+    expect(result).toMatch(/#block\[\n\s*#set text\(font: /)
   })
 })
 
@@ -423,12 +448,21 @@ describe("renderTemplate - syntax highlighting", () => {
 describe("renderTemplate - variable resolution", () => {
   it("resolves cover field variables in block content", () => {
     const blocks = [
-      { id: "c1", type: "cover" as const, data: { title: "My Paper", author: "Alice", subject: "Physics", date: "2026", college: "MIT", registrationNumber: "42" } },
       { id: "s1", type: "section" as const, data: { heading: "{{title}}", content: "Authored by {{author}} at {{college}}" } },
     ]
-    const result = renderTemplate("T", blocks as any).source
+    const result = renderTemplate("T", blocks as any, {
+      coverPage: { enabled: true, title: "My Paper", author: "Alice", subject: "Physics", date: "2026", college: "MIT", registrationNumber: "42", lines: [] },
+    }).source
     expect(result).toContain("= My Paper")
     expect(result).toContain("Authored by Alice at MIT")
+  })
+
+  it("resolves cover variables even when the cover page is disabled", () => {
+    const blocks = [{ id: "s1", type: "section" as const, data: { heading: "{{title}}", content: "" } }]
+    const result = renderTemplate("T", blocks as any, {
+      coverPage: { enabled: false, title: "Still Resolved", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] },
+    }).source
+    expect(result).toContain("= Still Resolved")
   })
 
   it("resolves user-defined variables", () => {

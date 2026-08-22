@@ -23,8 +23,8 @@ function blobText(blob: Blob): Promise<string> {
   })
 }
 
-async function md(title: string, blocks: Block[]): Promise<string> {
-  return blobText(await exportToMarkdownBlob(title, blocks))
+async function md(title: string, blocks: Block[], pdfOptions?: { coverPage?: { enabled: boolean; title?: string; author?: string; date?: string; subject?: string; college?: string; registrationNumber?: string } }): Promise<string> {
+  return blobText(await exportToMarkdownBlob(title, blocks, { pdfOptions: pdfOptions as any }))
 }
 
 beforeEach(() => {
@@ -40,11 +40,22 @@ describe("exportToMarkdownBlob", () => {
     expect(out).toContain("Body")
   })
 
-  it("does not duplicate the title when a cover exists", async () => {
-    const out = await md("My Doc", [block("cover", { title: "Cover Title", author: "Ada", date: "2026" })])
+  it("does not duplicate the title when a cover page is enabled", async () => {
+    const out = await md("My Doc", [block("section", { heading: "Intro", content: "Body" })], {
+      coverPage: { enabled: true, title: "Cover Title", author: "Ada", date: "2026" },
+    })
     expect(out).toContain("# Cover Title")
     expect(out).not.toContain("# My Doc")
     expect(out).toContain("Ada · 2026")
+    expect(out).toContain("## Intro")
+  })
+
+  it("keeps the document title when the cover page is disabled but present", async () => {
+    const out = await md("My Doc", [block("section", { heading: "Intro", content: "Body" })], {
+      coverPage: { enabled: false, title: "Cover Title" },
+    })
+    expect(out).toContain("# My Doc")
+    expect(out).not.toContain("# Cover Title")
   })
 
   it("exports code as a fenced block with language", async () => {

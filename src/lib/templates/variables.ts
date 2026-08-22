@@ -1,5 +1,5 @@
 import { format } from "date-fns"
-import type { VariableDefinition } from "@/types/block"
+import type { CoverBlockData, VariableDefinition } from "@/types/block"
 
 const COVER_FIELDS = ["title", "author", "subject", "date", "college", "registrationNumber"] as const
 
@@ -44,13 +44,12 @@ function applyDateFormat(formatStr: string, date: Date): string {
 }
 
 export function buildVariableContext(
-  blocks: { id: string; type: string; data: Record<string, unknown> }[],
+  coverPage: Partial<CoverBlockData> | null | undefined,
   userVariables: VariableDefinition[],
 ): VariableContext {
-  const coverBlock = blocks.find((b) => b.type === "cover")
-  const cover: Record<string, string> | null = coverBlock
+  const cover: Record<string, string> | null = coverPage
     ? Object.fromEntries(
-        COVER_FIELDS.map((f) => [f, String(coverBlock.data[f] ?? "")]),
+        COVER_FIELDS.map((f) => [f, String(coverPage[f] ?? "")]),
       )
     : null
 

@@ -873,8 +873,6 @@ function joinPreviews(...parts: Array<string | undefined>): string | undefined {
 function buildBlockPreview(b: any): string | undefined {
   const data = b.data || {}
   switch (b.type) {
-    case "cover":
-      return joinPreviews(previewOf(data.author), previewOf(data.subject), previewOf(data.college))
     case "section":
       return previewOf(data.content, 240)
     case "code":
@@ -935,7 +933,6 @@ function formatBlockSummary(blocks: any[]): any[] {
     if (b.type === "section") label = data.heading
     else if (b.type === "code") label = data.language ? `${data.language} block` : undefined
     else if (b.type === "problem") label = data.number ? `Question ${data.number}` : (data.question ? String(data.question).slice(0, 35) : undefined)
-    else if (b.type === "cover") label = data.title
     else if (b.type === "table") label = data.caption || "Table"
     else if (b.type === "barchart") label = data.title || "Chart"
     else if (b.type === "callout") label = data.variant ? `${data.variant} callout` : undefined
@@ -1061,7 +1058,6 @@ async function generateAiSessionSummary(
       if (toolName === "addBlock" || toolName === "insertBlock") {
         const bt = args.type
         if (bt === "code") addAction("Added code block")
-        else if (bt === "cover") addAction("Created cover page")
         else if (bt === "table") addAction("Inserted table")
         else if (bt === "math") addAction("Added math equation")
         else if (bt === "section") addAction("Added section")
@@ -1078,6 +1074,8 @@ async function generateAiSessionSummary(
         addAction("Set title")
       } else if (toolName === "setPdfOption") {
         addAction("Configured layout")
+      } else if (toolName === "setCover") {
+        addAction(args.enabled === false ? "Removed cover page" : "Created cover page")
       } else if (toolName === "selectTemplate") {
         addAction("Applied template")
       }

@@ -14,8 +14,7 @@ const template: TemplateDefinition = {
   usageCount: 42,
   upvotes: 7,
   initialBlocks: [
-    { type: "cover", name: "Title Page" },
-    { type: "toc" },
+    { type: "toc", name: "Table of Contents" },
     { type: "callout", overrides: { variant: "warning" } },
   ],
 }
@@ -50,7 +49,7 @@ describe("TemplateDetailSheet", () => {
   it("shows the category badge and block count", () => {
     renderSheet()
     expect(screen.getByText("Academic")).toBeDefined()
-    expect(screen.getByText("3 blocks")).toBeDefined()
+    expect(screen.getByText("2 blocks")).toBeDefined()
   })
 
   it("shows up to three tags", () => {
@@ -68,7 +67,7 @@ describe("TemplateDetailSheet", () => {
 
   it("lists the block names using overrides, labels, and type fallbacks", () => {
     renderSheet()
-    expect(screen.getByText("Title Page")).toBeDefined()
+    expect(screen.getByText("Table of Contents")).toBeDefined()
     expect(screen.getByText("Callout")).toBeDefined()
   })
 

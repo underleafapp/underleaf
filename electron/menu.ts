@@ -7,7 +7,6 @@ import {
 } from "../src/lib/desktop-menu-actions.ts"
 
 const INSERT_LABELS: Record<MenuInsertBlockType, string> = {
-  cover: "Cover Page",
   toc: "Table of Contents",
   section: "Section",
   appendix: "Appendix",

@@ -54,7 +54,7 @@ describe("collectBlockLabels", () => {
   it("ignores blocks without a label", () => {
     const labels = collectBlockLabels([
       block("section", { heading: "Intro" }),
-      block("cover", { title: "T" }),
+      block("toc", { title: "Contents" }),
       block("ref", { target: "sec:intro" }),
     ])
     expect(labels).toEqual([])
