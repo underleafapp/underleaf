@@ -12,28 +12,26 @@ import type { BlockType } from "@/types/block"
 
 const categories: { label: string; types: BlockType[] }[] = [
   {
-    label: "Structure",
-    types: ["toc", "section", "appendix", "pagebreak", "hr"],
+    label: "Text & Structure",
+    types: ["heading", "paragraph", "toc", "appendix", "pagebreak", "hr"],
   },
   {
-    label: "Content",
+    label: "Content & Academic",
     types: ["code", "image", "table", "math", "barchart", "mermaid", "drawing", "problem", "callout", "blockquote", "definition", "list", "footnote"],
-  },
-  {
-    label: "Layout",
-    types: ["shape", "ref"],
   },
   {
     label: "Resume",
     types: ["contact", "experience", "education", "project"],
   },
   {
-    label: "References",
-    types: ["bibliography"],
+    label: "Layout & References",
+    types: ["shape", "ref", "bibliography"],
   },
 ]
 
 const shortLabels: Partial<Record<BlockType, string>> = {
+  heading: "Heading",
+  paragraph: "Text",
   toc: "TOC",
   hr: "Divider",
   math: "Math",

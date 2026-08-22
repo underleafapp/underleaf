@@ -6,7 +6,6 @@ import {
 import {
   DndContext,
   MouseSensor,
-  TouchSensor,
   closestCenter,
   useSensor,
   useSensors,
@@ -16,26 +15,33 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { BlockShell } from "@/components/block-shell"
+import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
 import { getOutlineTitle } from "@/lib/document-outline"
 import { ActiveBlockActionsProvider } from "@/components/active-block-actions"
 import { countDocumentWords } from "@/lib/document-stats"
+import { useTheme } from "@/lib/theme-provider"
 import { cn } from "@/lib/utils"
 import type { Block, BlockType } from "@/types/block"
 
 export interface DocumentCanvasProps {
   blocks: Block[]
   activeBlockId: string | null
-  title: string
-  onTitleChange: (title: string) => void
   /** Passive activation while scrolling: expands the block without stealing focus. */
   onScrollActivate: (blockId: string) => void
   onMove: (blockId: string, direction: -1 | 1) => void
   onDuplicate: (blockId: string) => void
   onDelete: (blockId: string) => void
   onInsertAfter: (blockId: string, type?: BlockType) => void
+  onSplitBlock?: (blockId: string, remainingText: string, newBlockText: string, type?: BlockType) => void
+  onMergeBlock?: (blockId: string, currentText?: string) => void
+  onTransformBlock?: (blockId: string, newType: BlockType, initialData?: Record<string, unknown>) => void
+  onNavigateVertical?: (blockId: string, direction: -1 | 1) => void
+  /** Click on a block body: activates it (outline highlight + persisted selection). */
+  onSelect: (blockId: string) => void
   onReorder: (activeId: string, overId: string) => void
   onDeleteEmpty: (blockId: string) => void
   onAddFirstBlock: () => void
+  onOpenTemplates?: () => void
   renderEditor: (block: Block) => ReactNode
 }
 
@@ -51,6 +57,11 @@ interface CanvasBlockRowProps {
   onDelete: (blockId: string) => void
   onDeleteEmpty: (blockId: string) => void
   onInsertAfter: (blockId: string, type?: BlockType) => void
+  onSplitBlock?: (blockId: string, remainingText: string, newBlockText: string, type?: BlockType) => void
+  onMergeBlock?: (blockId: string, currentText?: string) => void
+  onTransformBlock?: (blockId: string, newType: BlockType, initialData?: Record<string, unknown>) => void
+  onNavigateVertical?: (blockId: string, direction: -1 | 1) => void
+  onSelect: (blockId: string) => void
   renderEditor: (block: Block) => ReactNode
   rowRef?: (element: HTMLElement | null) => void
 }
@@ -67,6 +78,11 @@ function CanvasBlockRow({
   onDelete,
   onDeleteEmpty,
   onInsertAfter,
+  onSplitBlock,
+  onMergeBlock,
+  onTransformBlock,
+  onNavigateVertical,
+  onSelect,
   renderEditor,
   rowRef,
 }: CanvasBlockRowProps) {
@@ -86,12 +102,17 @@ function CanvasBlockRow({
       onDuplicate={onDuplicate}
       onDelete={onDelete}
       onInsertAfter={onInsertAfter}
+      onSelect={onSelect}
       rowRef={rowRef}
     >
       <ActiveBlockActionsProvider
         actions={{
-          createNextBlock: () => onInsertAfter(block.id),
+          createNextBlock: (type) => onInsertAfter(block.id, type),
+          splitCurrentBlock: onSplitBlock ? (rem, next, type) => onSplitBlock(block.id, rem, next, type) : undefined,
+          transformCurrentBlock: onTransformBlock ? (type, data) => onTransformBlock(block.id, type, data) : undefined,
           removeCurrentBlock: () => onDeleteEmpty(block.id),
+          mergeWithPreviousBlock: onMergeBlock ? (txt) => onMergeBlock(block.id, txt) : undefined,
+          navigateVertical: onNavigateVertical ? (dir) => onNavigateVertical(block.id, dir) : undefined,
         }}
       >
         <div key={block.id}>{renderEditor(block)}</div>
@@ -101,6 +122,50 @@ function CanvasBlockRow({
 }
 
 type CanvasPrefs = { wide: boolean; zoom: number }
+
+/**
+ * Empty canvas: the app's dot-grid texture drifting behind a quiet,
+ * typography-first call to action.
+ */
+function CanvasEmptyState({
+  onAddFirstBlock,
+  onOpenTemplates,
+}: Pick<DocumentCanvasProps, "onAddFirstBlock" | "onOpenTemplates">) {
+  const { resolvedTheme } = useTheme()
+  const dark = resolvedTheme === "dark"
+  return (
+    <div className="relative flex min-h-[62svh] flex-col items-center justify-center py-16 text-center">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-1/2 h-[26rem] -translate-y-1/2 overflow-hidden [mask-image:radial-gradient(ellipse_55%_60%_at_50%_50%,black_30%,transparent_75%)]"
+      >
+        <DotGridSpotlight
+          ambient
+          spacing={18}
+          baseRadius={1.1}
+          activeRadius={1.9}
+          interactionRadius={130}
+          dotColor={dark ? "rgba(255, 255, 255, 0.07)" : "rgba(0, 0, 0, 0.055)"}
+          activeDotColor={dark ? "rgba(255, 255, 255, 0.18)" : "rgba(0, 0, 0, 0.13)"}
+        />
+      </div>
+      <div className="relative">
+        <h2 className="text-lg font-medium tracking-tight">Start writing</h2>
+        <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
+          Add a text block, then press / on an empty line to insert code, math, tables, and diagrams.
+        </p>
+        <div className="mt-7 flex items-center justify-center gap-1.5">
+          <Button onClick={onAddFirstBlock} className="gap-1.5"><PlusIcon className="size-4" />Add text block</Button>
+          {onOpenTemplates && (
+            <Button variant="ghost" className="text-muted-foreground hover:text-foreground" onClick={onOpenTemplates}>
+              Browse templates
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
 
 const CANVAS_PREFS_KEY = "underleaf:canvas-prefs"
 const LEGACY_CANVAS_PREFS_KEY = "underleaf:focus-prefs"
@@ -163,23 +228,26 @@ const SPY_THRESHOLD_MAX_PX = 340
 export function DocumentCanvas({
   blocks,
   activeBlockId,
-  title,
-  onTitleChange,
   onScrollActivate,
   onMove,
   onDuplicate,
   onDelete,
   onInsertAfter,
+  onSplitBlock,
+  onMergeBlock,
+  onTransformBlock,
+  onNavigateVertical,
+  onSelect,
   onReorder,
   onDeleteEmpty,
   onAddFirstBlock,
+  onOpenTemplates,
   renderEditor,
 }: DocumentCanvasProps) {
   const [menuOpenFor, setMenuOpenFor] = useState<string | null>(null)
   const [prefs, setPrefs] = useState<CanvasPrefs>(loadCanvasPrefs)
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
   )
   const wordCount = useMemo(() => countDocumentWords(blocks), [blocks])
   const activeIndex = activeBlockId ? blocks.findIndex((block) => block.id === activeBlockId) : -1
@@ -190,13 +258,34 @@ export function DocumentCanvas({
   const suppressSpyRef = useRef(false)
   const settleTimerRef = useRef<number | null>(null)
   const spyFrameRef = useRef<number | null>(null)
-  const lastSpyTargetRef = useRef<string | null>(null)
+  // Spy activations fired but not yet consumed by a commit. During fast/far
+  // scrolling several spy targets are fired before React commits them, so the
+  // committed value may lag the latest target — classify as spy by *any*
+  // pending activation, not just the latest one, or the lagged commit is
+  // mistaken for a programmatic activation and scrolls the panel back.
+  const spyActivationsRef = useRef(new Map<string, number>())
+  // Timestamp of the most recent user-initiated scroll (wheel/touch/pointer).
+  // A pending programmatic scroll is discarded while the user is still
+  // scrolling, otherwise the smooth scroll fights the user's scroll and the
+  // panel appears to reverse direction.
+  const lastUserScrollRef = useRef(0)
   const prevActiveRef = useRef(activeBlockId)
 
   const registerRowRef = useCallback((id: string, element: HTMLElement | null) => {
     if (element) rowRefs.current.set(id, element)
     else rowRefs.current.delete(id)
   }, [])
+
+  // A click already placed the caret where the user wants it, so the
+  // activation must not trigger the programmatic centering scroll — classify
+  // it like a spy activation so the commit effect skips the scroll.
+  const handleBlockSelect = useCallback((blockId: string) => {
+    if (blockId !== prevActiveRef.current) {
+      const activations = spyActivationsRef.current
+      activations.set(blockId, (activations.get(blockId) ?? 0) + 1)
+    }
+    onSelect(blockId)
+  }, [onSelect])
 
   const suppressSpyUntilSettled = useCallback(() => {
     suppressSpyRef.current = true
@@ -220,9 +309,16 @@ export function DocumentCanvas({
   // let intermediate blocks hijack activation mid-flight.
   useEffect(() => {
     if (prevActiveRef.current === activeBlockId) return
-    const cameFromSpy = activeBlockId !== null && activeBlockId === lastSpyTargetRef.current
+    const spyActivations = spyActivationsRef.current
+    const pending = activeBlockId ? spyActivations.get(activeBlockId) ?? 0 : 0
+    const cameFromSpy = pending > 0
     prevActiveRef.current = activeBlockId
-    lastSpyTargetRef.current = null
+    // Consume one pending activation for this id; stale entries (fired but
+    // never committed, superseded by a later target in the same sweep) are
+    // naturally ignored on later activations of the same id and cleaned up
+    // when the matching commit finally lands.
+    if (pending > 1) spyActivations.set(activeBlockId!, pending - 1)
+    else spyActivations.delete(activeBlockId!)
     if (cameFromSpy) return
     suppressSpyUntilSettled()
     pendingScrollRef.current = activeBlockId
@@ -233,6 +329,10 @@ export function DocumentCanvas({
     const targetId = pendingScrollRef.current
     if (!targetId) return
     pendingScrollRef.current = null
+    // The user is mid-scroll (fast flick, momentum): never yank the panel
+    // back to a block — the current position is where the user is heading.
+    const timeSinceUserScroll = Date.now() - lastUserScrollRef.current
+    if (timeSinceUserScroll < SCROLL_SETTLE_MS) return
     const element = rowRefs.current.get(targetId)
     element?.scrollIntoView({ block: "center", behavior: "smooth" })
   })
@@ -264,12 +364,14 @@ export function DocumentCanvas({
       suppressSpyUntilSettled()
       return
     }
+    lastUserScrollRef.current = Date.now()
     if (spyFrameRef.current !== null) return
     spyFrameRef.current = requestAnimationFrame(() => {
       spyFrameRef.current = null
       const target = computeSpyTarget()
       if (!target || target === prevActiveRef.current) return
-      lastSpyTargetRef.current = target
+      const activations = spyActivationsRef.current
+      activations.set(target, (activations.get(target) ?? 0) + 1)
       onScrollActivate(target)
     })
   }, [computeSpyTarget, onScrollActivate, suppressSpyUntilSettled])
@@ -314,20 +416,8 @@ export function DocumentCanvas({
         className="flex-1 overflow-y-auto overscroll-contain scroll-smooth px-4 pb-32 pt-10 md:px-8 md:pt-14 max-md:pb-[calc(8rem+env(safe-area-inset-bottom))]"
       >
         <div className={cn("mx-auto w-full", prefs.wide ? "max-w-5xl" : "max-w-3xl")} style={{ zoom: prefs.zoom }}>
-          <input
-            value={title}
-            onChange={(event) => onTitleChange(event.target.value.slice(0, 100))}
-            placeholder="Untitled"
-            aria-label="Document title"
-            className="mb-10 w-full border-0 bg-transparent px-2 text-4xl font-bold tracking-tight text-foreground outline-none placeholder:text-muted-foreground/50 md:text-5xl"
-          />
-
           {blocks.length === 0 ? (
-            <div className="rounded-xl border border-dashed p-10 text-center">
-              <p className="text-sm font-medium">Start writing</p>
-              <p className="mt-1 text-xs text-muted-foreground">Add a text block, then type / on an empty line to insert anything.</p>
-              <Button className="mt-5 gap-1.5" onClick={onAddFirstBlock}><PlusIcon className="size-4" />Add text block</Button>
-            </div>
+            <CanvasEmptyState onAddFirstBlock={onAddFirstBlock} onOpenTemplates={onOpenTemplates} />
           ) : (
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               <SortableContext items={blocks.map((block) => block.id)} strategy={verticalListSortingStrategy}>
@@ -347,6 +437,11 @@ export function DocumentCanvas({
                       onDelete={onDelete}
                       onDeleteEmpty={onDeleteEmpty}
                       onInsertAfter={onInsertAfter}
+                      onSplitBlock={onSplitBlock}
+                      onMergeBlock={onMergeBlock}
+                      onTransformBlock={onTransformBlock}
+                      onNavigateVertical={onNavigateVertical}
+                      onSelect={handleBlockSelect}
                       renderEditor={renderEditor}
                     />
                   ))}

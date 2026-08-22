@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 
 const mockSetContent = vi.fn()
 const mockGetHTML = vi.fn().mockReturnValue("<p>hello</p>")
@@ -8,20 +8,13 @@ const mockRun = vi.fn()
 const mockIsActive = vi.fn().mockReturnValue(false)
 
 function createMockView() {
-  const transaction = {
-    insertText: vi.fn(),
-    delete: vi.fn(),
-  }
-  transaction.insertText.mockReturnValue(transaction)
-  transaction.delete.mockReturnValue(transaction)
   return {
     composing: false,
     dom: document.createElement("div"),
     focus: vi.fn(),
     dispatch: vi.fn(),
-    coordsAtPos: vi.fn(() => ({ left: 20, right: 20, top: 20, bottom: 40 })),
     state: {
-      tr: transaction,
+      tr: {},
       selection: {
         empty: true,
         from: 1,
@@ -33,8 +26,6 @@ function createMockView() {
       },
       doc: {
         content: { size: 100 },
-        resolve: vi.fn(() => ({ sameParent: () => true })),
-        textBetween: vi.fn(() => "/"),
       },
     },
   }
@@ -96,17 +87,6 @@ vi.mock("@/lib/client-logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn() },
 }))
 
-vi.mock("@/components/slash-command-menu", () => ({
-  SLASH_COMMAND_LIST_ID: "slash-command-list",
-  SlashCommandMenu: ({ query, onSelect }: { query: string; onSelect: (type: string) => void }) => (
-    <button type="button" data-testid="slash-menu" onClick={() => onSelect("section")}>Insert {query}</button>
-  ),
-}))
-
-vi.mock("@/lib/slash-commands", () => ({
-  filterSlashCommands: () => [{ type: "section", label: "Section", keywords: ["section"] }],
-}))
-
 vi.mock("@phosphor-icons/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@phosphor-icons/react")>()
   return { ...actual }
@@ -114,7 +94,6 @@ vi.mock("@phosphor-icons/react", async (importOriginal) => {
 
 import { RichTextEditor } from "./rich-text-editor"
 import { useEditor } from "@tiptap/react"
-import { SlashCommandProvider } from "./slash-command-context"
 
 describe("RichTextEditor", () => {
   beforeEach(() => {
@@ -199,160 +178,29 @@ describe("RichTextEditor", () => {
     expect(screen.getByTitle("Italic")).toBeInTheDocument()
   })
 
-  it("opens slash commands only in an empty text block and inserts the selected block", () => {
-    const insertBlock = vi.fn(() => true)
-    render(
-      <SlashCommandProvider actions={{ insertBlock, canInsertBlock: () => true }}>
-        <RichTextEditor value="" onChange={vi.fn()} />
-      </SlashCommandProvider>,
-    )
+  it("submits on Enter at the end of the document when onSubmitAtEnd is handled", () => {
+    const onSubmitAtEnd = vi.fn(() => true)
+    render(<RichTextEditor value="" onChange={vi.fn()} onSubmitAtEnd={onSubmitAtEnd} />)
+    const options = vi.mocked(useEditor).mock.calls.at(-1)?.[0]
+    const view = createMockView()
+    view.state.selection.to = 99
+
+    act(() => {
+      expect(options?.editorProps?.handleKeyDown?.(view as any, new KeyboardEvent("keydown", { key: "Enter" }))).toBe(true)
+    })
+    expect(onSubmitAtEnd).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not submit on Backspace when the document has content", () => {
+    const onDeleteEmpty = vi.fn(() => true)
+    render(<RichTextEditor value="text" onChange={vi.fn()} onDeleteEmpty={onDeleteEmpty} />)
     const options = vi.mocked(useEditor).mock.calls.at(-1)?.[0]
     const view = createMockView()
 
     act(() => {
-      expect(options?.editorProps?.handleKeyDown?.(view as any, new KeyboardEvent("keydown", { key: "/" }))).toBe(true)
+      expect(options?.editorProps?.handleKeyDown?.(view as any, new KeyboardEvent("keydown", { key: "Backspace" }))).toBe(false)
     })
-    expect(screen.getByTestId("slash-menu")).toBeInTheDocument()
-    expect(view.state.tr.insertText).toHaveBeenCalledWith("/", 1, 1)
-
-    fireEvent.click(screen.getByTestId("slash-menu"))
-    expect(view.state.tr.delete).toHaveBeenCalledWith(1, 2)
-    expect(insertBlock).toHaveBeenCalledWith("section")
-  })
-
-  it("does not open slash commands in a non-empty paragraph", () => {
-    render(
-      <SlashCommandProvider actions={{ insertBlock: vi.fn(() => true), canInsertBlock: () => true }}>
-        <RichTextEditor value="existing" onChange={vi.fn()} />
-      </SlashCommandProvider>,
-    )
-    const options = vi.mocked(useEditor).mock.calls.at(-1)?.[0]
-    const view = createMockView()
-    view.state.selection.$from.parent.textContent = "existing"
-
-    act(() => {
-      expect(options?.editorProps?.handleKeyDown?.(view as any, new KeyboardEvent("keydown", { key: "/" }))).toBe(false)
-    })
-    expect(screen.queryByTestId("slash-menu")).not.toBeInTheDocument()
-  })
-
-  it("supports virtual-keyboard text input and closes when the query becomes invalid", () => {
-    render(
-      <SlashCommandProvider actions={{ insertBlock: vi.fn(() => true), canInsertBlock: () => true }}>
-        <RichTextEditor value="" onChange={vi.fn()} />
-      </SlashCommandProvider>,
-    )
-    const options = vi.mocked(useEditor).mock.calls.at(-1)?.[0]
-    const editor = vi.mocked(useEditor).mock.results.at(-1)?.value as ReturnType<typeof createMockEditor>
-    const view = editor.view
-
-    act(() => {
-      expect(options?.editorProps?.handleTextInput?.(view as any, 1, 1, "/", () => view.state.tr as any)).toBe(true)
-    })
-    expect(screen.getByTestId("slash-menu")).toHaveTextContent("Insert")
-
-    view.state.selection.from = 7
-    view.state.selection.to = 7
-    view.state.doc.textBetween.mockReturnValue("/section")
-    act(() => {
-      ;(options?.onSelectionUpdate as any)?.({ editor })
-    })
-    expect(screen.getByTestId("slash-menu")).toHaveTextContent("Insert section")
-
-    view.state.doc.textBetween.mockReturnValue("/section name")
-    act(() => {
-      ;(options?.onSelectionUpdate as any)?.({ editor })
-    })
-    expect(screen.queryByTestId("slash-menu")).not.toBeInTheDocument()
-  })
-
-  it("closes on Escape without executing or deleting the query", () => {
-    const insertBlock = vi.fn(() => true)
-    render(
-      <SlashCommandProvider actions={{ insertBlock, canInsertBlock: () => true }}>
-        <RichTextEditor value="" onChange={vi.fn()} />
-      </SlashCommandProvider>,
-    )
-    const options = vi.mocked(useEditor).mock.calls.at(-1)?.[0]
-    const view = createMockView()
-    act(() => {
-      options?.editorProps?.handleKeyDown?.(view as any, new KeyboardEvent("keydown", { key: "/" }))
-    })
-
-    act(() => {
-      expect(options?.editorProps?.handleKeyDown?.(view as any, new KeyboardEvent("keydown", { key: "Escape" }))).toBe(true)
-    })
-    expect(screen.queryByTestId("slash-menu")).not.toBeInTheDocument()
-    expect(view.state.tr.delete).not.toHaveBeenCalled()
-    expect(insertBlock).not.toHaveBeenCalled()
-  })
-
-  it("restores the exact query when insertion fails after the menu opened", () => {
-    const insertBlock = vi.fn(() => false)
-    render(
-      <SlashCommandProvider actions={{ insertBlock, canInsertBlock: () => true }}>
-        <RichTextEditor value="" onChange={vi.fn()} />
-      </SlashCommandProvider>,
-    )
-    const options = vi.mocked(useEditor).mock.calls.at(-1)?.[0]
-    const editor = vi.mocked(useEditor).mock.results.at(-1)?.value as ReturnType<typeof createMockEditor>
-    const view = editor.view
-    act(() => {
-      options?.editorProps?.handleKeyDown?.(view as any, new KeyboardEvent("keydown", { key: "/" }))
-      view.state.selection.from = 8
-      view.state.selection.to = 8
-      view.state.doc.textBetween.mockReturnValue("/section")
-      ;(options?.onSelectionUpdate as any)?.({ editor })
-    })
-
-    fireEvent.click(screen.getByTestId("slash-menu"))
-
-    expect(view.state.tr.delete).toHaveBeenCalledWith(1, 8)
-    expect(view.state.tr.insertText).toHaveBeenLastCalledWith("/section", 1, 1)
-    expect(screen.getByTestId("slash-menu")).toBeInTheDocument()
-  })
-
-  it("exposes an open menu even when every command is disabled", () => {
-    render(
-      <SlashCommandProvider actions={{ insertBlock: vi.fn(() => false), canInsertBlock: () => false }}>
-        <RichTextEditor value="" onChange={vi.fn()} />
-      </SlashCommandProvider>,
-    )
-    const options = vi.mocked(useEditor).mock.calls.at(-1)?.[0]
-    const editor = vi.mocked(useEditor).mock.results.at(-1)?.value as ReturnType<typeof createMockEditor>
-    act(() => {
-      options?.editorProps?.handleKeyDown?.(editor.view as any, new KeyboardEvent("keydown", { key: "/" }))
-    })
-
-    expect(editor.view.dom).toHaveAttribute("aria-controls", "slash-command-list")
-    expect(editor.view.dom).toHaveAttribute("aria-expanded", "true")
-    expect(editor.view.dom).not.toHaveAttribute("aria-activedescendant")
-  })
-
-  it("does not cancel the undo transaction during synchronous selection updates on insert", () => {
-    const beginTransaction = vi.fn()
-    const cancelTransaction = vi.fn()
-    const insertBlock = vi.fn(() => true)
-    render(
-      <SlashCommandProvider actions={{ insertBlock, canInsertBlock: () => true, beginTransaction, cancelTransaction }}>
-        <RichTextEditor value="" onChange={vi.fn()} />
-      </SlashCommandProvider>,
-    )
-    const options = vi.mocked(useEditor).mock.calls.at(-1)?.[0]
-    const editor = vi.mocked(useEditor).mock.results.at(-1)?.value as ReturnType<typeof createMockEditor>
-    const view = editor.view
-    view.dispatch.mockImplementation(() => {
-      ;(options?.onSelectionUpdate as any)?.({ editor })
-    })
-
-    act(() => {
-      options?.editorProps?.handleKeyDown?.(view as any, new KeyboardEvent("keydown", { key: "/" }))
-    })
-    fireEvent.click(screen.getByTestId("slash-menu"))
-
-    expect(beginTransaction).toHaveBeenCalledTimes(1)
-    expect(insertBlock).toHaveBeenCalledWith("section")
-    expect(cancelTransaction).not.toHaveBeenCalled()
+    expect(onDeleteEmpty).not.toHaveBeenCalled()
   })
 })
 

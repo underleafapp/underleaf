@@ -242,6 +242,10 @@ export const TOOL_DEFINITIONS = [
 
 function getDefaultData(type: string): Record<string, unknown> {
   switch (type) {
+    case "heading":
+      return { text: "", level: 1, variant: "plain" }
+    case "paragraph":
+      return { content: "", alignment: "left" }
     case "section":
       return { heading: "", content: "", variant: "", level: 1 }
     case "code":
@@ -343,6 +347,13 @@ function validateBlockContentDeep(type: string, data: Record<string, unknown>, n
       const validLanguages = ["python", "js", "ts", "java", "cpp", "c", "go", "rust", "bash", "sql", "html", "css"]
       if (language && language !== "" && !validLanguages.includes(language)) {
         return `${label}: Unknown language "${language}". Valid options: ${validLanguages.join(", ")}`
+      }
+      break
+    }
+    case "heading": {
+      const level = data.level as number | undefined
+      if (level !== undefined && (level < 1 || level > 6)) {
+        return `${label}: Heading level must be 1-6, got ${level}.`
       }
       break
     }
@@ -544,7 +555,26 @@ function normalizeBlockData(type: string, data?: Record<string, unknown>): Recor
   const norm = { ...(data ?? {}) }
   const validFields = BLOCK_DATA_FIELDS[type]
 
-  if (type === "section") {
+  if (type === "heading") {
+    if (!norm.text) {
+      const t = norm.heading || norm.title || norm.subheading || norm.subject || norm.name || norm.header || norm.content
+      if (t) norm.text = String(t)
+    }
+    delete norm.title; delete norm.subheading; delete norm.subject; delete norm.header; delete norm.heading; delete norm.content
+    if (norm.level !== undefined) {
+      const parsedLevel = parseInt(String(norm.level), 10)
+      norm.level = !isNaN(parsedLevel) && parsedLevel >= 1 && parsedLevel <= 6 ? parsedLevel : 1
+    }
+  } else if (type === "paragraph") {
+    if (!norm.content) {
+      const c = norm.text || norm.body || norm.description || norm.markdown || norm.details || norm.value
+      if (c) norm.content = String(c)
+    }
+    delete norm.text; delete norm.body; delete norm.description; delete norm.markdown; delete norm.details; delete norm.value
+    if (norm.alignment) {
+      norm.alignment = "left"
+    }
+  } else if (type === "section") {
     if (!norm.heading) {
       const h = norm.title || norm.subheading || norm.subject || norm.name || norm.header
       if (h) norm.heading = String(h)

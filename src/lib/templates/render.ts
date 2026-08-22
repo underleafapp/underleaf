@@ -1,6 +1,6 @@
 import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
-import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
+import { renderHeading, renderParagraph, renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
 import { escapeTypst, typstStr, normalizeColor, sanitizeLabel } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
 import { TEXT_FONT_BLOCK_TYPES, type Block, type CoverPageConfig, type StyleDefaults, type VariableDefinition } from "@/types/block"
@@ -398,6 +398,8 @@ function wrapLabel(output: string, label?: string): string {
 }
 
 const renderers: TypstRendererMap = {
+  heading: (data, opts) => renderHeading(data, opts),
+  paragraph: (data) => renderParagraph(data),
   section: (data, opts) => {
     const variant = data.variant ?? opts?.styleDefaults?.section
     return renderSection({ ...data, content: renderMarkdown(data.content || "") }, variant, opts)

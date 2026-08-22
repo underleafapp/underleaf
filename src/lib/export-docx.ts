@@ -368,6 +368,38 @@ const HEADING_LEVELS = [
   HeadingLevel.HEADING_6,
 ]
 
+function renderHeadingBlock(data: any, options?: Partial<PdfOptions>): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  const variant = (data.variant || "plain") as string
+  const text = data.text || ""
+  const level = data.level || 1
+
+  if (text) {
+    if (variant === "decorative") {
+      paragraphs.push(new Paragraph({
+        children: [
+          new TextRun({ text: "▎", font: BODY_FONT, size: ptToHalfPt(14), color: data.accentColor || options?.accentColor || "4f46e5" }),
+          new TextRun({ text: ` ${text}`, font: BODY_FONT, size: ptToHalfPt(14), bold: true }),
+        ],
+        spacing: { before: 240, after: 120 },
+      }))
+    } else {
+      paragraphs.push(new Paragraph({
+        children: [new TextRun({ text, font: BODY_FONT, size: HEADING_SIZES[level] || HEADING_SIZES[1], bold: true })],
+        heading: HEADING_LEVELS[level - 1] || HeadingLevel.HEADING_1,
+        spacing: { before: 240, after: 120 },
+      }))
+    }
+  }
+  return paragraphs
+}
+
+function renderParagraphBlock(data: any): Paragraph[] {
+  const content = data.content || ""
+  if (!content) return []
+  return parseMarkdownToParagraphs(content)
+}
+
 function renderSectionBlock(data: any, options?: Partial<PdfOptions>): Paragraph[] {
   const paragraphs: Paragraph[] = []
   const variant = (data.variant || "plain") as string
@@ -1090,6 +1122,8 @@ function renderProjectBlock(data: any): Paragraph[] {
 }
 
 const docxRenderers: DocxRendererMap = {
+  heading: (data, _imageMap, labels) => renderHeadingBlock(data, labels),
+  paragraph: (data) => renderParagraphBlock(data),
   section: (data, _imageMap, labels) => renderSectionBlock(data, labels),
   code: (data) => renderCodeBlock(data),
   image: (data, _imageMap, labels) => renderImageBlock(data, _imageMap as Map<string, ArrayBuffer>, labels),

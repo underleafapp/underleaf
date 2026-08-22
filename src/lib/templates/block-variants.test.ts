@@ -1,10 +1,47 @@
 import { describe, it, expect } from "vitest"
 import {
+  renderHeading, renderParagraph,
   renderSection, renderCode, renderTable, renderHr, renderProblem,
   renderCallout, renderDefinition, renderBlockquote, renderContact,
   renderExperience, renderEducation, renderProject, renderList,
   renderFootnote, renderRef, renderBibliography, renderShape,
 } from "./block-variants"
+
+describe("renderHeading", () => {
+  it("renders plain headings at different levels", () => {
+    expect(renderHeading({ text: "Introduction", level: 1 })).toBe("= Introduction")
+    expect(renderHeading({ text: "Subsection", level: 2 })).toBe("== Subsection")
+    expect(renderHeading({ text: "Sub-sub", level: 3 })).toBe("=== Sub-sub")
+  })
+
+  it("renders decorative heading with accent color and label", () => {
+    const res = renderHeading({ text: "Features", variant: "decorative", accentColor: "#6366f1", label: "sec:features" })
+    expect(res).toContain('rgb("#6366f1")')
+    expect(res).toContain("Features")
+    expect(res).toContain("<sec:features>")
+  })
+
+  it("returns empty string when text is empty", () => {
+    expect(renderHeading({ text: "" })).toBe("")
+    expect(renderHeading({ text: "   " })).toBe("")
+  })
+})
+
+describe("renderParagraph", () => {
+  it("renders markdown content", () => {
+    const res = renderParagraph({ content: "Hello **world**" })
+    expect(res).toContain("#strong[world]")
+  })
+
+  it("aligns paragraph when alignment provided", () => {
+    const res = renderParagraph({ content: "Centered text", alignment: "center" })
+    expect(res).toContain("#align(center)")
+  })
+
+  it("returns empty string for empty content", () => {
+    expect(renderParagraph({ content: "" })).toBe("")
+  })
+})
 
 describe("renderSection", () => {
   it("renders plain section with heading and content", () => {

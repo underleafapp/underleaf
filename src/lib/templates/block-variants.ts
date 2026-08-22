@@ -43,6 +43,43 @@ export function sectionLabelIsReferenceable(data: { heading?: string; variant?: 
   return !!(data.heading ?? "").trim()
 }
 
+export function renderHeading(
+  data: { text: string; level?: number; variant?: SectionVariant; accentColor?: string; label?: string },
+  opts?: { accentColor?: string },
+): string {
+  const { text: rawText, level = 1, variant = "plain", accentColor, label: rawLabel } = data
+  const text = (rawText || "").trim()
+  if (!text) return ""
+  const cleanHeading = text
+    .replace(/^[#=]+\s*/, "")
+    .replace(/^(?:\d+|[A-Z])(?:\.\d+)*[\.\)]\s+/, "")
+    .trim() || text
+  const label = sanitizeLabel(rawLabel || "")
+  const headingPrefix = "=".repeat(Math.max(1, Math.min(6, level)))
+
+  let headingOut: string
+  switch (variant) {
+    case "decorative": {
+      const barColor = normalizeColor(accentColor?.trim() || opts?.accentColor?.trim()) || "#4f46e5"
+      headingOut = `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("${barColor}")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})`
+      if (label) headingOut += ` <${label}>`
+      break
+    }
+    default:
+      headingOut = `${headingPrefix} ${escapeTypst(cleanHeading)}`
+      if (label) headingOut += ` <${label}>`
+  }
+  return headingOut
+}
+
+export function renderParagraph(
+  data: { content: string; alignment?: string },
+): string {
+  const content = renderMarkdown(data.content || "")
+  if (!content.trim()) return ""
+  return alignContent(content, data.alignment)
+}
+
 export function renderSection(
   data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; backgroundColor?: string; accentColor?: string; label?: string },
   variant?: SectionVariant,

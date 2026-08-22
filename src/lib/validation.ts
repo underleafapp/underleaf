@@ -26,6 +26,21 @@ export const CoverPageSchema = z.object({
   fontFamily: fontFamilyField,
 }).passthrough()
 
+export const HeadingBlockSchema = z.object({
+  text: z.string().default(""),
+  level: z.coerce.number().int().min(1).max(6).optional().default(1),
+  variant: z.string().optional(),
+  accentColor: z.string().optional(),
+  label: z.string().optional(),
+  fontFamily: fontFamilyField,
+}).passthrough()
+
+export const ParagraphBlockSchema = z.object({
+  content: z.string().default(""),
+  alignment: z.enum(["left", "center", "right"]).optional().default("left"),
+  fontFamily: fontFamilyField,
+}).passthrough()
+
 export const SectionBlockSchema = z.object({
   heading: z.string().default(""),
   content: z.string().default(""),
@@ -295,6 +310,8 @@ const commonBlockFields = {
 }
 
 export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
+  z.object({ ...commonBlockFields, type: z.literal("heading"), data: HeadingBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("paragraph"), data: ParagraphBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("section"), data: SectionBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("code"), data: CodeBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("image"), data: StoredImageBlockSchema }),
@@ -325,6 +342,8 @@ export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
 export const BlockTypeEnum = z.enum(ALL_BLOCK_TYPES)
 
 export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
+  z.object({ ...commonBlockFields, type: z.literal("heading"), data: HeadingBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("paragraph"), data: ParagraphBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("section"), data: SectionBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("code"), data: CodeBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("image"), data: ImageBlockSchema }),

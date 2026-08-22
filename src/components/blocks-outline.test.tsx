@@ -4,6 +4,8 @@ import { DndContext } from "@dnd-kit/core"
 import { SortableContext } from "@dnd-kit/sortable"
 
 import { BlocksOutline, type BlocksOutlineProps } from "./blocks-outline"
+import { blockColors } from "./sortable-block"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 
 vi.mock("@/components/drop-indicator", () => ({
   DropIndicator: () => <div data-testid="drop-indicator" />,
@@ -242,5 +244,43 @@ describe("BlocksOutline", () => {
     const onVisibleOrderChange = vi.fn()
     setup({ onVisibleOrderChange })
     expect(onVisibleOrderChange).toHaveBeenCalledWith(["s1", "p1", "c1", "s2"])
+  })
+
+  it("renders colored icons according to block type and UI setting", () => {
+    useEditorUIStore.setState({ showBlockIconColors: true })
+    const { container } = setup()
+    const codeBlockRow = container.querySelector("[data-block-id='c1']")
+    const svgs = codeBlockRow?.querySelectorAll("svg") ?? []
+    // 0 is drag handle, 1 is block type icon
+    const codeIcon = svgs[1]
+    expect(codeIcon).toHaveClass(blockColors.code)
+
+    useEditorUIStore.setState({ showBlockIconColors: false })
+    cleanup()
+    const { container: containerNoColor } = setup()
+    const codeBlockRowNoColor = containerNoColor.querySelector("[data-block-id='c1']")
+    const svgsNoColor = codeBlockRowNoColor?.querySelectorAll("svg") ?? []
+    const codeIconNoColor = svgsNoColor[1]
+    expect(codeIconNoColor).toHaveClass("text-muted-foreground")
+  })
+
+  it("places dropdown arrow on the right for collapsible sections and omits bullets on leaf nodes", () => {
+    const { container } = setup()
+    const s1Row = container.querySelector("[data-block-id='s1'] [role='treeitem']") as HTMLElement
+    const toggle = s1Row.querySelector("[data-testid='outline-toggle-s1']") as HTMLElement
+    expect(toggle).not.toBeNull()
+
+    // Ensure toggle is positioned after the title span, not before
+    const titleSpan = s1Row.querySelector("span.truncate") as HTMLElement
+    expect(s1Row.children.length).toBeGreaterThan(0)
+    const childrenArray = Array.from(s1Row.children)
+    const titleIndex = childrenArray.indexOf(titleSpan)
+    const toggleIndex = childrenArray.indexOf(toggle)
+    expect(toggleIndex).toBeGreaterThan(titleIndex)
+
+    // Leaf nodes (like code block c1) have no toggle and no bullets
+    const c1Row = container.querySelector("[data-block-id='c1'] [role='treeitem']") as HTMLElement
+    expect(c1Row.querySelector("[data-testid='outline-toggle-c1']")).toBeNull()
+    expect(c1Row.querySelector("svg.fill-current")).toBeNull()
   })
 })

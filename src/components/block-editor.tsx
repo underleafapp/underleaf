@@ -29,7 +29,7 @@ import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon,
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { FontFamilyPicker, fontStyle } from "@/components/font-family-picker"
 import { VariantPicker } from "@/components/variant-picker"
-import { BlockSettings, SettingsRow, SettingsSection } from "@/components/block-shell"
+import { BlockSettings, SettingsRow, SettingsSection, BlockAiRegister } from "@/components/block-shell"
 import { Input } from "@/components/ui/input"
 import { InputBorderless } from "@/components/ui/input-borderless"
 import { TextareaBorderless } from "@/components/ui/textarea-borderless"
@@ -53,7 +53,7 @@ import ReactCrop, { type Crop } from "react-image-crop"
 import "react-image-crop/dist/ReactCrop.css"
 
 import { useAuth } from "@/lib/auth"
-import type { Block, BlockType, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, DrawingBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, BlockType, HeadingBlockData, ParagraphBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, DrawingBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner, previewCommand, slugifyFileName } from "@/lib/code-runners"
 import { isDesktop } from "@/lib/desktop-env"
 import { getDefaultBlockName } from "@/types/block"
@@ -63,9 +63,7 @@ import { useBreakpoint } from "@/lib/use-media-query"
 import { Draw, SWATCHES_COMPACT, type DrawHandle, type Stroke } from "drawesome"
 import "drawesome/styles.css"
 import { serializeTableForAi, serializeChartForAi, displayTable, displayChart, bulletsToText, textToBullets } from "@/lib/inline-ai-format"
-import { InlineAiActions, MathInlineAi, InlineStructuredAi, MermaidInlineAi } from "@/components/inline-ai"
 import { ColorPicker } from "@/components/ui/color-picker"
-import { SlashCommandProvider } from "@/components/slash-command-context"
 import { useActiveBlockActions } from "@/components/active-block-actions"
 
 const EquationPdfPreview = lazy(() => import("@/components/equation-pdf-preview").then((m) => ({ default: m.EquationPdfPreview })))
@@ -104,32 +102,20 @@ interface BlockEditorProps {
   onClearBlockDefaults?: (type: BlockType) => void
   blockDefaultsExist?: boolean
   availableLabels?: BlockLabel[]
-  onInsertBlock?: (type: BlockType) => boolean
-  canInsertBlock?: (type: BlockType) => boolean
-  onSlashCommandOpen?: () => void
-  onSlashCommandCancel?: () => void
 }
 
-export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist, availableLabels, onInsertBlock, canInsertBlock, onSlashCommandOpen, onSlashCommandCancel }: BlockEditorProps) {
-  const slashActions = onInsertBlock && canInsertBlock
-    ? {
-        insertBlock: onInsertBlock,
-        canInsertBlock,
-        beginTransaction: onSlashCommandOpen,
-        cancelTransaction: onSlashCommandCancel,
-      }
-    : null
+export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist, availableLabels }: BlockEditorProps) {
   return (
-    <SlashCommandProvider actions={slashActions}>
-      <div className="space-y-4" data-editor-block-id={block.id} tabIndex={-1}>
-        <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} availableLabels={availableLabels} onInsertBlock={onInsertBlock} canInsertBlock={canInsertBlock} onSlashCommandOpen={onSlashCommandOpen} onSlashCommandCancel={onSlashCommandCancel} />
-      </div>
-    </SlashCommandProvider>
+    <div className="space-y-4" data-editor-block-id={block.id} tabIndex={-1}>
+      <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} availableLabels={availableLabels} />
+    </div>
   )
 }
 
 function BlockEditorInner(props: BlockEditorProps) {
   switch (props.block.type) {
+    case "heading": return <HeadingEditor {...props} />
+    case "paragraph": return <ParagraphEditor {...props} />
     case "section": return <SectionEditor {...props} />
     case "code": return <CodeEditor {...props} />
     case "image": return <ImageEditor {...props} />
@@ -183,6 +169,150 @@ const HEADING_LEVELS: { label: string; value: HeadingLevel }[] = [
 ]
 
 const GHOST_INPUT_CLASS = "h-auto border-none bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
+
+function HeadingEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as HeadingBlockData
+  const level = d.level || 1
+  const activeActions = useActiveBlockActions()
+  const decorative = d.variant === "decorative"
+  const headingSizeClass =
+    level === 1 ? "text-2xl md:text-[2rem]"
+    : level === 2 ? "text-xl md:text-2xl"
+    : level === 3 ? "text-lg md:text-xl"
+    : level === 4 ? "text-base md:text-lg"
+    : "text-sm md:text-base"
+
+  return (
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Heading Style">
+          <VariantPicker
+            value={d.variant || "plain"}
+            onChange={(v) => onUpdate(block.id, { variant: v })}
+            options={[
+              { value: "plain", label: "Plain", preview: <div className="flex items-center justify-center h-full"><span className="text-xs font-bold"><span className="text-muted-foreground">1.</span> Heading</span></div> },
+              { value: "decorative", label: "Decorative", preview: <div className="flex items-center justify-center h-full gap-1"><div className="w-[3px] h-4 bg-indigo-500 rounded-full shrink-0"></div><span className="text-xs font-bold">Heading</span></div> },
+            ]}
+          />
+        </SettingsSection>
+        {decorative && (
+          <SettingsRow label="Accent">
+            <ColorPicker
+              value={d.accentColor || ""}
+              onChange={(v) => onUpdate(block.id, { accentColor: v || undefined })}
+            />
+          </SettingsRow>
+        )}
+        <SettingsSection title="Level">
+          <SettingsRow label="Level">
+            <div className="flex gap-1">
+              {HEADING_LEVELS.map(({ label, value }) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => onUpdate(block.id, { level: value })}
+                  aria-label={`Heading level ${value}`}
+                  aria-pressed={level === value}
+                  className={cn(
+                    "flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-semibold transition-colors cursor-pointer",
+                    level === value
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </SettingsRow>
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title="Cross-reference">
+          <InputBorderless
+            value={d.label || ""}
+            onChange={(e) => onUpdate(block.id, { label: e.target.value })}
+            placeholder="sec:intro"
+            className="h-8 text-xs font-mono bg-transparent dark:bg-transparent"
+          />
+        </SettingsSection>
+      </BlockSettings>
+      <div
+        className={cn("flex items-center gap-2 rounded-sm", decorative && "border-l-[3px] py-0.5 pl-2")}
+        style={decorative ? { borderColor: d.accentColor || "#6366f1" } : undefined}
+      >
+        <InputBorderless
+          value={d.text}
+          onChange={(e) => onUpdate(block.id, { text: e.target.value })}
+          placeholder={`Heading ${level}`}
+          aria-label="Heading text"
+          className={cn("h-auto border-none bg-transparent px-0 font-semibold tracking-tight shadow-none focus-visible:ring-0 dark:bg-transparent", headingSizeClass)}
+          style={fontStyle(d.fontFamily)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault()
+              activeActions?.createNextBlock("paragraph")
+            } else if (e.key === "Backspace") {
+              if (!d.text) {
+                e.preventDefault()
+                if (activeActions?.transformCurrentBlock) {
+                  activeActions.transformCurrentBlock("paragraph", { content: "" })
+                } else {
+                  activeActions?.removeCurrentBlock()
+                }
+              } else if (e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0 && activeActions?.mergeWithPreviousBlock) {
+                e.preventDefault()
+                activeActions.mergeWithPreviousBlock(d.text)
+              }
+            }
+          }}
+        />
+      </div>
+    </div>
+  )
+}
+
+function ParagraphEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as ParagraphBlockData
+  const activeActions = useActiveBlockActions()
+
+  return (
+    <div className="space-y-1">
+      <BlockSettings>
+        <SettingsSection title="Typography">
+          <SettingsRow label="Align">
+            <AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} />
+          </SettingsRow>
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <BlockAiRegister
+        targets={[{
+          id: "content",
+          label: "Text",
+          kind: "text",
+          props: {
+            text: d.content,
+            onResult: (newText) => onUpdate(block.id, { content: newText }),
+          },
+        }]}
+      />
+      <MarkdownEditor
+        value={d.content}
+        onChange={(v) => onUpdate(block.id, { content: v })}
+        placeholder="Write content or type '/' for commands..."
+        style={fontStyle(d.fontFamily)}
+        variant="inline"
+        minHeight="32px"
+        onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock("paragraph"); return true } : undefined}
+        onDeleteEmpty={activeActions ? () => { activeActions.removeCurrentBlock(); return true } : undefined}
+      />
+    </div>
+  )
+}
 
 function SectionEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as SectionBlockData
@@ -282,13 +412,18 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
             className="h-8 text-xs font-mono bg-transparent dark:bg-transparent"
           />
         </SettingsSection>
-        <SettingsSection title="AI assist">
-          <InlineAiActions
-            text={d.content}
-            onResult={(newText) => onUpdate(block.id, { content: newText })}
-          />
-        </SettingsSection>
       </BlockSettings>
+      <BlockAiRegister
+        targets={[{
+          id: "content",
+          label: "Content",
+          kind: "text",
+          props: {
+            text: d.content,
+            onResult: (newContent) => onUpdate(block.id, { content: newContent }),
+          },
+        }]}
+      />
       <div
         className={cn("flex items-center gap-2 rounded-sm", decorative && "border-l-[3px] py-0.5 pl-2")}
         style={decorative ? { borderColor: d.accentColor || "#6366f1" } : undefined}
@@ -305,9 +440,8 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
       <MarkdownEditor
         value={d.content}
         onChange={(v) => onUpdate(block.id, { content: v })}
-        placeholder="Write, or type / for blocks…"
+        placeholder="Write content..."
         style={fontStyle(d.fontFamily)}
-        enableSlashCommands
         variant="inline"
         minHeight="72px"
         onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock(); return true } : undefined}
@@ -483,10 +617,17 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
           )}
         </div>
       )}
-      <InlineAiActions
-        text={d.code}
-        onResult={(newCode) => onUpdate(block.id, { code: newCode })}
-        context="code"
+      <BlockAiRegister
+        targets={[{
+          id: "code",
+          label: "Code",
+          kind: "text",
+          props: {
+            text: d.code,
+            onResult: (newCode) => onUpdate(block.id, { code: newCode }),
+            context: "code",
+          },
+        }]}
       />
       <div className="w-full min-h-[120px] rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 overflow-hidden relative group">
         <button type="button"
@@ -993,7 +1134,9 @@ function DescriptionSection({
 function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as ProblemBlockData
   const [numError, setNumError] = useState<string | null>(null)
+  const [solutionOpen, setSolutionOpen] = useState(Boolean(d.solution?.trim()))
   const boxed = (d.variant || "standard") === "boxed"
+
   return (
     <div className="space-y-1">
       <BlockSettings>
@@ -1009,7 +1152,7 @@ function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
           />
         </SettingsSection>
         <SettingsSection title="Numbering">
-          <SettingsRow label="Number">
+          <SettingsRow label="Problem #">
             <InputBorderless
               type="number"
               min={1}
@@ -1031,26 +1174,40 @@ function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
           </SettingsRow>
         </SettingsSection>
       </BlockSettings>
-      <div className={cn("space-y-0.5", boxed && "rounded-lg border p-3")}>
-        <p className="text-[13px] font-bold tracking-tight" style={fontStyle(d.fontFamily)}>Problem {d.number ?? 1}</p>
+      <div className={cn("space-y-1.5 transition-all", boxed ? "rounded-xl border bg-card/60 p-3 shadow-xs" : "py-1")}>
+        <div className="flex items-center gap-2">
+          <p className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 font-mono font-semibold text-xs border border-amber-500/20">
+            Problem {d.number ?? 1}
+          </p>
+          <button
+            type="button"
+            onClick={() => setSolutionOpen((o) => !o)}
+            className="text-[11px] text-muted-foreground hover:text-foreground font-medium transition-colors cursor-pointer ml-auto"
+          >
+            {solutionOpen ? "▾ Hide Solution" : "▸ Show Solution"}
+          </button>
+        </div>
         <MarkdownEditor
           value={d.question}
           onChange={(v) => onUpdate(block.id, { question: v })}
-          placeholder="Question"
+          placeholder="State the problem / question..."
           style={fontStyle(d.fontFamily)}
           variant="inline"
-          minHeight="48px"
+          minHeight="40px"
         />
-        <div className="italic text-muted-foreground">
-          <MarkdownEditor
-            value={d.solution}
-            onChange={(v) => onUpdate(block.id, { solution: v })}
-            placeholder="Solution"
-            style={fontStyle(d.fontFamily)}
-            variant="inline"
-            minHeight="48px"
-          />
-        </div>
+        {solutionOpen && (
+          <div className="pl-3 border-l-2 border-amber-500/30 dark:border-amber-500/20 mt-2 space-y-1">
+            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Solution</p>
+            <MarkdownEditor
+              value={d.solution}
+              onChange={(v) => onUpdate(block.id, { solution: v })}
+              placeholder="Write the step-by-step solution..."
+              style={fontStyle(d.fontFamily)}
+              variant="inline"
+              minHeight="40px"
+            />
+          </div>
+        )}
       </div>
     </div>
   )
@@ -1087,13 +1244,18 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
             <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
           </SettingsRow>
         </SettingsSection>
-        <SettingsSection title="AI assist">
-          <InlineAiActions
-            text={d.content}
-            onResult={(newText) => onUpdate(block.id, { content: newText })}
-          />
-        </SettingsSection>
       </BlockSettings>
+      <BlockAiRegister
+        targets={[{
+          id: "content",
+          label: "Appendix",
+          kind: "text",
+          props: {
+            text: d.content,
+            onResult: (newText) => onUpdate(block.id, { content: newText }),
+          },
+        }]}
+      />
       <InputBorderless
         value={d.title}
         onChange={(e) => onUpdate(block.id, { title: e.target.value })}
@@ -1107,7 +1269,6 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
         onChange={(v) => onUpdate(block.id, { content: v })}
         placeholder="Appendix content..."
         style={fontStyle(d.fontFamily)}
-        enableSlashCommands
         variant="inline"
         minHeight="72px"
         onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock(); return true } : undefined}
@@ -1181,21 +1342,28 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
           </SettingsRow>
         </SettingsSection>
       </BlockSettings>
-      <InlineStructuredAi
-            context="table"
-            text={serializeTableForAi({ headers, rows })}
-            display={displayTable({ headers, rows })}
-            hasData={hasTableData}
-            current={{ headers, rows }}
-            displayProposed={(data) => displayTable({
+      <BlockAiRegister
+        targets={[{
+          id: "table",
+          label: "Table",
+          kind: "structured",
+          props: {
+            context: "table",
+            text: serializeTableForAi({ headers, rows }),
+            display: displayTable({ headers, rows }),
+            hasData: hasTableData,
+            current: { headers, rows },
+            displayProposed: (data) => displayTable({
               headers: (data.headers ?? []) as string[],
               rows: (data.rows ?? []) as string[][],
-            })}
-            onApply={(data) => onUpdate(block.id, {
+            }),
+            onApply: (data) => onUpdate(block.id, {
               headers: (data.headers ?? []) as string[],
               rows: (data.rows ?? []) as string[][],
-            })}
-          />
+            }),
+          },
+        }]}
+      />
           <div className="overflow-x-auto">
             <div className="flex gap-1 items-start">
               <div className="border rounded-lg flex-1 min-w-0 overflow-hidden">
@@ -1352,13 +1520,18 @@ function CalloutEditor({ block, onUpdate }: BlockEditorProps) {
             <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
           </SettingsRow>
         </SettingsSection>
-        <SettingsSection title="AI assist">
-          <InlineAiActions
-            text={d.content}
-            onResult={(newText) => onUpdate(block.id, { content: newText })}
-          />
-        </SettingsSection>
       </BlockSettings>
+      <BlockAiRegister
+        targets={[{
+          id: "content",
+          label: "Callout",
+          kind: "text",
+          props: {
+            text: d.content,
+            onResult: (newText) => onUpdate(block.id, { content: newText }),
+          },
+        }]}
+      />
       <div className={cn("flex gap-2.5 rounded-lg border p-3", variant.face)}>
         <Icon className="mt-1 size-4 shrink-0" weight="fill" aria-hidden="true" />
         <MarkdownEditor
@@ -1366,7 +1539,6 @@ function CalloutEditor({ block, onUpdate }: BlockEditorProps) {
           onChange={(v) => onUpdate(block.id, { content: v })}
           placeholder="Callout…"
           style={fontStyle(d.fontFamily)}
-          enableSlashCommands={false}
           variant="inline"
           minHeight="48px"
         />
@@ -1402,13 +1574,18 @@ function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
             <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
           </SettingsRow>
         </SettingsSection>
-        <SettingsSection title="AI assist">
-          <InlineAiActions
-            text={d.quote}
-            onResult={(newText) => onUpdate(block.id, { quote: newText })}
-          />
-        </SettingsSection>
       </BlockSettings>
+      <BlockAiRegister
+        targets={[{
+          id: "quote",
+          label: "Quote",
+          kind: "text",
+          props: {
+            text: d.quote,
+            onResult: (newText) => onUpdate(block.id, { quote: newText }),
+          },
+        }]}
+      />
       <div
         className={cn(
           "rounded-md py-0.5",
@@ -1561,9 +1738,16 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
           </SettingsRow>
         </SettingsSection>
       </BlockSettings>
-      <MathInlineAi
-        text={d.equation}
-        onResult={(eq) => onUpdate(block.id, { equation: eq })}
+      <BlockAiRegister
+        targets={[{
+          id: "math",
+          label: "Math",
+          kind: "math",
+          props: {
+            text: d.equation,
+            onResult: (eq) => onUpdate(block.id, { equation: eq }),
+          },
+        }]}
       />
       <TextareaBorderless
         value={d.equation}
@@ -1637,20 +1821,20 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
   return (
     <div ref={ref} className="space-y-2">
       <BlockSettings>
-        <SettingsSection title="Style">
-          <SettingsRow label="Theme">
-            <select
-              aria-label="Mermaid theme"
-              value={d.theme || "default"}
-              onChange={(e) => onUpdate(block.id, { theme: e.target.value })}
-              className="h-8 cursor-pointer rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
-            >
-              <option value="default">Default</option>
-              <option value="neutral">Neutral</option>
-              <option value="forest">Forest</option>
-              <option value="dark">Dark</option>
-            </select>
-          </SettingsRow>
+        <SettingsSection title="Theme">
+          <select
+            aria-label="Mermaid theme"
+            value={d.theme || "default"}
+            onChange={(e) => onUpdate(block.id, { theme: e.target.value as MermaidBlockData["theme"] })}
+            className="h-8 cursor-pointer rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
+          >
+            <option value="default">Default</option>
+            <option value="neutral">Neutral</option>
+            <option value="forest">Forest</option>
+            <option value="dark">Dark</option>
+          </select>
+        </SettingsSection>
+        <SettingsSection title="Layout">
           <SettingsRow label="Width">
             <select
               aria-label="Mermaid width"
@@ -1672,10 +1856,17 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
           </SettingsRow>
         </SettingsSection>
       </BlockSettings>
-      <MermaidInlineAi
-        source={d.source ?? ""}
-        theme={d.theme}
-        onResult={(src) => onUpdate(block.id, { source: src })}
+      <BlockAiRegister
+        targets={[{
+          id: "mermaid",
+          label: "Diagram",
+          kind: "mermaid",
+          props: {
+            source: d.source ?? "",
+            theme: d.theme,
+            onResult: (src) => onUpdate(block.id, { source: src }),
+          },
+        }]}
       />
       <TextareaBorderless
         value={d.source ?? ""}
@@ -2107,17 +2298,29 @@ function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
             <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
           </SettingsRow>
         </SettingsSection>
-        <SettingsSection title="AI assist">
-          <InlineAiActions
-            text={d.description}
-            onResult={(v) => onUpdate(block.id, { description: v })}
-          />
-          <InlineAiActions
-            text={bulletsToText(d.bullets)}
-            onResult={(v) => onUpdate(block.id, { bullets: textToBullets(v) })}
-          />
-        </SettingsSection>
       </BlockSettings>
+      <BlockAiRegister
+        targets={[
+          {
+            id: "description",
+            label: "Description",
+            kind: "text",
+            props: {
+              text: d.description,
+              onResult: (v) => onUpdate(block.id, { description: v }),
+            },
+          },
+          {
+            id: "bullets",
+            label: "Bullets",
+            kind: "text",
+            props: {
+              text: bulletsToText(d.bullets),
+              onResult: (v) => onUpdate(block.id, { bullets: textToBullets(v) }),
+            },
+          },
+        ]}
+      />
       <div className="space-y-0.5">
         <div className="flex items-start justify-between gap-3">
           <InputBorderless
@@ -2283,17 +2486,29 @@ function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
             <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
           </SettingsRow>
         </SettingsSection>
-        <SettingsSection title="AI assist">
-          <InlineAiActions
-            text={d.description}
-            onResult={(v) => onUpdate(block.id, { description: v })}
-          />
-          <InlineAiActions
-            text={bulletsToText(d.bullets)}
-            onResult={(v) => onUpdate(block.id, { bullets: textToBullets(v) })}
-          />
-        </SettingsSection>
       </BlockSettings>
+      <BlockAiRegister
+        targets={[
+          {
+            id: "description",
+            label: "Description",
+            kind: "text",
+            props: {
+              text: d.description,
+              onResult: (v) => onUpdate(block.id, { description: v }),
+            },
+          },
+          {
+            id: "bullets",
+            label: "Bullets",
+            kind: "text",
+            props: {
+              text: bulletsToText(d.bullets),
+              onResult: (v) => onUpdate(block.id, { bullets: textToBullets(v) }),
+            },
+          },
+        ]}
+      />
       <div className="space-y-0.5">
         <div className="flex items-start justify-between gap-3">
           <InputBorderless
@@ -2317,7 +2532,7 @@ function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
             <InputBorderless
               value={d.endDate}
               onChange={(e) => onUpdate(block.id, { endDate: e.target.value })}
-              placeholder="Jun 2021"
+              placeholder="Present"
               aria-label="End date"
               className={cn(GHOST_INPUT_CLASS, "w-28 text-xs text-muted-foreground")}
               style={fontStyle(d.fontFamily)}
@@ -2342,10 +2557,10 @@ function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
             style={fontStyle(d.fontFamily)}
           />
         </div>
+        <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe the project..." style={fontStyle(d.fontFamily)} variant="inline" minHeight="48px" />
+        <BulletListEditor bullets={d.bullets} onChange={(v) => onUpdate(block.id, { bullets: v })} style={fontStyle(d.fontFamily)} />
+        <TagsEditor tags={d.technologies} onChange={(v) => onUpdate(block.id, { technologies: v })} placeholder="React, Node.js..." style={fontStyle(d.fontFamily)} />
       </div>
-      <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe the project..." style={fontStyle(d.fontFamily)} variant="inline" minHeight="48px" />
-      <BulletListEditor bullets={d.bullets} onChange={(v) => onUpdate(block.id, { bullets: v })} style={fontStyle(d.fontFamily)} />
-      <TagsEditor tags={d.technologies} onChange={(v) => onUpdate(block.id, { technologies: v })} placeholder="React, Node.js..." style={fontStyle(d.fontFamily)} />
     </div>
   )
 }
@@ -2525,22 +2740,29 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
           </SettingsRow>
         </SettingsSection>
       </BlockSettings>
-      <InlineStructuredAi
-            context="chart"
-            text={serializeChartForAi({ title: d.title, labels, datasets })}
-            display={displayChart({ title: d.title, labels, datasets })}
-            hasData={hasChartData}
-            current={{ title: d.title, labels, datasets }}
-            displayProposed={(data) => displayChart({
+      <BlockAiRegister
+        targets={[{
+          id: "chart",
+          label: "Chart",
+          kind: "structured",
+          props: {
+            context: "chart",
+            text: serializeChartForAi({ title: d.title, labels, datasets }),
+            display: displayChart({ title: d.title, labels, datasets }),
+            hasData: hasChartData,
+            current: { title: d.title, labels, datasets },
+            displayProposed: (data) => displayChart({
               title: (data.title ?? "") as string,
               labels: (data.labels ?? []) as string[],
               datasets: (data.datasets ?? []) as { label: string; data: number[] }[],
-            })}
-            onApply={(data) => onUpdate(block.id, {
+            }),
+            onApply: (data) => onUpdate(block.id, {
               title: (data.title ?? "") as string,
               labels: (data.labels ?? []) as string[],
               datasets: (data.datasets ?? []) as { label: string; data: number[] }[],
-            })}
+            }),
+          },
+        }]}
       />
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">Data table</span>

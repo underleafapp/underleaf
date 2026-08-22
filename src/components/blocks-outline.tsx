@@ -22,7 +22,6 @@ import {
   CaretDownIcon,
   CaretRightIcon,
   CheckSquareIcon,
-  CircleIcon,
   CodeIcon,
   CopyIcon,
   DotsSixVerticalIcon,
@@ -45,7 +44,8 @@ import {
 import { InputBorderless } from "@/components/ui/input-borderless"
 import { DropIndicator } from "@/components/drop-indicator"
 import { buildDocumentOutline, filterDocumentOutline, flattenDocumentOutline, type DocumentOutlineNode } from "@/lib/document-outline"
-import { icons as blockIcons, type BlockRowActions } from "@/components/sortable-block"
+import { icons as blockIcons, blockColors, type BlockRowActions } from "@/components/sortable-block"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { canExportBlockSvg } from "@/lib/export-block"
 import { cn } from "@/lib/utils"
 import { getDefaultBlockName } from "@/types/block"
@@ -164,6 +164,7 @@ const OutlineRow = memo(function OutlineRow({
   }, [node.id, registerRef])
 
   const dragging = isDragging || sortableDragging
+  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   const Icon = blockIcons[node.type]
   const typeLabel = getDefaultBlockName(node.type)
   const level = node.level ?? 0
@@ -215,7 +216,7 @@ const OutlineRow = memo(function OutlineRow({
         )}
         style={{ paddingLeft: ROW_BASE_PADDING_PX + depth * INDENT_STEP_PX }}
       >
-        {selectionMode ? (
+        {selectionMode && (
           <span
             role="checkbox"
             aria-checked={isChecked}
@@ -227,24 +228,6 @@ const OutlineRow = memo(function OutlineRow({
             className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
           >
             {isChecked ? <CheckSquareIcon className="size-4" /> : <SquareIcon className="size-4" />}
-          </span>
-        ) : node.children.length > 0 ? (
-          <span
-            aria-hidden="true"
-            data-testid={`outline-toggle-${node.id}`}
-            title={`${isCollapsed ? "Expand" : "Collapse"} ${node.title}`}
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              onToggleCollapse(node.id)
-            }}
-            className="flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground/80 hover:text-foreground"
-          >
-            {isCollapsed ? <CaretRightIcon className="size-3" /> : <CaretDownIcon className="size-3" />}
-          </span>
-        ) : (
-          <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
-            <CircleIcon className={cn("size-1 fill-current", isActive ? "text-primary mac:text-[color-mix(in_srgb,var(--mac-accent)_85%,transparent)]" : "text-muted-foreground/50")} />
           </span>
         )}
 
@@ -263,7 +246,14 @@ const OutlineRow = memo(function OutlineRow({
           <DotsSixVerticalIcon weight="regular" className="size-3.5" />
         </button>
 
-        {Icon && <Icon className={cn("size-3.5 shrink-0", isActive || containsActive ? "opacity-80" : "opacity-60")} />}
+        {Icon && (
+          <Icon
+            className={cn(
+              "size-3.5 shrink-0",
+              showBlockIconColors ? (blockColors[node.type] ?? "text-muted-foreground") : "text-muted-foreground",
+            )}
+          />
+        )}
 
         {editingName ? (
           <InputBorderless
@@ -302,6 +292,23 @@ const OutlineRow = memo(function OutlineRow({
             className={cn("size-1.5 shrink-0 rounded-full", statusDot === "error" ? "bg-red-400" : "bg-amber-400")}
             title={statusDot === "error" ? "Validation error" : "Modified since last compile"}
           />
+        )}
+
+        {node.children.length > 0 && (
+          <span
+            role="button"
+            aria-hidden="true"
+            data-testid={`outline-toggle-${node.id}`}
+            title={`${isCollapsed ? "Expand" : "Collapse"} ${node.title}`}
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              onToggleCollapse(node.id)
+            }}
+            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
+          >
+            {isCollapsed ? <CaretRightIcon className="size-3.5" /> : <CaretDownIcon className="size-3.5" />}
+          </span>
         )}
 
         <DropdownMenu>

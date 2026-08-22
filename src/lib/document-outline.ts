@@ -67,8 +67,10 @@ export function getOutlineTitle(block: Block): string {
   if (customName && customName !== defaultName) return customName
 
   const candidates = [
+    data.text,
     data.heading,
     data.title,
+    data.content,
     data.caption,
     data.term,
     data.role,
@@ -82,7 +84,7 @@ export function getOutlineTitle(block: Block): string {
 
 function structuralLevel(block: Block): number | null {
   if (block.type === "appendix") return 1
-  if (block.type !== "section") return null
+  if (block.type !== "section" && block.type !== "heading") return null
   const raw = (block.data as Record<string, unknown>).level
   return typeof raw === "number" && Number.isFinite(raw)
     ? Math.max(1, Math.min(6, Math.round(raw)))

@@ -1,5 +1,6 @@
 import {
   ArrowLineDownIcon,
+  ArticleIcon,
   BookOpenIcon,
   BookOpenTextIcon,
   BookmarkIcon,
@@ -22,6 +23,7 @@ import {
   ScribbleLoopIcon,
   SigmaIcon,
   TableIcon,
+  TextHOneIcon,
   UserIcon,
   WarningIcon,
 } from "@phosphor-icons/react"
@@ -37,6 +39,8 @@ export type BlockCatalogItem = {
 }
 
 export const BLOCK_ICONS: Record<BlockType, BlockIcon> = {
+  heading: TextHOneIcon,
+  paragraph: ArticleIcon,
   section: FileTextIcon,
   code: CodeIcon,
   image: ImageIcon,
@@ -65,6 +69,8 @@ export const BLOCK_ICONS: Record<BlockType, BlockIcon> = {
 }
 
 const BLOCK_LABELS: Record<BlockType, string> = {
+  heading: "Heading",
+  paragraph: "Paragraph",
   section: "Section",
   code: "Code Block",
   image: "Image",
@@ -93,6 +99,8 @@ const BLOCK_LABELS: Record<BlockType, string> = {
 }
 
 const BLOCK_KEYWORDS: Record<BlockType, string[]> = {
+  heading: ["title", "h1", "h2", "h3", "header", "section"],
+  paragraph: ["text", "prose", "body", "content"],
   section: ["heading", "text", "chapter"],
   code: ["programming", "snippet", "source"],
   image: ["picture", "photo", "figure"],
@@ -129,8 +137,8 @@ export const BLOCK_CATALOG: BlockCatalogItem[] = (Object.keys(BLOCK_LABELS) as B
 
 export const BLOCK_GROUPS: Array<{ group: string; items: BlockCatalogItem[] }> = [
   {
-    group: "Structure",
-    items: ["toc", "section", "appendix", "pagebreak", "hr"].map(
+    group: "Text & Structure",
+    items: ["heading", "paragraph", "toc", "appendix", "pagebreak", "hr"].map(
       (type) => BLOCK_CATALOG.find((item) => item.type === type)!,
     ),
   },

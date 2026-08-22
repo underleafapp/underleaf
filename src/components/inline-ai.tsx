@@ -120,31 +120,9 @@ function InlineAiPanel({
   }
 
   return (
-    <div className="space-y-2 mb-2" aria-busy={loading !== null}>
+    <div className="space-y-1.5" aria-busy={loading !== null}>
       {loading && <InlineAiLoadingState label={loadingLabel} />}
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {hasData && presets.map((action) => {
-          const Icon = action.icon
-          return (
-            <Button
-              key={action.id}
-              variant="outline"
-              size="xs"
-              onClick={() => onAction(action.id)}
-              disabled={loading !== null || proposedChange !== null}
-              className="text-xs"
-            >
-              {loading === action.id ? (
-                <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" />
-              ) : (
-                <Icon className="size-3" data-icon="inline-start" />
-              )}
-              {action.label}
-            </Button>
-          )
-        })}
-      </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <InputBorderless
           value={customPrompt}
           onChange={(e) => setCustomPrompt(e.target.value)}
@@ -152,19 +130,44 @@ function InlineAiPanel({
             if (e.key === "Enter") submitCustom()
           }}
           placeholder="Describe what you want..."
-          className="flex-1 h-8 px-2 text-xs font-mono"
+          className="flex-1 h-7 px-2 text-xs font-mono rounded-md bg-muted/40"
           disabled={loading !== null || proposedChange !== null}
         />
         <Button
           variant="default"
-          size="sm"
+          size="xs"
           onClick={submitCustom}
           disabled={loading !== null || proposedChange !== null || !customPrompt.trim()}
+          className="h-7 px-2 text-xs shrink-0"
         >
           {loading === "custom" ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
           Go
         </Button>
       </div>
+      {hasData && (
+        <div className="flex items-center gap-1 flex-wrap pt-0.5">
+          {presets.map((action) => {
+            const Icon = action.icon
+            return (
+              <Button
+                key={action.id}
+                variant="outline"
+                size="xs"
+                onClick={() => onAction(action.id)}
+                disabled={loading !== null || proposedChange !== null}
+                className="h-5 text-[11px] px-1.5 py-0 gap-1 rounded-md font-normal text-muted-foreground hover:text-foreground"
+              >
+                {loading === action.id ? (
+                  <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" />
+                ) : (
+                  <Icon className="size-3" data-icon="inline-start" />
+                )}
+                {action.label}
+              </Button>
+            )
+          })}
+        </div>
+      )}
       {proposedChange && (
         <InlineAiDiffReview
           original={proposedChange.original}
@@ -245,9 +248,9 @@ export function MathInlineAi({ text, onResult }: { text: string; onResult: (newT
   }
 
   return (
-    <div className="space-y-2 mb-2" aria-busy={loading !== null}>
+    <div className="space-y-1.5" aria-busy={loading !== null}>
       {loading && <InlineAiLoadingState label="Working on your equation…" />}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <InputBorderless
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -255,14 +258,15 @@ export function MathInlineAi({ text, onResult }: { text: string; onResult: (newT
             if (e.key === "Enter") handleSubmit()
           }}
           placeholder={isEmpty ? "Describe the equation you want... e.g. quadratic formula" : "Describe how to change the equation..."}
-          className="flex-1 h-8 px-2 text-xs font-mono"
+          className="flex-1 h-7 px-2 text-xs font-mono rounded-md bg-muted/40"
           disabled={Boolean(loading) || proposedChange !== null}
         />
         <Button
           variant="default"
-          size="sm"
+          size="xs"
           onClick={handleSubmit}
           disabled={Boolean(loading) || !prompt.trim() || proposedChange !== null}
+          className="h-7 px-2 text-xs shrink-0"
         >
           {loading ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
           {isEmpty ? "Generate" : "Go"}
@@ -364,26 +368,9 @@ export function MermaidInlineAi({ source, theme, onResult }: {
   }
 
   return (
-    <div className="space-y-2 mb-2" aria-busy={pending}>
+    <div className="space-y-1.5" aria-busy={pending}>
       {pending && <InlineAiLoadingState label="Working on your diagram…" />}
-      {hasSource && (
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {MERMAID_PRESETS.map((preset) => (
-            <Button
-              key={preset.id}
-              variant="outline"
-              size="xs"
-              onClick={() => void handleSubmit(preset.prompt)}
-              disabled={pending || proposedChange !== null}
-              className="text-xs"
-            >
-              {pending ? <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" /> : null}
-              {preset.label}
-            </Button>
-          ))}
-        </div>
-      )}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <InputBorderless
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -391,19 +378,37 @@ export function MermaidInlineAi({ source, theme, onResult }: {
             if (e.key === "Enter") submitCustom()
           }}
           placeholder={hasSource ? "Describe how to change the diagram..." : "Describe the diagram you want... e.g. signup flow"}
-          className="flex-1 h-8 px-2 text-xs font-mono"
+          className="flex-1 h-7 px-2 text-xs font-mono rounded-md bg-muted/40"
           disabled={pending || proposedChange !== null}
         />
         <Button
           variant="default"
-          size="sm"
+          size="xs"
           onClick={submitCustom}
           disabled={pending || !prompt.trim() || proposedChange !== null}
+          className="h-7 px-2 text-xs shrink-0"
         >
           {pending ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
           {hasSource ? "Go" : "Generate"}
         </Button>
       </div>
+      {hasSource && (
+        <div className="flex items-center gap-1 flex-wrap pt-0.5">
+          {MERMAID_PRESETS.map((preset) => (
+            <Button
+              key={preset.id}
+              variant="outline"
+              size="xs"
+              onClick={() => void handleSubmit(preset.prompt)}
+              disabled={pending || proposedChange !== null}
+              className="h-5 text-[11px] px-1.5 py-0 gap-1 rounded-md font-normal text-muted-foreground hover:text-foreground"
+            >
+              {pending ? <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" /> : null}
+              {preset.label}
+            </Button>
+          ))}
+        </div>
+      )}
       {proposedChange && (
         <InlineAiDiffReview
           original={proposedChange.original}
@@ -497,31 +502,30 @@ export function InlineAiDiffReview({
   const [expanded, setExpanded] = useState(true)
 
   return (
-    <div className="rounded-lg border bg-card text-card-foreground shadow-xs">
-      <div className="flex items-center justify-between gap-2 px-3 py-2">
+    <div className="rounded-lg border bg-card text-card-foreground shadow-xs overflow-hidden">
+      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-muted/20">
         <button type="button"
           onClick={() => setExpanded(!expanded)}
-          className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+          className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
         >
           {expanded ? <CaretUpIcon className="size-3" /> : <CaretDownIcon className="size-3" />}
-          AI suggested edit
+          AI suggestion
         </button>
-        <div className="flex items-center">
+        <div className="flex items-center gap-1">
           <Button
             variant="outline"
             size="xs"
             onClick={onReject}
-            className="rounded-r-none border-r-0"
+            className="h-5 px-1.5 text-[11px] rounded"
           >
             <XIcon weight="regular" className="size-3" />
             Reject
           </Button>
-          <div className="w-px self-stretch bg-border" />
           <Button
             variant="outline"
             size="xs"
             onClick={onAccept}
-            className="rounded-l-none bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:bg-green-500/20 dark:text-green-400 dark:hover:bg-green-500/30 border-green-500/20"
+            className="h-5 px-1.5 text-[11px] rounded bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:bg-green-500/20 dark:text-green-400 dark:hover:bg-green-500/30 border-green-500/20"
           >
             <CheckIcon weight="regular" className="size-3" />
             Keep
@@ -529,19 +533,19 @@ export function InlineAiDiffReview({
         </div>
       </div>
       {expanded && (original || proposed) && (
-        <div className="px-3 pb-2 space-y-1.5">
+        <div className="p-2 space-y-1">
           {original && (
-            <div className="text-xs font-mono bg-red-500/10 rounded-md p-2 border border-red-500/20 text-red-700 dark:text-red-300 line-through whitespace-pre-wrap">
+            <div className="text-[11px] font-mono bg-red-500/10 rounded p-1.5 border border-red-500/20 text-red-700 dark:text-red-300 line-through whitespace-pre-wrap max-h-28 overflow-y-auto">
               {original}
             </div>
           )}
           {proposed && (
-            <div className="text-xs font-mono bg-green-500/10 rounded-md p-2 border border-green-500/20 text-green-700 dark:text-green-300 whitespace-pre-wrap">
+            <div className="text-[11px] font-mono bg-green-500/10 rounded p-1.5 border border-green-500/20 text-green-700 dark:text-green-300 whitespace-pre-wrap max-h-28 overflow-y-auto">
               {proposed}
             </div>
           )}
           {preview && (
-            <div className="rounded-lg border bg-white overflow-hidden p-3">
+            <div className="rounded border bg-white overflow-hidden p-2">
               <div className="svg-fit" dangerouslySetInnerHTML={{ __html: preview }} />
             </div>
           )}
