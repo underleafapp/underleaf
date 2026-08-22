@@ -182,6 +182,8 @@ const OutlineRow = memo(function OutlineRow({
         aria-selected={isActive}
         aria-label={`${headingNumber ? `${headingNumber} ` : ""}${node.title}${showTypeLabel ? `, ${typeLabel}` : ""}${node.disabled ? ", Hidden" : ""}`}
         tabIndex={isActive ? 0 : -1}
+        {...attributes}
+        {...listeners}
         onClick={(event) => actions.select(node.id, event)}
         onDoubleClick={() => {
           if (canRename && !selectionMode) {
@@ -214,26 +216,12 @@ const OutlineRow = memo(function OutlineRow({
               event.stopPropagation()
               actions.toggleCheck?.(node.id)
             }}
+            onPointerDown={(event) => event.stopPropagation()}
             className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
           >
             {isChecked ? <CheckSquareIcon className="size-4" /> : <SquareIcon className="size-4" />}
           </span>
         )}
-
-        <button
-          type="button"
-          aria-hidden="true"
-          {...attributes}
-          {...listeners}
-          tabIndex={-1}
-          data-no-swipe
-          onClick={(event) => event.stopPropagation()}
-          onDoubleClick={(event) => event.stopPropagation()}
-          title={`Drag to reorder ${node.title}`}
-          className="flex h-6 w-3.5 shrink-0 cursor-grab touch-manipulation items-center justify-center text-muted-foreground/0 transition-colors group-hover/outline-row:text-muted-foreground group-hover/outline-row:hover:text-foreground max-md:text-muted-foreground/70 active:cursor-grabbing"
-        >
-          <DotsSixVerticalIcon weight="regular" className="size-3.5" />
-        </button>
 
         {Icon && (
           <Icon
@@ -265,6 +253,7 @@ const OutlineRow = memo(function OutlineRow({
               }
             }}
             onClick={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
             className="h-5 min-w-0 flex-1 px-1 py-0 text-xs font-medium"
           />
         ) : (
@@ -295,6 +284,7 @@ const OutlineRow = memo(function OutlineRow({
               event.stopPropagation()
               actions.menuOpen?.(node.id)
             }}
+            onPointerDown={(event) => event.stopPropagation()}
             className="flex shrink-0 items-center justify-center size-5 rounded-md text-muted-foreground/0 transition-all hover:bg-muted hover:text-foreground group-hover/outline-row:text-muted-foreground max-md:text-muted-foreground"
             aria-label={`Actions for ${node.title}`}
           >

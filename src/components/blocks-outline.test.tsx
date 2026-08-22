@@ -199,8 +199,8 @@ describe("BlocksOutline", () => {
     const { container } = setup()
     const codeBlockRow = container.querySelector("[data-block-id='c1']")
     const svgs = codeBlockRow?.querySelectorAll("svg") ?? []
-    // 0 is drag handle, 1 is block type icon
-    const codeIcon = svgs[1]
+    // 0 is block type icon (drag handle button removed, entire row draggable)
+    const codeIcon = svgs[0]
     expect(codeIcon).toHaveClass(blockColors.code)
 
     useEditorUIStore.setState({ showBlockIconColors: false })
@@ -208,15 +208,19 @@ describe("BlocksOutline", () => {
     const { container: containerNoColor } = setup()
     const codeBlockRowNoColor = containerNoColor.querySelector("[data-block-id='c1']")
     const svgsNoColor = codeBlockRowNoColor?.querySelectorAll("svg") ?? []
-    const codeIconNoColor = svgsNoColor[1]
+    const codeIconNoColor = svgsNoColor[0]
     expect(codeIconNoColor).toHaveClass("text-muted-foreground")
   })
 
-  it("displays heading numbers and omits hierarchy indentation and bullets", () => {
+  it("displays heading numbers, makes whole row draggable, and omits separate drag handles and bullets", () => {
     const { container } = setup()
     const s1Row = container.querySelector("[data-block-id='s1'] [role='treeitem']") as HTMLElement
     expect(s1Row.textContent).toContain("1")
     expect(s1Row.textContent).toContain("Intro")
+    expect(s1Row).toHaveAttribute("tabindex")
+
+    // Whole row has role treeitem and no separate drag handle button
+    expect(s1Row.querySelector("[title*='Drag to reorder']")).toBeNull()
 
     // Leaf nodes (like code block c1) have no bullets and no toggles
     const c1Row = container.querySelector("[data-block-id='c1'] [role='treeitem']") as HTMLElement
