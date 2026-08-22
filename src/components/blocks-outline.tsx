@@ -42,6 +42,7 @@ import { InputBorderless } from "@/components/ui/input-borderless"
 import { DropIndicator } from "@/components/drop-indicator"
 import {
   computeHeadingNumbers,
+  getBlockPreview,
   getBlockSearchText,
   getOutlineTitle,
   structuralLevel,
@@ -87,7 +88,6 @@ interface OutlineRowProps {
   isBeingMultiDragged: boolean
   isDragging: boolean
   selectionMode: boolean
-  showTypeLabel: boolean
   statusDot: "error" | "modified" | null
   hasCulprit: boolean
   canRename: boolean
@@ -114,7 +114,6 @@ const OutlineRow = memo(function OutlineRow({
   isBeingMultiDragged,
   isDragging,
   selectionMode,
-  showTypeLabel,
   statusDot,
   hasCulprit,
   canRename,
@@ -160,9 +159,10 @@ const OutlineRow = memo(function OutlineRow({
   const dragging = isDragging || sortableDragging
   const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   const Icon = blockIcons[node.type]
-  const typeLabel = getDefaultBlockName(node.type)
+  const preview = getBlockPreview(block)
   const level = node.level ?? 0
   const isSection = node.type === "section" || node.type === "appendix" || node.type === "heading"
+
 
   return (
     <div
@@ -176,14 +176,14 @@ const OutlineRow = memo(function OutlineRow({
       )}
       <div
         ref={registerRowRef}
-        role="treeitem"
         data-in-selection={isInSelection ? "true" : "false"}
         aria-level={1}
         aria-selected={isActive}
-        aria-label={`${headingNumber ? `${headingNumber} ` : ""}${node.title}${showTypeLabel ? `, ${typeLabel}` : ""}${node.disabled ? ", Hidden" : ""}`}
-        tabIndex={isActive ? 0 : -1}
+        aria-label={`${headingNumber ? `${headingNumber} ` : ""}${node.title}${preview ? `, ${preview}` : ""}${node.disabled ? ", Hidden" : ""}`}
         {...attributes}
         {...listeners}
+        role="treeitem"
+        tabIndex={isActive ? 0 : -1}
         onClick={(event) => actions.select(node.id, event)}
         onDoubleClick={() => {
           if (canRename && !selectionMode) {
@@ -198,7 +198,7 @@ const OutlineRow = memo(function OutlineRow({
           }
         }}
         className={cn(
-          "flex min-w-0 w-full cursor-pointer select-none items-center gap-1.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors",
+          "flex min-w-0 w-full cursor-pointer select-none items-start gap-1.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors",
           "hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/40",
           isActive ? "bg-accent/70 text-accent-foreground" : "text-muted-foreground hover:text-foreground",
           node.disabled && "opacity-55",
@@ -257,17 +257,22 @@ const OutlineRow = memo(function OutlineRow({
             className="h-5 min-w-0 flex-1 px-1 py-0 text-xs font-medium"
           />
         ) : (
-          <span className={cn(
-            "min-w-0 flex-1 truncate",
-            isSection ? sectionTextClass(level || 1) : "text-xs",
-          )}>
-            {node.title}
-          </span>
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <span className={cn(
+              "block truncate",
+              isSection ? sectionTextClass(level || 1) : "text-xs",
+            )}>
+              {node.title}
+            </span>
+            {preview && (
+              <span className="block truncate text-[10px] leading-tight text-muted-foreground/60">
+                {preview}
+              </span>
+            )}
+          </div>
         )}
 
-        {showTypeLabel && !editingName && (
-          <span className="shrink-0 text-[9px] uppercase tracking-wide text-muted-foreground/70">{typeLabel}</span>
-        )}
+
         {node.disabled && (
           <span className="shrink-0 rounded bg-muted px-1 py-px text-[8px] uppercase tracking-wide text-muted-foreground">Hidden</span>
         )}
@@ -470,7 +475,6 @@ export function BlocksOutline({
                   isBeingMultiDragged={multiDragIds.has(node.id) && node.id !== draggedId}
                   isDragging={draggedId === node.id}
                   selectionMode={selectionMode}
-                  showTypeLabel={node.title !== getDefaultBlockName(node.type)}
                   statusDot={statusDot}
                   hasCulprit={culpritIds.has(node.id)}
                   canRename={Boolean(actions.rename)}
