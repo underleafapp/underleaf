@@ -2357,10 +2357,16 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
   const [chartValidationError, setChartValidationError] = useState<string | null>(null)
 
   const colors = d.colors?.length ? d.colors : defaultChartColors
-  const hasChartData = d.labels.some((l) => l.trim()) || d.datasets.some((ds) => ds.label.trim() || ds.data.some((v) => v !== 0))
+  const labels = d.labels.map((l) => (typeof l === "string" ? l : String(l ?? "")))
+  const datasets = d.datasets.map((ds, i) => ({
+    ...ds,
+    label: typeof ds.label === "string" ? ds.label : `Series ${i + 1}`,
+    data: Array.isArray(ds.data) ? ds.data : [],
+  }))
+  const hasChartData = labels.some((l) => l.trim()) || datasets.some((ds) => ds.label.trim() || ds.data.some((v) => v !== 0))
 
   const renderChart = () => {
-    const validationError = validateChartData(d.labels, d.datasets)
+    const validationError = validateChartData(labels, datasets)
     setChartValidationError(validationError)
     if (validationError) {
       if (chartRef.current) {
@@ -2374,8 +2380,8 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
     if (!canvas) return
 
     try {
-      const ns = d.datasets.length
-      const chartDatasets = d.datasets.map((ds, i) => ({
+      const ns = datasets.length
+      const chartDatasets = datasets.map((ds, i) => ({
         label: ds.label,
         data: ds.data,
         backgroundColor: (colors[i] || defaultChartColors[i]) + "80",
@@ -2387,7 +2393,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
 
       if (chartRef.current) {
         const c = chartRef.current
-        c.data.labels = d.labels
+        c.data.labels = labels
         c.data.datasets = chartDatasets
         c.options.plugins = {
           legend: ns > 1 ? { position: "bottom" as const, labels: { boxWidth: 10, padding: 8, font: { size: 9 } } } : { display: false },
@@ -2400,7 +2406,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
         if (!ctx) return
         chartRef.current = new ChartJS(ctx, {
           type: "bar",
-          data: { labels: d.labels, datasets: chartDatasets },
+          data: { labels, datasets: chartDatasets },
           options: {
             responsive: true,
             maintainAspectRatio: true,
@@ -2442,32 +2448,32 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
   }, [renderChart])
 
   const updateLabel = (i: number, val: string) => {
-    const next = d.labels.map((l, j) => j === i ? val : l)
+    const next = labels.map((l, j) => j === i ? val : l)
     onUpdate(block.id, { labels: next })
   }
 
   const addLabel = () => {
-    const next = [...d.labels, `Item ${d.labels.length + 1}`]
-    const updatedSeries = d.datasets.map((ds) => ({ ...ds, data: [...ds.data, 0] }))
+    const next = [...labels, `Item ${labels.length + 1}`]
+    const updatedSeries = datasets.map((ds) => ({ ...ds, data: [...ds.data, 0] }))
     onUpdate(block.id, { labels: next, datasets: updatedSeries })
   }
 
   const removeLabel = (i: number) => {
-    if (d.labels.length <= 1) return
-    const next = d.labels.filter((_, j) => j !== i)
-    const updatedSeries = d.datasets.map((ds) => ({ ...ds, data: ds.data.filter((_, j) => j !== i) }))
+    if (labels.length <= 1) return
+    const next = labels.filter((_, j) => j !== i)
+    const updatedSeries = datasets.map((ds) => ({ ...ds, data: ds.data.filter((_, j) => j !== i) }))
     onUpdate(block.id, { labels: next, datasets: updatedSeries })
   }
 
   const updateDatasetLabel = (i: number, val: string) => {
-    const next = d.datasets.map((ds, j) => j === i ? { ...ds, label: val } : ds)
+    const next = datasets.map((ds, j) => j === i ? { ...ds, label: val } : ds)
     onUpdate(block.id, { datasets: next })
   }
 
   const updateDataValue = (seriesIdx: number, labelIdx: number, val: string) => {
     const num = parseFloat(val)
     if (isNaN(num)) return
-    const next = d.datasets.map((ds, j) => {
+    const next = datasets.map((ds, j) => {
       if (j !== seriesIdx) return ds
       const newData = [...ds.data]
       newData[labelIdx] = num
@@ -2477,14 +2483,14 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
   }
 
   const addDataset = () => {
-    const newColors = [...colors, defaultChartColors[d.datasets.length % defaultChartColors.length]]
-    const next = [...d.datasets, { label: `Series ${d.datasets.length + 1}`, data: d.labels.map(() => 0) }]
+    const newColors = [...colors, defaultChartColors[datasets.length % defaultChartColors.length]]
+    const next = [...datasets, { label: `Series ${datasets.length + 1}`, data: labels.map(() => 0) }]
     onUpdate(block.id, { datasets: next, colors: newColors.slice(0, next.length) })
   }
 
   const removeDataset = (i: number) => {
     const newColors = colors.filter((_, j) => j !== i)
-    onUpdate(block.id, { datasets: d.datasets.filter((_, j) => j !== i), colors: newColors })
+    onUpdate(block.id, { datasets: datasets.filter((_, j) => j !== i), colors: newColors })
   }
 
   const updateColor = (i: number, color: string) => {
@@ -2521,10 +2527,10 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
       </BlockSettings>
       <InlineStructuredAi
             context="chart"
-            text={serializeChartForAi({ title: d.title, labels: d.labels, datasets: d.datasets })}
-            display={displayChart({ title: d.title, labels: d.labels, datasets: d.datasets })}
+            text={serializeChartForAi({ title: d.title, labels, datasets })}
+            display={displayChart({ title: d.title, labels, datasets })}
             hasData={hasChartData}
-            current={{ title: d.title, labels: d.labels, datasets: d.datasets }}
+            current={{ title: d.title, labels, datasets }}
             displayProposed={(data) => displayChart({
               title: (data.title ?? "") as string,
               labels: (data.labels ?? []) as string[],
@@ -2552,7 +2558,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
               <thead>
                 <tr>
                   <th className="p-1 text-left font-medium text-muted-foreground w-[140px]">Series</th>
-                  {d.labels.map((label, i) => (
+                  {labels.map((label, i) => (
                     <th key={i} className="p-1 align-top">
                       <div className="relative">
                         <InputBorderless
@@ -2561,7 +2567,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                           className="h-7 text-xs font-mono pr-6"
                           placeholder="Label"
                         />
-                        {d.labels.length > 1 && (
+                        {labels.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeLabel(i)}
@@ -2576,7 +2582,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                 </tr>
               </thead>
               <tbody>
-                {d.datasets.map((ds, i) => (
+                {datasets.map((ds, i) => (
                   <tr key={i}>
                     <td className="p-1">
                       <div className="flex items-center gap-1.5">
@@ -2591,7 +2597,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                             placeholder="Series name"
                             className="h-7 text-xs pr-6"
                           />
-                          {d.datasets.length > 1 && (
+                          {datasets.length > 1 && (
                             <button
                               type="button"
                               onClick={() => removeDataset(i)}
@@ -2603,7 +2609,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                         </div>
                       </div>
                     </td>
-                    {d.labels.map((_, j) => (
+                    {labels.map((_, j) => (
                       <td key={j} className="p-1">
                         <InputBorderless
                           type="number"

@@ -210,7 +210,7 @@ function parseChart(value: unknown): StructuredResult {
         return fail(`dataset "${ds.label}" contains a value exceeding ±${MAX_CHART_MAGNITUDE}`)
       }
     }
-    datasets.push({ label: ds.label.trim(), data })
+    datasets.push({ label: ds.label.trim() || `Series ${i + 1}`, data })
   }
 
   const data = { title, labels, datasets }

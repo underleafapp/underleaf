@@ -324,6 +324,9 @@ function validateBlockContentDeep(type: string, data: Record<string, unknown>, n
       if (labels && datasets) {
         for (let i = 0; i < datasets.length; i++) {
           const ds = datasets[i]
+          if (typeof ds.label !== "string" || !ds.label.trim()) {
+            return `${label}: Dataset ${i + 1} is missing a non-empty "label" (series name). Every dataset must be { label: string, data: number[] }.`
+          }
           if (ds.data && ds.data.length !== labels.length) {
             return `${label}: Dataset "${ds.label || i}" has ${ds.data.length} data points but expected ${labels.length} (matching labels).`
           }
