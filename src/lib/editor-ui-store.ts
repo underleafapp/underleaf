@@ -13,6 +13,7 @@ export interface EditorUIState {
   rightPanelWidth: number
   pinnedBlockTypes: BlockType[]
   showBlockDock: boolean
+  /** Legacy migration flag. PDF is now a publishing/export surface. */
   showPdfPreview: boolean
   leftSidebarTab: "blocks" | "history"
   rightPanelTab: "preview" | "source"
@@ -51,7 +52,8 @@ export const useEditorUIStore = create<EditorUIState>()(
       rightPanelWidth: getInitialPanelWidth("panel-right-width", 480, 360, 0.45),
       pinnedBlockTypes: DEFAULT_PINNED_TYPES,
       showBlockDock: false,
-      showPdfPreview: true,
+      // The web document is the product now. PDF lives in Export PDF.
+      showPdfPreview: false,
       leftSidebarTab: "blocks",
       rightPanelTab: "preview",
       centerTab: "editor",
@@ -75,10 +77,10 @@ export const useEditorUIStore = create<EditorUIState>()(
     }),
     {
       name: "editor-ui",
-      version: 1,
-      // Drop pinned types that no longer exist in ALL_BLOCK_TYPES (e.g. the
-      // removed "cover" block) so persisted state can never render an
-      // undefined icon component.
+      version: 2,
+      // v2 intentionally drops persisted side-by-side PDF state. The previous
+      // preview pane belonged to the PDF-builder product model and must not
+      // reappear for existing beta users after the Notion-style rewrite.
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<EditorUIState>
         return {
@@ -88,6 +90,7 @@ export const useEditorUIStore = create<EditorUIState>()(
                 (ALL_BLOCK_TYPES as readonly string[]).includes(t),
               )
             : DEFAULT_PINNED_TYPES,
+          showPdfPreview: false,
         } as EditorUIState
       },
       partialize: (state) => ({
@@ -95,6 +98,8 @@ export const useEditorUIStore = create<EditorUIState>()(
         rightPanelWidth: state.rightPanelWidth,
         pinnedBlockTypes: state.pinnedBlockTypes,
         showBlockDock: state.showBlockDock,
+        // Retained only while /new still contains the old pane code. New
+        // sessions and migrations always start false.
         showPdfPreview: state.showPdfPreview,
         showBlockIconColors: state.showBlockIconColors,
       }),
