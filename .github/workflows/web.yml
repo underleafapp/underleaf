@@ -2,6 +2,9 @@ name: Web
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - editor-ux
 
 jobs:
   build:
@@ -13,7 +16,12 @@ jobs:
         with:
           bun-version: 1.2.2
 
-      - run: bun install --frozen-lockfile
+      - run: bun install
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bun-lock
+          path: bun.lock
 
       - run: bun run typecheck
 
