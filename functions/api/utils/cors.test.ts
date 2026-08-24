@@ -13,8 +13,18 @@ describe("cors", () => {
     expect(getCorsHeaders(null)).toMatchObject({ "Access-Control-Allow-Origin": "*" })
   })
 
+  it("getCorsHeaders also treats an empty origin as absent", () => {
+    expect(getCorsHeaders("")["Access-Control-Allow-Origin"]).toBe("*")
+  })
+
   it("getCorsHeaders echoes the supplied origin", () => {
     expect(getCorsHeaders("https://x.com")["Access-Control-Allow-Origin"]).toBe("https://x.com")
+  })
+
+  it("getCorsHeaders keeps methods and allowed headers aligned with static defaults", () => {
+    const headers = getCorsHeaders("https://example.com")
+    expect(headers["Access-Control-Allow-Methods"]).toBe(corsHeaders["Access-Control-Allow-Methods"])
+    expect(headers["Access-Control-Allow-Headers"]).toBe(corsHeaders["Access-Control-Allow-Headers"])
   })
 
   it("json builds a JSON response with given status", async () => {
@@ -28,5 +38,20 @@ describe("cors", () => {
     const res = json({}, 200, { "X-Custom": "1" })
     expect(res.headers.get("X-Custom")).toBe("1")
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*")
+  })
+
+  it("json lets caller headers override defaults", () => {
+    const res = json(
+      { error: "bad request" },
+      400,
+      {
+        "Content-Type": "application/problem+json",
+        "Access-Control-Allow-Origin": "https://trusted.example",
+      },
+    )
+
+    expect(res.headers.get("Content-Type")).toBe("application/problem+json")
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://trusted.example")
+    expect(res.headers.get("Access-Control-Allow-Methods")).toBe(corsHeaders["Access-Control-Allow-Methods"])
   })
 })
