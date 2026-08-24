@@ -1,0 +1,100 @@
+import { describe, expect, it, beforeAll, vi } from "vitest"
+import { render, screen } from "@testing-library/react"
+
+// The real createFileRoute requires an active router/generator context; other
+// route tests in this repo stub it the same way. The page component itself is
+// rendered for real, including platejs.
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: unknown) => ({ options }),
+  lazyRouteComponent: (fn: unknown) => fn,
+  Link: (props: Record<string, unknown>) => <a {...props} />,
+  redirect: () => undefined,
+}))
+
+// @platejs/math ships an ESM chunk whose top-level `import "katex/dist/katex.min.css"`
+// cannot be loaded natively by Node while the package stays externalized under
+// Vitest ("Unknown file extension .css"). Stubbing the two entry points keeps
+// that chunk out of the test graph; the smoke test does not exercise math
+// rendering. react-tweet has the same problem (CSS-module imports in its
+// theme files).
+vi.mock("@platejs/math", async () => {
+  // Build the stubs with plate's own factories so they pass internal plugin
+  // validation exactly like the real ones.
+  const { createSlatePlugin } = await import("platejs")
+  const stub = (key: string) => createSlatePlugin({ key })
+  return {
+    BaseEquationPlugin: stub("equation"),
+    BaseInlineEquationPlugin: stub("inline_equation"),
+    MathRules: { markdown: () => [] },
+    insertEquation: vi.fn(),
+    insertInlineEquation: vi.fn(),
+    getEquationHtml: () => "",
+  }
+})
+
+vi.mock("@platejs/math/react", async () => {
+  const { createPlatePlugin } = await import("platejs/react")
+  return {
+    EquationPlugin: createPlatePlugin({ key: "equation" }),
+    InlineEquationPlugin: createPlatePlugin({ key: "inline_equation" }),
+    useEquationElement: () => undefined,
+    useEquationInput: () => undefined,
+  }
+})
+
+vi.mock("react-tweet", () => ({
+  Tweet: () => null,
+  EmbeddedTweet: () => null,
+}))
+
+import { TooltipProvider } from "@/components/ui/plate/tooltip"
+import { Route } from "./compose"
+
+// With autoCodeSplitting the router plugin rewrites `component` into a loader
+// returning `{ component }`; resolve it like settings.test.tsx does.
+let ComposePage: React.ComponentType
+
+beforeAll(async () => {
+  const loader = Route.options.component as unknown as () => Promise<{ component: React.ComponentType }>
+  const resolved = await loader()
+  if (!resolved?.component) throw new Error("compose route component did not resolve")
+  ComposePage = resolved.component
+})
+
+function renderPage() {
+  return render(
+    <TooltipProvider>
+      <ComposePage />
+    </TooltipProvider>,
+  )
+}
+
+describe("ComposePage", () => {
+  it("renders the title input", () => {
+    renderPage()
+    const title = screen.getByLabelText("Document title")
+    expect(title).toHaveValue("Untitled document")
+  })
+
+  it("renders the sample heading content", () => {
+    renderPage()
+    // The heading text also appears in the TOC block's generated list.
+    expect(screen.getAllByText("Welcome to Underleaf").length).toBeGreaterThanOrEqual(1)
+  })
+
+  it("renders the fixed toolbar from FixedToolbarKit", () => {
+    renderPage()
+    // FixedToolbar wraps Radix ToolbarPrimitive.Root -> role="toolbar"
+    expect(screen.getByRole("toolbar")).toBeInTheDocument()
+  })
+
+  it("renders the callout block", () => {
+    renderPage()
+    expect(screen.getByText(/A callout/)).toBeInTheDocument()
+  })
+
+  it("renders a Slate editable surface", () => {
+    const { container } = renderPage()
+    expect(container.querySelector("[data-slate-editor='true']")).not.toBeNull()
+  })
+})

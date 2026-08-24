@@ -5,8 +5,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react"
 import type { TElement, Value } from "platejs"
@@ -57,11 +55,6 @@ import {
   TextUnderlineIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
-import {
-  SlashCommandMenu,
-  type SlashCommandItem,
-  type SlashCommandMenuHandle,
-} from "@/components/slash-command-menu"
 import { cn } from "@/lib/utils"
 import { getDefaultBlockName, getDefaultData, type Block, type BlockData, type BlockType } from "@/types/block"
 
@@ -497,25 +490,6 @@ function FormatToolbar() {
   )
 }
 
-interface SlashState {
-  query: string
-  topIndex: number
-  left: number
-  top: number
-}
-
-function caretPosition(): { left: number; top: number } {
-  const selection = window.getSelection()
-  if (!selection || selection.rangeCount === 0) return { left: window.innerWidth / 2 - 160, top: 160 }
-  const range = selection.getRangeAt(0).cloneRange()
-  range.collapse(false)
-  const rect = range.getBoundingClientRect()
-  return {
-    left: Math.max(12, Math.min(window.innerWidth - 320, rect.left)),
-    top: Math.max(12, Math.min(window.innerHeight - 360, rect.bottom + 8)),
-  }
-}
-
 export interface PlateDocumentEditorProps {
   draftId: string
   blocks: Block[]
@@ -540,8 +514,6 @@ export function PlateDocumentEditor({
   const blocksRef = useRef(blocks)
   blocksRef.current = blocks
   const lastEmittedSignatureRef = useRef<string | null>(null)
-  const slashMenuRef = useRef<SlashCommandMenuHandle>(null)
-  const [slash, setSlash] = useState<SlashState | null>(null)
 
   const editor = usePlateEditor({
     id: `underleaf:${draftId}`,
@@ -588,64 +560,7 @@ export function PlateDocumentEditor({
     if (!Array.isArray(path) || path.length === 0) return
     const top = currentEditor.children[path[0]] as RichElement | undefined
     if (typeof top?.id === "string") onSelectBlock?.(top.id)
-    if (slash && path[0] !== slash.topIndex) setSlash(null)
-  }, [onSelectBlock, slash])
-
-  const selectSlashCommand = useCallback((item: SlashCommandItem) => {
-    if (!editor || !slash) return
-    const current = editor.children[slash.topIndex] as RichElement | undefined
-    if (!current) {
-      setSlash(null)
-      return
-    }
-
-    const baseData = getDefaultData(item.type) as Record<string, unknown>
-    const block: Block = {
-      id: typeof current.id === "string" && current.id ? current.id : crypto.randomUUID(),
-      type: item.type,
-      data: { ...baseData, ...(item.initialData ?? {}) } as BlockData,
-    }
-    const replacement = blockToPlate(editor, block)
-    editor.tf.replaceNodes(replacement as any, { at: [slash.topIndex], select: true })
-    setSlash(null)
-    requestAnimationFrame(() => editor.tf.focus())
-  }, [editor, slash])
-
-  const handleEditorKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!editor) return
-
-    if (slash) {
-      if (slashMenuRef.current?.handleKeyDown(event)) return
-
-      if (event.key === "Backspace") {
-        setSlash((current) => {
-          if (!current) return null
-          if (current.query.length === 0) return null
-          return { ...current, query: current.query.slice(0, -1) }
-        })
-        return
-      }
-
-      if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        setSlash((current) => current ? { ...current, query: current.query + event.key } : current)
-      }
-      return
-    }
-
-    if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return
-    const path = editor.selection?.anchor?.path
-    if (!Array.isArray(path) || path.length === 0) return
-    const topIndex = path[0]
-    const current = editor.children[topIndex] as RichElement | undefined
-    if (!current || current.type !== "p") return
-    const currentText = editor.api.string([topIndex])
-    if (currentText.trim().length > 0) return
-
-    requestAnimationFrame(() => {
-      const position = caretPosition()
-      setSlash({ query: "", topIndex, ...position })
-    })
-  }, [editor, slash])
+  }, [onSelectBlock])
 
   if (!editor) return null
 
@@ -664,27 +579,11 @@ export function PlateDocumentEditor({
             <FormatToolbar />
             <PlateContent
               className="min-h-[60vh] w-full outline-none selection:bg-primary/20 [&_[data-slate-placeholder]]:text-muted-foreground/45"
-              placeholder="Type '/' for commands or just start writing…"
+              placeholder="Start writing…"
               spellCheck
-              onKeyDown={handleEditorKeyDown}
             />
           </div>
         </div>
-
-        {slash && (
-          <div
-            className="fixed z-[80]"
-            style={{ left: slash.left, top: slash.top }}
-            onMouseDown={(event) => event.preventDefault()}
-          >
-            <SlashCommandMenu
-              ref={slashMenuRef}
-              query={slash.query}
-              onSelect={selectSlashCommand}
-              onClose={() => setSlash(null)}
-            />
-          </div>
-        )}
       </Plate>
     </BridgeContext.Provider>
   )
