@@ -419,6 +419,10 @@ export function DocumentCanvas({
         onTouchStart={releaseSpySuppression}
         onPointerDown={releaseSpySuppression}
         onPaste={(event) => {
+          const target = event.target as HTMLElement | null
+          if (target && target.closest("textarea, input, [contenteditable='true'], [data-editor-primary]")) {
+            return
+          }
           const text = event.clipboardData?.getData("text/plain")
           if (!text) return
           const isMultiBlock = text.includes("\n\n") || /^#+\s/m.test(text) || /^```/m.test(text) || /^[-*+]\s/m.test(text) || /^\d+\.\s/m.test(text)
@@ -432,13 +436,42 @@ export function DocumentCanvas({
         }}
         onClick={(e) => {
           const target = e.target as HTMLElement
-          if (target.closest("[data-canvas-block-id]") || target.closest("button") || target.closest("[role='dialog']") || target.closest("[data-slash-menu]")) {
+          if (
+            target.closest("[data-canvas-block-id]") ||
+            target.closest("button") ||
+            target.closest("[role='dialog']") ||
+            target.closest("[data-slash-menu]") ||
+            target.closest("input") ||
+            target.closest("textarea")
+          ) {
             return
           }
+
           if (blocks.length === 0) {
             onAddFirstBlock()
             return
           }
+
+          // Check if click is on/next to a specific row in the side margin
+          if (rowRefs.current && e.clientY > 0) {
+            let matchedBlockId: string | null = null
+            for (const block of blocks) {
+              const el = rowRefs.current.get(block.id)
+              if (el) {
+                const rect = el.getBoundingClientRect()
+                if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                  matchedBlockId = block.id
+                  break
+                }
+              }
+            }
+            if (matchedBlockId) {
+              handleBlockSelect(matchedBlockId)
+              focusEditorBlock(matchedBlockId)
+              return
+            }
+          }
+
           const lastBlock = blocks[blocks.length - 1]
           if (lastBlock.type === "paragraph") {
             const pData = lastBlock.data as { content?: string }
@@ -485,7 +518,26 @@ export function DocumentCanvas({
                   </div>
                 </SortableContext>
               </DndContext>
-              <div className="flex-1 min-h-[200px] cursor-text w-full" aria-hidden="true" />
+              <div
+                className="flex-1 min-h-[200px] cursor-text w-full"
+                aria-hidden="true"
+                data-canvas-bottom-dropzone="true"
+                onClick={() => {
+                  if (blocks.length === 0) {
+                    onAddFirstBlock()
+                    return
+                  }
+                  const lastBlock = blocks[blocks.length - 1]
+                  if (lastBlock.type === "paragraph") {
+                    const pData = lastBlock.data as { content?: string }
+                    if (!pData?.content || !pData.content.trim()) {
+                      focusEditorBlock(lastBlock.id)
+                      return
+                    }
+                  }
+                  onInsertAfter(lastBlock.id, "paragraph")
+                }}
+              />
             </>
           )}
         </div>

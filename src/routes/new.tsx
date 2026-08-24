@@ -40,6 +40,9 @@ import {
   updateBlockData,
   turnBlockInto,
   extractBlockText,
+  setBlockPrimaryText,
+  createBlockWithText,
+  isMergeableBlock,
 } from "@/lib/block-operations"
 import { Analytics } from "@/lib/analytics"
 import { useAuth } from "@/lib/auth"
@@ -3087,27 +3090,10 @@ function NewAssignment() {
     const currentBlock = currentBlocks[index]
 
     pushUndo()
-    const updatedCurrent: Block = {
-      ...currentBlock,
-      data: {
-        ...currentBlock.data,
-        ...(currentBlock.type === "heading" ? { text: remainingText } : { content: remainingText }),
-      } as BlockData,
-    }
+    const updatedCurrent = setBlockPrimaryText(currentBlock, remainingText)
 
-    const newId = crypto.randomUUID()
     const defaults = blockDefaults[type as keyof BlockDefaultsMap] as Record<string, unknown> | undefined
-    const baseData = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
-    const newBlockData = {
-      ...baseData,
-      ...(type === "heading" ? { text: newBlockText } : { content: newBlockText }),
-    }
-    const newBlock: Block = {
-      id: newId,
-      type,
-      data: newBlockData as BlockData,
-      name: getDefaultBlockName(type),
-    }
+    const newBlock = createBlockWithText(type, newBlockText, defaults)
 
     const nextBlocks = [
       ...currentBlocks.slice(0, index),
@@ -3117,9 +3103,9 @@ function NewAssignment() {
     ]
 
     useDraftStore.getState().setBlocks(nextBlocks)
-    setSelectedId(newId)
-    setActiveBlockId(newId)
-    focusEditorBlock(newId, "start", "nearest")
+    setSelectedId(newBlock.id)
+    setActiveBlockId(newBlock.id)
+    focusEditorBlock(newBlock.id, "start", "nearest")
   }
 
   const mergeCanvasBlockWithPrevious = (blockId: string, currentText = "") => {
@@ -3128,21 +3114,14 @@ function NewAssignment() {
     const index = currentBlocks.findIndex((b) => b.id === blockId)
     if (index <= 0) return
     const prevBlock = currentBlocks[index - 1]
+    const hasCurrentContent = Boolean(currentText && currentText.trim().length > 0)
 
-    if (prevBlock.type === "paragraph" || prevBlock.type === "heading" || prevBlock.type === "section") {
+    if (isMergeableBlock(prevBlock.type)) {
       pushUndo()
-      const prevData = prevBlock.data as Record<string, unknown>
-      const prevText = String(prevData.content ?? prevData.text ?? prevData.heading ?? "")
+      const prevText = extractBlockText(prevBlock)
       const prevTextLen = prevText.length
       const mergedText = prevText + currentText
-
-      const updatedPrev: Block = {
-        ...prevBlock,
-        data: {
-          ...prevData,
-          ...(prevBlock.type === "heading" ? { text: mergedText } : { content: mergedText }),
-        } as BlockData,
-      }
+      const updatedPrev = setBlockPrimaryText(prevBlock, mergedText)
 
       const nextBlocks = [
         ...currentBlocks.slice(0, index - 1),
@@ -3155,7 +3134,14 @@ function NewAssignment() {
       setActiveBlockId(prevBlock.id)
       focusEditorBlock(prevBlock.id, prevTextLen, "nearest")
     } else {
-      deleteActiveBlockEmpty(blockId)
+      if (!hasCurrentContent) {
+        deleteActiveBlockEmpty(blockId)
+        focusEditorBlock(prevBlock.id, "end", "nearest")
+      } else {
+        setSelectedId(prevBlock.id)
+        setActiveBlockId(prevBlock.id)
+        focusEditorBlock(prevBlock.id, "end", "nearest")
+      }
     }
   }
 

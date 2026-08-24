@@ -18,7 +18,50 @@ export function setCaretPosition(element: HTMLElement, caret?: CaretTarget): voi
     return
   }
 
-  // Handle contenteditable / ProseMirror
+  // Check for ProseMirror / TipTap editor instance first to preserve transactional state
+  const pmElement = element.classList.contains("ProseMirror")
+    ? element
+    : (element.querySelector<HTMLElement>(".ProseMirror") ?? element)
+
+  const editor = (pmElement as any)?.editor ?? (element as any).editor
+  const editorView = (pmElement as any)?.editorView ?? (element as any).editorView ?? editor?.view
+
+  if (editor && typeof editor.commands?.focus === "function") {
+    if (caret === "start") {
+      editor.commands.focus("start")
+      return
+    }
+    if (caret === "end") {
+      editor.commands.focus("end")
+      return
+    }
+    if (typeof caret === "number") {
+      const docSize = editor.state?.doc?.content?.size ?? 0
+      const targetPos = Math.max(1, Math.min(caret + 1, docSize))
+      editor.commands.focus(targetPos)
+      return
+    }
+  }
+
+  if (editorView && editorView.state && typeof editorView.dispatch === "function") {
+    const { state, dispatch } = editorView
+    const docSize = state.doc.content.size
+    let targetPos: number
+    if (caret === "start") targetPos = 1
+    else if (caret === "end") targetPos = Math.max(1, docSize - 1)
+    else targetPos = Math.max(1, Math.min(caret + 1, docSize))
+
+    editorView.focus()
+    try {
+      const sel = (state.selection.constructor as any).near(state.doc.resolve(targetPos))
+      dispatch(state.tr.setSelection(sel))
+      return
+    } catch {
+      // Fallback to DOM range
+    }
+  }
+
+  // Handle generic contenteditable / native Range fallback
   const editable = element.isContentEditable
     ? element
     : (element.querySelector<HTMLElement>("[contenteditable='true']") ?? element)

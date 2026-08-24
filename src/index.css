@@ -417,8 +417,6 @@ html.mac.dark ::-webkit-scrollbar-thumb:hover {
 /* TipTap / ProseMirror editor caret and cursor visibility fixes for macOS WebKit */
 .ProseMirror {
   caret-color: var(--color-foreground, currentColor) !important;
-  font-size: 1rem;
-  line-height: 1.65;
 }
 
 .ProseMirror:focus {

@@ -54,7 +54,7 @@ import ReactCrop, { type Crop } from "react-image-crop"
 import "react-image-crop/dist/ReactCrop.css"
 
 import { useAuth } from "@/lib/auth"
-import type { Block, BlockType, HeadingBlockData, ParagraphBlockData, SectionBlockData, CodeBlockData, ImageBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, DrawingBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, BlockType, HeadingBlockData, ParagraphBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, DrawingBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner, previewCommand, slugifyFileName } from "@/lib/code-runners"
 import { isDesktop } from "@/lib/desktop-env"
 import { getDefaultBlockName } from "@/types/block"
@@ -65,7 +65,9 @@ import { Draw, SWATCHES_COMPACT, type DrawHandle, type Stroke } from "drawesome"
 import "drawesome/styles.css"
 import { serializeTableForAi, serializeChartForAi, displayTable, displayChart, bulletsToText, textToBullets } from "@/lib/inline-ai-format"
 import { ColorPicker } from "@/components/ui/color-picker"
-import { useActiveBlockActions } from "@/components/active-block-actions"
+import { useActiveBlockActions, ActiveBlockActionsProvider } from "@/components/active-block-actions"
+import { createBlockWithText } from "@/lib/block-operations"
+import { focusEditorBlock } from "@/lib/editor-navigation"
 
 const EquationPdfPreview = lazy(() => import("@/components/equation-pdf-preview").then((m) => ({ default: m.EquationPdfPreview })))
 
@@ -120,6 +122,7 @@ function BlockEditorInner(props: BlockEditorProps) {
     case "section": return <SectionEditor {...props} />
     case "code": return <CodeEditor {...props} />
     case "image": return <ImageEditor {...props} />
+    case "problem": return <ProblemEditor {...props} />
     case "table": return <TableEditor {...props} />
     case "toc": return <TocEditor {...props} />
     case "appendix": return <AppendixEditor {...props} />
@@ -1141,6 +1144,88 @@ function DescriptionSection({
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as ProblemBlockData
+  const [numError, setNumError] = useState<string | null>(null)
+  const [solutionOpen, setSolutionOpen] = useState(Boolean(d.solution?.trim()))
+  const boxed = (d.variant || "standard") === "boxed"
+
+  return (
+    <div className="space-y-1 w-full min-w-0">
+      <BlockSettings>
+        <SettingsSection title="Style">
+          <VariantPicker
+            value={d.variant || "standard"}
+            onChange={(v) => onUpdate(block.id, { variant: v })}
+            options={[
+              { value: "standard", label: "Standard", preview: <div className="flex flex-col gap-px w-full text-left"><div className="text-[10px] font-bold leading-tight">Problem 1</div><div className="text-[8px] text-muted-foreground leading-tight">question</div><div className="text-[8px] text-muted-foreground italic leading-tight">solution</div></div> },
+              { value: "compact", label: "Compact", preview: <div className="flex flex-col w-full text-left"><div className="text-[8px] leading-tight"><span className="font-bold">Problem 1</span><span className="text-muted-foreground"> question</span></div><div className="text-[7px] text-muted-foreground italic leading-tight">solution</div></div> },
+              { value: "boxed", label: "Boxed", preview: <div className="flex flex-col border border-border rounded-sm w-full text-left"><div className="px-1.5 py-1"><div className="flex flex-col gap-px"><div className="text-[10px] font-bold leading-tight">Problem 1</div><div className="text-[8px] text-muted-foreground leading-tight">question</div></div></div></div> },
+            ]}
+          />
+        </SettingsSection>
+        <SettingsSection title="Numbering">
+          <SettingsRow label="Problem #">
+            <InputBorderless
+              type="number"
+              min={1}
+              value={d.number}
+              onChange={(e) => {
+                const v = parseInt(e.target.value)
+                if (isNaN(v) || v < 1) setNumError("Must be a positive number")
+                else setNumError(null)
+                onUpdate(block.id, { number: v || 1 })
+              }}
+              className={cn("h-8 w-20", numError && "border-destructive")}
+            />
+          </SettingsRow>
+          <FieldError message={numError} />
+        </SettingsSection>
+        <SettingsSection title="Appearance">
+          <SettingsRow label="Font">
+            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
+          </SettingsRow>
+        </SettingsSection>
+      </BlockSettings>
+      <div className={cn("space-y-1.5 transition-all w-full min-w-0", boxed ? "rounded-xl border bg-card/60 p-3 shadow-xs" : "py-1")}>
+        <div className="flex items-center gap-2">
+          <p className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 font-mono font-semibold text-xs border border-amber-500/20">
+            Problem {d.number ?? 1}
+          </p>
+          <button
+            type="button"
+            onClick={() => setSolutionOpen((o) => !o)}
+            className="text-[11px] text-muted-foreground hover:text-foreground font-medium transition-colors cursor-pointer ml-auto"
+          >
+            {solutionOpen ? "▾ Hide Solution" : "▸ Show Solution"}
+          </button>
+        </div>
+        <MarkdownEditor
+          value={d.question}
+          onChange={(v) => onUpdate(block.id, { question: v })}
+          placeholder="State the problem / question..."
+          style={fontStyle(d.fontFamily)}
+          variant="inline"
+          minHeight="40px"
+        />
+        {solutionOpen && (
+          <div className="pl-3 border-l-2 border-amber-500/30 dark:border-amber-500/20 mt-2 space-y-1">
+            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Solution</p>
+            <MarkdownEditor
+              value={d.solution}
+              onChange={(v) => onUpdate(block.id, { solution: v })}
+              placeholder="Write the step-by-step solution..."
+              style={fontStyle(d.fontFamily)}
+              variant="inline"
+              minHeight="40px"
+            />
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -3245,6 +3330,55 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
 
   const rows = flattenTree(tree)
 
+  const transformItem = (row: (typeof rows)[number], targetType: BlockType, initialData?: Record<string, unknown>) => {
+    if (rows.length <= 1) {
+      if (activeActions?.transformCurrentBlock) {
+        activeActions.transformCurrentBlock(targetType, initialData)
+      }
+      return
+    }
+
+    const rowIndex = rows.findIndex((r) => r.node.id === row.node.id)
+    const rowsBefore = rows.slice(0, rowIndex)
+    const rowsAfter = rows.slice(rowIndex + 1)
+
+    const currentBlocks = useDraftStore.getState().blocks
+    const blockIndex = currentBlocks.findIndex((b) => b.id === block.id)
+    if (blockIndex === -1) return
+
+    const itemText = (initialData?.text as string) || (initialData?.content as string) || row.node.text
+    const newBlock = createBlockWithText(targetType, itemText, initialData)
+
+    const replacementBlocks: Block[] = []
+    if (rowsBefore.length > 0) {
+      const beforeItems = serializeListItems(rowsBefore.map((r) => r.node), d.ordered)
+      replacementBlocks.push({
+        ...block,
+        id: crypto.randomUUID(),
+        data: { ...d, items: beforeItems },
+      })
+    }
+
+    replacementBlocks.push(newBlock)
+
+    if (rowsAfter.length > 0) {
+      const afterItems = serializeListItems(rowsAfter.map((r) => r.node), d.ordered)
+      replacementBlocks.push({
+        ...block,
+        id: crypto.randomUUID(),
+        data: { ...d, items: afterItems },
+      })
+    }
+
+    useDraftStore.getState().setBlocks([
+      ...currentBlocks.slice(0, blockIndex),
+      ...replacementBlocks,
+      ...currentBlocks.slice(blockIndex + 1),
+    ])
+    useDraftStore.getState().setSelectedId(newBlock.id)
+    focusEditorBlock(newBlock.id, "end", "nearest")
+  }
+
   return (
     <div className="space-y-0.5 py-0.5 w-full min-w-0">
       <BlockSettings>
@@ -3299,59 +3433,97 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
           <div key={row.node.id} className="group/list-row relative flex items-start gap-2 w-full min-w-0" style={{ paddingLeft: row.depth * 20 }}>
             <span className="w-4 shrink-0 select-none pt-0.5 text-center text-sm leading-6 text-muted-foreground/80 font-medium">{d.ordered ? `${row.number}.` : "•"}</span>
             <div className="flex-1 min-w-0">
-              <RichTextEditor
-                value={row.node.text}
-                onChange={(text) => updateItemText(row.path, text)}
-                placeholder={`Item ${row.number}`}
-                ariaLabel={`List item ${row.number}`}
-                singleLine={true}
-                hideMenuBar={true}
-                minHeight="24px"
-                style={fontStyle(d.fontFamily)}
-                editorClass="h-auto flex-1 min-w-0 border-none bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent placeholder:text-muted-foreground/30 leading-relaxed text-sm"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    if (row.node.text.trim() === "") {
-                      if (row.depth > 0) {
-                        outdentItem(row.path)
-                      } else if (rows.length <= 1) {
-                        if (activeActions?.transformCurrentBlock) {
-                          activeActions.transformCurrentBlock("paragraph", { content: "" })
-                        } else {
-                          activeActions?.removeCurrentBlock()
-                        }
+              <ActiveBlockActionsProvider
+                actions={{
+                  createNextBlock: () => {
+                    addItemAfter(row.path)
+                  },
+                  removeCurrentBlock: () => {
+                    if (rows.length <= 1) {
+                      if (activeActions?.transformCurrentBlock) {
+                        activeActions.transformCurrentBlock("paragraph", { content: "" })
                       } else {
-                        removeItem(row.path)
-                        activeActions?.createNextBlock("paragraph")
+                        activeActions?.removeCurrentBlock()
                       }
                     } else {
-                      addItemAfter(row.path)
+                      removeItem(row.path)
                     }
-                    return true
-                  }
-                  if (e.key === "Backspace") {
-                    if (row.node.text === "") {
-                      if (row.depth > 0) {
-                        outdentItem(row.path)
-                      } else if (rows.length <= 1) {
-                        if (activeActions?.transformCurrentBlock) {
-                          activeActions.transformCurrentBlock("paragraph", { content: "" })
+                  },
+                  transformCurrentBlock: (targetType: BlockType, initialData?: Record<string, unknown>) => {
+                    transformItem(row, targetType, initialData)
+                  },
+                  splitCurrentBlock: () => {
+                    addItemAfter(row.path)
+                  },
+                  mergeWithPreviousBlock: () => {
+                    if (row.depth > 0) {
+                      outdentItem(row.path)
+                    } else if (rows.length <= 1) {
+                      if (activeActions?.transformCurrentBlock) {
+                        activeActions.transformCurrentBlock("paragraph", { content: "" })
+                      } else {
+                        activeActions?.removeCurrentBlock()
+                      }
+                    } else {
+                      removeItem(row.path)
+                    }
+                  },
+                }}
+              >
+                <RichTextEditor
+                  value={row.node.text}
+                  onChange={(text) => updateItemText(row.path, text)}
+                  placeholder={`Item ${row.number}`}
+                  ariaLabel={`List item ${row.number}`}
+                  singleLine={true}
+                  hideMenuBar={true}
+                  minHeight="24px"
+                  style={fontStyle(d.fontFamily)}
+                  editorClass="h-auto flex-1 min-w-0 border-none bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent placeholder:text-muted-foreground/30 leading-relaxed text-sm"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      if (row.node.text.trim() === "") {
+                        if (row.depth > 0) {
+                          outdentItem(row.path)
+                        } else if (rows.length <= 1) {
+                          if (activeActions?.transformCurrentBlock) {
+                            activeActions.transformCurrentBlock("paragraph", { content: "" })
+                          } else {
+                            activeActions?.removeCurrentBlock()
+                          }
                         } else {
-                          activeActions?.removeCurrentBlock()
+                          removeItem(row.path)
+                          activeActions?.createNextBlock("paragraph")
                         }
                       } else {
-                        removeItem(row.path)
+                        addItemAfter(row.path)
                       }
                       return true
                     }
-                  }
-                  if (e.key === "Tab") {
-                    if (e.shiftKey) outdentItem(row.path)
-                    else indentItem(row.path)
-                    return true
-                  }
-                }}
-              />
+                    if (e.key === "Backspace") {
+                      if (row.node.text === "") {
+                        if (row.depth > 0) {
+                          outdentItem(row.path)
+                        } else if (rows.length <= 1) {
+                          if (activeActions?.transformCurrentBlock) {
+                            activeActions.transformCurrentBlock("paragraph", { content: "" })
+                          } else {
+                            activeActions?.removeCurrentBlock()
+                          }
+                        } else {
+                          removeItem(row.path)
+                        }
+                        return true
+                      }
+                    }
+                    if (e.key === "Tab") {
+                      if (e.shiftKey) outdentItem(row.path)
+                      else indentItem(row.path)
+                      return true
+                    }
+                  }}
+                />
+              </ActiveBlockActionsProvider>
             </div>
             <div className="absolute -right-1 top-0 hidden items-center gap-0.5 opacity-0 transition-opacity group-focus-within/list-row:opacity-100 group-hover/list-row:opacity-100 md:flex">
               <Button variant="ghost" size="icon-xs" title="Indent" onClick={() => indentItem(row.path)} disabled={isFirstInLevel}><TextIndentIcon weight="regular" /></Button>

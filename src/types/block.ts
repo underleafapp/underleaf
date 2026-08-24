@@ -6,6 +6,7 @@ export const ALL_BLOCK_TYPES = [
   "section",
   "code",
   "image",
+  "problem",
   "table",
   "toc",
   "appendix",
@@ -68,6 +69,7 @@ export const TEXT_FONT_BLOCK_TYPES: readonly BlockType[] = [
   "heading",
   "paragraph",
   "section",
+  "problem",
   "appendix",
   "callout",
   "blockquote",
@@ -91,12 +93,14 @@ export type CoverVariant = "centered" | "minimal" | "academic"
 export type SectionVariant = "plain" | "decorative"
 export type CodeVariant = "default" | "minimal" | "bordered" | "terminal"
 export type TableVariant = "default" | "minimal"
+export type ProblemVariant = "standard" | "compact" | "boxed"
 export type HrVariant = "line" | "dashed" | "dotted" | "thick" | "spacer"
 
 export type StyleDefaults = {
   section?: SectionVariant
   code?: CodeVariant
   table?: TableVariant
+  problem?: ProblemVariant
   hr?: HrVariant
   callout?: CalloutVariant
   blockquote?: BlockquoteVariant
@@ -169,6 +173,13 @@ export interface ImageBlockData extends WithCaption, WithAlignment {
   naturalWidth?: number
   naturalHeight?: number
   crop?: CropRect
+}
+
+export interface ProblemBlockData extends WithTextFont {
+  number: number
+  question: string
+  solution: string
+  variant?: ProblemVariant
 }
 
 export interface TableBlockData extends WithCaption {
@@ -361,6 +372,7 @@ export type BlockData =
   | SectionBlockData
   | CodeBlockData
   | ImageBlockData
+  | ProblemBlockData
   | TableBlockData
   | TocBlockData
   | AppendixBlockData
@@ -403,6 +415,7 @@ export function getDefaultBlockName(type: BlockType): string {
     section: "Section",
     code: "Code Block",
     image: "Image",
+    problem: "Problem",
     table: "Table",
     toc: "Table of Contents",
     appendix: "Appendix",
@@ -440,6 +453,8 @@ export function getDefaultData(type: BlockType): Block["data"] {
       return { language: "python", code: "" }
     case "image":
       return { file: null, preview: "", caption: "", width: "100%" }
+    case "problem":
+      return { number: 1, question: "", solution: "" }
     case "table":
       return { caption: "", headers: ["", "", ""], rows: [["", "", ""], ["", "", ""], ["", "", ""]], showHeader: true }
     case "toc":

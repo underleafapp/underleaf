@@ -11,6 +11,12 @@ import {
   removeBlockById,
   removeBlocksById,
   updateBlockData,
+  turnBlockInto,
+  parseMarkdownToBlocks,
+  createBlockWithText,
+  setBlockPrimaryText,
+  isMergeableBlock,
+  isTextLikeBlock,
 } from "./block-operations"
 
 function block(id: string, name?: string): Block {
@@ -340,8 +346,6 @@ describe("updateBlockData", () => {
   })
 })
 
-import { turnBlockInto, parseMarkdownToBlocks } from "./block-operations"
-
 describe("turnBlockInto", () => {
   it("turns a heading into a paragraph retaining text", () => {
     const headingBlock: Block = {
@@ -430,6 +434,48 @@ $$`
   it("returns empty array for empty string", () => {
     expect(parseMarkdownToBlocks("")).toEqual([])
     expect(parseMarkdownToBlocks("   \n\n  ")).toEqual([])
+  })
+})
+
+describe("setBlockPrimaryText & createBlockWithText", () => {
+  it("creates block with appropriate primary text", () => {
+    const heading = createBlockWithText("heading", "My Title")
+    expect(heading.type).toBe("heading")
+    expect((heading.data as any).text).toBe("My Title")
+
+    const quote = createBlockWithText("blockquote", "Deep thought")
+    expect(quote.type).toBe("blockquote")
+    expect((quote.data as any).quote).toBe("Deep thought")
+
+    const code = createBlockWithText("code", "console.log('hi')")
+    expect(code.type).toBe("code")
+    expect((code.data as any).code).toBe("console.log('hi')")
+  })
+
+  it("updates primary text preserving other properties", () => {
+    const heading: Block = {
+      id: "h1",
+      type: "heading",
+      name: "Heading",
+      data: { text: "Old Title", level: 2, variant: "decorative", accentColor: "#ff0000" },
+    }
+    const updated = setBlockPrimaryText(heading, "New Title")
+    expect((updated.data as any).text).toBe("New Title")
+    expect((updated.data as any).level).toBe(2)
+    expect((updated.data as any).variant).toBe("decorative")
+    expect((updated.data as any).accentColor).toBe("#ff0000")
+  })
+
+  it("checks mergeability and text-likeness correctly", () => {
+    expect(isMergeableBlock("paragraph")).toBe(true)
+    expect(isMergeableBlock("heading")).toBe(true)
+    expect(isMergeableBlock("code")).toBe(false)
+    expect(isMergeableBlock("table")).toBe(false)
+    expect(isMergeableBlock("image")).toBe(false)
+
+    expect(isTextLikeBlock("paragraph")).toBe(true)
+    expect(isTextLikeBlock("code")).toBe(true)
+    expect(isTextLikeBlock("image")).toBe(false)
   })
 })
 
