@@ -28,6 +28,11 @@ describe("isMac", () => {
     expect(isMac()).toBe(true)
   })
 
+  it("detects iPod", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("iPod")
+    expect(isMac()).toBe(true)
+  })
+
   it("returns false for non-Mac platforms", () => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
     expect(isMac()).toBe(false)
@@ -55,6 +60,43 @@ describe("modDisplay", () => {
     expect(modDisplay("Cmd+Enter")).toBe("⌘⏎")
     expect(modDisplay("Cmd+Shift+Enter")).toBe("⇧⌘⏎")
     expect(modDisplay("Cmd+/")).toBe("⌘/")
+  })
+
+  it("treats Ctrl as the canonical command modifier", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
+    expect(modDisplay("Ctrl+K")).toBe("Ctrl+K")
+
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel")
+    expect(modDisplay("Ctrl+K")).toBe("⌘K")
+  })
+
+  it("deduplicates command aliases and repeated modifiers", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
+    expect(modDisplay("Cmd+Ctrl+Shift+Shift+K")).toBe("Ctrl+Shift+K")
+  })
+
+  it("canonicalizes modifier order regardless of input order", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
+    expect(modDisplay("Shift+Alt+Cmd+K")).toBe("Ctrl+Alt+Shift+K")
+
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel")
+    expect(modDisplay("Cmd+Alt+Shift+K")).toBe("⇧⌥⌘K")
+  })
+
+  it("renders directional keys with platform-independent glyphs", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
+    expect(modDisplay("Cmd+Up")).toBe("Ctrl+↑")
+    expect(modDisplay("Alt+Down")).toBe("Alt+↓")
+    expect(modDisplay("Shift+Left")).toBe("Shift+←")
+    expect(modDisplay("Right")).toBe("→")
+  })
+
+  it("normalizes mixed legacy symbols and canonical tokens", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
+    expect(modDisplay("⌘⇧K+Alt")).toBe("Ctrl+Alt+Shift+K")
+
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel")
+    expect(modDisplay("⌥⌘Y+Shift")).toBe("⇧⌥⌘Y")
   })
 
   it("renders a bare modifier without a trailing separator", () => {
