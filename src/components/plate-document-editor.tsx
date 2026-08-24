@@ -1,4 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react"
 import type { TElement, Value } from "platejs"
 import {
   Plate,
@@ -10,6 +20,11 @@ import {
   usePlateEditor,
   type PlateElementProps,
 } from "platejs/react"
+import {
+  BlockquoteRules,
+  HeadingRules,
+  HorizontalRuleRules,
+} from "@platejs/basic-nodes"
 import {
   BlockquotePlugin,
   BoldPlugin,
@@ -42,6 +57,11 @@ import {
   TextUnderlineIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
+import {
+  SlashCommandMenu,
+  type SlashCommandItem,
+  type SlashCommandMenuHandle,
+} from "@/components/slash-command-menu"
 import { cn } from "@/lib/utils"
 import { getDefaultBlockName, getDefaultData, type Block, type BlockData, type BlockType } from "@/types/block"
 
@@ -61,7 +81,7 @@ type RichElement = TElement & {
 
 interface BridgeContextValue {
   renderLegacyBlock?: (block: Block) => ReactNode
-  onUpdateLegacyBlock?: (id: string, patch: Record<string, unknown>) => void
+  blocksById?: ReadonlyMap<string, Block>
 }
 
 const BridgeContext = createContext<BridgeContextValue>({})
@@ -147,7 +167,12 @@ function LegacyBlockElement(props: PlateElementProps) {
     return <PlateElement {...props}>{props.children}</PlateElement>
   }
 
-  const block: Block = {
+  // Legacy custom editors still write to Block[] during the migration. Read
+  // their current domain value by stable id rather than freezing blockData in
+  // the Slate void node. This avoids replacing the whole Plate value on every
+  // nested field keystroke and keeps those editors focused while they migrate.
+  const liveBlock = typeof element.id === "string" ? bridge.blocksById?.get(element.id) : undefined
+  const block: Block = liveBlock ?? {
     id: element.id || crypto.randomUUID(),
     type,
     name: element.blockName,
@@ -156,7 +181,7 @@ function LegacyBlockElement(props: PlateElementProps) {
   }
 
   return (
-    <PlateElement {...props} className="my-3 rounded-xl border border-transparent px-2 py-1 hover:border-border/70 hover:bg-muted/20 transition-colors">
+    <PlateElement {...props} className="my-3 rounded-xl border border-transparent px-2 py-1 transition-colors hover:border-border/70 hover:bg-muted/20">
       <div contentEditable={false} className="relative min-w-0">
         {bridge.renderLegacyBlock ? (
           bridge.renderLegacyBlock(block)
@@ -180,16 +205,35 @@ const UnderleafVoidPlugin = createPlatePlugin({
   },
 }).withComponent(LegacyBlockElement)
 
+function configuredHeading(plugin: typeof H1Plugin, component: (props: PlateElementProps) => ReactNode) {
+  return plugin
+    .configure({
+      inputRules: [HeadingRules.markdown()],
+      rules: {
+        break: { empty: "reset" },
+        delete: { start: "reset" },
+      },
+    })
+    .withComponent(component as any)
+}
+
 const editorPlugins = [
   ParagraphPlugin.withComponent(ParagraphElement),
-  H1Plugin.withComponent(H1Element),
-  H2Plugin.withComponent(H2Element),
-  H3Plugin.withComponent(H3Element),
-  H4Plugin.withComponent(H4Element),
-  H5Plugin.withComponent(H5Element),
-  H6Plugin.withComponent(H6Element),
-  BlockquotePlugin.withComponent(QuoteElement),
-  HorizontalRulePlugin.withComponent(HrElement),
+  configuredHeading(H1Plugin, H1Element),
+  configuredHeading(H2Plugin as typeof H1Plugin, H2Element),
+  configuredHeading(H3Plugin as typeof H1Plugin, H3Element),
+  configuredHeading(H4Plugin as typeof H1Plugin, H4Element),
+  configuredHeading(H5Plugin as typeof H1Plugin, H5Element),
+  configuredHeading(H6Plugin as typeof H1Plugin, H6Element),
+  BlockquotePlugin.configure({
+    inputRules: [BlockquoteRules.markdown()],
+  }).withComponent(QuoteElement),
+  HorizontalRulePlugin.configure({
+    inputRules: [
+      HorizontalRuleRules.markdown({ variant: "-" }),
+      HorizontalRuleRules.markdown({ variant: "_" }),
+    ],
+  }).withComponent(HrElement),
   BoldPlugin,
   ItalicPlugin,
   UnderlinePlugin,
@@ -321,12 +365,16 @@ function plateToBlocks(editor: any, value: Value, previous: Block[]): Block[] {
     const previousBlock = previousById.get(id)
 
     if (node.type === UNDERLEAF_VOID && node.blockType) {
+      const matchingPrevious = previousBlock?.type === node.blockType ? previousBlock : undefined
       next.push({
         id,
         type: node.blockType,
-        name: node.blockName ?? previousBlock?.name,
-        disabled: node.blockDisabled ?? previousBlock?.disabled,
-        data: (node.blockData ?? previousBlock?.data ?? getDefaultData(node.blockType)) as BlockData,
+        name: matchingPrevious?.name ?? node.blockName,
+        disabled: matchingPrevious?.disabled ?? node.blockDisabled,
+        // Slate does not edit the internals of migration void nodes. Prefer
+        // the live domain value so an unrelated Plate text edit can never
+        // overwrite a custom block update made by its legacy editor or agent.
+        data: (matchingPrevious?.data ?? node.blockData ?? getDefaultData(node.blockType)) as BlockData,
       })
       continue
     }
@@ -336,17 +384,25 @@ function plateToBlocks(editor: any, value: Value, previous: Block[]): Block[] {
         ...(previousBlock?.type === "hr" ? previousBlock.data : getDefaultData("hr")),
         ...(node.underleafData ?? {}),
       } as BlockData
-      next.push({ id, type: "hr", name: node.underleafName ?? previousBlock?.name, disabled: node.underleafDisabled ?? previousBlock?.disabled, data })
+      next.push({
+        id,
+        type: "hr",
+        name: node.underleafName ?? previousBlock?.name,
+        disabled: node.underleafDisabled ?? previousBlock?.disabled,
+        data,
+      })
       continue
     }
 
     if (typeof node.type === "string" && /^h[1-6]$/.test(node.type)) {
       const level = Number(node.type.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6
-      const base = previousBlock?.type === "heading" ? previousBlock.data as Record<string, unknown> : getDefaultData("heading") as Record<string, unknown>
+      const base = previousBlock?.type === "heading"
+        ? previousBlock.data as Record<string, unknown>
+        : getDefaultData("heading") as Record<string, unknown>
       next.push({
         id,
         type: "heading",
-        name: node.underleafName ?? previousBlock?.name ?? getDefaultBlockName("heading"),
+        name: node.underleafName ?? previousBlock?.name,
         disabled: node.underleafDisabled ?? previousBlock?.disabled,
         data: {
           ...base,
@@ -359,11 +415,13 @@ function plateToBlocks(editor: any, value: Value, previous: Block[]): Block[] {
     }
 
     if (node.type === "blockquote") {
-      const base = previousBlock?.type === "blockquote" ? previousBlock.data as Record<string, unknown> : getDefaultData("blockquote") as Record<string, unknown>
+      const base = previousBlock?.type === "blockquote"
+        ? previousBlock.data as Record<string, unknown>
+        : getDefaultData("blockquote") as Record<string, unknown>
       next.push({
         id,
         type: "blockquote",
-        name: node.underleafName ?? previousBlock?.name ?? getDefaultBlockName("blockquote"),
+        name: node.underleafName ?? previousBlock?.name,
         disabled: node.underleafDisabled ?? previousBlock?.disabled,
         data: {
           ...base,
@@ -374,11 +432,13 @@ function plateToBlocks(editor: any, value: Value, previous: Block[]): Block[] {
       continue
     }
 
-    const base = previousBlock?.type === "paragraph" ? previousBlock.data as Record<string, unknown> : getDefaultData("paragraph") as Record<string, unknown>
+    const base = previousBlock?.type === "paragraph"
+      ? previousBlock.data as Record<string, unknown>
+      : getDefaultData("paragraph") as Record<string, unknown>
     next.push({
       id,
       type: "paragraph",
-      name: node.underleafName ?? previousBlock?.name ?? getDefaultBlockName("paragraph"),
+      name: node.underleafName ?? previousBlock?.name,
       disabled: node.underleafDisabled ?? previousBlock?.disabled,
       data: {
         ...base,
@@ -411,25 +471,49 @@ function FormatToolbar() {
     else editor.tf.toggleMark(mark)
   }
   const setBlock = (type: string) => editor.tf.setNodes({ type } as any)
+  const toggleQuote = () => {
+    const transform = (editor.tf as any).blockquote?.toggle
+    if (typeof transform === "function") transform()
+    else setBlock("blockquote")
+  }
 
   return (
     <div className="sticky top-0 z-20 mb-5 flex items-center gap-0.5 rounded-xl border bg-background/90 p-1 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/75">
-      <Button variant="ghost" size="icon-sm" title="Paragraph" onMouseDown={(e) => e.preventDefault()} onClick={() => setBlock("p")}>
+      <Button variant="ghost" size="icon-sm" title="Paragraph" onMouseDown={(event) => event.preventDefault()} onClick={() => setBlock("p")}>
         <span className="text-xs font-semibold">P</span>
       </Button>
-      <Button variant="ghost" size="icon-sm" title="Heading 1" onMouseDown={(e) => e.preventDefault()} onClick={() => setBlock("h1")}><TextHOneIcon className="size-4" /></Button>
-      <Button variant="ghost" size="icon-sm" title="Heading 2" onMouseDown={(e) => e.preventDefault()} onClick={() => setBlock("h2")}><TextHTwoIcon className="size-4" /></Button>
-      <Button variant="ghost" size="icon-sm" title="Heading 3" onMouseDown={(e) => e.preventDefault()} onClick={() => setBlock("h3")}><TextHThreeIcon className="size-4" /></Button>
-      <Button variant="ghost" size="icon-sm" title="Quote" onMouseDown={(e) => e.preventDefault()} onClick={() => setBlock("blockquote")}><QuotesIcon className="size-4" /></Button>
+      <Button variant="ghost" size="icon-sm" title="Heading 1" onMouseDown={(event) => event.preventDefault()} onClick={() => setBlock("h1")}><TextHOneIcon className="size-4" /></Button>
+      <Button variant="ghost" size="icon-sm" title="Heading 2" onMouseDown={(event) => event.preventDefault()} onClick={() => setBlock("h2")}><TextHTwoIcon className="size-4" /></Button>
+      <Button variant="ghost" size="icon-sm" title="Heading 3" onMouseDown={(event) => event.preventDefault()} onClick={() => setBlock("h3")}><TextHThreeIcon className="size-4" /></Button>
+      <Button variant="ghost" size="icon-sm" title="Quote" onMouseDown={(event) => event.preventDefault()} onClick={toggleQuote}><QuotesIcon className="size-4" /></Button>
       <span className="mx-1 h-5 w-px bg-border" />
-      <Button variant="ghost" size="icon-sm" title="Bold" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("bold")}><TextBIcon className="size-4" /></Button>
-      <Button variant="ghost" size="icon-sm" title="Italic" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("italic")}><TextItalicIcon className="size-4" /></Button>
-      <Button variant="ghost" size="icon-sm" title="Underline" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("underline")}><TextUnderlineIcon className="size-4" /></Button>
-      <Button variant="ghost" size="icon-sm" title="Strikethrough" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("strikethrough")}><TextStrikethroughIcon className="size-4" /></Button>
-      <Button variant="ghost" size="icon-sm" title="Inline code" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("code")}><CodeIcon className="size-4" /></Button>
-      <Button variant="ghost" size="icon-sm" title="Highlight" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("highlight")}><HighlighterCircleIcon className="size-4" /></Button>
+      <Button variant="ghost" size="icon-sm" title="Bold" onMouseDown={(event) => event.preventDefault()} onClick={() => toggle("bold")}><TextBIcon className="size-4" /></Button>
+      <Button variant="ghost" size="icon-sm" title="Italic" onMouseDown={(event) => event.preventDefault()} onClick={() => toggle("italic")}><TextItalicIcon className="size-4" /></Button>
+      <Button variant="ghost" size="icon-sm" title="Underline" onMouseDown={(event) => event.preventDefault()} onClick={() => toggle("underline")}><TextUnderlineIcon className="size-4" /></Button>
+      <Button variant="ghost" size="icon-sm" title="Strikethrough" onMouseDown={(event) => event.preventDefault()} onClick={() => toggle("strikethrough")}><TextStrikethroughIcon className="size-4" /></Button>
+      <Button variant="ghost" size="icon-sm" title="Inline code" onMouseDown={(event) => event.preventDefault()} onClick={() => toggle("code")}><CodeIcon className="size-4" /></Button>
+      <Button variant="ghost" size="icon-sm" title="Highlight" onMouseDown={(event) => event.preventDefault()} onClick={() => toggle("highlight")}><HighlighterCircleIcon className="size-4" /></Button>
     </div>
   )
+}
+
+interface SlashState {
+  query: string
+  topIndex: number
+  left: number
+  top: number
+}
+
+function caretPosition(): { left: number; top: number } {
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount === 0) return { left: window.innerWidth / 2 - 160, top: 160 }
+  const range = selection.getRangeAt(0).cloneRange()
+  range.collapse(false)
+  const rect = range.getBoundingClientRect()
+  return {
+    left: Math.max(12, Math.min(window.innerWidth - 320, rect.left)),
+    top: Math.max(12, Math.min(window.innerHeight - 360, rect.bottom + 8)),
+  }
 }
 
 export interface PlateDocumentEditorProps {
@@ -456,6 +540,8 @@ export function PlateDocumentEditor({
   const blocksRef = useRef(blocks)
   blocksRef.current = blocks
   const lastEmittedSignatureRef = useRef<string | null>(null)
+  const slashMenuRef = useRef<SlashCommandMenuHandle>(null)
+  const [slash, setSlash] = useState<SlashState | null>(null)
 
   const editor = usePlateEditor({
     id: `underleaf:${draftId}`,
@@ -470,6 +556,7 @@ export function PlateDocumentEditor({
   })
 
   const incomingSignature = useMemo(() => persistentSignature(blocks), [blocks])
+  const blocksById = useMemo(() => new Map(blocks.map((block) => [block.id, block])), [blocks])
 
   useEffect(() => {
     if (!editor) return
@@ -481,6 +568,9 @@ export function PlateDocumentEditor({
     const currentBlocks = plateToBlocks(editor, editor.children as Value, blocksRef.current)
     if (persistentSignature(currentBlocks) === incomingSignature) return
 
+    // External native text edits (agent/import/undo) or structural changes are
+    // explicit document replacements. Legacy void-only field edits compare
+    // equal above because plateToBlocks reads their live Block[] value by id.
     editor.tf.setValue(blocksToPlate(editor, blocks))
   }, [blocks, editor, incomingSignature])
 
@@ -498,12 +588,69 @@ export function PlateDocumentEditor({
     if (!Array.isArray(path) || path.length === 0) return
     const top = currentEditor.children[path[0]] as RichElement | undefined
     if (typeof top?.id === "string") onSelectBlock?.(top.id)
-  }, [onSelectBlock])
+    if (slash && path[0] !== slash.topIndex) setSlash(null)
+  }, [onSelectBlock, slash])
+
+  const selectSlashCommand = useCallback((item: SlashCommandItem) => {
+    if (!editor || !slash) return
+    const current = editor.children[slash.topIndex] as RichElement | undefined
+    if (!current) {
+      setSlash(null)
+      return
+    }
+
+    const baseData = getDefaultData(item.type) as Record<string, unknown>
+    const block: Block = {
+      id: typeof current.id === "string" && current.id ? current.id : crypto.randomUUID(),
+      type: item.type,
+      data: { ...baseData, ...(item.initialData ?? {}) } as BlockData,
+    }
+    const replacement = blockToPlate(editor, block)
+    editor.tf.replaceNodes(replacement as any, { at: [slash.topIndex], select: true })
+    setSlash(null)
+    requestAnimationFrame(() => editor.tf.focus())
+  }, [editor, slash])
+
+  const handleEditorKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!editor) return
+
+    if (slash) {
+      if (slashMenuRef.current?.handleKeyDown(event)) return
+
+      if (event.key === "Backspace") {
+        setSlash((current) => {
+          if (!current) return null
+          if (current.query.length === 0) return null
+          return { ...current, query: current.query.slice(0, -1) }
+        })
+        return
+      }
+
+      if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        setSlash((current) => current ? { ...current, query: current.query + event.key } : current)
+      }
+      return
+    }
+
+    if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return
+    const path = editor.selection?.anchor?.path
+    if (!Array.isArray(path) || path.length === 0) return
+    const topIndex = path[0]
+    const current = editor.children[topIndex] as RichElement | undefined
+    if (!current || current.type !== "p") return
+    const currentText = editor.api.string([topIndex])
+    if (currentText.trim().length > 0) return
+
+    requestAnimationFrame(() => {
+      const position = caretPosition()
+      setSlash({ query: "", topIndex, ...position })
+    })
+  }, [editor, slash])
 
   if (!editor) return null
 
   return (
-    <BridgeContext.Provider value={{ renderLegacyBlock }}>
+    <BridgeContext.Provider value={{ renderLegacyBlock, blocksById }}>
       <Plate editor={editor} onValueChange={handleValueChange as any} onSelectionChange={handleSelectionChange as any}>
         <div className="h-full overflow-y-auto bg-background">
           <div className="mx-auto min-h-full w-full max-w-[860px] px-5 pb-40 pt-12 sm:px-8 md:px-12 lg:px-16">
@@ -519,9 +666,25 @@ export function PlateDocumentEditor({
               className="min-h-[60vh] w-full outline-none selection:bg-primary/20 [&_[data-slate-placeholder]]:text-muted-foreground/45"
               placeholder="Type '/' for commands or just start writing…"
               spellCheck
+              onKeyDown={handleEditorKeyDown}
             />
           </div>
         </div>
+
+        {slash && (
+          <div
+            className="fixed z-[80]"
+            style={{ left: slash.left, top: slash.top }}
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            <SlashCommandMenu
+              ref={slashMenuRef}
+              query={slash.query}
+              onSelect={selectSlashCommand}
+              onClose={() => setSlash(null)}
+            />
+          </div>
+        )}
       </Plate>
     </BridgeContext.Provider>
   )
