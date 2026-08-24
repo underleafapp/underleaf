@@ -2,13 +2,13 @@ import { describe, it, expect, vi, afterEach } from "vitest"
 import { useEditorUIStore } from "./editor-ui-store"
 
 describe("editor-ui-store", () => {
-  it("initializes with default values", () => {
+  it("initializes with an editor-first layout", () => {
     const s = useEditorUIStore.getState()
     expect(s.leftPanelWidth).toBeGreaterThan(0)
     expect(s.rightPanelWidth).toBeGreaterThan(0)
     expect(s.pinnedBlockTypes.length).toBeGreaterThan(0)
     expect(s.showBlockDock).toBe(false)
-    expect(s.showPdfPreview).toBe(true)
+    expect(s.showPdfPreview).toBe(false)
     expect(s.leftSidebarTab).toBe("blocks")
     expect(s.rightPanelTab).toBe("preview")
     expect(s.centerTab).toBe("editor")
@@ -30,6 +30,7 @@ describe("editor-ui-store", () => {
   })
 
   it("togglePinnedType adds a new type", () => {
+    useEditorUIStore.getState().setPinnedBlockTypes(["section"])
     const before = useEditorUIStore.getState().pinnedBlockTypes
     useEditorUIStore.getState().togglePinnedType("barchart")
     const after = useEditorUIStore.getState().pinnedBlockTypes
@@ -38,10 +39,9 @@ describe("editor-ui-store", () => {
   })
 
   it("togglePinnedType removes an existing type", () => {
-    const before = useEditorUIStore.getState().pinnedBlockTypes
-    const first = before[0]
-    useEditorUIStore.getState().togglePinnedType(first)
-    expect(useEditorUIStore.getState().pinnedBlockTypes).not.toContain(first)
+    useEditorUIStore.getState().setPinnedBlockTypes(["section", "code"])
+    useEditorUIStore.getState().togglePinnedType("section")
+    expect(useEditorUIStore.getState().pinnedBlockTypes).not.toContain("section")
   })
 
   it("setShowBlockDock toggles visibility", () => {
@@ -51,7 +51,7 @@ describe("editor-ui-store", () => {
     expect(useEditorUIStore.getState().showBlockDock).toBe(true)
   })
 
-  it("setShowPdfPreview toggles visibility", () => {
+  it("keeps the legacy PDF-pane flag controllable only during route migration", () => {
     useEditorUIStore.getState().setShowPdfPreview(false)
     expect(useEditorUIStore.getState().showPdfPreview).toBe(false)
     useEditorUIStore.getState().setShowPdfPreview(true)
