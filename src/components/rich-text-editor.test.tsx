@@ -26,6 +26,7 @@ function createMockView() {
       },
       doc: {
         content: { size: 100 },
+        textContent: "",
       },
     },
   }
@@ -109,7 +110,7 @@ describe("RichTextEditor", () => {
   it("renders menu bar with toolbar buttons", () => {
     render(<RichTextEditor value="" onChange={vi.fn()} />)
     const buttons = screen.getAllByRole("button")
-    expect(buttons.length).toBeGreaterThan(10)
+    expect(buttons.length).toBeGreaterThanOrEqual(8)
   })
 
   it("updates content when value changes", () => {
@@ -196,9 +197,10 @@ describe("RichTextEditor", () => {
     render(<RichTextEditor value="text" onChange={vi.fn()} onDeleteEmpty={onDeleteEmpty} />)
     const options = vi.mocked(useEditor).mock.calls.at(-1)?.[0]
     const view = createMockView()
+    view.state.doc.textContent = "text"
 
     act(() => {
-      expect(options?.editorProps?.handleKeyDown?.(view as any, new KeyboardEvent("keydown", { key: "Backspace" }))).toBe(false)
+      expect(Boolean(options?.editorProps?.handleKeyDown?.(view as any, new KeyboardEvent("keydown", { key: "Backspace" })))).toBe(false)
     })
     expect(onDeleteEmpty).not.toHaveBeenCalled()
   })

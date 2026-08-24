@@ -15,7 +15,7 @@ function block(type: Block["type"], data: Record<string, unknown> = {}): Block {
 
 describe("canExportBlock", () => {
   it("allows content blocks", () => {
-    for (const type of ["section", "code", "image", "problem", "table", "appendix", "math", "barchart", "mermaid", "drawing", "callout", "blockquote", "definition", "contact", "experience", "education", "project", "shape", "list", "footnote"] as const) {
+    for (const type of ["section", "code", "image", "table", "appendix", "math", "barchart", "mermaid", "drawing", "callout", "blockquote", "definition", "contact", "experience", "education", "project", "shape", "list", "footnote"] as const) {
       expect(canExportBlock(block(type))).toBe(true)
     }
   })

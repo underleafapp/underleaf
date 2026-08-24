@@ -134,4 +134,22 @@ if (typeof window !== "undefined") {
   if (typeof Element.prototype.scrollIntoView === "undefined") {
     Element.prototype.scrollIntoView = vi.fn()
   }
+
+  if (typeof document !== "undefined" && typeof document.elementFromPoint === "undefined") {
+    document.elementFromPoint = () => null
+    document.elementsFromPoint = () => []
+  }
+
+  if (typeof Range !== "undefined") {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+    Range.prototype.getBoundingClientRect = () => ({
+      top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({})
+    })
+  }
+  if (typeof Element !== "undefined") {
+    Element.prototype.getClientRects = () => [] as unknown as DOMRectList
+    Element.prototype.getBoundingClientRect = () => ({
+      top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({})
+    })
+  }
 }

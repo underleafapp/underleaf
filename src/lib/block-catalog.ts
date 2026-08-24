@@ -17,7 +17,6 @@ import {
   ListIcon,
   MinusIcon,
   NumberCircleOneIcon,
-  QuestionIcon,
   QuotesIcon,
   RowsIcon,
   ScribbleLoopIcon,
@@ -44,7 +43,6 @@ export const BLOCK_ICONS: Record<BlockType, BlockIcon> = {
   section: FileTextIcon,
   code: CodeIcon,
   image: ImageIcon,
-  problem: QuestionIcon,
   table: TableIcon,
   toc: ListIcon,
   appendix: BookmarkIcon,
@@ -74,7 +72,6 @@ const BLOCK_LABELS: Record<BlockType, string> = {
   section: "Section",
   code: "Code Block",
   image: "Image",
-  problem: "Problem",
   table: "Table",
   toc: "Table of Contents",
   appendix: "Appendix",
@@ -104,7 +101,6 @@ const BLOCK_KEYWORDS: Record<BlockType, string[]> = {
   section: ["heading", "text", "chapter"],
   code: ["programming", "snippet", "source"],
   image: ["picture", "photo", "figure"],
-  problem: ["question", "exercise", "solution"],
   table: ["data", "grid"],
   toc: ["contents", "outline", "index"],
   appendix: ["supplement", "attachment"],
@@ -144,7 +140,7 @@ export const BLOCK_GROUPS: Array<{ group: string; items: BlockCatalogItem[] }> =
   },
   {
     group: "Content",
-    items: ["code", "image", "table", "math", "barchart", "mermaid", "drawing", "problem", "callout", "blockquote", "definition"].map(
+    items: ["code", "image", "table", "math", "barchart", "mermaid", "drawing", "callout", "blockquote", "definition"].map(
       (type) => BLOCK_CATALOG.find((item) => item.type === type)!,
     ),
   },

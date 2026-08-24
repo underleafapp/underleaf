@@ -99,11 +99,6 @@ describe("renderTemplate - block types", () => {
     expect(result).toContain("let x = 1")
   })
 
-  it("renders a problem block", () => {
-    const result = renderTemplate("T", [{ type: "problem", id: "1", data: { number: 1, question: "Q?", solution: "A." } }]).source
-    expect(result).toContain("Problem 1")
-  })
-
   it("renders a table block", () => {
     const result = renderTemplate("T", [{ type: "table", id: "1", data: { headers: ["A"], rows: [["1"]] } }]).source
     expect(result).toContain("#table(")
@@ -320,23 +315,6 @@ describe("renderTemplate - HR variants", () => {
   it("renders spacer HR", () => {
     const result = renderTemplate("T", [{ type: "hr", id: "1", data: { variant: "spacer" } }]).source
     expect(result).toContain("v(1em)")
-  })
-})
-
-describe("renderTemplate - problem variants", () => {
-  it("renders compact problem variant", () => {
-    const result = renderTemplate("T", [{ type: "problem", id: "1", data: { number: 1, question: "Q?", solution: "A.", variant: "compact" } }]).source
-    expect(result).toContain("Problem 1")
-  })
-
-  it("renders boxed problem variant", () => {
-    const result = renderTemplate("T", [{ type: "problem", id: "1", data: { number: 1, question: "Q?", solution: "A.", variant: "boxed" } }]).source
-    expect(result).toContain("block(stroke:")
-  })
-
-  it("renders standard problem variant", () => {
-    const result = renderTemplate("T", [{ type: "problem", id: "1", data: { number: 1, question: "Q?", solution: "A.", variant: "standard" } }]).source
-    expect(result).toContain("1.")
   })
 })
 

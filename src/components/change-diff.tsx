@@ -21,7 +21,6 @@ function blockSummary(block: Block): string {
   if (block.type === "barchart") return (data.title as string) || "Chart"
   if (block.type === "callout") return (data.content as string)?.slice(0, 40) || "Callout"
   if (block.type === "blockquote") return (data.quote as string)?.slice(0, 40) || "Blockquote"
-  if (block.type === "problem") return `Problem ${data.number as string}`
   return block.type
 }
 

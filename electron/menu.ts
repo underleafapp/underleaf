@@ -19,7 +19,6 @@ const INSERT_LABELS: Record<MenuInsertBlockType, string> = {
   barchart: "Bar Chart",
   mermaid: "Mermaid Diagram",
   drawing: "Drawing",
-  problem: "Problem",
 }
 
 export type MenuActionId = MenuAction | `insert-${MenuInsertBlockType}`

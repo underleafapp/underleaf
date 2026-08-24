@@ -47,7 +47,6 @@ export const MENU_INSERT_BLOCK_TYPES = [
   "barchart",
   "mermaid",
   "drawing",
-  "problem",
 ] as const
 
 export type MenuInsertBlockType = (typeof MENU_INSERT_BLOCK_TYPES)[number]

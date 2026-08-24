@@ -274,4 +274,12 @@ describe("DocumentCanvas", () => {
       expect(scrollIntoView).not.toHaveBeenCalled()
     })
   })
+
+  it("inserts a new paragraph when clicking in the empty space below blocks", () => {
+    const onInsertAfter = vi.fn()
+    const { container } = render(<DocumentCanvas {...props({ onInsertAfter })} />)
+    const scroller = container.querySelector(".overflow-y-auto") as HTMLElement
+    fireEvent.click(scroller)
+    expect(onInsertAfter).toHaveBeenCalledWith("outro", "paragraph")
+  })
 })

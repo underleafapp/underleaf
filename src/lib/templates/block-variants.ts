@@ -1,6 +1,6 @@
 import { escapeTypst, normalizeColor, sanitizeLabel } from "./escape-typst"
-import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant, CalloutVariant, BlockquoteVariant, DefinitionVariant } from "@/types/block"
-import { renderMarkdown } from "./markdown"
+import type { SectionVariant, CodeVariant, TableVariant, HrVariant, CalloutVariant, BlockquoteVariant, DefinitionVariant } from "@/types/block"
+import { renderMarkdown, renderMarkdownInline } from "./markdown"
 import type { PdfOptions } from "./render"
 
 function alignContent(content: string, alignment?: string): string {
@@ -56,17 +56,18 @@ export function renderHeading(
     .trim() || text
   const label = sanitizeLabel(rawLabel || "")
   const headingPrefix = "=".repeat(Math.max(1, Math.min(6, level)))
+  const formattedHeading = renderMarkdownInline(cleanHeading) || escapeTypst(cleanHeading)
 
   let headingOut: string
   switch (variant) {
     case "decorative": {
       const barColor = normalizeColor(accentColor?.trim() || opts?.accentColor?.trim()) || "#4f46e5"
-      headingOut = `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("${barColor}")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})`
+      headingOut = `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("${barColor}")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${formattedHeading}]\n  ]\n})`
       if (label) headingOut += ` <${label}>`
       break
     }
     default:
-      headingOut = `${headingPrefix} ${escapeTypst(cleanHeading)}`
+      headingOut = `${headingPrefix} ${formattedHeading}`
       if (label) headingOut += ` <${label}>`
   }
   return headingOut
@@ -110,17 +111,18 @@ export function renderSection(
     .replace(/^[#=]+\s*/, "")
     .replace(/^(?:\d+|[A-Z])(?:\.\d+)*[\.\)]\s+/, "")
     .trim() || rawHeading
+  const formattedHeading = renderMarkdownInline(cleanHeading) || escapeTypst(cleanHeading)
 
   let headingOut: string
   switch (variant) {
     case "decorative": {
       const barColor = normalizeColor(accentColor?.trim() || opts?.accentColor?.trim()) || "#4f46e5"
-      headingOut = `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("${barColor}")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})`
+      headingOut = `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("${barColor}")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${formattedHeading}]\n  ]\n})`
       if (label) headingOut += ` <${label}>`
       break
     }
     default:
-      headingOut = `${headingPrefix} ${escapeTypst(cleanHeading)}`
+      headingOut = `${headingPrefix} ${formattedHeading}`
       if (label) headingOut += ` <${label}>`
   }
 
@@ -232,23 +234,6 @@ export function renderHr(variant?: HrVariant): string {
       return `#v(1em)`
     default:
       return `#line(length: 100%, stroke: 0.5pt)`
-  }
-}
-
-export function renderProblem(
-  data: { number: number; question: string; solution: string },
-  variant?: ProblemVariant,
-): string {
-  const { number, question, solution } = data
-  const q = escapeTypst(question || "")
-  const s = escapeTypst(solution || "")
-  switch (variant) {
-    case "compact":
-      return `**Problem ${number}**  \n${q}\n\n*${s}*`
-    case "boxed":
-      return `#block(stroke: 1pt + luma(200), inset: 10pt, radius: 4pt, width: 100%)[\n  == Problem ${number}\n\n  *Question:* ${q}\n\n  *Solution:* ${s}\n]`
-    default:
-      return `== Problem ${number}\n\n*Question:* ${q}\n\n*Solution:* ${s}`
   }
 }
 

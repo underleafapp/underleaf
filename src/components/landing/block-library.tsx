@@ -17,7 +17,6 @@ import {
   NotePencilIcon,
   ArrowSquareOutIcon,
   BooksIcon,
-  LightbulbIcon,
   MinusIcon,
   ShapesIcon,
 } from "@phosphor-icons/react"
@@ -42,7 +41,6 @@ const BLOCK_TYPES_SHOWCASE = [
   { id: "footnotes", icon: NotePencilIcon, title: "Footnotes", description: "Add numbered footnotes anywhere in your document." },
   { id: "cross-refs", icon: ArrowSquareOutIcon, title: "Cross-References", description: "Link to figures, tables, or sections with automatic numbering." },
   { id: "bibliography", icon: BooksIcon, title: "Bibliography", description: "Full citations with author, title, DOI, and URL, auto-formatted." },
-  { id: "problem", icon: LightbulbIcon, title: "Problem/Solution", description: "Numbered problems with separate solutions, perfect for assignments." },
   { id: "dividers", icon: MinusIcon, title: "Dividers & Page Breaks", description: "Control document flow with spacers, dividers, and explicit page breaks." },
   { id: "shapes", icon: ShapesIcon, title: "Shapes", description: "Rectangles, circles, and lines to decorate or annotate." },
 ]
@@ -52,7 +50,7 @@ export function BlockLibrary() {
     <section className="w-full max-w-5xl mx-auto">
       <SectionHeading
         title="Every block you need"
-        description="Compose documents, resumes, and reports using 24 specialized, composable block types."
+        description="Compose documents, resumes, and reports using 23 specialized, composable block types."
       />
 
       <div className="mt-10 md:mt-14 flex flex-wrap justify-center gap-2.5">

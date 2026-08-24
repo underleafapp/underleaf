@@ -19,7 +19,6 @@ const EXPORTABLE_BLOCK_TYPES: ReadonlySet<BlockType> = new Set<BlockType>([
   "section",
   "code",
   "image",
-  "problem",
   "table",
   "appendix",
   "math",

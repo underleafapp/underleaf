@@ -5,7 +5,6 @@ import {
   CodeBlockSchema,
   ImageBlockSchema,
   StoredImageBlockSchema,
-  ProblemBlockSchema,
   TableBlockSchema,
   TocBlockSchema,
   AppendixBlockSchema,
@@ -32,7 +31,7 @@ import { TEXT_FONT_BLOCK_TYPES } from "@/types/block"
 
 describe("BlockTypeEnum", () => {
   it("accepts all valid block types", () => {
-    const types = ["section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "drawing", "definition"]
+    const types = ["heading", "paragraph", "section", "code", "image", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "drawing", "callout", "blockquote", "definition", "list"]
     for (const t of types) {
       expect(BlockTypeEnum.parse(t)).toBe(t)
     }
@@ -134,12 +133,6 @@ describe("ImageBlockSchema", () => {
   })
 })
 
-describe("ProblemBlockSchema", () => {
-  it("accepts valid problem", () => {
-    expect(ProblemBlockSchema.parse({ number: 1, question: "Q?", solution: "A." })).toBeDefined()
-  })
-})
-
 describe("TableBlockSchema", () => {
   it("accepts valid table", () => {
     expect(TableBlockSchema.parse({ caption: "C", headers: ["A", "B"], rows: [["1", "2"]], showHeader: true })).toBeDefined()
@@ -200,10 +193,11 @@ describe("BarChartBlockSchema", () => {
 
 describe("BlockSchema", () => {
   it("accepts all block types via discriminated union", () => {
-    expect(BlockSchema.parse({ id: "2", type: "section", data: { heading: "", content: "" } })).toBeDefined()
-    expect(BlockSchema.parse({ id: "3", type: "code", data: { language: "", code: "", caption: "" } })).toBeDefined()
-    expect(BlockSchema.parse({ id: "4", type: "image", data: { preview: "", caption: "", width: "" } })).toBeDefined()
-    expect(BlockSchema.parse({ id: "5", type: "problem", data: { number: 0, question: "", solution: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "1", type: "heading", data: { text: "", level: 1 } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "2", type: "paragraph", data: { content: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "3", type: "section", data: { heading: "", content: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "4", type: "code", data: { language: "", code: "", caption: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "5", type: "image", data: { preview: "", caption: "", width: "" } })).toBeDefined()
     expect(BlockSchema.parse({ id: "6", type: "table", data: { caption: "", headers: [], rows: [] } })).toBeDefined()
     expect(BlockSchema.parse({ id: "7", type: "toc", data: { title: "" } })).toBeDefined()
     expect(BlockSchema.parse({ id: "8", type: "appendix", data: { title: "", content: "" } })).toBeDefined()
@@ -214,6 +208,9 @@ describe("BlockSchema", () => {
     expect(BlockSchema.parse({ id: "13", type: "mermaid", data: { source: "flowchart LR\nA-->B", caption: "" } })).toBeDefined()
     expect(BlockSchema.parse({ id: "14", type: "definition", data: { term: "", definition: "", variant: "inline" } })).toBeDefined()
     expect(BlockSchema.parse({ id: "15", type: "drawing", data: { strokes: [], caption: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "16", type: "callout", data: { content: "", variant: "info" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "17", type: "blockquote", data: { quote: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "18", type: "list", data: { items: [""], ordered: false } })).toBeDefined()
   })
 
   it("accepts mermaid via StoredBlockSchema", () => {

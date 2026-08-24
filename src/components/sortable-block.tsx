@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, memo, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, FlowArrowIcon, ScribbleLoopIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon, PencilIcon, ArrowFatLineUpIcon, ArrowFatLineDownIcon, ArrowUpIcon, ArrowDownIcon, ArticleIcon, TextHOneIcon } from "@phosphor-icons/react"
+import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, FlowArrowIcon, ScribbleLoopIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon, PencilIcon, ArrowFatLineUpIcon, ArrowFatLineDownIcon, ArrowUpIcon, ArrowDownIcon, ArticleIcon, TextHOneIcon } from "@phosphor-icons/react"
 import { useDrag } from "@use-gesture/react"
 import { motion, useMotionValue, useSpring } from "motion/react"
 import { cn } from "@/lib/utils"
@@ -25,7 +25,6 @@ export const icons: Record<BlockType, typeof FileTextIcon> = {
   section: FileTextIcon,
   code: CodeIcon,
   image: ImageIcon,
-  problem: QuestionIcon,
   table: TableIcon,
   toc: ListIcon,
   appendix: BookmarkIcon,
@@ -55,7 +54,6 @@ export const labels: Record<BlockType, string> = {
   section: "Section",
   code: "Code Block",
   image: "Image",
-  problem: "Problem",
   table: "Table",
   toc: "Table of Contents",
   appendix: "Appendix",
@@ -85,7 +83,6 @@ export const blockColors: Record<BlockType, string> = {
   section: "text-blue-500",
   code: "text-green-500",
   image: "text-purple-500",
-  problem: "text-yellow-500",
   table: "text-orange-500",
   toc: "text-pink-500",
   appendix: "text-indigo-500",
@@ -671,7 +668,6 @@ export function getPreview(block: Block): string {
     case "section": return d.heading || "No heading"
     case "code": return `${d.language}`
     case "image": return d.caption || ""
-    case "problem": return `Q${d.number}`
     case "table": return d.headers?.filter(Boolean).join(", ") || "New table"
     case "toc": return d.title || "Table of Contents"
     case "appendix": return d.title || "Untitled"
