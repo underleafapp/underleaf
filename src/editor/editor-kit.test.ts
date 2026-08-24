@@ -91,12 +91,18 @@ describe("EditorKit", () => {
 
   it("includes editing-behavior plugins", () => {
     expect(keys).toContain("slash_command")
+    expect(keys).toContain("blockSelection")
     expect(keys).toContain("autoformatShortcuts")
+    expect(keys).toContain("dnd")
     expect(keys).toContain("trailingBlock")
   })
 
   it("includes the toolbar UI plugins", () => {
     expect(keys).toContain("fixed-toolbar")
     expect(keys).toContain("floating-toolbar")
+  })
+
+  it("includes the Underleaf block menu surface", () => {
+    expect(keys).toContain("underleaf-block-menu")
   })
 })
