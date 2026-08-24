@@ -595,6 +595,61 @@ function renderTableCaption(data: any, labels?: Partial<PdfOptions>): Paragraph[
   })]
 }
 
+function renderProblemBlock(data: any): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  const num = data.number || 1
+  const question = data.question || ""
+  const solution = data.solution || ""
+  const variant = (data.variant || "standard") as string
+
+  if (variant === "compact") {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: `Problem ${num}`, font: BODY_FONT, size: ptToHalfPt(11), bold: true })],
+      spacing: { before: 120, after: 40 },
+    }))
+    paragraphs.push(new Paragraph({
+      children: processInlineMarkdown(question),
+      spacing: { after: 60 },
+    }))
+    if (solution) {
+      paragraphs.push(new Paragraph({
+        children: [new TextRun({ text: solution, font: BODY_FONT, size: BODY_SIZE, italics: true })],
+        spacing: { after: 120 },
+      }))
+    }
+  } else if (variant === "boxed") {
+    const boxChildren: Paragraph[] = []
+    boxChildren.push(new Paragraph({
+      children: [new TextRun({ text: `Problem ${num}`, font: BODY_FONT, size: ptToHalfPt(12), bold: true })],
+      spacing: { after: 80 },
+    }))
+    boxChildren.push(new Paragraph({
+      children: [new TextRun({ text: "Question: ", bold: true, font: BODY_FONT, size: BODY_SIZE }), ...processInlineMarkdown(question)],
+      spacing: { after: 60 },
+    }))
+    if (solution) {
+      boxChildren.push(new Paragraph({
+        children: [new TextRun({ text: "Solution: ", bold: true, font: BODY_FONT, size: BODY_SIZE }), ...processInlineMarkdown(solution)],
+        spacing: { after: 40 },
+      }))
+    }
+    paragraphs.push(...boxChildren)
+  } else {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: `${num}. `, font: BODY_FONT, size: BODY_SIZE, bold: true }), ...processInlineMarkdown(question)],
+      spacing: { before: 120, after: 60 },
+    }))
+    if (solution) {
+      paragraphs.push(new Paragraph({
+        children: [new TextRun({ text: "Solution: ", bold: true, font: BODY_FONT, size: BODY_SIZE }), ...processInlineMarkdown(solution)],
+        indent: { left: twipInches(0.3) },
+        spacing: { after: 120 },
+      }))
+    }
+  }
+  return paragraphs
+}
+
 function renderTocBlock(data: any): Paragraph[] {
   return [
     new Paragraph({
@@ -1072,6 +1127,7 @@ const docxRenderers: DocxRendererMap = {
   section: (data, _imageMap, labels) => renderSectionBlock(data, labels),
   code: (data) => renderCodeBlock(data),
   image: (data, _imageMap, labels) => renderImageBlock(data, _imageMap as Map<string, ArrayBuffer>, labels),
+  problem: (data) => renderProblemBlock(data),
   table: (data, _imageMap, labels) => {
     const items: (Paragraph | Table)[] = [renderTableBlock(data, labels)]
     items.push(...renderTableCaption(data, labels))

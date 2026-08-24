@@ -471,6 +471,13 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
   }, [slashQuery, editor])
 
   useEffect(() => {
+    if (editor?.view?.dom) {
+      ;(editor.view.dom as any).editor = editor
+      ;(editor.view.dom as any).editorView = editor.view
+    }
+  }, [editor])
+
+  useEffect(() => {
     if (slashQuery === null) return
     const onPointerDown = (e: MouseEvent | PointerEvent) => {
       const target = e.target as HTMLElement

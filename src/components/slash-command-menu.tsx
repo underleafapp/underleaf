@@ -401,6 +401,16 @@ export const SlashCommandMenu = React.forwardRef<SlashCommandMenuHandle, SlashCo
       [items, selectedIndex, onSelect, onClose],
     )
 
+    const listRef = React.useRef<HTMLDivElement>(null)
+
+    React.useEffect(() => {
+      if (!listRef.current) return
+      const selectedEl = listRef.current.querySelector<HTMLElement>('[data-selected="true"]')
+      if (selectedEl) {
+        selectedEl.scrollIntoView({ block: "nearest" })
+      }
+    }, [selectedIndex])
+
     React.useImperativeHandle(ref, () => ({
       handleKeyDown,
     }))
@@ -423,7 +433,7 @@ export const SlashCommandMenu = React.forwardRef<SlashCommandMenuHandle, SlashCo
         )}
         onKeyDown={handleKeyDown}
       >
-        <CommandList className="max-h-80 overflow-y-auto p-1.5">
+        <CommandList ref={listRef} className="max-h-80 overflow-y-auto p-1.5">
           {CATEGORIES.map((category) => {
             const categoryItems = items.filter((item) => item.category === category)
             if (categoryItems.length === 0) return null

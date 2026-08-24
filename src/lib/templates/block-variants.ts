@@ -1,5 +1,5 @@
 import { escapeTypst, normalizeColor, sanitizeLabel } from "./escape-typst"
-import type { SectionVariant, CodeVariant, TableVariant, HrVariant, CalloutVariant, BlockquoteVariant, DefinitionVariant } from "@/types/block"
+import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant, CalloutVariant, BlockquoteVariant, DefinitionVariant } from "@/types/block"
 import { renderMarkdown, renderMarkdownInline } from "./markdown"
 import type { PdfOptions } from "./render"
 
@@ -234,6 +234,23 @@ export function renderHr(variant?: HrVariant): string {
       return `#v(1em)`
     default:
       return `#line(length: 100%, stroke: 0.5pt)`
+  }
+}
+
+export function renderProblem(
+  data: { number: number; question: string; solution: string },
+  variant?: ProblemVariant,
+): string {
+  const { number, question, solution } = data
+  const q = escapeTypst(question || "")
+  const s = escapeTypst(solution || "")
+  switch (variant) {
+    case "compact":
+      return `**Problem ${number}**  \n${q}\n\n*${s}*`
+    case "boxed":
+      return `#block(stroke: 1pt + luma(200), inset: 10pt, radius: 4pt, width: 100%)[\n  == Problem ${number}\n\n  *Question:* ${q}\n\n  *Solution:* ${s}\n]`
+    default:
+      return `== Problem ${number}\n\n*Question:* ${q}\n\n*Solution:* ${s}`
   }
 }
 

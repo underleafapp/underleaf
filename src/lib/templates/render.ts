@@ -1,6 +1,6 @@
 import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
-import { renderHeading, renderParagraph, renderSection, renderCode, renderTable, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
+import { renderHeading, renderParagraph, renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
 import { escapeTypst, typstStr, normalizeColor, sanitizeLabel } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
 import { TEXT_FONT_BLOCK_TYPES, type Block, type CoverPageConfig, type StyleDefaults, type VariableDefinition } from "@/types/block"
@@ -406,6 +406,7 @@ const renderers: TypstRendererMap = {
   },
   code: (data, opts) => wrapLabel(renderCode(data, data.variant ?? opts?.styleDefaults?.code, opts), data.label),
   image: (data, opts) => renderImage(data, opts),
+  problem: (data, opts) => renderProblem(data, data.variant ?? opts?.styleDefaults?.problem),
   table: (data, opts) => wrapLabel(renderTable(data, data.variant ?? opts?.styleDefaults?.table, opts), data.label),
   toc: (data) => renderToc(data),
   appendix: (data) => renderAppendix(data),

@@ -93,6 +93,104 @@ export function extractBlockText(block: Block): string {
   return ""
 }
 
+export function isTextLikeBlock(type: BlockType): boolean {
+  return (
+    type === "paragraph" ||
+    type === "heading" ||
+    type === "section" ||
+    type === "blockquote" ||
+    type === "callout" ||
+    type === "code" ||
+    type === "math"
+  )
+}
+
+export function isMergeableBlock(type: BlockType): boolean {
+  return (
+    type === "paragraph" ||
+    type === "heading" ||
+    type === "section" ||
+    type === "blockquote" ||
+    type === "callout"
+  )
+}
+
+export function setBlockPrimaryText(block: Block, text: string): Block {
+  const d = { ...block.data } as Record<string, unknown>
+  switch (block.type) {
+    case "heading":
+      d.text = text
+      break
+    case "paragraph":
+      d.content = text
+      break
+    case "blockquote":
+      d.quote = text
+      break
+    case "callout":
+      d.content = text
+      break
+    case "code":
+      d.code = text
+      break
+    case "math":
+      d.equation = text
+      break
+    case "section":
+      if (typeof d.content === "string" && d.content.length > 0) {
+        d.content = text
+      } else if (typeof d.heading === "string") {
+        d.heading = text
+      } else {
+        d.content = text
+      }
+      break
+    default:
+      if ("content" in d) d.content = text
+      else if ("text" in d) d.text = text
+      break
+  }
+  return { ...block, data: d as Block["data"] }
+}
+
+export function createBlockWithText(type: BlockType, text: string, defaults?: Record<string, unknown>): Block {
+  const baseData = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
+  const d = { ...baseData } as Record<string, unknown>
+  switch (type) {
+    case "heading":
+      d.text = text
+      break
+    case "paragraph":
+      d.content = text
+      break
+    case "blockquote":
+      d.quote = text
+      break
+    case "callout":
+      d.content = text
+      break
+    case "code":
+      d.code = text
+      break
+    case "math":
+      d.equation = text
+      break
+    case "section":
+      d.content = text
+      break
+    default:
+      if ("content" in d) d.content = text
+      else if ("text" in d) d.text = text
+      break
+  }
+  return {
+    id: crypto.randomUUID(),
+    type,
+    data: d as Block["data"],
+    name: getDefaultBlockName(type),
+  }
+}
+
 export function turnBlockInto(block: Block, targetType: BlockType): Block {
   if (block.type === targetType) return block
   const rawText = extractBlockText(block)
