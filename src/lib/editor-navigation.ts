@@ -1,18 +1,100 @@
 import { useDraftStore } from "@/lib/draft-store"
 
-export function navigateToEditorBlock(blockId: string): void {
-  useDraftStore.getState().setSelectedId(blockId)
-  window.dispatchEvent(new CustomEvent("underleaf:navigate-block", { detail: { blockId } }))
-  focusEditorBlock(blockId)
+export type CaretTarget = "start" | "end" | number
+
+export function setCaretPosition(element: HTMLElement, caret?: CaretTarget): void {
+  if (caret === undefined) return
+
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+    const len = element.value.length
+    if (caret === "start") {
+      element.setSelectionRange(0, 0)
+    } else if (caret === "end") {
+      element.setSelectionRange(len, len)
+    } else if (typeof caret === "number") {
+      const pos = Math.min(len, Math.max(0, caret))
+      element.setSelectionRange(pos, pos)
+    }
+    return
+  }
+
+  // Handle contenteditable / ProseMirror
+  const editable = element.isContentEditable
+    ? element
+    : (element.querySelector<HTMLElement>("[contenteditable='true']") ?? element)
+
+  if (editable.isContentEditable || editable.getAttribute("contenteditable") === "true") {
+    const selection = window.getSelection()
+    if (!selection) return
+    const range = document.createRange()
+
+    if (caret === "start") {
+      range.selectNodeContents(editable)
+      range.collapse(true)
+      selection.removeAllRanges()
+      selection.addRange(range)
+    } else if (caret === "end") {
+      range.selectNodeContents(editable)
+      range.collapse(false)
+      selection.removeAllRanges()
+      selection.addRange(range)
+    } else if (typeof caret === "number") {
+      let currentOffset = 0
+      let targetNode: Node | null = null
+      let targetOffset = 0
+
+      const walk = (node: Node) => {
+        if (targetNode) return
+        if (node.nodeType === Node.TEXT_NODE) {
+          const textLen = node.textContent?.length ?? 0
+          if (currentOffset + textLen >= caret) {
+            targetNode = node
+            targetOffset = caret - currentOffset
+            return
+          }
+          currentOffset += textLen
+        } else {
+          for (let i = 0; i < node.childNodes.length; i++) {
+            walk(node.childNodes[i])
+          }
+        }
+      }
+      walk(editable)
+
+      if (targetNode) {
+        range.setStart(targetNode, targetOffset)
+        range.collapse(true)
+        selection.removeAllRanges()
+        selection.addRange(range)
+      } else {
+        range.selectNodeContents(editable)
+        range.collapse(false)
+        selection.removeAllRanges()
+        selection.addRange(range)
+      }
+    }
+  }
 }
 
-export function focusEditorBlock(blockId: string): void {
-  requestAnimationFrame(() => requestAnimationFrame(() => {
+export function navigateToEditorBlock(blockId: string, caret?: CaretTarget): void {
+  useDraftStore.getState().setSelectedId(blockId)
+  window.dispatchEvent(new CustomEvent("underleaf:navigate-block", { detail: { blockId } }))
+  focusEditorBlock(blockId, caret, "center")
+}
+
+export function focusEditorBlock(
+  blockId: string,
+  caret?: CaretTarget,
+  scrollMode: "nearest" | "center" | "none" = "nearest",
+): void {
+  requestAnimationFrame(() => {
     const element = Array.from(document.querySelectorAll<HTMLElement>("[data-editor-block-id]"))
       .find((candidate) => candidate.dataset.editorBlockId === blockId)
     if (!element) return
     element.tabIndex = -1
-    element.scrollIntoView({ block: "center", behavior: "smooth" })
+    if (scrollMode !== "none") {
+      element.scrollIntoView({ block: scrollMode, behavior: "smooth" })
+    }
     const primaryContainer = element.querySelector<HTMLElement>("[data-editor-primary]")
     const primaryEditor = primaryContainer?.matches("textarea, input, [contenteditable='true']")
       ? primaryContainer
@@ -20,7 +102,8 @@ export function focusEditorBlock(blockId: string): void {
     const firstEditor = element.querySelector<HTMLElement>("textarea, input:not([type='hidden']), [contenteditable='true'], button, [tabindex]:not([tabindex='-1'])")
     const focusTarget = primaryEditor ?? firstEditor ?? element
     focusTarget.focus({ preventScroll: true })
-  }))
+    setCaretPosition(focusTarget, caret)
+  })
 }
 
 export function subscribeToEditorNavigation(onNavigate: (blockId: string) => void): () => void {

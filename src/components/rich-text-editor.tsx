@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, type CSSProperties } from "react"
+import { createPortal } from "react-dom"
 import { useEditor, EditorContent, type Editor } from "@tiptap/react"
 import type { EditorView } from "@tiptap/pm/view"
 import StarterKit from "@tiptap/starter-kit"
@@ -18,6 +19,7 @@ import { logger } from "@/lib/client-logger"
 import TurndownService from "turndown"
 import { DynamicVariable } from "@/components/dynamic-variable-extension"
 import { SelectionToolbar } from "@/components/selection-toolbar"
+import { SlashCommandMenu, type SlashCommandItem, type SlashCommandMenuHandle } from "./slash-command-menu"
 import {
   TextBIcon, TextItalicIcon, TextUnderlineIcon as UnderlineIcon, CodeIcon,
   LinkIcon, NotePencilIcon,
@@ -103,7 +105,6 @@ function getSliceMarkdown(doc: ProseMirrorNode, from: number, to: number, schema
   }
 }
 
-import { SlashCommandMenu, type SlashCommandItem } from "@/components/slash-command-menu"
 import { useActiveBlockActions } from "@/components/active-block-actions"
 
 interface RichTextEditorProps {
@@ -119,6 +120,14 @@ interface RichTextEditorProps {
   onDeleteEmpty?: () => boolean
   /** Hide top menubar for clean inline canvas editing */
   hideMenuBar?: boolean
+  /** Single line mode for headings and list items (Enter submits instead of adding newline) */
+  singleLine?: boolean
+  /** Custom class name applied directly to the ProseMirror element */
+  editorClass?: string
+  /** Accessible label for screen readers and tests */
+  ariaLabel?: string
+  /** Custom onKeyDown callback */
+  onKeyDown?: (event: React.KeyboardEvent | KeyboardEvent) => boolean | void
 }
 
 function MenuBar({ editor }: { editor: Editor | null }) {
@@ -152,7 +161,7 @@ function MenuBar({ editor }: { editor: Editor | null }) {
   )
 }
 
-export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px", style, onSubmitAtEnd, onDeleteEmpty, hideMenuBar }: RichTextEditorProps) {
+export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px", style, onSubmitAtEnd, onDeleteEmpty, hideMenuBar, singleLine, editorClass, ariaLabel, onKeyDown }: RichTextEditorProps) {
   const activeActions = useActiveBlockActions()
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
@@ -160,21 +169,54 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
   submitAtEndRef.current = onSubmitAtEnd
   const deleteEmptyRef = useRef(onDeleteEmpty)
   deleteEmptyRef.current = onDeleteEmpty
+  const propsOnKeyDownRef = useRef(onKeyDown)
+  propsOnKeyDownRef.current = onKeyDown
   const lastEmittedValueRef = useRef<string | null>(null)
   const keyDownRef = useRef<(view: EditorView, event: KeyboardEvent) => boolean>(() => false)
   const [slashQuery, setSlashQuery] = useState<string | null>(null)
+  const slashQueryRef = useRef<string | null>(null)
+  slashQueryRef.current = slashQuery
+  const slashMenuRef = useRef<SlashCommandMenuHandle>(null)
+  const [slashCoords, setSlashCoords] = useState<{ left: number; top: number } | null>(null)
 
   keyDownRef.current = (view, event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !event.metaKey && !event.ctrlKey) {
-      if (slashQuery !== null) {
-        // Handled by slash menu
-        return false
+    if (propsOnKeyDownRef.current) {
+      const handled = propsOnKeyDownRef.current(event)
+      if (handled === true) return true
+    }
+
+    if (slashQueryRef.current !== null) {
+      if (event.key === "Escape") {
+        event.preventDefault()
+        setSlashQuery(null)
+        return true
       }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter" || event.key === "Tab") {
+        if (slashMenuRef.current?.handleKeyDown(event)) {
+          event.preventDefault()
+          return true
+        }
+      }
+    }
+
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !event.metaKey && !event.ctrlKey) {
       const { state } = view
       const { selection, doc, schema } = state
       const from = selection.from
       const to = selection.to
       const docSize = doc.content.size
+
+      if (singleLine) {
+        event.preventDefault()
+        if (submitAtEndRef.current && submitAtEndRef.current()) {
+          return true
+        }
+        if (activeActions?.createNextBlock) {
+          activeActions.createNextBlock("paragraph")
+          return true
+        }
+        return true
+      }
 
       if (activeActions?.splitCurrentBlock) {
         if (to >= docSize - 1) {
@@ -188,8 +230,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
           return true
         } else if (from <= 1) {
           // At the very start of the block
-          const fullHtml = editor?.getHTML() ?? ""
-          const fullMd = htmlToMarkdown(fullHtml)
+          const fullMd = getSliceMarkdown(doc, 0, docSize, schema)
           activeActions.splitCurrentBlock("", fullMd, "paragraph")
           event.preventDefault()
           return true
@@ -216,9 +257,9 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
 
     if (event.key === "Backspace" && !event.isComposing) {
       const { state } = view
-      const { selection } = state
+      const { selection, doc, schema } = state
       if (selection.from <= 1 && selection.to <= 1) {
-        const textContent = state.doc.textContent
+        const textContent = doc?.textContent ?? ""
         if (textContent.length === 0) {
           if (deleteEmptyRef.current && deleteEmptyRef.current()) {
             event.preventDefault()
@@ -230,8 +271,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
             return true
           }
         } else if (activeActions?.mergeWithPreviousBlock) {
-          const fullHtml = editor?.getHTML() ?? ""
-          const fullMd = htmlToMarkdown(fullHtml)
+          const fullMd = getSliceMarkdown(doc, 0, doc.content.size, schema)
           activeActions.mergeWithPreviousBlock(fullMd)
           event.preventDefault()
           return true
@@ -276,7 +316,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
         HTMLAttributes: { class: "text-primary underline underline-offset-2" },
       }),
       Placeholder.configure({
-        placeholder: placeholder || "Write content or type '/' for commands...",
+        placeholder: placeholder || "Write text or type '/' for commands...",
       }),
       CodeBlockLowlight.configure({ lowlight }),
       DynamicVariable,
@@ -343,17 +383,31 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
           activeActions.transformCurrentBlock("blockquote", { quote: "" })
           return
         }
-        if (text === "[] " || text === "[ ] ") {
+        if (text === "[] " || text === "[ ] " || text === "[x] ") {
           editor.commands.setContent("")
           activeActions.transformCurrentBlock("callout", { content: "", variant: "note" })
           return
         }
+        if (text === "---" || text === "--- ") {
+          editor.commands.setContent("")
+          activeActions.transformCurrentBlock("hr", {})
+          return
+        }
       }
 
-      // Check slash trigger
-      if (text.startsWith("/") && !text.includes("\n")) {
-        setSlashQuery(text)
-      } else {
+      // Check slash trigger on active line
+      try {
+        const { selection, doc } = editor.state
+        const from = selection.from
+        const textBefore = doc.textBetween(Math.max(0, from - 50), from, "\n")
+        const lastLine = textBefore.split("\n").pop() ?? ""
+        const slashMatch = /(?:^|\s)\/([a-zA-Z0-9_-]*)$/.exec(lastLine)
+        if (slashMatch) {
+          setSlashQuery(slashMatch[1])
+        } else {
+          setSlashQuery(null)
+        }
+      } catch {
         setSlashQuery(null)
       }
 
@@ -364,7 +418,11 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
     },
     editorProps: {
       attributes: {
-        class: "prose prose-sm dark:prose-invert max-w-none focus:outline-none px-1 py-1 cursor-text caret-foreground",
+        class: cn(
+          "prose dark:prose-invert max-w-none text-base leading-[1.65] text-foreground/90 focus:outline-none px-0.5 py-0.5 cursor-text caret-foreground",
+          editorClass,
+        ),
+        ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
       },
       handlePaste: (view, event) => {
         const text = event.clipboardData?.getData("text/plain")
@@ -394,6 +452,37 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
   })
 
   useEffect(() => {
+    if (slashQuery === null || !editor || editor.isDestroyed) {
+      setSlashCoords(null)
+      return
+    }
+    try {
+      const pos = editor.state.selection.from
+      const coords = editor.view.coordsAtPos(pos)
+      const left = Math.min(Math.max(8, coords.left), window.innerWidth - 300)
+      let top = coords.bottom + 4
+      if (top + 320 > window.innerHeight && coords.top > 320) {
+        top = coords.top - 324
+      }
+      setSlashCoords({ left, top })
+    } catch {
+      setSlashCoords(null)
+    }
+  }, [slashQuery, editor])
+
+  useEffect(() => {
+    if (slashQuery === null) return
+    const onPointerDown = (e: MouseEvent | PointerEvent) => {
+      const target = e.target as HTMLElement
+      if (!target.closest("[data-slash-menu]") && !target.closest(".ProseMirror")) {
+        setSlashQuery(null)
+      }
+    }
+    window.addEventListener("pointerdown", onPointerDown)
+    return () => window.removeEventListener("pointerdown", onPointerDown)
+  }, [slashQuery])
+
+  useEffect(() => {
     if (!editor) return
     if (value === lastEmittedValueRef.current) return
     const currentHtml = editor.getHTML()
@@ -406,11 +495,33 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
 
   const handleSlashSelect = (item: SlashCommandItem) => {
     setSlashQuery(null)
-    if (editor) {
-      editor.commands.setContent("")
+    if (!editor) return
+
+    const { state } = editor
+    const { selection, doc } = state
+    const from = selection.from
+    const textBefore = doc.textBetween(Math.max(0, from - 50), from, "\n")
+    const lastLine = textBefore.split("\n").pop() ?? ""
+    const slashMatch = /(?:^|\s)\/([a-zA-Z0-9_-]*)$/.exec(lastLine)
+
+    if (slashMatch) {
+      const slashStart = from - slashMatch[0].trimStart().length
+      editor.chain().deleteRange({ from: slashStart, to: from }).run()
     }
+
+    const currentMd = htmlToMarkdown(editor.getHTML()).trim()
+
     if (activeActions?.transformCurrentBlock) {
-      activeActions.transformCurrentBlock(item.type, item.initialData)
+      if (!currentMd) {
+        editor.commands.setContent("")
+        activeActions.transformCurrentBlock(item.type, item.initialData)
+      } else {
+        activeActions.transformCurrentBlock(item.type, {
+          ...item.initialData,
+          content: currentMd,
+          text: currentMd,
+        })
+      }
     } else if (activeActions?.createNextBlock) {
       activeActions.createNextBlock(item.type, item.initialData)
     }
@@ -423,7 +534,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
       role="button"
       tabIndex={0}
       className={cn(
-        "relative cursor-text flex flex-col transition-colors",
+        "relative cursor-text flex flex-col transition-colors w-full min-w-0",
         !isInline && "border border-input rounded-md overflow-hidden dark:bg-muted/20",
         isInline && "bg-transparent border-none rounded-none shadow-none focus-within:ring-0",
       )}
@@ -447,18 +558,28 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "72px
       <EditorContent
         editor={editor}
         data-editor-primary
-        className="flex-1 [&_.ProseMirror]:outline-none [&_.ProseMirror]:h-full [&_.ProseMirror]:cursor-text [&_.ProseMirror]:caret-foreground"
+        className="flex-1 w-full min-w-0 [&_.ProseMirror]:outline-none [&_.ProseMirror]:h-full [&_.ProseMirror]:w-full [&_.ProseMirror]:cursor-text [&_.ProseMirror]:caret-foreground"
         style={style}
       />
       <SelectionToolbar editor={editor} />
-      {slashQuery !== null && (
-        <div data-slash-menu className="absolute top-full left-0 mt-1 z-50">
+      {slashQuery !== null && typeof document !== "undefined" && createPortal(
+        <div
+          data-slash-menu
+          className={cn(
+            "fixed z-[80]",
+            !slashCoords && "hidden",
+          )}
+          style={slashCoords ? { left: slashCoords.left, top: slashCoords.top } : undefined}
+          onMouseDown={(e) => e.preventDefault()}
+        >
           <SlashCommandMenu
+            ref={slashMenuRef}
             query={slashQuery}
             onSelect={handleSlashSelect}
             onClose={() => setSlashQuery(null)}
           />
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

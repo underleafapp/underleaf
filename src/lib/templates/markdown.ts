@@ -243,6 +243,32 @@ export function renderMarkdown(md: string): string {
   return restoreMath(withUnderline, mathBlocks, displayMathBlocks)
 }
 
+export function renderMarkdownInline(md: string): string {
+  if (!md || !md.trim()) return ""
+  const { text, mathBlocks, displayMathBlocks } = protectMath(md)
+  const text2 = text
+    .replace(/<u>/g, UL_START)
+    .replace(/<\/u>/g, UL_END)
+  const tokens = marked.lexer(text2)
+  let rendered = ""
+  for (const token of tokens) {
+    if (token.type === "paragraph") {
+      rendered += renderInline((token as Tokens.Paragraph).tokens)
+    } else if (token.type === "text") {
+      rendered += renderInlineToken(token)
+    } else if ((token as any).tokens) {
+      rendered += renderInline((token as any).tokens)
+    } else {
+      rendered += renderInlineToken(token)
+    }
+  }
+  const withUnderline = rendered.replace(
+    new RegExp(`${escapeRegex(UL_START)}(.*?)${escapeRegex(UL_END)}`, "gs"),
+    (_, content) => `#underline[${content}]`
+  )
+  return restoreMath(withUnderline, mathBlocks, displayMathBlocks)
+}
+
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }

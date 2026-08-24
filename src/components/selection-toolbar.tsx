@@ -15,6 +15,7 @@ import {
   ListDashesIcon,
   GraduationCapIcon,
   SpinnerGapIcon,
+  NotePencilIcon,
 } from "@phosphor-icons/react"
 import { InlineAiDiffReview, useInlineAiRun } from "@/components/inline-ai"
 import { cn } from "@/lib/utils"
@@ -25,7 +26,7 @@ interface BubbleRect {
   bottom: number
 }
 
-const TOOLBAR_WIDTH = 284
+const TOOLBAR_WIDTH = 312
 const TOOLBAR_HEIGHT = 36
 
 const AI_PRESETS = [
@@ -88,6 +89,7 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
         underline: editor.isActive("underline"),
         strike: editor.isActive("strike"),
         code: editor.isActive("code"),
+        highlight: editor.isActive("highlight"),
         link: editor.isActive("link"),
       })
     } catch {
@@ -186,8 +188,8 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
 
   const buttonClass = (active?: boolean) =>
     cn(
-      "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-      active && "bg-muted text-foreground",
+      "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer",
+      active && "bg-muted text-foreground font-semibold",
     )
 
   return createPortal(
@@ -198,7 +200,7 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
       <div
         role="toolbar"
         aria-label="Text formatting"
-        className="relative flex items-center gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-xl"
+        className="relative flex items-center gap-0.5 rounded-xl border border-border/80 bg-popover/95 p-1 text-popover-foreground shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95"
         onMouseDown={(event) => event.preventDefault()}
         onPointerDown={(event) => event.preventDefault()}
       >
@@ -207,6 +209,7 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
         <button type="button" className={buttonClass(marks.underline)} title="Underline" aria-label="Underline" aria-pressed={marks.underline} onClick={() => runCommand(() => editor.chain().focus().toggleUnderline().run())}><TextUnderlineIcon className="size-3.5" /></button>
         <button type="button" className={buttonClass(marks.strike)} title="Strikethrough" aria-label="Strikethrough" aria-pressed={marks.strike} onClick={() => runCommand(() => editor.chain().focus().toggleStrike().run())}><TextStrikethroughIcon className="size-3.5" /></button>
         <button type="button" className={buttonClass(marks.code)} title="Inline code" aria-label="Inline code" aria-pressed={marks.code} onClick={() => runCommand(() => editor.chain().focus().toggleCode().run())}><CodeIcon className="size-3.5" /></button>
+        <button type="button" className={buttonClass(marks.highlight)} title="Highlight" aria-label="Highlight" aria-pressed={marks.highlight} onClick={() => runCommand(() => editor.chain().focus().toggleHighlight().run())}><NotePencilIcon className="size-3.5" /></button>
         <span className="mx-0.5 h-5 w-px bg-border" />
         <button type="button" className={buttonClass(marks.link)} title={marks.link ? "Remove link" : "Add link"} aria-label={marks.link ? "Remove link" : "Add link"} aria-pressed={marks.link} onClick={() => runCommand(toggleLink)}>
           {marks.link ? <LinkBreakIcon className="size-3.5" /> : <LinkIcon className="size-3.5" />}

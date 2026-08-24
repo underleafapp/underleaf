@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest"
 import {
   renderHeading, renderParagraph,
-  renderSection, renderCode, renderTable, renderHr, renderProblem,
+  renderSection, renderCode, renderTable, renderHr,
   renderCallout, renderDefinition, renderBlockquote, renderContact,
   renderExperience, renderEducation, renderProject, renderList,
   renderFootnote, renderRef, renderBibliography, renderShape,
@@ -263,29 +263,6 @@ describe("renderHr", () => {
 
   it("renders spacer variant", () => {
     expect(renderHr("spacer")).toContain("#v(1em)")
-  })
-})
-
-describe("renderProblem", () => {
-  it("renders standard variant", () => {
-    const result = renderProblem({ number: 1, question: "What?", solution: "Ans" })
-    expect(result).toContain("== Problem 1")
-    expect(result).toContain("What?")
-    expect(result).toContain("Ans")
-  })
-
-  it("renders compact variant", () => {
-    const result = renderProblem({ number: 2, question: "Q?", solution: "A." }, "compact")
-    expect(result).toContain("**Problem 2**")
-    expect(result).toContain("*A.*")
-  })
-
-  it("renders boxed variant", () => {
-    const result = renderProblem({ number: 3, question: "Query?", solution: "Answer" }, "boxed")
-    expect(result).toContain("block(stroke: 1pt")
-    expect(result).toContain("Problem 3")
-    expect(result).toContain("Query?")
-    expect(result).toContain("Answer")
   })
 })
 

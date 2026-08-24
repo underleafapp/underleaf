@@ -260,7 +260,7 @@ describe("BlockEditor", () => {
 
   it("renders section editor for section block", () => {
     render(<BlockEditor block={makeBlock("section", { data: { heading: "Test", content: "Content" } } as any)} onUpdate={onUpdate} />)
-    expect(screen.getByDisplayValue("Test")).toBeInTheDocument()
+    expect(screen.getByText("Test")).toBeInTheDocument()
   })
 
   it("renders code editor for code block", () => {
@@ -451,7 +451,7 @@ describe("BlockEditor", () => {
   it("calls onUpdate when section heading changes", async () => {
     const user = userEvent.setup()
     render(<BlockEditor block={makeBlock("section", { data: { heading: "Old", content: "" } } as any)} onUpdate={onUpdate} />)
-    const input = screen.getByDisplayValue("Old")
+    const input = screen.getByLabelText("Section heading")
     await user.clear(input)
     await user.type(input, "New Heading")
     expect(onUpdate).toHaveBeenCalled()
@@ -581,7 +581,7 @@ describe("BlockEditor", () => {
 
   it("renders heading editor", () => {
     render(<BlockEditor block={makeBlock("heading", { data: { text: "My Title", level: 1 } } as any)} onUpdate={onUpdate} />)
-    expect(screen.getByDisplayValue("My Title")).toBeInTheDocument()
+    expect(screen.getByText("My Title")).toBeInTheDocument()
   })
 
   it("renders paragraph editor", () => {
@@ -594,15 +594,6 @@ describe("BlockEditor", () => {
     expect(screen.getByPlaceholderText("Table of Contents")).toBeInTheDocument()
   })
 
-  it("renders problem editor", () => {
-    render(<BlockEditor block={makeBlock("problem", { data: { question: "Q?", solution: "A." } } as any)} onUpdate={onUpdate} />)
-    expect(screen.getByDisplayValue("Q?")).toBeInTheDocument()
-    expect(screen.getByDisplayValue("A.")).toBeInTheDocument()
-    // The face renders a persistent "Problem N" label row (variant previews
-    // in the inline-rendered settings also mention it).
-    expect(screen.getAllByText("Problem 1").some((el) => el.tagName === "P")).toBe(true)
-  })
-
   it("renders list editor", () => {
     render(<BlockEditor block={makeBlock("list", { data: { variant: "bullet", entries: ["item1"] } } as any)} onUpdate={onUpdate} />)
     expect(screen.getByLabelText("List item 1")).toBeInTheDocument()
@@ -610,8 +601,8 @@ describe("BlockEditor", () => {
 
   it("renders nested list items with their text", () => {
     render(<BlockEditor block={makeBlock("list", { data: { ordered: false, items: ["- Parent\n  - Child"] } } as any)} onUpdate={onUpdate} />)
-    expect(screen.getByDisplayValue("Parent")).toBeInTheDocument()
-    expect(screen.getByDisplayValue("Child")).toBeInTheDocument()
+    expect(screen.getByText("Parent")).toBeInTheDocument()
+    expect(screen.getByText("Child")).toBeInTheDocument()
   })
 
   it("indents a list item under the previous sibling", async () => {

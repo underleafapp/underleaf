@@ -17,7 +17,7 @@ const categories: { label: string; types: BlockType[] }[] = [
   },
   {
     label: "Content & Academic",
-    types: ["code", "image", "table", "math", "barchart", "mermaid", "drawing", "problem", "callout", "blockquote", "definition", "list", "footnote"],
+    types: ["code", "image", "table", "math", "barchart", "mermaid", "drawing", "callout", "blockquote", "definition", "list", "footnote"],
   },
   {
     label: "Resume",

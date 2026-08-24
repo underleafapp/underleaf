@@ -38,6 +38,8 @@ import {
   insertBlockAt as insertBlockAtOperation,
   removeBlocksById,
   updateBlockData,
+  turnBlockInto,
+  extractBlockText,
 } from "@/lib/block-operations"
 import { Analytics } from "@/lib/analytics"
 import { useAuth } from "@/lib/auth"
@@ -3073,7 +3075,7 @@ function NewAssignment() {
     if (!newId) return false
     setSelectedId(newId)
     setActiveBlockId(newId)
-    focusEditorBlock(newId)
+    focusEditorBlock(newId, "start", "nearest")
     return true
   }
 
@@ -3117,7 +3119,7 @@ function NewAssignment() {
     useDraftStore.getState().setBlocks(nextBlocks)
     setSelectedId(newId)
     setActiveBlockId(newId)
-    focusEditorBlock(newId)
+    focusEditorBlock(newId, "start", "nearest")
   }
 
   const mergeCanvasBlockWithPrevious = (blockId: string, currentText = "") => {
@@ -3131,6 +3133,7 @@ function NewAssignment() {
       pushUndo()
       const prevData = prevBlock.data as Record<string, unknown>
       const prevText = String(prevData.content ?? prevData.text ?? prevData.heading ?? "")
+      const prevTextLen = prevText.length
       const mergedText = prevText + currentText
 
       const updatedPrev: Block = {
@@ -3150,7 +3153,7 @@ function NewAssignment() {
       useDraftStore.getState().setBlocks(nextBlocks)
       setSelectedId(prevBlock.id)
       setActiveBlockId(prevBlock.id)
-      focusEditorBlock(prevBlock.id)
+      focusEditorBlock(prevBlock.id, prevTextLen, "nearest")
     } else {
       deleteActiveBlockEmpty(blockId)
     }
@@ -3161,15 +3164,54 @@ function NewAssignment() {
     const currentBlocks = useDraftStore.getState().blocks
     const target = currentBlocks.find((b) => b.id === blockId)
     if (!target) return
+    const transformed = turnBlockInto(target, newType)
     const data = {
-      ...getDefaultData(newType),
+      ...transformed.data,
       ...(initialData ?? {}),
     }
     pushUndo()
     useDraftStore.getState().setBlocks(
-      currentBlocks.map((b) => (b.id === blockId ? { ...b, type: newType, data, name: getDefaultBlockName(newType) } : b))
+      currentBlocks.map((b) => (b.id === blockId ? { ...transformed, data: data as BlockData } : b))
     )
-    focusEditorBlock(blockId)
+    focusEditorBlock(blockId, "end", "nearest")
+  }
+
+  const pasteMultiBlockOnCanvas = (parsed: Block[]) => {
+    if (parsed.length === 0) return
+    finalizeUndoGroup()
+    pushUndo()
+    const currentBlocks = useDraftStore.getState().blocks
+    const targetId = activeBlockId || selectedId
+    const targetIndex = targetId ? currentBlocks.findIndex((b) => b.id === targetId) : -1
+
+    let nextBlocks: Block[]
+    if (targetIndex >= 0) {
+      const currentBlock = currentBlocks[targetIndex]
+      const currentText = extractBlockText(currentBlock).trim()
+      if (!currentText) {
+        nextBlocks = [
+          ...currentBlocks.slice(0, targetIndex),
+          ...parsed,
+          ...currentBlocks.slice(targetIndex + 1),
+        ]
+      } else {
+        nextBlocks = [
+          ...currentBlocks.slice(0, targetIndex + 1),
+          ...parsed,
+          ...currentBlocks.slice(targetIndex + 1),
+        ]
+      }
+    } else {
+      nextBlocks = [...currentBlocks, ...parsed]
+    }
+
+    useDraftStore.getState().setBlocks(nextBlocks)
+    const lastInserted = parsed[parsed.length - 1]
+    if (lastInserted) {
+      setSelectedId(lastInserted.id)
+      setActiveBlockId(lastInserted.id)
+      focusEditorBlock(lastInserted.id, "end", "nearest")
+    }
   }
 
   const navigateCanvasBlock = (blockId: string, direction: -1 | 1) => {
@@ -4248,6 +4290,7 @@ function NewAssignment() {
                 focusEditorBlock(newId)
               }}
               onOpenTemplates={openTemplatePicker}
+              onPasteMultiBlock={pasteMultiBlockOnCanvas}
               renderEditor={renderDocumentBlockEditor}
             />
           </TabsContent>

@@ -4,7 +4,7 @@ import { ALL_BLOCK_TYPES, type BlockType } from "@/types/block"
 
 const DEFAULT_PINNED_TYPES: BlockType[] = [
   "heading", "paragraph", "toc", "appendix", "pagebreak", "hr",
-  "code", "image", "table", "math", "barchart", "mermaid", "drawing", "problem",
+  "code", "image", "table", "math", "barchart", "mermaid", "drawing",
   "callout", "blockquote", "definition", "list", "footnote",
 ]
 

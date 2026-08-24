@@ -8,6 +8,17 @@ import {
   SlidersHorizontalIcon,
   SparkleIcon,
   TrashIcon,
+  ArrowsClockwiseIcon,
+  TextHOneIcon,
+  TextHTwoIcon,
+  TextHThreeIcon,
+  ArticleIcon,
+  ListBulletsIcon,
+  ListNumbersIcon,
+  QuotesIcon,
+  CodeIcon,
+  SigmaIcon,
+  WarningIcon,
 } from "@phosphor-icons/react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
@@ -18,6 +29,9 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { BlockPickerContent } from "@/components/block-picker-popover"
@@ -26,7 +40,7 @@ import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { cn } from "@/lib/utils"
 import type { BlockType } from "@/types/block"
 
-export const UNIFIED_BLOCK_TYPES: ReadonlySet<BlockType> = new Set<BlockType>(["heading", "paragraph", "section", "blockquote", "callout", "definition", "list", "contact", "experience", "education", "project", "bibliography", "image", "code", "table", "barchart", "math", "mermaid", "problem", "appendix", "hr", "pagebreak", "drawing", "shape", "footnote", "ref"])
+export const UNIFIED_BLOCK_TYPES: ReadonlySet<BlockType> = new Set<BlockType>(["heading", "paragraph", "section", "blockquote", "callout", "definition", "list", "contact", "experience", "education", "project", "bibliography", "image", "code", "table", "barchart", "math", "mermaid", "appendix", "hr", "pagebreak", "drawing", "shape", "footnote", "ref"])
 
 const BlockSettingsContext = createContext<((node: ReactNode | null) => void) | null>(null)
 const BlockAiContext = createContext<((targets: BlockAiTarget[] | null) => void) | null>(null)
@@ -165,6 +179,7 @@ export interface BlockShellProps {
   onDuplicate: (blockId: string) => void
   onDelete: (blockId: string) => void
   onInsertAfter: (blockId: string, type?: BlockType) => void
+  onTransform?: (blockId: string, newType: BlockType, initialData?: Record<string, unknown>) => void
   /** Click on the block body (not its chrome): activates it in the outline. */
   onSelect?: (blockId: string) => void
   rowRef?: (element: HTMLElement | null) => void
@@ -185,6 +200,7 @@ export function BlockShell({
   onDuplicate,
   onDelete,
   onInsertAfter,
+  onTransform,
   onSelect,
   rowRef,
   className,
@@ -260,6 +276,45 @@ export function BlockShell({
 
   const menuContent = (
     <>
+      {onTransform && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <ArrowsClockwiseIcon className="size-4" />Turn into
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-44">
+            <DropdownMenuItem onClick={() => onTransform(id, "paragraph")}>
+              <ArticleIcon className="size-4" />Text
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onTransform(id, "heading", { level: 1 })}>
+              <TextHOneIcon className="size-4" />Heading 1
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onTransform(id, "heading", { level: 2 })}>
+              <TextHTwoIcon className="size-4" />Heading 2
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onTransform(id, "heading", { level: 3 })}>
+              <TextHThreeIcon className="size-4" />Heading 3
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onTransform(id, "list", { ordered: false, items: [""] })}>
+              <ListBulletsIcon className="size-4" />Bullet list
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onTransform(id, "list", { ordered: true, items: [""] })}>
+              <ListNumbersIcon className="size-4" />Numbered list
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onTransform(id, "blockquote", { quote: "" })}>
+              <QuotesIcon className="size-4" />Quote
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onTransform(id, "callout", { content: "", variant: "info" })}>
+              <WarningIcon className="size-4" />Callout
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onTransform(id, "code", { language: "python", code: "" })}>
+              <CodeIcon className="size-4" />Code block
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onTransform(id, "math", { equation: "", isBlock: true })}>
+              <SigmaIcon className="size-4" />Math equation
+            </DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
       {hasSettings && (
         <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
           <SlidersHorizontalIcon className="size-4" />Settings…
@@ -270,7 +325,7 @@ export function BlockShell({
           <SparkleIcon className="size-4" />AI…
         </DropdownMenuItem>
       )}
-      {(hasSettings || hasAi) && <DropdownMenuSeparator />}
+      {(hasSettings || hasAi || onTransform) && <DropdownMenuSeparator />}
       <DropdownMenuItem disabled={index === 0} onClick={() => onMove(id, -1)}><ArrowUpIcon className="size-4" />Move up</DropdownMenuItem>
       <DropdownMenuItem disabled={index === count - 1} onClick={() => onMove(id, 1)}><ArrowDownIcon className="size-4" />Move down</DropdownMenuItem>
       <DropdownMenuItem onClick={() => onDuplicate(id)}><CopyIcon className="size-4" />Duplicate</DropdownMenuItem>
@@ -296,21 +351,35 @@ export function BlockShell({
             if (target) return
             onSelect(id)
           }}
+          tabIndex={0}
+          onKeyDown={(event) => {
+            if (event.target !== event.currentTarget) return
+            if (event.key === "Enter" && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+              event.preventDefault()
+              onInsertAfter(id, "paragraph")
+              return
+            }
+            if ((event.key === "Backspace" || event.key === "Delete") && !event.shiftKey) {
+              event.preventDefault()
+              onDelete(id)
+              return
+            }
+          }}
           style={{ transform: CSS.Transform.toString(transform), transition }}
           className={cn(
-            "group/canvas-block relative rounded-xl py-2 px-2 transition-colors outline-none",
-            "md:focus-within:bg-muted/35 md:focus-within:ring-1 md:focus-within:ring-border/50",
-            active ? "bg-muted/35 ring-1 ring-border/50" : "hover:bg-muted/20",
+            "group/canvas-block relative rounded-lg py-1 px-1 transition-colors outline-none w-full min-w-0",
+            "hover:bg-muted/15",
+            active && "bg-muted/20",
             disabled && "opacity-55",
             isDragging && "z-20 bg-background shadow-lg ring-1 ring-border opacity-90",
             className,
           )}
         >
-          {/* Desktop gutter: 2 consolidated vertical controls (+ to insert, 6-dots for drag & context menu) outside block area */}
-          <div className="absolute -left-7 top-1.5 hidden flex-col items-center gap-0.5 transition-opacity md:flex md:opacity-0 md:group-focus-within/canvas-block:opacity-100 md:group-hover/canvas-block:opacity-100">
+          {/* Desktop gutter: 2 consolidated controls (+ to insert, 6-dots for drag & context menu) outside block area */}
+          <div className="absolute -left-8 top-1 hidden flex-row items-center gap-0.5 transition-opacity md:flex md:opacity-0 md:group-focus-within/canvas-block:opacity-100 md:group-hover/canvas-block:opacity-100">
             <InsertBlockPicker
               ariaLabel={`Insert block after ${title}`}
-              className="size-6 p-0 text-muted-foreground hover:text-foreground"
+              className="size-5.5 p-0 text-muted-foreground/70 hover:text-foreground hover:bg-muted rounded-md"
               onInsert={(type) => onInsertAfter(id, type)}
             >
               <PlusIcon className="size-3.5" />
@@ -321,14 +390,14 @@ export function BlockShell({
                   <Button
                     ref={desktopTriggerRef}
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon-xs"
                     aria-label={`Actions for ${title}, block ${index + 1} of ${count}`}
-                    className={cn("size-6 p-0 text-muted-foreground hover:text-foreground", isDragging ? "cursor-grabbing" : "cursor-grab")}
+                    className={cn("size-5.5 p-0 text-muted-foreground/70 hover:text-foreground hover:bg-muted rounded-md", isDragging ? "cursor-grabbing" : "cursor-grab")}
                     onPointerDown={capturePointer}
                     {...attributes}
                     {...listeners}
                   >
-                    <DotsSixVerticalIcon className="size-4" />
+                    <DotsSixVerticalIcon className="size-3.5" />
                   </Button>
                 }
               />

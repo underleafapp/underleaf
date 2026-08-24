@@ -27,6 +27,7 @@ import { Icon } from "@iconify/react"
 import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, ArrowClockwiseIcon, ListBulletsIcon, ListNumbersIcon, TextIndentIcon, TextOutdentIcon, TrashIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
+import { RichTextEditor } from "@/components/rich-text-editor"
 import { FontFamilyPicker, fontStyle } from "@/components/font-family-picker"
 import { VariantPicker } from "@/components/variant-picker"
 import { BlockSettings, SettingsRow, SettingsSection, BlockAiRegister } from "@/components/block-shell"
@@ -53,7 +54,7 @@ import ReactCrop, { type Crop } from "react-image-crop"
 import "react-image-crop/dist/ReactCrop.css"
 
 import { useAuth } from "@/lib/auth"
-import type { Block, BlockType, HeadingBlockData, ParagraphBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, DrawingBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, BlockType, HeadingBlockData, ParagraphBlockData, SectionBlockData, CodeBlockData, ImageBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, DrawingBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner, previewCommand, slugifyFileName } from "@/lib/code-runners"
 import { isDesktop } from "@/lib/desktop-env"
 import { getDefaultBlockName } from "@/types/block"
@@ -106,7 +107,7 @@ interface BlockEditorProps {
 
 export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist, availableLabels }: BlockEditorProps) {
   return (
-    <div className="space-y-4" data-editor-block-id={block.id} tabIndex={-1}>
+    <div className="space-y-4 w-full min-w-0" data-editor-block-id={block.id} tabIndex={-1}>
       <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} availableLabels={availableLabels} />
     </div>
   )
@@ -119,7 +120,6 @@ function BlockEditorInner(props: BlockEditorProps) {
     case "section": return <SectionEditor {...props} />
     case "code": return <CodeEditor {...props} />
     case "image": return <ImageEditor {...props} />
-    case "problem": return <ProblemEditor {...props} />
     case "table": return <TableEditor {...props} />
     case "toc": return <TocEditor {...props} />
     case "appendix": return <AppendixEditor {...props} />
@@ -176,14 +176,15 @@ function HeadingEditor({ block, onUpdate }: BlockEditorProps) {
   const activeActions = useActiveBlockActions()
   const decorative = d.variant === "decorative"
   const headingSizeClass =
-    level === 1 ? "text-2xl md:text-[2rem]"
-    : level === 2 ? "text-xl md:text-2xl"
-    : level === 3 ? "text-lg md:text-xl"
-    : level === 4 ? "text-base md:text-lg"
-    : "text-sm md:text-base"
+    level === 1 ? "text-[1.875rem] md:text-[2.125rem] font-bold tracking-tight text-foreground leading-[1.25] mt-4 mb-1"
+    : level === 2 ? "text-[1.375rem] md:text-[1.55rem] font-semibold tracking-tight text-foreground leading-[1.3] mt-3.5 mb-0.5"
+    : level === 3 ? "text-[1.125rem] md:text-[1.25rem] font-semibold tracking-tight text-foreground leading-[1.35] mt-3 mb-0.5"
+    : level === 4 ? "text-base md:text-lg font-semibold tracking-tight text-foreground leading-normal mt-2.5 mb-0.5"
+    : level === 5 ? "text-sm md:text-base font-semibold tracking-tight text-foreground leading-normal mt-2 mb-0.5"
+    : "text-xs md:text-sm font-semibold tracking-tight text-foreground leading-normal mt-1.5 mb-0.5"
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-0.5 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Heading Style">
           <VariantPicker
@@ -239,34 +240,28 @@ function HeadingEditor({ block, onUpdate }: BlockEditorProps) {
         </SettingsSection>
       </BlockSettings>
       <div
-        className={cn("flex items-center gap-2 rounded-sm", decorative && "border-l-[3px] py-0.5 pl-2")}
+        className={cn("flex items-center gap-2 rounded-sm w-full min-w-0", decorative && "border-l-[3px] py-0.5 pl-2")}
         style={decorative ? { borderColor: d.accentColor || "#6366f1" } : undefined}
       >
-        <InputBorderless
-          value={d.text}
-          onChange={(e) => onUpdate(block.id, { text: e.target.value })}
+        <RichTextEditor
+          value={d.text || ""}
+          onChange={(v) => onUpdate(block.id, { text: v })}
           placeholder={`Heading ${level}`}
-          aria-label="Heading text"
-          className={cn("h-auto border-none bg-transparent px-0 font-semibold tracking-tight shadow-none focus-visible:ring-0 dark:bg-transparent", headingSizeClass)}
+          ariaLabel="Heading text"
+          singleLine={true}
+          hideMenuBar={true}
+          minHeight="28px"
           style={fontStyle(d.fontFamily)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault()
-              activeActions?.createNextBlock("paragraph")
-            } else if (e.key === "Backspace") {
-              if (!d.text) {
-                e.preventDefault()
-                if (activeActions?.transformCurrentBlock) {
-                  activeActions.transformCurrentBlock("paragraph", { content: "" })
-                } else {
-                  activeActions?.removeCurrentBlock()
-                }
-              } else if (e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0 && activeActions?.mergeWithPreviousBlock) {
-                e.preventDefault()
-                activeActions.mergeWithPreviousBlock(d.text)
-              }
+          editorClass={cn("h-auto border-none bg-transparent px-0 font-semibold tracking-tight shadow-none focus-visible:ring-0 dark:bg-transparent w-full placeholder:text-muted-foreground/30", headingSizeClass)}
+          onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock("paragraph"); return true } : undefined}
+          onDeleteEmpty={activeActions ? () => {
+            if (activeActions.transformCurrentBlock) {
+              activeActions.transformCurrentBlock("paragraph", { content: "" })
+            } else {
+              activeActions.removeCurrentBlock()
             }
-          }}
+            return true
+          } : undefined}
         />
       </div>
     </div>
@@ -278,7 +273,7 @@ function ParagraphEditor({ block, onUpdate }: BlockEditorProps) {
   const activeActions = useActiveBlockActions()
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-0.5 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Typography">
           <SettingsRow label="Align">
@@ -303,10 +298,10 @@ function ParagraphEditor({ block, onUpdate }: BlockEditorProps) {
       <MarkdownEditor
         value={d.content}
         onChange={(v) => onUpdate(block.id, { content: v })}
-        placeholder="Write content or type '/' for commands..."
+        placeholder="Write text or type '/' for commands..."
         style={fontStyle(d.fontFamily)}
         variant="inline"
-        minHeight="32px"
+        minHeight="28px"
         onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock("paragraph"); return true } : undefined}
         onDeleteEmpty={activeActions ? () => { activeActions.removeCurrentBlock(); return true } : undefined}
       />
@@ -321,14 +316,14 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
   const activeActions = useActiveBlockActions()
   const decorative = d.variant === "decorative"
   const headingSizeClass =
-    level <= 1 ? "text-2xl md:text-[2rem]"
-    : level === 2 ? "text-xl md:text-2xl"
-    : level === 3 ? "text-lg md:text-xl"
-    : level === 4 ? "text-base md:text-lg"
-    : "text-sm md:text-base"
+    level <= 1 ? "text-[1.875rem] md:text-[2.125rem] font-bold tracking-tight text-foreground leading-[1.25] mt-4 mb-1"
+    : level === 2 ? "text-[1.375rem] md:text-[1.55rem] font-semibold tracking-tight text-foreground leading-[1.3] mt-3.5 mb-0.5"
+    : level === 3 ? "text-[1.125rem] md:text-[1.25rem] font-semibold tracking-tight text-foreground leading-[1.35] mt-3 mb-0.5"
+    : level === 4 ? "text-base md:text-lg font-semibold tracking-tight text-foreground leading-normal mt-2.5 mb-0.5"
+    : "text-sm md:text-base font-semibold tracking-tight text-foreground leading-normal mt-2 mb-0.5"
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Style">
           <VariantPicker
@@ -425,16 +420,20 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
         }]}
       />
       <div
-        className={cn("flex items-center gap-2 rounded-sm", decorative && "border-l-[3px] py-0.5 pl-2")}
+        className={cn("flex items-center gap-2 rounded-sm w-full min-w-0", decorative && "border-l-[3px] py-0.5 pl-2")}
         style={decorative ? { borderColor: d.accentColor || "#6366f1" } : undefined}
       >
-        <InputBorderless
-          value={d.heading}
-          onChange={(e) => onUpdate(block.id, { heading: e.target.value })}
+        <RichTextEditor
+          value={d.heading || ""}
+          onChange={(v) => onUpdate(block.id, { heading: v })}
           placeholder={`Heading ${level}`}
-          aria-label="Section heading"
-          className={cn("h-auto border-none bg-transparent px-0 font-semibold tracking-tight shadow-none focus-visible:ring-0 dark:bg-transparent", headingSizeClass)}
+          ariaLabel="Section heading"
+          singleLine={true}
+          hideMenuBar={true}
+          minHeight="28px"
           style={fontStyle(d.fontFamily)}
+          editorClass={cn("h-auto border-none bg-transparent px-0 font-semibold tracking-tight shadow-none focus-visible:ring-0 dark:bg-transparent w-full placeholder:text-muted-foreground/30", headingSizeClass)}
+          onSubmitAtEnd={activeActions ? () => { activeActions.createNextBlock(); return true } : undefined}
         />
       </div>
       <MarkdownEditor
@@ -460,6 +459,7 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
 const CODE_UPDATE_DEBOUNCE_MS = 200
 
 function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as CodeBlockData
   const [cliArgs, setCliArgs] = useState("")
   const [running, setRunning] = useState(false)
@@ -546,7 +546,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Appearance">
           <SettingsRow label="Background">
@@ -600,7 +600,16 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
           },
         }]}
       />
-      <div className="w-full min-h-[100px] rounded-lg bg-muted/40 dark:bg-muted/20 overflow-hidden relative group">
+      <div
+        className="w-full min-h-[100px] rounded-lg bg-muted/40 dark:bg-muted/20 overflow-hidden relative group"
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey || e.shiftKey) && e.key === "Enter") {
+            e.preventDefault()
+            flushCodeUpdate()
+            activeActions?.createNextBlock("paragraph")
+          }
+        }}
+      >
         <div className="absolute top-2 right-2 z-10 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
           <Select value={d.language || "python"} onValueChange={(value) => onUpdate(block.id, { language: value ?? "python" })}>
             <SelectTrigger size="sm" className="h-6 px-2 text-[11px] font-mono bg-background/80 hover:bg-background border border-border/50 shadow-xs text-muted-foreground hover:text-foreground">
@@ -641,9 +650,9 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
           onBlur={flushCodeUpdate}
           highlight={highlight}
           padding={12}
-          className="font-mono text-sm md:text-[13px] md:leading-relaxed"
-          textareaClassName="outline-none ring-0 focus:outline-none focus:ring-0 border-0"
-          style={{ minHeight: "100px" }}
+          className="font-mono text-sm md:text-[13px] md:leading-relaxed w-full"
+          textareaClassName="outline-none ring-0 focus:outline-none focus:ring-0 border-0 w-full"
+          style={{ minHeight: "100px", width: "100%" }}
         />
       </div>
     </div>
@@ -680,6 +689,7 @@ function AlignmentPicker({ value, onChange, disabled }: { value?: Alignment; onC
 }
 
 function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as ImageBlockData
   const [fileError, setFileError] = useState<string | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
@@ -910,7 +920,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Appearance">
           <SettingsRow label="Label">
@@ -1074,9 +1084,15 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       <InputBorderless
         value={d.caption}
         onChange={(e) => onUpdate(block.id, { caption: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault()
+            activeActions?.createNextBlock("paragraph")
+          }
+        }}
         placeholder="Image caption"
         aria-label="Image caption"
-        className={cn(GHOST_INPUT_CLASS, "text-sm text-muted-foreground")}
+        className={cn(GHOST_INPUT_CLASS, "text-sm text-muted-foreground w-full")}
       />
       <DescriptionSection
         ocrText={d.ocrText || ""}
@@ -1129,92 +1145,11 @@ function DescriptionSection({
   )
 }
 
-function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
-  const d = block.data as ProblemBlockData
-  const [numError, setNumError] = useState<string | null>(null)
-  const [solutionOpen, setSolutionOpen] = useState(Boolean(d.solution?.trim()))
-  const boxed = (d.variant || "standard") === "boxed"
-
-  return (
-    <div className="space-y-1">
-      <BlockSettings>
-        <SettingsSection title="Style">
-          <VariantPicker
-            value={d.variant || "standard"}
-            onChange={(v) => onUpdate(block.id, { variant: v })}
-            options={[
-              { value: "standard", label: "Standard", preview: <div className="flex flex-col gap-px w-full text-left"><div className="text-[10px] font-bold leading-tight">Problem 1</div><div className="text-[8px] text-muted-foreground leading-tight">question</div><div className="text-[8px] text-muted-foreground italic leading-tight">solution</div></div> },
-              { value: "compact", label: "Compact", preview: <div className="flex flex-col w-full text-left"><div className="text-[8px] leading-tight"><span className="font-bold">Problem 1</span><span className="text-muted-foreground"> question</span></div><div className="text-[7px] text-muted-foreground italic leading-tight">solution</div></div> },
-              { value: "boxed", label: "Boxed", preview: <div className="flex flex-col border border-border rounded-sm w-full text-left"><div className="px-1.5 py-1"><div className="flex flex-col gap-px"><div className="text-[10px] font-bold leading-tight">Problem 1</div><div className="text-[8px] text-muted-foreground leading-tight">question</div></div></div></div> },
-            ]}
-          />
-        </SettingsSection>
-        <SettingsSection title="Numbering">
-          <SettingsRow label="Problem #">
-            <InputBorderless
-              type="number"
-              min={1}
-              value={d.number}
-              onChange={(e) => {
-                const v = parseInt(e.target.value)
-                if (isNaN(v) || v < 1) setNumError("Must be a positive number")
-                else setNumError(null)
-                onUpdate(block.id, { number: v || 1 })
-              }}
-              className={cn("h-8 w-20", numError && "border-destructive")}
-            />
-          </SettingsRow>
-          <FieldError message={numError} />
-        </SettingsSection>
-        <SettingsSection title="Appearance">
-          <SettingsRow label="Font">
-            <FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} />
-          </SettingsRow>
-        </SettingsSection>
-      </BlockSettings>
-      <div className={cn("space-y-1.5 transition-all", boxed ? "rounded-xl border bg-card/60 p-3 shadow-xs" : "py-1")}>
-        <div className="flex items-center gap-2">
-          <p className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 font-mono font-semibold text-xs border border-amber-500/20">
-            Problem {d.number ?? 1}
-          </p>
-          <button
-            type="button"
-            onClick={() => setSolutionOpen((o) => !o)}
-            className="text-[11px] text-muted-foreground hover:text-foreground font-medium transition-colors cursor-pointer ml-auto"
-          >
-            {solutionOpen ? "▾ Hide Solution" : "▸ Show Solution"}
-          </button>
-        </div>
-        <MarkdownEditor
-          value={d.question}
-          onChange={(v) => onUpdate(block.id, { question: v })}
-          placeholder="State the problem / question..."
-          style={fontStyle(d.fontFamily)}
-          variant="inline"
-          minHeight="40px"
-        />
-        {solutionOpen && (
-          <div className="pl-3 border-l-2 border-amber-500/30 dark:border-amber-500/20 mt-2 space-y-1">
-            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Solution</p>
-            <MarkdownEditor
-              value={d.solution}
-              onChange={(v) => onUpdate(block.id, { solution: v })}
-              placeholder="Write the step-by-step solution..."
-              style={fontStyle(d.fontFamily)}
-              variant="inline"
-              minHeight="40px"
-            />
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
 function TocEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as TocBlockData
+  const activeActions = useActiveBlockActions()
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Info">
           <p className="text-xs text-muted-foreground">The table of contents is auto-generated from section headings.</p>
@@ -1223,9 +1158,15 @@ function TocEditor({ block, onUpdate }: BlockEditorProps) {
       <InputBorderless
         value={d.title}
         onChange={(e) => onUpdate(block.id, { title: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault()
+            activeActions?.createNextBlock("paragraph")
+          }
+        }}
         placeholder="Table of Contents"
         aria-label="Table of contents title"
-        className={cn(GHOST_INPUT_CLASS, "text-lg font-semibold tracking-tight")}
+        className={cn(GHOST_INPUT_CLASS, "text-lg font-semibold tracking-tight w-full")}
       />
     </div>
   )
@@ -1235,7 +1176,7 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as AppendixBlockData
   const activeActions = useActiveBlockActions()
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Appearance">
           <SettingsRow label="Font">
@@ -1259,7 +1200,7 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
         onChange={(e) => onUpdate(block.id, { title: e.target.value })}
         placeholder="Appendix title"
         aria-label="Appendix title"
-        className={cn(GHOST_INPUT_CLASS, "text-xl md:text-2xl font-semibold tracking-tight")}
+        className={cn(GHOST_INPUT_CLASS, "text-xl md:text-2xl font-semibold tracking-tight w-full")}
         style={fontStyle(d.fontFamily)}
       />
       <MarkdownEditor
@@ -1277,6 +1218,7 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
 }
 
 function TableEditor({ block, onUpdate }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as TableBlockData
   const headers = d.headers || []
   const rows = d.rows || []
@@ -1315,7 +1257,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Style">
           <VariantPicker
@@ -1362,9 +1304,9 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
           },
         }]}
       />
-          <div className="overflow-x-auto">
-            <div className="flex gap-1 items-start">
-              <div className="border rounded-lg flex-1 min-w-0 overflow-hidden">
+          <div className="overflow-x-auto w-full min-w-0">
+            <div className="flex gap-1 items-start w-full">
+              <div className="border rounded-lg flex-1 min-w-0 overflow-hidden w-full">
                 <table className="w-full border-separate border-spacing-0">
                   {d.showHeader !== false && (
                     <thead>
@@ -1382,6 +1324,12 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                             <Input
                               value={headers[ci] || ""}
                               onChange={(e) => setCell(0, ci, e.target.value)}
+                              onKeyDown={(e) => {
+                                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                                  e.preventDefault()
+                                  activeActions?.createNextBlock("paragraph")
+                                }
+                              }}
                               placeholder={`Col ${ci + 1}`}
                               className="h-7 text-xs font-bold border-0 bg-transparent shadow-none focus-visible:ring-0 px-1"
                             />
@@ -1390,7 +1338,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                       </tr>
                     </thead>
                   )}
-<tbody>
+                  <tbody>
                     {rows.length === 0 ? (
                       <tr>
                         <td colSpan={numCols + 1} className="p-4 text-center text-xs text-muted-foreground">
@@ -1413,6 +1361,18 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                             <Input
                               value={row[ci] || ""}
                               onChange={(e) => setCell(ri + 1, ci, e.target.value)}
+                              onKeyDown={(e) => {
+                                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                                  e.preventDefault()
+                                  activeActions?.createNextBlock("paragraph")
+                                } else if (e.key === "Enter" && ri === rows.length - 1 && ci === numCols - 1) {
+                                  e.preventDefault()
+                                  activeActions?.createNextBlock("paragraph")
+                                } else if (e.key === "Tab" && !e.shiftKey && ri === rows.length - 1 && ci === numCols - 1) {
+                                  e.preventDefault()
+                                  addRow()
+                                }
+                              }}
                               placeholder=""
                               className="h-7 text-xs border-0 bg-transparent shadow-none focus-visible:ring-0 px-1"
                             />
@@ -1446,8 +1406,21 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
 function HrEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as HrBlockData
   const variant = d.variant || "line"
+  const activeActions = useActiveBlockActions()
   return (
-    <div>
+    <div
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault()
+          activeActions?.createNextBlock("paragraph")
+        } else if (e.key === "Backspace" || e.key === "Delete") {
+          e.preventDefault()
+          activeActions?.removeCurrentBlock()
+        }
+      }}
+      className="w-full min-w-0 py-1 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-sm"
+    >
       <BlockSettings>
         <SettingsSection title="Style">
           <VariantPicker
@@ -1463,21 +1436,21 @@ function HrEditor({ block, onUpdate }: BlockEditorProps) {
           />
         </SettingsSection>
       </BlockSettings>
-      <div aria-hidden="true" className="pointer-events-none">
-        {variant === "line" && <div className="my-3 h-px bg-muted-foreground/40" />}
+      <div aria-hidden="true" className="pointer-events-none w-full">
+        {variant === "line" && <div className="my-3 h-px bg-muted-foreground/40 w-full" />}
         {(variant === "dashed" || variant === "dotted") && (
           <div
             className={cn(
-              "my-3 h-[2px] border-t-2 border-muted-foreground/40",
+              "my-3 h-[2px] border-t-2 border-muted-foreground/40 w-full",
               variant === "dashed" ? "border-dashed" : "border-dotted",
             )}
           />
         )}
-        {variant === "thick" && <div className="my-3 h-1 bg-foreground/30" />}
+        {variant === "thick" && <div className="my-3 h-1 bg-foreground/30 w-full" />}
         {variant === "spacer" && (
-          <div className="my-3 flex flex-col gap-2">
-            <div className="h-px bg-muted-foreground/20" />
-            <div className="h-px bg-muted-foreground/20" />
+          <div className="my-3 flex flex-col gap-2 w-full">
+            <div className="h-px bg-muted-foreground/20 w-full" />
+            <div className="h-px bg-muted-foreground/20 w-full" />
           </div>
         )}
       </div>
@@ -1498,7 +1471,7 @@ function CalloutEditor({ block, onUpdate }: BlockEditorProps) {
   const variant = CALLOUT_VARIANTS[d.variant || "info"] ?? CALLOUT_VARIANTS.info
   const Icon = variant.icon
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Style">
           <VariantPicker
@@ -1530,16 +1503,18 @@ function CalloutEditor({ block, onUpdate }: BlockEditorProps) {
           },
         }]}
       />
-      <div className={cn("flex gap-2.5 rounded-lg border p-3", variant.face)}>
+      <div className={cn("flex gap-2.5 rounded-lg border p-3 w-full min-w-0", variant.face)}>
         <Icon className="mt-1 size-4 shrink-0" weight="fill" aria-hidden="true" />
-        <MarkdownEditor
-          value={d.content}
-          onChange={(v) => onUpdate(block.id, { content: v })}
-          placeholder="Callout…"
-          style={fontStyle(d.fontFamily)}
-          variant="inline"
-          minHeight="48px"
-        />
+        <div className="flex-1 min-w-0">
+          <MarkdownEditor
+            value={d.content}
+            onChange={(v) => onUpdate(block.id, { content: v })}
+            placeholder="Callout…"
+            style={fontStyle(d.fontFamily)}
+            variant="inline"
+            minHeight="48px"
+          />
+        </div>
       </div>
     </div>
   )
@@ -1549,7 +1524,7 @@ function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as BlockquoteBlockData
   const bordered = (d.variant || "bordered") === "bordered"
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Style">
           <VariantPicker
@@ -1586,7 +1561,7 @@ function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
       />
       <div
         className={cn(
-          "rounded-md py-0.5",
+          "rounded-md py-0.5 w-full min-w-0",
           bordered && "border-l-2 pl-4",
           !bordered && "border px-3",
         )}
@@ -1605,7 +1580,7 @@ function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
           onChange={(e) => onUpdate(block.id, { citation: e.target.value })}
           placeholder="— Author, Source"
           aria-label="Citation"
-          className="mt-1 h-auto border-none bg-transparent px-0 text-xs italic text-muted-foreground shadow-none focus-visible:ring-0 dark:bg-transparent"
+          className="mt-1 h-auto border-none bg-transparent px-0 text-xs italic text-muted-foreground shadow-none focus-visible:ring-0 dark:bg-transparent w-full"
           style={fontStyle(d.fontFamily)}
         />
       </div>
@@ -1617,7 +1592,7 @@ function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as DefinitionBlockData
   const card = d.variant === "card"
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Style">
           <VariantPicker
@@ -1644,7 +1619,7 @@ function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
         </SettingsSection>
       </BlockSettings>
       <div
-        className={cn("space-y-0.5 rounded-md py-0.5", card && "border p-3")}
+        className={cn("space-y-0.5 rounded-md py-0.5 w-full min-w-0", card && "border p-3")}
         style={card && d.cardBackground ? { backgroundColor: d.cardBackground } : undefined}
       >
         <InputBorderless
@@ -1652,7 +1627,7 @@ function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
           onChange={(e) => onUpdate(block.id, { term: e.target.value })}
           placeholder="Term"
           aria-label="Term"
-          className="h-auto border-none bg-transparent px-0 font-semibold shadow-none focus-visible:ring-0 dark:bg-transparent"
+          className="h-auto border-none bg-transparent px-0 font-semibold shadow-none focus-visible:ring-0 dark:bg-transparent w-full"
           style={fontStyle(d.fontFamily)}
         />
         <MarkdownEditor
@@ -1669,8 +1644,21 @@ function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
 }
 
 function PageBreakEditor() {
+  const activeActions = useActiveBlockActions()
   return (
-    <div aria-hidden="true" className="flex items-center gap-3 py-2 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+    <div
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault()
+          activeActions?.createNextBlock("paragraph")
+        } else if (e.key === "Backspace" || e.key === "Delete") {
+          e.preventDefault()
+          activeActions?.removeCurrentBlock()
+        }
+      }}
+      className="flex items-center gap-3 py-2 text-[11px] uppercase tracking-[0.16em] text-muted-foreground w-full min-w-0 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-sm"
+    >
       <span className="h-px flex-1 border-t border-dashed" />
       Page break
       <span className="h-px flex-1 border-t border-dashed" />
@@ -1679,6 +1667,7 @@ function PageBreakEditor() {
 }
 
 function MathEditor({ block, onUpdate }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as MathBlockData
   const { ref, inView } = useInView<HTMLDivElement>()
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1717,7 +1706,7 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
   }, [d.equation, d.isBlock, inView])
 
   return (
-    <div ref={ref} className="space-y-2">
+    <div ref={ref} className="space-y-2 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Layout">
           <SettingsRow label="Mode">
@@ -1732,7 +1721,18 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
             </select>
           </SettingsRow>
           <SettingsRow label="Caption">
-            <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Equation caption (optional)" className="w-40 text-xs" />
+            <InputBorderless
+              value={d.caption}
+              onChange={(e) => onUpdate(block.id, { caption: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  activeActions?.createNextBlock("paragraph")
+                }
+              }}
+              placeholder="Equation caption (optional)"
+              className="w-40 text-xs"
+            />
           </SettingsRow>
         </SettingsSection>
       </BlockSettings>
@@ -1751,8 +1751,14 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
         value={d.equation}
         onChange={(e) => onUpdate(block.id, { equation: e.target.value })}
         placeholder="x^2 + y^2 = z^2"
-        className="min-h-[60px] font-mono text-sm"
-        onKeyDown={handleTabKey}
+        className="min-h-[60px] font-mono text-sm w-full"
+        onKeyDown={(e) => {
+          handleTabKey(e)
+          if ((e.metaKey || e.ctrlKey || e.shiftKey) && e.key === "Enter") {
+            e.preventDefault()
+            activeActions?.createNextBlock("paragraph")
+          }
+        }}
       />
       {compileError && <FieldError message={compileError} />}
       {d.equation.trim() && (
@@ -1767,6 +1773,7 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
 }
 
 function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as MermaidBlockData
   const { ref, inView } = useInView<HTMLDivElement>()
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1817,7 +1824,7 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
   }, [d.source, d.theme, inView])
 
   return (
-    <div ref={ref} className="space-y-2">
+    <div ref={ref} className="space-y-2 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Theme">
           <select
@@ -1850,7 +1857,18 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
             <AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} />
           </SettingsRow>
           <SettingsRow label="Caption">
-            <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Diagram caption (optional)" className="w-40 text-xs" />
+            <InputBorderless
+              value={d.caption}
+              onChange={(e) => onUpdate(block.id, { caption: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  activeActions?.createNextBlock("paragraph")
+                }
+              }}
+              placeholder="Diagram caption (optional)"
+              className="w-40 text-xs"
+            />
           </SettingsRow>
         </SettingsSection>
       </BlockSettings>
@@ -1870,8 +1888,14 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
         value={d.source ?? ""}
         onChange={(e) => onUpdate(block.id, { source: e.target.value })}
         placeholder={"flowchart LR\n  A[Start] --> B{Decision}\n  B -->|Yes| C[Continue]"}
-        className="min-h-[140px] font-mono text-sm"
-        onKeyDown={handleTabKey}
+        className="min-h-[140px] font-mono text-sm w-full"
+        onKeyDown={(e) => {
+          handleTabKey(e)
+          if ((e.metaKey || e.ctrlKey || e.shiftKey) && e.key === "Enter") {
+            e.preventDefault()
+            activeActions?.createNextBlock("paragraph")
+          }
+        }}
         spellCheck={false}
       />
       <div className="w-full min-h-[80px] rounded-lg border bg-white overflow-hidden p-3 relative">
@@ -1900,6 +1924,7 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
 const DRAWING_FLUSH_DELAY = 80
 
 function DrawingEditor({ block, onUpdate }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as DrawingBlockData
   // Corrupt or legacy data may carry a non-array value; treat it as blank
   // rather than crashing (the renderer sanitizes at compile time).
@@ -1992,7 +2017,16 @@ function DrawingEditor({ block, onUpdate }: BlockEditorProps) {
   const isMobile = useBreakpoint("mobile")
 
   return (
-    <div className="space-y-2">
+    <div
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault()
+          activeActions?.createNextBlock("paragraph")
+        }
+      }}
+      className="space-y-2 w-full min-w-0 outline-none"
+    >
       {/* The board is 4:3, so the wrapper keeps that ratio at any width and
           the fixed-board surface fills it without letterboxing. The canvas
           is always white (theme pinned to light) because the PDF page it
@@ -2048,7 +2082,7 @@ function DrawingEditor({ block, onUpdate }: BlockEditorProps) {
           </SettingsRow>
         </SettingsSection>
         <SettingsSection title="Caption">
-          <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Drawing caption (optional)" />
+          <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Drawing caption (optional)" className="w-full" />
         </SettingsSection>
       </BlockSettings>
     </div>
@@ -2115,11 +2149,12 @@ function LinkInput({ value, onChange, onRemove, style }: { value: { label: strin
 }
 
 function BulletListEditor({ bullets, onChange, style }: { bullets: string[]; onChange: (v: string[]) => void; style?: React.CSSProperties }) {
+  const activeActions = useActiveBlockActions()
   const items = bullets?.length ? bullets : [""]
   return (
-    <div className="space-y-0.5">
+    <div className="space-y-0.5 w-full min-w-0">
       {items.map((b, i) => (
-        <div key={i} className="group/bullet-row flex items-start gap-1.5">
+        <div key={i} className="group/bullet-row flex items-start gap-1.5 w-full">
           <span className="pt-1 leading-5 text-muted-foreground select-none" aria-hidden="true">•</span>
           <TextareaBorderless
             value={b}
@@ -2130,9 +2165,24 @@ function BulletListEditor({ bullets, onChange, style }: { bullets: string[]; onC
             }}
             placeholder="Bullet point"
             aria-label={`Bullet ${i + 1}`}
-            className={cn(GHOST_INPUT_CLASS, "min-h-[28px] py-1 text-xs")}
+            className={cn(GHOST_INPUT_CLASS, "min-h-[28px] py-1 text-xs w-full min-w-0")}
             style={style}
-            onKeyDown={handleTabKey}
+            onKeyDown={(e) => {
+              handleTabKey(e)
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault()
+                if (!b.trim()) {
+                  if (items.length > 1) {
+                    onChange(items.filter((_, j) => j !== i))
+                  }
+                  activeActions?.createNextBlock("paragraph")
+                } else {
+                  const next = [...items]
+                  next.splice(i + 1, 0, "")
+                  onChange(next)
+                }
+              }
+            }}
           />
           <Button
             variant="ghost"
@@ -2155,15 +2205,15 @@ function BulletListEditor({ bullets, onChange, style }: { bullets: string[]; onC
 function TagsEditor({ tags, onChange, placeholder, style }: { tags: string[]; onChange: (v: string[]) => void; placeholder?: string; style?: React.CSSProperties }) {
   const items = tags?.length ? tags : [""]
   return (
-    <div className="space-y-0.5">
+    <div className="space-y-0.5 w-full min-w-0">
       {items.map((t, i) => (
-        <div key={i} className="group/tag-row flex items-center gap-1.5">
+        <div key={i} className="group/tag-row flex items-center gap-1.5 w-full">
           <InputBorderless
             value={t}
             onChange={(e) => { const next = [...items]; next[i] = e.target.value; onChange(next) }}
             placeholder={placeholder || "Tag"}
             aria-label={`Tag ${i + 1}`}
-            className={cn(GHOST_INPUT_CLASS, "h-7 flex-1 text-xs")}
+            className={cn(GHOST_INPUT_CLASS, "h-7 flex-1 min-w-0 text-xs")}
             style={style}
           />
           <Button
@@ -2185,6 +2235,7 @@ function TagsEditor({ tags, onChange, placeholder, style }: { tags: string[]; on
 }
 
 function ContactEditor({ block, onUpdate }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as ContactBlockData
   const [links, setLinks] = useState(d.links || [])
   useEffect(() => { setLinks(d.links || []) }, [d.links])
@@ -2210,7 +2261,16 @@ function ContactEditor({ block, onUpdate }: BlockEditorProps) {
   const stacked = d.layout === "stacked"
 
   return (
-    <div className="space-y-2">
+    <div
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+          e.preventDefault()
+          activeActions?.createNextBlock("paragraph")
+        }
+      }}
+      className="space-y-2 w-full min-w-0 outline-none"
+    >
       <BlockSettings>
         <SettingsSection title="Style">
           <VariantPicker
@@ -2228,7 +2288,7 @@ function ContactEditor({ block, onUpdate }: BlockEditorProps) {
           </SettingsRow>
         </SettingsSection>
       </BlockSettings>
-      <div className={cn("space-y-0.5", stacked && "flex flex-col items-center text-center")}>
+      <div className={cn("space-y-0.5 w-full min-w-0", stacked && "flex flex-col items-center text-center")}>
         <InputBorderless
           value={d.name}
           onChange={(e) => onUpdate(block.id, { name: e.target.value })}
@@ -2245,7 +2305,7 @@ function ContactEditor({ block, onUpdate }: BlockEditorProps) {
           className={cn(GHOST_INPUT_CLASS, "w-full text-sm text-muted-foreground")}
           style={fontStyle(d.fontFamily)}
         />
-        <div className={cn("flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5", stacked && "justify-center")}>
+        <div className={cn("flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 w-full min-w-0", stacked && "justify-center")}>
           <InputBorderless
             value={d.email}
             onChange={(e) => onUpdate(block.id, { email: e.target.value })}
@@ -2274,7 +2334,7 @@ function ContactEditor({ block, onUpdate }: BlockEditorProps) {
           />
         </div>
       </div>
-      <div className={cn("flex flex-col gap-0.5", stacked && "items-center")}>
+      <div className={cn("flex flex-col gap-0.5 w-full min-w-0", stacked && "items-center")}>
         {links.map((l, i) => (
           <LinkInput key={i} value={l} onChange={(v) => updateLink(i, v)} onRemove={() => removeLink(i)} style={fontStyle(d.fontFamily)} />
         ))}
@@ -2287,9 +2347,19 @@ function ContactEditor({ block, onUpdate }: BlockEditorProps) {
 }
 
 function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as ExperienceBlockData
   return (
-    <div className="space-y-1">
+    <div
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+          e.preventDefault()
+          activeActions?.createNextBlock("paragraph")
+        }
+      }}
+      className="space-y-1 w-full min-w-0 outline-none"
+    >
       <BlockSettings>
         <SettingsSection title="Appearance">
           <SettingsRow label="Font">
@@ -2319,8 +2389,8 @@ function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
           },
         ]}
       />
-      <div className="space-y-0.5">
-        <div className="flex items-start justify-between gap-3">
+      <div className="space-y-0.5 w-full min-w-0">
+        <div className="flex items-start justify-between gap-3 w-full">
           <InputBorderless
             value={d.role}
             onChange={(e) => onUpdate(block.id, { role: e.target.value })}
@@ -2356,7 +2426,7 @@ function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
             </label>
           </div>
         </div>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 w-full">
           <InputBorderless
             value={d.company}
             onChange={(e) => onUpdate(block.id, { company: e.target.value })}
@@ -2383,9 +2453,19 @@ function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
 }
 
 function EducationEditor({ block, onUpdate }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as EducationBlockData
   return (
-    <div className="space-y-1">
+    <div
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+          e.preventDefault()
+          activeActions?.createNextBlock("paragraph")
+        }
+      }}
+      className="space-y-1 w-full min-w-0 outline-none"
+    >
       <BlockSettings>
         <SettingsSection title="Appearance">
           <SettingsRow label="Font">
@@ -2393,8 +2473,8 @@ function EducationEditor({ block, onUpdate }: BlockEditorProps) {
           </SettingsRow>
         </SettingsSection>
       </BlockSettings>
-      <div className="space-y-0.5">
-        <div className="flex items-start justify-between gap-3">
+      <div className="space-y-0.5 w-full min-w-0">
+        <div className="flex items-start justify-between gap-3 w-full">
           <InputBorderless
             value={d.school}
             onChange={(e) => onUpdate(block.id, { school: e.target.value })}
@@ -2423,7 +2503,7 @@ function EducationEditor({ block, onUpdate }: BlockEditorProps) {
             />
           </div>
         </div>
-        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 w-full min-w-0">
           <InputBorderless
             value={d.degree}
             onChange={(e) => onUpdate(block.id, { degree: e.target.value })}
@@ -2442,7 +2522,7 @@ function EducationEditor({ block, onUpdate }: BlockEditorProps) {
             style={fontStyle(d.fontFamily)}
           />
         </div>
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 w-full min-w-0">
           <InputBorderless
             value={d.gpa}
             onChange={(e) => onUpdate(block.id, { gpa: e.target.value })}
@@ -2465,7 +2545,7 @@ function EducationEditor({ block, onUpdate }: BlockEditorProps) {
           onChange={(e) => onUpdate(block.id, { relevantCoursework: e.target.value })}
           placeholder="Algorithms, Data Structures, OS..."
           aria-label="Relevant coursework"
-          className={cn(GHOST_INPUT_CLASS, "min-h-[60px] py-1 text-xs text-muted-foreground")}
+          className={cn(GHOST_INPUT_CLASS, "min-h-[60px] py-1 text-xs text-muted-foreground w-full")}
           style={fontStyle(d.fontFamily)}
           onKeyDown={handleTabKey}
         />
@@ -2475,9 +2555,19 @@ function EducationEditor({ block, onUpdate }: BlockEditorProps) {
 }
 
 function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as ProjectBlockData
   return (
-    <div className="space-y-1">
+    <div
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+          e.preventDefault()
+          activeActions?.createNextBlock("paragraph")
+        }
+      }}
+      className="space-y-1 w-full min-w-0 outline-none"
+    >
       <BlockSettings>
         <SettingsSection title="Appearance">
           <SettingsRow label="Font">
@@ -2507,8 +2597,8 @@ function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
           },
         ]}
       />
-      <div className="space-y-0.5">
-        <div className="flex items-start justify-between gap-3">
+      <div className="space-y-0.5 w-full min-w-0">
+        <div className="flex items-start justify-between gap-3 w-full">
           <InputBorderless
             value={d.name}
             onChange={(e) => onUpdate(block.id, { name: e.target.value })}
@@ -2537,7 +2627,7 @@ function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
             />
           </div>
         </div>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 w-full">
           <InputBorderless
             value={d.role}
             onChange={(e) => onUpdate(block.id, { role: e.target.value })}
@@ -2564,6 +2654,7 @@ function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
 }
 
 function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as BarChartBlockData
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const chartRef = useRef<ChartJS | null>(null)
@@ -2712,7 +2803,16 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
   }
 
   return (
-    <div className="space-y-2">
+    <div
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+          e.preventDefault()
+          activeActions?.createNextBlock("paragraph")
+        }
+      }}
+      className="space-y-2 w-full min-w-0 outline-none"
+    >
       <BlockSettings>
         <SettingsSection title="Appearance">
           <SettingsRow label="Corner radius">
@@ -2762,7 +2862,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
           },
         }]}
       />
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 w-full">
         <span className="text-xs font-medium text-muted-foreground">Data table</span>
         <div className="flex items-center gap-1">
           <Button variant="outline" size="xs" onClick={addLabel}>
@@ -2773,7 +2873,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
           </Button>
         </div>
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto w-full min-w-0">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr>
@@ -2844,13 +2944,13 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
               </tbody>
             </table>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 w-full">
         <InputBorderless
           value={d.title}
           onChange={(e) => onUpdate(block.id, { title: e.target.value })}
           placeholder="Chart title"
           aria-label="Chart title"
-          className={cn(GHOST_INPUT_CLASS, "flex-1")}
+          className={cn(GHOST_INPUT_CLASS, "flex-1 min-w-0")}
         />
         <Button variant="outline" size="xs" onClick={() => {
           onUpdate(block.id, {
@@ -2865,7 +2965,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
         }}><PlusIcon weight="regular" className="size-3" /> Sample</Button>
       </div>
       {chartValidationError ? (
-        <p className="flex items-center gap-1 text-xs text-destructive p-3 border rounded-lg bg-muted/20">
+        <p className="flex items-center gap-1 text-xs text-destructive p-3 border rounded-lg bg-muted/20 w-full">
 <WarningCircleIcon className="size-3 shrink-0" />
           {chartValidationError}
         </p>
@@ -2877,6 +2977,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
 }
 
 function ShapeEditor({ block, onUpdate }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as ShapeBlockData
   const SHAPE_OPTIONS = [
     { value: "rect", label: "Rectangle", preview: <div className="w-full h-full flex items-center justify-center"><div className="w-6 h-4 border-2 border-foreground/60 rounded-sm" /></div> },
@@ -2884,7 +2985,19 @@ function ShapeEditor({ block, onUpdate }: BlockEditorProps) {
     { value: "line", label: "Line", preview: <div className="w-full h-full flex items-center justify-center"><div className="w-6 h-0 border-t-2 border-foreground/60" /></div> },
   ]
   return (
-    <div>
+    <div
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault()
+          activeActions?.createNextBlock("paragraph")
+        } else if (e.key === "Backspace" || e.key === "Delete") {
+          e.preventDefault()
+          activeActions?.removeCurrentBlock()
+        }
+      }}
+      className="w-full min-w-0 outline-none"
+    >
       <BlockSettings>
         <SettingsSection title="Style">
           <VariantPicker
@@ -2925,7 +3038,7 @@ function ShapeEditor({ block, onUpdate }: BlockEditorProps) {
           </SettingsRow>
         </SettingsSection>
       </BlockSettings>
-      <div className="flex justify-center py-2">
+      <div className="flex justify-center py-2 w-full">
         <svg width={`${parseInt(d.width || "100")}%`} viewBox="0 0 100 60" preserveAspectRatio="xMidYMid meet" style={{ maxHeight: 80 }} role="img" aria-label="Shape preview">
           {d.shapeType === "rect" && <rect x="10" y="10" width="80" height="40" rx="4" fill={d.fill || "none"} stroke={d.stroke || "#94a3b8"} strokeWidth={Number(d.strokeWidth) || 1} />}
           {d.shapeType === "circle" && <circle cx="50" cy="30" r="24" fill={d.fill || "none"} stroke={d.stroke || "#94a3b8"} strokeWidth={Number(d.strokeWidth) || 1} />}
@@ -3077,6 +3190,7 @@ function insertItemAt(tree: ListItemNode[], path: number[], node: ListItemNode):
 
 function ListEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as ListBlockData
+  const activeActions = useActiveBlockActions()
   const [tree, setTree] = useState<ListItemNode[]>(() => parseListItems(d.items))
   const [pendingFocusId, setPendingFocusId] = useState<string | null>(null)
   const lastEmitted = useRef<string[] | null>(null)
@@ -3132,7 +3246,7 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
   const rows = flattenTree(tree)
 
   return (
-    <div className="space-y-0.5 py-0.5">
+    <div className="space-y-0.5 py-0.5 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Style">
           <SettingsRow label="Type">
@@ -3182,32 +3296,63 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
       {rows.map((row) => {
         const isFirstInLevel = row.path[row.path.length - 1] === 0
         return (
-          <div key={row.node.id} className="group/list-row relative flex items-start gap-2" style={{ paddingLeft: row.depth * 20 }}>
-            <span className="w-4 shrink-0 select-none pt-0.5 text-center text-sm leading-6 text-muted-foreground">{d.ordered ? `${row.number}.` : "•"}</span>
-            <InputBorderless
-              ref={(element) => {
-                if (element) itemRefs.current.set(row.node.id, element)
-                else itemRefs.current.delete(row.node.id)
-              }}
-              value={row.node.text}
-              onChange={(e) => updateItemText(row.path, e.target.value)}
-              placeholder={`Item ${row.number}`}
-              aria-label={`List item ${row.number}`}
-              className="h-auto flex-1 border-none bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
-              style={fontStyle(d.fontFamily)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  addItemAfter(row.path)
-                  return
-                }
-                if (e.key === "Tab") {
-                  e.preventDefault()
-                  if (e.shiftKey) outdentItem(row.path)
-                  else indentItem(row.path)
-                }
-              }}
-            />
+          <div key={row.node.id} className="group/list-row relative flex items-start gap-2 w-full min-w-0" style={{ paddingLeft: row.depth * 20 }}>
+            <span className="w-4 shrink-0 select-none pt-0.5 text-center text-sm leading-6 text-muted-foreground/80 font-medium">{d.ordered ? `${row.number}.` : "•"}</span>
+            <div className="flex-1 min-w-0">
+              <RichTextEditor
+                value={row.node.text}
+                onChange={(text) => updateItemText(row.path, text)}
+                placeholder={`Item ${row.number}`}
+                ariaLabel={`List item ${row.number}`}
+                singleLine={true}
+                hideMenuBar={true}
+                minHeight="24px"
+                style={fontStyle(d.fontFamily)}
+                editorClass="h-auto flex-1 min-w-0 border-none bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent placeholder:text-muted-foreground/30 leading-relaxed text-sm"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    if (row.node.text.trim() === "") {
+                      if (row.depth > 0) {
+                        outdentItem(row.path)
+                      } else if (rows.length <= 1) {
+                        if (activeActions?.transformCurrentBlock) {
+                          activeActions.transformCurrentBlock("paragraph", { content: "" })
+                        } else {
+                          activeActions?.removeCurrentBlock()
+                        }
+                      } else {
+                        removeItem(row.path)
+                        activeActions?.createNextBlock("paragraph")
+                      }
+                    } else {
+                      addItemAfter(row.path)
+                    }
+                    return true
+                  }
+                  if (e.key === "Backspace") {
+                    if (row.node.text === "") {
+                      if (row.depth > 0) {
+                        outdentItem(row.path)
+                      } else if (rows.length <= 1) {
+                        if (activeActions?.transformCurrentBlock) {
+                          activeActions.transformCurrentBlock("paragraph", { content: "" })
+                        } else {
+                          activeActions?.removeCurrentBlock()
+                        }
+                      } else {
+                        removeItem(row.path)
+                      }
+                      return true
+                    }
+                  }
+                  if (e.key === "Tab") {
+                    if (e.shiftKey) outdentItem(row.path)
+                    else indentItem(row.path)
+                    return true
+                  }
+                }}
+              />
+            </div>
             <div className="absolute -right-1 top-0 hidden items-center gap-0.5 opacity-0 transition-opacity group-focus-within/list-row:opacity-100 group-hover/list-row:opacity-100 md:flex">
               <Button variant="ghost" size="icon-xs" title="Indent" onClick={() => indentItem(row.path)} disabled={isFirstInLevel}><TextIndentIcon weight="regular" /></Button>
               <Button variant="ghost" size="icon-xs" title="Outdent" onClick={() => outdentItem(row.path)} disabled={row.path.length < 2}><TextOutdentIcon weight="regular" /></Button>
@@ -3231,7 +3376,7 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
 function FootnoteEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as FootnoteBlockData
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 w-full min-w-0">
       <BlockSettings>
         <SettingsSection title="Appearance">
           <SettingsRow label="Font">
@@ -3239,7 +3384,7 @@ function FootnoteEditor({ block, onUpdate }: BlockEditorProps) {
           </SettingsRow>
         </SettingsSection>
       </BlockSettings>
-      <div className="text-xs text-muted-foreground">
+      <div className="text-xs text-muted-foreground w-full min-w-0">
         <MarkdownEditor
           value={d.content}
           onChange={(v) => onUpdate(block.id, { content: v })}
@@ -3269,14 +3414,14 @@ function RefEditor({ block, onUpdate, availableLabels = [] }: BlockEditorProps) 
 
   if (labels.length === 0 && !rawTarget) {
     return (
-      <p className="text-xs text-muted-foreground">No labeled blocks in this document yet — add a label to a section or figure to make it referenceable.</p>
+      <p className="text-xs text-muted-foreground w-full">No labeled blocks in this document yet — add a label to a section or figure to make it referenceable.</p>
     )
   }
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1.5 w-full min-w-0">
       <Select value={value} onValueChange={(v) => onUpdate(block.id, { target: v === NO_TARGET_VALUE ? "" : v })}>
-        <SelectTrigger className="w-auto min-w-40 h-8 rounded-full bg-muted/50 border-none shadow-none px-3 text-xs" aria-label="Select target label">
+        <SelectTrigger className="w-full h-8 rounded-full bg-muted/50 border-none shadow-none px-3 text-xs" aria-label="Select target label">
           <SelectValue placeholder="Select a target label">
             {(v: unknown) => {
               if (!v || v === NO_TARGET_VALUE) return "No target"
@@ -3305,7 +3450,7 @@ function RefEditor({ block, onUpdate, availableLabels = [] }: BlockEditorProps) 
         </SelectContent>
       </Select>
       {rawTarget && !listed ? (
-        <p className="text-xs text-destructive mt-1.5" data-testid="dangling-target-warning">
+        <p className="text-xs text-destructive mt-1.5 w-full" data-testid="dangling-target-warning">
           Label &ldquo;{rawTarget}&rdquo; does not exist in this document — the PDF will fail to compile. Pick a label below or choose &ldquo;No target&rdquo;.
         </p>
       ) : null}
@@ -3314,6 +3459,7 @@ function RefEditor({ block, onUpdate, availableLabels = [] }: BlockEditorProps) 
 }
 
 function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
+  const activeActions = useActiveBlockActions()
   const d = block.data as BibliographyBlockData
   const [entries, setEntries] = useState(d.entries || [])
   useEffect(() => { setEntries(d.entries || []) }, [d.entries])
@@ -3350,18 +3496,24 @@ function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
   }, [entries])
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 w-full min-w-0">
       <InputBorderless
         value={d.title}
         onChange={(e) => onUpdate(block.id, { title: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault()
+            activeActions?.createNextBlock("paragraph")
+          }
+        }}
         placeholder="References"
         aria-label="Bibliography title"
-        className={cn(GHOST_INPUT_CLASS, "text-lg font-semibold")}
+        className={cn(GHOST_INPUT_CLASS, "text-lg font-semibold w-full")}
       />
-      <div className="space-y-2">
+      <div className="space-y-2 w-full min-w-0">
         {entries.map((e, i) => (
-          <div key={i} className="group/bib-entry relative border rounded-lg p-3 space-y-2">
-            <div className="flex items-center justify-between">
+          <div key={i} className="group/bib-entry relative border rounded-lg p-3 space-y-2 w-full">
+            <div className="flex items-center justify-between w-full">
               <span className="text-xs font-medium">Entry {i + 1}</span>
               <Button
                 variant="ghost"
@@ -3373,7 +3525,7 @@ function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
                 <TrashIcon className="size-3" />
               </Button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 w-full">
               <InputBorderless value={e.key} onChange={(v) => updateEntry(i, "key", v.target.value)} placeholder="Key" className="text-xs font-mono" />
               <InputBorderless value={e.author} onChange={(v) => updateEntry(i, "author", v.target.value)} placeholder="Author" className="text-xs" />
               {String(e.key || "").trim() && duplicateKeys.has(String(e.key).trim()) ? (

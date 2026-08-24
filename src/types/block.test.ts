@@ -6,7 +6,6 @@ describe("getDefaultBlockName", () => {
     ["section", "Section"],
     ["code", "Code Block"],
     ["image", "Image"],
-    ["problem", "Problem"],
     ["table", "Table"],
     ["toc", "Table of Contents"],
     ["appendix", "Appendix"],

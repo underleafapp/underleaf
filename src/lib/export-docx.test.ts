@@ -28,7 +28,6 @@ describe("blocksToDocxBlob", () => {
       { id: "2", type: "section", data: { heading: "Section", content: "Content" } },
       { id: "3", type: "code", data: { language: "ts", code: "let x = 1", variant: "default" } },
       { id: "4", type: "table", data: { headers: ["A"], rows: [["1"]], showHeader: true } },
-      { id: "5", type: "problem", data: { number: 1, question: "Q?", solution: "A." } },
       { id: "6", type: "hr", data: { variant: "line" } },
       { id: "7", type: "math", data: { equation: "x^2", isBlock: true, caption: "" } },
       { id: "8", type: "callout", data: { content: "Note text", variant: "info" } },
@@ -96,15 +95,6 @@ describe("blocksToDocxBlob", () => {
     expect(withHeader).toBeInstanceOf(Blob)
     expect(withoutHeader).toBeInstanceOf(Blob)
     expect(withHeader.size).not.toBe(withoutHeader.size)
-  })
-
-  it("renders problem variants (standard, compact, boxed)", async () => {
-    for (const variant of ["standard", "compact", "boxed"] as const) {
-      const blob = await blocksToDocxBlob("T", [
-        { id: "1", type: "problem", data: { number: 1, question: "Q?", solution: "A.", variant } },
-      ] as any[], [], {})
-      expect(blob).toBeInstanceOf(Blob)
-    }
   })
 
   it("renders callout variants (info, warning, tip, danger, note)", async () => {

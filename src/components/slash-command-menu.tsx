@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, type KeyboardEvent } from "react"
+import * as React from "react"
 import {
   TextHOneIcon,
   TextHTwoIcon,
@@ -8,7 +8,6 @@ import {
   ListNumbersIcon,
   SigmaIcon,
   CodeIcon,
-  QuestionIcon,
   WarningIcon,
   QuotesIcon,
   BookOpenIcon,
@@ -27,6 +26,14 @@ import {
   GitBranchIcon,
   BookOpenTextIcon,
 } from "@phosphor-icons/react"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from "@/components/ui/command"
 import { cn } from "@/lib/utils"
 import type { BlockType } from "@/types/block"
 
@@ -34,6 +41,7 @@ export interface SlashCommandItem {
   id: string
   title: string
   description: string
+  category: "Basic blocks" | "Media & Code" | "Academic & Structure" | "Resume & Bio"
   shortcut?: string
   keywords: string[]
   icon: typeof ArticleIcon
@@ -42,13 +50,14 @@ export interface SlashCommandItem {
 }
 
 export const SLASH_COMMANDS: SlashCommandItem[] = [
-  // Text & Structure
+  // Basic blocks
   {
     id: "heading-1",
     title: "Heading 1",
     description: "Large section heading",
+    category: "Basic blocks",
     shortcut: "#",
-    keywords: ["h1", "heading", "title", "section", "header"],
+    keywords: ["h1", "heading", "title", "section", "header", "turn h1", "turn heading", "turn into heading 1"],
     icon: TextHOneIcon,
     type: "heading",
     initialData: { text: "", level: 1 },
@@ -57,8 +66,9 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: "heading-2",
     title: "Heading 2",
     description: "Medium subsection heading",
+    category: "Basic blocks",
     shortcut: "##",
-    keywords: ["h2", "heading", "subsection", "header"],
+    keywords: ["h2", "heading", "subsection", "header", "turn h2", "turn heading 2", "turn into heading 2"],
     icon: TextHTwoIcon,
     type: "heading",
     initialData: { text: "", level: 2 },
@@ -67,8 +77,9 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: "heading-3",
     title: "Heading 3",
     description: "Small sub-subsection heading",
+    category: "Basic blocks",
     shortcut: "###",
-    keywords: ["h3", "heading", "subheading", "header"],
+    keywords: ["h3", "heading", "subheading", "header", "turn h3", "turn heading 3", "turn into heading 3"],
     icon: TextHThreeIcon,
     type: "heading",
     initialData: { text: "", level: 3 },
@@ -77,8 +88,9 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: "paragraph",
     title: "Text",
     description: "Standard body text paragraph",
+    category: "Basic blocks",
     shortcut: "text",
-    keywords: ["p", "paragraph", "text", "body", "prose"],
+    keywords: ["p", "paragraph", "text", "body", "prose", "turn text", "turn paragraph", "turn into text"],
     icon: ArticleIcon,
     type: "paragraph",
     initialData: { content: "" },
@@ -87,8 +99,9 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: "bullet-list",
     title: "Bullet List",
     description: "Unordered bulleted list",
+    category: "Basic blocks",
     shortcut: "-",
-    keywords: ["bullet", "list", "unordered", "items"],
+    keywords: ["bullet", "list", "unordered", "items", "turn bullet", "turn list", "turn into bullet list"],
     icon: ListBulletsIcon,
     type: "list",
     initialData: { ordered: false, items: [""] },
@@ -97,8 +110,9 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: "numbered-list",
     title: "Numbered List",
     description: "Ordered numbered list",
+    category: "Basic blocks",
     shortcut: "1.",
-    keywords: ["numbered", "list", "ordered", "numbers", "items"],
+    keywords: ["numbered", "list", "ordered", "numbers", "items", "turn numbered", "turn number list", "turn into numbered list"],
     icon: ListNumbersIcon,
     type: "list",
     initialData: { ordered: true, items: [""] },
@@ -107,8 +121,9 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: "blockquote",
     title: "Quote",
     description: "Block quote or citation",
+    category: "Basic blocks",
     shortcut: ">",
-    keywords: ["quote", "blockquote", "citation"],
+    keywords: ["quote", "blockquote", "citation", "turn quote", "turn blockquote", "turn into quote"],
     icon: QuotesIcon,
     type: "blockquote",
     initialData: { quote: "" },
@@ -117,142 +132,18 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: "callout",
     title: "Callout",
     description: "Highlight box with an accent icon",
+    category: "Basic blocks",
     shortcut: "box",
-    keywords: ["callout", "notice", "alert", "warning", "info", "tip"],
+    keywords: ["callout", "notice", "alert", "warning", "info", "tip", "turn callout", "turn into callout"],
     icon: WarningIcon,
     type: "callout",
     initialData: { content: "", variant: "info" },
   },
-
-  // Academic & Math
-  {
-    id: "math",
-    title: "Math Equation",
-    description: "LaTeX equation with instant Typst rendering",
-    shortcut: "$$",
-    keywords: ["math", "equation", "formula", "latex", "katex", "typst"],
-    icon: SigmaIcon,
-    type: "math",
-    initialData: { equation: "", isBlock: true },
-  },
-  {
-    id: "problem",
-    title: "Problem & Solution",
-    description: "Academic problem with expandable solution",
-    shortcut: "prob",
-    keywords: ["problem", "solution", "exercise", "question", "answer"],
-    icon: QuestionIcon,
-    type: "problem",
-    initialData: { number: 1, question: "", solution: "" },
-  },
-  {
-    id: "definition",
-    title: "Definition / Theorem",
-    description: "Formal term or mathematical theorem",
-    shortcut: "def",
-    keywords: ["definition", "theorem", "lemma", "proposition", "term", "glossary"],
-    icon: BookOpenIcon,
-    type: "definition",
-    initialData: { term: "", definition: "" },
-  },
-  {
-    id: "toc",
-    title: "Table of Contents",
-    description: "Auto-generated document outline",
-    shortcut: "toc",
-    keywords: ["toc", "table of contents", "outline", "index"],
-    icon: ListIcon,
-    type: "toc",
-    initialData: { title: "Table of Contents" },
-  },
-  {
-    id: "appendix",
-    title: "Appendix",
-    description: "Supplementary document section",
-    shortcut: "app",
-    keywords: ["appendix", "supplement", "addendum"],
-    icon: BookmarkIcon,
-    type: "appendix",
-    initialData: { title: "", content: "" },
-  },
-  {
-    id: "bibliography",
-    title: "Bibliography",
-    description: "Academic references and BibTeX citations",
-    shortcut: "bib",
-    keywords: ["bibliography", "references", "citations", "bibtex"],
-    icon: BookOpenTextIcon,
-    type: "bibliography",
-    initialData: { title: "References", entries: [] },
-  },
-
-  // Code & Media
-  {
-    id: "code",
-    title: "Code Block",
-    description: "Syntax-highlighted code snippet",
-    shortcut: "```",
-    keywords: ["code", "programming", "python", "javascript", "snippet"],
-    icon: CodeIcon,
-    type: "code",
-    initialData: { language: "python", code: "" },
-  },
-  {
-    id: "table",
-    title: "Table",
-    description: "Interactive data grid",
-    shortcut: "grid",
-    keywords: ["table", "grid", "rows", "columns", "data"],
-    icon: TableIcon,
-    type: "table",
-    initialData: { caption: "", headers: ["", "", ""], rows: [["", "", ""], ["", "", ""]] },
-  },
-  {
-    id: "barchart",
-    title: "Bar Chart",
-    description: "Visual bar chart with dataset customization",
-    shortcut: "chart",
-    keywords: ["barchart", "chart", "graph", "plot", "bars"],
-    icon: ChartBarHorizontalIcon,
-    type: "barchart",
-    initialData: { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Series 1", data: [10, 25, 15] }] },
-  },
-  {
-    id: "mermaid",
-    title: "Mermaid Diagram",
-    description: "Flowcharts, sequence and architecture diagrams",
-    shortcut: "flow",
-    keywords: ["mermaid", "diagram", "flowchart", "graphviz", "architecture"],
-    icon: FlowArrowIcon,
-    type: "mermaid",
-    initialData: { source: "flowchart LR\n  A[Start] --> B[Process] --> C[End]" },
-  },
-  {
-    id: "image",
-    title: "Image",
-    description: "Upload photo, figure or diagram",
-    shortcut: "img",
-    keywords: ["image", "picture", "photo", "figure", "upload"],
-    icon: ImageIcon,
-    type: "image",
-    initialData: { file: null, preview: "", caption: "", width: "100%" },
-  },
-  {
-    id: "drawing",
-    title: "Drawing Canvas",
-    description: "Freehand vector sketching board",
-    shortcut: "draw",
-    keywords: ["drawing", "sketch", "canvas", "pen", "whiteboard"],
-    icon: ScribbleLoopIcon,
-    type: "drawing",
-    initialData: { strokes: [] },
-  },
-
-  // Layout & Resume
   {
     id: "hr",
     title: "Divider",
     description: "Visual horizontal line separator",
+    category: "Basic blocks",
     shortcut: "---",
     keywords: ["divider", "hr", "horizontal rule", "separator", "line"],
     icon: MinusIcon,
@@ -263,16 +154,145 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: "pagebreak",
     title: "Page Break",
     description: "Force a new page in the compiled PDF",
+    category: "Basic blocks",
     shortcut: "page",
     keywords: ["pagebreak", "new page", "break"],
     icon: ArrowLineDownIcon,
     type: "pagebreak",
     initialData: {},
   },
+
+  // Media & Code
+  {
+    id: "code",
+    title: "Code Block",
+    description: "Syntax-highlighted code snippet",
+    category: "Media & Code",
+    shortcut: "```",
+    keywords: ["code", "programming", "python", "javascript", "snippet"],
+    icon: CodeIcon,
+    type: "code",
+    initialData: { language: "python", code: "" },
+  },
+  {
+    id: "table",
+    title: "Table",
+    description: "Interactive data grid",
+    category: "Media & Code",
+    shortcut: "grid",
+    keywords: ["table", "grid", "rows", "columns", "data"],
+    icon: TableIcon,
+    type: "table",
+    initialData: { caption: "", headers: ["", "", ""], rows: [["", "", ""], ["", "", ""]] },
+  },
+  {
+    id: "math",
+    title: "Math Equation",
+    description: "LaTeX equation with instant Typst rendering",
+    category: "Media & Code",
+    shortcut: "$$",
+    keywords: ["math", "equation", "formula", "latex", "katex", "typst"],
+    icon: SigmaIcon,
+    type: "math",
+    initialData: { equation: "", isBlock: true },
+  },
+  {
+    id: "mermaid",
+    title: "Mermaid Diagram",
+    description: "Flowcharts, sequence and architecture diagrams",
+    category: "Media & Code",
+    shortcut: "flow",
+    keywords: ["mermaid", "diagram", "flowchart", "graphviz", "architecture"],
+    icon: FlowArrowIcon,
+    type: "mermaid",
+    initialData: { source: "flowchart LR\n  A[Start] --> B[Process] --> C[End]" },
+  },
+  {
+    id: "image",
+    title: "Image",
+    description: "Upload photo, figure or diagram",
+    category: "Media & Code",
+    shortcut: "img",
+    keywords: ["image", "picture", "photo", "figure", "upload"],
+    icon: ImageIcon,
+    type: "image",
+    initialData: { file: null, preview: "", caption: "", width: "100%" },
+  },
+  {
+    id: "barchart",
+    title: "Bar Chart",
+    description: "Visual bar chart with dataset customization",
+    category: "Media & Code",
+    shortcut: "chart",
+    keywords: ["barchart", "chart", "graph", "plot", "bars"],
+    icon: ChartBarHorizontalIcon,
+    type: "barchart",
+    initialData: { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Series 1", data: [10, 25, 15] }] },
+  },
+  {
+    id: "drawing",
+    title: "Drawing Canvas",
+    description: "Freehand vector sketching board",
+    category: "Media & Code",
+    shortcut: "draw",
+    keywords: ["drawing", "sketch", "canvas", "pen", "whiteboard"],
+    icon: ScribbleLoopIcon,
+    type: "drawing",
+    initialData: { strokes: [] },
+  },
+
+  // Academic & Structure
+  {
+    id: "definition",
+    title: "Definition / Theorem",
+    description: "Formal term or mathematical theorem",
+    category: "Academic & Structure",
+    shortcut: "def",
+    keywords: ["definition", "theorem", "lemma", "proposition", "term", "glossary"],
+    icon: BookOpenIcon,
+    type: "definition",
+    initialData: { term: "", definition: "" },
+  },
+  {
+    id: "toc",
+    title: "Table of Contents",
+    description: "Auto-generated document outline",
+    category: "Academic & Structure",
+    shortcut: "toc",
+    keywords: ["toc", "table of contents", "outline", "index"],
+    icon: ListIcon,
+    type: "toc",
+    initialData: { title: "Table of Contents" },
+  },
+  {
+    id: "appendix",
+    title: "Appendix",
+    description: "Supplementary document section",
+    category: "Academic & Structure",
+    shortcut: "app",
+    keywords: ["appendix", "supplement", "addendum"],
+    icon: BookmarkIcon,
+    type: "appendix",
+    initialData: { title: "", content: "" },
+  },
+  {
+    id: "bibliography",
+    title: "Bibliography",
+    description: "Academic references and BibTeX citations",
+    category: "Academic & Structure",
+    shortcut: "bib",
+    keywords: ["bibliography", "references", "citations", "bibtex"],
+    icon: BookOpenTextIcon,
+    type: "bibliography",
+    initialData: { title: "References", entries: [] },
+  },
+
+  // Resume & Bio
   {
     id: "experience",
     title: "Work Experience",
     description: "Resume role, company and responsibilities",
+    category: "Resume & Bio",
     shortcut: "exp",
     keywords: ["experience", "job", "work", "resume", "career"],
     icon: BriefcaseIcon,
@@ -283,6 +303,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: "education",
     title: "Education",
     description: "Resume degree, university and achievements",
+    category: "Resume & Bio",
     shortcut: "edu",
     keywords: ["education", "school", "degree", "university", "resume"],
     icon: GraduationCapIcon,
@@ -293,6 +314,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: "project",
     title: "Project",
     description: "Portfolio project with link and bullets",
+    category: "Resume & Bio",
     shortcut: "proj",
     keywords: ["project", "portfolio", "repo", "resume"],
     icon: GitBranchIcon,
@@ -303,6 +325,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: "contact",
     title: "Contact Info",
     description: "Header with name, email and links",
+    category: "Resume & Bio",
     shortcut: "contact",
     keywords: ["contact", "info", "email", "links", "resume"],
     icon: UserIcon,
@@ -310,6 +333,17 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     initialData: { name: "", title: "", email: "", phone: "", location: "", links: [] },
   },
 ]
+
+const CATEGORIES: SlashCommandItem["category"][] = [
+  "Basic blocks",
+  "Media & Code",
+  "Academic & Structure",
+  "Resume & Bio",
+]
+
+export interface SlashCommandMenuHandle {
+  handleKeyDown: (e: React.KeyboardEvent | KeyboardEvent) => boolean
+}
 
 export interface SlashCommandMenuProps {
   query: string
@@ -329,95 +363,113 @@ export function filterSlashCommands(query: string): SlashCommandItem[] {
   })
 }
 
-export function SlashCommandMenu({ query, onSelect, onClose, className }: SlashCommandMenuProps) {
-  const [selectedIndex, setSelectedIndex] = useState(0)
-  const items = filterSlashCommands(query)
-  const listRef = useRef<HTMLDivElement>(null)
+export const SlashCommandMenu = React.forwardRef<SlashCommandMenuHandle, SlashCommandMenuProps>(
+  function SlashCommandMenu({ query, onSelect, onClose, className }, ref) {
+    const items = filterSlashCommands(query)
+    const [selectedIndex, setSelectedIndex] = React.useState(0)
 
-  useEffect(() => {
-    setSelectedIndex(0)
-  }, [query])
+    React.useEffect(() => {
+      setSelectedIndex(0)
+    }, [query])
 
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault()
-      setSelectedIndex((prev) => (items.length ? (prev + 1) % items.length : 0))
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault()
-      setSelectedIndex((prev) => (items.length ? (prev - 1 + items.length) % items.length : 0))
-    } else if (e.key === "Enter") {
-      e.preventDefault()
-      if (items[selectedIndex]) {
-        onSelect(items[selectedIndex])
-      }
-    } else if (e.key === "Escape") {
-      e.preventDefault()
-      onClose()
-    }
-  }, [items, selectedIndex, onSelect, onClose])
-
-  useEffect(() => {
-    const el = listRef.current?.children[selectedIndex] as HTMLElement | undefined
-    if (el) {
-      el.scrollIntoView({ block: "nearest" })
-    }
-  }, [selectedIndex])
-
-  if (items.length === 0) {
-    return (
-      <div className={cn("z-50 w-72 rounded-xl border bg-popover/95 p-3 text-xs text-muted-foreground shadow-xl backdrop-blur animate-in fade-in zoom-in-95", className)}>
-        No matching blocks found.
-      </div>
+    const handleKeyDown = React.useCallback(
+      (e: React.KeyboardEvent | KeyboardEvent) => {
+        if (e.key === "ArrowDown") {
+          e.preventDefault()
+          setSelectedIndex((prev) => (items.length ? (prev + 1) % items.length : 0))
+          return true
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault()
+          setSelectedIndex((prev) => (items.length ? (prev - 1 + items.length) % items.length : 0))
+          return true
+        }
+        if (e.key === "Enter") {
+          e.preventDefault()
+          if (items[selectedIndex]) {
+            onSelect(items[selectedIndex])
+            return true
+          }
+        }
+        if (e.key === "Escape") {
+          e.preventDefault()
+          onClose()
+          return true
+        }
+        return false
+      },
+      [items, selectedIndex, onSelect, onClose],
     )
-  }
 
-  return (
-    <div
-      ref={listRef}
-      onKeyDown={handleKeyDown}
-      tabIndex={0}
-      className={cn(
-        "z-50 max-h-80 w-72 overflow-y-auto rounded-xl border bg-popover/95 p-1.5 shadow-2xl backdrop-blur animate-in fade-in zoom-in-95 focus:outline-none",
-        className,
-      )}
-    >
-      <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-        Insert Block
-      </div>
-      {items.map((item, i) => {
-        const Icon = item.icon
-        const isSelected = i === selectedIndex
-        return (
-          <button
-            key={item.id}
-            type="button"
-            onMouseEnter={() => setSelectedIndex(i)}
-            onClick={() => onSelect(item)}
-            className={cn(
-              "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer outline-none",
-              isSelected ? "bg-accent text-accent-foreground font-medium" : "text-foreground hover:bg-accent/60",
-            )}
-          >
-            <div className={cn(
-              "flex size-7 shrink-0 items-center justify-center rounded-md border",
-              isSelected ? "border-accent-foreground/20 bg-background" : "border-border/60 bg-muted/40",
-            )}>
-              <Icon className="size-4" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <span className="truncate font-medium">{item.title}</span>
-                {item.shortcut && (
-                  <kbd className="ml-1 shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
-                    {item.shortcut}
-                  </kbd>
-                )}
-              </div>
-              <p className="truncate text-[10px] text-muted-foreground">{item.description}</p>
-            </div>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
+    React.useImperativeHandle(ref, () => ({
+      handleKeyDown,
+    }))
+
+    if (items.length === 0) {
+      return (
+        <Command className={cn("z-50 w-72 rounded-xl border border-border/80 bg-popover/95 shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95", className)}>
+          <CommandEmpty className="py-3 text-center text-xs text-muted-foreground">
+            No matching blocks found.
+          </CommandEmpty>
+        </Command>
+      )
+    }
+
+    return (
+      <Command
+        className={cn(
+          "z-50 w-72 overflow-hidden rounded-xl border border-border/80 bg-popover/95 shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 focus:outline-none",
+          className,
+        )}
+        onKeyDown={handleKeyDown}
+      >
+        <CommandList className="max-h-80 overflow-y-auto p-1.5">
+          {CATEGORIES.map((category) => {
+            const categoryItems = items.filter((item) => item.category === category)
+            if (categoryItems.length === 0) return null
+            return (
+              <CommandGroup key={category} heading={category} className="px-1 py-1">
+                {categoryItems.map((item) => {
+                  const globalIdx = items.indexOf(item)
+                  const isSelected = globalIdx === selectedIndex
+                  const Icon = item.icon
+                  return (
+                    <CommandItem
+                      key={item.id}
+                      value={`${item.title} ${item.keywords.join(" ")}`}
+                      onMouseEnter={() => setSelectedIndex(globalIdx)}
+                      onSelect={() => onSelect(item)}
+                      data-selected={isSelected}
+                      className={cn(
+                        "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer outline-none",
+                        isSelected && "bg-accent text-accent-foreground font-medium",
+                      )}
+                    >
+                      <div className={cn(
+                        "flex size-7 shrink-0 items-center justify-center rounded-md border",
+                        isSelected ? "border-accent-foreground/20 bg-background" : "border-border/60 bg-muted/40",
+                      )}>
+                        <Icon className="size-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <span className="truncate font-medium">{item.title}</span>
+                          {item.shortcut && (
+                            <CommandShortcut className="ml-1 font-mono text-[9px]">
+                              {item.shortcut}
+                            </CommandShortcut>
+                          )}
+                        </div>
+                        <p className="truncate text-[10px] text-muted-foreground">{item.description}</p>
+                      </div>
+                    </CommandItem>
+                  )
+                })}
+              </CommandGroup>
+            )
+          })}
+        </CommandList>
+      </Command>
+    )
+  },
+)

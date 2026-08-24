@@ -339,3 +339,97 @@ describe("updateBlockData", () => {
     expect(data.extra).toBe("stay")
   })
 })
+
+import { turnBlockInto, parseMarkdownToBlocks } from "./block-operations"
+
+describe("turnBlockInto", () => {
+  it("turns a heading into a paragraph retaining text", () => {
+    const headingBlock: Block = {
+      id: "h1",
+      type: "heading",
+      name: "Heading",
+      data: { text: "My Title", level: 1 },
+    }
+    const result = turnBlockInto(headingBlock, "paragraph")
+    expect(result.type).toBe("paragraph")
+    expect((result.data as any).content).toBe("My Title")
+  })
+
+  it("turns a paragraph into a list", () => {
+    const paraBlock: Block = {
+      id: "p1",
+      type: "paragraph",
+      name: "Paragraph",
+      data: { content: "Item 1\nItem 2" },
+    }
+    const result = turnBlockInto(paraBlock, "list")
+    expect(result.type).toBe("list")
+    expect((result.data as any).items).toEqual(["Item 1", "Item 2"])
+  })
+
+  it("turns a block into code", () => {
+    const paraBlock: Block = {
+      id: "p1",
+      type: "paragraph",
+      name: "Paragraph",
+      data: { content: "print('hello')" },
+    }
+    const result = turnBlockInto(paraBlock, "code")
+    expect(result.type).toBe("code")
+    expect((result.data as any).code).toBe("print('hello')")
+  })
+
+  it("does nothing if already the target type", () => {
+    const paraBlock: Block = {
+      id: "p1",
+      type: "paragraph",
+      name: "Paragraph",
+      data: { content: "same" },
+    }
+    const result = turnBlockInto(paraBlock, "paragraph")
+    expect(result).toBe(paraBlock)
+  })
+})
+
+describe("parseMarkdownToBlocks", () => {
+  it("parses multi-type markdown into native blocks", () => {
+    const md = `# Title
+
+A paragraph with text.
+
+\`\`\`typescript
+const x = 1
+\`\`\`
+
+- Bullet item 1
+- Bullet item 2
+
+> A nice quote
+
+$$
+E = mc^2
+$$`
+
+    const result = parseMarkdownToBlocks(md)
+    expect(result.length).toBe(6)
+    expect(result[0].type).toBe("heading")
+    expect((result[0].data as any).text).toBe("Title")
+    expect(result[1].type).toBe("paragraph")
+    expect((result[1].data as any).content).toBe("A paragraph with text.")
+    expect(result[2].type).toBe("code")
+    expect((result[2].data as any).code).toBe("const x = 1")
+    expect((result[2].data as any).language).toBe("typescript")
+    expect(result[3].type).toBe("list")
+    expect((result[3].data as any).items).toEqual(["Bullet item 1", "Bullet item 2"])
+    expect(result[4].type).toBe("blockquote")
+    expect((result[4].data as any).quote).toBe("A nice quote")
+    expect(result[5].type).toBe("math")
+    expect((result[5].data as any).equation).toBe("E = mc^2")
+  })
+
+  it("returns empty array for empty string", () => {
+    expect(parseMarkdownToBlocks("")).toEqual([])
+    expect(parseMarkdownToBlocks("   \n\n  ")).toEqual([])
+  })
+})
+

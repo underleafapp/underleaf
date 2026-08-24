@@ -72,7 +72,6 @@ const VARIANT_BY_TYPE: Partial<Record<BlockType, string[]>> = {
   section: ["plain", "decorative"],
   code: ["default", "minimal", "bordered", "terminal"],
   table: ["default", "minimal"],
-  problem: ["standard", "compact", "boxed"],
   hr: ["line", "dashed", "dotted", "thick", "spacer"],
 }
 
@@ -430,10 +429,10 @@ describe("non-JSON values", () => {
   })
 
   it("-0 normalizes to 0", async () => {
-    const block: Block = { id: "z1", type: "problem", data: { number: -0, question: "q", solution: "s" } as any }
+    const block: Block = { id: "z1", type: "list", data: { ordered: true, start: -0, items: ["q"] } as any }
     const cloud = roundTripCloud([block])
-    expect(Object.is((cloud[0].data as any).number, -0)).toBe(false)
-    expect((cloud[0].data as any).number).toBe(0)
+    expect(Object.is((cloud[0].data as any).start, -0)).toBe(false)
+    expect((cloud[0].data as any).start).toBe(0)
   })
 
   it("Date objects serialize to ISO strings", async () => {

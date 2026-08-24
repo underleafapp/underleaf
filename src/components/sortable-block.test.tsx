@@ -65,10 +65,6 @@ describe("getPreview", () => {
     expect(getPreview(block({}, { type: "image" }))).toBe("")
   })
 
-  it("shows the problem number", () => {
-    expect(getPreview(block({ number: 3 }, { type: "problem" }))).toBe("Q3")
-  })
-
   it("joins table headers or falls back", () => {
     expect(getPreview(block({ headers: ["A", "B", ""] }, { type: "table" }))).toBe("A, B")
     expect(getPreview(block({ headers: ["", ""] }, { type: "table" }))).toBe("New table")

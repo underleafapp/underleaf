@@ -47,22 +47,6 @@ const mdRenderers: Partial<Record<BlockType, MdRenderer>> = {
     return [`![${alt}](${url})`]
   },
 
-  problem: (data) => {
-    const lines: string[] = []
-    const question = String(data.question ?? "").trim()
-    if (question) {
-      const num = Number(data.number) ? ` ${data.number}` : ""
-      lines.push(`### Problem${num}`)
-      lines.push(question)
-    }
-    const solution = String(data.solution ?? "").trim()
-    if (solution) {
-      lines.push("**Solution:**")
-      lines.push(solution)
-    }
-    return lines
-  },
-
   table: (data) => {
     const headers = Array.isArray(data.headers) ? data.headers : []
     const rows = Array.isArray(data.rows) ? data.rows : []

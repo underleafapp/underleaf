@@ -417,6 +417,8 @@ html.mac.dark ::-webkit-scrollbar-thumb:hover {
 /* TipTap / ProseMirror editor caret and cursor visibility fixes for macOS WebKit */
 .ProseMirror {
   caret-color: var(--color-foreground, currentColor) !important;
+  font-size: 1rem;
+  line-height: 1.65;
 }
 
 .ProseMirror:focus {
@@ -424,12 +426,27 @@ html.mac.dark ::-webkit-scrollbar-thumb:hover {
   caret-color: var(--color-foreground, currentColor) !important;
 }
 
+.ProseMirror p {
+  margin: 0;
+}
+
 .ProseMirror p.is-editor-empty:first-child::before {
   color: var(--color-muted-foreground);
+  opacity: 0.35;
   content: attr(data-placeholder);
   float: left;
   height: 0;
   pointer-events: none;
+  font-style: normal;
+}
+
+.ProseMirror code {
+  background-color: var(--color-muted);
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.25rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 0.875em;
+  border: 1px solid var(--color-border);
 }
 
 span[data-dynamic-variable] {

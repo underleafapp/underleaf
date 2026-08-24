@@ -20,7 +20,9 @@ import { getOutlineTitle } from "@/lib/document-outline"
 import { ActiveBlockActionsProvider } from "@/components/active-block-actions"
 import { countDocumentWords } from "@/lib/document-stats"
 import { useTheme } from "@/lib/theme-provider"
+import { focusEditorBlock } from "@/lib/editor-navigation"
 import { cn } from "@/lib/utils"
+import { parseMarkdownToBlocks } from "@/lib/block-operations"
 import type { Block, BlockType } from "@/types/block"
 
 export interface DocumentCanvasProps {
@@ -42,6 +44,7 @@ export interface DocumentCanvasProps {
   onDeleteEmpty: (blockId: string) => void
   onAddFirstBlock: () => void
   onOpenTemplates?: () => void
+  onPasteMultiBlock?: (blocks: Block[]) => void
   renderEditor: (block: Block) => ReactNode
 }
 
@@ -102,6 +105,7 @@ function CanvasBlockRow({
       onDuplicate={onDuplicate}
       onDelete={onDelete}
       onInsertAfter={onInsertAfter}
+      onTransform={onTransformBlock}
       onSelect={onSelect}
       rowRef={rowRef}
     >
@@ -115,7 +119,7 @@ function CanvasBlockRow({
           navigateVertical: onNavigateVertical ? (dir) => onNavigateVertical(block.id, dir) : undefined,
         }}
       >
-        <div key={block.id}>{renderEditor(block)}</div>
+        <div key={block.id} className="w-full min-w-0">{renderEditor(block)}</div>
       </ActiveBlockActionsProvider>
     </BlockShell>
   )
@@ -242,6 +246,7 @@ export function DocumentCanvas({
   onDeleteEmpty,
   onAddFirstBlock,
   onOpenTemplates,
+  onPasteMultiBlock,
   renderEditor,
 }: DocumentCanvasProps) {
   const [menuOpenFor, setMenuOpenFor] = useState<string | null>(null)
@@ -413,41 +418,75 @@ export function DocumentCanvas({
         onWheel={releaseSpySuppression}
         onTouchStart={releaseSpySuppression}
         onPointerDown={releaseSpySuppression}
-        className="flex-1 overflow-y-auto overscroll-contain scroll-smooth px-4 pb-32 pt-10 md:px-12 md:pt-14 max-md:pb-[calc(8rem+env(safe-area-inset-bottom))]"
+        onPaste={(event) => {
+          const text = event.clipboardData?.getData("text/plain")
+          if (!text) return
+          const isMultiBlock = text.includes("\n\n") || /^#+\s/m.test(text) || /^```/m.test(text) || /^[-*+]\s/m.test(text) || /^\d+\.\s/m.test(text)
+          if (isMultiBlock && onPasteMultiBlock) {
+            const parsed = parseMarkdownToBlocks(text)
+            if (parsed.length > 1) {
+              event.preventDefault()
+              onPasteMultiBlock(parsed)
+            }
+          }
+        }}
+        onClick={(e) => {
+          const target = e.target as HTMLElement
+          if (target.closest("[data-canvas-block-id]") || target.closest("button") || target.closest("[role='dialog']") || target.closest("[data-slash-menu]")) {
+            return
+          }
+          if (blocks.length === 0) {
+            onAddFirstBlock()
+            return
+          }
+          const lastBlock = blocks[blocks.length - 1]
+          if (lastBlock.type === "paragraph") {
+            const pData = lastBlock.data as { content?: string }
+            if (!pData?.content || !pData.content.trim()) {
+              focusEditorBlock(lastBlock.id)
+              return
+            }
+          }
+          onInsertAfter(lastBlock.id, "paragraph")
+        }}
+        className="flex-1 overflow-y-auto overscroll-contain scroll-smooth px-4 pb-32 pt-8 md:px-12 md:pt-10 max-md:pb-[calc(8rem+env(safe-area-inset-bottom))]"
       >
-        <div className={cn("mx-auto w-full", prefs.wide ? "max-w-5xl" : "max-w-3xl")} style={{ zoom: prefs.zoom }}>
+        <div className={cn("mx-auto w-full min-h-full flex flex-col", prefs.wide ? "max-w-5xl" : "max-w-3xl")} style={{ zoom: prefs.zoom }}>
           {blocks.length === 0 ? (
             <CanvasEmptyState onAddFirstBlock={onAddFirstBlock} onOpenTemplates={onOpenTemplates} />
           ) : (
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-              <SortableContext items={blocks.map((block) => block.id)} strategy={verticalListSortingStrategy}>
-                <div className="space-y-1">
-                  {blocks.map((block, index) => (
-                    <CanvasBlockRow
-                      key={block.id}
-                      rowRef={(element) => registerRowRef(block.id, element)}
-                      block={block}
-                      index={index}
-                      count={blocks.length}
-                      active={block.id === activeBlockId}
-                      menuOpen={menuOpenFor === block.id}
-                      onMenuOpenChange={setMenuOpenFor}
-                      onMove={onMove}
-                      onDuplicate={onDuplicate}
-                      onDelete={onDelete}
-                      onDeleteEmpty={onDeleteEmpty}
-                      onInsertAfter={onInsertAfter}
-                      onSplitBlock={onSplitBlock}
-                      onMergeBlock={onMergeBlock}
-                      onTransformBlock={onTransformBlock}
-                      onNavigateVertical={onNavigateVertical}
-                      onSelect={handleBlockSelect}
-                      renderEditor={renderEditor}
-                    />
-                  ))}
-                </div>
-              </SortableContext>
-            </DndContext>
+            <>
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                <SortableContext items={blocks.map((block) => block.id)} strategy={verticalListSortingStrategy}>
+                  <div className="space-y-0.5 w-full">
+                    {blocks.map((block, index) => (
+                      <CanvasBlockRow
+                        key={block.id}
+                        rowRef={(element) => registerRowRef(block.id, element)}
+                        block={block}
+                        index={index}
+                        count={blocks.length}
+                        active={block.id === activeBlockId}
+                        menuOpen={menuOpenFor === block.id}
+                        onMenuOpenChange={setMenuOpenFor}
+                        onMove={onMove}
+                        onDuplicate={onDuplicate}
+                        onDelete={onDelete}
+                        onDeleteEmpty={onDeleteEmpty}
+                        onInsertAfter={onInsertAfter}
+                        onSplitBlock={onSplitBlock}
+                        onMergeBlock={onMergeBlock}
+                        onTransformBlock={onTransformBlock}
+                        onNavigateVertical={onNavigateVertical}
+                        onSelect={handleBlockSelect}
+                        renderEditor={renderEditor}
+                      />
+                    ))}
+                  </div>
+                </SortableContext>
+              </DndContext>
+              <div className="flex-1 min-h-[200px] cursor-text w-full" aria-hidden="true" />
+            </>
           )}
         </div>
       </div>

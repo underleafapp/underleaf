@@ -92,14 +92,6 @@ export const StoredImageBlockSchema = z.object({
   crop: CropRectSchema.optional(),
 }).passthrough()
 
-export const ProblemBlockSchema = z.object({
-  number: z.coerce.number().default(1),
-  question: z.string().default(""),
-  solution: z.string().default(""),
-  variant: z.string().optional(),
-  fontFamily: fontFamilyField,
-}).passthrough()
-
 export const TableBlockSchema = z.object({
   caption: z.string().default(""),
   headers: z.array(z.string()).default([]),
@@ -315,7 +307,6 @@ export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("section"), data: SectionBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("code"), data: CodeBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("image"), data: StoredImageBlockSchema }),
-  z.object({ ...commonBlockFields, type: z.literal("problem"), data: ProblemBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("table"), data: TableBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("toc"), data: TocBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("appendix"), data: AppendixBlockSchema }),
@@ -347,7 +338,6 @@ export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("section"), data: SectionBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("code"), data: CodeBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("image"), data: ImageBlockSchema }),
-  z.object({ ...commonBlockFields, type: z.literal("problem"), data: ProblemBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("table"), data: TableBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("toc"), data: TocBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("appendix"), data: AppendixBlockSchema }),

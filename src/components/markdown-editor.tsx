@@ -92,7 +92,7 @@ export function MarkdownEditor({ value, onChange, placeholder, style, onSubmitAt
   const inline = variant === "inline"
 
   return (
-    <div className={cn("relative", inline && "group/md")}>
+    <div className={cn("relative w-full min-w-0", inline && "group/md")}>
       {!inline && (
         <div className="flex items-center gap-1 mb-2">
           <button
@@ -167,7 +167,7 @@ export function MarkdownEditor({ value, onChange, placeholder, style, onSubmitAt
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="min-h-[100px]"
+          className="min-h-[100px] w-full"
           onKeyDown={(event) => {
             handleTabKey(event)
             if (event.defaultPrevented) return
