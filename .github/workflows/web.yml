@@ -2,12 +2,13 @@ name: Web
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - editor-ux
   pull_request:
     branches:
       - main
+
+concurrency:
+  group: web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -19,6 +20,8 @@ jobs:
         with:
           bun-version: 1.2.2
 
+      # Temporary during the Plate migration so CI produces the new lockfile.
+      # Restore --frozen-lockfile once bun.lock is committed.
       - run: bun install
 
       - uses: actions/upload-artifact@v7
