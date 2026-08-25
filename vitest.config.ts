@@ -21,6 +21,14 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}", "functions/**/*.test.{ts,tsx}", "electron/**/*.test.{ts,tsx}"],
     maxWorkers: 2,
+    // @platejs/docx-io's ESM dist deep-imports legacy CJS packages
+    // (virtual-dom et al.) that have no exports map, which native Node
+    // resolution rejects. Bundling it through Vite keeps the DOCX suite green.
+    server: {
+      deps: {
+        inline: [/@platejs\/docx-io/, /virtual-dom/, /html-to-vdom/],
+      },
+    },
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
