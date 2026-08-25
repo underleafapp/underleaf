@@ -1,5 +1,5 @@
-import { describe, expect, it, beforeAll, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { describe, expect, it, beforeAll, beforeEach, vi } from "vitest"
+import { render, screen, waitFor } from "@testing-library/react"
 
 // The real createFileRoute requires an active router/generator context; other
 // route tests in this repo stub it the same way. The page component itself is
@@ -47,7 +47,31 @@ vi.mock("react-tweet", () => ({
   EmbeddedTweet: () => null,
 }))
 
+// V2 cloud storage: hydrate the route from a seeded Plate value rather than
+// hitting a network. Persistence itself is covered by the storage tests.
+vi.mock("@/editor/document/storage", async () => {
+  const actual = await vi.importActual<typeof import("@/editor/document/storage")>("@/editor/document/storage")
+  const { sampleDocumentValue } = await import("@/editor/document/sample")
+  const sample = {
+    version: 2,
+    id: "test-1",
+    title: "Untitled document",
+    content: JSON.parse(JSON.stringify(sampleDocumentValue)),
+    variables: [],
+    publishing: {},
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  }
+  return {
+    ...actual,
+    loadDocumentV2: vi.fn(async () => ({ ok: true, document: sample, cloudVersion: 3 })),
+    saveDocumentV2: vi.fn(async () => ({ version: 4 })),
+    saveDocumentSnapshot: vi.fn(async () => "snap-1"),
+  }
+})
+
 import { TooltipProvider } from "@/components/ui/plate/tooltip"
+import { useDocumentStore } from "@/editor/document/store"
 import { Route } from "./compose"
 
 // With autoCodeSplitting the router plugin rewrites `component` into a loader
@@ -61,6 +85,23 @@ beforeAll(async () => {
   ComposePage = resolved.component
 })
 
+beforeEach(() => {
+  window.history.replaceState({}, "", "/compose?draft=test-1")
+  useDocumentStore.setState({
+    isLoaded: false,
+    errorReason: null,
+    id: "",
+    title: "Untitled document",
+    publishing: {},
+    variables: [],
+    saveStatus: "idle",
+    globalRevision: 0,
+    savedRevision: 0,
+    createdAt: null,
+    cloudVersion: undefined,
+  })
+})
+
 function renderPage() {
   return render(
     <TooltipProvider>
@@ -70,31 +111,37 @@ function renderPage() {
 }
 
 describe("ComposePage", () => {
-  it("renders the title input", () => {
+  it("renders the title input after hydration", async () => {
     renderPage()
-    const title = screen.getByLabelText("Document title")
+    const title = await screen.findByLabelText("Document title")
     expect(title).toHaveValue("Untitled document")
   })
 
-  it("renders the sample heading content", () => {
+  it("renders the sample heading content", async () => {
     renderPage()
     // The heading text also appears in the TOC block's generated list.
-    expect(screen.getAllByText("Welcome to Underleaf").length).toBeGreaterThanOrEqual(1)
+    await waitFor(() => {
+      expect(screen.getAllByText("Welcome to Underleaf").length).toBeGreaterThanOrEqual(1)
+    })
   })
 
-  it("renders the fixed toolbar from FixedToolbarKit", () => {
+  it("renders the fixed toolbar from FixedToolbarKit", async () => {
     renderPage()
     // FixedToolbar wraps Radix ToolbarPrimitive.Root -> role="toolbar"
-    expect(screen.getByRole("toolbar")).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByRole("toolbar")).toBeInTheDocument()
+    })
   })
 
-  it("renders the callout block", () => {
+  it("renders the callout block", async () => {
     renderPage()
-    expect(screen.getByText(/A callout/)).toBeInTheDocument()
+    expect(await screen.findByText(/A callout/)).toBeInTheDocument()
   })
 
-  it("renders a Slate editable surface", () => {
+  it("renders a Slate editable surface", async () => {
     const { container } = renderPage()
-    expect(container.querySelector("[data-slate-editor='true']")).not.toBeNull()
+    await waitFor(() => {
+      expect(container.querySelector("[data-slate-editor='true']")).not.toBeNull()
+    })
   })
 })
