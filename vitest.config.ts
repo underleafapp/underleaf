@@ -21,13 +21,6 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}", "functions/**/*.test.{ts,tsx}", "electron/**/*.test.{ts,tsx}"],
     maxWorkers: 2,
-    // src/routes/new.test.tsx is quarantined: it test-drives the legacy
-    // Block[] canvas / editor-menubar architecture and its render suspends
-    // indefinitely in jsdom at the current router-plugin/autoCodeSplitting
-    // setup (pre-existing on the editor-ux branch, including with its own
-    // clean node_modules). The /new route is rewritten against the Plate
-    // document model in the V2 cutover (PR 4); the suite is rewritten then.
-    exclude: ["src/routes/new.test.tsx"],
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
