@@ -289,6 +289,46 @@ describe("onRequestPut", () => {
     expect(ctx.env.DATA_BUCKET.put).toHaveBeenCalled()
   })
 
+  it("indexes V2 payloads by top-level content node count", async () => {
+    const { db, firstMock, bindMock } = chainableDb()
+    firstMock
+      .mockResolvedValueOnce(null) // version check: no current version
+      .mockResolvedValueOnce({ version: 1 }) // post-update version read
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePutRequest({
+        version: 2,
+        id: "draft_1",
+        title: "V2 doc",
+        content: [
+          { id: "n1", type: "h1", children: [{ text: "Intro" }] },
+          { id: "n2", type: "p", children: [{ text: "Body" }] },
+        ],
+      }),
+    })
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    // INSERT binds: (draftId, ownerId, title, updatedAt, blockCount, ...).
+    const insertBind = bindMock.mock.calls.find(
+      (call) => call[0] === "draft_1" && call.length === 10,
+    )
+    expect(insertBind).toBeDefined()
+    expect(insertBind![4]).toBe(2)
+  })
+
+  it("rejects V2 content nodes without Plate identity", async () => {
+    const response = await onRequestPut(makeContext({
+      request: makePutRequest({
+        version: 2,
+        id: "draft_1",
+        title: "V2 doc",
+        content: [{ type: "p", children: [{ text: "missing id" }] }],
+      }),
+    }))
+    expect(response.status).toBe(400)
+  })
+
   it("lets first-time save through when ownerId not found", async () => {
     vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue(null)
     vi.mocked(permissions.requireDraftAccess).mockResolvedValue({ allowed: false, access: "none" })

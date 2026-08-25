@@ -102,20 +102,37 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     if (!parsed.ok) return parsed.response
     const body = parsed.body
 
-    if (!body.title && !body.blocks) {
+    const isV2 = body.version === 2
+    const blocks = Array.isArray(body.blocks) ? body.blocks : []
+    // V2 documents persist the Plate value as `content` — the drafts index
+    // still keeps a block_count column for the document list, so count the
+    // top-level Plate nodes when no legacy blocks array is present.
+    const content = isV2 && Array.isArray(body.content) ? body.content : []
+    const blockCount = blocks.length > 0 ? blocks.length : content.length
+
+    if (!body.title && !body.blocks && !isV2) {
       return json({ error: "Missing required fields: title, blocks" }, 400, cors)
     }
+    if (isV2 && (typeof body.id !== "string" || body.id !== draftId || !Array.isArray(body.content))) {
+      return json({ error: "Invalid V2 document content" }, 400, cors)
+    }
+    if (isV2 && content.some((node) => {
+      if (typeof node !== "object" || node === null) return true
+      const element = node as Record<string, unknown>
+      return typeof element.id !== "string" || typeof element.type !== "string"
+    })) {
+      return json({ error: "Invalid V2 document content" }, 400, cors)
+    }
 
-    const blocks = Array.isArray(body.blocks) ? body.blocks : []
-
-    if (blocks.length > MAX_DOC_BLOCKS) {
+    if (blocks.length > MAX_DOC_BLOCKS || content.length > MAX_DOC_BLOCKS) {
       return json({ error: `Blocks array exceeds ${MAX_DOC_BLOCKS} item limit` }, 400, cors)
     }
 
-    for (const block of blocks) {
+    for (const block of [...blocks, ...content]) {
       if (typeof block === "object" && block !== null && serializedSize(block) > MAX_BLOCK_DATA) {
         const blockId = typeof (block as Record<string, unknown>).id === "string" ? (block as Record<string, unknown>).id : "unknown"
-        return json({ error: `Block ${blockId} exceeds ${(MAX_BLOCK_DATA / 1024).toFixed(0)} KB limit` }, 400, cors)
+        const label = isV2 && content.includes(block) ? "Content node" : "Block"
+        return json({ error: `${label} ${blockId} exceeds ${(MAX_BLOCK_DATA / 1024).toFixed(0)} KB limit` }, 400, cors)
       }
     }
 
@@ -161,7 +178,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       effectiveOwnerId,
       String(body.title ?? "Untitled"),
       now,
-      blocks.length,
+      blockCount,
       String(body.selectedId ?? ""),
       JSON.stringify(body.pdfOptions ?? {}),
       body.template ? String(body.template) : null,

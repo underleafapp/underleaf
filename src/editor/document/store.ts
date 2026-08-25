@@ -1,0 +1,102 @@
+import { create } from "zustand"
+import type { PublishingSettings, VariableDefinition } from "./schema"
+
+export type SaveState = "idle" | "saving" | "saved" | "error"
+
+/**
+ * Document metadata state for the Plate document surface.
+ *
+ * The editor value is NOT mirrored here. Plate owns editor content; this
+ * store holds everything outside it — identity, title, publishing, variables
+ * and the save lifecycle. `globalRevision`/`savedRevision` track dirtiness
+ * across both content bumps (touchContent from onValueChange) and metadata
+ * edit actions.
+ */
+export interface DocumentState {
+  isLoaded: boolean
+  errorReason: string | null
+  id: string
+  title: string
+  publishing: PublishingSettings
+  variables: VariableDefinition[]
+  saveStatus: SaveState
+  globalRevision: number
+  savedRevision: number
+  createdAt: string | null
+  /** Last known server-side drafts.version (conflict detection on save). */
+  cloudVersion: number | undefined
+}
+
+export interface DocumentActions {
+  setIsLoaded: (v: boolean) => void
+  setErrorReason: (reason: string | null) => void
+  setDocumentIdentity: (id: string, createdAt: string | null) => void
+  setTitle: (title: string) => void
+  setPublishing: (p: PublishingSettings | ((prev: PublishingSettings) => PublishingSettings)) => void
+  setVariables: (v: VariableDefinition[]) => void
+  setSaveStatus: (status: SaveState) => void
+  touchContent: () => void
+  markSaved: (revision?: number) => void
+  setCloudVersion: (version?: number) => void
+}
+
+const initialState: DocumentState = {
+  isLoaded: false,
+  errorReason: null,
+  id: "",
+  title: "Untitled document",
+  publishing: {},
+  variables: [],
+  saveStatus: "idle",
+  globalRevision: 0,
+  savedRevision: 0,
+  createdAt: null,
+  cloudVersion: undefined,
+}
+
+export const useDocumentStore = create<DocumentState & DocumentActions>((set) => ({
+  ...initialState,
+
+  setIsLoaded: (isLoaded) => set({ isLoaded }),
+  setErrorReason: (errorReason) => set({ errorReason }),
+  setDocumentIdentity: (id, createdAt) => set({ id, createdAt }),
+  setTitle: (title) => set((s) => ({
+    title,
+    globalRevision: s.globalRevision + 1,
+    saveStatus: "idle",
+  })),
+  setPublishing: (p) => set((s) => ({
+    publishing: typeof p === "function" ? p(s.publishing) : p,
+    globalRevision: s.globalRevision + 1,
+    saveStatus: "idle",
+  })),
+  setVariables: (variables) => set((s) => ({
+    variables,
+    globalRevision: s.globalRevision + 1,
+    saveStatus: "idle",
+  })),
+  setSaveStatus: (saveStatus) => set({ saveStatus }),
+  touchContent: () => set((s) => ({ globalRevision: s.globalRevision + 1 })),
+  markSaved: (revision) => set((s) => ({
+    savedRevision: Math.max(s.savedRevision, revision ?? s.globalRevision),
+  })),
+  setCloudVersion: (cloudVersion) => set({ cloudVersion }),
+}))
+
+export type DocumentMetadata = Pick<DocumentState, "id" | "title" | "publishing" | "variables" | "createdAt">
+/** Best-effort reset used between document switches; keeps no editor mirror. */
+export function resetDocumentStore(): void {
+  useDocumentStore.setState({
+    ...initialState,
+    publishing: {},
+    variables: [],
+    createdAt: null,
+    isLoaded: false,
+    errorReason: null,
+    id: "",
+    title: "Untitled document",
+    saveStatus: "idle",
+    globalRevision: 0,
+    savedRevision: 0,
+  })
+}
