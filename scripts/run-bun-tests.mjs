@@ -4,7 +4,7 @@
 //
 // A file is eligible when it touches none of the environments/APIs that bun
 // test does not yet provide parity for:
-//   - DOM-dependent tests (.tsx, @testing-library, @tiptap, direct DOM refs)
+//   - DOM-dependent tests (.tsx, @testing-library, direct DOM refs)
 //   - vi.resetModules (no module-registry invalidation under bun)
 //   - fake timers beyond useFakeTimers (vi.setSystemTime et al. missing)
 //
@@ -26,7 +26,6 @@ const EXCLUDE_PATTERNS = [/[/\\]integration[/\\]/, /\.fragile\.test\.ts$/, /[/\\
 const CONTENT_EXCLUSIONS = [
   { reason: "dom", re: /\b(document|window|navigator|localStorage|sessionStorage|matchMedia|ResizeObserver|IntersectionObserver|requestAnimationFrame|cancelAnimationFrame|getComputedStyle|HTMLElement|HTMLCanvasElement|HTMLImageElement|MutationObserver|DOMParser|createObjectURL|caches)\b/ },
   { reason: "testing-library", re: /@testing-library\// },
-  { reason: "tiptap", re: /@tiptap\// },
   { reason: "resetModules", re: /\bvi\.resetModules\b/ },
   { reason: "fake-timers", re: /useFakeTimers|setSystemTime|advanceTimersByTime|advanceTimersToNextTimer/ },
 ]
