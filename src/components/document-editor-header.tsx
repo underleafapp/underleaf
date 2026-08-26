@@ -16,6 +16,7 @@ import {
   FileHtmlIcon,
   FilePdfIcon,
   FileTextIcon,
+  ListBulletsIcon,
   MoonIcon,
   SlidersHorizontalIcon,
   SpinnerGapIcon,
@@ -32,7 +33,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { DocumentSettingsSheet } from '@/components/document-settings-sheet';
+import { DocumentSettingsMenu } from '@/components/document-settings-sheet';
 import { useThemeStore } from '@/lib/theme-store';
 import { useDocumentStore } from '@/editor/document/store';
 import { compilePlateToPdf } from '@/editor/export/typst/compile';
@@ -51,6 +52,8 @@ export interface DocumentEditorHeaderProps {
   onViewModeChange: (mode: DocumentViewMode) => void;
   showFixedToolbar: boolean;
   onToggleFixedToolbar: () => void;
+  showBlocksNav?: boolean;
+  onToggleBlocksNav?: () => void;
   onOpenExportDialog: () => void;
 }
 
@@ -58,6 +61,8 @@ export function DocumentEditorHeader({
   editor,
   viewMode,
   onViewModeChange,
+  showBlocksNav,
+  onToggleBlocksNav,
   onOpenExportDialog,
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
@@ -69,7 +74,6 @@ export function DocumentEditorHeader({
   const theme = useThemeStore((s) => s.resolvedTheme);
   const setTheme = useThemeStore((s) => s.setTheme);
 
-  const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [isExporting, setIsExporting] = React.useState(false);
 
   // Compute live word count and stats
@@ -179,10 +183,26 @@ export function DocumentEditorHeader({
           <Link
             to="/home"
             title="Back to documents"
-            className="flex items-center justify-center size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+            className="flex items-center justify-center size-8 rounded-full text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
           >
             <ArrowLeftIcon className="size-4" />
           </Link>
+
+          {onToggleBlocksNav && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onToggleBlocksNav}
+              title={showBlocksNav ? "Hide blocks navigation" : "Show blocks navigation"}
+              aria-label="Toggle blocks navigation"
+              className={cn(
+                "size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0",
+                showBlocksNav && "bg-accent/70 text-foreground"
+              )}
+            >
+              <ListBulletsIcon className="size-4" />
+            </Button>
+          )}
 
           <div className="h-4 w-px bg-border/60 shrink-0" />
 
@@ -192,7 +212,7 @@ export function DocumentEditorHeader({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Untitled document"
-              className="bg-transparent text-sm font-semibold text-foreground truncate outline-none hover:bg-accent/40 focus:bg-accent/60 px-1.5 py-0.5 rounded transition-colors placeholder:text-muted-foreground/40 w-full"
+              className="bg-transparent text-sm font-semibold text-foreground truncate outline-none hover:bg-accent/40 focus:bg-accent/60 px-2 py-0.5 rounded-full transition-colors placeholder:text-muted-foreground/40 w-full"
             />
           </div>
 
@@ -224,7 +244,7 @@ export function DocumentEditorHeader({
         </div>
 
         {/* Center: Word count pill */}
-        <div className="hidden lg:flex items-center gap-2 text-[11px] text-muted-foreground/80 px-2 py-0.5 rounded-full bg-muted/40 border border-border/40 select-none">
+        <div className="hidden lg:flex items-center gap-2 text-[11px] text-muted-foreground/80 px-2.5 py-0.5 rounded-full bg-secondary/60 select-none">
           <span>{stats.words} words</span>
           <span className="text-border">•</span>
           <span>{stats.readMinutes} min read</span>
@@ -233,12 +253,12 @@ export function DocumentEditorHeader({
         {/* Right: Actions */}
         <div className="flex items-center gap-1.5 shrink-0 ml-2">
           {/* View Mode Switcher (Editor | Split | PDF) */}
-          <div className="hidden sm:flex items-center p-0.5 bg-muted/60 rounded-lg border border-border/50 text-xs">
+          <div className="hidden sm:flex items-center p-0.5 bg-secondary/60 rounded-full text-xs">
             <button
               type="button"
               onClick={() => onViewModeChange('editor')}
               className={cn(
-                'px-2.5 py-1 rounded-md text-xs font-medium transition-all',
+                'px-2.5 py-1 rounded-full text-xs font-medium transition-all',
                 viewMode === 'editor'
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -250,7 +270,7 @@ export function DocumentEditorHeader({
               type="button"
               onClick={() => onViewModeChange('split')}
               className={cn(
-                'flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-all',
+                'flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all',
                 viewMode === 'split'
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -264,7 +284,7 @@ export function DocumentEditorHeader({
               type="button"
               onClick={() => onViewModeChange('pdf')}
               className={cn(
-                'flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-all',
+                'flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all',
                 viewMode === 'pdf'
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -280,7 +300,7 @@ export function DocumentEditorHeader({
           <DropdownMenu>
             <DropdownMenuTrigger
               disabled={isExporting}
-              className="flex items-center gap-1.5 h-8.5 px-3 rounded-lg text-xs font-medium bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="flex items-center gap-1.5 h-8.5 px-3.5 rounded-full text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 select-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <ExportIcon className="size-3.5" />
               <span className="hidden sm:inline">Export</span>
@@ -329,16 +349,8 @@ export function DocumentEditorHeader({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* Document Settings */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setSettingsOpen(true)}
-            title="Document & Typst PDF Settings"
-            aria-label="Document settings"
-          >
-            <SlidersHorizontalIcon className="size-4" />
-          </Button>
+          {/* Document & PDF Settings Menu */}
+          <DocumentSettingsMenu />
 
           {/* Theme Toggle */}
           <Button
@@ -352,9 +364,6 @@ export function DocumentEditorHeader({
           </Button>
         </div>
       </header>
-
-      {/* Document Settings Sheet */}
-      <DocumentSettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
     </>
   );
 }

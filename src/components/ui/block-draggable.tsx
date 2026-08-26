@@ -166,6 +166,8 @@ function Draggable(props: PlateElementProps) {
 
       <div
         ref={nodeRef}
+        id={typeof element.id === 'string' ? `block-${element.id}` : undefined}
+        data-block-id={typeof element.id === 'string' ? element.id : undefined}
         className="slate-blockWrapper flow-root"
         onContextMenu={(event) => {
           event.preventDefault();

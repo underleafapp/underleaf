@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import 'katex/dist/katex.min.css';
 
@@ -15,6 +15,7 @@ import {
   DocumentEditorHeader,
   type DocumentViewMode,
 } from '@/components/document-editor-header';
+import { EditorBlocksNav } from '@/components/editor-blocks-nav';
 import { PdfLivePreview } from '@/components/pdf-live-preview';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import {
@@ -90,6 +91,10 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   const [exportOpen, setExportOpen] = useState(false);
   const [viewMode, setViewMode] = useState<DocumentViewMode>('editor');
   const [showFixedToolbar, setShowFixedToolbar] = useState(true);
+  const [showBlocksNav, setShowBlocksNav] = useState(true);
+
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const splitScrollContainerRef = useRef<HTMLDivElement>(null);
 
   const handleTitleChange = useCallback(
     (title: string) => {
@@ -118,55 +123,46 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
         onViewModeChange={setViewMode}
         showFixedToolbar={showFixedToolbar}
         onToggleFixedToolbar={() => setShowFixedToolbar((s) => !s)}
+        showBlocksNav={showBlocksNav}
+        onToggleBlocksNav={() => setShowBlocksNav((s) => !s)}
         onOpenExportDialog={() => setExportOpen(true)}
       />
 
       {/* Main Workspace Body */}
       {viewMode === 'editor' && (
-        <div className="flex-1 overflow-y-auto bg-background selection:bg-brand/20">
-          <main className="mx-auto w-full max-w-[820px] px-6 sm:px-12 py-10 lg:py-14">
-            <div className="mb-6">
-              <input
-                value={document.title}
-                onChange={(event) => handleTitleChange(event.target.value)}
-                onKeyDown={handleTitleKeyDown}
-                aria-label="Document title"
-                placeholder="Untitled document"
-                className="w-full border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30 transition-colors"
-              />
-            </div>
-
-            <Plate editor={editor} onValueChange={onValueChange}>
-              <EditorContainer className="min-h-[500px]">
-                <Editor
-                  variant="default"
-                  placeholder="Start writing, or type '/' for commands…"
-                  spellCheck
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 overflow-y-auto bg-background selection:bg-brand/20 scroll-smooth"
+        >
+          <div className="relative mx-auto flex w-full max-w-[1360px] justify-center px-4 sm:px-6">
+            {/* Left: LineNav for Blocks */}
+            {showBlocksNav && (
+              <aside
+                className="hidden xl:block w-56 2xl:w-64 shrink-0 sticky top-6 self-start max-h-[calc(100vh-5rem)] overflow-y-auto py-8 pr-4 pl-2"
+                aria-label="Blocks navigation"
+              >
+                <EditorBlocksNav
+                  editor={editor}
+                  scrollContainerRef={scrollContainerRef}
                 />
-              </EditorContainer>
-            </Plate>
-          </main>
-        </div>
-      )}
+              </aside>
+            )}
 
-      {viewMode === 'split' && (
-        <div className="flex-1 flex min-h-0 overflow-hidden">
-          {/* Left: Plate Document Canvas */}
-          <div className="w-1/2 overflow-y-auto bg-background border-r border-border/60">
-            <main className="mx-auto w-full max-w-[680px] px-6 sm:px-8 py-8">
-              <div className="mb-5">
+            {/* Center: Main Editor Canvas */}
+            <main className="w-full max-w-[820px] px-4 sm:px-8 py-10 lg:py-14 min-w-0">
+              <div className="mb-6">
                 <input
                   value={document.title}
                   onChange={(event) => handleTitleChange(event.target.value)}
                   onKeyDown={handleTitleKeyDown}
                   aria-label="Document title"
                   placeholder="Untitled document"
-                  className="w-full border-0 bg-transparent p-0 text-2xl sm:text-3xl font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30"
+                  className="w-full border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30 transition-colors"
                 />
               </div>
 
               <Plate editor={editor} onValueChange={onValueChange}>
-                <EditorContainer className="min-h-[400px]">
+                <EditorContainer className="min-h-[500px]">
                   <Editor
                     variant="default"
                     placeholder="Start writing, or type '/' for commands…"
@@ -175,6 +171,58 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                 </EditorContainer>
               </Plate>
             </main>
+
+            {/* Right Spacer for exact center alignment when left aside is visible */}
+            {showBlocksNav && (
+              <div className="hidden xl:block w-56 2xl:w-64 shrink-0 pointer-events-none" />
+            )}
+          </div>
+        </div>
+      )}
+
+      {viewMode === 'split' && (
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          {/* Left: Plate Document Canvas */}
+          <div
+            ref={splitScrollContainerRef}
+            className="w-1/2 overflow-y-auto bg-background border-r border-border/60"
+          >
+            <div className="relative mx-auto flex w-full max-w-[960px] justify-center px-4 sm:px-6">
+              {showBlocksNav && (
+                <aside
+                  className="hidden 2xl:block w-48 shrink-0 sticky top-6 self-start max-h-[calc(100vh-5rem)] overflow-y-auto py-6 pr-3 pl-1"
+                  aria-label="Blocks navigation"
+                >
+                  <EditorBlocksNav
+                    editor={editor}
+                    scrollContainerRef={splitScrollContainerRef}
+                  />
+                </aside>
+              )}
+
+              <main className="w-full max-w-[680px] px-4 sm:px-6 py-8 min-w-0">
+                <div className="mb-5">
+                  <input
+                    value={document.title}
+                    onChange={(event) => handleTitleChange(event.target.value)}
+                    onKeyDown={handleTitleKeyDown}
+                    aria-label="Document title"
+                    placeholder="Untitled document"
+                    className="w-full border-0 bg-transparent p-0 text-2xl sm:text-3xl font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30"
+                  />
+                </div>
+
+                <Plate editor={editor} onValueChange={onValueChange}>
+                  <EditorContainer className="min-h-[400px]">
+                    <Editor
+                      variant="default"
+                      placeholder="Start writing, or type '/' for commands…"
+                      spellCheck
+                    />
+                  </EditorContainer>
+                </Plate>
+              </main>
+            </div>
           </div>
 
           {/* Right: Real-time Typst PDF Live Preview */}

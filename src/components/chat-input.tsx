@@ -587,7 +587,7 @@ export function ChatInput({
       onDrop={handleDrop}
       onPaste={handlePaste}
       className={cn(
-        "p-3 shrink-0 transition-all bg-muted dark:bg-card rounded-xl mx-3 mb-3",
+        "p-3 shrink-0 transition-all bg-secondary/70 dark:bg-card/90 rounded-2xl mx-3 mb-3 shadow-xs",
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
       style={keyboardHeight > 0 ? { paddingBottom: `${keyboardHeight + 12}px` } : undefined}
@@ -682,7 +682,7 @@ export function ChatInput({
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       disabled={disabled || blockSend}
-                      className="h-7 border-none bg-transparent px-2 text-xs font-normal text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-none gap-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 flex items-center rounded-md"
+                      className="h-7 border-none bg-transparent px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-none gap-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 flex items-center rounded-full"
                     >
                       <span>{modelName} · {effortLabel}</span>
                       <CaretDownIcon className="size-3 text-muted-foreground shrink-0" />
@@ -720,7 +720,7 @@ export function ChatInput({
                   aria-label="Agent mode"
                   disabled={modeDisabled}
                   className={cn(
-                    "h-7 border-none bg-transparent px-2 text-xs font-normal transition-colors shadow-none gap-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 flex items-center rounded-md",
+                    "h-7 border-none bg-transparent px-2.5 text-xs font-normal transition-colors shadow-none gap-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 flex items-center rounded-full",
                     mode === "plan"
                       ? "text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted",
@@ -769,7 +769,7 @@ export function ChatInput({
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={disabled}
-                    className="flex items-center justify-center size-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                    className="flex items-center justify-center size-7 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                   >
                     <PaperclipIcon className="size-3.5" />
                   </button>
@@ -801,7 +801,7 @@ export function ChatInput({
                             : "Voice dictation"
                       }
                       className={cn(
-                        "flex items-center justify-center size-7 rounded-md transition-colors",
+                        "flex items-center justify-center size-7 rounded-full transition-colors",
                         isRecording
                           ? "text-red-500 hover:text-red-600"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted",
@@ -829,7 +829,7 @@ export function ChatInput({
               <button
                 type="button"
                 onClick={onAbort}
-                className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+                className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground transition-colors rounded-full"
                 title="Stop"
               >
                 <SquareIcon className="size-3.5 fill-current" />

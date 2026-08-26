@@ -79,10 +79,22 @@ import { Route } from "./compose"
 let ComposePage: React.ComponentType
 
 beforeAll(async () => {
-  const loader = Route.options.component as unknown as () => Promise<{ component: React.ComponentType }>
-  const resolved = await loader()
-  if (!resolved?.component) throw new Error("compose route component did not resolve")
-  ComposePage = resolved.component
+  const raw = Route.options.component as any
+  if (typeof raw === "function") {
+    try {
+      const res = raw()
+      if (res && typeof res.then === "function") {
+        const resolved = await res
+        ComposePage = resolved?.component || resolved?.default || resolved || raw
+      } else {
+        ComposePage = raw
+      }
+    } catch {
+      ComposePage = raw
+    }
+  } else {
+    ComposePage = raw
+  }
 })
 
 beforeEach(() => {

@@ -39,7 +39,7 @@ export function BlocksEmptyState({ onAdd, onOpenTemplates }: BlocksEmptyStatePro
           {QUICK_BLOCKS.map((type) => {
             const Icon = blockIcons[type]
             return (
-              <Button key={type} variant="secondary" size="xs" className="rounded-lg px-1.5" onClick={() => onAdd(type)}>
+              <Button key={type} variant="secondary" size="xs" className="rounded-full px-1.5" onClick={() => onAdd(type)}>
                 <Icon className={cn("shrink-0", showBlockIconColors ? (blockColors[type] ?? "text-muted-foreground") : "text-muted-foreground")} />
                 {quickBlockLabel(type)}
               </Button>
@@ -50,7 +50,7 @@ export function BlocksEmptyState({ onAdd, onOpenTemplates }: BlocksEmptyStatePro
           <Button
             variant="ghost"
             size="xs"
-            className="w-full rounded-lg text-muted-foreground hover:text-foreground"
+            className="w-full rounded-full text-muted-foreground hover:text-foreground"
             onClick={onOpenTemplates}
           >
             <RocketIcon weight="regular" className="shrink-0" />

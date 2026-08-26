@@ -767,7 +767,7 @@ function DocumentsPage() {
               <div className="hidden md:flex items-center gap-2">
                 {user && (
                   <DropdownMenu>
-                    <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
+                    <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 bg-secondary text-secondary-foreground hover:bg-accent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 data-open:bg-accent">
                       Import
                       <CaretDownIcon className="size-3" />
                     </DropdownMenuTrigger>

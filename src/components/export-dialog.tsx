@@ -34,6 +34,14 @@ import {
 import { InputBorderless } from '@/components/ui/input-borderless';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FontFamilyPicker, fontStyle } from '@/components/font-family-picker';
 import { VariantPicker } from '@/components/variant-picker';
@@ -277,95 +285,115 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     }
   };
 
+  const handleExport = () => {
+    if (tab === 'pdf') handleDownloadPdf();
+    if (tab === 'docx') void handleDownloadDocx();
+    if (tab === 'markdown') handleDownloadMarkdown();
+    if (tab === 'html') handleDownloadHtml();
+    if (tab === 'underleaf') handleDownloadUnderleaf();
+  };
+
+  const exportLabel = {
+    pdf: previewState === 'compiling' && !pdfBytes ? 'Preparing PDF…' : 'Download PDF',
+    docx: isExportingDocx ? 'Preparing Word…' : 'Download Word',
+    markdown: 'Download Markdown',
+    html: 'Download HTML',
+    underleaf: 'Download .underleaf',
+  }[tab];
+
+  const exportDisabled = (tab === 'pdf' && !pdfBytes) || isExportingDocx;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-hidden sm:max-w-5xl lg:max-w-6xl flex flex-col p-0 gap-0">
-        <DialogHeader className="border-b px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <DialogTitle className="text-lg font-bold">Export Document</DialogTitle>
-              <DialogDescription className="text-xs">
-                Export “{title}” to high-quality PDF, Word, Markdown, HTML, or Underleaf JSON.
-              </DialogDescription>
-            </div>
-          </div>
+      <DialogContent className="flex h-[calc(100dvh-1rem)] max-h-[860px] flex-col gap-0 overflow-hidden rounded-xl p-0 sm:h-[min(88vh,860px)] sm:max-w-5xl sm:rounded-2xl lg:max-w-6xl">
+        <DialogHeader className="shrink-0 border-b px-5 py-4 pr-14 sm:px-6 sm:py-5">
+          <DialogTitle className="text-base font-semibold tracking-tight sm:text-lg">Export</DialogTitle>
+          <DialogDescription className="flex min-w-0 items-center gap-1.5 text-xs">
+            <span className="truncate text-foreground/80">{title}</span>
+            <span aria-hidden="true" className="text-muted-foreground/50">·</span>
+            <span className="shrink-0">Choose a format and review its settings.</span>
+          </DialogDescription>
         </DialogHeader>
 
-        <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)} className="flex-1 flex flex-col min-h-0">
-          <div className="border-b px-6 bg-muted/20">
-            <TabsList className="bg-transparent h-10 gap-2 p-0">
-              <TabsTrigger value="pdf" className="gap-1.5 text-xs data-active:border-b-2 data-active:border-primary rounded-none">
-                <FilePdfIcon className="size-4 text-red-500" />
+        <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)} className="min-h-0 flex-1 gap-0">
+          <div className="shrink-0 overflow-x-auto border-b px-3 sm:px-5">
+            <TabsList variant="line" className="h-11 min-w-max gap-1 p-0">
+              <TabsTrigger value="pdf" className="h-full flex-none gap-2 px-3 text-xs">
+                <FilePdfIcon />
                 PDF
               </TabsTrigger>
-              <TabsTrigger value="docx" className="gap-1.5 text-xs data-active:border-b-2 data-active:border-primary rounded-none">
-                <FileDocIcon className="size-4 text-blue-500" />
-                Word (.docx)
+              <TabsTrigger value="docx" className="h-full flex-none gap-2 px-3 text-xs">
+                <FileDocIcon />
+                Word
               </TabsTrigger>
-              <TabsTrigger value="markdown" className="gap-1.5 text-xs data-active:border-b-2 data-active:border-primary rounded-none">
-                <FileTextIcon className="size-4 text-emerald-500" />
+              <TabsTrigger value="markdown" className="h-full flex-none gap-2 px-3 text-xs">
+                <FileTextIcon />
                 Markdown
               </TabsTrigger>
-              <TabsTrigger value="html" className="gap-1.5 text-xs data-active:border-b-2 data-active:border-primary rounded-none">
-                <FileHtmlIcon className="size-4 text-orange-500" />
+              <TabsTrigger value="html" className="h-full flex-none gap-2 px-3 text-xs">
+                <FileHtmlIcon />
                 HTML
               </TabsTrigger>
-              <TabsTrigger value="underleaf" className="gap-1.5 text-xs data-active:border-b-2 data-active:border-primary rounded-none">
-                <FileCodeIcon className="size-4 text-purple-500" />
-                Underleaf (.underleaf)
+              <TabsTrigger value="underleaf" className="h-full flex-none gap-2 px-3 text-xs">
+                <FileCodeIcon />
+                Underleaf
               </TabsTrigger>
             </TabsList>
           </div>
 
-          {/* TAB: PDF */}
-          <TabsContent value="pdf" className="flex-1 m-0 min-h-0">
-            <div className="grid min-h-0 h-[60vh] grid-cols-1 md:grid-cols-[minmax(340px,0.85fr)_minmax(360px,1.15fr)]">
-              {/* Settings Panel */}
-              <div className="min-h-0 overflow-y-auto border-b p-5 md:border-b-0 md:border-r space-y-5">
-                {/* Page Setup */}
-                <section className="rounded-xl border border-border/60 p-4 space-y-3.5">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Document Layout</span>
+          <TabsContent value="pdf" className="m-0 min-h-0 overflow-y-auto md:overflow-hidden">
+            <div className="grid min-h-full grid-cols-1 md:h-full md:grid-cols-[minmax(320px,0.8fr)_minmax(380px,1.2fr)]">
+              <div className="flex flex-col gap-5 border-b p-5 md:min-h-0 md:overflow-y-auto md:border-r md:border-b-0 sm:p-6">
+                <section className="flex flex-col gap-4">
+                  <div>
+                    <h3 className="text-sm font-medium">Page setup</h3>
+                    <p className="mt-0.5 text-xs text-muted-foreground">Changes update the preview automatically.</p>
+                  </div>
                   <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <Label className="text-xs">Paper Size</Label>
-                      <select
+                    <div className="flex flex-col gap-1.5">
+                      <Label className="text-xs">Paper size</Label>
+                      <Select
                         value={publishing.paperSize || 'a4'}
-                        onChange={(e) => setPublishing((p) => ({ ...p, paperSize: e.target.value }))}
-                        className="mt-1 w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none"
+                        onValueChange={(value) => setPublishing((p) => ({ ...p, paperSize: value ?? 'a4' }))}
                       >
-                        <option value="a4">A4 (210 × 297 mm)</option>
-                        <option value="us-letter">US Letter (8.5 × 11 in)</option>
-                        <option value="legal">Legal (8.5 × 14 in)</option>
-                        <option value="a3">A3</option>
-                        <option value="a5">A5</option>
-                        <option value="b5">B5</option>
-                      </select>
+                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                        <SelectContent><SelectGroup>
+                          <SelectItem value="a4">A4 · 210 × 297 mm</SelectItem>
+                          <SelectItem value="us-letter">US Letter · 8.5 × 11 in</SelectItem>
+                          <SelectItem value="legal">Legal · 8.5 × 14 in</SelectItem>
+                          <SelectItem value="a3">A3</SelectItem>
+                          <SelectItem value="a5">A5</SelectItem>
+                          <SelectItem value="b5">B5</SelectItem>
+                        </SelectGroup></SelectContent>
+                      </Select>
                     </div>
-                    <div>
+                    <div className="flex flex-col gap-1.5">
                       <Label className="text-xs">Margins</Label>
-                      <select
+                      <Select
                         value={publishing.margin || 'normal'}
-                        onChange={(e) => setPublishing((p) => ({ ...p, margin: e.target.value as any }))}
-                        className="mt-1 w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none"
+                        onValueChange={(value) => setPublishing((p) => ({ ...p, margin: (value ?? 'normal') as any }))}
                       >
-                        <option value="compact">Compact (1.5 cm)</option>
-                        <option value="normal">Normal (2.5 cm)</option>
-                        <option value="wide">Wide (3.5 cm)</option>
-                      </select>
+                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                        <SelectContent><SelectGroup>
+                          <SelectItem value="compact">Compact · 1.5 cm</SelectItem>
+                          <SelectItem value="normal">Normal · 2.5 cm</SelectItem>
+                          <SelectItem value="wide">Wide · 3.5 cm</SelectItem>
+                        </SelectGroup></SelectContent>
+                      </Select>
                     </div>
                   </div>
 
-                  <div>
-                    <Label className="text-xs mb-1 block">Typography Font</Label>
+                  <div className="flex flex-col gap-1.5">
+                    <Label className="text-xs">Typeface</Label>
                     <FontFamilyPicker
                       value={publishing.fontFamily}
                       onChange={(fontFamily) => setPublishing((p) => ({ ...p, fontFamily }))}
-                      className="w-full h-8 text-xs"
+                      className="h-8 w-full text-xs"
                     />
                   </div>
 
-                  <div className="flex items-center justify-between pt-1">
-                    <Label htmlFor="pdf-page-numbers" className="text-xs font-medium">Page Numbers</Label>
+                  <div className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2.5">
+                    <Label htmlFor="pdf-page-numbers" className="text-xs font-medium">Show page numbers</Label>
                     <Switch
                       id="pdf-page-numbers"
                       checked={publishing.pageNumbers !== false}
@@ -374,14 +402,13 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                   </div>
                 </section>
 
-                {/* Cover Page */}
-                <section className="rounded-xl border border-border/60 p-4">
+                <section className="border-t pt-5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                      <BookOpenIcon className="size-4 text-primary" />
+                      <div className="flex size-8 items-center justify-center rounded-lg bg-muted"><BookOpenIcon className="size-4" /></div>
                       <div>
-                        <Label htmlFor="export-cover-enabled" className="text-xs font-semibold">Cover Page</Label>
-                        <p className="text-[11px] text-muted-foreground">Prepend a title page to the PDF.</p>
+                        <Label htmlFor="export-cover-enabled" className="text-sm font-medium">Cover page</Label>
+                        <p className="text-xs text-muted-foreground">Add a designed first page.</p>
                       </div>
                     </div>
                     <Switch
@@ -392,9 +419,9 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                   </div>
 
                   {coverEnabled && (
-                    <div className="mt-4 space-y-3.5 border-t pt-3.5">
+                    <div className="mt-5 flex flex-col gap-4">
                       <div>
-                        <Label className="mb-2 block text-xs text-muted-foreground">Style</Label>
+                        <Label className="mb-2 block text-xs">Layout</Label>
                         <VariantPicker
                           value={cover.variant || 'centered'}
                           onChange={(variant) => updateCover({ variant })}
@@ -406,7 +433,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                         />
                       </div>
 
-                      <div className="space-y-2.5">
+                      <div className="flex flex-col gap-2.5">
                         <InputBorderless
                           value={cover.title}
                           onChange={(e) => updateCover({ title: e.target.value })}
@@ -447,14 +474,14 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                         </div>
                       </div>
 
-                      <div>
+                      <div className="flex flex-col gap-2">
                         <div className="mb-2 flex items-center justify-between">
-                          <Label className="text-xs text-muted-foreground">Custom Metadata Lines</Label>
+                          <Label className="text-xs">Additional details</Label>
                           <Button variant="ghost" size="xs" onClick={addCoverLine}>
-                            <PlusIcon /> Add
+                            <PlusIcon data-icon="inline-start" /> Add line
                           </Button>
                         </div>
-                        <div className="space-y-1.5">
+                        <div className="flex flex-col gap-1.5">
                           {(cover.lines ?? []).map((line: any, index: number) => (
                             <div key={index} className="grid grid-cols-[0.8fr_1.2fr_auto] items-center gap-1.5">
                               <InputBorderless
@@ -467,7 +494,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                                 onChange={(e) => updateCoverLine(index, 'value', e.target.value)}
                                 placeholder="Value"
                               />
-                              <Button variant="ghost" size="icon-xs" onClick={() => removeCoverLine(index)}>
+                              <Button variant="ghost" size="icon-xs" aria-label={`Remove detail ${index + 1}`} onClick={() => removeCoverLine(index)}>
                                 <XIcon />
                               </Button>
                             </div>
@@ -479,27 +506,27 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                 </section>
               </div>
 
-              {/* PDF Live Preview */}
-              <aside className="min-h-0 overflow-y-auto bg-muted/25 p-5 flex flex-col">
-                <div className="sticky top-0 z-10 mb-3 flex items-center justify-between rounded-lg border bg-background/90 px-3 py-2 backdrop-blur shadow-xs">
+              <aside className="flex min-h-[420px] flex-col bg-muted/35 p-4 md:min-h-0 md:overflow-y-auto sm:p-5">
+                <div className="sticky top-0 mb-3 flex items-center justify-between rounded-xl border bg-background/90 px-3 py-2 shadow-xs backdrop-blur">
                   <div>
-                    <p className="text-xs font-semibold">Typst PDF Preview</p>
+                    <p className="text-xs font-medium">Preview</p>
                     <p className="text-[11px] text-muted-foreground">
-                      {publishing.paperSize?.toUpperCase() || 'A4'} · {publishing.margin || 'normal'} margins
+                      {pageCount} {pageCount === 1 ? 'page' : 'pages'} · {publishing.paperSize?.toUpperCase() || 'A4'}
                     </p>
                   </div>
-                  <Button variant="ghost" size="xs" onClick={() => setRetryNonce((n) => n + 1)} className="gap-1">
-                    <ArrowCounterClockwiseIcon className="size-3" />
+                  <Button variant="ghost" size="xs" onClick={() => setRetryNonce((n) => n + 1)}>
+                    <ArrowCounterClockwiseIcon data-icon="inline-start" />
                     Refresh
                   </Button>
                 </div>
 
-                <div className="relative flex-1 flex flex-col items-center justify-center min-h-[340px]">
+                <div className="relative flex min-h-[340px] flex-1 flex-col items-center justify-center">
                   {previewState === 'error' ? (
                     <div className="flex flex-col items-center gap-2 p-6 text-center text-destructive">
                       <WarningCircleIcon className="size-8" />
-                      <p className="text-xs font-medium">Compilation issue</p>
-                      {errorText && <p className="max-w-xs text-[11px] text-muted-foreground">{errorText}</p>}
+                      <p className="text-sm font-medium text-foreground">Preview could not render</p>
+                      {errorText && <p className="max-w-xs break-words font-mono text-[11px] text-muted-foreground line-clamp-6">{errorText}</p>}
+                      <Button variant="outline" size="sm" onClick={() => setRetryNonce((n) => n + 1)}>Try again</Button>
                     </div>
                   ) : pdfUrl ? (
                     <Document
@@ -514,6 +541,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                           key={index + 1}
                           pageNumber={index + 1}
                           width={280}
+                          devicePixelRatio={Math.min(window.devicePixelRatio || 1, 2)}
                           renderTextLayer={false}
                           renderAnnotationLayer={false}
                           className="overflow-hidden rounded-md border border-border/60 bg-white shadow-md"
@@ -522,16 +550,16 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                     </Document>
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                      <SpinnerGapIcon className="size-6 animate-spin text-primary" />
-                      <span className="text-xs">Rendering PDF preview…</span>
+                        <SpinnerGapIcon className="size-5 animate-spin" />
+                        <span className="text-xs">Building preview…</span>
                     </div>
                   )}
 
                   {previewState === 'compiling' && (
                     <div className="absolute inset-0 flex items-center justify-center bg-background/60 backdrop-blur-xs">
-                      <div className="flex items-center gap-2 rounded-full border bg-background px-3.5 py-1.5 text-xs text-foreground shadow-sm">
-                        <SpinnerGapIcon className="size-3.5 animate-spin text-primary" />
-                        Updating preview…
+                      <div className="flex items-center gap-2 rounded-full border bg-background px-3.5 py-1.5 text-xs text-muted-foreground shadow-sm">
+                        <SpinnerGapIcon className="size-3.5 animate-spin" />
+                        Updating…
                       </div>
                     </div>
                   )}
@@ -539,147 +567,127 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
               </aside>
             </div>
 
-            <DialogFooter className="border-t px-6 py-3.5 flex items-center justify-between">
-              <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button size="sm" onClick={handleDownloadPdf} disabled={!pdfBytes} className="gap-1.5">
-                <DownloadSimpleIcon className="size-4" />
-                Download PDF
-              </Button>
-            </DialogFooter>
           </TabsContent>
 
-          {/* TAB: Word DOCX */}
-          <TabsContent value="docx" className="flex-1 m-0 p-6 min-h-0 flex flex-col justify-between">
-            <div className="max-w-xl mx-auto space-y-6 w-full py-4">
-              <div className="flex items-center gap-3">
-                <FileDocIcon className="size-8 text-blue-500 shrink-0" />
+          <TabsContent value="docx" className="m-0 min-h-0 overflow-y-auto">
+            <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-5 py-8 sm:px-8 sm:py-12">
+              <div className="flex items-start gap-4">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"><FileDocIcon className="size-5" /></div>
                 <div>
-                  <h3 className="text-sm font-semibold text-foreground">Microsoft Word Document (.docx)</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Export editable headings, lists, tables, callouts, and formatted content to DOCX format.
+                  <h3 className="text-sm font-medium">Editable Word document</h3>
+                  <p className="mt-1 max-w-lg text-xs leading-relaxed text-muted-foreground">
+                    Best for collaboration and further editing. Headings, lists, tables, callouts, and rich text remain editable.
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-border/80 p-4 bg-muted/20 space-y-4">
-                <div>
-                  <Label className="text-xs font-medium">Page Orientation</Label>
-                  <div className="mt-2 flex gap-3">
+              <section className="flex flex-col gap-3 border-t pt-6">
+                  <Label className="text-xs font-medium">Page orientation</Label>
+                  <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
+                      aria-pressed={docxOrientation === 'portrait'}
                       onClick={() => setDocxOrientation('portrait')}
                       className={cn(
-                        'flex-1 rounded-lg border p-3 text-left text-xs transition-colors',
-                        docxOrientation === 'portrait' ? 'border-primary bg-primary/5 font-semibold text-primary' : 'border-border bg-background text-foreground'
+                        'flex items-center gap-3 rounded-xl border p-3 text-left text-xs transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+                        docxOrientation === 'portrait' ? 'border-foreground/25 bg-muted font-medium' : 'border-border text-muted-foreground'
                       )}
                     >
-                      Portrait (Standard)
+                      <span className="h-8 w-6 rounded-sm border bg-background shadow-xs" />
+                      <span><span className="block text-foreground">Portrait</span><span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">Standard pages</span></span>
                     </button>
                     <button
                       type="button"
+                      aria-pressed={docxOrientation === 'landscape'}
                       onClick={() => setDocxOrientation('landscape')}
                       className={cn(
-                        'flex-1 rounded-lg border p-3 text-left text-xs transition-colors',
-                        docxOrientation === 'landscape' ? 'border-primary bg-primary/5 font-semibold text-primary' : 'border-border bg-background text-foreground'
+                        'flex items-center gap-3 rounded-xl border p-3 text-left text-xs transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+                        docxOrientation === 'landscape' ? 'border-foreground/25 bg-muted font-medium' : 'border-border text-muted-foreground'
                       )}
                     >
-                      Landscape (Wide)
+                      <span className="h-6 w-8 rounded-sm border bg-background shadow-xs" />
+                      <span><span className="block text-foreground">Landscape</span><span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">Wide layouts</span></span>
                     </button>
                   </div>
-                </div>
-              </div>
+              </section>
             </div>
-
-            <DialogFooter className="border-t pt-4">
-              <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
-              <Button size="sm" onClick={handleDownloadDocx} disabled={isExportingDocx} className="gap-1.5">
-                {isExportingDocx ? <SpinnerGapIcon className="size-4 animate-spin" /> : <DownloadSimpleIcon className="size-4" />}
-                Download .docx
-              </Button>
-            </DialogFooter>
           </TabsContent>
 
-          {/* TAB: Markdown */}
-          <TabsContent value="markdown" className="flex-1 m-0 p-6 min-h-0 flex flex-col justify-between">
-            <div className="flex-1 flex flex-col min-h-0 space-y-3">
+          <TabsContent value="markdown" className="m-0 flex min-h-0 flex-col gap-3 p-4 sm:p-6">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FileTextIcon className="size-5 text-emerald-500" />
-                  <span className="text-xs font-semibold">Markdown Output</span>
+                <div>
+                  <p className="text-sm font-medium">Markdown</p>
+                  <p className="text-xs text-muted-foreground">Portable plain text for technical workflows.</p>
                 </div>
-                <Button variant="outline" size="xs" onClick={() => copyToClipboard(markdownText, 'Markdown')} className="gap-1 text-xs">
-                  {copiedFormat === 'Markdown' ? <CheckIcon className="size-3 text-emerald-500" /> : <CopyIcon className="size-3" />}
+                <Button variant="outline" size="xs" onClick={() => copyToClipboard(markdownText, 'Markdown')}>
+                  {copiedFormat === 'Markdown' ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
                   {copiedFormat === 'Markdown' ? 'Copied' : 'Copy'}
                 </Button>
               </div>
 
               <textarea
                 readOnly
+                aria-label="Markdown output"
                 value={markdownText}
-                className="flex-1 w-full min-h-[220px] rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs text-foreground outline-none resize-none"
+                className="min-h-0 flex-1 resize-none rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               />
-            </div>
-
-            <DialogFooter className="border-t pt-4">
-              <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
-              <Button size="sm" onClick={handleDownloadMarkdown} className="gap-1.5">
-                <DownloadSimpleIcon className="size-4" />
-                Download .md
-              </Button>
-            </DialogFooter>
           </TabsContent>
 
-          {/* TAB: HTML */}
-          <TabsContent value="html" className="flex-1 m-0 p-6 min-h-0 flex flex-col justify-between">
-            <div className="flex-1 flex flex-col min-h-0 space-y-3">
+          <TabsContent value="html" className="m-0 flex min-h-0 flex-col gap-3 p-4 sm:p-6">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FileHtmlIcon className="size-5 text-orange-500" />
-                  <span className="text-xs font-semibold">HTML Output</span>
+                <div>
+                  <p className="text-sm font-medium">HTML</p>
+                  <p className="text-xs text-muted-foreground">Structured markup ready for the web.</p>
                 </div>
-                <Button variant="outline" size="xs" onClick={() => copyToClipboard(htmlText, 'HTML')} className="gap-1 text-xs">
-                  {copiedFormat === 'HTML' ? <CheckIcon className="size-3 text-emerald-500" /> : <CopyIcon className="size-3" />}
+                <Button variant="outline" size="xs" onClick={() => copyToClipboard(htmlText, 'HTML')}>
+                  {copiedFormat === 'HTML' ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
                   {copiedFormat === 'HTML' ? 'Copied' : 'Copy'}
                 </Button>
               </div>
 
               <textarea
                 readOnly
+                aria-label="HTML output"
                 value={htmlText}
-                className="flex-1 w-full min-h-[220px] rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs text-foreground outline-none resize-none"
+                className="min-h-0 flex-1 resize-none rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               />
-            </div>
-
-            <DialogFooter className="border-t pt-4">
-              <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
-              <Button size="sm" onClick={handleDownloadHtml} className="gap-1.5">
-                <DownloadSimpleIcon className="size-4" />
-                Download .html
-              </Button>
-            </DialogFooter>
           </TabsContent>
 
-          {/* TAB: Underleaf JSON */}
-          <TabsContent value="underleaf" className="flex-1 m-0 p-6 min-h-0 flex flex-col justify-between">
-            <div className="max-w-xl mx-auto space-y-4 w-full py-6 text-center">
-              <FileCodeIcon className="size-12 text-purple-500 mx-auto" />
-              <h3 className="text-sm font-semibold text-foreground">Underleaf Document Format (.underleaf)</h3>
-              <p className="text-xs text-muted-foreground">
-                Download the complete canonical JSON document package, including all rich text nodes, images, layout settings, and template variables.
-              </p>
+          <TabsContent value="underleaf" className="m-0 min-h-0 overflow-y-auto">
+            <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-5 py-8 sm:px-8 sm:py-12">
+              <div className="flex items-start gap-4">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"><FileCodeIcon className="size-5" /></div>
+                <div>
+                  <h3 className="text-sm font-medium">Underleaf source file</h3>
+                  <p className="mt-1 max-w-lg text-xs leading-relaxed text-muted-foreground">
+                    A complete, lossless copy of this document. Use it for backups or to continue editing in Underleaf on another device.
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-3">
+                {['Content and formatting', 'Images and variables', 'Publishing settings'].map((item) => (
+                  <div key={item} className="flex items-center gap-2 bg-background px-4 py-3 text-xs">
+                    <CheckIcon className="size-3.5 text-muted-foreground" />
+                    {item}
+                  </div>
+                ))}
+              </div>
             </div>
-
-            <DialogFooter className="border-t pt-4">
-              <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
-              <Button size="sm" onClick={handleDownloadUnderleaf} className="gap-1.5">
-                <DownloadSimpleIcon className="size-4" />
-                Download .underleaf
-              </Button>
-            </DialogFooter>
           </TabsContent>
         </Tabs>
+
+        <DialogFooter className="m-0 shrink-0 flex-row items-center justify-between rounded-none border-t bg-background px-4 py-3 sm:px-6">
+          <p className="hidden text-xs text-muted-foreground sm:block">Exports are created locally on this device.</p>
+          <div className="ml-auto flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button size="sm" onClick={handleExport} disabled={exportDisabled}>
+              {isExportingDocx || (tab === 'pdf' && previewState === 'compiling' && !pdfBytes)
+                ? <SpinnerGapIcon className="animate-spin" data-icon="inline-start" />
+                : <DownloadSimpleIcon data-icon="inline-start" />}
+              {exportLabel}
+            </Button>
+          </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
