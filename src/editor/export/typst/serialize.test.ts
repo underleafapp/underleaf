@@ -16,6 +16,8 @@ describe("plateToTypst", () => {
     expect(source).toContain("#set page(")
     expect(source).toContain('paper: "a4"')
     expect(source).toContain("#set text(")
+    expect(source).toContain("#set par(leading: 0.65em)")
+    expect(source).not.toContain("#set leading(")
     expect(source).toContain("= Golden document")
     expect(source).toContain("== Lists")
     expect(source).toContain("#strong[bold]")

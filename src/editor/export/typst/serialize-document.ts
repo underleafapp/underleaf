@@ -68,7 +68,7 @@ function renderPageSetup(title: string, options: TypstSerializeOptions): string 
 
   settings.push(`#set text(font: "${escapeTypst(fontFamily)}", size: ${fontSize}pt)`)
   settings.push(`#show math.equation: set text(font: ("New Computer Modern Math", "Latin Modern Math"))`)
-  settings.push(`#set leading(${lineSpacing}em)`)
+  settings.push(`#set par(leading: ${lineSpacing}em)`)
   settings.push(`#set heading(numbering: "1.1")`)
 
   if (accentColor && accentColor !== "#000000") {
