@@ -1,35 +1,33 @@
+'use client';
+
 import { useCallback, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import 'katex/dist/katex.min.css';
 
 import { Plate } from 'platejs/react';
-import {
-  ArrowLeftIcon,
-  CheckCircleIcon,
-  ExportIcon,
-  MoonIcon,
-  SpinnerGapIcon,
-  SunIcon,
-  WarningCircleIcon,
-} from '@phosphor-icons/react';
+import { SpinnerGapIcon } from '@phosphor-icons/react';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { ExportDialog } from '@/components/export-dialog';
 import { Button } from '@/components/ui/button';
+import {
+  DocumentEditorHeader,
+  type DocumentViewMode,
+} from '@/components/document-editor-header';
+import { PdfLivePreview } from '@/components/pdf-live-preview';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import {
   useDocument,
   useDocumentAutosave,
   type UseDocumentResult,
 } from '@/editor/document/use-document';
-import { useThemeStore } from '@/lib/theme-store';
 
 /**
  * The primary Underleaf editing surface: a V2 UnderleafDocument hydrated into
  * a Plate editor. Both document routes (/new and /compose) render this page.
  *
- * The editor owns content (`editor.children`); this component owns metadata
- * UI (title, save status, export modal).
+ * Provides distraction-free document composition, split-screen Typst live
+ * compilation, and real-time formatting.
  */
 export function DocumentEditorPage() {
   const document = useDocument();
@@ -89,9 +87,8 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   });
   const { onValueChange } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
-
-  const theme = useThemeStore((s) => s.resolvedTheme);
-  const setTheme = useThemeStore((s) => s.setTheme);
+  const [viewMode, setViewMode] = useState<DocumentViewMode>('editor');
+  const [showFixedToolbar, setShowFixedToolbar] = useState(true);
 
   const handleTitleChange = useCallback(
     (title: string) => {
@@ -100,103 +97,84 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
     [document]
   );
 
-  const toggleTheme = () => {
-    setTheme(theme === 'dark' ? 'light' : 'dark');
-  };
-
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      {/* Top Header Bar */}
-      <header className="sticky top-0 z-30 flex h-13 items-center justify-between border-b border-border/60 bg-background/95 px-4 backdrop-blur-md">
-        <div className="flex items-center gap-3 min-w-0">
-          <Link
-            to="/"
-            title="Back to documents"
-            className="flex items-center justify-center size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-          >
-            <ArrowLeftIcon className="size-4" />
-          </Link>
+    <div className="h-screen bg-background flex flex-col overflow-hidden select-text">
+      {/* Top Application Header */}
+      <DocumentEditorHeader
+        editor={editor}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        showFixedToolbar={showFixedToolbar}
+        onToggleFixedToolbar={() => setShowFixedToolbar((s) => !s)}
+        onOpenExportDialog={() => setExportOpen(true)}
+      />
 
-          <div className="h-4 w-px bg-border/60" />
-
-          {/* Header title breadcrumb */}
-          <span className="max-w-[240px] sm:max-w-xs truncate text-xs font-medium text-muted-foreground">
-            {document.title || 'Untitled document'}
-          </span>
-
-          {/* Save Status Badge */}
-          <div
-            aria-live="polite"
-            className="flex items-center gap-1 text-[11px] text-muted-foreground ml-1 select-none"
-            title="Autosave status"
-          >
-            {document.saveStatus === 'saved' && (
-              <>
-                <CheckCircleIcon className="size-3.5 text-emerald-500" />
-                <span className="hidden sm:inline">Saved</span>
-              </>
-            )}
-            {document.saveStatus === 'saving' && (
-              <>
-                <SpinnerGapIcon className="size-3.5 animate-spin text-primary" />
-                <span className="hidden sm:inline">Saving…</span>
-              </>
-            )}
-            {document.saveStatus === 'error' && (
-              <>
-                <WarningCircleIcon className="size-3.5 text-destructive" />
-                <span className="text-destructive font-medium hidden sm:inline">Save failed</span>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={toggleTheme}
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            aria-label="Toggle theme"
-          >
-            {theme === 'dark' ? <SunIcon className="size-4" /> : <MoonIcon className="size-4" />}
-          </Button>
-
-          <Button
-            size="sm"
-            onClick={() => setExportOpen(true)}
-            className="gap-1.5 shadow-xs"
-          >
-            <ExportIcon className="size-3.5" />
-            <span>Export</span>
-          </Button>
-        </div>
-      </header>
-
-      {/* Editor Body Canvas */}
-      <div className="flex-1 overflow-y-auto">
-        <main className="mx-auto w-full max-w-[850px] px-8 sm:px-14 py-12">
-          <div className="mb-6">
-            <input
-              value={document.title}
-              onChange={(event) => handleTitleChange(event.target.value)}
-              aria-label="Document title"
-              placeholder="Untitled document"
-              className="w-full border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30"
-            />
-          </div>
-
-          <Plate editor={editor} onValueChange={onValueChange}>
-            <EditorContainer className="min-h-[500px]">
-              <Editor
-                variant="default"
-                placeholder="Start writing, or type '/' for commands…"
-                spellCheck
+      {/* Main Workspace Body */}
+      {viewMode === 'editor' && (
+        <div className="flex-1 overflow-y-auto bg-muted/20 dark:bg-card/20">
+          <main className="mx-auto w-full max-w-[850px] px-8 sm:px-14 py-12">
+            <div className="mb-6">
+              <input
+                value={document.title}
+                onChange={(event) => handleTitleChange(event.target.value)}
+                aria-label="Document title"
+                placeholder="Untitled document"
+                className="w-full border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30"
               />
-            </EditorContainer>
-          </Plate>
-        </main>
-      </div>
+            </div>
+
+            <Plate editor={editor} onValueChange={onValueChange}>
+              <EditorContainer className="min-h-[500px]">
+                <Editor
+                  variant="default"
+                  placeholder="Start writing, or type '/' for commands…"
+                  spellCheck
+                />
+              </EditorContainer>
+            </Plate>
+          </main>
+        </div>
+      )}
+
+      {viewMode === 'split' && (
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          {/* Left: Plate Document Canvas */}
+          <div className="w-1/2 overflow-y-auto bg-muted/20 dark:bg-card/20 border-r border-border/50">
+            <main className="mx-auto w-full max-w-[700px] px-6 sm:px-10 py-10">
+              <div className="mb-6">
+                <input
+                  value={document.title}
+                  onChange={(event) => handleTitleChange(event.target.value)}
+                  aria-label="Document title"
+                  placeholder="Untitled document"
+                  className="w-full border-0 bg-transparent p-0 text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30"
+                />
+              </div>
+
+              <Plate editor={editor} onValueChange={onValueChange}>
+                <EditorContainer className="min-h-[500px]">
+                  <Editor
+                    variant="default"
+                    placeholder="Start writing, or type '/' for commands…"
+                    spellCheck
+                  />
+                </EditorContainer>
+              </Plate>
+            </main>
+          </div>
+
+          {/* Right: Real-time Typst PDF Live Preview */}
+          <div className="w-1/2 min-h-0 h-full">
+            <PdfLivePreview editor={editor} />
+          </div>
+        </div>
+      )}
+
+      {viewMode === 'pdf' && (
+        <div className="flex-1 min-h-0 h-full">
+          <PdfLivePreview editor={editor} className="border-l-0" />
+        </div>
+      )}
 
       {/* Export Dialog */}
       <ExportDialog
