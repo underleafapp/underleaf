@@ -6,25 +6,30 @@ import { createPortal } from 'react-dom'
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  BotIcon,
   CheckIcon,
+  Code2Icon,
   CopyIcon,
+  LightbulbIcon,
   MessageCircleIcon,
+  MinusIcon,
   MoreHorizontalIcon,
   PilcrowIcon,
   QuoteIcon,
+  SparklesIcon,
   Trash2Icon,
   TypeIcon,
   XIcon,
 } from 'lucide-react'
-import { KEYS } from 'platejs'
+import { KEYS, NodeApi } from 'platejs'
 import { useEditorRef, usePluginOption } from 'platejs/react'
 import { BlockMenuPlugin, BlockSelectionPlugin } from '@platejs/selection/react'
+import { toast } from 'sonner'
 
 import {
   moveSelectedBlocks,
   setBlockType,
 } from '@/components/editor/transforms'
+import { requestInlineAi } from '@/editor/ai/transforms'
 import { cn } from '@/lib/utils'
 
 type MenuAction = {
@@ -40,10 +45,13 @@ const typeActions = [
   { label: 'Heading 1', type: KEYS.h1, icon: TypeIcon },
   { label: 'Heading 2', type: KEYS.h2, icon: TypeIcon },
   { label: 'Heading 3', type: KEYS.h3, icon: TypeIcon },
-  { label: 'Quote', type: KEYS.blockquote, icon: QuoteIcon },
   { label: 'Bulleted list', type: KEYS.ul, icon: CheckIcon },
   { label: 'Numbered list', type: KEYS.ol, icon: TypeIcon },
   { label: 'To-do list', type: KEYS.listTodo, icon: CheckIcon },
+  { label: 'Quote', type: KEYS.blockquote, icon: QuoteIcon },
+  { label: 'Callout', type: KEYS.callout, icon: LightbulbIcon },
+  { label: 'Code', type: KEYS.codeBlock, icon: Code2Icon },
+  { label: 'Divider', type: KEYS.hr, icon: MinusIcon },
 ]
 
 function emitBlockAction(action: string, ids: string[]) {
@@ -146,10 +154,37 @@ export function BlockMenu() {
 
   const primaryActions: MenuAction[] = [
     {
-      label: 'Ask AI',
-      icon: BotIcon,
-      disabled: true,
-      onSelect: () => emitBlockAction('ask-ai', selectedIds),
+      label: 'Improve with AI',
+      icon: SparklesIcon,
+      onSelect: async () => {
+        const nodes = editor
+          .getApi(BlockSelectionPlugin)
+          .blockSelection.getNodes({ sort: true })
+        if (nodes.length > 0) {
+          const [node, path] = nodes[0]
+          const text = NodeApi.string(node)
+          if (text) {
+            const toastId = toast.loading('Improving writing with AI…')
+            try {
+              const res = await requestInlineAi(text, { action: 'rewrite' })
+              if (res) {
+                editor.tf.setNodes(
+                  { children: [{ text: res }] },
+                  { at: path },
+                )
+                toast.success('Improved writing', { id: toastId })
+              }
+            } catch (err: unknown) {
+              toast.error(
+                err instanceof Error ? err.message : 'AI rewrite failed',
+                { id: toastId },
+              )
+            }
+          }
+        }
+        emitBlockAction('ask-ai', selectedIds)
+        close()
+      },
     },
     {
       label: 'Duplicate',

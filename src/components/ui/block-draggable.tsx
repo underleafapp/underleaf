@@ -240,12 +240,12 @@ function Gutter({
       {...props}
       className={cn(
         'slate-gutterLeft',
-        '-left-14 absolute top-0 z-50 flex h-full cursor-default hover:opacity-100 sm:opacity-0',
+        '-left-12 sm:-left-14 absolute top-0 z-50 flex h-full cursor-default transition-opacity duration-150',
         getPluginByType(editor, element.type)?.node.isContainer
           ? 'group-hover/container:opacity-100'
           : 'group-hover:opacity-100',
         isSelectionAreaVisible && 'hidden',
-        !selected && 'opacity-0',
+        !selected && 'opacity-0 hover:opacity-100',
         className
       )}
       contentEditable={false}
