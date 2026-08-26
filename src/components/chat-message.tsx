@@ -332,7 +332,7 @@ export function ThoughtProcess({ reasoning, isStreaming }: { reasoning: string; 
     <div className="mb-2.5 text-xs w-full">
       <button type="button"
         onClick={() => setCollapsed(!collapsed)}
-        className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-muted/40 hover:bg-muted/70 border border-border/40 text-muted-foreground hover:text-foreground transition-all select-none cursor-pointer focus:outline-none group/thought text-xs font-normal"
+        className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-secondary/70 hover:bg-secondary text-muted-foreground hover:text-foreground transition-all select-none cursor-pointer focus:outline-none group/thought text-xs font-normal"
       >
         <CursorIcon className={cn("size-3.5 text-primary/70 group-hover/thought:text-primary transition-colors", isStreaming && "animate-pulse")} />
         <span>{isStreaming ? "Thinking..." : "Thought process"}</span>

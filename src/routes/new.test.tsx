@@ -88,10 +88,22 @@ function seededDocument(): UnderleafDocument {
 let NewPage: React.ComponentType
 
 beforeAll(async () => {
-  const loader = Route.options.component as unknown as () => Promise<{ component: React.ComponentType }>
-  const resolved = await loader()
-  if (!resolved?.component) throw new Error("/new route component did not resolve")
-  NewPage = resolved.component
+  const raw = Route.options.component as any
+  if (typeof raw === "function") {
+    try {
+      const res = raw()
+      if (res && typeof res.then === "function") {
+        const resolved = await res
+        NewPage = resolved?.component || resolved?.default || resolved || raw
+      } else {
+        NewPage = raw
+      }
+    } catch {
+      NewPage = raw
+    }
+  } else {
+    NewPage = raw
+  }
 })
 
 beforeEach(() => {

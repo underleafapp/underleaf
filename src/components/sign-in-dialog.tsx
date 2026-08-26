@@ -21,7 +21,7 @@ export function SignInDialog({ open, onOpenChange, title = "Sign in", descriptio
         </DialogHeader>
         <div className="flex flex-col gap-3 py-4">
           <a href="/api/auth/google" className="w-full">
-            <Button variant="outline" className="w-full h-10 text-sm rounded-xl gap-2">
+            <Button variant="outline" className="w-full h-10 text-sm rounded-full gap-2">
               <GoogleLogo className="size-4 shrink-0" />
               Sign in with Google
             </Button>
