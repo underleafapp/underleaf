@@ -18,6 +18,7 @@ import {
   Heading4Icon,
   Heading5Icon,
   Heading6Icon,
+  LightbulbIcon,
   ListIcon,
   ListOrderedIcon,
   PilcrowIcon,
@@ -131,6 +132,12 @@ export const turnIntoItems = [
     keywords: ['citation', 'blockquote', '>'],
     label: 'Quote',
     value: KEYS.blockquote,
+  },
+  {
+    icon: <LightbulbIcon />,
+    keywords: ['callout', 'note', 'alert', 'info', 'tip'],
+    label: 'Callout',
+    value: KEYS.callout,
   },
   {
     icon: <Columns3Icon />,

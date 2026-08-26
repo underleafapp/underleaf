@@ -8,6 +8,7 @@ import { Plate } from 'platejs/react';
 import { SpinnerGapIcon } from '@phosphor-icons/react';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
+import { TooltipProvider } from '@/components/ui/plate/tooltip';
 import { ExportDialog } from '@/components/export-dialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -97,8 +98,19 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
     [document]
   );
 
+  const handleTitleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        editor.tf.focus({ edge: 'start' });
+      }
+    },
+    [editor]
+  );
+
   return (
-    <div className="h-screen bg-background flex flex-col overflow-hidden select-text">
+    <TooltipProvider>
+      <div className="h-screen bg-background flex flex-col overflow-hidden select-text">
       {/* Top Application Header */}
       <DocumentEditorHeader
         editor={editor}
@@ -111,15 +123,16 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
 
       {/* Main Workspace Body */}
       {viewMode === 'editor' && (
-        <div className="flex-1 overflow-y-auto bg-muted/20 dark:bg-card/20">
-          <main className="mx-auto w-full max-w-[850px] px-8 sm:px-14 py-12">
+        <div className="flex-1 overflow-y-auto bg-background selection:bg-brand/20">
+          <main className="mx-auto w-full max-w-[820px] px-6 sm:px-12 py-10 lg:py-14">
             <div className="mb-6">
               <input
                 value={document.title}
                 onChange={(event) => handleTitleChange(event.target.value)}
+                onKeyDown={handleTitleKeyDown}
                 aria-label="Document title"
                 placeholder="Untitled document"
-                className="w-full border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30"
+                className="w-full border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30 transition-colors"
               />
             </div>
 
@@ -139,20 +152,21 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
       {viewMode === 'split' && (
         <div className="flex-1 flex min-h-0 overflow-hidden">
           {/* Left: Plate Document Canvas */}
-          <div className="w-1/2 overflow-y-auto bg-muted/20 dark:bg-card/20 border-r border-border/50">
-            <main className="mx-auto w-full max-w-[700px] px-6 sm:px-10 py-10">
-              <div className="mb-6">
+          <div className="w-1/2 overflow-y-auto bg-background border-r border-border/60">
+            <main className="mx-auto w-full max-w-[680px] px-6 sm:px-8 py-8">
+              <div className="mb-5">
                 <input
                   value={document.title}
                   onChange={(event) => handleTitleChange(event.target.value)}
+                  onKeyDown={handleTitleKeyDown}
                   aria-label="Document title"
                   placeholder="Untitled document"
-                  className="w-full border-0 bg-transparent p-0 text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30"
+                  className="w-full border-0 bg-transparent p-0 text-2xl sm:text-3xl font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30"
                 />
               </div>
 
               <Plate editor={editor} onValueChange={onValueChange}>
-                <EditorContainer className="min-h-[500px]">
+                <EditorContainer className="min-h-[400px]">
                   <Editor
                     variant="default"
                     placeholder="Start writing, or type '/' for commands…"
@@ -164,7 +178,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
           </div>
 
           {/* Right: Real-time Typst PDF Live Preview */}
-          <div className="w-1/2 min-h-0 h-full">
+          <div className="w-1/2 min-h-0 h-full bg-muted/30">
             <PdfLivePreview editor={editor} />
           </div>
         </div>
@@ -182,6 +196,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
         onOpenChange={setExportOpen}
         editor={editor}
       />
-    </div>
+      </div>
+    </TooltipProvider>
   );
 }
