@@ -1,5 +1,7 @@
 import * as React from 'react';
 
+import { uploadWithRetry } from '@/lib/upload-service';
+
 export interface UploadedFile {
   url: string
   name: string
@@ -15,9 +17,6 @@ interface UseUploadFileResult {
   uploadFile: (file: File) => void
 }
 
-// Client-side stand-in for the future asset pipeline: reads the file to a
-// data URL so inserted media render immediately. Replaced when document V2
-// persistence lands the real asset store.
 export function useUploadFile(): UseUploadFileResult {
   const [isUploading, setIsUploading] = React.useState(false)
   const [progress, setProgress] = React.useState(0)
@@ -30,26 +29,27 @@ export function useUploadFile(): UseUploadFileResult {
     setUploadedFile(undefined)
     setProgress(0)
 
-    const reader = new FileReader()
-    reader.onprogress = (event) => {
-      if (event.lengthComputable) {
-        setProgress(Math.round((event.loaded / event.total) * 100))
-      }
-    }
-    reader.onload = () => {
+    const draftId = typeof window === 'undefined'
+      ? ''
+      : new URLSearchParams(window.location.search).get('draft') ?? ''
+
+    void uploadWithRetry(crypto.randomUUID(), file, {
+      type: 'draft-image',
+      draftId,
+      compress: true,
+      onProgress: setProgress,
+    }).then((result) => {
       setProgress(100)
       setUploadedFile({
-        url: String(reader.result),
+        url: result.url,
         name: file.name,
-        type: file.type,
+        type: result.contentType,
         size: file.size,
       })
       setIsUploading(false)
-    }
-    reader.onerror = () => {
+    }).catch(() => {
       setIsUploading(false)
-    }
-    reader.readAsDataURL(file)
+    })
   }, [])
 
   return { isUploading, progress, uploadedFile, uploadingFile, uploadFile }
