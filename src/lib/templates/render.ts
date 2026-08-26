@@ -492,6 +492,7 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
   const textSettings: string[] = [`font: "${escapeTypst(font)}"`]
   if (fontSize && fontSize > 0) textSettings.push(`size: ${fontSize}pt`)
   settings.push(`#set text(${textSettings.join(", ")})`)
+  settings.push(`#show math.equation: set text(font: ("New Computer Modern Math", "Latin Modern Math"))`)
 
   if (lineSpacing && lineSpacing > 0) {
     settings.push(`#set leading(${lineSpacing}em)`)

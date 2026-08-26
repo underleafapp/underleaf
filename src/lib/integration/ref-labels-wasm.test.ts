@@ -98,7 +98,7 @@ describe("real WASM: Typst reference semantics", LONG_TIMEOUT, () => {
   })
 
   it("refuses to reference an inline equation", async () => {
-    const outcome = await outcomeFor(`$x$ <e>\n#ref(<e>)`)
+    const outcome = await outcomeFor(`#show math.equation: set text(font: "Latin Modern Math")\n$x$ <e>\n#ref(<e>)`)
     expect(outcome.hasError).toBe(true)
     expect(errorText(outcome.diagnostics)).toContain("cannot reference")
   })

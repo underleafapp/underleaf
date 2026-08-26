@@ -1,7 +1,6 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest"
+import { describe, it, expect, beforeAll } from "vitest"
 import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
-import { createServer, type Server } from "node:http"
 import { resolve } from "node:path"
 import { inflateSync } from "node:zlib"
 import { createHash } from "node:crypto"
@@ -25,13 +24,6 @@ import { pdfHasMagic } from "@/test/typst-wasm-server"
 const require = createRequire(import.meta.url)
 const WASM_PATH = require.resolve("@myriaddreamin/typst-ts-web-compiler/wasm")
 const FONTS_DIR = resolve(import.meta.dirname, "../../public/fonts")
-
-let server: Server | null = null
-
-afterAll(() => {
-  server?.close()
-  server = null
-})
 
 const hash = (b: Uint8Array) => createHash("sha256").update(b).digest("hex").slice(0, 16)
 
@@ -89,36 +81,22 @@ describe("real WASM: bundled font catalog", { timeout: 240_000 }, () => {
     "lmromanslant10-regular.otf",
     "lmromandemi10-regular.otf",
     "lmromandunh10-regular.otf",
+    "latinmodern-math.otf",
   ]
 
   beforeAll(async () => {
     const wasmBytes = readFileSync(WASM_PATH)
-    const fontFiles = new Map<string, Buffer>()
-    // Production parity: the same files src/lib/typst.ts preloads.
-    for (const file of LM_FILES) fontFiles.set(file, readFileSync(resolve(FONTS_DIR, file)))
+    const fontBytes: Uint8Array[] = []
+    for (const file of LM_FILES) fontBytes.push(new Uint8Array(readFileSync(resolve(FONTS_DIR, file))))
     for (const url of catalogFontUrls()) {
       const rel = url.replace(/^\/fonts\//, "")
-      fontFiles.set(rel, readFileSync(resolve(FONTS_DIR, rel)))
+      fontBytes.push(new Uint8Array(readFileSync(resolve(FONTS_DIR, rel))))
     }
-    server = createServer((req, res) => {
-      const url = req.url ?? ""
-      if (url.endsWith("typst_ts_web_compiler_bg.wasm")) {
-        res.writeHead(200, { "content-type": "application/wasm", "content-length": String(wasmBytes.byteLength) })
-        res.end(wasmBytes)
-      } else if (fontFiles.has(url.replace(/^\/fonts\//, ""))) {
-        const data = fontFiles.get(url.replace(/^\/fonts\//, ""))!
-        res.writeHead(200, { "content-type": "application/octet-stream", "content-length": String(data.byteLength) })
-        res.end(data)
-      } else {
-        res.writeHead(404)
-        res.end()
-      }
-    })
-    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", () => r()))
-    const base = `http://127.0.0.1:${(server!.address() as any).port}`
-    $typst.setCompilerInitOptions({ getModule: () => `${base}/typst_ts_web_compiler_bg.wasm` })
-    const allUrls = [...LM_FILES.map((f) => `${base}/fonts/${f}`), ...catalogFontUrls().map((u) => `${base}${u}`)]
-    $typst.use(TypstSnippet.preloadFonts(allUrls))
+    $typst.setCompilerInitOptions({ getModule: () => wasmBytes })
+    $typst.use(
+      TypstSnippet.disableDefaultFontAssets(),
+      TypstSnippet.preloadFonts(fontBytes),
+    )
     await $typst.getCompiler()
   })
 
