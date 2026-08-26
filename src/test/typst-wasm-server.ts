@@ -1,45 +1,29 @@
 import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
-import { createServer, type Server } from "node:http"
-import { $typst } from "@myriaddreamin/typst.ts/contrib/snippet"
+import { resolve } from "node:path"
+import { $typst, TypstSnippet } from "@myriaddreamin/typst.ts/contrib/snippet"
 import { CompileFormatEnum } from "@myriaddreamin/typst.ts/compiler"
+import { catalogFontUrls } from "@/lib/fonts"
 
 const require = createRequire(import.meta.url)
 const WASM_PATH = require.resolve("@myriaddreamin/typst-ts-web-compiler/wasm")
+const FONTS_DIR = resolve(import.meta.dirname, "../../public/fonts")
 
-let server: Server | null = null
-let wasmUrl: string | null = null
+const LM_FILES = [
+  "lmroman10-regular.otf",
+  "lmroman10-bold.otf",
+  "lmroman10-italic.otf",
+  "lmroman10-bolditalic.otf",
+  "lmromancaps10-regular.otf",
+  "lmromanslant10-regular.otf",
+  "lmromandemi10-regular.otf",
+  "lmromandunh10-regular.otf",
+  "latinmodern-math.otf",
+]
+
 let initialized = false
 
-async function startServer(): Promise<string> {
-  if (wasmUrl) return wasmUrl
-  const wasmBytes = readFileSync(WASM_PATH)
-  server = createServer((req, res) => {
-    if (req.url?.endsWith("typst_ts_web_compiler_bg.wasm")) {
-      res.writeHead(200, {
-        "content-type": "application/wasm",
-        "content-length": String(wasmBytes.byteLength),
-      })
-      res.end(wasmBytes)
-    } else {
-      res.writeHead(404)
-      res.end()
-    }
-  })
-  await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", () => resolve()))
-  const address = server.address()
-  if (address && typeof address === "object") {
-    wasmUrl = `http://127.0.0.1:${address.port}/typst_ts_web_compiler_bg.wasm`
-  }
-  return wasmUrl!
-}
-
 export function stopWasmServer(): void {
-  if (server) {
-    server.close()
-    server = null
-  }
-  wasmUrl = null
   initialized = false
 }
 
@@ -63,9 +47,21 @@ export async function compileWithRealTypst(
   source: string,
   images?: Array<{ path: string; data: Uint8Array }>,
 ): Promise<RealCompileOutcome> {
-  const url = await startServer()
   if (!initialized) {
-    $typst.setCompilerInitOptions({ getModule: () => url })
+    const wasmBytes = readFileSync(WASM_PATH)
+    const fontBytes: Uint8Array[] = []
+    for (const file of LM_FILES) {
+      fontBytes.push(new Uint8Array(readFileSync(resolve(FONTS_DIR, file))))
+    }
+    for (const url of catalogFontUrls()) {
+      const rel = url.replace(/^\/fonts\//, "")
+      fontBytes.push(new Uint8Array(readFileSync(resolve(FONTS_DIR, rel))))
+    }
+    $typst.setCompilerInitOptions({ getModule: () => wasmBytes })
+    $typst.use(
+      TypstSnippet.disableDefaultFontAssets(),
+      TypstSnippet.preloadFonts(fontBytes),
+    )
     await $typst.getCompiler()
     initialized = true
   }

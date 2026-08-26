@@ -33,7 +33,7 @@ const RENDERER_WASM_URL =
 // Latin Modern Roman (the document default) plus every bundled catalog
 // family. Files live in public/fonts; the compiler only knows fonts that
 // are preloaded here — anything else silently falls back.
-const FONT_URLS = ["/fonts/lmroman10-regular.otf", "/fonts/lmroman10-bold.otf", "/fonts/lmroman10-italic.otf", "/fonts/lmroman10-bolditalic.otf", "/fonts/lmromancaps10-regular.otf", "/fonts/lmromanslant10-regular.otf", "/fonts/lmromandemi10-regular.otf", "/fonts/lmromandunh10-regular.otf", ...catalogFontUrls()]
+const FONT_URLS = ["/fonts/lmroman10-regular.otf", "/fonts/lmroman10-bold.otf", "/fonts/lmroman10-italic.otf", "/fonts/lmroman10-bolditalic.otf", "/fonts/lmromancaps10-regular.otf", "/fonts/lmromanslant10-regular.otf", "/fonts/lmromandemi10-regular.otf", "/fonts/lmromandunh10-regular.otf", "/fonts/latinmodern-math.otf", ...catalogFontUrls()]
 
 const ENGINE_LOAD_ERROR_MESSAGE = "Couldn't load the PDF engine. Check your connection and try again."
 const ENGINE_LOAD_TIMEOUT_MESSAGE = "The PDF engine is still downloading. Please try again in a moment."
