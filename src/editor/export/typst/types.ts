@@ -33,3 +33,9 @@ export interface TypstRenderContext {
  * their children inline.
  */
 export type TypstRenderer = (node: TElement, ctx: TypstRenderContext) => string
+
+export interface SourceMapEntry {
+  blockId: string
+  startLine: number
+  endLine: number
+}

@@ -37,6 +37,8 @@ import {
 } from "@/lib/draft-storage"
 import { genDraftId, cn } from "@/lib/utils"
 import { getStorage, importFromUnderleafFile } from "@/lib/storage-adapter"
+import { saveDocumentV2 } from "@/editor/document/storage"
+import { toIsoTimestamp } from "@/editor/document/schema"
 import { importModelToBlocks } from "@/lib/import-model-to-blocks"
 import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-model"
 import { DocumentImportReviewDialog } from "@/components/document-import-review-dialog"
@@ -297,6 +299,28 @@ function DocumentsPage() {
   const handleFileImport = 
     async (file: File) => {
       if (file.name.endsWith(".underleaf")) {
+        try {
+          const text = await file.text()
+          const json = JSON.parse(text)
+          if (json && json.version === 2 && Array.isArray(json.content)) {
+            const newId = genDraftId()
+            const now = toIsoTimestamp()
+            await saveDocumentV2({
+              ...json,
+              id: newId,
+              title: json.title || file.name.replace(/\.underleaf$/, ""),
+              createdAt: json.createdAt || now,
+              updatedAt: now,
+            })
+            Analytics.fileImported("underleaf", json.content.length)
+            toast.success(`Imported "${json.title || file.name}"`)
+            await navigate({ to: "/new", search: { draft: newId } })
+            return
+          }
+        } catch {
+          // Fallback to legacy importer
+        }
+
         const result = await importFromUnderleafFile(file)
         if ("error" in result) {
           toast.error(result.error)
@@ -317,6 +341,62 @@ function DocumentsPage() {
         toast.success(`Imported "${result.title}"`)
         await navigate({ to: "/new", search: { draft: newId } })
         return
+      }
+
+      if (file.name.endsWith(".md") || file.name.endsWith(".markdown")) {
+        try {
+          const text = await file.text()
+          const { markdownToPlateValue } = await import("@/editor/export/markdown")
+          const content = markdownToPlateValue(text)
+          const newId = genDraftId()
+          const title = file.name.replace(/\.(md|markdown)$/i, "")
+          const now = toIsoTimestamp()
+          await saveDocumentV2({
+            version: 2,
+            id: newId,
+            title,
+            content: content as any,
+            variables: [],
+            publishing: {},
+            createdAt: now,
+            updatedAt: now,
+          })
+          Analytics.fileImported("markdown", content.length)
+          toast.success(`Imported "${title}"`)
+          await navigate({ to: "/new", search: { draft: newId } })
+          return
+        } catch (e) {
+          toast.error("Failed to import Markdown file")
+          return
+        }
+      }
+
+      if (file.name.endsWith(".html") || file.name.endsWith(".htm")) {
+        try {
+          const text = await file.text()
+          const { htmlToPlateValue } = await import("@/editor/export/html")
+          const content = htmlToPlateValue(text)
+          const newId = genDraftId()
+          const title = file.name.replace(/\.(html|htm)$/i, "")
+          const now = toIsoTimestamp()
+          await saveDocumentV2({
+            version: 2,
+            id: newId,
+            title,
+            content: content as any,
+            variables: [],
+            publishing: {},
+            createdAt: now,
+            updatedAt: now,
+          })
+          Analytics.fileImported("html", content.length)
+          toast.success(`Imported "${title}"`)
+          await navigate({ to: "/new", search: { draft: newId } })
+          return
+        } catch (e) {
+          toast.error("Failed to import HTML file")
+          return
+        }
       }
 
       if (file.type === "application/pdf" || file.name.endsWith(".pdf")) {

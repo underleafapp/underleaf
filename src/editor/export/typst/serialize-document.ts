@@ -1,0 +1,164 @@
+import type { Value, TElement } from "platejs"
+import { escapeTypst, normalizeColor } from "@/lib/templates/escape-typst"
+import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
+import { renderCover } from "@/lib/templates/cover-styles"
+import { applyBlockFont } from "@/lib/templates/render"
+import { buildVariableContext, resolveBlockData, resolveVariables } from "@/lib/templates/variables"
+import type { CoverPageConfig, VariableDefinition } from "@/types/block"
+import { renderNode } from "./serialize-node"
+import type { SourceMapEntry, TypstRenderContext, TypstSerializeOptions } from "./types"
+
+export const COVER_SOURCE_ID = "__cover__"
+
+function paperSizeValue(size?: string): string {
+  const valid: Record<string, string> = {
+    a4: '"a4"',
+    "us-letter": '"us-letter"',
+    legal: '"legal"',
+    a3: '"a3"',
+    a5: '"a5"',
+    b5: '"b5"',
+  }
+  return valid[size || "a4"] || '"a4"'
+}
+
+function pageMarginStr(margin?: "compact" | "normal" | "wide"): string {
+  if (margin === "compact") return "(top: 1.5cm, bottom: 1.5cm, left: 1.5cm, right: 1.5cm)"
+  if (margin === "wide") return "(top: 3.5cm, bottom: 3.5cm, left: 3.5cm, right: 3.5cm)"
+  return "(top: 2.5cm, bottom: 2.5cm, left: 2.5cm, right: 2.5cm)"
+}
+
+function renderPageSetup(title: string, options: TypstSerializeOptions): string {
+  const pub = options.publishing || {}
+  const pageNumbers = pub.pageNumbers !== false
+  const pageNumberStart = typeof pub.pageNumberStart === "number" ? pub.pageNumberStart : 1
+  const pageNumberOffset = typeof pub.pageNumberOffset === "number" ? pub.pageNumberOffset : 0
+  const header = pub.header === true
+  const footer = pub.footer !== false
+  const fontFamily = resolveFontFamily(pub.fontFamily) ?? DEFAULT_FONT_FAMILY
+  const fontSize = typeof pub.fontSize === "number" && pub.fontSize > 0 ? pub.fontSize : 11
+  const lineSpacing = typeof pub.lineSpacing === "number" && pub.lineSpacing > 0 ? pub.lineSpacing : 0.65
+  const accentColor = typeof pub.accentColor === "string" ? normalizeColor(pub.accentColor) : null
+
+  const settings: string[] = [
+    `#set page(`,
+    `  paper: ${paperSizeValue(pub.paperSize)},`,
+    `  margin: ${pageMarginStr(pub.margin)},`,
+  ]
+
+  if (header) {
+    settings.push(`  header: align(left)[${escapeTypst(title)}],`)
+  } else {
+    settings.push(`  header: none,`)
+  }
+
+  if (pageNumbers && footer) {
+    settings.push(`  footer: context {`)
+    settings.push(`    let p = counter(page).get().first()`)
+    settings.push(`    if p >= ${pageNumberStart} {`)
+    settings.push(`      align(center)[#(p - ${pageNumberStart} + 1 + ${pageNumberOffset})]`)
+    settings.push(`    }`)
+    settings.push(`  },`)
+    settings.push(`  numbering: "1",`)
+  } else {
+    settings.push(`  footer: none,`)
+    settings.push(`  numbering: none,`)
+  }
+  settings.push(`)`)
+
+  settings.push(`#set text(font: "${escapeTypst(fontFamily)}", size: ${fontSize}pt)`)
+  settings.push(`#show math.equation: set text(font: ("New Computer Modern Math", "Latin Modern Math"))`)
+  settings.push(`#set leading(${lineSpacing}em)`)
+  settings.push(`#set heading(numbering: "1.1")`)
+
+  if (accentColor && accentColor !== "#000000") {
+    settings.push(`#show heading: set text(fill: rgb("${accentColor}"))`)
+    settings.push(`#show link: set text(fill: rgb("${accentColor}"))`)
+    settings.push(`#set table(stroke: 0.5pt + rgb("${accentColor}"))`)
+  } else {
+    settings.push(`#show link: set text(fill: rgb("#1d4ed8"))`)
+  }
+
+  settings.push(``)
+  settings.push(`#show raw.where(block: true): it => {`)
+  settings.push(`  set block(fill: luma(242), inset: 8pt, stroke: 0.5pt + luma(204), radius: 4pt)`)
+  settings.push(`  set text(size: 9pt)`)
+  settings.push(`  it`)
+  settings.push(`}`)
+
+  return settings.join("\n")
+}
+
+export interface SerializeDocumentResult {
+  source: string
+  sourceMap: SourceMapEntry[]
+}
+
+/**
+ * Plate Value → Typst document source.
+ *
+ * Serializes the canonical Plate value directly into a formatted Typst
+ * document with page setup, cover page, and source map entries mapped to
+ * stable node IDs (node.id).
+ */
+export function plateToTypst(
+  value: Value,
+  options: TypstSerializeOptions = {},
+): SerializeDocumentResult {
+  const variables: VariableDefinition[] = options.variables ?? []
+  const coverConfig = options.publishing?.coverPage as CoverPageConfig | undefined
+  const context = buildVariableContext(coverConfig ?? null, variables)
+
+  const rawTitle = options.title || "Untitled document"
+  const resolvedTitle = resolveVariables(rawTitle, context)
+
+  const renderContext: TypstRenderContext = {
+    options,
+    variables,
+  }
+
+  const parts: string[] = []
+  parts.push(renderPageSetup(resolvedTitle, options))
+
+  const blockOutputs: Array<{ blockId: string; output: string }> = []
+
+  // Document Cover Page if enabled
+  if (coverConfig?.enabled) {
+    const resolvedCover = resolveBlockData(coverConfig as unknown as Record<string, unknown>, context) as unknown as CoverPageConfig
+    const coverOut = applyBlockFont(renderCover(resolvedCover, resolvedCover.variant), resolvedCover.fontFamily)
+    if (coverOut) {
+      blockOutputs.push({ blockId: COVER_SOURCE_ID, output: coverOut })
+      parts.push(coverOut)
+    }
+  }
+
+  // Top-level Plate nodes
+  for (const node of value) {
+    if (!node || typeof node !== "object") continue
+    const el = node as TElement
+    const id = typeof el.id === "string" && el.id ? el.id : crypto.randomUUID()
+    const out = renderNode(el, renderContext)
+    if (out && out.trim()) {
+      blockOutputs.push({ blockId: id, output: out })
+      parts.push(out)
+    }
+  }
+
+  const source = parts.join("\n\n")
+
+  // Compute Source Map
+  const sourceMap: SourceMapEntry[] = []
+  let cursor = parts[0].length
+
+  for (const { blockId, output } of blockOutputs) {
+    if (!output) continue
+    const idx = source.indexOf(output, cursor)
+    if (idx === -1) continue
+    const startLine = source.slice(0, idx).split("\n").length
+    const endLine = startLine + output.split("\n").length - 1
+    sourceMap.push({ blockId, startLine, endLine })
+    cursor = idx + output.length
+  }
+
+  return { source, sourceMap }
+}

@@ -93,6 +93,82 @@ const insertBlockMap: Record<
     editor.getTransforms(TablePlugin).insert.table({}, { select: true }),
   [KEYS.toc]: (editor) => insertToc(editor, { select: true }),
   [KEYS.video]: (editor) => insertVideoPlaceholder(editor, { select: true }),
+  pagebreak: (editor) => {
+    editor.tf.insertNodes(
+      { type: 'pagebreak', children: [{ text: '' }] },
+      { select: true }
+    );
+  },
+  mermaid: (editor) => {
+    editor.tf.insertNodes(
+      {
+        type: 'mermaid',
+        source: 'graph TD\n  A[Start] --> B{Process}\n  B -->|Yes| C[Result]\n  B -->|No| D[Retry]',
+        theme: 'default',
+        caption: '',
+        children: [{ text: '' }],
+      },
+      { select: true }
+    );
+  },
+  drawing: (editor) => {
+    editor.tf.insertNodes(
+      {
+        type: 'drawing',
+        strokes: [],
+        caption: '',
+        children: [{ text: '' }],
+      },
+      { select: true }
+    );
+  },
+  barchart: (editor) => {
+    editor.tf.insertNodes(
+      {
+        type: 'barchart',
+        title: 'Quarterly Results',
+        labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+        datasets: [{ label: 'Performance', data: [15, 28, 42, 60] }],
+        caption: '',
+        children: [{ text: '' }],
+      },
+      { select: true }
+    );
+  },
+  problem: (editor) => {
+    editor.tf.insertNodes(
+      {
+        type: 'problem',
+        number: '1',
+        children: [
+          {
+            type: 'problem_question',
+            children: [{ type: 'p', children: [{ text: 'State the problem here...' }] }],
+          },
+          {
+            type: 'problem_solution',
+            children: [{ type: 'p', children: [{ text: 'Explain the step-by-step solution here...' }] }],
+          },
+        ],
+      },
+      { select: true }
+    );
+  },
+  definition: (editor) => {
+    editor.tf.insertNodes(
+      {
+        type: 'definition',
+        title: 'Definition 1.1',
+        children: [
+          {
+            type: 'p',
+            children: [{ text: 'State the formal definition or theorem here...' }],
+          },
+        ],
+      },
+      { select: true }
+    );
+  },
 };
 
 const insertInlineMap: Record<

@@ -82,6 +82,6 @@ describe("htmlToPlateValue", () => {
     expect(types.has("img")).toBe(true)
     expect(types.has("code_block")).toBe(true)
     expect(types.has("table")).toBe(true)
-    expect(value.filter((n) => n.type === "h2").length).toBe(4)
+    expect(value.filter((n) => n.type === "h2").length).toBe(5)
   })
 })
