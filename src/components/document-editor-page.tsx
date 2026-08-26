@@ -173,24 +173,30 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
         </div>
       </header>
 
-      {/* Editor Body */}
-      <main className="flex-1 mx-auto w-full max-w-[900px] px-6 py-10">
-        <div className="mb-6">
-          <input
-            value={document.title}
-            onChange={(event) => handleTitleChange(event.target.value)}
-            aria-label="Document title"
-            placeholder="Untitled document"
-            className="w-full border-0 bg-transparent p-0 text-4xl sm:text-5xl font-bold tracking-tight text-foreground outline-none placeholder:text-muted-foreground/35"
-          />
-        </div>
+      {/* Editor Body Canvas */}
+      <div className="flex-1 overflow-y-auto">
+        <main className="mx-auto w-full max-w-[850px] px-8 sm:px-14 py-12">
+          <div className="mb-6">
+            <input
+              value={document.title}
+              onChange={(event) => handleTitleChange(event.target.value)}
+              aria-label="Document title"
+              placeholder="Untitled document"
+              className="w-full border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30"
+            />
+          </div>
 
-        <Plate editor={editor} onValueChange={onValueChange}>
-          <EditorContainer>
-            <Editor variant="default" placeholder="Start writing or type '/' for commands…" spellCheck />
-          </EditorContainer>
-        </Plate>
-      </main>
+          <Plate editor={editor} onValueChange={onValueChange}>
+            <EditorContainer className="min-h-[500px]">
+              <Editor
+                variant="default"
+                placeholder="Start writing, or type '/' for commands…"
+                spellCheck
+              />
+            </EditorContainer>
+          </Plate>
+        </main>
+      </div>
 
       {/* Export Dialog */}
       <ExportDialog
