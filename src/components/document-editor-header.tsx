@@ -4,11 +4,9 @@ import * as React from 'react';
 import { Link } from '@tanstack/react-router';
 import type { PlateEditor } from 'platejs/react';
 import type { Value } from 'platejs';
-import { NodeApi } from 'platejs';
 import {
   ArrowLeftIcon,
   CaretDownIcon,
-  CheckCircleIcon,
   ColumnsIcon,
   ExportIcon,
   FileCodeIcon,
@@ -19,9 +17,7 @@ import {
   ListBulletsIcon,
   MoonIcon,
   SlidersHorizontalIcon,
-  SpinnerGapIcon,
   SunIcon,
-  WarningCircleIcon,
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
@@ -67,7 +63,6 @@ export function DocumentEditorHeader({
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
   const setTitle = useDocumentStore((s) => s.setTitle);
-  const saveStatus = useDocumentStore((s) => s.saveStatus);
   const publishing = useDocumentStore((s) => s.publishing);
   const variables = useDocumentStore((s) => s.variables);
 
@@ -75,24 +70,6 @@ export function DocumentEditorHeader({
   const setTheme = useThemeStore((s) => s.setTheme);
 
   const [isExporting, setIsExporting] = React.useState(false);
-
-  // Compute live word count and stats
-  const stats = React.useMemo(() => {
-    try {
-      const nodes = editor.children as Value;
-      let text = '';
-      for (const node of nodes) {
-        text += NodeApi.string(node) + ' ';
-      }
-      const trimmed = text.trim();
-      const words = trimmed ? trimmed.split(/\s+/).length : 0;
-      const chars = trimmed.length;
-      const readMinutes = Math.max(1, Math.ceil(words / 200));
-      return { words, chars, readMinutes };
-    } catch {
-      return { words: 0, chars: 0, readMinutes: 1 };
-    }
-  }, [editor.children]);
 
   const toggleTheme = () => {
     setTheme(theme === 'dark' ? 'light' : 'dark');
@@ -215,39 +192,6 @@ export function DocumentEditorHeader({
               className="bg-transparent text-sm font-semibold text-foreground truncate outline-none hover:bg-accent/40 focus:bg-accent/60 px-2 py-0.5 rounded-full transition-colors placeholder:text-muted-foreground/40 w-full"
             />
           </div>
-
-          {/* Autosave Status Badge */}
-          <div
-            aria-live="polite"
-            className="flex items-center gap-1 text-[11px] text-muted-foreground select-none shrink-0"
-            title="Autosave status"
-          >
-            {saveStatus === 'saved' && (
-              <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-                <CheckCircleIcon className="size-3.5" />
-                <span className="hidden md:inline text-[10px]">Saved</span>
-              </span>
-            )}
-            {saveStatus === 'saving' && (
-              <span className="flex items-center gap-1 text-primary">
-                <SpinnerGapIcon className="size-3.5 animate-spin" />
-                <span className="hidden md:inline text-[10px]">Saving…</span>
-              </span>
-            )}
-            {saveStatus === 'error' && (
-              <span className="flex items-center gap-1 text-destructive font-medium">
-                <WarningCircleIcon className="size-3.5" />
-                <span className="hidden md:inline text-[10px]">Save failed</span>
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Center: Word count pill */}
-        <div className="hidden lg:flex items-center gap-2 text-[11px] text-muted-foreground/80 px-2.5 py-0.5 rounded-full bg-secondary/60 select-none">
-          <span>{stats.words} words</span>
-          <span className="text-border">•</span>
-          <span>{stats.readMinutes} min read</span>
         </div>
 
         {/* Right: Actions */}
