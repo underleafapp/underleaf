@@ -1,0 +1,83 @@
+import type { PlateEditor } from 'platejs/react';
+import { getApiUrl } from '@/lib/api-url';
+import { useAuthStore } from '@/lib/auth-store';
+
+export type AiAction = 'rewrite' | 'grammar' | 'summarize' | 'formal' | 'custom';
+
+export interface RunAiOptions {
+  action: AiAction;
+  customPrompt?: string;
+  context?: 'text' | 'code' | 'math' | 'table' | 'mermaid';
+}
+
+export async function requestInlineAi(
+  text: string,
+  options: RunAiOptions
+): Promise<string> {
+  const userId = useAuthStore.getState().effectiveUserId;
+  const res = await fetch(getApiUrl('/api/inline-ai'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-user-id': userId,
+    },
+    credentials: 'same-origin',
+    body: JSON.stringify({
+      text,
+      action: options.action,
+      prompt: options.customPrompt,
+      context: options.context || 'text',
+    }),
+  });
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(data.error || `AI request failed (${res.status})`);
+  }
+
+  const data = (await res.json()) as { result?: string };
+  return data.result || '';
+}
+
+/**
+ * Plate-native AI transform: rewrites the selected text or block directly in
+ * the Plate editor tree.
+ */
+export async function executeAiTransform(
+  editor: PlateEditor,
+  options: RunAiOptions
+): Promise<void> {
+  const selection = editor.selection;
+  if (!selection) return;
+
+  const selectedText = editor.api.string(selection);
+  if (!selectedText && options.action !== 'custom') return;
+
+  const result = await requestInlineAi(selectedText, options);
+  if (!result) return;
+
+  editor.tf.withoutNormalizing(() => {
+    editor.tf.insertText(result, { at: selection });
+  });
+}
+
+/**
+ * Plate-native AI transform: generates content and inserts a new block below.
+ */
+export async function executeAiGenerateBelow(
+  editor: PlateEditor,
+  prompt: string
+): Promise<void> {
+  const result = await requestInlineAi('', { action: 'custom', customPrompt: prompt });
+  if (!result) return;
+
+  editor.tf.withoutNormalizing(() => {
+    editor.tf.insertNodes(
+      editor.api.create.block({
+        type: 'p',
+        children: [{ text: result }],
+      }),
+      { select: true }
+    );
+  });
+}

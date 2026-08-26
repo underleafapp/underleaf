@@ -175,4 +175,77 @@ export const goldenDocumentValue: Value = [
       { text: " inside a paragraph." },
     ],
   },
+  {
+    id: "golden-h2-custom",
+    type: "h2",
+    children: [{ text: "Custom and academic" }],
+  },
+  {
+    id: "golden-pagebreak",
+    type: "pagebreak",
+    children: [{ text: "" }],
+  },
+  {
+    id: "golden-mermaid",
+    type: "mermaid",
+    source: "graph TD\n  A[Start] --> B(Process)",
+    theme: "default",
+    caption: "A mermaid flow",
+    children: [{ text: "" }],
+  },
+  {
+    id: "golden-drawing",
+    type: "drawing",
+    strokes: [],
+    caption: "A sketch",
+    children: [{ text: "" }],
+  },
+  {
+    id: "golden-chart",
+    type: "barchart",
+    title: "Quarterly Revenue",
+    labels: ["Q1", "Q2", "Q3"],
+    datasets: [{ label: "Revenue", data: [100, 150, 220] }],
+    caption: "Revenue Chart",
+    children: [{ text: "" }],
+  },
+  {
+    id: "golden-problem",
+    type: "problem",
+    number: "1",
+    children: [
+      {
+        id: "golden-prob-q",
+        type: "problem_question",
+        children: [
+          {
+            type: "p",
+            children: [{ text: "Calculate the energy released." }],
+          },
+        ],
+      },
+      {
+        id: "golden-prob-s",
+        type: "problem_solution",
+        children: [
+          {
+            type: "p",
+            children: [{ text: "Using Einstein's relation, we find " }, { type: "inline_equation", texExpression: "E = mc^2", children: [{ text: "" }] }, { text: "." }],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "golden-definition",
+    type: "definition",
+    title: "Definition 1: Conservation of Energy",
+    children: [
+      {
+        type: "p",
+        children: [{ text: "Energy cannot be created or destroyed." }],
+      },
+    ],
+  },
 ]
+

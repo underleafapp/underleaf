@@ -11,6 +11,7 @@ import {
 import { KEYS } from 'platejs';
 import { useEditorReadOnly } from 'platejs/react';
 
+import { AiToolbarButton } from './ai-toolbar-button';
 import { InlineEquationToolbarButton } from './equation-toolbar-button';
 import { LinkToolbarButton } from './link-toolbar-button';
 import { MarkToolbarButton } from './mark-toolbar-button';
@@ -25,6 +26,7 @@ export function FloatingToolbarButtons() {
     <>
       {!readOnly && (
         <ToolbarGroup>
+          <AiToolbarButton />
           <TurnIntoToolbarButton />
 
           <MarkToolbarButton nodeType={KEYS.bold} tooltip="Bold (⌘+B)">

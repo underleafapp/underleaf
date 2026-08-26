@@ -5,19 +5,25 @@ import * as React from 'react';
 import type { PlateEditor, PlateElementProps } from 'platejs/react';
 
 import {
+  BarChart3,
+  BookOpen,
   CalendarIcon,
   ChevronRightIcon,
   Code2,
   Columns3Icon,
+  GitFork,
   Heading1Icon,
   Heading2Icon,
   Heading3Icon,
+  HelpCircle,
   LightbulbIcon,
   ListIcon,
   ListOrdered,
+  PenTool,
   PilcrowIcon,
   Quote,
   RadicalIcon,
+  Scissors,
   Square,
   SuperscriptIcon,
   Table,
@@ -124,9 +130,8 @@ const groups: Group[] = [
         value: KEYS.blockquote,
       },
       {
-        description: 'Insert a highlighted block.',
         icon: <LightbulbIcon />,
-        keywords: ['note'],
+        keywords: ['note', 'alert'],
         label: 'Callout',
         value: KEYS.callout,
       },
@@ -138,11 +143,58 @@ const groups: Group[] = [
     })),
   },
   {
-    group: 'Advanced blocks',
+    group: 'Visuals & Data',
     items: [
       {
+        icon: <GitFork />,
+        keywords: ['mermaid', 'diagram', 'flowchart', 'graph'],
+        label: 'Mermaid Diagram',
+        value: 'mermaid',
+      },
+      {
+        icon: <PenTool />,
+        keywords: ['drawing', 'canvas', 'sketch', 'paint'],
+        label: 'Drawing Canvas',
+        value: 'drawing',
+      },
+      {
+        icon: <BarChart3 />,
+        keywords: ['chart', 'barchart', 'plot', 'data'],
+        label: 'Bar Chart',
+        value: 'barchart',
+      },
+    ].map((item) => ({
+      ...item,
+      onSelect: (editor, value) => {
+        insertBlock(editor, value, { upsert: true });
+      },
+    })),
+  },
+  {
+    group: 'Academic & Structure',
+    items: [
+      {
+        focusEditor: false,
+        icon: <RadicalIcon />,
+        keywords: ['math', 'latex', 'formula'],
+        label: 'Equation',
+        value: KEYS.equation,
+      },
+      {
+        icon: <HelpCircle />,
+        keywords: ['problem', 'exercise', 'question', 'homework'],
+        label: 'Problem',
+        value: 'problem',
+      },
+      {
+        icon: <BookOpen />,
+        keywords: ['definition', 'theorem', 'lemma', 'axiom'],
+        label: 'Definition',
+        value: 'definition',
+      },
+      {
         icon: <TableOfContentsIcon />,
-        keywords: ['toc'],
+        keywords: ['toc', 'outline'],
         label: 'Table of contents',
         value: KEYS.toc,
       },
@@ -152,10 +204,10 @@ const groups: Group[] = [
         value: 'action_three_columns',
       },
       {
-        focusEditor: false,
-        icon: <RadicalIcon />,
-        label: 'Equation',
-        value: KEYS.equation,
+        icon: <Scissors />,
+        keywords: ['pagebreak', 'break', 'page'],
+        label: 'Page Break',
+        value: 'pagebreak',
       },
     ].map((item) => ({
       ...item,
@@ -170,7 +222,7 @@ const groups: Group[] = [
       {
         focusEditor: true,
         icon: <CalendarIcon />,
-        keywords: ['time'],
+        keywords: ['time', 'today'],
         label: 'Date',
         value: KEYS.date,
       },
@@ -184,6 +236,7 @@ const groups: Group[] = [
       {
         focusEditor: false,
         icon: <RadicalIcon />,
+        keywords: ['math', 'latex', 'inline'],
         label: 'Inline Equation',
         value: KEYS.inlineEquation,
       },
