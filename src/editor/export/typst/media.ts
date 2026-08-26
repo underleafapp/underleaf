@@ -15,6 +15,20 @@ async function resolveImageFile(node: Record<string, unknown>): Promise<File | n
   if (node.file instanceof File) return node.file
   const url = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : ""
   if (!url) return null
+  if (url.startsWith("data:")) {
+    const match = url.match(/^data:([^;,]+)?(?:;base64)?,(.*)$/s)
+    if (!match) return null
+    const mimeType = match[1] || "application/octet-stream"
+    try {
+      const bytes = match[0].includes(";base64,")
+        ? Uint8Array.from(atob(match[2]), (char) => char.charCodeAt(0))
+        : new TextEncoder().encode(decodeURIComponent(match[2]))
+      const ext = mimeType.split("/")[1] || "bin"
+      return new File([bytes], `image.${ext}`, { type: mimeType })
+    } catch {
+      return null
+    }
+  }
   if (url.startsWith("blob:") || url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/")) {
     try {
       const res = await fetch(url)
