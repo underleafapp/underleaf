@@ -8,8 +8,8 @@ import {
   BlockMenuPlugin,
   BlockSelectionPlugin,
 } from '@platejs/selection/react';
-import { GripVertical, MoreHorizontal } from 'lucide-react';
-import { type TElement, getPluginByType, isType, KEYS } from 'platejs';
+import { GripVertical, Plus } from 'lucide-react';
+import { type TElement, getPluginByType, isType, KEYS, PathApi } from 'platejs';
 import {
   type PlateEditor,
   type PlateElementProps,
@@ -21,7 +21,6 @@ import {
 } from 'platejs/react';
 import { useSelected } from 'platejs/react';
 
-import { Button } from '@/components/ui/plate/button';
 import {
   Tooltip,
   TooltipContent,
@@ -140,32 +139,19 @@ function Draggable(props: PlateElementProps) {
           <div
             className={cn(
               'slate-blockToolbarWrapper',
-              'flex h-[1.5em]',
-              isInColumn && 'h-4'
+              'flex items-center gap-0.5',
+              isInColumn && 'scale-90'
             )}
+            style={{ marginTop: `${dragButtonTop + 2}px` }}
           >
-            <div
-              className={cn(
-                'slate-blockToolbar relative w-4.5',
-                'pointer-events-auto mr-1 flex items-center',
-                isInColumn && 'mr-1.5'
-              )}
-            >
-              <Button
-                ref={handleRef}
-                variant="ghost"
-                className="-left-0 absolute h-6 w-full p-0"
-                style={{ top: `${dragButtonTop + 3}px` }}
-                data-plate-prevent-deselect
-              >
-                <DragHandle
-                  isDragging={isDragging}
-                  previewRef={previewRef}
-                  resetPreview={resetPreview}
-                  setPreviewTop={setPreviewTop}
-                />
-              </Button>
-              <BlockMenuTrigger />
+            <QuickAddButton />
+            <div ref={handleRef} className="flex items-center">
+              <DragHandle
+                isDragging={isDragging}
+                previewRef={previewRef}
+                resetPreview={resetPreview}
+                setPreviewTop={setPreviewTop}
+              />
             </div>
           </div>
         </Gutter>
@@ -201,35 +187,38 @@ function Draggable(props: PlateElementProps) {
   );
 }
 
-function BlockMenuTrigger() {
+function QuickAddButton() {
   const editor = useEditorRef();
   const element = useElement();
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      className="absolute -right-5 h-6 w-5 p-0 opacity-0 transition-opacity group-hover:opacity-100"
-      aria-label="Block actions"
-      title="Block actions"
-      data-plate-prevent-deselect
-      onPointerDown={(event) => event.preventDefault()}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const rect = event.currentTarget.getBoundingClientRect();
-        const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
-        if (!selection.has(element.id as string)) {
-          selection.set(element.id as string);
-        }
-        editor.getApi(BlockMenuPlugin).blockMenu.show(element.id as string, {
-          x: rect.right + 8,
-          y: rect.top,
-        });
-      }}
-    >
-      <MoreHorizontal className="size-3.5" />
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="Add block below"
+          data-plate-prevent-deselect
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const path = editor.api.findPath(element);
+            if (path) {
+              const nextPath = PathApi.next(path);
+              editor.tf.insertNodes(
+                editor.api.create.block({ type: KEYS.p, children: [{ text: '' }] }),
+                { at: nextPath, select: true }
+              );
+              editor.tf.focus();
+            }
+          }}
+          className="flex size-5.5 items-center justify-center rounded text-muted-foreground/60 hover:bg-accent hover:text-foreground transition-colors"
+        >
+          <Plus className="size-3.5" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="left">Click to add block below</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -251,7 +240,7 @@ function Gutter({
       {...props}
       className={cn(
         'slate-gutterLeft',
-        '-translate-x-full absolute top-0 z-50 flex h-full cursor-text hover:opacity-100 sm:opacity-0',
+        '-left-14 absolute top-0 z-50 flex h-full cursor-default hover:opacity-100 sm:opacity-0',
         getPluginByType(editor, element.type)?.node.isContainer
           ? 'group-hover/container:opacity-100'
           : 'group-hover:opacity-100',
@@ -284,10 +273,19 @@ const DragHandle = React.memo(function DragHandle({
     <Tooltip>
       <TooltipTrigger asChild>
         <div
-          className="flex size-full items-center justify-center"
+          className="flex size-5.5 items-center justify-center rounded text-muted-foreground/60 hover:bg-accent hover:text-foreground cursor-grab active:cursor-grabbing transition-colors"
           onClick={(e) => {
             e.preventDefault();
-            editor.getApi(BlockSelectionPlugin).blockSelection.focus();
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
+            if (!selection.has(element.id as string)) {
+              selection.set(element.id as string);
+            }
+            editor.getApi(BlockMenuPlugin).blockMenu.show(element.id as string, {
+              x: rect.right + 6,
+              y: rect.top,
+            });
           }}
           onMouseDown={(e) => {
             resetPreview();
@@ -373,7 +371,7 @@ const DragHandle = React.memo(function DragHandle({
           <GripVertical className="text-muted-foreground" />
         </div>
       </TooltipTrigger>
-      <TooltipContent>Drag to move</TooltipContent>
+      <TooltipContent side="left">Drag to move, click for menu</TooltipContent>
     </Tooltip>
   );
 });

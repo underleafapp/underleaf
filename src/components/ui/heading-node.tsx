@@ -11,12 +11,12 @@ const headingVariants = cva(
   {
     variants: {
       variant: {
-        h1: 'mt-[1.6em] pb-1 font-bold font-heading text-4xl',
-        h2: 'mt-[1.4em] pb-px font-heading font-semibold text-2xl tracking-tight',
-        h3: 'mt-[1em] pb-px font-heading font-semibold text-xl tracking-tight',
-        h4: 'mt-[0.75em] font-heading font-semibold text-lg tracking-tight',
-        h5: 'mt-[0.75em] font-semibold text-lg tracking-tight',
-        h6: 'mt-[0.75em] font-semibold text-base tracking-tight',
+        h1: 'mt-8 mb-2 font-heading font-bold text-3xl sm:text-4xl tracking-tight text-foreground',
+        h2: 'mt-6 mb-2 font-heading font-semibold text-2xl tracking-tight text-foreground',
+        h3: 'mt-4 mb-1.5 font-heading font-semibold text-xl tracking-tight text-foreground',
+        h4: 'mt-3 mb-1 font-heading font-semibold text-lg tracking-tight text-foreground',
+        h5: 'mt-2 mb-1 font-heading font-semibold text-base tracking-tight text-foreground',
+        h6: 'mt-2 mb-1 font-heading font-semibold text-sm tracking-tight text-muted-foreground',
       },
     },
   }

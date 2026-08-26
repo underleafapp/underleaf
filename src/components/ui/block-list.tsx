@@ -71,7 +71,7 @@ function TodoMarker(props: PlateElementProps) {
     <div contentEditable={false}>
       <Checkbox
         className={cn(
-          '-left-6 absolute top-1',
+          '-left-6 absolute top-1 size-4 rounded cursor-pointer',
           readOnly && 'pointer-events-none'
         )}
         {...checkboxProps}
@@ -86,9 +86,9 @@ function TodoLi(
   return (
     <li
       className={cn(
-        'list-none',
+        'list-none transition-all duration-150',
         (props.element.checked as boolean) &&
-          'text-muted-foreground line-through'
+          'text-muted-foreground line-through opacity-75'
       )}
     >
       {props.children}

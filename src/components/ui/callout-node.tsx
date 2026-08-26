@@ -36,7 +36,7 @@ export function CalloutElement({
 
   return (
     <PlateElement
-      className={cn('my-1 flex rounded-sm bg-muted p-4 pl-3', className)}
+      className={cn('my-2 flex rounded-lg border border-border/60 bg-muted/40 p-3.5 pl-3 text-foreground', className)}
       editor={editor}
       element={element}
       style={{
@@ -48,12 +48,12 @@ export function CalloutElement({
       }}
       {...props}
     >
-      <div className="flex w-full gap-2 rounded-md">
+      <div className="flex w-full gap-2.5 items-start">
         <DropdownMenu open={open} onOpenChange={setOpen}>
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              className="size-6 select-none p-1 text-[18px] hover:bg-muted-foreground/15"
+              className="size-7 select-none p-0 text-[17px] hover:bg-muted-foreground/15 rounded-md flex items-center justify-center shrink-0"
               style={{
                 fontFamily:
                   '"Apple Color Emoji", "Segoe UI Emoji", NotoColorEmoji, "Noto Color Emoji", "Segoe UI Symbol", "Android Emoji", EmojiSymbols',
