@@ -19,6 +19,7 @@ import { MarkToolbarButton } from './mark-toolbar-button';
 import { MoreToolbarButton } from './more-toolbar-button';
 import { ToolbarGroup } from './toolbar';
 import { TurnIntoToolbarButton } from './turn-into-toolbar-button';
+import { EDITOR_SHORTCUTS } from '@/editor/action-registry';
 
 export function FloatingToolbarButtons() {
   const readOnly = useEditorReadOnly();
@@ -47,7 +48,7 @@ export function FloatingToolbarButtons() {
 
           <MarkToolbarButton
             nodeType={KEYS.strikethrough}
-            tooltip="Strikethrough (⌘+⇧+M)"
+            tooltip={`Strikethrough (${EDITOR_SHORTCUTS.strikethrough.label})`}
           >
             <StrikethroughIcon />
           </MarkToolbarButton>
