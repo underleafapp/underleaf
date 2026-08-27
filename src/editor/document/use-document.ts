@@ -137,6 +137,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       // the local revision, so acknowledge that revision before the editor
       // mounts and starts reporting real changes.
       useDocumentStore.getState().markSaved()
+      useDocumentStore.getState().setSaveStatus("saved")
     }
     useDocumentStore.getState().setIsLoaded(true)
   }, [])

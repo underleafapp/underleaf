@@ -30,6 +30,7 @@ import {
 } from '@/components/editor/transforms'
 import { requestInlineAi } from '@/editor/ai/transforms'
 import { cn } from '@/lib/utils'
+import { EDITOR_ACTIONS } from '@/editor/action-registry'
 
 type MenuAction = {
   label: string
@@ -209,9 +210,9 @@ export function BlockMenu() {
       },
     },
     {
-      label: 'Duplicate',
+      label: EDITOR_ACTIONS.duplicateBlocks.label,
       icon: CopyIcon,
-      shortcut: '⌘D',
+      shortcut: EDITOR_ACTIONS.duplicateBlocks.shortcut,
       onSelect: () =>
         run('duplicate', () =>
           editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate(),
@@ -232,7 +233,7 @@ export function BlockMenu() {
       },
     },
     {
-      label: 'Edit Markdown source',
+      label: EDITOR_ACTIONS.editBlockMarkdown.label,
       icon: Code2Icon,
       disabled: selectedIds.length !== 1,
       onSelect: () => {

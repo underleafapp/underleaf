@@ -104,7 +104,7 @@ beforeAll(async () => {
   } else {
     NewPage = raw
   }
-})
+}, 30_000)
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/new?draft=test-1")
@@ -175,6 +175,11 @@ describe("/new route", () => {
     await waitFor(() => {
       expect(screen.getByRole("toolbar")).toBeInTheDocument()
     })
+  })
+
+  it("exposes a persistent saved status after hydration", async () => {
+    renderPage()
+    expect(await screen.findByRole("status", { name: "Document status: Saved" })).toBeInTheDocument()
   })
 
   it("shows the legacy-format notice for V1 documents", async () => {

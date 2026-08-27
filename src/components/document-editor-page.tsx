@@ -1,9 +1,9 @@
 'use client';
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 
-import { Plate } from 'platejs/react';
+import { Plate, useEditorSelector } from 'platejs/react';
 import { SpinnerGapIcon } from '@phosphor-icons/react';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
@@ -27,6 +27,8 @@ import { CurrentBlockSourceSheet } from '@/components/current-block-source-sheet
 import { DocumentConflictDialog } from '@/components/document-conflict-dialog';
 import { useDocumentStore } from '@/editor/document/store';
 import { markPerformance } from '@/lib/performance';
+import { useOptionalCommandMenu, useRegisterCommands, type Command } from '@/components/command-menu-context';
+import { EDITOR_ACTIONS } from '@/editor/action-registry';
 
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
 const ExportDialog = lazy(() => import('@/components/export-dialog').then((module) => ({ default: module.ExportDialog })));
@@ -94,7 +96,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
-  const { onValueChange } = useDocumentAutosave(editor);
+  const { onValueChange, saveNow } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [viewMode, setViewMode] = useState<DocumentViewMode>('editor');
   const [showFixedToolbar, setShowFixedToolbar] = useState(() => {
@@ -107,6 +109,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   const [showBlocksNav, setShowBlocksNav] = useState(true);
   const [sourceBlockId, setSourceBlockId] = useState<string | null>(null);
   const saveStatus = useDocumentStore((state) => state.saveStatus);
+  const commandMenu = useOptionalCommandMenu();
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const splitScrollContainerRef = useRef<HTMLDivElement>(null);
@@ -190,6 +193,8 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
         onToggleFixedToolbar={() => setShowFixedToolbar((s) => !s)}
         showBlocksNav={showBlocksNav}
         onToggleBlocksNav={() => setShowBlocksNav((s) => !s)}
+        onOpenCommandMenu={() => commandMenu?.setOpen(true)}
+        onRetrySave={() => { void saveNow() }}
         onOpenExportDialog={() => setExportOpen(true)}
       />
 
@@ -197,6 +202,15 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
           so undo history, composition state, and plugin state survive view changes. */}
       <div className="relative flex-1 min-h-0 overflow-hidden">
         <Plate editor={editor} onValueChange={onValueChange}>
+        <DocumentEditorCommands
+          editor={editor}
+          viewMode={viewMode}
+          showFixedToolbar={showFixedToolbar}
+          showBlocksNav={showBlocksNav}
+          onViewModeChange={setViewMode}
+          onToggleFixedToolbar={() => setShowFixedToolbar((current) => !current)}
+          onToggleBlocksNav={() => setShowBlocksNav((current) => !current)}
+        />
         <div
           ref={(node) => {
             scrollContainerRef.current = node;
@@ -307,4 +321,102 @@ function PreviewLoading() {
       Loading PDF preview…
     </div>
   );
+}
+
+function DocumentEditorCommands({
+  editor,
+  viewMode,
+  showFixedToolbar,
+  showBlocksNav,
+  onViewModeChange,
+  onToggleFixedToolbar,
+  onToggleBlocksNav,
+}: {
+  editor: ReturnType<typeof useUnderleafEditor>;
+  viewMode: DocumentViewMode;
+  showFixedToolbar: boolean;
+  showBlocksNav: boolean;
+  onViewModeChange: (mode: DocumentViewMode) => void;
+  onToggleFixedToolbar: () => void;
+  onToggleBlocksNav: () => void;
+}) {
+  const selection = useEditorSelector((currentEditor) => currentEditor.selection, []);
+  const selectedBlockIds = useMemo(
+    () => {
+      const blockIds = editor
+        .getApi(BlockSelectionPlugin)
+        .blockSelection
+        .getNodes({ sort: true })
+        .map(([node]) => node.id)
+        .filter((id): id is string => typeof id === 'string');
+      if (blockIds.length > 0) return blockIds;
+
+      const topLevelIndex = editor.selection?.anchor.path[0];
+      const activeNode = typeof topLevelIndex === 'number' ? editor.children[topLevelIndex] : undefined;
+      const activeId = (activeNode as { id?: unknown } | undefined)?.id;
+      return typeof activeId === 'string' ? [activeId] : [];
+    },
+    [editor, selection],
+  );
+
+  const commands = useMemo<Command[]>(() => [
+    {
+      ...EDITOR_ACTIONS.duplicateBlocks,
+      keywords: [...EDITOR_ACTIONS.duplicateBlocks.keywords],
+      disabled: selectedBlockIds.length === 0,
+      onSelect: () => {
+        if (selectedBlockIds.length === 0) return;
+        editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate();
+        editor.tf.focus();
+      },
+    },
+    {
+      ...EDITOR_ACTIONS.editBlockMarkdown,
+      keywords: [...EDITOR_ACTIONS.editBlockMarkdown.keywords],
+      disabled: selectedBlockIds.length !== 1,
+      onSelect: () => {
+        const [id] = selectedBlockIds;
+        if (!id || typeof window === 'undefined') return;
+        window.dispatchEvent(new CustomEvent('underleaf:open-block-source', { detail: { id } }));
+      },
+    },
+    {
+      ...EDITOR_ACTIONS.focusEditor,
+      keywords: [...EDITOR_ACTIONS.focusEditor.keywords],
+      onSelect: () => editor.tf.focus(),
+    },
+    {
+      ...EDITOR_ACTIONS.showEditor,
+      keywords: [...EDITOR_ACTIONS.showEditor.keywords],
+      disabled: viewMode === 'editor',
+      onSelect: () => onViewModeChange('editor'),
+    },
+    {
+      ...EDITOR_ACTIONS.showSplit,
+      keywords: [...EDITOR_ACTIONS.showSplit.keywords],
+      disabled: viewMode === 'split',
+      onSelect: () => onViewModeChange('split'),
+    },
+    {
+      ...EDITOR_ACTIONS.showPdf,
+      keywords: [...EDITOR_ACTIONS.showPdf.keywords],
+      disabled: viewMode === 'pdf',
+      onSelect: () => onViewModeChange('pdf'),
+    },
+    {
+      ...EDITOR_ACTIONS.toggleFixedToolbar,
+      keywords: [...EDITOR_ACTIONS.toggleFixedToolbar.keywords],
+      description: `${showFixedToolbar ? 'Hide' : 'Show'} the formatting toolbar`,
+      onSelect: onToggleFixedToolbar,
+    },
+    {
+      ...EDITOR_ACTIONS.toggleBlocksOutline,
+      keywords: [...EDITOR_ACTIONS.toggleBlocksOutline.keywords],
+      description: `${showBlocksNav ? 'Hide' : 'Show'} document block navigation`,
+      onSelect: onToggleBlocksNav,
+    },
+  ], [editor, onToggleBlocksNav, onToggleFixedToolbar, onViewModeChange, selectedBlockIds, showBlocksNav, showFixedToolbar, viewMode]);
+
+  useRegisterCommands('Editor', commands);
+  return null;
 }

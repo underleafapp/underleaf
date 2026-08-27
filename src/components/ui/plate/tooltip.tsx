@@ -27,7 +27,7 @@ const TooltipContent = React.forwardRef<
   <TooltipPrimitive.Portal>
     <TooltipPrimitive.Content
       className={cn(
-        "z-50 w-fit origin-(--radix-tooltip-content-transform-origin) rounded-md bg-primary px-3 py-1.5 text-primary-foreground text-xs animate-in fade-in-0 zoom-in-95",
+        "z-50 w-fit origin-(--radix-tooltip-content-transform-origin) rounded-md bg-primary px-3 py-1.5 text-primary-foreground text-xs motion-reduce:animate-none motion-reduce:transition-none animate-in fade-in-0 zoom-in-95",
         className
       )}
       ref={ref}

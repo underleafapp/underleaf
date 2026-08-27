@@ -27,7 +27,7 @@ export function CurrentBlockSourceSheet({ editor, blockId, open, onOpenChange }:
     if (!blockId) return null
     const index = editor.children.findIndex((node) => (node as { id?: unknown }).id === blockId)
     return index >= 0 ? { index, node: editor.children[index] } : null
-  }, [blockId, editor])
+  }, [blockId, editor, open])
 
   React.useEffect(() => {
     if (!open || !original) return
