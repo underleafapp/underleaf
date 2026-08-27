@@ -131,7 +131,7 @@ export function PdfLivePreview({ editor, className }: PdfLivePreviewProps) {
 
   return (
     <div className={cn("flex h-full flex-col border-l border-border/60 bg-muted/40", className)}>
-      <div className="flex h-10 shrink-0 items-center justify-between border-b border-border/60 bg-background/80 px-3 text-xs backdrop-blur-xs">
+      <div className="flex h-10 shrink-0 items-center justify-between border-b border-border/60 bg-background px-3 text-xs">
         <div className="flex items-center gap-1.5">
           <FilePdfIcon className="size-4 text-rose-500" />
           <span className="font-medium text-foreground">Typst Live Preview</span>
