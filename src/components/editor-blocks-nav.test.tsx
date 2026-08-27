@@ -94,6 +94,14 @@ describe("extractBlockNavItems", () => {
     const items = extractBlockNavItems(nodes)
     expect(items).toEqual([{ title: "Document start", href: "#empty-p" }])
   })
+
+  it("recomputes titles when Plate mutates a block in place", () => {
+    const node = { id: "heading-1", type: "h1", children: [{ text: "Before" }] }
+    expect(extractBlockNavItems([node])[0]).toEqual({ title: "Before", href: "#heading-1" })
+
+    node.children[0].text = "After"
+    expect(extractBlockNavItems([node])[0]).toEqual({ title: "After", href: "#heading-1" })
+  })
 })
 
 describe("scrollToBlock", () => {
