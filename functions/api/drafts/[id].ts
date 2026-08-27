@@ -161,7 +161,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       httpMetadata: { contentType: "application/json" },
     })
 
-    const result = await env.DB.prepare(
+    const updated = await env.DB.prepare(
       `INSERT INTO drafts (id, user_id, title, updated_at, block_count, selected_id, pdf_options, template, agent_session_id, created_at, version)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
        ON CONFLICT (id) DO UPDATE SET
@@ -172,7 +172,8 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
          pdf_options = excluded.pdf_options,
          template = excluded.template,
          agent_session_id = excluded.agent_session_id,
-         version = version + 1`
+         version = version + 1
+       RETURNING version`
     ).bind(
       draftId,
       effectiveOwnerId,
@@ -184,11 +185,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       body.template ? String(body.template) : null,
       body.agentSessionId ? String(body.agentSessionId) : null,
       now,
-    ).run()
-
-    const updated = await env.DB.prepare(
-      "SELECT version FROM drafts WHERE id = ?"
-    ).bind(draftId).first<{ version: number }>()
+    ).first<{ version: number }>()
 
     // Record marketplace template usage on the first save of a new draft.
     // Unique-user dedupe makes autosaves/re-creations unable to farm the

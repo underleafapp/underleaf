@@ -38,6 +38,8 @@ jobs:
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
           VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
 
+      - run: node scripts/check-bundle-budget.mjs
+
       - uses: actions/upload-artifact@v7
         with:
           name: web-dist

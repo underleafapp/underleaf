@@ -4,7 +4,7 @@ import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 import { toast } from "sonner"
 import { logger } from "@/lib/client-logger"
-import { captureSentryException } from "@/lib/sentry"
+import { captureSentryExceptionDeferred } from "@/lib/report-error"
 import {
   createEmptyContent,
   toIsoTimestamp,
@@ -18,9 +18,10 @@ import {
   saveDocumentSnapshot,
   saveDocumentV2,
 } from "./storage"
+import { markPerformance } from "@/lib/performance"
 
 const AUTOSAVE_DELAY_MS = 1500
-const SNAPSHOT_INTERVAL_MS = 30_000
+const SNAPSHOT_INTERVAL_MS = 60_000
 
 function getDraftIdFromUrl(): string | null {
   if (typeof window === "undefined") return null
@@ -130,7 +131,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       } catch (err) {
         useDocumentStore.getState().setSaveStatus("error")
         logger.warn(`[document] initial save failed: ${err instanceof Error ? err.message : String(err)}`)
-        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "initialDocumentSave" })
+        captureSentryExceptionDeferred(err instanceof Error ? err : new Error(String(err)), { context: "initialDocumentSave" })
       }
     } else {
       // Hydration itself is not an edit. The metadata setters above advance
@@ -241,6 +242,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
   const lastSnapshotTimeRef = useRef(0)
   const pendingSaveRef = useRef(false)
   const scheduleSaveRef = useRef<(() => void) | null>(null)
+  const firstInputReportedRef = useRef(false)
 
   const captureSnapshot = useCallback((type: "auto_save" | "manual_save") => {
     const s = useDocumentStore.getState()
@@ -301,7 +303,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       )
       const msg = err instanceof Error ? err.message : "Failed to save document"
       logger.warn(`[document] autosave failed: ${msg}`)
-      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "documentAutosave" })
+      captureSentryExceptionDeferred(err instanceof Error ? err : new Error(String(err)), { context: "documentAutosave" })
       if (!(err instanceof DocumentStorageError && err.status === 409)) {
         toast.error(msg)
       }
@@ -322,6 +324,10 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
   }
 
   const onValueChange = useCallback(() => {
+    if (!firstInputReportedRef.current) {
+      firstInputReportedRef.current = true
+      markPerformance("underleaf.first-input")
+    }
     useDocumentStore.getState().touchContent()
     void debouncedSave()
   }, [debouncedSave])
@@ -383,7 +389,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         })
         .catch((err) => {
           logger.warn(`[document] visibility save failed: ${err instanceof Error ? err.message : String(err)}`)
-          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
+          captureSentryExceptionDeferred(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
         })
     }
 

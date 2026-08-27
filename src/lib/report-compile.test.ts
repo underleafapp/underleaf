@@ -40,8 +40,8 @@ vi.mock("./client-logger", () => ({
   logger: { error: vi.fn() },
 }))
 
-vi.mock("./sentry", () => ({
-  captureSentryException: vi.fn(),
+vi.mock("./report-error", () => ({
+  captureSentryExceptionDeferred: vi.fn(),
 }))
 
 const mockAnalytics = vi.hoisted(() => ({ compileFailed: vi.fn() }))
@@ -51,10 +51,10 @@ vi.mock("./analytics", () => ({ Analytics: mockAnalytics }))
 const { CompileError } = await import("./typst")
 const { reportCompileError, compileErrorCount, firstCompileErrorMessage } = await import("./report-compile")
 const { logger } = await import("./client-logger")
-const { captureSentryException } = await import("./sentry")
+const { captureSentryExceptionDeferred } = await import("./report-error")
 
 const loggerError = vi.mocked(logger.error)
-const sentryCapture = vi.mocked(captureSentryException)
+const sentryCapture = vi.mocked(captureSentryExceptionDeferred)
 const compileFailed = vi.mocked(mockAnalytics.compileFailed)
 
 function makeError(overrides: Partial<ConstructorParameters<typeof CompileError>[1]> = {}) {

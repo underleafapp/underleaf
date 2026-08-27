@@ -129,12 +129,11 @@ export function extractBlockNavItems(nodes: unknown): LineNavItem[] {
       }
     }
 
-    if (title) {
-      items.push({
-        title,
-        href: `#${id}`,
-      })
-    }
+    const item = title ? {
+      title,
+      href: `#${id}`,
+    } : null
+    if (item) items.push(item)
   })
 
   if (items.length === 0 && nodes.length > 0) {
@@ -192,49 +191,36 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
   const isUserClickRef = useRef(false)
   const clickTimeoutRef = useRef<number | null>(null)
 
-  // Track active block as user scrolls
-  const updateActiveOnScroll = useCallback(() => {
-    if (isUserClickRef.current || items.length === 0) return
-
-    const container = scrollContainerRef?.current
-    const containerTop = container ? container.getBoundingClientRect().top : 0
-    const threshold = 180
-
-    let current = items[0]?.href
-    for (const item of items) {
-      const rawId = item.href.replace(/^#/, "")
-      const target =
-        document.getElementById(rawId) ||
-        document.getElementById(`block-${rawId}`) ||
-        document.getElementById(`heading-${rawId}`) ||
-        (document.querySelector(`[data-block-id="${rawId}"]`) as HTMLElement | null)
-
-      if (target) {
-        const top = target.getBoundingClientRect().top - containerTop
-        if (top <= threshold) {
-          current = item.href
-        }
-      }
-    }
-
-    if (current) {
-      setActiveHref(current)
-    }
-  }, [items, scrollContainerRef])
-
   useEffect(() => {
     const container = scrollContainerRef?.current
     if (!container) return
+    const targets = new Map<Element, string>()
+    for (const item of items) {
+      const rawId = item.href.replace(/^#/, "")
+      const target = document.getElementById(rawId)
+        || document.getElementById(`block-${rawId}`)
+        || document.getElementById(`heading-${rawId}`)
+        || document.querySelector(`[data-block-id="${rawId}"]`)
+      if (target) targets.set(target, item.href)
+    }
+    if (targets.size === 0) return
 
-    const handler = () => {
-      requestAnimationFrame(updateActiveOnScroll)
+    if (typeof IntersectionObserver === "undefined") {
+      setActiveHref(items[0]?.href)
+      return
     }
 
-    container.addEventListener("scroll", handler, { passive: true })
-    return () => {
-      container.removeEventListener("scroll", handler)
-    }
-  }, [scrollContainerRef, updateActiveOnScroll])
+    const observer = new IntersectionObserver((entries) => {
+      if (isUserClickRef.current) return
+      const visible = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+      const href = visible[0] && targets.get(visible[0].target)
+      if (href) setActiveHref(href)
+    }, { root: container, rootMargin: "-160px 0px -55% 0px", threshold: [0, 1] })
+    for (const target of targets.keys()) observer.observe(target)
+    return () => observer.disconnect()
+  }, [items, scrollContainerRef])
 
   // Sync default active item if current is invalid
   useEffect(() => {

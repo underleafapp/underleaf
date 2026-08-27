@@ -3,7 +3,7 @@ import { CompileFormatEnum } from "@myriaddreamin/typst.ts/compiler"
 import { convertLatexToTypstMath } from "./templates/markdown"
 import { logger } from "@/lib/client-logger"
 import type { SourceMapEntry } from "@/lib/templates/render"
-import { catalogFontUrls } from "@/lib/fonts"
+import { catalogFontUrlsForFamilies, FONT_CATALOG } from "@/lib/fonts"
 import { Analytics } from "@/lib/analytics"
 import { useCompileStore, type EngineStatus } from "@/lib/compile-store"
 
@@ -33,7 +33,18 @@ const RENDERER_WASM_URL =
 // Latin Modern Roman (the document default) plus every bundled catalog
 // family. Files live in public/fonts; the compiler only knows fonts that
 // are preloaded here — anything else silently falls back.
-const FONT_URLS = ["/fonts/lmroman10-regular.otf", "/fonts/lmroman10-bold.otf", "/fonts/lmroman10-italic.otf", "/fonts/lmroman10-bolditalic.otf", "/fonts/lmromancaps10-regular.otf", "/fonts/lmromanslant10-regular.otf", "/fonts/lmromandemi10-regular.otf", "/fonts/lmromandunh10-regular.otf", "/fonts/latinmodern-math.otf", ...catalogFontUrls()]
+const CORE_FONT_URLS = [
+  "/fonts/lmroman10-regular.otf",
+  "/fonts/lmroman10-bold.otf",
+  "/fonts/lmroman10-italic.otf",
+  "/fonts/lmroman10-bolditalic.otf",
+  "/fonts/lmromancaps10-regular.otf",
+  "/fonts/lmromanslant10-regular.otf",
+  "/fonts/lmromandemi10-regular.otf",
+  "/fonts/lmromandunh10-regular.otf",
+  "/fonts/latinmodern-math.otf",
+]
+const loadedFontUrls = new Set(CORE_FONT_URLS)
 
 const ENGINE_LOAD_ERROR_MESSAGE = "Couldn't load the PDF engine. Check your connection and try again."
 const ENGINE_LOAD_TIMEOUT_MESSAGE = "The PDF engine is still downloading. Please try again in a moment."
@@ -204,7 +215,7 @@ function init(): Promise<void> {
       $typst.setCompilerInitOptions({
         getModule: () => bytes,
       })
-      $typst.use(TypstSnippet.preloadFonts(FONT_URLS))
+      $typst.use(TypstSnippet.preloadFonts(CORE_FONT_URLS))
       // Fonts are fetched next; their total size is unknown, so drop the
       // percentage while the engine finishes loading.
       setEngineProgress(null)
@@ -457,8 +468,14 @@ async function waitForInFlightCompile(): Promise<void> {
  * block export, incremental compile) shares it; each entry runs only after
  * the previous one has finished *and* its wasm compile promise has settled.
  */
-export function withCompileLock<T>(fn: () => Promise<T>): Promise<T> {
-  const run = compileTail.then(fn)
+export function withCompileLock<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const run = compileTail.then(() => {
+    // Preview uses an abort controller for latest-revision-wins scheduling.
+    // Do this check at the queue boundary so obsolete work never resets the
+    // shared compiler or enters PDF rendering.
+    throwIfAborted(signal)
+    return fn()
+  })
   // The tail must never reject, or the next queued compile would never run.
   compileTail = run
     .then(waitForInFlightCompile, waitForInFlightCompile)
@@ -478,6 +495,28 @@ export function trackInFlightCompile(p: Promise<unknown>): void {
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw new DOMException("Compilation aborted", "AbortError")
+  }
+}
+
+async function preloadFontsReferencedBySource(typstSource: string): Promise<void> {
+  const requestedFamilies = FONT_CATALOG
+    .map((font) => font.family)
+    .filter((family) => typstSource.includes(`"${family}"`))
+  const requestedUrls = catalogFontUrlsForFamilies(requestedFamilies)
+    .filter((url) => !loadedFontUrls.has(url))
+  if (requestedUrls.length === 0) return
+  // `use()` only accepts providers before the compiler is initialized. Fonts
+  // selected after the first compile must be added to the live resolver.
+  // Keeping this inside the compile lock also prevents two compiles from
+  // racing while the resolver rebuilds its font index.
+  try {
+    await $typst.setFonts(requestedUrls.map((url) => ({ url, info: {} })))
+    for (const url of requestedUrls) loadedFontUrls.add(url)
+  } catch (error) {
+    logger.warn("Failed to preload document fonts", {
+      error: error instanceof Error ? error.message : String(error),
+      count: requestedUrls.length,
+    })
   }
 }
 
@@ -516,10 +555,15 @@ async function compileCore(
   // Start the engine load before taking the compile lock so queued compiles
   // share a single download instead of serializing on it.
   const engineWait = waitForEngine(signal)
+  // A request can be superseded while it is waiting in the compile queue. In
+  // that case the queue rejects without awaiting this already-started promise;
+  // attach a handler so cancellation never becomes an unhandled rejection.
+  void engineWait.catch(() => undefined)
   return withCompileLock(async () => {
     const { initWaitMs, engineWasReady } = await engineWait
     const errContext = { initWaitMs, engineWasReady }
     throwIfAborted(signal)
+    await preloadFontsReferencedBySource(typstSource)
 
     const compiler = await $typst.getCompiler()
     // Shadow files survive reset() (the two are independent), so clear any
@@ -663,7 +707,7 @@ async function compileCore(
       if (timeoutId) clearTimeout(timeoutId)
       if (onAbort) signal?.removeEventListener("abort", onAbort)
     }
-  })
+  }, signal)
 }
 
 export async function compileToPdf(

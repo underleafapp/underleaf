@@ -14,6 +14,22 @@ interface Env {
 const MAX_BATCH_DELETE = 100
 const MAX_DRAFT_LIST = 100
 
+function encodeCursor(updatedAt: number, id: string): string {
+  return btoa(JSON.stringify({ updatedAt, id }))
+}
+
+function decodeCursor(raw: string | null): { updatedAt: number; id: string } | null {
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(atob(raw)) as Record<string, unknown>
+    return typeof parsed.updatedAt === "number" && Number.isFinite(parsed.updatedAt) && typeof parsed.id === "string"
+      ? { updatedAt: parsed.updatedAt, id: parsed.id }
+      : null
+  } catch {
+    return null
+  }
+}
+
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
@@ -33,10 +49,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const url = new URL(request.url)
+    const cursor = decodeCursor(url.searchParams.get("cursor"))
     const offset = sanitizeInt(url.searchParams.get("offset"), 0, 10_000)
-    const rows = await env.DB.prepare(
-      "SELECT id, title, updated_at, block_count, version FROM drafts WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
-    ).bind(userId, MAX_DRAFT_LIST, offset).all<{ id: string; title: string; updated_at: number; block_count: number; version: number }>()
+    const rows = cursor
+      ? await env.DB.prepare(
+        "SELECT id, title, updated_at, block_count, version FROM drafts WHERE user_id = ? AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
+      ).bind(userId, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; block_count: number; version: number }>()
+      : await env.DB.prepare(
+        "SELECT id, title, updated_at, block_count, version FROM drafts WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?"
+      ).bind(userId, MAX_DRAFT_LIST, offset).all<{ id: string; title: string; updated_at: number; block_count: number; version: number }>()
 
     const drafts = (rows.results ?? []).map(r => ({
       id: r.id,
@@ -46,7 +67,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       version: r.version ?? 1,
     }))
 
-    return json({ drafts }, 200, cors)
+    const last = rows.results?.[rows.results.length - 1]
+    return json({
+      drafts,
+      nextCursor: rows.results?.length === MAX_DRAFT_LIST && last ? encodeCursor(last.updated_at, last.id) : null,
+    }, 200, cors)
   } catch (err) {
     logger.error("Failed to list drafts", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
@@ -85,10 +110,16 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
 
   try {
     let deleted = 0
-    for (const id of ids) {
-      const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, id, userId, xUserId)
-      if (status === "ok") deleted += 1
+    let cursor = 0
+    const worker = async () => {
+      for (;;) {
+        const index = cursor++
+        if (index >= ids.length) return
+        const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, ids[index], userId, xUserId)
+        if (status === "ok") deleted += 1
+      }
     }
+    await Promise.all(Array.from({ length: Math.min(8, ids.length) }, worker))
     return json({ success: true, deleted }, 200, cors)
   } catch (err) {
     logger.error("Failed to delete drafts", { error: err })

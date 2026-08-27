@@ -11,6 +11,8 @@
     "dev:api": "wrangler pages dev",
     "dev:desktop": "node electron/dev-desktop.mjs",
     "build": "NODE_OPTIONS=--max-old-space-size=4096 vite build",
+    "build:budget": "bun run build && node scripts/check-bundle-budget.mjs",
+    "perf:documents": "bun scripts/performance/benchmark-documents.ts",
     "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --external:electron --external:node-pty --outfile=dist-electron/main.cjs && esbuild electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist-electron/preload.cjs",
     "dev:electron": "electron .",
     "rebuild": "electron-builder install-app-deps",
@@ -18,7 +20,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p electron/tsconfig.json --noEmit",
     "test": "vitest",
-    "test:run": "vitest run",
+    "test:run": "vitest run --maxWorkers=2",
     "test:coverage": "vitest run --coverage",
     "postinstall": "node scripts/patch-drawesome.mjs"
   },

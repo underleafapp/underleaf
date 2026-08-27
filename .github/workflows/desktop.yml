@@ -35,6 +35,9 @@ jobs:
           VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
         run: bun run build
 
+      - name: Check bundle budgets
+        run: node scripts/check-bundle-budget.mjs
+
       - name: Build macOS app
         run: bun run dist:mac
 

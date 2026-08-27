@@ -14,8 +14,6 @@ import {
 } from "electron"
 import { mkdirSync, promises as fsp, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { autoUpdater } from "electron-updater"
-import pty from "node-pty"
 import { createCodeRunManager } from "./code-run.ts"
 import {
   PathAuthorizer,
@@ -36,15 +34,11 @@ import {
 import { buildMenuTemplate } from "./menu.ts"
 import { registerIpcHandlers } from "./ipc.ts"
 import { patchApiCors } from "./cors-patch.ts"
-import { createPtyPort } from "./pty-session.ts"
+import { createPtyPort, type PtyLike } from "./pty-session.ts"
 import { setupTray as wireTray, type TrayLike } from "./tray.ts"
 import { OPEN_FILE_CHANNEL, openFilePath } from "./open-file.ts"
 import { DEEP_LINK_PROTOCOL, parseDeepLink } from "./url-scheme.ts"
 import { buildContextMenuTemplate } from "./context-menu.ts"
-
-if (typeof pty.spawn !== "function") {
-  throw new Error("node-pty failed to load: pty.spawn is not a function")
-}
 
 // Name the app properly for the About panel / macOS menu (affects userData
 // path: ~/Library/Application Support/Underleaf). Must run before ready.
@@ -52,6 +46,7 @@ app.setName("Underleaf")
 
 const FEED_URL = "https://underleaf.xyz/updates/"
 const MAX_RECENTS = 10
+const appStartTime = performance.now()
 
 // ── State ───────────────────────────────────────────────────
 
@@ -63,6 +58,7 @@ let tray: TrayLike | null = null
 let commandContext: CommandContext | null = null
 let currentMenuState: Record<string, boolean> = {}
 let currentRecents: string[] = []
+let nativeChromeInitialized = false
 
 // "open-file" / "open-url" events that arrive before the app is ready cannot
 // be validated yet; they are queued and processed once whenReady runs.
@@ -201,25 +197,58 @@ const systemPort: SystemPort = {
   },
 }
 
-const ptyPort: PtyPort = createPtyPort(
-  (shell) =>
-    pty.spawn(shell, [], {
-      name: "xterm-256color",
-      cols: 80,
-      rows: 24,
-      env: { ...process.env, TERM: "xterm-256color" },
-    }),
-  systemPort.shell,
-  (channel, payload) => mainWindow?.webContents.send(channel, payload),
-)
+function createLazyPtyPort(): PtyPort {
+  let port: PtyPort | null = null
+  let startGeneration = 0
+  return {
+    isRunning: () => port?.isRunning() ?? false,
+    start: async () => {
+      const generation = ++startGeneration
+      if (port) {
+        await port.start()
+        return
+      }
+      const { default: pty } = await import("node-pty")
+      if (generation !== startGeneration) return
+      if (!pty || typeof pty.spawn !== "function") throw new Error("node-pty failed to load")
+      port = createPtyPort(
+        (shell): PtyLike => pty.spawn(shell, [], {
+          name: "xterm-256color",
+          cols: 80,
+          rows: 24,
+          env: { ...process.env, TERM: "xterm-256color" },
+        }) as PtyLike,
+        systemPort.shell,
+        (channel, payload) => mainWindow?.webContents.send(channel, payload),
+      )
+      port.start()
+    },
+    stop: () => {
+      startGeneration += 1
+      port?.stop()
+    },
+    write: (data) => port?.write(data),
+    resize: (cols, rows) => port?.resize(cols, rows),
+  }
+}
+
+const ptyPort = createLazyPtyPort()
+
+let updaterLoad: Promise<typeof import("electron-updater")["autoUpdater"]> | null = null
+function getAutoUpdater() {
+  if (!updaterLoad) updaterLoad = import("electron-updater").then(({ autoUpdater }) => autoUpdater)
+  return updaterLoad
+}
 
 const updaterPort: UpdaterPort = {
   checkForUpdates: async () => {
+    const autoUpdater = await getAutoUpdater()
     const result = await autoUpdater.checkForUpdates()
     if (!result) return null
     return { version: result.updateInfo?.version ?? null }
   },
   downloadAndInstall: async () => {
+    const autoUpdater = await getAutoUpdater()
     await autoUpdater.downloadUpdate()
     autoUpdater.quitAndInstall()
   },
@@ -348,7 +377,8 @@ function drainPendingOpenFiles(): void {
 
 // ── Updater / cleanup ───────────────────────────────────────
 
-function configureUpdater(): void {
+async function configureUpdater(): Promise<void> {
+  const autoUpdater = await getAutoUpdater()
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.setFeedURL({ provider: "generic", url: FEED_URL })
@@ -393,6 +423,13 @@ function setupSystemTray(): void {
   })
 }
 
+function initializeNativeChrome(): void {
+  if (nativeChromeInitialized) return
+  nativeChromeInitialized = true
+  setupMenu()
+  setupSystemTray()
+}
+
 // ── Window ──────────────────────────────────────────────────
 
 function createWindow(): void {
@@ -420,9 +457,18 @@ function createWindow(): void {
   })
   mainWindow = win
   rendererReady = false
-  win.once("ready-to-show", () => win.show())
+  win.once("ready-to-show", () => {
+    win.show()
+    console.info(`[main] ready-to-show ${Math.round(performance.now() - appStartTime)}ms`)
+    initializeNativeChrome()
+    // Optional native services are intentionally initialized after the first
+    // window is visible. They must not delay the editor's first paint.
+    void configureUpdater()
+    setImmediate(cleanupStaleCodeBlocks)
+  })
   win.webContents.once("did-finish-load", () => {
     rendererReady = true
+    console.info(`[main] editor-renderer-ready ${Math.round(performance.now() - appStartTime)}ms`)
     for (const filePath of pendingRendererFiles.splice(0)) {
       mainWindow?.webContents.send(OPEN_FILE_CHANNEL, filePath)
     }
@@ -501,9 +547,7 @@ if (!hasSingleInstanceLock) {
   })
 
   app.whenReady().then(() => {
-    configureUpdater()
     patchApiCors(session.defaultSession.webRequest)
-    cleanupStaleCodeBlocks()
 
     currentRecents = loadRecents()
 
@@ -532,9 +576,6 @@ if (!hasSingleInstanceLock) {
       runsDir: path.join(app.getPath("documents"), "Underleaf", "Runs"),
     }
     registerIpcHandlers(ipcMain, commandContext, () => mainWindow?.webContents ?? null)
-
-    setupMenu()
-    setupSystemTray()
 
     // In dev the app binary is electron itself; registering would hijack
     // underleaf:// links for every dev checkout.

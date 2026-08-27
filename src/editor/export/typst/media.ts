@@ -11,10 +11,63 @@ export interface ResolvedTypstMedia {
   ext: string
 }
 
-async function resolveImageFile(node: Record<string, unknown>): Promise<File | null> {
-  if (node.file instanceof File) return node.file
+const remoteFileCache = new Map<string, Promise<File | null>>()
+const processedMediaCache = new Map<string, { file: File; ext: string }>()
+const MEDIA_CACHE_LIMIT = 64
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new DOMException("Compilation aborted", "AbortError")
+}
+
+function hashString(value: string): string {
+  let hash = 2166136261
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(36)
+}
+
+function hashBytes(bytes: Uint8Array): string {
+  let hash = 2166136261
+  for (const byte of bytes) {
+    hash ^= byte
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(36)
+}
+
+function mediaId(prefix: string, nodeKey: string, fingerprint: string): string {
+  return `${prefix}_${nodeKey.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48)}_${fingerprint}`
+}
+
+function rememberMedia(key: string, value: { file: File; ext: string }): void {
+  processedMediaCache.delete(key)
+  processedMediaCache.set(key, value)
+  while (processedMediaCache.size > MEDIA_CACHE_LIMIT) {
+    const oldest = processedMediaCache.keys().next().value
+    if (oldest === undefined) break
+    processedMediaCache.delete(oldest)
+  }
+}
+
+function getProcessedMedia(key: string): { file: File; ext: string } | undefined {
+  const value = processedMediaCache.get(key)
+  if (!value) return undefined
+  // Promote hits so the bounded cache behaves as an LRU, not FIFO.
+  processedMediaCache.delete(key)
+  processedMediaCache.set(key, value)
+  return value
+}
+
+async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSignal): Promise<File | null> {
+  throwIfAborted(signal)
+  if (typeof File !== "undefined" && node.file instanceof File) return node.file
   const url = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : ""
   if (!url) return null
+  const cached = remoteFileCache.get(url)
+  if (cached) return cached
+  const load = (async () => {
   if (url.startsWith("data:")) {
     const match = url.match(/^data:([^;,]+)?(?:;base64)?,(.*)$/s)
     if (!match) return null
@@ -31,6 +84,9 @@ async function resolveImageFile(node: Record<string, unknown>): Promise<File | n
   }
   if (url.startsWith("blob:") || url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/")) {
     try {
+      // The shared request intentionally is not tied to one compile's abort
+      // signal. A later revision can reuse the bytes already in flight; the
+      // caller still checks its signal immediately after awaiting this value.
       const res = await fetch(url)
       if (!res.ok) return null
       const blob = await res.blob()
@@ -41,22 +97,55 @@ async function resolveImageFile(node: Record<string, unknown>): Promise<File | n
     }
   }
   return null
+  })()
+  remoteFileCache.set(url, load)
+  try {
+    const file = await load
+    if (!file) remoteFileCache.delete(url)
+    return file
+  } catch (error) {
+    remoteFileCache.delete(url)
+    if (signal?.aborted) throw error
+    return null
+  }
 }
 
 export async function resolvePlateMedia(
   value: Value,
   pdfOptions?: Partial<PdfOptions>,
+  signal?: AbortSignal,
 ): Promise<{ processedValue: Value; images: Array<{ id: string; file: File }> }> {
   const images: Array<{ id: string; file: File }> = []
-  let imgCounter = 1
 
-  async function processNode(node: unknown): Promise<unknown> {
+  async function processNode(node: unknown, path: string): Promise<unknown> {
+    throwIfAborted(signal)
     if (!node || typeof node !== "object") return node
     const el = { ...(node as Record<string, unknown>) }
+    const nodeKey = typeof el.id === "string" && el.id.trim() ? el.id.trim() : path
 
     if (el.type === "img" || el.type === "image") {
-      let file = await resolveImageFile(el)
+      let file = await resolveImageFile(el, signal)
       if (file) {
+        throwIfAborted(signal)
+        const originalBytes = await file.arrayBuffer()
+        throwIfAborted(signal)
+        const originalHash = hashBytes(new Uint8Array(originalBytes))
+        const settingsKey = JSON.stringify({
+          crop: el.crop ?? null,
+          width: el.width ?? null,
+          naturalWidth: el.naturalWidth ?? null,
+          compression: pdfOptions?.imageCompression ?? null,
+        })
+        const cacheKey = `image:${nodeKey}:${originalHash}:${hashString(settingsKey)}`
+        const cachedMedia = getProcessedMedia(cacheKey)
+        if (cachedMedia) {
+          const id = mediaId("img", nodeKey, hashString(cacheKey))
+          images.push({ id, file: cachedMedia.file })
+          el._imageId = id
+          el._ext = cachedMedia.ext
+          if (Array.isArray(el.children)) el.children = await Promise.all(el.children.map((child, index) => processNode(child, `${path}.${index}`)))
+          return el
+        }
         if (el.crop && typeof (el.crop as any).x === "number") {
           try {
             const cropped = await applyImageCrop(file, el.crop as any)
@@ -65,6 +154,7 @@ export async function resolvePlateMedia(
             logger.warn(`[typst-media] crop failed: ${e instanceof Error ? e.message : String(e)}`)
           }
         }
+        throwIfAborted(signal)
 
         if (pdfOptions?.imageCompression?.enabled) {
           const comp = pdfOptions.imageCompression
@@ -79,15 +169,17 @@ export async function resolvePlateMedia(
               contentArea.width,
             )
             const compressed = await compressImage(file, { maxWidth: targetWidth, quality })
+            throwIfAborted(signal)
             if (compressed.size < file.size) file = compressed
           } catch {
             // Keep original
           }
         }
 
-        const id = `img_${imgCounter++}_${crypto.randomUUID().slice(0, 8)}`
         const ext = file.name.split(".").pop() || "png"
+        const id = mediaId("img", nodeKey, hashString(`${cacheKey}:${file.size}:${file.type}`))
         images.push({ id, file })
+        rememberMedia(cacheKey, { file, ext })
         el._imageId = id
         el._ext = ext
       }
@@ -95,7 +187,17 @@ export async function resolvePlateMedia(
       const source = typeof el.source === "string" ? el.source.trim() : ""
       if (source) {
         try {
+          const mermaidKey = `mermaid:${nodeKey}:${hashString(`${source}:${String(el.theme ?? "")}`)}`
+          const cachedMedia = getProcessedMedia(mermaidKey)
+          if (cachedMedia) {
+            const id = mediaId("mermaid", nodeKey, hashString(mermaidKey))
+            images.push({ id, file: cachedMedia.file })
+            el._imageId = id
+            el._ext = cachedMedia.ext
+            return el
+          }
           const rendered = await renderMermaid(source, el.theme as any)
+          throwIfAborted(signal)
           let file: File
           let ext = "svg"
           if (containsForeignObject(rendered.svg)) {
@@ -109,8 +211,9 @@ export async function resolvePlateMedia(
           } else {
             file = mermaidSvgToFile(rendered.svg)
           }
-          const id = `mermaid_${imgCounter++}_${crypto.randomUUID().slice(0, 8)}`
+          const id = mediaId("mermaid", nodeKey, hashString(mermaidKey))
           images.push({ id, file })
+          rememberMedia(mermaidKey, { file, ext })
           el._imageId = id
           el._ext = ext
         } catch (e) {
@@ -121,6 +224,15 @@ export async function resolvePlateMedia(
       const strokes = el.strokes
       if (Array.isArray(strokes) && strokes.length > 0) {
         try {
+          const drawingKey = `drawing:${nodeKey}:${hashString(JSON.stringify(strokes))}`
+          const cachedMedia = getProcessedMedia(drawingKey)
+          if (cachedMedia) {
+            const id = mediaId("drawing", nodeKey, hashString(drawingKey))
+            images.push({ id, file: cachedMedia.file })
+            el._imageId = id
+            el._ext = cachedMedia.ext
+            return el
+          }
           let file: File
           let ext = "svg"
           if (hasEraseStrokes(strokes)) {
@@ -130,8 +242,9 @@ export async function resolvePlateMedia(
             const rendered = renderDrawingSvg(strokes)
             file = drawingSvgToFile(rendered.svg)
           }
-          const id = `drawing_${imgCounter++}_${crypto.randomUUID().slice(0, 8)}`
+          const id = mediaId("drawing", nodeKey, hashString(drawingKey))
           images.push({ id, file })
+          rememberMedia(drawingKey, { file, ext })
           el._imageId = id
           el._ext = ext
         } catch (e) {
@@ -141,12 +254,12 @@ export async function resolvePlateMedia(
     }
 
     if (Array.isArray(el.children)) {
-      el.children = await Promise.all(el.children.map(processNode))
+      el.children = await Promise.all(el.children.map((child, index) => processNode(child, `${path}.${index}`)))
     }
 
     return el
   }
 
-  const processedValue = (await Promise.all(value.map(processNode))) as Value
+  const processedValue = (await Promise.all(value.map((node, index) => processNode(node, String(index))))) as Value
   return { processedValue, images }
 }

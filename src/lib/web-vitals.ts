@@ -1,5 +1,6 @@
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
+import { routePerformanceBucket } from "@/lib/performance"
 
 export type VitalName = "CLS" | "FCP" | "FID" | "INP" | "LCP" | "TTFB"
 
@@ -34,6 +35,7 @@ function sendVital(report: VitalReport) {
     rating: report.rating,
     delta: report.delta,
     id: report.id,
+    route: routePerformanceBucket(),
     url: window.location.href,
     userAgent: navigator.userAgent,
   }
