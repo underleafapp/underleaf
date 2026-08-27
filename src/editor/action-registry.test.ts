@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { EDITOR_ACTIONS } from './action-registry'
+import { EDITOR_ACTIONS, EDITOR_SHORTCUTS } from './action-registry'
 
 describe('editor action registry', () => {
   it('keeps action ids unique', () => {
@@ -15,5 +15,12 @@ describe('editor action registry', () => {
     })
     expect(EDITOR_ACTIONS.editBlockMarkdown.label).toBe('Edit Markdown source')
     expect(EDITOR_ACTIONS.showPdf.description).toContain('PDF')
+  })
+
+  it('keeps strikethrough shortcut metadata canonical', () => {
+    expect(EDITOR_SHORTCUTS.strikethrough).toEqual({
+      keys: 'mod+shift+m',
+      label: '⌘+⇧+M',
+    })
   })
 })

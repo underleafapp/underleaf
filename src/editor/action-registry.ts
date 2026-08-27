@@ -55,4 +55,12 @@ export const EDITOR_ACTIONS = {
   },
 } as const
 
+/** Keyboard bindings shared by plugin configuration and their visible UI. */
+export const EDITOR_SHORTCUTS = {
+  strikethrough: {
+    keys: 'mod+shift+m',
+    label: '⌘+⇧+M',
+  },
+} as const
+
 export type EditorActionId = typeof EDITOR_ACTIONS[keyof typeof EDITOR_ACTIONS]['id']

@@ -26,6 +26,7 @@ import {
 import { CodeLeaf } from '@/components/ui/code-node';
 import { HighlightLeaf } from '@/components/ui/highlight-node';
 import { KbdLeaf } from '@/components/ui/kbd-node';
+import { EDITOR_SHORTCUTS } from '@/editor/action-registry';
 
 export const BasicMarksKit = [
   BoldPlugin.configure({
@@ -54,7 +55,7 @@ export const BasicMarksKit = [
   }),
   StrikethroughPlugin.configure({
     inputRules: [StrikethroughRules.markdown()],
-    shortcuts: { toggle: { keys: 'mod+shift+m' } },
+    shortcuts: { toggle: { keys: EDITOR_SHORTCUTS.strikethrough.keys } },
   }),
   SubscriptPlugin.configure({
     inputRules: [SubscriptRules.markdown()],
