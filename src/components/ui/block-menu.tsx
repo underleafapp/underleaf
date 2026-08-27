@@ -109,6 +109,7 @@ export function BlockMenu() {
   const openId = usePluginOption(BlockMenuPlugin, 'openId')
   const position = usePluginOption(BlockMenuPlugin, 'position')
   const menuRef = React.useRef<HTMLDivElement>(null)
+  const returnFocusRef = React.useRef<HTMLElement | null>(null)
 
   const close = React.useCallback(() => {
     editor.getApi(BlockMenuPlugin).blockMenu.hide()
@@ -127,6 +128,9 @@ export function BlockMenu() {
   React.useEffect(() => {
     if (!openId) return
 
+    returnFocusRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
     const focusableItems = () => Array.from(
       menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [],
     )
@@ -164,6 +168,10 @@ export function BlockMenu() {
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown)
       document.removeEventListener('keydown', handleKeyDown)
+      if (returnFocusRef.current?.isConnected) {
+        returnFocusRef.current.focus()
+      }
+      returnFocusRef.current = null
     }
   }, [close, openId])
 
@@ -322,6 +330,7 @@ export function BlockMenu() {
             key={type}
             type="button"
             role="menuitem"
+            tabIndex={-1}
             data-plate-prevent-deselect
             onPointerDown={(event) => event.preventDefault()}
             onClick={() =>
