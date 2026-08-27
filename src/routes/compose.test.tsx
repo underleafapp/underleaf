@@ -147,7 +147,7 @@ describe("ComposePage", () => {
 
   it("renders the callout block", async () => {
     renderPage()
-    expect(await screen.findByText(/A callout/)).toBeInTheDocument()
+    expect(await screen.findByText("A callout — click the icon to change it.")).toBeInTheDocument()
   })
 
   it("renders a Slate editable surface", async () => {
