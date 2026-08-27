@@ -1,7 +1,7 @@
 import { create } from "zustand"
 import type { PublishingSettings, VariableDefinition } from "./schema"
 
-export type SaveState = "idle" | "saving" | "saved" | "error"
+export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict"
 
 /**
  * Document metadata state for the Plate document surface.

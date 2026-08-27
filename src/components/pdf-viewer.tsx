@@ -5,16 +5,21 @@ import { motion } from "motion/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { logger } from "@/lib/client-logger"
+import "react-pdf/dist/Page/AnnotationLayer.css"
+import "react-pdf/dist/Page/TextLayer.css"
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"
 
-interface PdfViewerProps {
+export interface PdfViewerProps {
   pdfUrl: string
   scale?: number
   onScaleChange?: (scale: number) => void
   enablePinchToResize?: boolean
   onLoadError?: () => void
   onDocumentReady?: (pdfUrl: string) => void
+  onPageCountChange?: (count: number) => void
+  renderTextLayer?: boolean
+  renderAnnotationLayer?: boolean
 }
 
 // Render every page below this count. Above it we window to keep the DOM and
@@ -82,7 +87,7 @@ function computeLayout(scrollTop: number, viewportHeight: number, numPages: numb
   return { start, end, topOffset, bottomOffset }
 }
 
-export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResize = true, onLoadError, onDocumentReady }: PdfViewerProps) {
+export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResize = true, onLoadError, onDocumentReady, onPageCountChange, renderTextLayer = true, renderAnnotationLayer = true }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>()
   const [containerWidth, setContainerWidth] = useState<number>()
   const [loadFailed, setLoadFailed] = useState(false)
@@ -266,6 +271,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
 
   function onDocumentLoadSuccess({ numPages: count }: { numPages: number }) {
     setNumPages(count)
+    onPageCountChange?.(count)
     setDocLoaded(true)
     setLoadFailed(false)
     pageHeightsRef.current = []
@@ -426,8 +432,8 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
                         pageNumber={index + 1}
                         width={pageWidth}
                         devicePixelRatio={renderDpr}
-                        renderTextLayer={false}
-                        renderAnnotationLayer={false}
+                        renderTextLayer={renderTextLayer}
+                        renderAnnotationLayer={renderAnnotationLayer}
                         onRenderSuccess={() => handlePageRender(index)}
                         onRenderError={() => handlePageRender(index)}
                       />
@@ -445,8 +451,8 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
                     pageNumber={index + 1}
                     width={pageWidth}
                     devicePixelRatio={renderDpr}
-                    renderTextLayer={false}
-                    renderAnnotationLayer={false}
+                    renderTextLayer={renderTextLayer}
+                    renderAnnotationLayer={renderAnnotationLayer}
                     onRenderSuccess={() => handlePageRender(index)}
                     onRenderError={() => handlePageRender(index)}
                   />

@@ -299,7 +299,7 @@ export function SlashInputElement(
       <InlineCombobox element={element} trigger="/">
         <InlineComboboxInput />
 
-        <InlineComboboxContent className="w-72 shadow-xl border border-border/80 bg-popover/95 backdrop-blur-md">
+        <InlineComboboxContent className="w-72 shadow-xl border border-border/80 bg-popover motion-reduce:animate-none">
           <InlineComboboxEmpty>No matching commands</InlineComboboxEmpty>
 
           {groups.map(({ group, items }) => (

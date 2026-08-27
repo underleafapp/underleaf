@@ -9,7 +9,7 @@ export function FixedToolbar(props: React.ComponentProps<typeof Toolbar>) {
     <Toolbar
       {...props}
       className={cn(
-        'scrollbar-hide sticky top-0 left-0 z-20 w-full justify-between overflow-x-auto border-b border-border/70 bg-background/95 px-3 py-1 backdrop-blur-md supports-backdrop-blur:bg-background/80',
+        'sticky top-0 left-0 z-20 w-full flex-wrap border-b border-border/70 bg-background px-3 py-1 motion-reduce:transition-none',
         props.className
       )}
     />

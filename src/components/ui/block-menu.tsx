@@ -10,7 +10,6 @@ import {
   Code2Icon,
   CopyIcon,
   LightbulbIcon,
-  MessageCircleIcon,
   MinusIcon,
   MoreHorizontalIcon,
   PilcrowIcon,
@@ -77,6 +76,7 @@ function BlockMenuItem({
     <button
       type="button"
       role="menuitem"
+      tabIndex={-1}
       disabled={action.disabled}
       data-plate-prevent-deselect
       onPointerDown={(event) => event.preventDefault()}
@@ -126,6 +126,11 @@ export function BlockMenu() {
   React.useEffect(() => {
     if (!openId) return
 
+    const focusableItems = () => Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [],
+    )
+    window.requestAnimationFrame(() => focusableItems()[0]?.focus())
+
     const handlePointerDown = (event: PointerEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) close()
     }
@@ -133,6 +138,23 @@ export function BlockMenu() {
       if (event.key === 'Escape') {
         event.preventDefault()
         close()
+        return
+      }
+      const items = focusableItems()
+      const activeIndex = items.indexOf(document.activeElement as HTMLElement)
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        const direction = event.key === 'ArrowDown' ? 1 : -1
+        items[(activeIndex + direction + items.length) % items.length]?.focus()
+      } else if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault()
+        items[event.key === 'Home' ? 0 : items.length - 1]?.focus()
+      } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const match = items.find((item) => item.textContent?.trim().toLowerCase().startsWith(event.key.toLowerCase()))
+        if (match) {
+          event.preventDefault()
+          match.focus()
+        }
       }
     }
 
@@ -210,10 +232,20 @@ export function BlockMenu() {
       },
     },
     {
-      label: 'Comment',
-      icon: MessageCircleIcon,
-      disabled: true,
-      onSelect: () => emitBlockAction('comment', selectedIds),
+      label: 'Edit Markdown source',
+      icon: Code2Icon,
+      disabled: selectedIds.length !== 1,
+      onSelect: () => {
+        if (selectedIds.length === 1 && typeof window !== 'undefined') {
+          emitBlockAction('source', selectedIds)
+          window.dispatchEvent(
+            new CustomEvent('underleaf:open-block-source', {
+              detail: { id: selectedIds[0] },
+            }),
+          )
+        }
+        close()
+      },
     },
   ]
 
@@ -249,7 +281,7 @@ export function BlockMenu() {
       aria-label="Block actions"
       data-testid="block-menu"
       data-plate-prevent-deselect
-      className="fixed z-[100] w-56 origin-top-left rounded-xl border border-border/80 bg-popover/95 p-1.5 text-popover-foreground shadow-xl shadow-black/10 backdrop-blur-md animate-in fade-in-0 zoom-in-95"
+      className="fixed z-[100] w-56 origin-top-left rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl shadow-black/10 motion-reduce:animate-none animate-in fade-in-0"
       style={{
         left: Math.max(8, Math.min(position.x, window.innerWidth - 232)),
         top: Math.max(8, Math.min(position.y, window.innerHeight - 420)),

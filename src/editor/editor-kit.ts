@@ -40,6 +40,11 @@ import { PageBreakKit } from "@/components/editor/plugins/page-break-kit"
  * this list. Add product-specific plugins in UnderleafKit, not inline.
  */
 export const EditorKit = [
+  // Selection must be registered before element plugins that provide their
+  // own select-all behavior (notably tables, code blocks, and columns).
+  // Keeping this first makes Cmd/Ctrl+A deterministic across block types.
+  ...BlockSelectionKit,
+
   // Elements
   ...BasicBlocksKit,
   ...CodeBlockKit,
@@ -70,7 +75,6 @@ export const EditorKit = [
 
   // Editing
   ...SlashKit,
-  ...BlockSelectionKit,
   ...AutoformatKit,
   ...DndKit,
   ...ExitBreakKit,

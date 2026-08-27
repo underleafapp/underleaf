@@ -14,6 +14,7 @@ import {
 import { useDocumentStore, type DocumentActions, type DocumentState } from "./store"
 import {
   loadDocumentV2,
+  DocumentStorageError,
   saveDocumentSnapshot,
   saveDocumentV2,
 } from "./storage"
@@ -294,11 +295,15 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         captureSnapshot("auto_save")
       }
     } catch (err) {
-      useDocumentStore.getState().setSaveStatus("error")
+      useDocumentStore.getState().setSaveStatus(
+        err instanceof DocumentStorageError && err.status === 409 ? "conflict" : "error",
+      )
       const msg = err instanceof Error ? err.message : "Failed to save document"
       logger.warn(`[document] autosave failed: ${msg}`)
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "documentAutosave" })
-      toast.error(msg)
+      if (!(err instanceof DocumentStorageError && err.status === 409)) {
+        toast.error(msg)
+      }
     } finally {
       inFlightRef.current = false
       if (pendingSaveRef.current || useDocumentStore.getState().globalRevision !== revision) {

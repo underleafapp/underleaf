@@ -274,7 +274,9 @@ const DragHandle = React.memo(function DragHandle({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div
+        <button
+          type="button"
+          aria-label="Block actions and drag handle"
           className="flex size-5.5 items-center justify-center rounded text-muted-foreground/60 hover:bg-accent hover:text-foreground cursor-grab active:cursor-grabbing transition-colors"
           onClick={(e) => {
             e.preventDefault();
@@ -371,7 +373,7 @@ const DragHandle = React.memo(function DragHandle({
           role="button"
         >
           <GripVertical className="text-muted-foreground" />
-        </div>
+        </button>
       </TooltipTrigger>
       <TooltipContent side="left">Drag to move, click for menu</TooltipContent>
     </Tooltip>

@@ -7,8 +7,12 @@ import type { DropdownMenuProps } from '@radix-ui/react-dropdown-menu';
 import {
   KeyboardIcon,
   MoreHorizontalIcon,
+  Code2Icon,
+  HighlighterIcon,
   SubscriptIcon,
+  StrikethroughIcon,
   SuperscriptIcon,
+  UnderlineIcon,
 } from 'lucide-react';
 import { KEYS } from 'platejs';
 import { useEditorRef } from 'platejs/react';
@@ -18,19 +22,23 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/plate/dropdown-menu';
 
 import { ToolbarButton } from './toolbar';
 
-export function MoreToolbarButton(props: DropdownMenuProps) {
+export function MoreToolbarButton({
+  includeExtended = false,
+  ...props
+}: DropdownMenuProps & { includeExtended?: boolean }) {
   const editor = useEditorRef();
   const [open, setOpen] = React.useState(false);
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false} {...props}>
       <DropdownMenuTrigger asChild>
-        <ToolbarButton pressed={open} tooltip="Insert">
+        <ToolbarButton pressed={open} tooltip="More formatting options">
           <MoreHorizontalIcon />
         </ToolbarButton>
       </DropdownMenuTrigger>
@@ -40,6 +48,27 @@ export function MoreToolbarButton(props: DropdownMenuProps) {
         align="start"
       >
         <DropdownMenuGroup>
+          {includeExtended && (
+            <>
+              <DropdownMenuItem onSelect={() => editor.tf.toggleMark(KEYS.underline)}>
+                <UnderlineIcon />
+                Underline
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => editor.tf.toggleMark(KEYS.strikethrough)}>
+                <StrikethroughIcon />
+                Strikethrough
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => editor.tf.toggleMark(KEYS.code)}>
+                <Code2Icon />
+                Inline code
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => editor.tf.toggleMark(KEYS.highlight)}>
+                <HighlighterIcon />
+                Highlight
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem
             onSelect={() => {
               editor.tf.toggleMark(KEYS.kbd);
