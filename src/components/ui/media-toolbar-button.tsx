@@ -100,6 +100,7 @@ export function MediaToolbarButton({
   return (
     <>
       <ToolbarSplitButton
+        tooltip={currentConfig.tooltip}
         onClick={() => {
           openFilePicker();
         }}
@@ -111,7 +112,7 @@ export function MediaToolbarButton({
         }}
         pressed={open}
       >
-        <ToolbarSplitButtonPrimary>
+        <ToolbarSplitButtonPrimary aria-label={currentConfig.tooltip}>
           {currentConfig.icon}
         </ToolbarSplitButtonPrimary>
 
@@ -122,7 +123,7 @@ export function MediaToolbarButton({
           {...props}
         >
           <DropdownMenuTrigger asChild>
-            <ToolbarSplitButtonSecondary />
+            <ToolbarSplitButtonSecondary aria-label={`Choose ${currentConfig.tooltip.toLowerCase()} source`} />
           </DropdownMenuTrigger>
 
           <DropdownMenuContent

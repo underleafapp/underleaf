@@ -240,6 +240,7 @@ export function ToolbarSplitButtonSecondary({
       )}
       onClick={(e) => e.stopPropagation()}
       role="button"
+      tabIndex={0}
       {...props}
     >
       <ChevronDown className="size-3.5 text-muted-foreground" data-icon />
