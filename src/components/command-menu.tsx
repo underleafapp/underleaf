@@ -27,28 +27,12 @@ import { isDesktop } from "@/lib/desktop-env"
 import type { DraftMeta } from "@/lib/draft-storage"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import { useRelativeTime } from "@/lib/use-relative-time"
+import { COMMAND_MENU_OPEN_EVENT, CommandMenuContext, type Command } from "./command-menu-context"
 
 const RECENT_COMMANDS_KEY = "underleaf-command-menu-recent:v1"
 const MAX_RECENT_COMMANDS = 8
 
-export type Command = {
-  id: string
-  label: string
-  description?: string
-  keywords?: string[]
-  icon?: React.ComponentType<{ className?: string }>
-  shortcut?: string
-  disabled?: boolean
-  onSelect: () => void
-}
-
 type CommandGroupDefinition = { group: string; commands: Command[] }
-
-type CommandMenuContextValue = {
-  open: boolean
-  setOpen: (open: boolean) => void
-  registerCommands: (group: string, commands: Command[]) => () => void
-}
 
 function loadRecentCommandIds(): string[] {
   try {
@@ -74,14 +58,6 @@ function rememberCommand(ids: string[], id: string): string[] {
   const next = [id, ...ids.filter((existingId) => existingId !== id)]
   saveRecentCommandIds(next)
   return next.slice(0, MAX_RECENT_COMMANDS)
-}
-
-const CommandMenuContext = React.createContext<CommandMenuContextValue | undefined>(undefined)
-
-function useCommandMenu() {
-  const context = React.useContext(CommandMenuContext)
-  if (!context) throw new Error("useCommandMenu must be used within a CommandMenuProvider")
-  return context
 }
 
 function CommandMenuProvider({ children }: { children: React.ReactNode }) {
@@ -113,6 +89,12 @@ function CommandMenuProvider({ children }: { children: React.ReactNode }) {
     }
     document.addEventListener("keydown", down)
     return () => document.removeEventListener("keydown", down)
+  }, [])
+
+  React.useEffect(() => {
+    const open = () => setOpen(true)
+    window.addEventListener(COMMAND_MENU_OPEN_EVENT, open)
+    return () => window.removeEventListener(COMMAND_MENU_OPEN_EVENT, open)
   }, [])
 
   React.useEffect(() => {
@@ -328,13 +310,5 @@ function CommandMenu({
   )
 }
 
-function useRegisterCommands(group: string, commands: Command[]) {
-  const { registerCommands } = useCommandMenu()
-
-  React.useEffect(() => {
-    const unregister = registerCommands(group, commands)
-    return () => unregister()
-  }, [commands, group, registerCommands])
-}
-
-export { CommandMenuProvider, useCommandMenu, useRegisterCommands }
+export { CommandMenuProvider }
+export { useCommandMenu, useOptionalCommandMenu, useRegisterCommands, type Command } from "./command-menu-context"

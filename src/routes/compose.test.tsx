@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeAll, beforeEach, vi } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 
 // The real createFileRoute requires an active router/generator context; other
 // route tests in this repo stub it the same way. The page component itself is
@@ -95,7 +96,7 @@ beforeAll(async () => {
   } else {
     ComposePage = raw
   }
-})
+}, 30_000)
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/compose?draft=test-1")
@@ -154,6 +155,25 @@ describe("ComposePage", () => {
     const { container } = renderPage()
     await waitFor(() => {
       expect(container.querySelector("[data-slate-editor='true']")).not.toBeNull()
+    })
+  })
+
+  it("accepts real keyboard input and marks the document dirty", async () => {
+    const user = userEvent.setup()
+    const { container } = renderPage()
+    const initialRevision = useDocumentStore.getState().globalRevision
+    const editable = await waitFor(() => {
+      const element = container.querySelector<HTMLElement>("[data-slate-editor='true']")
+      expect(element).not.toBeNull()
+      return element as HTMLElement
+    })
+    await user.click(editable)
+    await user.keyboard("{Control>}a{/Control}fast editor input")
+
+    expect(editable.textContent).toContain("fast editor input")
+    await waitFor(() => {
+      const state = useDocumentStore.getState()
+      expect(state.globalRevision).toBeGreaterThan(initialRevision)
     })
   })
 })

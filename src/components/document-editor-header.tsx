@@ -7,6 +7,7 @@ import type { Value } from 'platejs';
 import {
   ArrowLeftIcon,
   CaretDownIcon,
+  CheckCircleIcon,
   DotsThreeIcon,
   ExportIcon,
   FileCodeIcon,
@@ -15,9 +16,12 @@ import {
   FilePdfIcon,
   FileTextIcon,
   ListBulletsIcon,
+  MagnifyingGlassIcon,
   MoonIcon,
   SlidersHorizontalIcon,
+  SpinnerGapIcon,
   SunIcon,
+  WarningCircleIcon,
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
@@ -30,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { DocumentSettingsMenu } from '@/components/document-settings-sheet';
+import { DocumentHealthV2 } from '@/components/document-health-v2';
 import { useThemeStore } from '@/lib/theme-store';
 import { useDocumentStore } from '@/editor/document/store';
 import { downloadBlob } from '@/lib/storage-adapter';
@@ -45,6 +50,8 @@ export interface DocumentEditorHeaderProps {
   onToggleFixedToolbar: () => void;
   showBlocksNav?: boolean;
   onToggleBlocksNav?: () => void;
+  onOpenCommandMenu: () => void;
+  onRetrySave: () => void;
   onOpenExportDialog: () => void;
 }
 
@@ -56,6 +63,8 @@ export function DocumentEditorHeader({
   onToggleBlocksNav,
   showFixedToolbar,
   onToggleFixedToolbar,
+  onOpenCommandMenu,
+  onRetrySave,
   onOpenExportDialog,
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
@@ -64,6 +73,8 @@ export function DocumentEditorHeader({
 
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
+  const saveStatus = useDocumentStore((s) => s.saveStatus);
+  const isDirty = useDocumentStore((s) => s.globalRevision !== s.savedRevision);
 
   const [isExporting, setIsExporting] = React.useState(false);
 
@@ -191,6 +202,9 @@ export function DocumentEditorHeader({
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1.5 shrink-0 ml-2">
+          <DocumentHealthV2 editor={editor} onRetrySave={onRetrySave} />
+          <SaveStatusIndicator saveStatus={saveStatus} isDirty={isDirty} />
+
           {/* View Mode Switcher (Editor | Split | PDF) */}
           <div className="hidden sm:flex absolute left-1/2 -translate-x-1/2 items-center p-1 bg-secondary/60 rounded-full text-sm">
             <button
@@ -256,6 +270,12 @@ export function DocumentEditorHeader({
               <DotsThreeIcon className="size-5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem onClick={onOpenCommandMenu}>
+                <MagnifyingGlassIcon className="size-4" />
+                Command palette
+                <span className="ml-auto text-xs text-muted-foreground">⌘⇧K</span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem onClick={onToggleFixedToolbar}>
                 {showFixedToolbar ? 'Hide fixed toolbar' : 'Show fixed toolbar'}
               </DropdownMenuItem>
@@ -336,5 +356,38 @@ export function DocumentEditorHeader({
         </div>
       </header>
     </>
+  );
+}
+
+function SaveStatusIndicator({
+  saveStatus,
+  isDirty,
+}: {
+  saveStatus: ReturnType<typeof useDocumentStore.getState>['saveStatus'];
+  isDirty: boolean;
+}) {
+  const status = saveStatus === 'saving'
+    ? { label: 'Saving', Icon: SpinnerGapIcon, className: 'text-muted-foreground' }
+    : saveStatus === 'saved' && !isDirty
+      ? { label: 'Saved', Icon: CheckCircleIcon, className: 'text-emerald-600 dark:text-emerald-400' }
+      : saveStatus === 'conflict'
+        ? { label: 'Conflict', Icon: WarningCircleIcon, className: 'text-amber-600 dark:text-amber-400' }
+        : saveStatus === 'error'
+          ? { label: 'Save failed', Icon: WarningCircleIcon, className: 'text-destructive' }
+          : isDirty
+            ? { label: 'Unsaved', Icon: WarningCircleIcon, className: 'text-amber-600 dark:text-amber-400' }
+            : { label: 'Ready', Icon: CheckCircleIcon, className: 'text-muted-foreground' };
+
+  return (
+    <div
+      className={cn('flex h-8 items-center gap-1.5 rounded-full px-2 text-xs font-medium', status.className)}
+      role="status"
+      aria-live="polite"
+      aria-label={`Document status: ${status.label}`}
+      title={`Document status: ${status.label}`}
+    >
+      <status.Icon className={cn('size-3.5', saveStatus === 'saving' && 'animate-spin motion-reduce:animate-none')} />
+      <span className="hidden lg:inline">{status.label}</span>
+    </div>
   );
 }
