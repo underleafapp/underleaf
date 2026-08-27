@@ -1,7 +1,7 @@
 "use client"
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { PlateEditor } from "platejs/react"
+import { useEditorSelector, type PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 import { ListBulletsIcon } from "@phosphor-icons/react"
 import { LineNav, type LineNavItem } from "@/components/line-nav"
@@ -158,31 +158,35 @@ export function scrollToBlock(href: string) {
     (document.querySelector(`[data-block-id="${rawId}"]`) as HTMLElement | null)
 
   if (target) {
-    target.scrollIntoView({ behavior: "smooth", block: "start" })
+    const reduceMotion = typeof window !== "undefined"
+      && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" })
   }
 }
 
 export interface EditorBlocksNavProps {
   editor: PlateEditor
+  nodes?: Value
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>
   className?: string
   onItemClick?: (item: LineNavItem) => void
 }
 
-export const EditorBlocksNav = memo(function EditorBlocksNav({
+const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
   editor,
   scrollContainerRef,
   className,
   onItemClick,
+  nodes: suppliedNodes,
 }: EditorBlocksNavProps) {
   const items = useMemo(() => {
     try {
-      const nodes = editor.children as Value
+      const nodes = (suppliedNodes ?? editor.children) as Value
       return extractBlockNavItems(nodes)
     } catch {
       return []
     }
-  }, [editor.children])
+  }, [editor.children, suppliedNodes])
 
   const [activeHref, setActiveHref] = useState<string | undefined>(() => items[0]?.href)
   const isUserClickRef = useRef(false)
@@ -267,18 +271,15 @@ export const EditorBlocksNav = memo(function EditorBlocksNav({
       )}
       aria-label="Blocks navigation"
     >
-      <div className="flex items-center justify-between gap-2 px-1 mb-2">
+      <div className="mb-2 flex items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-1.5 text-muted-foreground">
           <ListBulletsIcon className="size-3.5" />
-          <span className="text-[11px] font-semibold uppercase tracking-wider">
-            Blocks
-          </span>
+          <span className="text-[11px] font-semibold uppercase tracking-wider">Blocks</span>
         </div>
-        <span className="text-[10px] text-muted-foreground/60 tabular-nums">
-          {items.length} {items.length === 1 ? "block" : "blocks"}
+        <span className="text-[10px] tabular-nums text-muted-foreground/60">
+          {items.length} {items.length === 1 ? 'block' : 'blocks'}
         </span>
       </div>
-
       <div className="overflow-y-auto max-h-[calc(100vh-8rem)] pr-2 scrollbar-none">
         <LineNav
           className="w-full py-2"
@@ -290,4 +291,19 @@ export const EditorBlocksNav = memo(function EditorBlocksNav({
       </div>
     </aside>
   )
+})
+
+function LiveEditorBlocksNav(props: EditorBlocksNavProps) {
+  const nodes = useEditorSelector((currentEditor) => currentEditor.children, []) as Value
+  return <EditorBlocksNavStatic {...props} nodes={nodes} />
+}
+
+export const EditorBlocksNav = memo(function EditorBlocksNav(props: EditorBlocksNavProps) {
+  // Keep the static fallback useful for isolated renderers/tests that provide
+  // a minimal editor object, while real Plate editors subscribe to versioned
+  // editor changes instead of relying on children array identity.
+  if (typeof (props.editor as unknown as { api?: unknown }).api === 'object') {
+    return <LiveEditorBlocksNav {...props} />
+  }
+  return <EditorBlocksNavStatic {...props} />
 })

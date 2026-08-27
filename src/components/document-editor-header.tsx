@@ -7,7 +7,7 @@ import type { Value } from 'platejs';
 import {
   ArrowLeftIcon,
   CaretDownIcon,
-  ColumnsIcon,
+  DotsThreeIcon,
   ExportIcon,
   FileCodeIcon,
   FileDocIcon,
@@ -32,11 +32,6 @@ import {
 import { DocumentSettingsMenu } from '@/components/document-settings-sheet';
 import { useThemeStore } from '@/lib/theme-store';
 import { useDocumentStore } from '@/editor/document/store';
-import { compilePlateToPdf } from '@/editor/export/typst/compile';
-import { plateToTypst } from '@/editor/export/typst/serialize-document';
-import { plateToMarkdown } from '@/editor/export/markdown';
-import { plateToDocxBlob } from '@/editor/export/docx';
-import { plateToHtml } from '@/editor/export/html';
 import { downloadBlob } from '@/lib/storage-adapter';
 import { cn } from '@/lib/utils';
 
@@ -59,27 +54,25 @@ export function DocumentEditorHeader({
   onViewModeChange,
   showBlocksNav,
   onToggleBlocksNav,
+  showFixedToolbar,
+  onToggleFixedToolbar,
   onOpenExportDialog,
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
-  const setTitle = useDocumentStore((s) => s.setTitle);
   const publishing = useDocumentStore((s) => s.publishing);
   const variables = useDocumentStore((s) => s.variables);
 
-  const theme = useThemeStore((s) => s.resolvedTheme);
+  const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
 
   const [isExporting, setIsExporting] = React.useState(false);
-
-  const toggleTheme = () => {
-    setTheme(theme === 'dark' ? 'light' : 'dark');
-  };
 
   const handleQuickPdfDownload = async () => {
     setIsExporting(true);
     const toastId = toast.loading('Compiling Typst PDF…');
     try {
       const editorValue = editor.children as Value;
+      const { compilePlateToPdf } = await import('@/editor/export/typst/compile');
       const result = await compilePlateToPdf(editorValue, {
         title,
         publishing,
@@ -98,9 +91,10 @@ export function DocumentEditorHeader({
     }
   };
 
-  const handleExportMarkdown = () => {
+  const handleExportMarkdown = async () => {
     try {
       const editorValue = editor.children as Value;
+      const { plateToMarkdown } = await import('@/editor/export/markdown');
       const md = plateToMarkdown(editorValue);
       const filename = `${title.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'document'}.md`;
       const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
@@ -115,6 +109,7 @@ export function DocumentEditorHeader({
     const toastId = toast.loading('Exporting DOCX…');
     try {
       const editorValue = editor.children as Value;
+      const { plateToDocxBlob } = await import('@/editor/export/docx');
       const blob = await plateToDocxBlob(editorValue, { title });
       const filename = `${title.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'document'}.docx`;
       downloadBlob(blob, filename);
@@ -127,6 +122,7 @@ export function DocumentEditorHeader({
   const handleExportHtml = async () => {
     try {
       const editorValue = editor.children as Value;
+      const { plateToHtml } = await import('@/editor/export/html');
       const html = await plateToHtml(editorValue);
       const filename = `${title.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'document'}.html`;
       const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -137,9 +133,10 @@ export function DocumentEditorHeader({
     }
   };
 
-  const handleCopyTypstSource = () => {
+  const handleCopyTypstSource = async () => {
     try {
       const editorValue = editor.children as Value;
+      const { plateToTypst } = await import('@/editor/export/typst/serialize-document');
       const { source } = plateToTypst(editorValue, {
         title,
         publishing,
@@ -174,6 +171,7 @@ export function DocumentEditorHeader({
               aria-label="Toggle blocks navigation"
               className={cn(
                 "size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0",
+                viewMode === 'split' ? 'hidden 2xl:inline-flex' : 'hidden xl:inline-flex',
                 showBlocksNav && "bg-accent/70 text-foreground"
               )}
             >
@@ -183,26 +181,23 @@ export function DocumentEditorHeader({
 
           <div className="h-4 w-px bg-border/60 shrink-0" />
 
-          {/* Inline Editable Header Title */}
-          <div className="flex items-center gap-1.5 min-w-0 max-w-sm sm:max-w-md">
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Untitled document"
-              className="bg-transparent text-sm font-semibold text-foreground truncate outline-none hover:bg-accent/40 focus:bg-accent/60 px-2 py-0.5 rounded-full transition-colors placeholder:text-muted-foreground/40 w-full"
-            />
+          {/* The page title below is the only title editing surface. */}
+          <div className="min-w-0 max-w-sm sm:max-w-md px-2">
+            <span className="block truncate text-sm font-semibold text-foreground">
+              {title}
+            </span>
           </div>
         </div>
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1.5 shrink-0 ml-2">
           {/* View Mode Switcher (Editor | Split | PDF) */}
-          <div className="hidden sm:flex items-center p-0.5 bg-secondary/60 rounded-full text-xs">
+          <div className="hidden sm:flex absolute left-1/2 -translate-x-1/2 items-center p-1 bg-secondary/60 rounded-full text-sm">
             <button
               type="button"
               onClick={() => onViewModeChange('editor')}
               className={cn(
-                'px-2.5 py-1 rounded-full text-xs font-medium transition-all',
+                'px-4 py-2 rounded-full text-sm font-medium transition-all',
                 viewMode === 'editor'
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -214,31 +209,73 @@ export function DocumentEditorHeader({
               type="button"
               onClick={() => onViewModeChange('split')}
               className={cn(
-                'flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all',
+                'px-4 py-2 rounded-full text-sm font-medium transition-all',
                 viewMode === 'split'
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               )}
               title="Split View: Editor + Live Typst PDF"
             >
-              <ColumnsIcon className="size-3" />
-              <span>Split</span>
+              Split
             </button>
             <button
               type="button"
               onClick={() => onViewModeChange('pdf')}
               className={cn(
-                'flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all',
+                'px-4 py-2 rounded-full text-sm font-medium transition-all',
                 viewMode === 'pdf'
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               )}
               title="Typst PDF Preview"
             >
-              <FilePdfIcon className="size-3" />
-              <span>PDF</span>
+              PDF
             </button>
           </div>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="flex sm:hidden items-center gap-1 h-8 px-2.5 rounded-full bg-secondary/60 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              aria-label="Change document view"
+            >
+              {viewMode === 'editor' ? 'Editor' : viewMode === 'split' ? 'Split' : 'PDF'}
+              <CaretDownIcon className="size-3 opacity-70" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-32">
+              <DropdownMenuItem onClick={() => onViewModeChange('editor')}>Editor</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onViewModeChange('pdf')}>PDF preview</DropdownMenuItem>
+              <DropdownMenuItem disabled onClick={() => onViewModeChange('split')}>Split view</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="flex items-center justify-center size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              aria-label="More options"
+            >
+              <DotsThreeIcon className="size-5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem onClick={onToggleFixedToolbar}>
+                {showFixedToolbar ? 'Hide fixed toolbar' : 'Show fixed toolbar'}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setTheme('light')}>
+                <SunIcon className="size-4" />
+                Light theme
+                {theme === 'light' && <span className="ml-auto">✓</span>}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setTheme('dark')}>
+                <MoonIcon className="size-4" />
+                Dark theme
+                {theme === 'dark' && <span className="ml-auto">✓</span>}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setTheme('system')}>
+                System theme
+                {theme === 'system' && <span className="ml-auto">✓</span>}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           {/* Quick Export Dropdown */}
           <DropdownMenu>
@@ -296,16 +333,6 @@ export function DocumentEditorHeader({
           {/* Document & PDF Settings Menu */}
           <DocumentSettingsMenu />
 
-          {/* Theme Toggle */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={toggleTheme}
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            aria-label="Toggle theme"
-          >
-            {theme === 'dark' ? <SunIcon className="size-4" /> : <MoonIcon className="size-4" />}
-          </Button>
         </div>
       </header>
     </>

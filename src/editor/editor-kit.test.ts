@@ -105,4 +105,13 @@ describe("EditorKit", () => {
   it("includes the Underleaf block menu surface", () => {
     expect(keys).toContain("underleaf-block-menu")
   })
+
+  it("registers block selection before selection-overriding element plugins", () => {
+    const indexOf = (key: string) => keys.indexOf(key)
+    expect(indexOf("blockSelection")).toBeGreaterThanOrEqual(0)
+    expect(indexOf("blockSelection")).toBeLessThan(indexOf("table"))
+    expect(indexOf("blockSelection")).toBeLessThan(indexOf("code_block"))
+    expect(indexOf("blockSelection")).toBeLessThan(indexOf("column"))
+    expect(indexOf("underleaf-block-menu")).toBeGreaterThan(indexOf("blockSelection"))
+  })
 })

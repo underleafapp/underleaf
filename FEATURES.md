@@ -57,5 +57,5 @@ Why write alone when you have an expert assistant built right into your workspac
 - **Total Privacy:** Because PDF compilation happens in your browser, your sensitive assignments are never uploaded to a cloud rendering server.
 - **Live Split-View:** See your beautiful, print-ready document take shape side-by-side as you edit your blocks.
 - **Professional Typesetting:** Underleaf uses a state-of-the-art typesetting engine under the hood. Your final PDF will look like it was meticulously designed in LaTeX, but with zero coding required.
-- **Developer Source Viewer:** Want to get technical? Toggle the built-in Source Viewer to peek under the hood at the raw typesetting code and make advanced manual tweaks if you ever need to.
+- **Developer Source Viewer:** Inspect the generated Typst source from PDF preview. For safe manual editing, open Markdown source for the active block so sibling content and the block's stable identity are preserved.
 - **Flexible Export:** Download as DOCX (with a weekly quota), compress embedded images to shrink file size, and choose from A4, US Letter, Legal, A3, A5, or B5 with compact, normal, wide, or custom margins.

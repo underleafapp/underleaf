@@ -8,9 +8,12 @@ import {
 } from "./schema"
 
 export class DocumentStorageError extends Error {
+  public readonly status?: number
+
   constructor(message: string, public readonly cause?: unknown) {
     super(message)
     this.name = "DocumentStorageError"
+    this.status = cause instanceof Response ? cause.status : undefined
   }
 }
 
@@ -61,7 +64,7 @@ export async function saveDocumentV2(
   if (!res.ok) {
     if (res.status === 409) {
       throw new DocumentStorageError(
-        "This document was modified by someone else. Refresh to see the latest changes.",
+        "This document was modified by someone else. Choose how to recover your local changes.",
         res,
       )
     }

@@ -45,7 +45,9 @@ before setting targets.
 24 block types (`src/types/block.ts`): cover, section, code, image, problem, table, toc,
 appendix, hr, pagebreak, math, barchart, callout, blockquote, definition, contact,
 experience, education, project, shape, list, footnote, ref, bibliography. Blocks have
-variants (e.g. cover: centered/minimal/academic) and markdown-flavored rich text via TipTap.
+variants (e.g. cover: centered/minimal/academic) and markdown-flavored rich text via the
+Plate-native editor. The Plate value is the persisted document model; Markdown is used
+for import/export and selected-block source editing.
 Per-block PNG/SVG export for most block types, rendered by a separate lazy Typst renderer
 WASM loaded only on demand — never on page load.
 
@@ -62,7 +64,8 @@ WASM loaded only on demand — never on page load.
 - Live split-view preview; sidebar status dots flag missing fields (red) and
   un-compiled changes (amber). Compile diagnostics attribute errors to culprit blocks.
 - Page sizes A4/Letter/Legal/A3/A5/B5; margins compact/normal/wide/custom.
-- Source viewer exposes raw Typst for manual tweaks.
+- PDF preview exposes generated Typst source for inspection; selected blocks expose a
+  Markdown source editor for scoped manual edits.
 
 ### 4.4 Drafts & history
 - Cloud storage (R2 + D1) via `/api/drafts/`; auto-save 1.5s debounce.

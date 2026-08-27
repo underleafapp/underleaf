@@ -25,6 +25,9 @@ import { downloadBlob } from '@/lib/storage-adapter';
 import { CompileError } from '@/lib/typst';
 import { cn } from '@/lib/utils';
 
+const previewCache = new Map<string, Uint8Array>();
+const PREVIEW_CACHE_LIMIT = 8;
+
 // PDF.js worker setup
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
@@ -43,6 +46,7 @@ export function PdfLivePreview({ editor, className }: PdfLivePreviewProps) {
   const [pdfUrl, setPdfUrl] = React.useState<string | null>(null);
   const [pageCount, setPageCount] = React.useState(1);
   const [currentPage, setCurrentPage] = React.useState(1);
+  const [continuous, setContinuous] = React.useState(true);
   const [scale, setScale] = React.useState(0.9);
   const [compiling, setCompiling] = React.useState(false);
   const [errorText, setErrorText] = React.useState<string | null>(null);
@@ -70,6 +74,20 @@ export function PdfLivePreview({ editor, className }: PdfLivePreviewProps) {
           setTypstSource(source);
         }
 
+        const cacheKey = JSON.stringify({ source, title, publishing, variables });
+        const cachedPdf = previewCache.get(cacheKey);
+        if (cachedPdf) {
+          if (cancelled) return;
+          setPdfBytes(cachedPdf);
+          const cachedUrl = URL.createObjectURL(new Blob([cachedPdf as unknown as BlobPart], { type: 'application/pdf' }));
+          setPdfUrl((previous) => {
+            if (previous) URL.revokeObjectURL(previous);
+            return cachedUrl;
+          });
+          setCompiling(false);
+          return;
+        }
+
         const result = await compilePlateToPdf(editorValue, {
           title,
           publishing,
@@ -79,6 +97,11 @@ export function PdfLivePreview({ editor, className }: PdfLivePreviewProps) {
         if (cancelled) return;
 
         setPdfBytes(result.pdf);
+        previewCache.set(cacheKey, result.pdf);
+        if (previewCache.size > PREVIEW_CACHE_LIMIT) {
+          const oldestKey = previewCache.keys().next().value;
+          if (oldestKey) previewCache.delete(oldestKey);
+        }
         const blob = new Blob([result.pdf as unknown as BlobPart], { type: 'application/pdf' });
         const url = URL.createObjectURL(blob);
         setPdfUrl((prev) => {
@@ -171,8 +194,18 @@ export function PdfLivePreview({ editor, className }: PdfLivePreviewProps) {
             </button>
           </div>
 
+          <Button
+            variant={continuous ? 'secondary' : 'ghost'}
+            size="xs"
+            onClick={() => setContinuous((value) => !value)}
+            title={continuous ? 'Show one page at a time' : 'Show all pages'}
+            aria-label={continuous ? 'Switch to single-page preview' : 'Switch to continuous preview'}
+          >
+            {continuous ? 'Continuous' : 'Single page'}
+          </Button>
+
           {/* Page navigation */}
-          {pageCount > 1 && (
+          {!continuous && pageCount > 1 && (
             <div className="flex items-center gap-1 mr-1 text-[11px] text-muted-foreground">
               <button
                 type="button"
@@ -225,7 +258,7 @@ export function PdfLivePreview({ editor, className }: PdfLivePreviewProps) {
         <div className="flex items-start gap-2 bg-destructive/10 border-b border-destructive/20 px-3 py-2 text-xs text-destructive">
           <WarningCircleIcon className="size-4 shrink-0 mt-0.5" />
           <div className="min-w-0 flex-1">
-            <p className="font-semibold">Typst Compilation Warning</p>
+            <p className="font-semibold">Typst compilation failed</p>
             <p className="font-mono text-[11px] break-words opacity-90">{errorText}</p>
           </div>
         </div>
@@ -234,7 +267,7 @@ export function PdfLivePreview({ editor, className }: PdfLivePreviewProps) {
       {/* Main Preview Area */}
       <div
         ref={containerRef}
-        className="flex-1 overflow-y-auto overflow-x-auto p-4 flex flex-col items-center justify-start min-h-0"
+        className="flex-1 overflow-y-auto overflow-x-auto p-4 flex flex-col items-center justify-start min-h-0 select-text"
       >
         {showSource ? (
           <div className="w-full h-full p-2">
@@ -243,7 +276,7 @@ export function PdfLivePreview({ editor, className }: PdfLivePreviewProps) {
             </pre>
           </div>
         ) : pdfUrl ? (
-          <div className="shadow-2xl rounded-sm border border-border/40 overflow-hidden bg-white my-auto">
+          <div className={cn('shadow-2xl rounded-sm border border-border/40 overflow-hidden bg-white', continuous ? 'my-2' : 'my-auto')}>
             <Document
               file={pdfUrl}
               onLoadSuccess={({ numPages }) => setPageCount(numPages)}
@@ -259,12 +292,23 @@ export function PdfLivePreview({ editor, className }: PdfLivePreviewProps) {
                 </div>
               }
             >
-              <Page
-                pageNumber={currentPage}
-                scale={scale}
-                renderTextLayer={false}
-                renderAnnotationLayer={false}
-              />
+              {continuous ? Array.from({ length: pageCount }, (_, index) => (
+                <Page
+                  key={index + 1}
+                  pageNumber={index + 1}
+                  scale={scale}
+                  renderTextLayer
+                  renderAnnotationLayer
+                  className="mb-4 last:mb-0"
+                />
+              )) : (
+                <Page
+                  pageNumber={currentPage}
+                  scale={scale}
+                  renderTextLayer
+                  renderAnnotationLayer
+                />
+              )}
             </Document>
           </div>
         ) : (

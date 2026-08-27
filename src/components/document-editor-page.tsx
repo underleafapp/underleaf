@@ -1,28 +1,35 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import 'katex/dist/katex.min.css';
 
 import { Plate } from 'platejs/react';
 import { SpinnerGapIcon } from '@phosphor-icons/react';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
-import { ExportDialog } from '@/components/export-dialog';
 import { Button } from '@/components/ui/button';
 import {
   DocumentEditorHeader,
   type DocumentViewMode,
 } from '@/components/document-editor-header';
 import { EditorBlocksNav } from '@/components/editor-blocks-nav';
-import { PdfLivePreview } from '@/components/pdf-live-preview';
 import { useUnderleafEditor } from '@/editor/create-editor';
+import { FixedToolbarPlugin } from '@/components/editor/plugins/fixed-toolbar-kit';
+import { BlockSelectionPlugin } from '@platejs/selection/react';
 import {
   useDocument,
   useDocumentAutosave,
   type UseDocumentResult,
 } from '@/editor/document/use-document';
+import { cn } from '@/lib/utils';
+import { CurrentBlockSourceSheet } from '@/components/current-block-source-sheet';
+import { DocumentConflictDialog } from '@/components/document-conflict-dialog';
+import { useDocumentStore } from '@/editor/document/store';
+import { markPerformance } from '@/lib/performance';
+
+const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
+const ExportDialog = lazy(() => import('@/components/export-dialog').then((module) => ({ default: module.ExportDialog })));
 
 /**
  * The primary Underleaf editing surface: a V2 UnderleafDocument hydrated into
@@ -90,11 +97,69 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   const { onValueChange } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [viewMode, setViewMode] = useState<DocumentViewMode>('editor');
-  const [showFixedToolbar, setShowFixedToolbar] = useState(true);
+  const [showFixedToolbar, setShowFixedToolbar] = useState(() => {
+    try {
+      return localStorage.getItem('underleaf:show-fixed-toolbar') !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const [showBlocksNav, setShowBlocksNav] = useState(true);
+  const [sourceBlockId, setSourceBlockId] = useState<string | null>(null);
+  const saveStatus = useDocumentStore((state) => state.saveStatus);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const splitScrollContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    markPerformance('underleaf.editor-ready', { blockCount: editor.children.length });
+  }, [editor]);
+
+  useEffect(() => {
+    editor.setOption(FixedToolbarPlugin, 'enabled', showFixedToolbar);
+    try {
+      localStorage.setItem('underleaf:show-fixed-toolbar', String(showFixedToolbar));
+    } catch {
+      // Storage may be unavailable in private browsing; the setting still works for this session.
+    }
+  }, [editor, showFixedToolbar]);
+
+  useEffect(() => {
+    const handleOpenSource = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: unknown }>).detail?.id;
+      if (typeof id === 'string' && id.length > 0) setSourceBlockId(id);
+    };
+    window.addEventListener('underleaf:open-block-source', handleOpenSource);
+    return () => window.removeEventListener('underleaf:open-block-source', handleOpenSource);
+  }, []);
+
+  useEffect(() => {
+    const handleDuplicateShortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'd' || event.shiftKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, [contenteditable="false"]')) return;
+      const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
+      if (selection.getNodes({ sort: true }).length === 0) return;
+      event.preventDefault();
+      editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate();
+      editor.tf.focus();
+    };
+    window.document.addEventListener('keydown', handleDuplicateShortcut);
+    return () => window.document.removeEventListener('keydown', handleDuplicateShortcut);
+  }, [editor]);
+
+  const handleReloadRemote = useCallback((value: import('platejs').Value, version: number, title: string) => {
+    editor.tf.withoutNormalizing(() => {
+      for (let index = editor.children.length - 1; index >= 0; index -= 1) {
+        editor.tf.removeNodes({ at: [index] });
+      }
+      editor.tf.insertNodes(value, { at: [0], select: true });
+    });
+    useDocumentStore.getState().setCloudVersion(version);
+    useDocumentStore.getState().setTitle(title);
+    useDocumentStore.getState().markSaved();
+    useDocumentStore.getState().setSaveStatus('saved');
+  }, [editor]);
 
   const handleTitleChange = useCallback(
     (title: string) => {
@@ -128,29 +193,44 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
         onOpenExportDialog={() => setExportOpen(true)}
       />
 
-      {/* Main Workspace Body */}
-      {viewMode === 'editor' && (
+      {/* Keep one Plate tree mounted. Layout changes only hide/reflow its canvas,
+          so undo history, composition state, and plugin state survive view changes. */}
+      <div className="relative flex-1 min-h-0 overflow-hidden">
+        <Plate editor={editor} onValueChange={onValueChange}>
         <div
-          ref={scrollContainerRef}
-          className="flex-1 overflow-y-auto bg-background selection:bg-brand/20 scroll-smooth"
+          ref={(node) => {
+            scrollContainerRef.current = node;
+            splitScrollContainerRef.current = node;
+          }}
+          className={viewMode === 'split'
+            ? 'absolute inset-y-0 left-0 w-1/2 overflow-y-auto border-r border-border/60 bg-background motion-reduce:scroll-auto'
+            : viewMode === 'pdf'
+              ? 'absolute inset-0 overflow-hidden opacity-0 pointer-events-none'
+              : 'absolute inset-0 overflow-y-auto bg-background selection:bg-brand/20 motion-reduce:scroll-auto'}
         >
-          <div className="relative mx-auto flex w-full max-w-[1360px] justify-center px-4 sm:px-6">
-            {/* Left: LineNav for Blocks */}
+          <div className={viewMode === 'split'
+            ? 'relative mx-auto flex w-full max-w-[960px] justify-center px-4 sm:px-6'
+            : 'relative mx-auto flex w-full max-w-[1360px] justify-center px-4 sm:px-6'}>
             {showBlocksNav && (
               <aside
-                className="hidden xl:block w-56 2xl:w-64 shrink-0 sticky top-6 self-start max-h-[calc(100vh-5rem)] overflow-y-auto py-8 pr-4 pl-2"
+                className={cn(
+                  'shrink-0 sticky top-6 self-start overflow-y-auto py-8 pr-4 pl-2',
+                  viewMode === 'split' ? 'hidden 2xl:block w-48' : 'hidden xl:block w-56 2xl:w-64',
+                )}
                 aria-label="Blocks navigation"
               >
                 <EditorBlocksNav
                   editor={editor}
-                  scrollContainerRef={scrollContainerRef}
+                  scrollContainerRef={viewMode === 'split' ? splitScrollContainerRef : scrollContainerRef}
                 />
               </aside>
             )}
 
-            {/* Center: Main Editor Canvas */}
-            <main className="w-full max-w-[820px] px-4 sm:px-8 py-10 lg:py-14 min-w-0">
-              <div className="mb-6">
+            <main className={cn(
+              'w-full min-w-0',
+              viewMode === 'split' ? 'max-w-[680px] px-4 sm:px-6 py-8' : 'max-w-[820px] px-4 sm:px-8 py-10 lg:py-14',
+            )}>
+              <div className={viewMode === 'split' ? 'mb-5' : 'mb-6'}>
                 <input
                   value={document.title}
                   onChange={(event) => handleTitleChange(event.target.value)}
@@ -160,91 +240,71 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                   className="w-full border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30 transition-colors"
                 />
               </div>
-
-              <Plate editor={editor} onValueChange={onValueChange}>
-                <EditorContainer className="min-h-[500px]">
-                  <Editor
-                    variant="default"
-                    placeholder="Start writing, or type '/' for commands…"
-                    spellCheck
-                  />
-                </EditorContainer>
-              </Plate>
+              <EditorContainer className="min-h-[500px]">
+                <Editor
+                  variant="default"
+                  placeholder="Start writing, or type '/' for commands…"
+                  spellCheck
+                />
+              </EditorContainer>
             </main>
 
-            {/* Right Spacer for exact center alignment when left aside is visible */}
             {showBlocksNav && (
               <div className="hidden xl:block w-56 2xl:w-64 shrink-0 pointer-events-none" />
             )}
           </div>
         </div>
-      )}
 
-      {viewMode === 'split' && (
-        <div className="flex-1 flex min-h-0 overflow-hidden">
-          {/* Left: Plate Document Canvas */}
-          <div
-            ref={splitScrollContainerRef}
-            className="w-1/2 overflow-y-auto bg-background border-r border-border/60"
-          >
-            <div className="relative mx-auto flex w-full max-w-[960px] justify-center px-4 sm:px-6">
-              {showBlocksNav && (
-                <aside
-                  className="hidden 2xl:block w-48 shrink-0 sticky top-6 self-start max-h-[calc(100vh-5rem)] overflow-y-auto py-6 pr-3 pl-1"
-                  aria-label="Blocks navigation"
-                >
-                  <EditorBlocksNav
-                    editor={editor}
-                    scrollContainerRef={splitScrollContainerRef}
-                  />
-                </aside>
-              )}
-
-              <main className="w-full max-w-[680px] px-4 sm:px-6 py-8 min-w-0">
-                <div className="mb-5">
-                  <input
-                    value={document.title}
-                    onChange={(event) => handleTitleChange(event.target.value)}
-                    onKeyDown={handleTitleKeyDown}
-                    aria-label="Document title"
-                    placeholder="Untitled document"
-                    className="w-full border-0 bg-transparent p-0 text-2xl sm:text-3xl font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30"
-                  />
-                </div>
-
-                <Plate editor={editor} onValueChange={onValueChange}>
-                  <EditorContainer className="min-h-[400px]">
-                    <Editor
-                      variant="default"
-                      placeholder="Start writing, or type '/' for commands…"
-                      spellCheck
-                    />
-                  </EditorContainer>
-                </Plate>
-              </main>
-            </div>
+        {viewMode === 'split' && (
+          <div className="absolute inset-y-0 right-0 w-1/2 min-h-0 bg-muted/30">
+            <Suspense fallback={<PreviewLoading />}>
+              <PdfLivePreview editor={editor} />
+            </Suspense>
           </div>
-
-          {/* Right: Real-time Typst PDF Live Preview */}
-          <div className="w-1/2 min-h-0 h-full bg-muted/30">
-            <PdfLivePreview editor={editor} />
+        )}
+        {viewMode === 'pdf' && (
+          <div className="absolute inset-0">
+            <Suspense fallback={<PreviewLoading />}>
+              <PdfLivePreview editor={editor} className="border-l-0" />
+            </Suspense>
           </div>
-        </div>
-      )}
-
-      {viewMode === 'pdf' && (
-        <div className="flex-1 min-h-0 h-full">
-          <PdfLivePreview editor={editor} className="border-l-0" />
-        </div>
-      )}
+        )}
+        </Plate>
+      </div>
 
       {/* Export Dialog */}
-      <ExportDialog
-        open={exportOpen}
-        onOpenChange={setExportOpen}
+      {exportOpen && (
+        <Suspense fallback={null}>
+          <ExportDialog open={exportOpen} onOpenChange={setExportOpen} editor={editor} />
+        </Suspense>
+      )}
+      <CurrentBlockSourceSheet
         editor={editor}
+        blockId={sourceBlockId}
+        open={sourceBlockId !== null}
+        onOpenChange={(open) => { if (!open) setSourceBlockId(null); }}
+      />
+      <DocumentConflictDialog
+        editor={editor}
+        documentId={document.id}
+        open={saveStatus === 'conflict'}
+        onOpenChange={(open) => {
+          if (!open && useDocumentStore.getState().saveStatus === 'conflict') {
+            useDocumentStore.getState().setSaveStatus('error');
+          }
+        }}
+        onReloadRemote={handleReloadRemote}
       />
       </div>
     </TooltipProvider>
+  );
+}
+
+function PreviewLoading() {
+  return (
+    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+      <SpinnerGapIcon className="mr-2 size-4 animate-spin text-primary" />
+      Loading PDF preview…
+    </div>
   );
 }
