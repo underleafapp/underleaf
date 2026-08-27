@@ -29,6 +29,7 @@ import { useDocumentStore } from '@/editor/document/store';
 import { markPerformance } from '@/lib/performance';
 import { useOptionalCommandMenu, useRegisterCommands, type Command } from '@/components/command-menu-context';
 import { EDITOR_ACTIONS } from '@/editor/action-registry';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
 const ExportDialog = lazy(() => import('@/components/export-dialog').then((module) => ({ default: module.ExportDialog })));
@@ -107,6 +108,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
     }
   });
   const [showBlocksNav, setShowBlocksNav] = useState(true);
+  const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
   const [sourceBlockId, setSourceBlockId] = useState<string | null>(null);
   const saveStatus = useDocumentStore((state) => state.saveStatus);
   const commandMenu = useOptionalCommandMenu();
@@ -193,6 +195,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
         onToggleFixedToolbar={() => setShowFixedToolbar((s) => !s)}
         showBlocksNav={showBlocksNav}
         onToggleBlocksNav={() => setShowBlocksNav((s) => !s)}
+        onOpenMobileBlocksNav={() => setMobileBlocksNavOpen(true)}
         onOpenCommandMenu={() => commandMenu?.setOpen(true)}
         onRetrySave={() => { void saveNow() }}
         onOpenExportDialog={() => setExportOpen(true)}
@@ -298,6 +301,27 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
         open={sourceBlockId !== null}
         onOpenChange={(open) => { if (!open) setSourceBlockId(null); }}
       />
+      <Sheet open={mobileBlocksNavOpen} onOpenChange={setMobileBlocksNavOpen}>
+        <SheetContent
+          side="left"
+          className={cn(
+            'w-[min(22rem,calc(100vw-2rem))] gap-0 p-0',
+            viewMode === 'split' ? '2xl:hidden' : 'xl:hidden',
+          )}
+        >
+          <SheetHeader className="border-b border-border/70 px-5 py-4">
+            <SheetTitle>Blocks navigation</SheetTitle>
+            <SheetDescription>Jump to any block in this document.</SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <EditorBlocksNav
+              editor={editor}
+              scrollContainerRef={scrollContainerRef}
+              onItemClick={() => setMobileBlocksNavOpen(false)}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
       <DocumentConflictDialog
         editor={editor}
         documentId={document.id}

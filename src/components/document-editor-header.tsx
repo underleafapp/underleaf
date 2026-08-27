@@ -50,6 +50,7 @@ export interface DocumentEditorHeaderProps {
   onToggleFixedToolbar: () => void;
   showBlocksNav?: boolean;
   onToggleBlocksNav?: () => void;
+  onOpenMobileBlocksNav?: () => void;
   onOpenCommandMenu: () => void;
   onRetrySave: () => void;
   onOpenExportDialog: () => void;
@@ -61,6 +62,7 @@ export function DocumentEditorHeader({
   onViewModeChange,
   showBlocksNav,
   onToggleBlocksNav,
+  onOpenMobileBlocksNav,
   showFixedToolbar,
   onToggleFixedToolbar,
   onOpenCommandMenu,
@@ -184,6 +186,22 @@ export function DocumentEditorHeader({
                 "size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0",
                 viewMode === 'split' ? 'hidden 2xl:inline-flex' : 'hidden xl:inline-flex',
                 showBlocksNav && "bg-accent/70 text-foreground"
+              )}
+            >
+              <ListBulletsIcon className="size-4" />
+            </Button>
+          )}
+
+          {onOpenMobileBlocksNav && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onOpenMobileBlocksNav}
+              title="Open blocks navigation"
+              aria-label="Open blocks navigation"
+              className={cn(
+                "size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0",
+                viewMode === 'split' ? '2xl:hidden' : 'xl:hidden',
               )}
             >
               <ListBulletsIcon className="size-4" />
