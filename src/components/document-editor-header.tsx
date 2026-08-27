@@ -164,7 +164,7 @@ export function DocumentEditorHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-13 items-center justify-between border-b border-border/60 bg-background/95 px-3.5 backdrop-blur-md">
+      <header className="sticky top-0 z-30 flex h-13 items-center justify-between border-b border-border/60 bg-background px-3.5">
         {/* Left: Navigation & Document Title */}
         <div className="flex items-center gap-2.5 min-w-0 flex-1 mr-2">
           <Link
