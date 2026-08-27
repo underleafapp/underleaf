@@ -413,7 +413,7 @@ export function BlockShell({
                 anchor={pickAnchor}
                 align="start"
                 sideOffset={6}
-                className="w-80 max-w-[90vw] p-2 rounded-xl shadow-lg border border-border/80 bg-popover/95 backdrop-blur-sm"
+                className="w-80 max-w-[90vw] rounded-xl border border-border/80 bg-popover p-2 text-popover-foreground shadow-lg shadow-black/10 motion-reduce:animate-none motion-reduce:transition-none"
                 data-ai-revision={aiVersion}
               >
                 {activeAiTarget && (
