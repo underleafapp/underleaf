@@ -11,10 +11,25 @@ export const EDITOR_ACTIONS = {
     shortcut: '⌘D',
     keywords: ['copy', 'clone', 'block'],
   },
+  moveBlockUp: {
+    id: 'editor.move-block-up',
+    label: 'Move Up',
+    description: 'Move selected blocks up',
+    shortcut: '⌥⇧↑',
+    keywords: ['move', 'up', 'reorder', 'block'],
+  },
+  moveBlockDown: {
+    id: 'editor.move-block-down',
+    label: 'Move Down',
+    description: 'Move selected blocks down',
+    shortcut: '⌥⇧↓',
+    keywords: ['move', 'down', 'reorder', 'block'],
+  },
   editBlockMarkdown: {
     id: 'editor.edit-block-markdown',
     label: 'Edit Markdown source',
     description: 'Edit the selected block as Markdown',
+    shortcut: '⌥M',
     keywords: ['source', 'markdown', 'edit', 'block'],
   },
   focusEditor: {
@@ -53,6 +68,47 @@ export const EDITOR_ACTIONS = {
     description: 'Show or hide document block navigation',
     keywords: ['outline', 'navigation', 'blocks', 'view'],
   },
+  bold: {
+    id: 'editor.format-bold',
+    label: 'Bold',
+    description: 'Apply bold formatting',
+    shortcut: '⌘B',
+    keywords: ['bold', 'format', 'text'],
+  },
+  italic: {
+    id: 'editor.format-italic',
+    label: 'Italic',
+    description: 'Apply italic formatting',
+    shortcut: '⌘I',
+    keywords: ['italic', 'format', 'text'],
+  },
+  underline: {
+    id: 'editor.format-underline',
+    label: 'Underline',
+    description: 'Apply underline formatting',
+    shortcut: '⌘U',
+    keywords: ['underline', 'format', 'text'],
+  },
+  strikethrough: {
+    id: 'editor.format-strikethrough',
+    label: 'Strikethrough',
+    description: 'Apply strikethrough formatting',
+    shortcut: '⌘⇧M',
+    keywords: ['strikethrough', 'format', 'text'],
+  },
+  inlineCode: {
+    id: 'editor.format-code',
+    label: 'Inline code',
+    description: 'Apply inline code formatting',
+    shortcut: '⌘E',
+    keywords: ['code', 'inline', 'format'],
+  },
+  highlight: {
+    id: 'editor.format-highlight',
+    label: 'Highlight',
+    description: 'Apply highlight mark',
+    keywords: ['highlight', 'color', 'format'],
+  },
 } as const
 
 /** Keyboard bindings shared by plugin configuration and their visible UI. */
@@ -60,6 +116,14 @@ export const EDITOR_SHORTCUTS = {
   strikethrough: {
     keys: 'mod+shift+m',
     label: '⌘+⇧+M',
+  },
+  moveUp: {
+    keys: 'alt+shift+up',
+    label: '⌥+⇧+↑',
+  },
+  moveDown: {
+    keys: 'alt+shift+down',
+    label: '⌥+⇧+↓',
   },
 } as const
 

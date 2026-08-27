@@ -260,14 +260,16 @@ export function BlockMenu() {
 
   const moveActions: MenuAction[] = [
     {
-      label: 'Move up',
+      label: EDITOR_ACTIONS.moveBlockUp.label,
       icon: ArrowUpIcon,
+      shortcut: EDITOR_ACTIONS.moveBlockUp.shortcut,
       onSelect: () =>
         run('move-up', () => moveSelectedBlocks(editor, 'up')),
     },
     {
-      label: 'Move down',
+      label: EDITOR_ACTIONS.moveBlockDown.label,
       icon: ArrowDownIcon,
+      shortcut: EDITOR_ACTIONS.moveBlockDown.shortcut,
       onSelect: () =>
         run('move-down', () => moveSelectedBlocks(editor, 'down')),
     },
@@ -290,7 +292,7 @@ export function BlockMenu() {
       aria-label="Block actions"
       data-testid="block-menu"
       data-plate-prevent-deselect
-      className="fixed z-[100] w-56 origin-top-left rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl shadow-black/10 motion-reduce:animate-none animate-in fade-in-0"
+      className="fixed z-50 w-56 origin-top-left rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl shadow-black/10 duration-100 motion-reduce:animate-none motion-reduce:transition-none animate-in fade-in-0 zoom-in-95"
       style={{
         left: Math.max(8, Math.min(position.x, window.innerWidth - 232)),
         top: Math.max(8, Math.min(position.y, window.innerHeight - 420)),

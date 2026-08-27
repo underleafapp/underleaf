@@ -214,9 +214,9 @@ function QuickAddButton() {
               editor.tf.focus();
             }
           }}
-          className="flex size-5.5 items-center justify-center rounded text-muted-foreground/60 hover:bg-accent hover:text-foreground transition-colors"
+          className="flex size-7 sm:size-8 items-center justify-center rounded-md text-muted-foreground/60 hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
         >
-          <Plus className="size-3.5" />
+          <Plus className="size-4" />
         </button>
       </TooltipTrigger>
       <TooltipContent side="left">Click to add block below</TooltipContent>
@@ -242,7 +242,7 @@ function Gutter({
       {...props}
       className={cn(
         'slate-gutterLeft',
-        '-left-12 sm:-left-14 absolute top-0 z-50 flex h-full cursor-default transition-opacity duration-150',
+        '-left-14 sm:-left-16 absolute top-0 z-50 flex h-full cursor-default transition-opacity duration-150',
         getPluginByType(editor, element.type)?.node.isContainer
           ? 'group-hover/container:opacity-100'
           : 'group-hover:opacity-100',
@@ -277,7 +277,7 @@ const DragHandle = React.memo(function DragHandle({
         <button
           type="button"
           aria-label="Block actions and drag handle"
-          className="flex size-5.5 items-center justify-center rounded text-muted-foreground/60 hover:bg-accent hover:text-foreground cursor-grab active:cursor-grabbing transition-colors"
+          className="flex size-7 sm:size-8 items-center justify-center rounded-md text-muted-foreground/60 hover:bg-accent hover:text-foreground cursor-grab active:cursor-grabbing transition-colors"
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -315,11 +315,6 @@ const DragHandle = React.memo(function DragHandle({
               editor,
               selectionNodes
             ).map(([node]) => node);
-
-            if (blockSelection.length === 0) {
-              editor.tf.blur();
-              editor.tf.collapse();
-            }
 
             const elements = createDragPreviewElements(editor, blocks);
             previewRef.current?.append(...elements);
@@ -372,7 +367,7 @@ const DragHandle = React.memo(function DragHandle({
           data-plate-prevent-deselect
           role="button"
         >
-          <GripVertical className="text-muted-foreground" />
+          <GripVertical className="size-4 text-muted-foreground" />
         </button>
       </TooltipTrigger>
       <TooltipContent side="left">Drag to move, click for menu</TooltipContent>
@@ -393,8 +388,8 @@ const DropLine = React.memo(function DropLine({
       {...props}
       className={cn(
         'slate-dropLine',
-        'absolute inset-x-0 h-0.5 opacity-100 transition-opacity',
-        'bg-brand/50',
+        'absolute inset-x-0 h-0.5 opacity-100 transition-opacity z-20',
+        'bg-brand/80 shadow-xs',
         dropLine === 'top' && '-top-px',
         dropLine === 'bottom' && '-bottom-px',
         className

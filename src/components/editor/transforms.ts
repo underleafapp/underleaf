@@ -344,10 +344,20 @@ export const moveSelectedBlocks = (
   editor: PlateEditor,
   direction: 'up' | 'down',
 ) => {
-  const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
-  const entries = selection
-    .getNodes({ sort: true })
-    .filter(([, path]) => path.length === 1);
+  const selectionApi = editor.getApi(BlockSelectionPlugin)?.blockSelection;
+  let entries = selectionApi
+    ? selectionApi
+        .getNodes({ sort: true })
+        .filter(([, path]) => path.length === 1)
+    : [];
+
+  if (entries.length === 0 && editor.selection) {
+    const topIndex = editor.selection.anchor.path[0];
+    const topNode = editor.children[topIndex];
+    if (topNode) {
+      entries = [[topNode as any, [topIndex]]];
+    }
+  }
 
   if (entries.length === 0) return;
 
@@ -373,5 +383,7 @@ export const moveSelectedBlocks = (
     editor.tf.insertNodes(selectedNodes, { at: [targetIndex] });
   });
 
-  selection.set(selectedIds);
+  if (selectionApi && selectedIds.length > 0) {
+    selectionApi.set(selectedIds);
+  }
 };

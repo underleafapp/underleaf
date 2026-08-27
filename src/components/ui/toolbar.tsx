@@ -115,33 +115,36 @@ const dropdownArrowVariants = cva(
 type ToolbarButtonProps = {
   isDropdown?: boolean;
   pressed?: boolean;
-} & Omit<
-  React.ComponentPropsWithoutRef<typeof ToolbarToggleItem>,
-  'asChild' | 'value'
-> &
+} & React.ComponentPropsWithoutRef<typeof ToolbarPrimitive.Button> &
   VariantProps<typeof toolbarButtonVariants>;
 
-export const ToolbarButton = withTooltip(function ToolbarButton({
-  children,
-  className,
-  isDropdown,
-  pressed,
-  size = 'sm',
-  variant,
-  ...props
-}: ToolbarButtonProps) {
-  return typeof pressed === 'boolean' ? (
-    <ToolbarToggleGroup disabled={props.disabled} value="single" type="single">
-      <ToolbarToggleItem
+export const ToolbarButton = withTooltip(
+  React.forwardRef<HTMLButtonElement, ToolbarButtonProps>(function ToolbarButton(
+    {
+      children,
+      className,
+      isDropdown,
+      pressed,
+      size = 'sm',
+      variant,
+      ...props
+    },
+    ref
+  ) {
+    return (
+      <ToolbarPrimitive.Button
+        ref={ref}
+        aria-pressed={typeof pressed === 'boolean' ? pressed : undefined}
+        data-pressed={pressed ? 'true' : undefined}
         className={cn(
           toolbarButtonVariants({
             size,
             variant,
           }),
+          pressed && 'bg-accent text-accent-foreground',
           isDropdown && 'justify-between gap-1 pr-1',
           className
         )}
-        value={pressed ? 'single' : ''}
         {...props}
       >
         {isDropdown ? (
@@ -159,94 +162,73 @@ export const ToolbarButton = withTooltip(function ToolbarButton({
         ) : (
           children
         )}
-      </ToolbarToggleItem>
-    </ToolbarToggleGroup>
-  ) : (
-    <ToolbarPrimitive.Button
-      className={cn(
-        toolbarButtonVariants({
-          size,
-          variant,
-        }),
-        isDropdown && 'pr-1',
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </ToolbarPrimitive.Button>
-  );
-});
+      </ToolbarPrimitive.Button>
+    );
+  })
+);
 
-export function ToolbarSplitButton({
-  className,
-  ...props
-}: React.ComponentPropsWithoutRef<typeof ToolbarButton>) {
+export const ToolbarSplitButton = React.forwardRef<
+  HTMLDivElement,
+  React.ComponentPropsWithoutRef<'div'> & { pressed?: boolean; tooltip?: string }
+>(function ToolbarSplitButton({ className, pressed, tooltip: _tooltip, ...props }, ref) {
   return (
-    <ToolbarButton
-      className={cn('group flex gap-0 px-0 hover:bg-transparent', className)}
+    <div
+      ref={ref}
+      role="group"
+      data-pressed={pressed ? 'true' : undefined}
+      className={cn('inline-flex items-center rounded-md border border-input bg-transparent shadow-xs', className)}
       {...props}
     />
   );
-}
+});
 
-type ToolbarSplitButtonPrimaryProps = Omit<
-  React.ComponentPropsWithoutRef<typeof ToolbarToggleItem>,
-  'value'
-> &
-  VariantProps<typeof toolbarButtonVariants>;
+export const ToolbarSplitButtonPrimary = withTooltip(
+  React.forwardRef<
+    HTMLButtonElement,
+    React.ComponentPropsWithoutRef<typeof ToolbarPrimitive.Button> &
+      VariantProps<typeof toolbarButtonVariants>
+  >(function ToolbarSplitButtonPrimary(
+    { children, className, size = 'sm', variant, ...props },
+    ref
+  ) {
+    return (
+      <ToolbarPrimitive.Button
+        ref={ref}
+        className={cn(
+          toolbarButtonVariants({ size, variant }),
+          'rounded-r-none border-0 shadow-none focus-visible:z-10',
+          className
+        )}
+        {...props}
+      >
+        {children}
+      </ToolbarPrimitive.Button>
+    );
+  })
+);
 
-export function ToolbarSplitButtonPrimary({
-  children,
-  className,
-  size = 'sm',
-  variant,
-  ...props
-}: ToolbarSplitButtonPrimaryProps) {
+export const ToolbarSplitButtonSecondary = React.forwardRef<
+  HTMLButtonElement,
+  React.ComponentPropsWithoutRef<typeof ToolbarPrimitive.Button> &
+    VariantProps<typeof dropdownArrowVariants>
+>(function ToolbarSplitButtonSecondary(
+  { className, size = 'sm', variant, ...props },
+  ref
+) {
   return (
-    <span
+    <ToolbarPrimitive.Button
+      ref={ref}
       className={cn(
-        toolbarButtonVariants({
-          size,
-          variant,
-        }),
-        'rounded-r-none',
-        'group-data-[pressed=true]:bg-accent group-data-[pressed=true]:text-accent-foreground',
+        dropdownArrowVariants({ size, variant }),
+        'rounded-l-none border-0 border-l border-border/70 px-1 focus-visible:z-10',
         className
       )}
-      {...props}
-    >
-      {children}
-    </span>
-  );
-}
-
-export function ToolbarSplitButtonSecondary({
-  className,
-  size,
-  variant,
-  ...props
-}: React.ComponentPropsWithoutRef<'span'> &
-  VariantProps<typeof dropdownArrowVariants>) {
-  return (
-    <span
-      className={cn(
-        dropdownArrowVariants({
-          size,
-          variant,
-        }),
-        'group-data-[pressed=true]:bg-accent group-data-[pressed=true]:text-accent-foreground',
-        className
-      )}
-      onClick={(e) => e.stopPropagation()}
-      role="button"
-      tabIndex={0}
       {...props}
     >
       <ChevronDown className="size-3.5 text-muted-foreground" data-icon />
-    </span>
+    </ToolbarPrimitive.Button>
   );
-}
+});
 
 export function ToolbarToggleItem({
   className,
