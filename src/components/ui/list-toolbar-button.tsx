@@ -40,8 +40,9 @@ export function BulletedListToolbarButton() {
   );
 
   return (
-    <ToolbarSplitButton pressed={open}>
+    <ToolbarSplitButton pressed={open} tooltip="Bulleted list">
       <ToolbarSplitButtonPrimary
+        aria-label="Bulleted list"
         className="data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
         onClick={() => {
           toggleList(editor, {
@@ -55,7 +56,7 @@ export function BulletedListToolbarButton() {
 
       <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
         <DropdownMenuTrigger asChild>
-          <ToolbarSplitButtonSecondary />
+          <ToolbarSplitButtonSecondary aria-label="Choose bulleted list style" />
         </DropdownMenuTrigger>
 
         <DropdownMenuContent align="start" alignOffset={-32}>
@@ -120,8 +121,9 @@ export function NumberedListToolbarButton() {
   );
 
   return (
-    <ToolbarSplitButton pressed={open}>
+    <ToolbarSplitButton pressed={open} tooltip="Numbered list">
       <ToolbarSplitButtonPrimary
+        aria-label="Numbered list"
         className="data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
         onClick={() =>
           toggleList(editor, {
@@ -135,7 +137,7 @@ export function NumberedListToolbarButton() {
 
       <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
         <DropdownMenuTrigger asChild>
-          <ToolbarSplitButtonSecondary />
+          <ToolbarSplitButtonSecondary aria-label="Choose numbered list style" />
         </DropdownMenuTrigger>
 
         <DropdownMenuContent align="start" alignOffset={-32}>
