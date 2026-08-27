@@ -21,9 +21,9 @@ vi.mock("react-pdf", () => ({
       </div>
     )
   },
-  Page: ({ pageNumber, width, devicePixelRatio, onRenderSuccess }: any) => {
+  Page: ({ pageNumber, width, devicePixelRatio, onRenderSuccess, renderTextLayer, renderAnnotationLayer }: any) => {
     pdfMocks.pageHandlers[pageNumber] = onRenderSuccess
-    return <div data-testid="pdf-page" data-page={pageNumber} data-width={width ?? "undefined"} data-dpr={devicePixelRatio} />
+    return <div data-testid="pdf-page" data-page={pageNumber} data-width={width ?? "undefined"} data-dpr={devicePixelRatio} data-text-layer={String(renderTextLayer)} data-annotation-layer={String(renderAnnotationLayer)} />
   },
   pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
 }))
@@ -128,6 +128,15 @@ describe("PdfViewer", () => {
     triggerResize()
     triggerLoadSuccess(1)
     expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1")
+  })
+
+  it("enables selectable text and link annotations by default", () => {
+    render(<PdfViewer pdfUrl="blob:test" />)
+    triggerResize()
+    triggerLoadSuccess(1)
+    const page = screen.getByTestId("pdf-page")
+    expect(page).toHaveAttribute("data-text-layer", "true")
+    expect(page).toHaveAttribute("data-annotation-layer", "true")
   })
 
   it("renders all pages for a document at the short-document threshold", () => {

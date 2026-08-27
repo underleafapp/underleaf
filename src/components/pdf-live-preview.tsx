@@ -130,7 +130,7 @@ export function PdfLivePreview({ editor, className }: PdfLivePreviewProps) {
   }
 
   return (
-    <div className={cn("flex h-full flex-col border-l border-border/60 bg-muted/40 select-none", className)}>
+    <div className={cn("flex h-full flex-col border-l border-border/60 bg-muted/40", className)}>
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-border/60 bg-background/80 px-3 text-xs backdrop-blur-xs">
         <div className="flex items-center gap-1.5">
           <FilePdfIcon className="size-4 text-rose-500" />
@@ -147,7 +147,7 @@ export function PdfLivePreview({ editor, className }: PdfLivePreviewProps) {
         {showSource ? (
           <pre className="h-full w-full overflow-auto rounded-xl border border-border/80 bg-background/90 p-4 font-mono text-xs leading-relaxed select-text">{typstSource}</pre>
         ) : pdfUrl ? (
-          <PdfViewer pdfUrl={pdfUrl} scale={scale} onScaleChange={setScale} renderTextLayer={false} renderAnnotationLayer={false} />
+          <PdfViewer pdfUrl={pdfUrl} scale={scale} onScaleChange={setScale} renderTextLayer renderAnnotationLayer />
         ) : (
           <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground"><SpinnerGapIcon className="mb-3 size-8 animate-spin text-primary/60" /><p className="text-xs font-medium">Compiling Typst document…</p><p className="mt-1 max-w-xs text-[11px] text-muted-foreground/70">Your changes are compiled to PDF in real time via WebAssembly.</p></div>
         )}
