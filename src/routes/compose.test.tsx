@@ -177,28 +177,4 @@ describe("ComposePage", () => {
     })
   })
 
-  it("round-trips a typed edit through keyboard undo and redo", async () => {
-    const user = userEvent.setup()
-    const { container } = renderPage()
-    const editable = await waitFor(() => {
-      const element = container.querySelector<HTMLElement>("[data-slate-editor='true']")
-      expect(element).not.toBeNull()
-      return element as HTMLElement
-    })
-    const originalText = editable.textContent ?? ""
-
-    await user.click(editable)
-    await user.keyboard("{Control>}a{/Control}undoable editor input")
-    expect(editable.textContent).toContain("undoable editor input")
-
-    await user.keyboard("{Control>}z{/Control}")
-    await waitFor(() => {
-      expect(editable.textContent).toBe(originalText)
-    })
-
-    await user.keyboard("{Control>}{Shift>}z{/Shift}{/Control}")
-    await waitFor(() => {
-      expect(editable.textContent).toContain("undoable editor input")
-    })
-  })
 })

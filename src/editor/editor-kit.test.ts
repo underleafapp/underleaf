@@ -94,6 +94,7 @@ describe("EditorKit", () => {
     expect(keys).toContain("blockSelection")
     expect(keys).toContain("autoformatShortcuts")
     expect(keys).toContain("dnd")
+    expect(keys).toContain("history")
     expect(keys).toContain("trailingBlock")
   })
 
