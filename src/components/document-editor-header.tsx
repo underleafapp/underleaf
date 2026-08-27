@@ -211,11 +211,53 @@ export function DocumentEditorHeader({
           <div className="h-4 w-px bg-border/60 shrink-0" />
 
           {/* The page title below is the only title editing surface. */}
-          <div className="min-w-0 max-w-sm sm:max-w-md px-2">
+          <div className="min-w-0 max-w-xs sm:max-w-sm lg:max-w-md px-2">
             <span className="block truncate text-sm font-semibold text-foreground">
               {title}
             </span>
           </div>
+        </div>
+
+        {/* Center: View Mode Switcher (Editor | Split | PDF) */}
+        <div className="hidden lg:flex items-center p-1 bg-secondary/60 rounded-full text-sm shrink-0 mx-2">
+          <button
+            type="button"
+            onClick={() => onViewModeChange('editor')}
+            className={cn(
+              'px-3.5 py-1.5 rounded-full text-xs font-medium transition-all',
+              viewMode === 'editor'
+                ? 'bg-background text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            Editor
+          </button>
+          <button
+            type="button"
+            onClick={() => onViewModeChange('split')}
+            className={cn(
+              'px-3.5 py-1.5 rounded-full text-xs font-medium transition-all',
+              viewMode === 'split'
+                ? 'bg-background text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+            title="Split View: Editor + Live Typst PDF"
+          >
+            Split
+          </button>
+          <button
+            type="button"
+            onClick={() => onViewModeChange('pdf')}
+            className={cn(
+              'px-3.5 py-1.5 rounded-full text-xs font-medium transition-all',
+              viewMode === 'pdf'
+                ? 'bg-background text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+            title="Typst PDF Preview"
+          >
+            PDF
+          </button>
         </div>
 
         {/* Right: Actions */}
@@ -223,51 +265,9 @@ export function DocumentEditorHeader({
           <DocumentHealthV2 editor={editor} onRetrySave={onRetrySave} />
           <SaveStatusIndicator saveStatus={saveStatus} isDirty={isDirty} />
 
-          {/* View Mode Switcher (Editor | Split | PDF) */}
-          <div className="hidden sm:flex absolute left-1/2 -translate-x-1/2 items-center p-1 bg-secondary/60 rounded-full text-sm">
-            <button
-              type="button"
-              onClick={() => onViewModeChange('editor')}
-              className={cn(
-                'px-4 py-2 rounded-full text-sm font-medium transition-all',
-                viewMode === 'editor'
-                  ? 'bg-background text-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              Editor
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewModeChange('split')}
-              className={cn(
-                'px-4 py-2 rounded-full text-sm font-medium transition-all',
-                viewMode === 'split'
-                  ? 'bg-background text-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
-              title="Split View: Editor + Live Typst PDF"
-            >
-              Split
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewModeChange('pdf')}
-              className={cn(
-                'px-4 py-2 rounded-full text-sm font-medium transition-all',
-                viewMode === 'pdf'
-                  ? 'bg-background text-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
-              title="Typst PDF Preview"
-            >
-              PDF
-            </button>
-          </div>
-
           <DropdownMenu>
             <DropdownMenuTrigger
-              className="flex sm:hidden items-center gap-1 h-8 px-2.5 rounded-full bg-secondary/60 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="flex lg:hidden items-center gap-1 h-8 px-2.5 rounded-full bg-secondary/60 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               aria-label="Change document view"
             >
               {viewMode === 'editor' ? 'Editor' : viewMode === 'split' ? 'Split' : 'PDF'}
@@ -276,7 +276,7 @@ export function DocumentEditorHeader({
             <DropdownMenuContent align="end" className="w-32">
               <DropdownMenuItem onClick={() => onViewModeChange('editor')}>Editor</DropdownMenuItem>
               <DropdownMenuItem onClick={() => onViewModeChange('pdf')}>PDF preview</DropdownMenuItem>
-              <DropdownMenuItem disabled onClick={() => onViewModeChange('split')}>Split view</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onViewModeChange('split')}>Split view</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -319,6 +319,7 @@ export function DocumentEditorHeader({
           <DropdownMenu>
             <DropdownMenuTrigger
               disabled={isExporting}
+              aria-label="Export document"
               className="flex items-center gap-1.5 h-8.5 px-3.5 rounded-full text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 select-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <ExportIcon className="size-3.5" />

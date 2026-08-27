@@ -47,6 +47,9 @@ export function FixedToolbarButtons() {
           <ToolbarGroup className="flex!">
             <InsertToolbarButton />
             <TurnIntoToolbarButton />
+          </ToolbarGroup>
+
+          <ToolbarGroup className="hidden! sm:flex!">
             <FontSizeToolbarButton />
           </ToolbarGroup>
 

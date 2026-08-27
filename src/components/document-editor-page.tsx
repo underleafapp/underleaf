@@ -4,6 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Link } from '@tanstack/react-router';
 
 import { Plate, useEditorSelector } from 'platejs/react';
+import { DndPlugin } from '@platejs/dnd';
 import { SpinnerGapIcon } from '@phosphor-icons/react';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
@@ -30,6 +31,7 @@ import { markPerformance } from '@/lib/performance';
 import { useOptionalCommandMenu, useRegisterCommands, type Command } from '@/components/command-menu-context';
 import { EDITOR_ACTIONS } from '@/editor/action-registry';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { moveSelectedBlocks } from '@/components/editor/transforms';
 
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
 const ExportDialog = lazy(() => import('@/components/export-dialog').then((module) => ({ default: module.ExportDialog })));
@@ -130,6 +132,12 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   }, [editor, showFixedToolbar]);
 
   useEffect(() => {
+    if (scrollContainerRef.current) {
+      editor.setOption(DndPlugin, 'scrollerProps', { containerRef: scrollContainerRef });
+    }
+  }, [editor, viewMode]);
+
+  useEffect(() => {
     const handleOpenSource = (event: Event) => {
       const id = (event as CustomEvent<{ id?: unknown }>).detail?.id;
       if (typeof id === 'string' && id.length > 0) setSourceBlockId(id);
@@ -139,18 +147,74 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   }, []);
 
   useEffect(() => {
-    const handleDuplicateShortcut = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'd' || event.shiftKey || event.altKey) return;
+    const handleGlobalShortcuts = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target?.closest('input, textarea, [contenteditable="false"]')) return;
-      const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
-      if (selection.getNodes({ sort: true }).length === 0) return;
-      event.preventDefault();
-      editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate();
-      editor.tf.focus();
+
+      const isMod = event.metaKey || event.ctrlKey;
+      const isAlt = event.altKey;
+      const isShift = event.shiftKey;
+      const key = event.key.toLowerCase();
+
+      // Duplicate: Mod+D
+      if (isMod && key === 'd' && !isShift && !isAlt) {
+        const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
+        if (selection.getNodes({ sort: true }).length > 0) {
+          event.preventDefault();
+          editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate();
+          editor.tf.focus();
+        }
+        return;
+      }
+
+      // Move selected blocks: Alt+Shift+ArrowUp / Alt+Shift+ArrowDown or Mod+Shift+ArrowUp/Down
+      if ((isAlt && isShift) || (isMod && isShift)) {
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          moveSelectedBlocks(editor, 'up');
+          return;
+        }
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          moveSelectedBlocks(editor, 'down');
+          return;
+        }
+      }
+
+      // Escape to select current block (Block mode)
+      if (event.key === 'Escape' && !isMod && !isAlt && !isShift) {
+        const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
+        if (blockSelection.getNodes({ sort: true }).length === 0 && editor.selection) {
+          const topLevelIndex = editor.selection.anchor.path[0];
+          const activeNode = editor.children[topLevelIndex] as { id?: string } | undefined;
+          if (activeNode?.id) {
+            event.preventDefault();
+            blockSelection.set(activeNode.id);
+          }
+        }
+        return;
+      }
+
+      // Enter to edit selected block (Text mode)
+      if (event.key === 'Enter' && !isMod && !isAlt && !isShift) {
+        const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
+        const selectedNodes = blockSelection.getNodes({ sort: true });
+        if (selectedNodes.length > 0) {
+          event.preventDefault();
+          const firstPath = selectedNodes[0][1];
+          blockSelection.unselect();
+          const startPoint = editor.api.start(firstPath);
+          if (startPoint) {
+            editor.tf.select(startPoint);
+          }
+          editor.tf.focus();
+        }
+        return;
+      }
     };
-    window.document.addEventListener('keydown', handleDuplicateShortcut);
-    return () => window.document.removeEventListener('keydown', handleDuplicateShortcut);
+
+    window.document.addEventListener('keydown', handleGlobalShortcuts);
+    return () => window.document.removeEventListener('keydown', handleGlobalShortcuts);
   }, [editor]);
 
   const handleReloadRemote = useCallback((value: import('platejs').Value, version: number, title: string) => {
@@ -392,6 +456,22 @@ function DocumentEditorCommands({
         if (selectedBlockIds.length === 0) return;
         editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate();
         editor.tf.focus();
+      },
+    },
+    {
+      ...EDITOR_ACTIONS.moveBlockUp,
+      keywords: [...EDITOR_ACTIONS.moveBlockUp.keywords],
+      disabled: selectedBlockIds.length === 0,
+      onSelect: () => {
+        moveSelectedBlocks(editor, 'up');
+      },
+    },
+    {
+      ...EDITOR_ACTIONS.moveBlockDown,
+      keywords: [...EDITOR_ACTIONS.moveBlockDown.keywords],
+      disabled: selectedBlockIds.length === 0,
+      onSelect: () => {
+        moveSelectedBlocks(editor, 'down');
       },
     },
     {

@@ -12,6 +12,7 @@ export const DndKit = [
   DndPlugin.configure({
     options: {
       enableScroller: true,
+      scrollerProps: {},
       onDropFiles: ({ dragItem, editor, target }) => {
         editor
           .getTransforms(PlaceholderPlugin)
