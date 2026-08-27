@@ -133,10 +133,12 @@ export function plateToTypst(
   }
 
   // Top-level Plate nodes
-  for (const node of value) {
+  for (const [index, node] of value.entries()) {
     if (!node || typeof node !== "object") continue
     const el = node as TElement
-    const id = typeof el.id === "string" && el.id ? el.id : crypto.randomUUID()
+    // IDs are used in source maps and media cache keys. A deterministic
+    // fallback keeps documents with malformed/missing Plate IDs cacheable.
+    const id = typeof el.id === "string" && el.id ? el.id : `block-${index}`
     const out = renderNode(el, renderContext)
     if (out && out.trim()) {
       blockOutputs.push({ blockId: id, output: out })

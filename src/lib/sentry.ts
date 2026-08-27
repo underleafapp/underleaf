@@ -12,10 +12,13 @@ export function initSentry() {
     environment: APP_ENV,
     release: `underleaf@${APP_VERSION}`,
     tracesSampleRate: APP_ENV === "production" ? 0.1 : 1.0,
-    replaysSessionSampleRate: APP_ENV === "production" ? 0.1 : 0,
-    replaysOnErrorSampleRate: 1.0,
+    // Replay/rrweb is intentionally opt-in. Loading it for every production
+    // session adds a large startup/runtime tax and can capture sensitive
+    // document content; enable it only through a dedicated diagnostic build.
+    replaysSessionSampleRate: 0,
+    replaysOnErrorSampleRate: 0,
     integrations: APP_ENV === "production"
-      ? [Sentry.browserTracingIntegration(), Sentry.replayIntegration()]
+      ? [Sentry.browserTracingIntegration()]
       : [],
   })
 }

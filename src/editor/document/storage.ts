@@ -6,6 +6,7 @@ import {
   UNDERLEAF_DOCUMENT_SCHEMA,
   type UnderleafDocument,
 } from "./schema"
+import { markPerformance, measurePerformance } from "@/lib/performance"
 
 export class DocumentStorageError extends Error {
   public readonly status?: number
@@ -50,6 +51,8 @@ export async function saveDocumentV2(
   }
 
   const body = JSON.stringify({ ...parsed.data, clientVersion: options.clientVersion })
+  markPerformance("underleaf.save-start", { payloadBytes: new TextEncoder().encode(body).byteLength })
+  const saveStarted = typeof performance !== "undefined" ? performance.now() : 0
 
   const res = await fetch(getApiUrl(`/api/drafts/${document.id}`), {
     method: "PUT",
@@ -73,6 +76,9 @@ export async function saveDocumentV2(
   }
 
   const data = await res.json().catch(() => ({})) as { version?: number }
+  const durationMs = saveStarted > 0 ? Math.round(performance.now() - saveStarted) : null
+  markPerformance("underleaf.save-complete", { durationMs })
+  measurePerformance("underleaf.save-duration", "underleaf.save-start", "underleaf.save-complete")
   return { version: data.version ?? 1 }
 }
 

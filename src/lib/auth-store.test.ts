@@ -12,7 +12,7 @@ const { mockToast, mockApplyOnboardingState, mockGetUserId, mockCaptureSentry, m
 vi.mock("sonner", () => ({ toast: mockToast }))
 vi.mock("@/lib/utils", () => ({ getUserId: mockGetUserId }))
 vi.mock("@/lib/onboarding", () => ({ applyUserOnboardingState: mockApplyOnboardingState }))
-vi.mock("@/lib/sentry", () => ({ captureSentryException: mockCaptureSentry }))
+vi.mock("@/lib/report-error", () => ({ captureSentryExceptionDeferred: mockCaptureSentry }))
 vi.mock("@/lib/client-logger", () => ({ logger: mockLogger }))
 
 const USER = { id: "user-1", email: "test@test.com", name: "Test", avatar_url: null, plan: "free" }

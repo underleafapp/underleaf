@@ -3,7 +3,7 @@ import { toast } from "sonner"
 import { getUserId } from "@/lib/utils"
 import { applyUserOnboardingState } from "@/lib/onboarding"
 import { logger } from "@/lib/client-logger"
-import { captureSentryException } from "@/lib/sentry"
+import { captureSentryExceptionDeferred } from "@/lib/report-error"
 
 export interface User {
   id: string
@@ -52,7 +52,7 @@ const MIGRATE_FAILURE_KINDS = ["status", "incomplete", "exception"] as const
 
 function reportMigrateFailure(kind: (typeof MIGRATE_FAILURE_KINDS)[number], error: Error): void {
   if (!shouldReportMigrateFailure(kind)) return
-  captureSentryException(error, { context: "migrateSessions" })
+  captureSentryExceptionDeferred(error, { context: "migrateSessions" })
 }
 
 function shouldReportMigrateFailure(kind: string): boolean {
@@ -134,7 +134,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       await fetch("/api/auth/signout", { method: "POST", credentials: "same-origin" })
     } catch (err) {
       logger.warn(`[auth] signOut failed: ${err instanceof Error ? err.message : String(err)}`)
-      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "signOut" })
+      captureSentryExceptionDeferred(err instanceof Error ? err : new Error(String(err)), { context: "signOut" })
     }
     applyUserOnboardingState(null)
     set({ user: null, effectiveUserId: getUserId() })

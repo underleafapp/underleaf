@@ -272,3 +272,20 @@ export function cssFontStack(value?: string | null): string | undefined {
 export function catalogFontUrls(): string[] {
   return FONT_CATALOG.flatMap((f) => fontFacesForFamily(f).map((face) => f.files[face]).filter((url): url is string => Boolean(url)))
 }
+
+/** Return only the files needed by the supplied stored font values. */
+export function catalogFontUrlsForFamilies(values: Iterable<string | null | undefined>): string[] {
+  const families = new Set<FontFamily>()
+  for (const value of values) {
+    const id = fontIdForStoredValue(value)
+    if (id) {
+      const family = byId.get(id)
+      if (family) families.add(family)
+    }
+  }
+  return Array.from(families).flatMap((family) =>
+    fontFacesForFamily(family)
+      .map((face) => family.files[face])
+      .filter((url): url is string => Boolean(url)),
+  )
+}

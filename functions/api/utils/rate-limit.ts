@@ -14,6 +14,27 @@ const RETRY_SQL = `
   WHERE window_start < ? OR count < ?
 `
 
+let callsSinceCleanup = 0
+let cleanupPromise: Promise<void> | null = null
+
+/** Best-effort maintenance kept off the request critical path. */
+export async function cleanupExpiredRateLimits(db: D1Database, now = Date.now()): Promise<void> {
+  try {
+    await db.prepare("DELETE FROM rate_limits WHERE expires_at < ?").bind(now).run()
+  } catch (err) {
+    console.error("[rate-limit] cleanup error:", err)
+  }
+}
+
+function maybeCleanup(db: D1Database, now: number): void {
+  callsSinceCleanup += 1
+  if (callsSinceCleanup < 256 || cleanupPromise) return
+  callsSinceCleanup = 0
+  cleanupPromise = cleanupExpiredRateLimits(db, now).finally(() => {
+    cleanupPromise = null
+  })
+}
+
 // `identity` is the throttled subject — an authenticated user ID where the
 // endpoint requires auth, otherwise the client IP.
 export async function isRateLimited(
@@ -28,6 +49,7 @@ export async function isRateLimited(
   const windowStartThreshold = now - (periodSeconds * 1000)
   // Auto-expire rows after 2x the period (plus 2 min buffer)
   const expiresAt = now + (periodSeconds * 1000 * 2) + 120_000
+  maybeCleanup(db, now)
 
   try {
     const result = await db.prepare(RETRY_SQL).bind(

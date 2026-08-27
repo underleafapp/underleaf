@@ -1,4 +1,4 @@
-import { TrailingBlockPlugin } from "platejs"
+import { HistoryPlugin, TrailingBlockPlugin } from "platejs"
 
 import { AlignKit } from "@/components/editor/plugins/align-kit"
 import { AutoformatKit } from "@/components/editor/plugins/autoformat-kit"
@@ -44,6 +44,9 @@ export const EditorKit = [
   // own select-all behavior (notably tables, code blocks, and columns).
   // Keeping this first makes Cmd/Ctrl+A deterministic across block types.
   ...BlockSelectionKit,
+  // Keep Slate history in the shared kit so every editor surface has the
+  // same undo/redo semantics, including keyboard shortcuts and toolbar actions.
+  HistoryPlugin,
 
   // Elements
   ...BasicBlocksKit,

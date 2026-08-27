@@ -243,6 +243,8 @@ function recentsFile() {
 async function readyApp() {
   await importMain()
   await flush()
+  win().emit("ready-to-show")
+  await flush()
 }
 
 beforeEach(() => {
@@ -282,9 +284,12 @@ afterEach(() => {
 })
 
 describe("module bootstrap", () => {
-  it("throws at load when node-pty is broken", async () => {
+  it("reports a lazy node-pty failure when the terminal is first opened", async () => {
     mocks.ptyModule.spawn = undefined
-    await expect(importMain()).rejects.toThrow("node-pty failed to load")
+    await readyApp()
+    await expect(
+      getIpcHandler()({ sender: win().webContents }, "start_terminal", undefined),
+    ).rejects.toThrow("node-pty failed to load")
   })
 
   it("names the app before any wiring happens", async () => {
@@ -433,7 +438,8 @@ describe("startup wiring", () => {
 
 describe("window lifecycle", () => {
   it("shows the window only after ready-to-show", async () => {
-    await readyApp()
+    await importMain()
+    await flush()
     expect(win().show).not.toHaveBeenCalled()
     win().emit("ready-to-show")
     expect(win().show).toHaveBeenCalled()

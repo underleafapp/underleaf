@@ -1,5 +1,4 @@
 import { logger } from "@/lib/client-logger"
-import { captureSentryException } from "@/lib/sentry"
 
 export interface ErrorReport {
   message: string
@@ -74,6 +73,21 @@ function toError(body: { message: string; stack?: string }): Error {
   return err
 }
 
+/**
+ * Keep Sentry's SDK out of the application shell and route entry chunks. The
+ * error-reporting call remains fire-and-forget because telemetry must never
+ * delay or fail the user-visible operation that discovered the error.
+ */
+export function captureSentryExceptionDeferred(
+  error: Error,
+  context?: Record<string, unknown>,
+  fingerprint?: string[],
+): void {
+  void import("@/lib/sentry")
+    .then(({ captureSentryException }) => captureSentryException(error, context, fingerprint))
+    .catch(() => undefined)
+}
+
 function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
   if (isBenignBrowserError(body.message, body.stack)) return
   const payload: ErrorReport = {
@@ -90,7 +104,7 @@ function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
     componentStack: body.componentStack,
   })
 
-  captureSentryException(toError(body), { componentStack: body.componentStack })
+  captureSentryExceptionDeferred(toError(body), { componentStack: body.componentStack })
 
   if (navigator.sendBeacon) {
     navigator.sendBeacon("/api/log-error", JSON.stringify(payload))

@@ -7,13 +7,19 @@ import { routeTree } from "./routeTree.gen"
 import { ThemeProvider } from "@/lib/theme-provider"
 import { ThemeShortcut } from "@/lib/theme-shortcut"
 import { installGlobalErrorHandlers } from "@/lib/report-error"
-import { reportWebVitals } from "@/lib/web-vitals"
-import { initSentry } from "@/lib/sentry"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { staleReloadGuard } from "@/lib/stale-bundle-guard"
 import { isDesktop, isMacOS } from "@/lib/desktop-env"
 import { markNewSignupPending } from "@/lib/onboarding"
 import "./index.css"
+
+function markShellPerformance(name: string): void {
+  try {
+    performance.mark(name)
+  } catch {
+    // Startup instrumentation must never affect the product path.
+  }
+}
 
 // Capture this before route guards can redirect the OAuth callback away from
 // the landing page. The editor consumes it after the onboarding tour ends.
@@ -49,11 +55,33 @@ window.addEventListener("error", (event) => {
   }
 })
 
-initSentry()
 if (!isAnalyticsOptedOut()) {
-  reportWebVitals()
+  const startTelemetry = () => {
+    void import("@/lib/web-vitals").then(({ reportWebVitals }) => reportWebVitals())
+  }
+  if ("requestIdleCallback" in window) {
+    window.requestIdleCallback(startTelemetry, { timeout: 2500 })
+  } else {
+    globalThis.setTimeout(startTelemetry, 1000)
+  }
 }
 installGlobalErrorHandlers()
+const startLongTaskObserver = () => {
+  void import("@/lib/performance").then(({ observeLongTasks }) => {
+    observeLongTasks((durationMs) => {
+      try {
+        performance.mark("underleaf.long-task", { detail: { durationMs: Math.round(durationMs) } })
+      } catch {
+        // Startup instrumentation must never affect the product path.
+      }
+    })
+  })
+}
+if ("requestIdleCallback" in window) {
+  window.requestIdleCallback(startLongTaskObserver, { timeout: 3000 })
+} else {
+  globalThis.setTimeout(startLongTaskObserver, 1500)
+}
 
 const queryClient = new QueryClient()
 
@@ -81,3 +109,6 @@ createRoot(document.getElementById("root")!).render(
     </IconContext.Provider>
   </StrictMode>
 )
+
+markShellPerformance("underleaf.app-mounted")
+window.requestAnimationFrame(() => markShellPerformance("underleaf.shell-ready"))

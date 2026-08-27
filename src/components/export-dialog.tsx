@@ -3,7 +3,6 @@
 import * as React from 'react';
 import type { PlateEditor } from 'platejs/react';
 import type { Value } from 'platejs';
-import { Document, Page, pdfjs } from 'react-pdf';
 import {
   ArrowCounterClockwiseIcon,
   BookOpenIcon,
@@ -55,8 +54,7 @@ import { downloadBlob } from '@/lib/storage-adapter';
 import { CompileError } from '@/lib/typst';
 import { Analytics, trackEvent } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
-
-pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+import { PdfViewer } from '@/components/pdf-viewer';
 
 export interface ExportDialogProps {
   open: boolean;
@@ -529,25 +527,17 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                       <Button variant="outline" size="sm" onClick={() => setRetryNonce((n) => n + 1)}>Try again</Button>
                     </div>
                   ) : pdfUrl ? (
-                    <Document
-                      file={pdfUrl}
-                      key={pdfUrl}
-                      loading={null}
-                      onLoadSuccess={({ numPages }) => setPageCount(Math.max(1, numPages))}
-                      className="flex flex-col items-center gap-4 py-2"
-                    >
-                      {Array.from({ length: pageCount }, (_, index) => (
-                        <Page
-                          key={index + 1}
-                          pageNumber={index + 1}
-                          width={280}
-                          devicePixelRatio={Math.min(window.devicePixelRatio || 1, 2)}
-                          renderTextLayer={false}
-                          renderAnnotationLayer={false}
-                          className="overflow-hidden rounded-md border border-border/60 bg-white shadow-md"
-                        />
-                      ))}
-                    </Document>
+                    <div className="h-full min-h-[340px] w-full max-w-[360px]">
+                      <PdfViewer
+                        key={pdfUrl}
+                        pdfUrl={pdfUrl}
+                        scale={0.85}
+                        enablePinchToResize={false}
+                        renderTextLayer={false}
+                        renderAnnotationLayer={false}
+                        onPageCountChange={(count) => setPageCount(Math.max(1, count))}
+                      />
+                    </div>
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-muted-foreground">
                         <SpinnerGapIcon className="size-5 animate-spin" />

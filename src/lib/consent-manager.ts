@@ -17,6 +17,9 @@ export function setAnalyticsOptOut(optedOut: boolean): void {
       localStorage.removeItem(ANALYTICS_OPT_OUT_KEY)
     }
   } catch {}
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("underleaf:analytics-consent"))
+  }
 }
 
 export function isNoticeDismissed(): boolean {

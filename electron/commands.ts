@@ -38,7 +38,7 @@ export interface SystemPort {
 
 export interface PtyPort {
   isRunning(): boolean
-  start(): void
+  start(): void | Promise<void>
   stop(): void
   write(data: string): void
   resize(cols: number, rows: number): void
@@ -270,8 +270,8 @@ export async function openExternal(
   await ctx.system.openExternal(parsed.toString())
 }
 
-export function startTerminal(ctx: CommandContext): void {
-  ctx.pty.start()
+export async function startTerminal(ctx: CommandContext): Promise<void> {
+  await ctx.pty.start()
 }
 
 export function stopTerminal(ctx: CommandContext): void {
@@ -546,8 +546,7 @@ export async function dispatch(
     case "delete_file":
       return deleteFile(ctx, args)
     case "start_terminal":
-      startTerminal(ctx)
-      return undefined
+      return startTerminal(ctx)
     case "write_terminal":
       writeTerminal(ctx, args)
       return undefined

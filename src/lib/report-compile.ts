@@ -1,6 +1,6 @@
 import { CompileError, type CompileErrorKind } from "./typst"
 import { logger } from "./client-logger"
-import { captureSentryException } from "./sentry"
+import { captureSentryExceptionDeferred } from "./report-error"
 import { Analytics } from "./analytics"
 
 const MAX_FIRST_ERROR = 500
@@ -67,7 +67,7 @@ export function reportCompileError(err: CompileError): void {
   })
 
   if (SENTRY_KINDS.has(kind)) {
-    captureSentryException(
+    captureSentryExceptionDeferred(
       err,
       { context: "compile" },
       ["compile-error", kind, (firstError ?? err.message).slice(0, MAX_FINGERPRINT_SEGMENT)],

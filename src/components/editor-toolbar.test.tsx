@@ -20,7 +20,7 @@ vi.mock("@/lib/theme-provider", () => ({
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: null }),
 }))
-vi.mock("@/components/command-menu", () => ({
+vi.mock("@/components/command-menu-context", () => ({
   useCommandMenu: () => mockCmdMenu,
 }))
 vi.mock("@/lib/desktop-env", () => ({

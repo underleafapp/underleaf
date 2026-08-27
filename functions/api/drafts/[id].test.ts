@@ -417,7 +417,6 @@ describe("onRequestPut", () => {
       .mockResolvedValueOnce({ version: 1 })
       .mockResolvedValueOnce({ author_id: "other-author" })
     runMock
-      .mockResolvedValueOnce({ meta: { changes: 1 } })  // draft upsert
       .mockResolvedValueOnce({ meta: { changes: 0 } })  // usage insert conflicts
     const ctx = makeContext({
       env: { DB: db },

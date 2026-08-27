@@ -1,15 +1,81 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Outlet, createRootRoute } from "@tanstack/react-router"
 import { Toaster } from "@/components/ui/sonner"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { NotFoundPage } from "@/components/not-found"
 import { OfflineBanner } from "@/components/offline-banner"
 import { AuthProvider, useAuth } from "@/lib/auth"
-import { AnalyticsProvider } from "@/components/analytics-provider"
-import { CommandMenuProvider } from "@/components/command-menu"
 import { isDesktop } from "@/lib/desktop-env"
 import { bind } from "cuelume"
 import { toast } from "sonner"
+import { isAnalyticsOptedOut } from "@/lib/consent-manager"
+
+const COMMAND_MENU_OPEN_EVENT = "underleaf:command-menu-open"
+
+function DeferredAnalyticsProvider({ children }: { children: ReactNode }) {
+  const [Provider, setProvider] = useState<React.ComponentType<{ children: ReactNode }> | null>(null)
+
+  useEffect(() => {
+    let active = true
+    const load = () => {
+      if (isAnalyticsOptedOut()) return
+      void import("@/components/analytics-provider").then((module) => {
+        if (active) setProvider(() => module.AnalyticsProvider)
+      })
+    }
+    const idle = "requestIdleCallback" in window
+      ? window.requestIdleCallback(load, { timeout: 3000 })
+      : globalThis.setTimeout(load, 1500)
+    window.addEventListener("underleaf:analytics-consent", load)
+    return () => {
+      active = false
+      window.removeEventListener("underleaf:analytics-consent", load)
+      if (typeof idle === "number") {
+        if ("cancelIdleCallback" in window) window.cancelIdleCallback(idle)
+        else globalThis.clearTimeout(idle)
+      }
+    }
+  }, [])
+
+  return Provider ? <Provider>{children}</Provider> : <>{children}</>
+}
+
+function DeferredCommandMenuProvider({ children }: { children: ReactNode }) {
+  const [Provider, setProvider] = useState<React.ComponentType<{ children: ReactNode }> | null>(null)
+
+  useEffect(() => {
+    let active = true
+    let pendingOpen = false
+    const load = () => {
+      void import("@/components/command-menu").then((module) => {
+        if (!active) return
+        setProvider(() => module.CommandMenuProvider)
+        if (pendingOpen) {
+          globalThis.setTimeout(() => window.dispatchEvent(new Event(COMMAND_MENU_OPEN_EVENT)), 0)
+          pendingOpen = false
+        }
+      })
+    }
+    const requestOpen = () => {
+      pendingOpen = true
+      load()
+    }
+    const idle = "requestIdleCallback" in window
+      ? window.requestIdleCallback(load, { timeout: 3500 })
+      : globalThis.setTimeout(load, 2000)
+    window.addEventListener(COMMAND_MENU_OPEN_EVENT, requestOpen)
+    return () => {
+      active = false
+      window.removeEventListener(COMMAND_MENU_OPEN_EVENT, requestOpen)
+      if (typeof idle === "number") {
+        if ("cancelIdleCallback" in window) window.cancelIdleCallback(idle)
+        else globalThis.clearTimeout(idle)
+      }
+    }
+  }, [])
+
+  return Provider ? <Provider>{children}</Provider> : <>{children}</>
+}
 
 function CheckoutHandler() {
   const { refreshUser } = useAuth()
@@ -73,15 +139,15 @@ function RootLayout() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <AnalyticsProvider>
+        <DeferredAnalyticsProvider>
           <div className="min-h-screen bg-background text-foreground antialiased mac:bg-transparent mac:dark:bg-transparent">
             <OfflineBanner />
-            <CommandMenuProvider>
+            <DeferredCommandMenuProvider>
               <Outlet />
-            </CommandMenuProvider>
+            </DeferredCommandMenuProvider>
             <CheckoutHandler />
           </div>
-        </AnalyticsProvider>
+        </DeferredAnalyticsProvider>
         <Toaster />
       </AuthProvider>
     </ErrorBoundary>
