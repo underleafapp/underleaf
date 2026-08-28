@@ -83,7 +83,7 @@ export function ChatSidebar({
               <CursorIcon weight="fill" className="size-4" />
             </div>
             <div className="flex flex-col min-w-0">
-              <span className="text-xs font-semibold text-foreground tracking-tight">AI Assistant</span>
+              <span className="text-xs font-semibold text-foreground tracking-tight">AI Agent</span>
               {status === "thinking" && <span className="text-[10px] text-primary animate-pulse">Thinking…</span>}
               {status === "compiling" && <span className="text-[10px] text-amber-600 dark:text-amber-400">Compiling…</span>}
               <span className="text-[10px] text-muted-foreground truncate">{title || "Untitled document"}</span>
@@ -97,8 +97,8 @@ export function ChatSidebar({
               if (isMobileSheet) onMobileOpenChange?.(false)
               else onOpenChange(false)
             }}
-            title="Close assistant (⌘J)"
-            aria-label="Close assistant"
+            title="Close AI agent (⌘J)"
+            aria-label="Close AI agent"
             className="size-7 shrink-0 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
           >
             <XIcon className="size-3.5" />
@@ -135,7 +135,7 @@ export function ChatSidebar({
       <aside
         data-slot="chat-sidebar"
         data-state={open ? "open" : "closed"}
-        aria-label="AI Document Assistant"
+        aria-label="AI Document Agent"
         className={cn(
           "hidden md:flex flex-col border-l border-border/60 bg-background transition-[width,opacity] duration-200 ease-in-out shrink-0 overflow-hidden z-20",
           open ? "w-80 lg:w-92 xl:w-96 opacity-100" : "w-0 opacity-0 pointer-events-none border-l-0",
@@ -154,7 +154,7 @@ export function ChatSidebar({
             className="md:hidden w-[min(24rem,calc(100vw-1rem))] p-0 gap-0 border-l border-border/60"
           >
             <SheetHeader className="sr-only">
-              <SheetTitle>AI Document Assistant</SheetTitle>
+              <SheetTitle>AI Document Agent</SheetTitle>
             </SheetHeader>
             {mobileOpen && renderContent(true)}
           </SheetContent>

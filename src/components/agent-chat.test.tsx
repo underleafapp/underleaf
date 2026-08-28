@@ -171,12 +171,12 @@ const defaultProps = {
 describe("AgentChat", () => {
   it("renders trigger button by default", () => {
     render(<AgentChat {...defaultProps} />)
-    expect(screen.getByTitle("AI Document Assistant")).toBeInTheDocument()
+    expect(screen.getByTitle("AI Document Agent")).toBeInTheDocument()
   })
 
   it("hides trigger when hideTrigger is true", () => {
     render(<AgentChat {...defaultProps} hideTrigger />)
-    expect(screen.queryByTitle("AI Document Assistant")).not.toBeInTheDocument()
+    expect(screen.queryByTitle("AI Document Agent")).not.toBeInTheDocument()
   })
 
   it("renders embedded mode without sheet wrapper", () => {

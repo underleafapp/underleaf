@@ -48,15 +48,15 @@ export function DocumentRightSidebar({
 
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
-        <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border/60 bg-transparent px-2.5">
-          <div className="flex min-w-0 flex-1 items-center gap-1 rounded-xl border border-border/60 bg-background/30 p-1">
+        <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border/60 bg-transparent px-2.5">
+          <div className="flex w-fit max-w-full min-w-0 items-center gap-0.5 rounded-full border border-border/60 bg-background/30 p-0.5 shadow-xs">
             <button
               type="button"
               aria-label="PDF preview panel"
               aria-pressed={tab === "preview"}
               onClick={() => onTabChange("preview")}
               className={cn(
-                "flex h-8 min-w-0 flex-1 items-center justify-center rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
+                "flex h-7 min-w-0 items-center justify-center rounded-full px-3 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground",
                 tab === "preview" && "bg-background text-foreground shadow-xs",
               )}
             >
@@ -64,16 +64,16 @@ export function DocumentRightSidebar({
             </button>
             <button
               type="button"
-              aria-label="AI assistant panel"
+              aria-label="AI agent panel"
               aria-pressed={tab === "chat"}
               onClick={() => onTabChange("chat")}
               className={cn(
-                "flex h-8 min-w-0 flex-1 items-center justify-center rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
+                "flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground",
                 tab === "chat" && "bg-background text-foreground shadow-xs",
               )}
             >
               <CursorIcon weight="fill" className="size-3.5 shrink-0 text-primary" />
-              <span className="truncate">AI assistant</span>
+              <span className="truncate">AI agent</span>
             </button>
           </div>
           <Button
@@ -82,7 +82,7 @@ export function DocumentRightSidebar({
             onClick={close}
             title="Close side panel"
             aria-label="Close side panel"
-            className="size-7 shrink-0 rounded-lg text-muted-foreground hover:text-foreground"
+            className="size-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
           >
             <XIcon className="size-3.5" />
           </Button>

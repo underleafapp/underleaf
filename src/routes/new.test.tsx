@@ -209,9 +209,9 @@ describe("/new route", () => {
     expect(typeof saved.id).toBe("string")
   })
 
-  it("renders the right side panel and AI Assistant toggle", async () => {
+  it("renders the right side panel and AI Agent toggle", async () => {
     const { container } = renderPage()
-    expect(await screen.findByRole("button", { name: "AI assistant panel" })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "AI agent panel" })).toBeInTheDocument()
 
     // Initially sidebar is closed (or open depending on state)
     const aside = container.querySelector("[data-slot='right-sidebar']")

@@ -2244,7 +2244,7 @@ export function AgentChat({
           size="icon-sm"
           onClick={() => setIsOpen(!isOpen)}
           className={cn(isOpen && "bg-accent")}
-          title="AI Document Assistant"
+          title="AI Document Agent"
         >
           {status === "thinking" ? (
             <SpinnerGapIcon className="size-4 animate-spin" />
@@ -2261,7 +2261,7 @@ export function AgentChat({
       ) : (
         <Sheet open={isOpen} onOpenChange={setIsOpen}>
           <SheetContent side="bottom" className="h-[80vh] max-h-[600px] p-0 flex flex-col pb-[env(safe-area-inset-bottom)]" showCloseButton={false}>
-            <SheetTitle className="sr-only">AI Document Assistant</SheetTitle>
+            <SheetTitle className="sr-only">AI Document Agent</SheetTitle>
             {chatContent}
           </SheetContent>
         </Sheet>

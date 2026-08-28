@@ -58,8 +58,8 @@ export const EDITOR_ACTIONS = {
   },
   toggleChatSidebar: {
     id: 'editor.toggle-chat-sidebar',
-    label: 'Toggle AI Assistant',
-    description: 'Show or hide the AI assistant sidebar',
+    label: 'Toggle AI Agent',
+    description: 'Show or hide the AI agent sidebar',
     shortcut: '⌘J',
     keywords: ['ai', 'agent', 'chat', 'assistant', 'sidebar', 'copilot'],
   },

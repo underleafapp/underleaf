@@ -43,7 +43,7 @@ describe("DocumentRightSidebar", () => {
     const onTabChange = vi.fn()
     renderSidebar({ onTabChange })
 
-    fireEvent.click(screen.getByRole("button", { name: "AI assistant panel" }))
+    fireEvent.click(screen.getByRole("button", { name: "AI agent panel" }))
     expect(onTabChange).toHaveBeenCalledWith("chat")
   })
 
