@@ -47,11 +47,11 @@ describe("ChatSidebar", () => {
       />
     )
 
-    expect(screen.getByText("AI Assistant")).toBeInTheDocument()
+    expect(screen.getByText("AI Agent")).toBeInTheDocument()
     expect(screen.getByText("My Research Paper")).toBeInTheDocument()
     expect(screen.getByTestId("agent-chat")).toBeInTheDocument()
 
-    const closeBtn = screen.getByLabelText("Close assistant")
+    const closeBtn = screen.getByLabelText("Close AI agent")
     fireEvent.click(closeBtn)
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
@@ -95,7 +95,7 @@ describe("ChatSidebar", () => {
       />
     )
 
-    const aside = screen.getByLabelText("AI Document Assistant")
+    const aside = screen.getByLabelText("AI Document Agent")
     expect(aside).toHaveAttribute("data-state", "closed")
     expect(aside).toHaveClass("w-0")
   })

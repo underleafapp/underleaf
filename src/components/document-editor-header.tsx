@@ -126,8 +126,8 @@ export function DocumentEditorHeader({
               variant="ghost"
               size="icon-sm"
               onClick={onOpenMobileChatSidebar}
-              title="Open AI Assistant"
-              aria-label="Open AI Assistant"
+              title="Open AI Agent"
+              aria-label="Open AI Agent"
               className="md:hidden inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
             >
               <CursorIcon weight="fill" className="size-4 text-primary" />
@@ -145,7 +145,7 @@ export function DocumentEditorHeader({
               {onToggleChatSidebar && (
                 <DropdownMenuItem onClick={onToggleChatSidebar}>
                   <CursorIcon className="size-4 text-primary" />
-                  {showChatSidebar ? 'Hide AI Assistant' : 'Show AI Assistant'}
+                  {showChatSidebar ? 'Hide AI Agent' : 'Show AI Agent'}
                   <span className="ml-auto text-xs text-muted-foreground">⌘J</span>
                 </DropdownMenuItem>
               )}

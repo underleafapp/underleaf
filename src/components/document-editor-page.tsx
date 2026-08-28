@@ -206,7 +206,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
         }
       }
 
-      // Toggle AI Assistant sidebar: Mod+J or Mod+Shift+A
+      // Toggle AI Agent sidebar: Mod+J or Mod+Shift+A
       if ((isMod && key === 'j' && !isShift && !isAlt) || (isMod && isShift && key === 'a' && !isAlt)) {
         event.preventDefault();
         toggleChatSidebar();
@@ -408,8 +408,8 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
               <button
                 type="button"
                 onClick={toggleChatSidebar}
-                title="Open AI Assistant (⌘J)"
-                aria-label="Open AI Assistant"
+                title="Open AI Agent (⌘J)"
+                aria-label="Open AI Agent"
                 className="absolute bottom-6 right-6 z-30 hidden size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-all duration-150 hover:bg-primary/90 hover:shadow-xl active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:flex"
               >
                 <CursorIcon weight="fill" className="size-5" />
@@ -576,7 +576,7 @@ function DocumentEditorCommands({
     {
       ...EDITOR_ACTIONS.toggleChatSidebar,
       keywords: [...EDITOR_ACTIONS.toggleChatSidebar.keywords],
-      description: `${showRightSidebar && rightSidebarTab === 'chat' ? 'Hide' : 'Show'} the AI assistant sidebar`,
+      description: `${showRightSidebar && rightSidebarTab === 'chat' ? 'Hide' : 'Show'} the AI agent sidebar`,
       onSelect: onToggleChatSidebar,
     },
     ...(onToggleAppSidebar ? [{
