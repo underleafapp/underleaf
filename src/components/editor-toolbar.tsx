@@ -62,7 +62,6 @@ import { modDisplay } from "@/lib/platform"
 import { isDesktop, isMacOS } from "@/lib/desktop-env"
 import { cn } from "@/lib/utils"
 import { PdfOptionsSubmenu } from "@/components/pdf-options-submenu"
-import { DocumentHealth } from "@/components/document-health"
 
 interface EditorToolbarProps {
   compilePending: boolean
@@ -293,8 +292,6 @@ export function EditorToolbar({
         <div className="flex-1" />
 
         <div ref={rightGroupRef} className="flex items-center gap-1">
-
-        <DocumentHealth onRetrySave={onSave} />
 
         {/* Cmd+K */}
         <div className="hidden md:flex">

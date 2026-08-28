@@ -16,6 +16,18 @@ interface DraftDbRow {
   updatedAt: number
   version: number
   userId: string
+  folderId?: string | null
+}
+
+interface FolderDbRow {
+  id: string
+  name: string
+  parentId: string | null
+  color: string | null
+  icon: string | null
+  createdAt: number
+  updatedAt: number
+  userId: string
 }
 
 interface ChatSessionRow {
@@ -41,6 +53,7 @@ export function resetIdCounter(): void {
 
 class TestDb {
   drafts = new Map<string, DraftDbRow>()
+  folders = new Map<string, FolderDbRow>()
   snapshots = new Map<string, VersionSnapshot>()
   sessions = new Map<string, ChatSessionRow>()
   images = new Map<string, Blob>()
@@ -51,6 +64,7 @@ class TestDb {
 
   reset() {
     this.drafts.clear()
+    this.folders.clear()
     this.snapshots.clear()
     this.sessions.clear()
     this.images.clear()
@@ -152,6 +166,101 @@ export const handlers = [
     if (!d) return new HttpResponse(null, { status: 404 })
     if (d.userId !== testDb.currentUserId) return new HttpResponse(null, { status: 403 })
     testDb.drafts.delete(params.id as string)
+    return HttpResponse.json({ success: true })
+  }),
+
+  http.post(`${BASE}/drafts/move`, async ({ request }) => {
+    const body = (await request.json()) as { draftIds: string[]; folderId: string | null }
+    for (const draftId of body.draftIds || []) {
+      const d = testDb.drafts.get(draftId)
+      if (d && d.userId === testDb.currentUserId) {
+        d.folderId = body.folderId
+      }
+    }
+    return HttpResponse.json({ success: true, moved: body.draftIds?.length ?? 0, folderId: body.folderId })
+  }),
+
+  // ── Folders ──────────────────────────────────
+  http.get(`${BASE}/folders`, () => {
+    const folders = Array.from(testDb.folders.values())
+      .filter(f => f.userId === testDb.currentUserId)
+      .map(f => {
+        const docCount = Array.from(testDb.drafts.values()).filter(d => d.userId === testDb.currentUserId && d.folderId === f.id).length
+        return {
+          id: f.id,
+          name: f.name,
+          parentId: f.parentId,
+          color: f.color,
+          icon: f.icon,
+          createdAt: f.createdAt,
+          updatedAt: f.updatedAt,
+          docCount,
+        }
+      })
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return HttpResponse.json({ folders })
+  }),
+
+  http.post(`${BASE}/folders`, async ({ request }) => {
+    const body = (await request.json()) as { name: string; parentId?: string | null; color?: string | null; icon?: string | null }
+    const id = nextId()
+    const now = Date.now()
+    const folder: FolderDbRow = {
+      id,
+      name: body.name,
+      parentId: body.parentId ?? null,
+      color: body.color ?? null,
+      icon: body.icon ?? null,
+      createdAt: now,
+      updatedAt: now,
+      userId: testDb.currentUserId,
+    }
+    testDb.folders.set(id, folder)
+    return HttpResponse.json({ folder: { ...folder, docCount: 0 } }, { status: 201 })
+  }),
+
+  http.get(`${BASE}/folders/:id`, ({ params }) => {
+    const f = testDb.folders.get(params.id as string)
+    if (!f) return new HttpResponse(null, { status: 404 })
+    if (f.userId !== testDb.currentUserId) return new HttpResponse(null, { status: 403 })
+    const drafts = Array.from(testDb.drafts.values())
+      .filter(d => d.userId === testDb.currentUserId && d.folderId === f.id)
+      .map(d => ({ id: d.id, title: d.title, updatedAt: d.updatedAt, blockCount: (d.blocks as unknown[]).length, version: d.version, folderId: d.folderId }))
+    const subfolders = Array.from(testDb.folders.values())
+      .filter(sf => sf.userId === testDb.currentUserId && sf.parentId === f.id)
+    return HttpResponse.json({
+      folder: { ...f, docCount: drafts.length },
+      drafts,
+      subfolders,
+    })
+  }),
+
+  http.put(`${BASE}/folders/:id`, async ({ params, request }) => {
+    const body = (await request.json()) as { name?: string; parentId?: string | null; color?: string | null; icon?: string | null }
+    const f = testDb.folders.get(params.id as string)
+    if (!f) return new HttpResponse(null, { status: 404 })
+    if (f.userId !== testDb.currentUserId) return new HttpResponse(null, { status: 403 })
+
+    if (body.name !== undefined) f.name = body.name
+    if (body.parentId !== undefined) f.parentId = body.parentId
+    if (body.color !== undefined) f.color = body.color
+    if (body.icon !== undefined) f.icon = body.icon
+    f.updatedAt = Date.now()
+
+    return HttpResponse.json({ folder: f })
+  }),
+
+  http.delete(`${BASE}/folders/:id`, ({ params }) => {
+    const f = testDb.folders.get(params.id as string)
+    if (!f) return new HttpResponse(null, { status: 404 })
+    if (f.userId !== testDb.currentUserId) return new HttpResponse(null, { status: 403 })
+    testDb.folders.delete(params.id as string)
+    // Move drafts in folder to parent
+    for (const d of testDb.drafts.values()) {
+      if (d.userId === testDb.currentUserId && d.folderId === params.id) {
+        d.folderId = f.parentId
+      }
+    }
     return HttpResponse.json({ success: true })
   }),
 

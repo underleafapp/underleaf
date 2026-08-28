@@ -5,7 +5,6 @@ import { Link } from '@tanstack/react-router';
 import type { PlateEditor } from 'platejs/react';
 import type { Value } from 'platejs';
 import {
-  ArrowLeftIcon,
   CaretDownIcon,
   CheckCircleIcon,
   DotsThreeIcon,
@@ -40,6 +39,8 @@ import { DocumentSettingsMenu } from '@/components/document-settings-sheet';
 import { DocumentHealthV2 } from '@/components/document-health-v2';
 import { useThemeStore } from '@/lib/theme-store';
 import { useDocumentStore } from '@/editor/document/store';
+import { useFolders } from '@/hooks/use-folders';
+import { getFolderBreadcrumbs } from '@/types/folder';
 import { downloadBlob } from '@/lib/storage-adapter';
 import { cn } from '@/lib/utils';
 
@@ -49,8 +50,6 @@ export interface DocumentEditorHeaderProps {
   editor: PlateEditor;
   viewMode: DocumentViewMode;
   onViewModeChange: (mode: DocumentViewMode) => void;
-  showFixedToolbar: boolean;
-  onToggleFixedToolbar: () => void;
   showBlocksNav?: boolean;
   onToggleBlocksNav?: () => void;
   onOpenMobileBlocksNav?: () => void;
@@ -61,7 +60,6 @@ export interface DocumentEditorHeaderProps {
   onToggleAppSidebar?: () => void;
   onOpenMobileAppSidebar?: () => void;
   onOpenCommandMenu: () => void;
-  onRetrySave: () => void;
   onOpenExportDialog: () => void;
 }
 
@@ -78,20 +76,21 @@ export function DocumentEditorHeader({
   showAppSidebar,
   onToggleAppSidebar,
   onOpenMobileAppSidebar,
-  showFixedToolbar,
-  onToggleFixedToolbar,
   onOpenCommandMenu,
-  onRetrySave,
   onOpenExportDialog,
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
+  const folderId = useDocumentStore((s) => s.folderId);
   const publishing = useDocumentStore((s) => s.publishing);
   const variables = useDocumentStore((s) => s.variables);
+  const saveStatus = useDocumentStore((s) => s.saveStatus);
+  const isDirty = useDocumentStore((s) => s.globalRevision !== s.savedRevision);
+
+  const { data: folders = [] } = useFolders();
+  const folderBreadcrumbs = React.useMemo(() => getFolderBreadcrumbs(folders, folderId ?? null), [folders, folderId]);
 
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
-  const saveStatus = useDocumentStore((s) => s.saveStatus);
-  const isDirty = useDocumentStore((s) => s.globalRevision !== s.savedRevision);
 
   const [isExporting, setIsExporting] = React.useState(false);
 
@@ -211,7 +210,7 @@ export function DocumentEditorHeader({
             </Button>
           )}
 
-          {/* Craft Docs Breadcrumb Navigation */}
+          {/* Breadcrumb Navigation */}
           <div className="flex items-center gap-1.5 min-w-0 px-1">
             <Link
               to="/home"
@@ -220,6 +219,19 @@ export function DocumentEditorHeader({
             >
               Documents
             </Link>
+            {folderBreadcrumbs.map((fb) => (
+              <React.Fragment key={fb.id}>
+                <span className="text-muted-foreground/40 text-xs select-none">/</span>
+                <Link
+                  to="/home"
+                  search={{ folder: fb.id }}
+                  title={`Folder: ${fb.name}`}
+                  className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0 max-w-[100px] truncate"
+                >
+                  {fb.name}
+                </Link>
+              </React.Fragment>
+            ))}
             <span className="text-muted-foreground/40 text-xs select-none">/</span>
             <span className="truncate text-xs sm:text-sm font-semibold text-foreground max-w-[140px] sm:max-w-[220px] md:max-w-xs">
               {title}
@@ -304,7 +316,7 @@ export function DocumentEditorHeader({
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1.5 shrink-0 ml-2">
-          <DocumentHealthV2 editor={editor} onRetrySave={onRetrySave} />
+          <DocumentHealthV2 editor={editor} onRetrySave={() => {}} />
           <SaveStatusIndicator saveStatus={saveStatus} isDirty={isDirty} />
 
           <DropdownMenu>
@@ -372,10 +384,6 @@ export function DocumentEditorHeader({
                   <span className="ml-auto text-xs text-muted-foreground">⌘J</span>
                 </DropdownMenuItem>
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={onToggleFixedToolbar}>
-                {showFixedToolbar ? 'Hide fixed toolbar' : 'Show fixed toolbar'}
-              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => setTheme('light')}>
                 <SunIcon className="size-4" />

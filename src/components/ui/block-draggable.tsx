@@ -425,7 +425,8 @@ const createDragPreviewElements = (
   };
 
   const resolveElement = (node: TElement, index: number) => {
-    const domNode = editor.api.toDOMNode(node)!;
+    const domNode = editor.api.toDOMNode(node);
+    if (!domNode) return;
     const newDomNode = domNode.cloneNode(true) as HTMLElement;
 
     // Apply visual compensation for horizontal scroll
@@ -471,17 +472,16 @@ const createDragPreviewElements = (
     const lastDomNode = blocks[index - 1];
 
     if (lastDomNode) {
-      const lastDomNodeRect = editor.api
-        .toDOMNode(lastDomNode)!
-        .parentElement!.getBoundingClientRect();
+      const lastDomElement = editor.api.toDOMNode(lastDomNode);
+      if (lastDomElement?.parentElement && domNode.parentElement) {
+        const lastDomNodeRect = lastDomElement.parentElement.getBoundingClientRect();
+        const domNodeRect = domNode.parentElement.getBoundingClientRect();
+        const distance = domNodeRect.top - lastDomNodeRect.bottom;
 
-      const domNodeRect = domNode.parentElement!.getBoundingClientRect();
-
-      const distance = domNodeRect.top - lastDomNodeRect.bottom;
-
-      // Check if the two elements are adjacent (touching each other)
-      if (distance > 15) {
-        wrapper.style.marginTop = `${distance}px`;
+        // Check if the two elements are adjacent (touching each other)
+        if (distance > 15) {
+          wrapper.style.marginTop = `${distance}px`;
+        }
       }
     }
 
@@ -508,49 +508,61 @@ const calculatePreviewTop = (
     element: TElement;
   }
 ): number => {
-  const child = editor.api.toDOMNode(element)!;
-  const editable = editor.api.toDOMNode(editor)!;
-  const firstSelectedChild = blocks[0];
+  try {
+    const child = editor.api.toDOMNode(element);
+    const editable = editor.api.toDOMNode(editor);
+    const firstSelectedChild = blocks[0];
+    if (!child || !editable || !firstSelectedChild) return 0;
 
-  const firstDomNode = editor.api.toDOMNode(firstSelectedChild)!;
-  // Get editor's top padding
-  const editorPaddingTop = Number(
-    window.getComputedStyle(editable).paddingTop.replace('px', '')
-  );
+    const firstDomNode = editor.api.toDOMNode(firstSelectedChild);
+    if (!firstDomNode) return 0;
 
-  // Calculate distance from first selected node to editor top
-  const firstNodeToEditorDistance =
-    firstDomNode.getBoundingClientRect().top -
-    editable.getBoundingClientRect().top -
-    editorPaddingTop;
+    // Get editor's top padding
+    const editorPaddingTop = Number(
+      window.getComputedStyle(editable).paddingTop.replace('px', '')
+    );
 
-  // Get margin top of first selected node
-  const firstMarginTopString = window.getComputedStyle(firstDomNode).marginTop;
-  const marginTop = Number(firstMarginTopString.replace('px', ''));
+    // Calculate distance from first selected node to editor top
+    const firstNodeToEditorDistance =
+      firstDomNode.getBoundingClientRect().top -
+      editable.getBoundingClientRect().top -
+      editorPaddingTop;
 
-  // Calculate distance from current node to editor top
-  const currentToEditorDistance =
-    child.getBoundingClientRect().top -
-    editable.getBoundingClientRect().top -
-    editorPaddingTop;
+    // Get margin top of first selected node
+    const firstMarginTopString = window.getComputedStyle(firstDomNode).marginTop;
+    const marginTop = Number(firstMarginTopString.replace('px', ''));
 
-  const currentMarginTopString = window.getComputedStyle(child).marginTop;
-  const currentMarginTop = Number(currentMarginTopString.replace('px', ''));
+    // Calculate distance from current node to editor top
+    const currentToEditorDistance =
+      child.getBoundingClientRect().top -
+      editable.getBoundingClientRect().top -
+      editorPaddingTop;
 
-  const previewElementsTopDistance =
-    currentToEditorDistance -
-    firstNodeToEditorDistance +
-    marginTop -
-    currentMarginTop;
+    const currentMarginTopString = window.getComputedStyle(child).marginTop;
+    const currentMarginTop = Number(currentMarginTopString.replace('px', ''));
 
-  return previewElementsTopDistance;
+    const previewElementsTopDistance =
+      currentToEditorDistance -
+      firstNodeToEditorDistance +
+      marginTop -
+      currentMarginTop;
+
+    return Number.isFinite(previewElementsTopDistance) ? previewElementsTopDistance : 0;
+  } catch {
+    return 0;
+  }
 };
 
 const calcDragButtonTop = (editor: PlateEditor, element: TElement): number => {
-  const child = editor.api.toDOMNode(element)!;
+  try {
+    const child = editor.api.toDOMNode(element);
+    if (!child) return 0;
 
-  const currentMarginTopString = window.getComputedStyle(child).marginTop;
-  const currentMarginTop = Number(currentMarginTopString.replace('px', ''));
+    const currentMarginTopString = window.getComputedStyle(child).marginTop;
+    const currentMarginTop = Number(currentMarginTopString.replace('px', ''));
 
-  return currentMarginTop;
+    return Number.isFinite(currentMarginTop) ? currentMarginTop : 0;
+  } catch {
+    return 0;
+  }
 };

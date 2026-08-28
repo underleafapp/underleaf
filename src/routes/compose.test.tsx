@@ -9,6 +9,8 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   lazyRouteComponent: (fn: unknown) => fn,
   Link: (props: Record<string, unknown>) => <a {...props} />,
+  useNavigate: () => vi.fn(),
+  useLocation: () => ({ pathname: "/compose", search: "?draft=test-1" }),
   redirect: () => undefined,
 }))
 
@@ -71,6 +73,7 @@ vi.mock("@/editor/document/storage", async () => {
   }
 })
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { TooltipProvider } from "@/components/ui/plate/tooltip"
 import { useDocumentStore } from "@/editor/document/store"
 import { Route } from "./compose"
@@ -116,10 +119,13 @@ beforeEach(() => {
 })
 
 function renderPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <TooltipProvider>
-      <ComposePage />
-    </TooltipProvider>,
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <ComposePage />
+      </TooltipProvider>
+    </QueryClientProvider>,
   )
 }
 
@@ -135,14 +141,6 @@ describe("ComposePage", () => {
     // The heading text also appears in the TOC block's generated list.
     await waitFor(() => {
       expect(screen.getAllByText("Welcome to Underleaf").length).toBeGreaterThanOrEqual(1)
-    })
-  })
-
-  it("renders the fixed toolbar from FixedToolbarKit", async () => {
-    renderPage()
-    // FixedToolbar wraps Radix ToolbarPrimitive.Root -> role="toolbar"
-    await waitFor(() => {
-      expect(screen.getByRole("toolbar")).toBeInTheDocument()
     })
   })
 

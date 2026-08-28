@@ -238,6 +238,43 @@ export async function listDirectory(
     .map((name) => path.join(dir, name))
 }
 
+export async function createDirectory(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): Promise<void> {
+  const dirPath = ctx.authorizer.require(args, "path")
+  try {
+    ctx.fs.mkdirSync(dirPath)
+  } catch (err) {
+    throw new Error(`Failed to create directory: ${errorMessage(err)}`)
+  }
+}
+
+export async function moveFile(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): Promise<void> {
+  const sourcePath = ctx.authorizer.require(args, "source")
+  const destPath = ctx.authorizer.require(args, "destination")
+  try {
+    const data = await ctx.fs.readFileText(sourcePath)
+    await ctx.fs.writeFileText(destPath, data)
+    await ctx.fs.unlink(sourcePath)
+
+    // Also move version sidecar if exists
+    const sourceVersions = sourcePath.replace(/\.underleaf$/, "") + ".underleaf.versions"
+    const destVersions = destPath.replace(/\.underleaf$/, "") + ".underleaf.versions"
+    const versionsStat = await ctx.fs.stat(sourceVersions)
+    if (versionsStat && versionsStat.isFile) {
+      const vData = await ctx.fs.readFileText(sourceVersions)
+      await ctx.fs.writeFileText(destVersions, vData)
+      await ctx.fs.unlink(sourceVersions)
+    }
+  } catch (err) {
+    throw new Error(`Failed to move file: ${errorMessage(err)}`)
+  }
+}
+
 export async function deleteFile(
   ctx: CommandContext,
   args: Record<string, unknown> | undefined,
@@ -506,6 +543,8 @@ export const COMMANDS = new Set([
   "write_underleaf_file",
   "get_documents_dir",
   "list_directory",
+  "create_directory",
+  "move_file",
   "delete_file",
   "start_terminal",
   "write_terminal",
@@ -543,6 +582,10 @@ export async function dispatch(
       return getDocumentsDir(ctx)
     case "list_directory":
       return listDirectory(ctx, args)
+    case "create_directory":
+      return createDirectory(ctx, args)
+    case "move_file":
+      return moveFile(ctx, args)
     case "delete_file":
       return deleteFile(ctx, args)
     case "start_terminal":

@@ -5,10 +5,11 @@ import { ErrorBoundary } from "@/components/error-boundary"
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
-    const result: { draft?: string; template?: string; upgrade?: string } = {}
+    const result: { draft?: string; template?: string; upgrade?: string; folder?: string } = {}
     if (typeof search.draft === "string") result.draft = search.draft
     if (typeof search.template === "string") result.template = search.template
     if (typeof search.upgrade === "string") result.upgrade = search.upgrade
+    if (typeof search.folder === "string") result.folder = search.folder
     return result
   },
   component: NewAssignmentWrapper,

@@ -11,7 +11,6 @@ import { ColumnKit } from "@/components/editor/plugins/column-kit"
 import { DateKit } from "@/components/editor/plugins/date-kit"
 import { DndKit } from "@/components/editor/plugins/dnd-kit"
 import { ExitBreakKit } from "@/components/editor/plugins/exit-break-kit"
-import { FixedToolbarKit } from "@/components/editor/plugins/fixed-toolbar-kit"
 import { FloatingToolbarKit } from "@/components/editor/plugins/floating-toolbar-kit"
 import { FontKit } from "@/components/editor/plugins/font-kit"
 import { FootnoteKit } from "@/components/editor/plugins/footnote-kit"
@@ -88,7 +87,6 @@ export const EditorKit = [
   ...FootnoteKit,
 
   // UI
-  ...FixedToolbarKit,
   ...FloatingToolbarKit,
 ]
 
