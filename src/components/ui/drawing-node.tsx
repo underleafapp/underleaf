@@ -2,7 +2,6 @@
 
 import * as React from 'react';
 import { PlateElement, useEditorRef } from 'platejs/react';
-import type { Path } from 'platejs';
 import { Draw, type Stroke } from 'drawesome';
 import { advanceStrokeIdCounter, DRAWING_BOARD, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
@@ -16,7 +15,6 @@ export function DrawingElement({
   ...props
 }: React.ComponentProps<typeof PlateElement>) {
   const editorRef = useEditorRef();
-  const path = editor?.api.findPath(element) as Path | undefined;
 
   const rawStrokes = element.strokes;
   const strokes = React.useMemo(() => sanitizeStrokes(rawStrokes), [rawStrokes]);
@@ -27,14 +25,16 @@ export function DrawingElement({
   }, [strokes]);
 
   const handleChange = React.useCallback((nextStrokes: Stroke[]) => {
-    if (path) {
-      editorRef.tf.setNodes({ strokes: nextStrokes }, { at: path });
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) {
+      editorRef.tf.setNodes({ strokes: nextStrokes }, { at: currentPath });
     }
-  }, [editorRef, path]);
+  }, [editorRef, element]);
 
   const handleCaptionChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (path) {
-      editorRef.tf.setNodes({ caption: e.target.value }, { at: path });
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) {
+      editorRef.tf.setNodes({ caption: e.target.value }, { at: currentPath });
     }
   };
 

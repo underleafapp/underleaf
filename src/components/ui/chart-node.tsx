@@ -2,7 +2,6 @@
 
 import * as React from 'react';
 import { PlateElement, useEditorRef } from 'platejs/react';
-import type { Path } from 'platejs';
 import { BarChart3, Plus, Trash2, Table as TableIcon } from 'lucide-react';
 import { Button } from '@/components/ui/plate/button';
 import { cn } from '@/lib/utils';
@@ -16,7 +15,6 @@ export function ChartElement({
   ...props
 }: React.ComponentProps<typeof PlateElement>) {
   const editorRef = useEditorRef();
-  const path = editor?.api.findPath(element) as Path | undefined;
 
   const title = typeof element.title === 'string' ? element.title : 'Quarterly Growth';
   const labels: string[] = Array.isArray(element.labels) ? element.labels : ['Q1', 'Q2', 'Q3', 'Q4'];
@@ -30,16 +28,19 @@ export function ChartElement({
   const [isEditingData, setIsEditingData] = React.useState(false);
 
   const updateTitle = (newTitle: string) => {
-    if (path) editorRef.tf.setNodes({ title: newTitle }, { at: path });
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) editorRef.tf.setNodes({ title: newTitle }, { at: currentPath });
   };
 
   const updateCaption = (newCaption: string) => {
-    if (path) editorRef.tf.setNodes({ caption: newCaption }, { at: path });
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) editorRef.tf.setNodes({ caption: newCaption }, { at: currentPath });
   };
 
   const updateData = (newLabels: string[], newDatasets: any[]) => {
-    if (path) {
-      editorRef.tf.setNodes({ labels: newLabels, datasets: newDatasets }, { at: path });
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) {
+      editorRef.tf.setNodes({ labels: newLabels, datasets: newDatasets }, { at: currentPath });
     }
   };
 

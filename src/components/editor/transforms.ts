@@ -362,25 +362,30 @@ export const moveSelectedBlocks = (
   if (entries.length === 0) return;
 
   const indices = entries.map(([, path]) => path[0]);
-  const firstIndex = indices[0];
-  const lastIndex = indices.at(-1)!;
-  const targetIndex =
-    direction === 'up' ? firstIndex - 1 : lastIndex - indices.length + 2;
-
-  if (targetIndex < 0 || targetIndex > editor.children.length - indices.length) {
-    return;
+  if (direction === 'up') {
+    if (indices[0] <= 0) return;
+  } else {
+    if (indices.at(-1)! >= editor.children.length - 1) return;
   }
 
   const selectedIds = entries
     .map(([node]) => node.id)
     .filter((id): id is string => typeof id === 'string');
-  const selectedNodes = entries.map(([node]) => cloneSlateNode(node));
 
   editor.tf.withoutNormalizing(() => {
-    for (const [, path] of [...entries].reverse()) {
-      editor.tf.removeNodes({ at: path });
+    if (direction === 'up') {
+      for (const idx of indices) {
+        const node = cloneSlateNode(editor.children[idx]);
+        editor.tf.removeNodes({ at: [idx] });
+        editor.tf.insertNodes([node as any], { at: [idx - 1] });
+      }
+    } else {
+      for (const idx of [...indices].reverse()) {
+        const node = cloneSlateNode(editor.children[idx]);
+        editor.tf.removeNodes({ at: [idx] });
+        editor.tf.insertNodes([node as any], { at: [idx + 1] });
+      }
     }
-    editor.tf.insertNodes(selectedNodes, { at: [targetIndex] });
   });
 
   if (selectionApi && selectedIds.length > 0) {

@@ -62,22 +62,22 @@ export function CurrentBlockSourceSheet({ editor, blockId, open, onOpenChange }:
   }, [parsedPreviewNodes])
 
   const apply = () => {
-    if (!original) return
+    if (!blockId) return
+    const currentIndex = editor.children.findIndex((node) => (node as { id?: unknown }).id === blockId)
+    if (currentIndex === -1) return
     try {
       const parsed = markdownToPlateValue(source)
       if (parsed.length === 0 || !parsed[0] || typeof parsed[0] !== 'object') {
         throw new Error('Source must deserialize to at least one valid block.')
       }
-      const replacements = parsed.map((node, index) => {
-        if (index === 0 && blockId) {
-          return { ...node, id: blockId }
-        }
-        return node
-      })
+      const replacements = parsed.map((node, index) => ({
+        ...(node as Record<string, unknown>),
+        id: index === 0 ? blockId : crypto.randomUUID(),
+      }))
 
       editor.tf.withoutNormalizing(() => {
-        editor.tf.removeNodes({ at: [original.index] })
-        editor.tf.insertNodes(replacements, { at: [original.index], select: true })
+        editor.tf.removeNodes({ at: [currentIndex] })
+        editor.tf.insertNodes(replacements as any, { at: [currentIndex], select: true })
       })
       onOpenChange(false)
       editor.tf.focus()

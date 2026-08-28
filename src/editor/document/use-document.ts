@@ -9,6 +9,7 @@ import {
   createEmptyContent,
   toIsoTimestamp,
   type DocumentContent,
+  type PublishingSettings,
   type UnderleafDocument,
 } from "./schema"
 import { useDocumentStore, type DocumentActions, type DocumentState } from "./store"
@@ -19,6 +20,8 @@ import {
   saveDocumentV2,
 } from "./storage"
 import { markPerformance } from "@/lib/performance"
+import { getStartingTemplate, createDefaultBlocks } from "@/lib/template-registry"
+import { blocksToPlateNodes } from "./block-bridge"
 
 const AUTOSAVE_DELAY_MS = 1500
 const SNAPSHOT_INTERVAL_MS = 60_000
@@ -112,26 +115,48 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     // A fresh document is immediately persisted so a later reload with
     // ?draft=... finds it instead of regenerating under a new key.
     if (loaded.content === null) {
-      const empty = createEmptyContent()
-      initialContentRef.current = empty
-      const now = toIsoTimestamp()
       const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
+      const templateParam = searchParams?.get("template") || undefined
+      const def = templateParam ? getStartingTemplate(templateParam) : null
+      const initialBlocks = def ? createDefaultBlocks(def) : []
+      const contentNodes = initialBlocks.length > 0 ? blocksToPlateNodes(initialBlocks) : createEmptyContent()
+
+      initialContentRef.current = contentNodes
+      const now = toIsoTimestamp()
       const urlFolderId = searchParams?.get("folder") || null
       const docFolderId = loaded.folderId !== undefined ? loaded.folderId : urlFolderId
+
+      const docPublishing: PublishingSettings = loaded.publishing ?? (def?.pdfDefaults ? {
+        margin: def.pdfDefaults.margin as PublishingSettings["margin"],
+        paperSize: typeof def.pdfDefaults.paperSize === "string" ? def.pdfDefaults.paperSize : undefined,
+        pageNumbers: typeof def.pdfDefaults.pageNumbers === "boolean" ? def.pdfDefaults.pageNumbers : undefined,
+        header: typeof def.pdfDefaults.header === "boolean" ? def.pdfDefaults.header : undefined,
+        footer: typeof def.pdfDefaults.footer === "boolean" ? def.pdfDefaults.footer : undefined,
+        coverPage: def.pdfDefaults.coverPage as Record<string, unknown> | undefined,
+      } : {})
+
+      const docTitle = loaded.title && loaded.title !== "Untitled document"
+        ? loaded.title
+        : (def && def.id !== "blank" && def.id !== "welcome" ? def.name : loaded.title || "Untitled document")
+
       const doc: UnderleafDocument = {
         version: 2,
         id: loaded.id,
-        title: loaded.title,
-        content: toDocumentContent(empty),
+        title: docTitle,
+        content: toDocumentContent(contentNodes),
         folderId: docFolderId,
         variables: loaded.variables ?? [],
-        publishing: loaded.publishing ?? {},
+        publishing: docPublishing,
         createdAt: now,
         updatedAt: now,
       }
       useDocumentStore.getState().setDocumentIdentity(loaded.id, now)
+      useDocumentStore.getState().setTitle(docTitle)
       if (docFolderId) {
         useDocumentStore.getState().setFolderId(docFolderId)
+      }
+      if (docPublishing) {
+        useDocumentStore.getState().setPublishing(docPublishing)
       }
       useDocumentStore.getState().setSaveStatus("saving")
       try {
@@ -165,15 +190,22 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     }
 
     ;(async () => {
-      if (!requestedId) {
+      const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
+      const isNewParam = searchParams?.get("isNew") === "true" || searchParams?.get("isNew") === "1" || searchParams?.get("new") === "true"
+      const templateParam = searchParams?.get("template") || null
+      const urlFolderId = searchParams?.get("folder") || null
+
+      if (!requestedId || isNewParam || templateParam !== null) {
         await hydrate({
-          id: crypto.randomUUID(),
+          id: requestedId || crypto.randomUUID(),
           title: "Untitled document",
           content: null,
+          folderId: urlFolderId,
           createdAt: null,
         })
         return
       }
+
       const result = await loadDocumentV2(requestedId)
       if (result.ok) {
         await hydrate({
@@ -192,7 +224,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
         case "not-found":
           toast.error("Document not found — opening a new document")
           await hydrate({
-            id: crypto.randomUUID(),
+            id: requestedId || crypto.randomUUID(),
             title: "Untitled document",
             content: null,
             createdAt: null,
@@ -354,6 +386,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         state.title !== previous.title
         || state.publishing !== previous.publishing
         || state.variables !== previous.variables
+        || state.folderId !== previous.folderId
       )) {
         void debouncedSave()
       }
@@ -388,6 +421,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         id: s.id,
         title: s.title,
         content: toDocumentContent(editorRef.current.children),
+        folderId: s.folderId,
         variables: s.variables,
         publishing: s.publishing,
         createdAt: s.createdAt ?? now,
@@ -418,6 +452,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         id: s.id,
         title: s.title,
         content: toDocumentContent(editorRef.current.children),
+        folderId: s.folderId,
         variables: s.variables,
         publishing: s.publishing,
         createdAt: s.createdAt ?? now,

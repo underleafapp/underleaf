@@ -47,7 +47,7 @@ import {
   type DraftMeta,
 } from "@/lib/draft-storage"
 import { genDraftId, cn } from "@/lib/utils"
-import { getStorage, importFromUnderleafFile } from "@/lib/storage-adapter"
+import { importFromUnderleafFile } from "@/lib/storage-adapter"
 import { saveDocumentV2 } from "@/editor/document/storage"
 import { toIsoTimestamp } from "@/editor/document/schema"
 import { importModelToBlocks } from "@/lib/import-model-to-blocks"
@@ -55,13 +55,13 @@ import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-m
 import { DocumentImportReviewDialog } from "@/components/document-import-review-dialog"
 import { importDocument, mergeCloudOcrResult } from "@/lib/document-import"
 import { getBuiltInTemplates, getStartingTemplate } from "@/lib/template-registry"
-import { defaultPdfOptions } from "@/lib/pdf-options"
 import { toast } from "sonner"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import {
   Dialog,
@@ -82,7 +82,6 @@ import { getApiUrl } from "@/lib/api-url"
 import { getUserId } from "@/lib/utils"
 import { useAuth } from "@/lib/auth"
 import { getPdfImportLimits } from "@/lib/plan-limits"
-import type { Block } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
 
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
@@ -264,8 +263,8 @@ function DocumentsPage() {
       navigate({
         to: "/new",
         search: currentFolderId
-          ? { draft: newId, template: tid, folder: currentFolderId }
-          : { draft: newId, template: tid },
+          ? { draft: newId, template: tid, folder: currentFolderId, isNew: true }
+          : { draft: newId, template: tid, isNew: true },
       })
     }
 
@@ -389,16 +388,26 @@ function DocumentsPage() {
           return
         }
         const newId = genDraftId()
-        const storage = getStorage()
-        await storage.save(
-          newId,
-          result.title,
-          result.pdfOptions,
-          result.blocks,
-          null,
-          result.template,
-          undefined,
-        )
+        const { blocksToPlateNodes } = await import("@/editor/document/block-bridge")
+        const plateNodes = blocksToPlateNodes(result.blocks)
+        const now = toIsoTimestamp()
+        await saveDocumentV2({
+          version: 2,
+          id: newId,
+          title: result.title,
+          content: plateNodes as any,
+          folderId: currentFolderId ?? null,
+          variables: [],
+          publishing: result.pdfOptions ? {
+            margin: result.pdfOptions.margin,
+            paperSize: result.pdfOptions.paperSize,
+            pageNumbers: result.pdfOptions.pageNumbers,
+            header: result.pdfOptions.header,
+            footer: result.pdfOptions.footer,
+          } : {},
+          createdAt: now,
+          updatedAt: now,
+        })
         Analytics.fileImported("underleaf", result.blocks.length)
         toast.success(`Imported "${result.title}"`)
         await navigate({ to: "/new", search: { draft: newId } })
@@ -418,6 +427,7 @@ function DocumentsPage() {
             id: newId,
             title,
             content: content as any,
+            folderId: currentFolderId ?? null,
             variables: [],
             publishing: {},
             createdAt: now,
@@ -446,6 +456,7 @@ function DocumentsPage() {
             id: newId,
             title,
             content: content as any,
+            folderId: currentFolderId ?? null,
             variables: [],
             publishing: {},
             createdAt: now,
@@ -523,16 +534,32 @@ function DocumentsPage() {
         const code = await file.text()
         const ext = file.name.split(".").pop()?.toLowerCase() || ""
         const language = EXTENSION_TO_LANGUAGE[ext] || ext
-        const id = crypto.randomUUID()
-        const block: Block = {
-          id,
-          type: "code",
-          data: { language, code },
-          name: file.name.replace(/\.[^.]+$/, ""),
-        }
         const newId = genDraftId()
-        const storage = getStorage()
-        await storage.save(newId, file.name.replace(/\.[^.]+$/, ""), defaultPdfOptions, [block], id, undefined, undefined)
+        const title = file.name.replace(/\.[^.]+$/, "")
+        const now = toIsoTimestamp()
+        const codeLines = code.split("\n")
+        const content = [
+          {
+            id: crypto.randomUUID(),
+            type: "code_block",
+            lang: language,
+            children: codeLines.map((line) => ({
+              type: "code_line",
+              children: [{ text: line }],
+            })),
+          },
+        ]
+        await saveDocumentV2({
+          version: 2,
+          id: newId,
+          title,
+          content: content as any,
+          folderId: currentFolderId ?? null,
+          variables: [],
+          publishing: {},
+          createdAt: now,
+          updatedAt: now,
+        })
         Analytics.fileImported("code", 1)
         toast.success(`Imported code from "${file.name}"`)
         navigate({ to: "/new", search: { draft: newId } })
@@ -551,24 +578,38 @@ function DocumentsPage() {
           toast.error(err instanceof Error ? err.message : "This image couldn't be opened in your browser.")
           return
         }
-        const id = crypto.randomUUID()
+        const blockId = crypto.randomUUID()
         const newId = genDraftId()
         const loadingToast = toast.loading("Uploading image...")
         try {
-          const result = await uploadWithRetry(id, file, {
+          const result = await uploadWithRetry(blockId, file, {
             type: "draft-image",
             draftId: newId,
             compress: true,
           })
           toast.dismiss(loadingToast)
-          const block: Block = {
-            id,
-            type: "image",
-            data: { file: null, preview: "", imageUrl: result.url, contentType: result.contentType, caption: "", width: "100%" },
-            name: file.name.replace(/\.[^.]+$/, ""),
-          }
-          const storage = getStorage()
-          await storage.save(newId, file.name.replace(/\.[^.]+$/, ""), defaultPdfOptions, [block], id, undefined, undefined)
+          const title = file.name.replace(/\.[^.]+$/, "")
+          const now = toIsoTimestamp()
+          const content = [
+            {
+              id: blockId,
+              type: "img",
+              url: result.url,
+              caption: "",
+              children: [{ text: "" }],
+            },
+          ]
+          await saveDocumentV2({
+            version: 2,
+            id: newId,
+            title,
+            content: content as any,
+            folderId: currentFolderId ?? null,
+            variables: [],
+            publishing: {},
+            createdAt: now,
+            updatedAt: now,
+          })
           Analytics.fileImported("image", 1)
           toast.success(`Imported image "${file.name}"`)
           navigate({ to: "/new", search: { draft: newId } })
@@ -839,6 +880,48 @@ function DocumentsPage() {
           </div>
 
             <div className="flex items-center gap-2">
+              <div className="md:hidden flex items-center gap-1">
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    aria-label="Create or import"
+                    className="size-8.5 rounded-full flex items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs outline-none cursor-pointer"
+                  >
+                    <PlusIcon className="size-4" weight="bold" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem onClick={() => handleNewDraft()} className="gap-2 text-xs">
+                      <FileTextIcon className="size-4 text-muted-foreground" />
+                      New document
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setNewFolderParentId(currentFolderId)
+                        setNewFolderName("")
+                        setNewFolderOpen(true)
+                      }}
+                      className="gap-2 text-xs"
+                    >
+                      <FolderPlusIcon className="size-4 text-muted-foreground" />
+                      New folder
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => {
+                        const input = fileInputRef.current
+                        if (input) {
+                          input.accept = ".underleaf,.pdf,.docx,.txt,.md"
+                          input.click()
+                        }
+                      }}
+                      className="gap-2 text-xs"
+                    >
+                      <UploadIcon className="size-4 text-muted-foreground" />
+                      Import file
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+
               <div className="hidden md:flex items-center gap-2">
                 {user && (
                   <DropdownMenu>
@@ -969,7 +1052,7 @@ function DocumentsPage() {
                         : "All documents"}
                     </h2>
                     {selectionMode ? (
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5 scrollbar-none">
                         <Button
                           variant="ghost"
                           size="sm"
@@ -1148,7 +1231,7 @@ function DocumentsPage() {
               <div className="mb-5">
                 <h2 className="text-sm text-muted-foreground">Start with a pre-built template</h2>
               </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {templates.map((template) => {
                     const TplIcon = TEMPLATE_ICONS[template.icon ?? "file-text"]
                     return (
@@ -1301,14 +1384,47 @@ function DocumentsPage() {
         </Sheet>
       </div>
 
-      <div className="md:hidden fixed bottom-6 right-6 z-40">
-        <Button
-          className="gap-1.5 rounded-full h-11 px-4 shadow-lg"
-          onClick={() => handleNewDraft()}
-        >
-          <PlusIcon weight="regular" className="size-4" />
-          <span className="text-xs font-medium">New</span>
-        </Button>
+      <div className="md:hidden fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] right-6 z-40">
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label="Create new"
+            className="flex items-center gap-1.5 rounded-full h-11 px-4 shadow-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all font-medium text-xs cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            <PlusIcon weight="bold" className="size-4" />
+            <span>New</span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="top" className="w-48 mb-2">
+            <DropdownMenuItem onClick={() => handleNewDraft()} className="gap-2 text-xs">
+              <FileTextIcon className="size-4 text-muted-foreground" />
+              New document
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                setNewFolderParentId(currentFolderId)
+                setNewFolderName("")
+                setNewFolderOpen(true)
+              }}
+              className="gap-2 text-xs"
+            >
+              <FolderPlusIcon className="size-4 text-muted-foreground" />
+              New folder
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => {
+                const input = fileInputRef.current
+                if (input) {
+                  input.accept = ".underleaf,.pdf,.docx,.txt,.md"
+                  input.click()
+                }
+              }}
+              className="gap-2 text-xs"
+            >
+              <UploadIcon className="size-4 text-muted-foreground" />
+              Import file
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <TemplateDetailSheet
@@ -1401,11 +1517,22 @@ function DocumentsPage() {
           if (newBlocks.length === 0) throw new Error("The selected content could not be converted into editor blocks")
           const keptPreviews = new Set(items.flatMap((item) => item.kind === "image" && item.preview ? [item.preview] : []))
           const newId = genDraftId()
-          const storage = getStorage()
-          // Keep the review dialog open until the draft is persisted: on
-          // failure the dialog surfaces the error and lets the user retry.
           try {
-            await storage.save(newId, source.result.title, defaultPdfOptions, newBlocks, null, undefined, undefined)
+            const { blocksToPlateNodes } = await import("@/editor/document/block-bridge")
+            const { saveDocumentV2 } = await import("@/editor/document/storage")
+            const plateNodes = blocksToPlateNodes(newBlocks)
+            const now = toIsoTimestamp()
+            await saveDocumentV2({
+              version: 2,
+              id: newId,
+              title: source.result.title,
+              content: plateNodes as any,
+              folderId: currentFolderId ?? null,
+              variables: [],
+              publishing: {},
+              createdAt: now,
+              updatedAt: now,
+            })
           } catch (err) {
             captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
             throw err

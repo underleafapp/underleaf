@@ -1,6 +1,7 @@
 import type { PlateEditor } from 'platejs/react';
 import { getApiUrl } from '@/lib/api-url';
 import { useAuthStore } from '@/lib/auth-store';
+import { markdownToPlateValue } from '@/editor/export/markdown';
 
 export type AiAction = 'rewrite' | 'grammar' | 'summarize' | 'formal' | 'custom';
 
@@ -56,6 +57,26 @@ export async function executeAiTransform(
   const result = await requestInlineAi(selectedText, options);
   if (!result) return;
 
+  if (result.includes('\n')) {
+    try {
+      const nodes = markdownToPlateValue(result);
+      if (nodes && nodes.length > 0) {
+        editor.tf.withoutNormalizing(() => {
+          editor.tf.insertNodes(
+            nodes.map((node) => ({
+              ...(node as Record<string, unknown>),
+              id: crypto.randomUUID(),
+            })) as any,
+            { at: selection, select: true }
+          );
+        });
+        return;
+      }
+    } catch {
+      // fallback to insertText
+    }
+  }
+
   editor.tf.withoutNormalizing(() => {
     editor.tf.insertText(result, { at: selection });
   });
@@ -70,6 +91,24 @@ export async function executeAiGenerateBelow(
 ): Promise<void> {
   const result = await requestInlineAi('', { action: 'custom', customPrompt: prompt });
   if (!result) return;
+
+  try {
+    const nodes = markdownToPlateValue(result);
+    if (nodes && nodes.length > 0) {
+      editor.tf.withoutNormalizing(() => {
+        editor.tf.insertNodes(
+          nodes.map((node) => ({
+            ...(node as Record<string, unknown>),
+            id: crypto.randomUUID(),
+          })) as any,
+          { select: true }
+        );
+      });
+      return;
+    }
+  } catch {
+    // fallback
+  }
 
   editor.tf.withoutNormalizing(() => {
     editor.tf.insertNodes(

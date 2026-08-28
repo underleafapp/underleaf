@@ -1,8 +1,6 @@
 import { marked, type Token, type Tokens } from "marked"
 import { escapeTypst as escapeTypstBase } from "./escape-typst"
 
-const MATH_PLACEHOLDER = "\x00MATH\x00"
-const DISPLAY_MATH_PLACEHOLDER = "\x00DMATH\x00"
 const UL_START = "\x00UL\x00"
 const UL_END = "\x00/UL\x00"
 
@@ -33,31 +31,65 @@ function escapeTypstString(text: string): string {
 function protectMath(md: string): { text: string; mathBlocks: string[]; displayMathBlocks: string[] } {
   const mathBlocks: string[] = []
   const displayMathBlocks: string[] = []
+  const codeBlocks: string[] = []
+  const inlineCodes: string[] = []
 
-  let text = md.replace(/\$\$(.+?)\$\$/gs, (_, m: string) => {
+  // 1. Protect fenced code blocks (```...```)
+  let text = md.replace(/```[\s\S]*?```/g, (match) => {
+    const idx = codeBlocks.length
+    codeBlocks.push(match)
+    return `\x00CODE_${idx}\x00`
+  })
+
+  // 2. Protect inline code (`...`)
+  text = text.replace(/`[^`\n]+`/g, (match) => {
+    const idx = inlineCodes.length
+    inlineCodes.push(match)
+    return `\x00ICODE_${idx}\x00`
+  })
+
+  // 3. Match display math: $$...$$ or \[...\]
+  text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, m: string) => {
+    const idx = displayMathBlocks.length
     displayMathBlocks.push(m)
-    return DISPLAY_MATH_PLACEHOLDER
+    return `\x00DMATHIDX${idx}\x00`
+  })
+  text = text.replace(/\\\[([\s\S]+?)\\\]/g, (_, m: string) => {
+    const idx = displayMathBlocks.length
+    displayMathBlocks.push(m)
+    return `\x00DMATHIDX${idx}\x00`
   })
 
-  text = text.replace(/\$(.+?)\$/g, (_, m: string) => {
+  // 4. Match inline math: \(...\) or $math$ (ensuring no leading/trailing whitespace, no newlines)
+  text = text.replace(/\\\(([\s\S]+?)\\\)/g, (_, m: string) => {
+    const idx = mathBlocks.length
     mathBlocks.push(m)
-    return MATH_PLACEHOLDER
+    return `\x00MATHIDX${idx}\x00`
   })
+  text = text.replace(/(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g, (_, m: string) => {
+    const idx = mathBlocks.length
+    mathBlocks.push(m)
+    return `\x00MATHIDX${idx}\x00`
+  })
+
+  // 5. Restore inline code and code blocks into the text for marked to process
+  text = text.replace(/\x00ICODE_(\d+)\x00/g, (_, idx) => inlineCodes[Number(idx)] ?? "")
+  text = text.replace(/\x00CODE_(\d+)\x00/g, (_, idx) => codeBlocks[Number(idx)] ?? "")
 
   return { text, mathBlocks, displayMathBlocks }
 }
 
 function restoreMath(typst: string, mathBlocks: string[], displayMathBlocks: string[]): string {
   let result = typst
-  let mi = 0
-  let di = 0
-  result = result.replace(new RegExp(DISPLAY_MATH_PLACEHOLDER, "g"), () => {
-    const original = displayMathBlocks[di++]
+  result = result.replace(/\x00DMATH(?:IDX|_)?(\d+)\x00/g, (_, idx) => {
+    const original = displayMathBlocks[Number(idx)]
+    if (original === undefined) return ""
     const converted = convertLatexToTypstMath(original)
     return `$\n${converted}\n$`
   })
-  result = result.replace(new RegExp(MATH_PLACEHOLDER, "g"), () => {
-    const original = mathBlocks[mi++]
+  result = result.replace(/\x00MATH(?:IDX|_)?(\d+)\x00/g, (_, idx) => {
+    const original = mathBlocks[Number(idx)]
+    if (original === undefined) return ""
     const converted = convertLatexToTypstMath(original)
     return `$${converted}$`
   })
@@ -280,7 +312,7 @@ const TYPST_MATH_KEYWORDS = new Set([
   "sin", "cos", "tan", "csc", "sec", "cot", "sinh", "cosh", "tanh", "log", "ln", "lim", "max", "min", "det", "exp", "arcsin", "arccos", "arctan",
   "sum", "product", "coprod", "integral", "dif", "diff", "mod", "to", "in", "subset", "superset", "exists", "forall", "not", "and", "or", "xor", "times", "div", "approx", "ast", "star", "dagger", "ddagger", "bullet", "circ", "circle", "dot", "hat", "tilde", "bar", "vec", "arr", "align", "bold", "italic", "upright", "bb", "cal", "frak", "mono", "sans", "serif", "sqrt", "frac", "abs", "floor", "ceil", "round", "norm", "tr", "diag", "grad", "rot", "curl", "Re", "Im", "infinity", "plusminus", "pm", "mp", "hbar", "nabla", "partial", "quad", "wide", "limit", "limits", "eq", "neq", "gt", "lt", "gte", "lte",
   "pr", "Pr", "arg", "deg", "degree", "dim", "hom", "ker", "lg", "glb", "lub", "injlim", "projlim", "varinjlim", "varprojlim", "equiv", "top", "bottom",
-  "binom", "root", "ddot", "cancel", "bbox", "box", "cases", "mat", "align",
+  "binom", "root", "ddot", "cancel", "bbox", "box", "cases", "mat", "align", "op", "arrow", "macron",
 ])
 
 const LATEX_COMMAND_MAP: Record<string, string> = {
@@ -540,25 +572,44 @@ function parseBraceGroup(str: string, startIndex: number): { content: string; en
   return null
 }
 
+function parseLatexArg(str: string, startIndex: number): { content: string; endIndex: number } | null {
+  let i = startIndex
+  while (i < str.length && /\s/.test(str[i])) i++
+  if (i >= str.length) return null
+  if (str[i] === "{") {
+    return parseBraceGroup(str, i)
+  }
+  if (str[i] === "\\") {
+    const cmdMatch = str.substring(i).match(/^\\[a-zA-Z]+/)
+    if (cmdMatch) {
+      return { content: cmdMatch[0], endIndex: i + cmdMatch[0].length - 1 }
+    }
+    if (i + 1 < str.length) {
+      return { content: str.substring(i, i + 2), endIndex: i + 1 }
+    }
+  }
+  return { content: str[i], endIndex: i }
+}
+
 function convertFractions(str: string): string {
   let result = str
   let index: number
   while ((index = result.indexOf("\\frac")) !== -1) {
-    const startOfBrace1 = index + 5
-    const group1 = parseBraceGroup(result, startOfBrace1)
+    const startOfArg1 = index + 5
+    const group1 = parseLatexArg(result, startOfArg1)
     if (!group1) {
       result = result.substring(0, index) + "frac" + result.substring(index + 5)
       continue
     }
-    const group2 = parseBraceGroup(result, group1.endIndex + 1)
+    const group2 = parseLatexArg(result, group1.endIndex + 1)
     if (!group2) {
       result = result.substring(0, index) + "frac" + result.substring(index + 5)
       continue
     }
-    
+
     const num = convertFractions(group1.content)
     const den = convertFractions(group2.content)
-    
+
     result = result.substring(0, index) + `frac(${num}, ${den})` + result.substring(group2.endIndex + 1)
   }
   return result
@@ -669,10 +720,16 @@ function convertFontCommands(str: string): string {
 
 function convertAccents(str: string): string {
   let result = str
-  const accents = ["\\bar", "\\hat", "\\tilde", "\\vec", "\\dot", "\\ddot"]
-  for (const acc of accents) {
+  const accents: Record<string, string> = {
+    "\\bar": "bar",
+    "\\hat": "hat",
+    "\\tilde": "tilde",
+    "\\vec": "arrow",
+    "\\dot": "dot",
+    "\\ddot": "ddot",
+  }
+  for (const [acc, typstFunc] of Object.entries(accents)) {
     let index: number
-    const typstFunc = acc.substring(1)
     while ((index = result.indexOf(acc)) !== -1) {
       const group = parseBraceGroup(result, index + acc.length)
       if (!group) {
@@ -865,8 +922,8 @@ function convertOperatorName(str: string): string {
       result = result.substring(0, index) + result.substring(index + 13)
       continue
     }
-    const name = group.content
-    result = result.substring(0, index) + `op(${name})` + result.substring(group.endIndex + 1)
+    const name = group.content.trim()
+    result = result.substring(0, index) + `op("${name.replace(/"/g, '\\"')}")` + result.substring(group.endIndex + 1)
   }
   return result
 }
@@ -896,60 +953,49 @@ const ENV_MAP: Record<string, string> = {
 }
 
 function convertEnvironments(str: string): string {
-  let result = str
-  const envRegex = /\\begin\{([a-zA-Z*]+)\}(.*?)\\end\{\1\}/gs
-  let match: RegExpExecArray | null
-
-  while ((match = envRegex.exec(result)) !== null) {
-    const [fullMatch, envName, body] = match
+  const envRegex = /\\begin\{([a-zA-Z*]+)\}([\s\S]*?)\\end\{\1\}/g
+  return str.replace(envRegex, (fullMatch, envName, body) => {
     const typstName = ENV_MAP[envName]
-    if (!typstName) continue
+    if (!typstName) return fullMatch
 
-    let converted: string
     if (envName === "cases") {
       const rows = body
         .split(/\\\\/)
-        .map((row) => row.trim())
+        .map((row: string) => row.trim())
         .filter(Boolean)
-        .map((row) => {
-          const parts = row.split("&").map((p) => convertLatexToTypstMath(p.trim()))
+        .map((row: string) => {
+          const parts = row.split("&").map((p: string) => convertLatexToTypstMath(p.trim()))
           if (parts.length >= 2) {
             return `${parts[0]}, ${parts[1]}`
           }
           return parts[0] || ""
         })
         .join(", ")
-      converted = `cases(${rows})`
+      return `cases(${rows})`
     } else if (envName === "matrix" || envName === "pmatrix" || envName === "bmatrix" || envName === "Bmatrix" || envName === "vmatrix" || envName === "Vmatrix" || envName === "smallmatrix" || envName === "array") {
       const rows = body
         .split(/\\\\/)
-        .map((row) => row.trim())
+        .map((row: string) => row.trim())
         .filter(Boolean)
-        .map((row) => {
-          const cells = row.split("&").map((c) => convertLatexToTypstMath(c.trim()))
+        .map((row: string) => {
+          const cells = row.split("&").map((c: string) => convertLatexToTypstMath(c.trim()))
           return `(${cells.join(", ")})`
         })
         .join(", ")
-      converted = `mat(${rows})`
+      return `mat(${rows})`
     } else {
       const rows = body
         .split(/\\\\/)
-        .map((row) => row.trim())
+        .map((row: string) => row.trim())
         .filter(Boolean)
-        .map((row) => {
-          const cells = row.split("&").map((c) => convertLatexToTypstMath(c.trim()))
+        .map((row: string) => {
+          const cells = row.split("&").map((c: string) => convertLatexToTypstMath(c.trim()))
           return cells.join(" & ")
         })
         .join(" \\\\ ")
-      converted = `align(${rows})`
+      return `align(${rows})`
     }
-
-    result = result.substring(0, match.index) + converted + result.substring(match.index + fullMatch.length)
-
-    const newMatch = envRegex.exec(result)
-    if (!newMatch) break
-  }
-  return result
+  })
 }
 
 function convertTag(str: string): string {
