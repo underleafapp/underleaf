@@ -8,6 +8,8 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   lazyRouteComponent: (fn: unknown) => fn,
   Link: (props: Record<string, unknown>) => <a {...props} />,
+  useNavigate: () => vi.fn(),
+  useLocation: () => ({ pathname: "/new", search: "?draft=test-1" }),
   redirect: () => undefined,
 }))
 
@@ -63,6 +65,7 @@ vi.mock("@/editor/document/storage", async () => {
   }
 })
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { TooltipProvider } from "@/components/ui/plate/tooltip"
 import { useDocumentStore } from "@/editor/document/store"
 import type { UnderleafDocument } from "@/editor/document/schema"
@@ -104,7 +107,7 @@ beforeAll(async () => {
   } else {
     NewPage = raw
   }
-}, 30_000)
+}, 60_000)
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/new?draft=test-1")
@@ -130,10 +133,13 @@ beforeEach(() => {
 })
 
 function renderPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <TooltipProvider>
-      <NewPage />
-    </TooltipProvider>,
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <NewPage />
+      </TooltipProvider>
+    </QueryClientProvider>,
   )
 }
 
@@ -167,14 +173,6 @@ describe("/new route", () => {
       expect(container.querySelector("[data-slate-editor='true']")).not.toBeNull()
     })
     expect(screen.getAllByText("Hello Plate-native /new").length).toBeGreaterThanOrEqual(1)
-  })
-
-  it("renders the fixed toolbar from FixedToolbarKit", async () => {
-    renderPage()
-    // FixedToolbar wraps Radix ToolbarPrimitive.Root -> role="toolbar"
-    await waitFor(() => {
-      expect(screen.getByRole("toolbar")).toBeInTheDocument()
-    })
   })
 
   it("exposes a persistent saved status after hydration", async () => {

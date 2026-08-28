@@ -646,7 +646,7 @@ function SettingsPage() {
             <AppSidebar onClose={() => setSheetOpen(false)} />
           </SheetContent>
 
-          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 mac:md:rounded-none mac:md:mb-0 mac:md:mr-0 mac:md:mt-0">
+          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs mac:md:rounded-none mac:md:mb-0 mac:md:mr-0 mac:md:mt-0">
             {isMobile && (
               <div className="flex items-center gap-2 px-4 h-11 border-b border-border/30 shrink-0">
                 <button type="button"

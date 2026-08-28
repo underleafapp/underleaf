@@ -56,12 +56,6 @@ export const EDITOR_ACTIONS = {
     description: 'Switch to the PDF preview',
     keywords: ['view', 'pdf', 'preview'],
   },
-  toggleFixedToolbar: {
-    id: 'editor.toggle-fixed-toolbar',
-    label: 'Toggle toolbar',
-    description: 'Show or hide the formatting toolbar',
-    keywords: ['toolbar', 'formatting', 'hide'],
-  },
   toggleChatSidebar: {
     id: 'editor.toggle-chat-sidebar',
     label: 'Toggle AI Assistant',

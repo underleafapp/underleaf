@@ -157,6 +157,13 @@ vi.mock("@phosphor-icons/react", () => ({
   MinusIcon: () => <svg />,
   QuotesIcon: () => <svg />,
   TableIcon: () => <svg />,
+  FolderPlusIcon: () => <svg />,
+  FolderIcon: () => <svg />,
+  FolderOpenIcon: () => <svg />,
+  ArrowsLeftRightIcon: () => <svg />,
+  HouseSimpleIcon: () => <svg />,
+  PaletteIcon: () => <svg />,
+  PencilSimpleIcon: () => <svg />,
 }))
 
 vi.mock("@/components/ui/button", () => ({
@@ -190,7 +197,7 @@ vi.mock("@/components/ui/sheet", () => ({
 }))
 
 vi.mock("@/components/ui/dialog", () => ({
-  Dialog: ({ children }: any) => <div>{children}</div>,
+  Dialog: ({ children, open }: any) => (open ? <div>{children}</div> : null),
   DialogContent: ({ children }: any) => <div>{children}</div>,
   DialogHeader: ({ children }: any) => <div>{children}</div>,
   DialogTitle: ({ children }: any) => <div>{children}</div>,

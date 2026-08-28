@@ -26,6 +26,7 @@ import { useTheme } from "@/lib/theme-provider"
 import { isDesktop } from "@/lib/desktop-env"
 import type { DraftMeta } from "@/lib/draft-storage"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
+import { useFolders } from "@/hooks/use-folders"
 import { useRelativeTime } from "@/lib/use-relative-time"
 import { COMMAND_MENU_OPEN_EVENT, CommandMenuContext, type Command } from "./command-menu-context"
 
@@ -114,21 +115,30 @@ function CommandMenuProvider({ children }: { children: React.ReactNode }) {
 
 function RecentDocumentsItem({
   draft,
+  folderName,
   onSelect,
 }: {
   draft: DraftMeta
+  folderName?: string
   onSelect: () => void
 }) {
   const relative = useRelativeTime(draft.updatedAt)
   return (
     <CommandItem
       value={draft.title}
-      keywords={[draft.title, "draft", "document", "open"]}
+      keywords={[draft.title, "draft", "document", "open", folderName ?? ""]}
       onSelect={onSelect}
     >
       <FileText className="size-4 text-muted-foreground" />
       <div className="min-w-0 flex-1">
-        <div className="truncate">{draft.title || "Untitled"}</div>
+        <div className="flex items-center gap-1.5 truncate">
+          <span className="truncate">{draft.title || "Untitled"}</span>
+          {folderName && (
+            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shrink-0">
+              {folderName}
+            </span>
+          )}
+        </div>
         <div className="truncate text-xs text-muted-foreground">Updated {relative}</div>
       </div>
       <span className="shrink-0 text-xs text-muted-foreground">Open</span>
@@ -183,9 +193,12 @@ function CommandMenu({
 }) {
   const navigate = useNavigate()
   const { data: recentDrafts = [] } = useDraftMetas({ enabled: open })
+  const { data: folders = [] } = useFolders({ enabled: open })
   const { theme, setTheme, resolvedTheme } = useTheme()
   const [query, setQuery] = React.useState("")
   const [recentCommandIds, setRecentCommandIds] = React.useState<string[]>(loadRecentCommandIds)
+
+  const folderNameById = React.useMemo(() => new Map(folders.map((f) => [f.id, f.name])), [folders])
 
   React.useEffect(() => {
     if (open) {
@@ -290,6 +303,7 @@ function CommandMenu({
               <RecentDocumentsItem
                 key={draft.id}
                 draft={draft}
+                folderName={draft.folderId ? folderNameById.get(draft.folderId) : undefined}
                 onSelect={() => {
                   setOpen(false)
                   navigate({ to: "/new", search: { draft: draft.id } })

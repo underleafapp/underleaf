@@ -34,10 +34,25 @@ import { EDITOR_ACTIONS, EDITOR_SHORTCUTS } from '@/editor/action-registry';
 import { CurrentBlockSourceSheet } from '@/components/current-block-source-sheet';
 import { ActiveBlockMarkdown } from '@/components/active-block-markdown';
 import { moveSelectedBlocks } from '@/components/editor/transforms';
+import { DndKit } from '@/components/editor/plugins/dnd-kit';
+import { BasicBlocksKit } from '@/components/editor/plugins/basic-blocks-kit';
+import { BlockSelectionKit } from '@/components/editor/plugins/block-selection-kit';
 
 function TestPlateWrapper({ children }: { children: React.ReactNode }) {
   const editor = usePlateEditor({
     value: [{ id: 'test-1', type: 'p', children: [{ text: 'Test text' }] }],
+  });
+  return (
+    <TooltipProvider>
+      <Plate editor={editor}>{children}</Plate>
+    </TooltipProvider>
+  );
+}
+
+function DraggableTestPlateWrapper({ children }: { children: React.ReactNode }) {
+  const editor = usePlateEditor({
+    plugins: [...BlockSelectionKit, ...BasicBlocksKit, ...DndKit],
+    value: [{ id: 'block-1', type: 'p', children: [{ text: 'Hello draggable block' }] }],
   });
   return (
     <TooltipProvider>
@@ -65,14 +80,14 @@ describe('Editor Behavior & Repair Plan Verification', () => {
       expect(editorContainerEl.className).toContain('overflow-visible');
     });
 
-    it('Editor contenteditable uses overflow-x-clip to prevent computing vertical overflow to auto', () => {
+    it('Editor contenteditable allows left gutter drag handles without clipping or inner scrollbars', () => {
       const { container } = render(
         <TestPlateWrapper>
           <Editor variant="default" />
         </TestPlateWrapper>
       );
       const editorEl = container.querySelector('[data-slate-editor]') || container.querySelector('[contenteditable="true"]') || container.firstElementChild;
-      expect((editorEl as HTMLElement).className).toContain('overflow-x-clip');
+      expect((editorEl as HTMLElement).className).not.toContain('overflow-x-clip');
       expect((editorEl as HTMLElement).className).not.toContain('overflow-x-hidden');
     });
   });
@@ -282,6 +297,24 @@ describe('Editor Behavior & Repair Plan Verification', () => {
       expect(mockEditor.tf.removeNodes).toHaveBeenCalledWith({ at: [1] });
       expect(mockEditor.tf.insertNodes).toHaveBeenCalled();
       expect(mockEditor.tf.insertNodes.mock.calls[0][1]).toEqual({ at: [0] });
+    });
+  });
+
+  describe('Phase 3: Drag Handle & Block Draggable (Plate.js)', () => {
+    it('renders gutter with QuickAdd and DragHandle for draggable top-level blocks', () => {
+      render(
+        <DraggableTestPlateWrapper>
+          <EditorContainer>
+            <Editor variant="default" />
+          </EditorContainer>
+        </DraggableTestPlateWrapper>
+      );
+
+      const quickAddBtn = screen.getByRole('button', { name: 'Add block below' });
+      const dragHandleBtn = screen.getByRole('button', { name: 'Block actions and drag handle' });
+
+      expect(quickAddBtn).toBeInTheDocument();
+      expect(dragHandleBtn).toBeInTheDocument();
     });
   });
 

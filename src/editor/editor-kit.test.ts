@@ -98,8 +98,8 @@ describe("EditorKit", () => {
     expect(keys).toContain("trailingBlock")
   })
 
-  it("includes the toolbar UI plugins", () => {
-    expect(keys).toContain("fixed-toolbar")
+  it("includes the floating selection toolbar UI plugin without persistent toolbar", () => {
+    expect(keys).not.toContain("fixed-toolbar")
     expect(keys).toContain("floating-toolbar")
   })
 

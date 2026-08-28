@@ -35,11 +35,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const draftRow = await env.DB.prepare(
-      "SELECT version, user_id FROM drafts WHERE id = ?"
-    ).bind(draftId).first<{ version: number; user_id: string }>()
+      "SELECT version, user_id, folder_id FROM drafts WHERE id = ?"
+    ).bind(draftId).first<{ version: number; user_id: string; folder_id: string | null }>()
 
     let ownerId: string | null = draftRow?.user_id ?? null
     let version = draftRow?.version ?? 1
+    let folderId = draftRow?.folder_id ?? null
 
     if (!ownerId) {
       ownerId = await ensureDraftIndexed(env.DB, env.DATA_BUCKET, draftId, userId, xUserId)
@@ -47,9 +48,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         return json({ error: "Draft not found" }, 404, cors)
       }
       const indexed = await env.DB.prepare(
-        "SELECT version FROM drafts WHERE id = ?"
-      ).bind(draftId).first<{ version: number }>()
+        "SELECT version, folder_id FROM drafts WHERE id = ?"
+      ).bind(draftId).first<{ version: number; folder_id: string | null }>()
       version = indexed?.version ?? 1
+      folderId = indexed?.folder_id ?? null
     }
 
     // Ownership gate: the row may exist under another user's namespace (or be
@@ -62,7 +64,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
     const data = await obj.json() as Record<string, unknown>
-    return json({ ...data, _version: version }, 200, cors)
+    return json({ ...data, _version: version, folderId: (data.folderId as string | null) ?? folderId }, 200, cors)
   } catch (err) {
     logger.error("Failed to get draft", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)
@@ -161,31 +163,66 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       httpMetadata: { contentType: "application/json" },
     })
 
-    const updated = await env.DB.prepare(
-      `INSERT INTO drafts (id, user_id, title, updated_at, block_count, selected_id, pdf_options, template, agent_session_id, created_at, version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-       ON CONFLICT (id) DO UPDATE SET
-         title = excluded.title,
-         updated_at = excluded.updated_at,
-         block_count = excluded.block_count,
-         selected_id = excluded.selected_id,
-         pdf_options = excluded.pdf_options,
-         template = excluded.template,
-         agent_session_id = excluded.agent_session_id,
-         version = version + 1
-       RETURNING version`
-    ).bind(
-      draftId,
-      effectiveOwnerId,
-      String(body.title ?? "Untitled"),
-      now,
-      blockCount,
-      String(body.selectedId ?? ""),
-      JSON.stringify(body.pdfOptions ?? {}),
-      body.template ? String(body.template) : null,
-      body.agentSessionId ? String(body.agentSessionId) : null,
-      now,
-    ).first<{ version: number }>()
+    const hasFolderField = "folderId" in body || "folder_id" in body
+    const targetFolderId = hasFolderField
+      ? (typeof (body.folderId ?? body.folder_id) === "string" && String(body.folderId ?? body.folder_id).trim()
+        ? String(body.folderId ?? body.folder_id).trim()
+        : null)
+      : null
+
+    const updated = hasFolderField
+      ? await env.DB.prepare(
+        `INSERT INTO drafts (id, user_id, title, updated_at, block_count, selected_id, pdf_options, template, agent_session_id, created_at, version, folder_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           title = excluded.title,
+           updated_at = excluded.updated_at,
+           block_count = excluded.block_count,
+           selected_id = excluded.selected_id,
+           pdf_options = excluded.pdf_options,
+           template = excluded.template,
+           agent_session_id = excluded.agent_session_id,
+           folder_id = excluded.folder_id,
+           version = version + 1
+         RETURNING version`
+      ).bind(
+        draftId,
+        effectiveOwnerId,
+        String(body.title ?? "Untitled"),
+        now,
+        blockCount,
+        String(body.selectedId ?? ""),
+        JSON.stringify(body.pdfOptions ?? {}),
+        body.template ? String(body.template) : null,
+        body.agentSessionId ? String(body.agentSessionId) : null,
+        now,
+        targetFolderId,
+      ).first<{ version: number }>()
+      : await env.DB.prepare(
+        `INSERT INTO drafts (id, user_id, title, updated_at, block_count, selected_id, pdf_options, template, agent_session_id, created_at, version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+         ON CONFLICT (id) DO UPDATE SET
+           title = excluded.title,
+           updated_at = excluded.updated_at,
+           block_count = excluded.block_count,
+           selected_id = excluded.selected_id,
+           pdf_options = excluded.pdf_options,
+           template = excluded.template,
+           agent_session_id = excluded.agent_session_id,
+           version = version + 1
+         RETURNING version`
+      ).bind(
+        draftId,
+        effectiveOwnerId,
+        String(body.title ?? "Untitled"),
+        now,
+        blockCount,
+        String(body.selectedId ?? ""),
+        JSON.stringify(body.pdfOptions ?? {}),
+        body.template ? String(body.template) : null,
+        body.agentSessionId ? String(body.agentSessionId) : null,
+        now,
+      ).first<{ version: number }>()
 
     // Record marketplace template usage on the first save of a new draft.
     // Unique-user dedupe makes autosaves/re-creations unable to farm the

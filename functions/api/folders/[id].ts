@@ -1,0 +1,334 @@
+import { getSessionUser } from "../utils/auth"
+import { getCorsHeaders, json } from "../utils/cors"
+import { isRateLimited } from "../utils/rate-limit"
+import { readJsonBody } from "../utils/limits"
+import { deleteDraftResource } from "../utils/drafts"
+import type { Logger } from "../utils/logger"
+
+interface Env {
+  DB: D1Database
+  AGENT_SESSIONS: KVNamespace
+  DATA_BUCKET: R2Bucket
+}
+
+const MAX_FOLDER_NAME = 100
+const MAX_FOLDER_DEPTH = 5
+
+export const onRequestOptions: PagesFunction<Env> = async (context) => {
+  return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
+}
+
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
+  const { env, request, params } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
+
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+
+  const folderId = params.id as string
+  if (!folderId) return json({ error: "Missing folder id" }, 400, cors)
+
+  try {
+    const folder = await env.DB.prepare(
+      "SELECT id, name, parent_id, color, icon, created_at, updated_at FROM folders WHERE id = ? AND user_id = ?"
+    ).bind(folderId, userId).first<{
+      id: string
+      name: string
+      parent_id: string | null
+      color: string | null
+      icon: string | null
+      created_at: number
+      updated_at: number
+    }>()
+
+    if (!folder) {
+      return json({ error: "Folder not found" }, 404, cors)
+    }
+
+    const drafts = await env.DB.prepare(
+      "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND folder_id = ? ORDER BY updated_at DESC"
+    ).bind(userId, folderId).all<{
+      id: string
+      title: string
+      updated_at: number
+      block_count: number
+      version: number
+      folder_id: string | null
+    }>()
+
+    const subfolders = await env.DB.prepare(
+      "SELECT id, name, parent_id, color, icon, created_at, updated_at FROM folders WHERE user_id = ? AND parent_id = ? ORDER BY name COLLATE NOCASE ASC"
+    ).bind(userId, folderId).all<{
+      id: string
+      name: string
+      parent_id: string | null
+      color: string | null
+      icon: string | null
+      created_at: number
+      updated_at: number
+    }>()
+
+    return json({
+      folder: {
+        id: folder.id,
+        name: folder.name,
+        parentId: folder.parent_id,
+        color: folder.color,
+        icon: folder.icon,
+        createdAt: folder.created_at,
+        updatedAt: folder.updated_at,
+        docCount: drafts.results?.length ?? 0,
+      },
+      drafts: (drafts.results ?? []).map(r => ({
+        id: r.id,
+        title: r.title,
+        updatedAt: r.updated_at,
+        blockCount: r.block_count,
+        version: r.version ?? 1,
+        folderId: r.folder_id,
+      })),
+      subfolders: (subfolders.results ?? []).map(r => ({
+        id: r.id,
+        name: r.name,
+        parentId: r.parent_id,
+        color: r.color,
+        icon: r.icon,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      })),
+    }, 200, cors)
+  } catch (err) {
+    logger.error("Failed to get folder", { error: err, folderId })
+    return json({ error: "Internal server error" }, 500, cors)
+  }
+}
+
+/** Recursively gathers all descendant folder IDs for cycle detection and cascade delete */
+async function getAllDescendantFolderIds(db: D1Database, userId: string, rootFolderId: string): Promise<Set<string>> {
+  const descendants = new Set<string>()
+  const queue = [rootFolderId]
+
+  while (queue.length > 0) {
+    const currentId = queue.shift()!
+    const children = await db.prepare(
+      "SELECT id FROM folders WHERE user_id = ? AND parent_id = ?"
+    ).bind(userId, currentId).all<{ id: string }>()
+
+    for (const child of children.results ?? []) {
+      if (!descendants.has(child.id)) {
+        descendants.add(child.id)
+        queue.push(child.id)
+      }
+    }
+  }
+
+  return descendants
+}
+
+/** Calculates the depth of a subtree starting from a folder */
+async function calculateSubtreeDepth(db: D1Database, userId: string, folderId: string): Promise<number> {
+  const children = await db.prepare(
+    "SELECT id FROM folders WHERE user_id = ? AND parent_id = ?"
+  ).bind(userId, folderId).all<{ id: string }>()
+
+  if (!children.results || children.results.length === 0) {
+    return 1
+  }
+
+  let maxChildDepth = 0
+  for (const child of children.results) {
+    const depth = await calculateSubtreeDepth(db, userId, child.id)
+    if (depth > maxChildDepth) maxChildDepth = depth
+  }
+  return 1 + maxChildDepth
+}
+
+export const onRequestPut: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
+  const { env, request, params } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const { limited } = await isRateLimited(env.DB, ip, 60, 60, "folders-update")
+  if (limited) return json({ error: "Too many requests" }, 429, cors)
+
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+
+  const folderId = params.id as string
+  if (!folderId) return json({ error: "Missing folder id" }, 400, cors)
+
+  try {
+    const existing = await env.DB.prepare(
+      "SELECT id, name, parent_id, color, icon FROM folders WHERE id = ? AND user_id = ?"
+    ).bind(folderId, userId).first<{
+      id: string
+      name: string
+      parent_id: string | null
+      color: string | null
+      icon: string | null
+    }>()
+
+    if (!existing) {
+      return json({ error: "Folder not found" }, 404, cors)
+    }
+
+    const parsed = await readJsonBody<Record<string, unknown>>(request, 10_000)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.body
+
+    const rawName = typeof body.name === "string" ? body.name.trim() : existing.name
+    if (!rawName) {
+      return json({ error: "Folder name cannot be empty" }, 400, cors)
+    }
+    if (rawName.length > MAX_FOLDER_NAME) {
+      return json({ error: `Folder name exceeds ${MAX_FOLDER_NAME} characters` }, 400, cors)
+    }
+
+    const hasParentField = "parentId" in body || "parent_id" in body
+    let newParentId: string | null = existing.parent_id
+    if (hasParentField) {
+      const rawParent = body.parentId !== undefined ? body.parentId : body.parent_id
+      newParentId = typeof rawParent === "string" && rawParent.trim() ? rawParent.trim() : null
+    }
+
+    // Cycle detection & depth validation if parentId is changing
+    if (hasParentField && newParentId !== existing.parent_id) {
+      if (newParentId === folderId) {
+        return json({ error: "Cannot move folder into itself" }, 400, cors)
+      }
+
+      if (newParentId !== null) {
+        // 1. Verify target parent exists and belongs to user
+        const targetParent = await env.DB.prepare(
+          "SELECT id, parent_id, user_id FROM folders WHERE id = ?"
+        ).bind(newParentId).first<{ id: string; parent_id: string | null; user_id: string }>()
+
+        if (!targetParent || targetParent.user_id !== userId) {
+          return json({ error: "Target parent folder not found" }, 404, cors)
+        }
+
+        // 2. Cycle prevention: verify target parent is NOT a descendant of the folder being moved
+        const descendants = await getAllDescendantFolderIds(env.DB, userId, folderId)
+        if (descendants.has(newParentId)) {
+          return json({ error: "Cannot move folder into one of its subfolders (cycle detected)" }, 400, cors)
+        }
+
+        // 3. Max depth validation: target parent depth + subtree depth of moving folder <= MAX_FOLDER_DEPTH
+        let parentAncestryDepth = 1
+        let cur: string | null = targetParent.parent_id
+        while (cur) {
+          parentAncestryDepth += 1
+          const anc = await env.DB.prepare("SELECT parent_id FROM folders WHERE id = ?").bind(cur).first<{ parent_id: string | null }>()
+          cur = anc?.parent_id ?? null
+        }
+
+        const subtreeDepth = await calculateSubtreeDepth(env.DB, userId, folderId)
+        if (parentAncestryDepth + subtreeDepth > MAX_FOLDER_DEPTH) {
+          return json({ error: `Moving this folder exceeds maximum nesting depth of ${MAX_FOLDER_DEPTH} levels` }, 400, cors)
+        }
+      }
+    }
+
+    const color = body.color !== undefined
+      ? (typeof body.color === "string" && body.color.trim() ? body.color.trim() : null)
+      : existing.color
+
+    const icon = body.icon !== undefined
+      ? (typeof body.icon === "string" && body.icon.trim() ? body.icon.trim() : null)
+      : existing.icon
+
+    const now = Date.now()
+
+    await env.DB.prepare(
+      "UPDATE folders SET name = ?, parent_id = ?, color = ?, icon = ?, updated_at = ? WHERE id = ? AND user_id = ?"
+    ).bind(rawName, newParentId, color, icon, now, folderId, userId).run()
+
+    return json({
+      folder: {
+        id: folderId,
+        name: rawName,
+        parentId: newParentId,
+        color,
+        icon,
+        updatedAt: now,
+      },
+    }, 200, cors)
+  } catch (err) {
+    logger.error("Failed to update folder", { error: err, folderId })
+    return json({ error: "Internal server error" }, 500, cors)
+  }
+}
+
+export const onRequestDelete: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
+  const { env, request, params } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const { limited } = await isRateLimited(env.DB, ip, 30, 60, "folders-delete")
+  if (limited) return json({ error: "Too many requests" }, 429, cors)
+
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
+  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+
+  const folderId = params.id as string
+  if (!folderId) return json({ error: "Missing folder id" }, 400, cors)
+
+  try {
+    const folder = await env.DB.prepare(
+      "SELECT id, parent_id FROM folders WHERE id = ? AND user_id = ?"
+    ).bind(folderId, userId).first<{ id: string; parent_id: string | null }>()
+
+    if (!folder) {
+      return json({ error: "Folder not found" }, 404, cors)
+    }
+
+    const url = new URL(request.url)
+    const action = url.searchParams.get("action") || "move_to_root"
+
+    if (action === "move_to_trash") {
+      // Cascade delete: delete all drafts inside this folder and all subfolders
+      const allFolderIds = Array.from(await getAllDescendantFolderIds(env.DB, userId, folderId))
+      allFolderIds.push(folderId)
+
+      for (const fid of allFolderIds) {
+        const draftsInFolder = await env.DB.prepare(
+          "SELECT id FROM drafts WHERE user_id = ? AND folder_id = ?"
+        ).bind(userId, fid).all<{ id: string }>()
+
+        for (const draft of draftsInFolder.results ?? []) {
+          await deleteDraftResource(env.DB, env.DATA_BUCKET, draft.id, userId, xUserId)
+        }
+
+        await env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(fid, userId).run()
+      }
+    } else {
+      // Default: Preserve documents by unlinking or moving them to parent folder
+      const targetParentId = folder.parent_id ?? null
+
+      // Move immediate drafts to parent folder
+      await env.DB.prepare(
+        "UPDATE drafts SET folder_id = ? WHERE user_id = ? AND folder_id = ?"
+      ).bind(targetParentId, userId, folderId).run()
+
+      // Move immediate subfolders to parent folder
+      await env.DB.prepare(
+        "UPDATE folders SET parent_id = ? WHERE user_id = ? AND parent_id = ?"
+      ).bind(targetParentId, userId, folderId).run()
+
+      // Delete the folder itself
+      await env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(folderId, userId).run()
+    }
+
+    return json({ success: true }, 200, cors)
+  } catch (err) {
+    logger.error("Failed to delete folder", { error: err, folderId })
+    return json({ error: "Internal server error" }, 500, cors)
+  }
+}

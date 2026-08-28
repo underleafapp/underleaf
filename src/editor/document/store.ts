@@ -19,6 +19,7 @@ export interface DocumentState {
   title: string
   publishing: PublishingSettings
   variables: VariableDefinition[]
+  folderId?: string | null
   saveStatus: SaveState
   globalRevision: number
   savedRevision: number
@@ -32,6 +33,7 @@ export interface DocumentActions {
   setErrorReason: (reason: string | null) => void
   setDocumentIdentity: (id: string, createdAt: string | null) => void
   setTitle: (title: string) => void
+  setFolderId: (folderId: string | null | undefined) => void
   setPublishing: (p: PublishingSettings | ((prev: PublishingSettings) => PublishingSettings)) => void
   setVariables: (v: VariableDefinition[]) => void
   setSaveStatus: (status: SaveState) => void
@@ -45,6 +47,7 @@ const initialState: DocumentState = {
   errorReason: null,
   id: "",
   title: "Untitled document",
+  folderId: null,
   publishing: {},
   variables: [],
   saveStatus: "idle",
@@ -62,6 +65,11 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
   setDocumentIdentity: (id, createdAt) => set({ id, createdAt }),
   setTitle: (title) => set((s) => ({
     title,
+    globalRevision: s.globalRevision + 1,
+    saveStatus: "idle",
+  })),
+  setFolderId: (folderId) => set((s) => ({
+    folderId,
     globalRevision: s.globalRevision + 1,
     saveStatus: "idle",
   })),

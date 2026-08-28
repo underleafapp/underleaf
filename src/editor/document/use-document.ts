@@ -89,6 +89,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     title: string
     content: Value | null
     createdAt: string | null
+    folderId?: string | null
     publishing?: UnderleafDocument["publishing"]
     variables?: UnderleafDocument["variables"]
     cloudVersion?: number
@@ -97,6 +98,9 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     useDocumentStore.getState().setDocumentIdentity(loaded.id, loaded.createdAt)
     useDocumentStore.getState().setCloudVersion(loaded.cloudVersion)
     useDocumentStore.getState().setTitle(loaded.title)
+    if (loaded.folderId !== undefined) {
+      useDocumentStore.getState().setFolderId(loaded.folderId)
+    }
     if (loaded.publishing !== undefined) {
       useDocumentStore.getState().setPublishing(loaded.publishing)
     }
@@ -111,17 +115,24 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       const empty = createEmptyContent()
       initialContentRef.current = empty
       const now = toIsoTimestamp()
+      const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
+      const urlFolderId = searchParams?.get("folder") || null
+      const docFolderId = loaded.folderId !== undefined ? loaded.folderId : urlFolderId
       const doc: UnderleafDocument = {
         version: 2,
         id: loaded.id,
         title: loaded.title,
         content: toDocumentContent(empty),
+        folderId: docFolderId,
         variables: loaded.variables ?? [],
         publishing: loaded.publishing ?? {},
         createdAt: now,
         updatedAt: now,
       }
       useDocumentStore.getState().setDocumentIdentity(loaded.id, now)
+      if (docFolderId) {
+        useDocumentStore.getState().setFolderId(docFolderId)
+      }
       useDocumentStore.getState().setSaveStatus("saving")
       try {
         const { version } = await saveDocumentV2(doc)
@@ -168,6 +179,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
         await hydrate({
           id: result.document.id,
           title: result.document.title,
+          folderId: result.document.folderId ?? null,
           content: result.document.content as unknown as Value,
           createdAt: result.document.createdAt,
           publishing: result.document.publishing,
@@ -278,6 +290,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       id: s.id,
       title: s.title,
       content: toDocumentContent(editorRef.current.children),
+      folderId: s.folderId,
       variables: s.variables,
       publishing: s.publishing,
       createdAt: s.createdAt ?? now,

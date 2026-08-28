@@ -37,7 +37,7 @@ function HelpPage() {
           <AppSidebar />
         </aside>
 
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-2xl mb-3 mr-3 mt-3 mac:rounded-none mac:mb-0 mac:mr-0 mac:mt-0">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs mac:rounded-none mac:mb-0 mac:mr-0 mac:mt-0">
           <div className="flex items-center justify-between px-6 py-3 shrink-0 border-b border-border/50">
             <div>
               <h1 className="text-lg font-semibold tracking-tight">Help Center</h1>

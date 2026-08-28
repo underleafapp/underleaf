@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useMemo } from "react"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
 import {
@@ -22,6 +22,9 @@ import {
   SquaresFourIcon,
   XIcon,
   ListIcon,
+  FolderPlusIcon,
+  ArrowsLeftRightIcon,
+  HouseSimpleIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -29,6 +32,16 @@ import { Card } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AppSidebar } from "@/components/app-sidebar"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
+import {
+  useFolders,
+  useCreateFolder,
+  useUpdateFolder,
+  useDeleteFolder,
+  useMoveDraftsToFolder,
+} from "@/hooks/use-folders"
+import { FolderCard } from "@/components/folder/folder-card"
+import { MoveToFolderDialog } from "@/components/folder/move-to-folder-dialog"
+import { getFolderBreadcrumbs, type Folder, type BreadcrumbFolder } from "@/types/folder"
 import {
   deleteDrafts,
   renameDraft,
@@ -82,6 +95,11 @@ import { TemplateDetailSheet } from "@/components/template-detail-sheet"
 import { listMarketplaceTemplates, toggleUpvote } from "@/lib/marketplace"
 
 export const Route = createFileRoute("/home")({
+  validateSearch: (search: Record<string, unknown>) => {
+    const result: { folder?: string } = {}
+    if (typeof search.folder === "string") result.folder = search.folder
+    return result
+  },
   beforeLoad: async () => {
     if (isDesktop()) {
       throw redirect({ to: "/new", search: { draft: undefined } })
@@ -113,10 +131,19 @@ type HomeTab = "documents" | "templates"
 
 function DocumentsPage() {
   const navigate = useNavigate()
+  const search = typeof Route.useSearch === "function" ? Route.useSearch() : {}
+  const currentFolderId = (search as { folder?: string })?.folder ?? null
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const { data: queryDrafts, isError, error } = useDraftMetas()
   const drafts = queryDrafts ?? []
+  const { data: folders = [] } = useFolders()
+
+  const createFolderMutation = useCreateFolder()
+  const updateFolderMutation = useUpdateFolder()
+  const deleteFolderMutation = useDeleteFolder()
+  const moveDraftsMutation = useMoveDraftsToFolder()
+
   const loadErrorReportedRef = useRef(false)
   const [dragOver, setDragOver] = useState(false)
   const [deleteTargets, setDeleteTargets] = useState<string[] | null>(null)
@@ -124,11 +151,36 @@ function DocumentsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null)
   const [renameTitle, setRenameTitle] = useState("")
+
+  // Folder Modals State
+  const [moveToFolderDraftIds, setMoveToFolderDraftIds] = useState<string[] | null>(null)
+  const [newFolderOpen, setNewFolderOpen] = useState(false)
+  const [newFolderParentId, setNewFolderParentId] = useState<string | null>(null)
+  const [newFolderName, setNewFolderName] = useState("")
+  const [renameFolderTarget, setRenameFolderTarget] = useState<{ id: string; name: string } | null>(null)
+  const [renameFolderName, setRenameFolderName] = useState("")
+  const [deleteFolderTarget, setDeleteFolderTarget] = useState<string | null>(null)
+
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragCounterRef = useRef(0)
   const [activeTab, setActiveTab] = useState<HomeTab>("documents")
 
   const [sheetOpen, setSheetOpen] = useState(false)
+
+  const currentSubfolders = useMemo(
+    () => folders.filter((f) => f.parentId === (currentFolderId ?? null)),
+    [folders, currentFolderId]
+  )
+
+  const breadcrumbs = useMemo(
+    () => getFolderBreadcrumbs(folders, currentFolderId),
+    [folders, currentFolderId]
+  )
+
+  const currentFolder = useMemo(
+    () => (currentFolderId ? folders.find((f) => f.id === currentFolderId) : null),
+    [folders, currentFolderId]
+  )
 
   const [sortBy, setSortBy] = useState<SortOption>(() => {
     if (typeof localStorage === "undefined") return "updated-desc"
@@ -201,10 +253,12 @@ function DocumentsPage() {
       const tid = def.id
       const newId = genDraftId()
 
-      // Navigate immediately and let the editor create + persist the draft
-      // from the template param. The editor is the single writer — no
-      // double-write race, no 404-then-fallback on /new, no stale list.
-      navigate({ to: "/new", search: { draft: newId, template: tid } })
+      navigate({
+        to: "/new",
+        search: currentFolderId
+          ? { draft: newId, template: tid, folder: currentFolderId }
+          : { draft: newId, template: tid },
+      })
     }
 
   const handleOpenDraft = 
@@ -583,8 +637,15 @@ function DocumentsPage() {
     "flask": FlaskIcon,
   }
 
+  const filteredDrafts = useMemo(() => {
+    if (currentFolderId) {
+      return drafts.filter((d) => d.folderId === currentFolderId)
+    }
+    return drafts.filter((d) => !d.folderId)
+  }, [drafts, currentFolderId])
+
   const sortedDrafts = (() => {
-    const sorted = [...drafts]
+    const sorted = [...filteredDrafts]
     switch (sortBy) {
       case "updated-desc": return sorted.sort((a, b) => b.updatedAt - a.updatedAt)
       case "updated-asc": return sorted.sort((a, b) => a.updatedAt - b.updatedAt)
@@ -741,7 +802,7 @@ function DocumentsPage() {
             <AppSidebar onClose={() => setSheetOpen(false)} />
           </SheetContent>
 
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs">
           <div className="flex items-center justify-between px-4 md:px-6 py-3 shrink-0 border-b border-border/50">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <SheetTrigger className="md:hidden size-8 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 -ml-1 shrink-0">
@@ -785,6 +846,19 @@ function DocumentsPage() {
                   </DropdownMenu>
                 )}
                 <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 text-xs rounded-full h-8.5"
+                  onClick={() => {
+                    setNewFolderParentId(currentFolderId)
+                    setNewFolderName("")
+                    setNewFolderOpen(true)
+                  }}
+                >
+                  <FolderPlusIcon weight="regular" className="size-3.5" />
+                  New folder
+                </Button>
+                <Button
                   size="sm"
                   className="gap-1.5 text-xs rounded-full h-8.5"
                   onClick={() => handleNewDraft()}
@@ -799,11 +873,86 @@ function DocumentsPage() {
           <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-6">
             {activeTab === "documents" && (
               <div className="pt-6">
-              {sortedDrafts.length > 0 && (
+                {/* Breadcrumbs Navigation */}
+                {currentFolderId && (
+                  <div className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => navigate({ to: "/home", search: { folder: undefined } })}
+                      className="hover:text-foreground transition-colors flex items-center gap-1 cursor-pointer font-medium"
+                    >
+                      <HouseSimpleIcon className="size-3.5" />
+                      <span>All Documents</span>
+                    </button>
+                    {breadcrumbs.map((b: BreadcrumbFolder, idx: number) => {
+                      const isLast = idx === breadcrumbs.length - 1
+                      return (
+                        <div key={b.id} className="flex items-center gap-1.5">
+                          <span className="text-muted-foreground/40">/</span>
+                          {isLast ? (
+                            <span className="font-semibold text-foreground">{b.name}</span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => navigate({ to: "/home", search: { folder: b.id } })}
+                              className="hover:text-foreground transition-colors cursor-pointer"
+                            >
+                              {b.name}
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+
+                {/* Subfolders Grid */}
+                {currentSubfolders.length > 0 && (
+                  <div className="mb-6">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h2 className="text-sm font-medium text-muted-foreground">Folders</h2>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {currentSubfolders.map((folder: Folder) => {
+                        const subCount = folders.filter((f) => f.parentId === folder.id).length
+                        const docCount = drafts.filter((d) => d.folderId === folder.id).length
+                        return (
+                          <FolderCard
+                            key={folder.id}
+                            folder={folder}
+                            subfolderCount={subCount}
+                            docCount={docCount}
+                            onOpen={() => navigate({ to: "/home", search: { folder: folder.id } })}
+                            onRename={() => {
+                              setRenameFolderTarget({ id: folder.id, name: folder.name })
+                              setRenameFolderName(folder.name)
+                            }}
+                            onChangeColor={(color) => {
+                              void updateFolderMutation.mutateAsync({ id: folder.id, input: { color } })
+                            }}
+                            onDelete={() => setDeleteFolderTarget(folder.id)}
+                            onDropDraft={(draftId, targetFolderId) => {
+                              void moveDraftsMutation.mutateAsync({
+                                draftIds: [draftId],
+                                folderId: targetFolderId,
+                              })
+                            }}
+                          />
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
+              {(sortedDrafts.length > 0 || currentSubfolders.length > 0) && (
                 <div className="mb-6">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm text-muted-foreground">
-                      {selectionMode ? `${selected.size} selected` : "All documents"}
+                      {selectionMode
+                        ? `${selected.size} selected`
+                        : currentFolderId
+                        ? `Documents in "${currentFolder?.name || "Folder"}"`
+                        : "All documents"}
                     </h2>
                     {selectionMode ? (
                       <div className="flex items-center gap-1">
@@ -824,6 +973,16 @@ function DocumentsPage() {
                           disabled={selected.size === 0}
                         >
                           Deselect all
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-xs gap-1.5"
+                          onClick={() => setMoveToFolderDraftIds([...selected])}
+                          disabled={selected.size === 0}
+                        >
+                          <ArrowsLeftRightIcon className="size-3.5" />
+                          Move ({selected.size})
                         </Button>
                         <Button
                           variant="destructive"
@@ -886,91 +1045,107 @@ function DocumentsPage() {
                       </div>
                     )}
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {sortedDrafts.map((draft) => {
-                      const isSelected = selectionMode && selected.has(draft.id)
-                      return (
-                        <div
-                          key={draft.id}
-                          onClick={() => selectionMode ? toggleSelect(draft.id) : handleOpenDraft(draft.id)}
-                          className={cn(
-                            "group flex w-full items-center gap-3 px-4 py-3 rounded-xl transition-colors cursor-pointer",
-                            isSelected
-                              ? "bg-primary/10 dark:bg-primary/20"
-                              : "bg-neutral-100/70 dark:bg-neutral-800/50 hover:bg-neutral-200/60 dark:hover:bg-neutral-700/60"
-                          )}
-                        >
-                          {selectionMode && (
-                            <Checkbox
-                              checked={isSelected}
-                              onCheckedChange={() => toggleSelect(draft.id)}
-                              onClick={(e) => e.stopPropagation()}
-                              ariaLabel={`Select ${draft.title}`}
-                              className="mt-0.5"
-                            />
-                          )}
-                          <FileTextIcon className="size-5 shrink-0 mt-0.5 text-muted-foreground" />
-                          <div className="flex-1 min-w-0">
-                            <div className="text-sm font-medium truncate">{draft.title}</div>
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
-                              <span>{draft.blockCount} block{draft.blockCount !== 1 ? "s" : ""}</span>
-                              <span>&middot;</span>
-                              <span>{formatTimeAgo(draft.updatedAt)}</span>
+                  {sortedDrafts.length > 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {sortedDrafts.map((draft) => {
+                        const isSelected = selectionMode && selected.has(draft.id)
+                        return (
+                          <div
+                            key={draft.id}
+                            onClick={() => selectionMode ? toggleSelect(draft.id) : handleOpenDraft(draft.id)}
+                            className={cn(
+                              "group flex w-full items-center gap-3 px-4 py-3 rounded-xl transition-colors cursor-pointer",
+                              isSelected
+                                ? "bg-primary/10 dark:bg-primary/20"
+                                : "bg-neutral-100/70 dark:bg-neutral-800/50 hover:bg-neutral-200/60 dark:hover:bg-neutral-700/60"
+                            )}
+                          >
+                            {selectionMode && (
+                              <Checkbox
+                                checked={isSelected}
+                                onCheckedChange={() => toggleSelect(draft.id)}
+                                onClick={(e) => e.stopPropagation()}
+                                ariaLabel={`Select ${draft.title}`}
+                                className="mt-0.5"
+                              />
+                            )}
+                            <FileTextIcon className="size-5 shrink-0 mt-0.5 text-muted-foreground" />
+                            <div className="flex-1 min-w-0">
+                              <div className="text-sm font-medium truncate">{draft.title}</div>
+                              <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
+                                <span>{draft.blockCount} block{draft.blockCount !== 1 ? "s" : ""}</span>
+                                <span>&middot;</span>
+                                <span>{formatTimeAgo(draft.updatedAt)}</span>
+                              </div>
                             </div>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger
+                                onClick={(e) => e.stopPropagation()}
+                                className="size-6 rounded-md flex items-center justify-center max-md:opacity-100 opacity-0 group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-all shrink-0 focus:outline-none data-open:opacity-100"
+                              >
+                                <DotsThreeIcon weight="regular" className="size-3.5" />
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" side="bottom" className="w-40">
+                                <DropdownMenuItem
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setRenameTarget({ id: draft.id, title: draft.title })
+                                  }}
+                                  className="gap-2"
+                                >
+                                  <PencilIcon className="size-3.5" />
+                                  Rename
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setMoveToFolderDraftIds([draft.id])
+                                  }}
+                                  className="gap-2"
+                                >
+                                  <ArrowsLeftRightIcon className="size-3.5" />
+                                  Move to...
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={async (e) => {
+                                    e.stopPropagation()
+                                    try {
+                                      await duplicateDraft(draft.id)
+                                      toast.success("Document duplicated")
+                                      void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
+                                    } catch (err) {
+                                      logger.warn(`[home] duplicateDraft failed: ${err instanceof Error ? err.message : String(err)}`)
+                                      toast.error("Failed to duplicate document")
+                                    }
+                                  }}
+                                  className="gap-2"
+                                >
+                                  <CopyIcon className="size-3.5" />
+                                  Duplicate
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setDeleteTargets([draft.id])
+                                  }}
+                                  className="gap-2"
+                                >
+                                  <TrashIcon className="size-3.5" />
+                                  Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </div>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              onClick={(e) => e.stopPropagation()}
-                              className="size-6 rounded-md flex items-center justify-center max-md:opacity-100 opacity-0 group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-all shrink-0 focus:outline-none data-open:opacity-100"
-                            >
-                              <DotsThreeIcon weight="regular" className="size-3.5" />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" side="bottom" className="w-40">
-                              <DropdownMenuItem
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setRenameTarget({ id: draft.id, title: draft.title })
-                                }}
-                                className="gap-2"
-                              >
-                                <PencilIcon className="size-3.5" />
-                                Rename
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={async (e) => {
-                                  e.stopPropagation()
-                                  try {
-                                    await duplicateDraft(draft.id)
-                                    toast.success("Document duplicated")
-                                    void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
-                                  } catch (err) {
-                                    logger.warn(`[home] duplicateDraft failed: ${err instanceof Error ? err.message : String(err)}`)
-                                    toast.error("Failed to duplicate document")
-                                  }
-                                }}
-                                className="gap-2"
-                              >
-                                <CopyIcon className="size-3.5" />
-                                Duplicate
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setDeleteTargets([draft.id])
-                                }}
-                                className="gap-2"
-                              >
-                                <TrashIcon className="size-3.5" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      )
-                    })}
-                  </div>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground/60 italic py-2">
+                      No documents in this folder yet
+                    </p>
+                  )}
                 </div>
               )}
               <div className="mb-5">
@@ -1250,6 +1425,142 @@ function DocumentsPage() {
           }
         }}
       />
+
+      {/* Move To Folder Dialog */}
+      <MoveToFolderDialog
+        open={moveToFolderDraftIds !== null}
+        onOpenChange={(open) => { if (!open) setMoveToFolderDraftIds(null) }}
+        draftIds={moveToFolderDraftIds ?? []}
+        currentFolderId={currentFolderId}
+      />
+
+      {/* Create New Folder Dialog */}
+      <Dialog open={newFolderOpen} onOpenChange={setNewFolderOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{newFolderParentId ? "Create subfolder" : "Create new folder"}</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!newFolderName.trim()) return
+              try {
+                await createFolderMutation.mutateAsync({
+                  name: newFolderName.trim(),
+                  parentId: newFolderParentId,
+                })
+                setNewFolderOpen(false)
+                setNewFolderName("")
+              } catch {
+                // Toast handled by hook
+              }
+            }}
+            className="space-y-4 pt-2"
+          >
+            <Input
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              placeholder="Folder name"
+              autoFocus
+              className="h-9 text-sm"
+            />
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setNewFolderOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={!newFolderName.trim() || createFolderMutation.isPending}
+              >
+                {createFolderMutation.isPending ? "Creating…" : "Create folder"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Rename Folder Dialog */}
+      <Dialog open={renameFolderTarget !== null} onOpenChange={(open) => { if (!open) setRenameFolderTarget(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Rename folder</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!renameFolderTarget || !renameFolderName.trim()) return
+              try {
+                await updateFolderMutation.mutateAsync({
+                  id: renameFolderTarget.id,
+                  input: { name: renameFolderName.trim() },
+                })
+                setRenameFolderTarget(null)
+                setRenameFolderName("")
+              } catch {
+                // Toast handled by hook
+              }
+            }}
+            className="space-y-4 pt-2"
+          >
+            <Input
+              value={renameFolderName}
+              onChange={(e) => setRenameFolderName(e.target.value)}
+              placeholder="Folder name"
+              autoFocus
+              className="h-9 text-sm"
+            />
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setRenameFolderTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={!renameFolderName.trim() || updateFolderMutation.isPending}
+              >
+                {updateFolderMutation.isPending ? "Saving…" : "Save"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Folder Dialog */}
+      <Dialog open={deleteFolderTarget !== null} onOpenChange={(open) => { if (!open) setDeleteFolderTarget(null) }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete folder</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this folder? Any documents inside will be moved to the parent directory.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setDeleteFolderTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={async () => {
+                if (!deleteFolderTarget) return
+                try {
+                  await deleteFolderMutation.mutateAsync({ id: deleteFolderTarget, action: "move_to_root" })
+                  setDeleteFolderTarget(null)
+                  if (currentFolderId === deleteFolderTarget) {
+                    navigate({ to: "/home", search: { folder: undefined } })
+                  }
+                } catch {
+                  // Toast handled by hook
+                }
+              }}
+              disabled={deleteFolderMutation.isPending}
+            >
+              {deleteFolderMutation.isPending ? "Deleting…" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

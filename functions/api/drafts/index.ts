@@ -51,13 +51,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const url = new URL(request.url)
     const cursor = decodeCursor(url.searchParams.get("cursor"))
     const offset = sanitizeInt(url.searchParams.get("offset"), 0, 10_000)
-    const rows = cursor
-      ? await env.DB.prepare(
-        "SELECT id, title, updated_at, block_count, version FROM drafts WHERE user_id = ? AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
-      ).bind(userId, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; block_count: number; version: number }>()
-      : await env.DB.prepare(
-        "SELECT id, title, updated_at, block_count, version FROM drafts WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?"
-      ).bind(userId, MAX_DRAFT_LIST, offset).all<{ id: string; title: string; updated_at: number; block_count: number; version: number }>()
+    const folderIdParam = url.searchParams.get("folder_id")
+    let rows
+    if (folderIdParam === "root") {
+      rows = cursor
+        ? await env.DB.prepare(
+          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND (folder_id IS NULL OR folder_id = '') AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
+        ).bind(userId, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+        : await env.DB.prepare(
+          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND (folder_id IS NULL OR folder_id = '') ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?"
+        ).bind(userId, MAX_DRAFT_LIST, offset).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+    } else if (folderIdParam) {
+      rows = cursor
+        ? await env.DB.prepare(
+          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND folder_id = ? AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
+        ).bind(userId, folderIdParam, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+        : await env.DB.prepare(
+          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND folder_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?"
+        ).bind(userId, folderIdParam, MAX_DRAFT_LIST, offset).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+    } else {
+      rows = cursor
+        ? await env.DB.prepare(
+          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
+        ).bind(userId, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+        : await env.DB.prepare(
+          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?"
+        ).bind(userId, MAX_DRAFT_LIST, offset).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+    }
 
     const drafts = (rows.results ?? []).map(r => ({
       id: r.id,
@@ -65,6 +85,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       updatedAt: r.updated_at,
       blockCount: r.block_count,
       version: r.version ?? 1,
+      folderId: r.folder_id ?? null,
     }))
 
     const last = rows.results?.[rows.results.length - 1]

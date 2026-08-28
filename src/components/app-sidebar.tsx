@@ -15,7 +15,6 @@ import {
   SidebarSimpleIcon,
   SquaresFourIcon,
   UploadSimpleIcon,
-  FolderIcon,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { createCheckoutSession } from "@/lib/payments"
@@ -77,7 +76,7 @@ import {
   setFolderExpanded,
   type TrashedDraftMeta,
 } from "@/lib/sidebar-storage"
-import { buildFolderTree, type FolderColor, type FolderTreeItem as FolderTreeItemType } from "@/types/folder"
+import { buildFolderTree, type FolderTreeItem as FolderTreeItemType } from "@/types/folder"
 import { SidebarResizer } from "./sidebar/sidebar-resizer"
 import { SidebarSection } from "./sidebar/sidebar-section"
 import { SidebarDocItem } from "./sidebar/sidebar-doc-item"
