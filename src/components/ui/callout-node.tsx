@@ -3,7 +3,6 @@
 import * as React from 'react';
 
 import { PlateElement, useEditorRef } from 'platejs/react';
-import type { Path } from 'platejs';
 
 import { Button } from '@/components/ui/plate/button';
 import {
@@ -25,11 +24,11 @@ export function CalloutElement({
 }: React.ComponentProps<typeof PlateElement>) {
   const editorRef = useEditorRef();
   const [open, setOpen] = React.useState(false);
-  const path = editor?.api.findPath(element) as Path | undefined;
 
   const selectIcon = (icon: string) => {
-    if (path) {
-      editorRef.tf.setNodes({ icon }, { at: path });
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) {
+      editorRef.tf.setNodes({ icon }, { at: currentPath });
     }
     setOpen(false);
   };

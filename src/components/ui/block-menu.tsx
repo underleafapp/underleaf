@@ -199,10 +199,17 @@ export function BlockMenu() {
             try {
               const res = await requestInlineAi(text, { action: 'rewrite' })
               if (res) {
-                editor.tf.setNodes(
-                  { children: [{ text: res }] },
-                  { at: path },
-                )
+                editor.tf.withoutNormalizing(() => {
+                  editor.tf.removeNodes({ at: path })
+                  editor.tf.insertNodes(
+                    {
+                      id: (node as any).id ?? crypto.randomUUID(),
+                      type: (node as any).type ?? 'p',
+                      children: [{ text: res }],
+                    },
+                    { at: path },
+                  )
+                })
                 toast.success('Improved writing', { id: toastId })
               }
             } catch (err: unknown) {

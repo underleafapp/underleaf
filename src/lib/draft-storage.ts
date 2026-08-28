@@ -137,8 +137,8 @@ export async function saveDraft(
   pdfOptions: PdfOptions,
   blocks: Block[],
   selectedId: string | null = null,
-  template?: string,
-  agentSessionId?: string,
+  template?: string | null,
+  agentSessionId?: string | null,
   _maxDrafts?: number,
   variables?: VariableDefinition[],
   folderId?: string | null,
@@ -289,10 +289,12 @@ export async function loadDraft(id: string): Promise<DraftOutput | null> {
         _version?: number
       }
 
-      const blocks = data.blocks.map((r) => deserializeBlock(r))
+      const blocks = Array.isArray(data.blocks) ? data.blocks.map((r) => deserializeBlock(r)) : []
 
-      for (const b of data.blocks.filter(b => b.type === "image")) {
-        logger.info(`[draft-storage] loaded image block ${b.id}: imageUrl=${(b.data as Record<string, unknown>).imageUrl as string}`)
+      if (Array.isArray(data.blocks)) {
+        for (const b of data.blocks.filter(b => b.type === "image")) {
+          logger.info(`[draft-storage] loaded image block ${b.id}: imageUrl=${(b.data as Record<string, unknown>).imageUrl as string}`)
+        }
       }
 
       return {
@@ -339,14 +341,14 @@ export async function loadDraftMetas(): Promise<DraftMeta[]> {
 export async function renameDraft(id: string, newTitle: string): Promise<void> {
   const draft = await loadDraft(id)
   if (!draft) throw new StorageError("Draft not found")
-  await saveDraft(id, newTitle, draft.pdfOptions, draft.blocks, draft.selectedId, draft.template, draft.agentSessionId, undefined, draft.variables)
+  await saveDraft(id, newTitle, draft.pdfOptions, draft.blocks, draft.selectedId, draft.template, draft.agentSessionId, undefined, draft.variables, draft.folderId)
 }
 
 export async function duplicateDraft(id: string): Promise<string> {
   const draft = await loadDraft(id)
   if (!draft) throw new StorageError("Draft not found")
   const newId = crypto.randomUUID()
-  await saveDraft(newId, `${draft.title} (copy)`, draft.pdfOptions, draft.blocks, null, draft.template, draft.agentSessionId, undefined, draft.variables)
+  await saveDraft(newId, `${draft.title} (copy)`, draft.pdfOptions, draft.blocks, null, draft.template, draft.agentSessionId, undefined, draft.variables, draft.folderId)
   return newId
 }
 

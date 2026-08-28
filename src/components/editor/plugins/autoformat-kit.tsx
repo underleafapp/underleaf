@@ -30,7 +30,7 @@ const arrowsRule = createAutoformatTextSubstitutionRule({
     { format: '→', match: '->' },
     { format: '←', match: '<-' },
     { format: '⇒', match: '=>' },
-    { format: '⇐', match: ['<=', '≤='] },
+    { format: '⇐', match: '<==' },
   ],
 });
 

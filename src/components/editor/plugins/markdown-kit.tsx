@@ -21,6 +21,67 @@ export const MarkdownKit = [
         remarkMdx,
         remarkMention,
       ],
+      rules: {
+        mermaid: {
+          serialize: (node: any) => ({
+            type: 'code',
+            lang: 'mermaid',
+            value: node.source || node.value || '',
+          }),
+        },
+        drawing: {
+          serialize: (node: any) => ({
+            type: 'code',
+            lang: 'drawing',
+            value: node.caption ? `caption: ${node.caption}` : '',
+          }),
+        },
+        barchart: {
+          serialize: (node: any) => ({
+            type: 'code',
+            lang: 'chart',
+            value: JSON.stringify({
+              title: node.title,
+              labels: node.labels,
+              datasets: node.datasets,
+            }),
+          }),
+        },
+        problem: {
+          serialize: (node: any) => ({
+            type: 'blockquote',
+            children: [
+              {
+                type: 'paragraph',
+                children: [{ type: 'text', value: node.number ? `Problem ${node.number}` : 'Problem' }],
+              },
+            ],
+          }),
+        },
+        problem_question: {
+          serialize: () => ({
+            type: 'paragraph',
+            children: [{ type: 'text', value: '' }],
+          }),
+        },
+        problem_solution: {
+          serialize: () => ({
+            type: 'paragraph',
+            children: [{ type: 'text', value: 'Solution: ' }],
+          }),
+        },
+        definition: {
+          serialize: (node: any) => ({
+            type: 'blockquote',
+            children: [
+              {
+                type: 'paragraph',
+                children: [{ type: 'text', value: node.title || 'Definition' }],
+              },
+            ],
+          }),
+        },
+      } as any,
     },
   }),
 ];

@@ -29,9 +29,21 @@ export function ProblemElement({
       }}
       {...props}
     >
-      <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-400 select-none">
-        <HelpCircle className="size-3.5" />
-        <span>{numberStr ? `Problem ${numberStr}` : 'Problem'}</span>
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-400 select-none" contentEditable={false}>
+        <HelpCircle className="size-3.5 shrink-0" />
+        <span>Problem</span>
+        <input
+          type="text"
+          value={numberStr}
+          placeholder="1.1"
+          onChange={(e) => {
+            const currentPath = editor?.api.findPath(element);
+            if (currentPath) {
+              editor.tf.setNodes({ number: e.target.value }, { at: currentPath });
+            }
+          }}
+          className="h-5 w-16 rounded border border-amber-500/30 bg-amber-500/10 px-1 text-xs font-semibold text-amber-900 dark:text-amber-200 outline-none focus:border-amber-500"
+        />
       </div>
       <div className="space-y-2">{children}</div>
     </PlateElement>
@@ -95,9 +107,20 @@ export function DefinitionElement({
       }}
       {...props}
     >
-      <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 select-none">
-        <BookOpen className="size-3.5" />
-        <span>{title}</span>
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 select-none" contentEditable={false}>
+        <BookOpen className="size-3.5 shrink-0" />
+        <input
+          type="text"
+          value={title}
+          placeholder="Definition 1.1"
+          onChange={(e) => {
+            const currentPath = editor?.api.findPath(element);
+            if (currentPath) {
+              editor.tf.setNodes({ title: e.target.value }, { at: currentPath });
+            }
+          }}
+          className="h-5 min-w-[120px] rounded border border-emerald-500/30 bg-emerald-500/10 px-1 text-xs font-semibold text-emerald-900 dark:text-emerald-200 outline-none focus:border-emerald-500"
+        />
       </div>
       <div className="space-y-2">{children}</div>
     </PlateElement>

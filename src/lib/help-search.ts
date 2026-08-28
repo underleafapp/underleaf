@@ -21,6 +21,12 @@ function extractText(block: ContentBlock): string {
       return block.items.join(" ")
     case "separator":
       return ""
+    case "callout":
+      return block.text
+    case "shortcut-table":
+      return block.shortcuts.map((s) => `${s.keys} ${s.action} ${s.context || ""}`).join(" ")
+    default:
+      return ""
   }
 }
 

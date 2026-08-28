@@ -104,7 +104,7 @@ export function plateNodesToBlocks(nodes: Value): Block[] {
       }
 
       case "mermaid": {
-        const code = (node as { value?: string }).value || extractText(node)
+        const code = (node as { source?: string; value?: string }).source || (node as { value?: string }).value || extractText(node)
         blocks.push({
           id,
           type: "mermaid",
@@ -237,10 +237,40 @@ export function blocksToPlateNodes(blocks: Block[]): Value {
       }
 
       case "mermaid": {
+        const code = String(data.code || (data as { source?: string }).source || "")
         return {
           id,
           type: "mermaid",
-          value: String(data.code || ""),
+          source: code,
+          value: code,
+          children: [{ text: "" }],
+        }
+      }
+
+      case "image": {
+        const url = String(data.imageUrl || data.url || data.preview || "")
+        return {
+          id,
+          type: "img",
+          url,
+          caption: String(data.caption || ""),
+          children: [{ text: "" }],
+        }
+      }
+
+      case "pagebreak": {
+        return {
+          id,
+          type: "page_break",
+          children: [{ text: "" }],
+        }
+      }
+
+      case "toc": {
+        return {
+          id,
+          type: "toc",
+          title: String(data.title || "Table of Contents"),
           children: [{ text: "" }],
         }
       }

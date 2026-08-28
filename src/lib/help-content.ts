@@ -4,6 +4,8 @@ export type ContentBlock =
   | { type: "kbd-list"; items: { key: string; desc: string }[] }
   | { type: "badges"; items: string[] }
   | { type: "separator" }
+  | { type: "callout"; text: string; variant?: "tip" | "warning" | "info" }
+  | { type: "shortcut-table"; shortcuts: { keys: string; action: string; context?: string }[] }
 
 export interface GuideSection {
   heading: string

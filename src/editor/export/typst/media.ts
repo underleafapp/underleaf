@@ -69,14 +69,16 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
   if (cached) return cached
   const load = (async () => {
   if (url.startsWith("data:")) {
-    const match = url.match(/^data:([^;,]+)?(?:;base64)?,(.*)$/s)
+    const match = url.match(/^data:([^;,]+)(?:;[^,]*?)*(;base64)?,(.*)$/s)
     if (!match) return null
     const mimeType = match[1] || "application/octet-stream"
+    const isBase64 = Boolean(match[2])
+    const dataPart = match[3] || ""
     try {
-      const bytes = match[0].includes(";base64,")
-        ? Uint8Array.from(atob(match[2]), (char) => char.charCodeAt(0))
-        : new TextEncoder().encode(decodeURIComponent(match[2]))
-      const ext = mimeType.split("/")[1] || "bin"
+      const bytes = isBase64
+        ? Uint8Array.from(atob(dataPart), (char) => char.charCodeAt(0))
+        : new TextEncoder().encode(decodeURIComponent(dataPart))
+      const ext = mimeType.split("/")[1]?.split("+")[0] || "bin"
       return new File([bytes], `image.${ext}`, { type: mimeType })
     } catch {
       return null

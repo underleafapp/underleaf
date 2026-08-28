@@ -53,25 +53,28 @@ export function BlockPickerContent({ onAdd, onClose, pinnedTypes, onTogglePin }:
             const label = shortLabels[type] ?? labels[type]
             const isPinned = pinnedTypes.includes(type)
             return (
-              <Button
+              <div
                 key={type}
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start gap-2 h-9 px-2 text-sm font-normal group"
-                onClick={() => {
-                  onAdd(type)
-                  onClose()
-                }}
+                className="flex items-center w-full rounded-md hover:bg-accent hover:text-accent-foreground group px-1 py-0.5"
               >
-                <Icon className={cn("size-4 shrink-0", showBlockIconColors ? (blockColors[type] ?? "text-muted-foreground") : "text-muted-foreground")} />
-                <span className="flex-1 text-left">{label}</span>
+                <button
+                  type="button"
+                  className="flex flex-1 items-center gap-2 h-8 px-1 text-sm font-normal text-left outline-none cursor-pointer"
+                  onClick={() => {
+                    onAdd(type)
+                    onClose()
+                  }}
+                >
+                  <Icon className={cn("size-4 shrink-0", showBlockIconColors ? (blockColors[type] ?? "text-muted-foreground") : "text-muted-foreground")} />
+                  <span className="flex-1 truncate">{label}</span>
+                </button>
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
                     onTogglePin(type)
                   }}
-                  className="p-1 rounded-md opacity-0 group-hover:opacity-100 hover:bg-neutral-300/60 dark:hover:bg-neutral-600/60 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
+                  className="p-1 rounded-md opacity-0 group-hover:opacity-100 hover:bg-neutral-300/60 dark:hover:bg-neutral-600/60 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0 cursor-pointer"
                   aria-label={isPinned ? "Unpin from dock" : "Pin to dock"}
                 >
                   <PushPinIcon
@@ -79,7 +82,7 @@ export function BlockPickerContent({ onAdd, onClose, pinnedTypes, onTogglePin }:
                     weight={isPinned ? "fill" : "regular"}
                   />
                 </button>
-              </Button>
+              </div>
             )
           })}
         </div>

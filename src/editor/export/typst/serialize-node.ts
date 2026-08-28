@@ -20,7 +20,13 @@ function serializeChildren(node: TElement, ctx: TypstRenderContext): string {
 
 function alignContent(content: string, align?: unknown): string {
   if (typeof align !== "string" || !align || align === "left") return content
-  return `#align(${align})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
+  if (align === "justify") {
+    return `#set par(justify: true)\n${content}`
+  }
+  if (align === "center" || align === "right") {
+    return `#align(${align})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
+  }
+  return content
 }
 
 function renderParagraph(node: TElement, ctx: TypstRenderContext): string {
@@ -97,16 +103,32 @@ function renderTable(node: TElement, ctx: TypstRenderContext): string {
 
   for (const row of rows) {
     const r = row as Record<string, unknown>
-    if (r.type === "tr" && Array.isArray(r.children)) {
-      colCount = Math.max(colCount, r.children.length)
+    if ((r.type === "tr" || r.type === "table_row") && Array.isArray(r.children)) {
+      let currentRowCols = 0
       for (const cell of r.children) {
         const c = cell as TElement
-        const isHeader = c.type === "th"
+        const isHeader = c.type === "th" || c.type === "table_header_cell"
         const cellText = serializeChildren(c, ctx) || serializeInline(c.children as unknown[], ctx)
-        const cellInner = isHeader ? `[*${cellText}*]` : `[${cellText}]`
-        cellStrings.push(cellInner)
+        const colSpan = typeof c.colSpan === "number" && c.colSpan > 1 ? c.colSpan : 1
+        const rowSpan = typeof c.rowSpan === "number" && c.rowSpan > 1 ? c.rowSpan : 1
+        currentRowCols += colSpan
+
+        const cellContent = isHeader ? `[*${cellText}*]` : `[${cellText}]`
+        if (colSpan > 1 || rowSpan > 1) {
+          const args: string[] = []
+          if (colSpan > 1) args.push(`colspan: ${colSpan}`)
+          if (rowSpan > 1) args.push(`rowspan: ${rowSpan}`)
+          cellStrings.push(`table.cell(${args.join(", ")}, ${cellContent})`)
+        } else {
+          cellStrings.push(cellContent)
+        }
       }
+      colCount = Math.max(colCount, currentRowCols)
     }
+  }
+
+  if (cellStrings.length === 0) {
+    return ""
   }
 
   const colsDef = Array(colCount).fill("1fr").join(", ")
@@ -329,6 +351,31 @@ function renderDefinition(node: TElement, ctx: TypstRenderContext): string {
 ]`
 }
 
+function renderToggle(node: TElement, ctx: TypstRenderContext): string {
+  const inner = serializeChildren(node, ctx)
+  return `#block(
+  fill: rgb("#f8fafc"),
+  stroke: (left: 2.5pt + rgb("#94a3b8"), rest: 0.5pt + rgb("#e2e8f0")),
+  inset: (x: 10pt, y: 8pt),
+  radius: (right: 4pt),
+)[
+  #text(fill: rgb("#64748b"))[▶ ] ${inner.replace(/\n/g, "\n  ")}
+]`
+}
+
+function renderColumnGroup(node: TElement, ctx: TypstRenderContext): string {
+  const cols = (node.children as TElement[]) || []
+  if (cols.length === 0) return ""
+  const colCount = cols.length
+  const colsDef = Array(colCount).fill("1fr").join(", ")
+  const colBodies = cols.map((col) => `[\n  ${serializeChildren(col, ctx).replace(/\n/g, "\n  ")}\n]`)
+  return `#grid(
+  columns: (${colsDef}),
+  gutter: 12pt,
+  ${colBodies.join(",\n  ")}
+)`
+}
+
 const nodeRenderers: Record<string, TypstRenderer> = {
   p: renderParagraph,
   paragraph: renderParagraph,
@@ -359,7 +406,8 @@ const nodeRenderers: Record<string, TypstRenderer> = {
   definition: renderDefinition,
   definition_title: (node, ctx) => serializeChildren(node, ctx),
   definition_content: (node, ctx) => serializeChildren(node, ctx),
-  column_group: (node, ctx) => serializeChildren(node, ctx),
+  toggle: renderToggle,
+  column_group: renderColumnGroup,
   column: (node, ctx) => serializeChildren(node, ctx),
 }
 

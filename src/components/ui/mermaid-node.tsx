@@ -2,7 +2,6 @@
 
 import * as React from 'react';
 import { PlateElement, useEditorRef } from 'platejs/react';
-import type { Path } from 'platejs';
 import { Code2, RefreshCw, AlertTriangle } from 'lucide-react';
 import { renderMermaid, type MermaidTheme } from '@/lib/mermaid';
 import { cn } from '@/lib/utils';
@@ -19,7 +18,6 @@ export function MermaidElement({
   ...props
 }: React.ComponentProps<typeof PlateElement>) {
   const editorRef = useEditorRef();
-  const path = editor?.api.findPath(element) as Path | undefined;
 
   const source = typeof element.source === 'string' ? element.source : 'graph TD\n  A[Start] --> B{Process}\n  B -->|Yes| C[Result]\n  B -->|No| D[Retry]';
   const theme = (element.theme as MermaidTheme) || 'default';
@@ -56,22 +54,25 @@ export function MermaidElement({
 
   const updateSource = (newSource: string) => {
     setLocalSource(newSource);
-    if (path) {
-      editorRef.tf.setNodes({ source: newSource }, { at: path });
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) {
+      editorRef.tf.setNodes({ source: newSource }, { at: currentPath });
     }
     void renderDiagram(newSource, theme);
   };
 
   const updateTheme = (newTheme: MermaidTheme) => {
-    if (path) {
-      editorRef.tf.setNodes({ theme: newTheme }, { at: path });
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) {
+      editorRef.tf.setNodes({ theme: newTheme }, { at: currentPath });
     }
     void renderDiagram(localSource, newTheme);
   };
 
   const updateCaption = (newCaption: string) => {
-    if (path) {
-      editorRef.tf.setNodes({ caption: newCaption }, { at: path });
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) {
+      editorRef.tf.setNodes({ caption: newCaption }, { at: currentPath });
     }
   };
 
