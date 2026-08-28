@@ -6,6 +6,7 @@ import type { PlateEditor } from 'platejs/react';
 import type { Value } from 'platejs';
 import {
   CaretDownIcon,
+  CursorIcon,
   DotsThreeIcon,
   ExportIcon,
   FileCodeIcon,
@@ -19,7 +20,6 @@ import {
   MoonIcon,
   SidebarSimpleIcon,
   SlidersHorizontalIcon,
-  SparkleIcon,
   SunIcon,
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
@@ -325,22 +325,6 @@ export function DocumentEditorHeader({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* AI Assistant Toggle Button */}
-          {onToggleChatSidebar && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onToggleChatSidebar}
-              title={showChatSidebar ? "Hide AI Assistant (⌘J)" : "Show AI Assistant (⌘J)"}
-              aria-label="Toggle AI Assistant"
-              className={cn(
-                "hidden md:inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0",
-                showChatSidebar && "bg-accent/80 text-primary font-medium"
-              )}
-            >
-              <SparkleIcon weight={showChatSidebar ? "fill" : "regular"} className="size-4 text-primary" />
-            </Button>
-          )}
 
           {onOpenMobileChatSidebar && (
             <Button
@@ -351,7 +335,7 @@ export function DocumentEditorHeader({
               aria-label="Open AI Assistant"
               className="md:hidden inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
             >
-              <SparkleIcon weight="fill" className="size-4 text-primary" />
+              <CursorIcon weight="fill" className="size-4 text-primary" />
             </Button>
           )}
 
@@ -370,7 +354,7 @@ export function DocumentEditorHeader({
               </DropdownMenuItem>
               {onToggleChatSidebar && (
                 <DropdownMenuItem onClick={onToggleChatSidebar}>
-                  <SparkleIcon className="size-4 text-primary" />
+                  <CursorIcon className="size-4 text-primary" />
                   {showChatSidebar ? 'Hide AI Assistant' : 'Show AI Assistant'}
                   <span className="ml-auto text-xs text-muted-foreground">⌘J</span>
                 </DropdownMenuItem>

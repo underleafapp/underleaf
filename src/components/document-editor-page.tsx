@@ -5,7 +5,7 @@ import { Link } from '@tanstack/react-router';
 
 import { Plate, useEditorSelector } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
-import { SpinnerGapIcon } from '@phosphor-icons/react';
+import { CursorIcon, SpinnerGapIcon } from '@phosphor-icons/react';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
@@ -439,6 +439,19 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                 viewMode={viewMode}
               />
             </div>
+
+            {/* Floating AI Assistant Button — desktop only, hidden when sidebar is open */}
+            {!showChatSidebar && viewMode !== 'pdf' && (
+              <button
+                type="button"
+                onClick={() => setShowChatSidebar(true)}
+                title="Open AI Assistant (⌘J)"
+                aria-label="Open AI Assistant"
+                className="hidden md:flex items-center justify-center absolute bottom-6 right-6 z-30 size-12 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 hover:shadow-xl active:scale-95 transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                <CursorIcon weight="fill" className="size-5" />
+              </button>
+            )}
           </main>
         </div>
 
