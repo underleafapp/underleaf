@@ -131,6 +131,40 @@ describe("onRequestGet", () => {
     expect(body._version).toBe(3)
   })
 
+  it("returns only bounded preview fields for preview requests", async () => {
+    const { db, firstMock } = chainableDb()
+    firstMock.mockResolvedValue({ version: 4, user_id: "u1" })
+    const ctx = makeContext({
+      env: { DB: db },
+      request: new Request("https://example.com/api/drafts/draft_1?preview=1"),
+    })
+    ctx.env.DATA_BUCKET.get.mockResolvedValue({
+      json: vi.fn().mockResolvedValue({
+        version: 2,
+        title: "Preview me",
+        content: [
+          { id: "h1", type: "h1", children: [{ text: "Actual heading" }] },
+          { id: "p1", type: "p", children: [{ text: "Actual body" }] },
+        ],
+        publishing: { fontFamily: "Private font setting" },
+      }),
+    })
+
+    const response = await onRequestGet(ctx)
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body).toEqual({
+      id: "draft_1",
+      title: "Preview me",
+      blocks: [
+        { kind: "heading", label: "Heading", text: "Actual heading" },
+        { kind: "body", label: "Paragraph", text: "Actual body" },
+      ],
+    })
+    expect(JSON.stringify(body)).not.toContain("Private font setting")
+  })
+
   it("uses default version 1 when DB row missing", async () => {
     const { db, firstMock } = chainableDb()
     firstMock.mockResolvedValue(null)

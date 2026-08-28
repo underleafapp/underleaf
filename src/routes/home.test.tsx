@@ -27,10 +27,15 @@ vi.mock("@/lib/desktop-env", () => ({
 
 vi.mock("@/lib/draft-storage", () => ({
   loadDraftMetas: vi.fn(),
+  apiHeaders: vi.fn(() => ({ "Content-Type": "application/json" })),
   deleteDraft: vi.fn(),
   deleteDrafts: vi.fn(),
   renameDraft: vi.fn(),
   duplicateDraft: vi.fn(),
+}))
+
+vi.mock("@/lib/draft-preview", () => ({
+  loadDraftPreview: vi.fn(),
 }))
 
 vi.mock("@/lib/utils", () => ({
@@ -234,6 +239,7 @@ vi.mock("@/components/template-detail-sheet", () => ({
 import { useAuth } from "@/lib/auth"
 import { isDesktop } from "@/lib/desktop-env"
 import { loadDraftMetas, deleteDrafts, renameDraft } from "@/lib/draft-storage"
+import { loadDraftPreview } from "@/lib/draft-preview"
 import { getBuiltInTemplates } from "@/lib/template-registry"
 import { listMarketplaceTemplates } from "@/lib/marketplace"
 import { importDocument } from "@/lib/document-import"
@@ -245,6 +251,7 @@ const mockImportDocument = vi.mocked(importDocument)
 const mockUseAuth = vi.mocked(useAuth)
 const mockIsDesktop = vi.mocked(isDesktop)
 const mockLoadDraftMetas = vi.mocked(loadDraftMetas)
+const mockLoadDraftPreview = vi.mocked(loadDraftPreview)
 const mockDeleteDrafts = vi.mocked(deleteDrafts)
 const mockGetBuiltInTemplates = vi.mocked(getBuiltInTemplates)
 const mockListMarketplaceTemplates = vi.mocked(listMarketplaceTemplates)
@@ -263,6 +270,7 @@ beforeEach(() => {
   mockIsDesktop.mockReturnValue(false)
   mockUseAuth.mockReturnValue({ user: { id: "u1", email: "test@test.com", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", effectiveUserId: "u1" } as any)
   mockLoadDraftMetas.mockResolvedValue([])
+  mockLoadDraftPreview.mockResolvedValue({ blocks: [] })
   mockGetBuiltInTemplates.mockReturnValue([])
   mockListMarketplaceTemplates.mockResolvedValue({ templates: [], nextCursor: null })
 })
@@ -353,6 +361,37 @@ describe("DocumentsPage (home route)", () => {
     await waitFor(() => {
       expect(screen.getByText("Test Draft")).toBeInTheDocument()
     })
+  })
+
+  it("filters documents by title without another metadata request", async () => {
+    const user = userEvent.setup()
+    mockLoadDraftMetas.mockResolvedValue([
+      { id: "d1", title: "Research notes", updatedAt: Date.now(), blockCount: 2 },
+      { id: "d2", title: "Launch plan", updatedAt: Date.now(), blockCount: 4 },
+    ])
+    await renderHome()
+    await waitFor(() => expect(screen.getByText("Research notes")).toBeInTheDocument())
+
+    await user.type(screen.getByRole("textbox", { name: "Search documents" }), "launch")
+
+    expect(screen.queryByText("Research notes")).not.toBeInTheDocument()
+    expect(screen.getByText("Launch plan")).toBeInTheDocument()
+    expect(mockLoadDraftMetas).toHaveBeenCalledTimes(1)
+  })
+
+  it("persists the document view mode", async () => {
+    const user = userEvent.setup()
+    mockLoadDraftMetas.mockResolvedValue([
+      { id: "d1", title: "View mode doc", updatedAt: Date.now(), blockCount: 1 },
+    ])
+    await renderHome()
+    await waitFor(() => expect(screen.getByText("View mode doc")).toBeInTheDocument())
+
+    const listButton = screen.getByRole("button", { name: "List view" })
+    await user.click(listButton)
+
+    expect(listButton).toHaveAttribute("aria-pressed", "true")
+    expect(localStorage.getItem("underleaf:document-view")).toBe("list")
   })
 
   it("renders drafts with a corrupt updatedAt without crashing", async () => {
