@@ -12,12 +12,10 @@ import {
   ShieldIcon,
   GearSixIcon,
   PlusIcon,
-  DotsThreeIcon,
-  PencilSimpleIcon,
-  CopySimpleIcon,
-  TrashIcon,
   SidebarSimpleIcon,
   SquaresFourIcon,
+  UploadSimpleIcon,
+  FolderIcon,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { createCheckoutSession } from "@/lib/payments"
@@ -42,17 +40,52 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
-import { deleteDrafts, renameDraft, duplicateDraft, type DraftMeta } from "@/lib/draft-storage"
+import {
+  useFolders,
+  useCreateFolder,
+  useUpdateFolder,
+  useDeleteFolder,
+  useMoveDraftsToFolder,
+} from "@/hooks/use-folders"
+import {
+  deleteDrafts,
+  renameDraft,
+  duplicateDraft,
+  saveDraft,
+  type DraftMeta,
+} from "@/lib/draft-storage"
+import { defaultPdfOptions } from "@/lib/pdf-options"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import { guides } from "@/lib/help-content"
 import { logger } from "@/lib/client-logger"
 import { isDesktop, isMacOS } from "@/lib/desktop-env"
+import {
+  getPinnedDraftIds,
+  toggleDraftPinned,
+  getTrashedDrafts,
+  moveToTrash as moveToTrashStorage,
+  restoreFromTrash as restoreFromTrashStorage,
+  removeFromTrash as removeFromTrashStorage,
+  emptyTrash as emptyTrashStorage,
+  getExpandedFolderIds,
+  toggleFolderExpanded,
+  setFolderExpanded,
+  type TrashedDraftMeta,
+} from "@/lib/sidebar-storage"
+import { buildFolderTree, type FolderColor, type FolderTreeItem as FolderTreeItemType } from "@/types/folder"
+import { SidebarResizer } from "./sidebar/sidebar-resizer"
+import { SidebarSection } from "./sidebar/sidebar-section"
+import { SidebarDocItem } from "./sidebar/sidebar-doc-item"
+import { SidebarTrash } from "./sidebar/sidebar-trash"
+import { FolderTreeItem } from "./folder/folder-tree-item"
+import { TemplatePicker } from "./template-picker"
 import type { ReactNode } from "react"
-import { useMemo, useState } from "react"
+import { useMemo, useState, useRef, useCallback, useEffect } from "react"
 
 export interface AppSidebarProps {
   children?: ReactNode
@@ -60,6 +93,8 @@ export interface AppSidebarProps {
   activeDraftId?: string | null
   onToggleCollapse?: () => void
   className?: string
+  width?: number
+  onWidthChange?: (width: number) => void
 }
 
 const NAV_ITEMS = [
@@ -69,17 +104,102 @@ const NAV_ITEMS = [
   { to: "/privacy" as const, label: "Privacy", icon: ShieldIcon },
 ]
 
-export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse, className }: AppSidebarProps) {
+export function AppSidebar({
+  children,
+  onClose,
+  activeDraftId,
+  onToggleCollapse,
+  className,
+  width: _width,
+  onWidthChange,
+}: AppSidebarProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
   const { user, signOut } = useAuth()
   const { theme, setTheme } = useTheme()
   const isMobile = useBreakpoint("mobile")
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
   const [searchQuery, setSearchQuery] = useState("")
   const [signInOpen, setSignInOpen] = useState(false)
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
+  const [isDragOver, setIsDragOver] = useState(false)
+
+  // Local storage state for pinned favorites, trashed docs, and expanded folders
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => getPinnedDraftIds())
+  const [trashedList, setTrashedList] = useState<TrashedDraftMeta[]>(() => getTrashedDrafts())
+  const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(
+    () => new Set(getExpandedFolderIds())
+  )
+
+  // Folder modal state
+  const [newFolderOpen, setNewFolderOpen] = useState(false)
+  const [newFolderParentId, setNewFolderParentId] = useState<string | null>(null)
+  const [newFolderName, setNewFolderName] = useState("")
+  const [renameFolderTarget, setRenameFolderTarget] = useState<{ id: string; name: string } | null>(null)
+  const [renameFolderName, setRenameFolderName] = useState("")
+  const [deleteFolderTarget, setDeleteFolderTarget] = useState<string | null>(null)
+
+  // Refresh pinned, trashed and expanded on focus
+  useEffect(() => {
+    const handleFocus = () => {
+      setPinnedIds(getPinnedDraftIds())
+      setTrashedList(getTrashedDrafts())
+      setExpandedFolderIds(new Set(getExpandedFolderIds()))
+    }
+    window.addEventListener("focus", handleFocus)
+    return () => window.removeEventListener("focus", handleFocus)
+  }, [])
+
   const { data: draftMetas = [] } = useDraftMetas()
+  const { data: folders = [] } = useFolders()
+
+  const createFolderMutation = useCreateFolder()
+  const updateFolderMutation = useUpdateFolder()
+  const deleteFolderMutation = useDeleteFolder()
+  const moveDraftsMutation = useMoveDraftsToFolder()
+
+  // Filter out trashed drafts from active list
+  const trashedIdSet = useMemo(() => new Set(trashedList.map((t) => t.id)), [trashedList])
+  const activeDrafts = useMemo(
+    () => draftMetas.filter((d) => !trashedIdSet.has(d.id)),
+    [draftMetas, trashedIdSet]
+  )
+
+  // Group drafts by folder
+  const draftsByFolderId = useMemo(() => {
+    const map = new Map<string, DraftMeta[]>()
+    for (const d of activeDrafts) {
+      if (d.folderId) {
+        const list = map.get(d.folderId) ?? []
+        list.push(d)
+        map.set(d.folderId, list)
+      }
+    }
+    return map
+  }, [activeDrafts])
+
+  // Build folder hierarchy
+  const folderTree = useMemo(() => buildFolderTree(folders), [folders])
+
+  // Separate favorites vs unfiled recent drafts
+  const favoriteDrafts = useMemo(
+    () => activeDrafts.filter((d) => pinnedIds.includes(d.id)),
+    [activeDrafts, pinnedIds]
+  )
+
+  // Unfiled drafts are drafts at root level (without a folderId)
+  const unfiledDrafts = useMemo(
+    () => activeDrafts.filter((d) => !d.folderId),
+    [activeDrafts]
+  )
+
+  const recentDrafts = useMemo(
+    () => (favoriteDrafts.length > 0 ? unfiledDrafts.filter((d) => !pinnedIds.includes(d.id)) : unfiledDrafts),
+    [unfiledDrafts, favoriteDrafts.length, pinnedIds]
+  )
 
   // Rename modal state
   const [renameTarget, setRenameTarget] = useState<DraftMeta | null>(null)
@@ -93,6 +213,16 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
     return searchParams.get("draft")
   }, [activeDraftId, location.search])
 
+  // Auto-expand folder containing active draft
+  useEffect(() => {
+    if (!currentDraftId) return
+    const activeDoc = activeDrafts.find((d) => d.id === currentDraftId)
+    if (activeDoc?.folderId) {
+      setFolderExpanded(activeDoc.folderId, true)
+      setExpandedFolderIds((prev) => new Set([...prev, activeDoc.folderId!]))
+    }
+  }, [currentDraftId, activeDrafts])
+
   const isActive = (to: string) => {
     if (to === "/help") return location.pathname.startsWith("/help")
     return location.pathname === to
@@ -101,11 +231,11 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
   const q = searchQuery.toLowerCase().trim()
   const hasQuery = q.length > 0
 
-  const draftSearchIndex = useMemo(() => createFuzzyIndex(draftMetas, ["title"]), [draftMetas])
+  const draftSearchIndex = useMemo(() => createFuzzyIndex(activeDrafts, ["title"]), [activeDrafts])
   const guideSearchIndex = useMemo(() => createFuzzyIndex(guides, ["title", "description"]), [])
 
   const matchingDrafts = hasQuery
-    ? filterWithFallback(draftMetas, draftSearchIndex, searchQuery, (d) => [d.title])
+    ? filterWithFallback(activeDrafts, draftSearchIndex, searchQuery, (d) => [d.title])
     : []
 
   const matchingGuides = hasQuery
@@ -114,17 +244,90 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
 
   const showGlobalResults = hasQuery && (matchingDrafts.length > 0 || matchingGuides.length > 0)
 
-  const handleCreateNewDraft = () => {
+  const handleCreateNewDraft = (folderId?: string) => {
     const newId = genDraftId()
     setSearchQuery("")
     onClose?.()
-    navigate({ to: "/new", search: { draft: newId } })
+    navigate({
+      to: "/new",
+      search: folderId ? { draft: newId, folder: folderId } : { draft: newId },
+    })
   }
 
   const handleOpenDraft = (id: string) => {
     setSearchQuery("")
     onClose?.()
     navigate({ to: "/new", search: { draft: id } })
+  }
+
+  const handleTogglePin = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    toggleDraftPinned(id)
+    setPinnedIds(getPinnedDraftIds())
+  }
+
+  const handleToggleFolderExpanded = (folderId: string) => {
+    const isNowExpanded = toggleFolderExpanded(folderId)
+    setExpandedFolderIds((prev) => {
+      const next = new Set(prev)
+      if (isNowExpanded) {
+        next.add(folderId)
+      } else {
+        next.delete(folderId)
+      }
+      return next
+    })
+  }
+
+  const handleCreateFolderSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault()
+    if (!newFolderName.trim()) return
+    try {
+      const created = await createFolderMutation.mutateAsync({
+        name: newFolderName.trim(),
+        parentId: newFolderParentId,
+      })
+      setFolderExpanded(created.id, true)
+      if (newFolderParentId) setFolderExpanded(newFolderParentId, true)
+      setExpandedFolderIds((prev) => new Set([...prev, created.id, ...(newFolderParentId ? [newFolderParentId] : [])]))
+      setNewFolderOpen(false)
+      setNewFolderName("")
+      setNewFolderParentId(null)
+    } catch {
+      // Toast handled by hook
+    }
+  }
+
+  const handleRenameFolderSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault()
+    if (!renameFolderTarget || !renameFolderName.trim()) return
+    try {
+      await updateFolderMutation.mutateAsync({
+        id: renameFolderTarget.id,
+        input: { name: renameFolderName.trim() },
+      })
+      setRenameFolderTarget(null)
+      setRenameFolderName("")
+    } catch {
+      // Toast handled by hook
+    }
+  }
+
+  const handleDeleteFolderConfirm = async () => {
+    if (!deleteFolderTarget) return
+    try {
+      await deleteFolderMutation.mutateAsync({ id: deleteFolderTarget, action: "move_to_root" })
+      setDeleteFolderTarget(null)
+    } catch {
+      // Toast handled by hook
+    }
+  }
+
+  const handleDropDraftToFolder = (draftId: string, targetFolderId: string) => {
+    void moveDraftsMutation.mutateAsync({
+      draftIds: [draftId],
+      folderId: targetFolderId,
+    })
   }
 
   const handleRenameSubmit = async (e?: React.FormEvent) => {
@@ -157,21 +360,110 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
     }
   }
 
-  const handleDelete = async (d: DraftMeta) => {
+  const handleMoveToTrash = (d: DraftMeta) => {
+    moveToTrashStorage(d)
+    setPinnedIds(getPinnedDraftIds())
+    setTrashedList(getTrashedDrafts())
+    toast.success("Document moved to trash")
+    if (currentDraftId === d.id) {
+      navigate({ to: "/home" })
+    }
+  }
+
+  const handleRestoreFromTrash = (id: string) => {
+    const restored = restoreFromTrashStorage(id)
+    setTrashedList(getTrashedDrafts())
+    if (restored) {
+      toast.success("Document restored")
+    }
+  }
+
+  const handlePermanentDelete = async (id: string) => {
     try {
-      await deleteDrafts([d.id])
+      removeFromTrashStorage(id)
+      setTrashedList(getTrashedDrafts())
+      await deleteDrafts([id])
       queryClient.setQueryData<DraftMeta[]>(["draft-metas"], (prev) =>
-        prev?.filter((item) => item.id !== d.id) ?? prev
+        prev?.filter((item) => item.id !== id) ?? prev
       )
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
-      toast.success("Document deleted")
-      if (currentDraftId === d.id) {
-        navigate({ to: "/home" })
-      }
+      toast.success("Document deleted permanently")
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to delete document")
     }
   }
+
+  const handleEmptyTrash = async () => {
+    const ids = emptyTrashStorage()
+    setTrashedList([])
+    if (ids.length === 0) return
+    try {
+      await deleteDrafts(ids)
+      queryClient.setQueryData<DraftMeta[]>(["draft-metas"], (prev) =>
+        prev?.filter((item) => !ids.includes(item.id)) ?? prev
+      )
+      void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
+      toast.success("Trash emptied")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to empty trash")
+    }
+  }
+
+  // File import handling (via button or drop)
+  const handleImportFile = async (file: File) => {
+    const loadingToast = toast.loading(`Importing "${file.name}"...`)
+    try {
+      const newId = genDraftId()
+      const title = file.name.replace(/\.[^.]+$/, "")
+
+      if (file.name.endsWith(".docx") || file.name.endsWith(".pdf")) {
+        const { importDocument } = await import("@/lib/document-import")
+        const { importModelToBlocks } = await import("@/lib/import-model-to-blocks")
+        const result = await importDocument(file, { localOcr: false })
+        const blocks = importModelToBlocks(result.items, { insertPageBreaks: file.name.endsWith(".pdf") })
+        await saveDraft(newId, title, defaultPdfOptions, blocks.length > 0 ? blocks : [{ id: crypto.randomUUID(), type: "section", data: { heading: "", content: `Imported ${file.name}` } }])
+      } else {
+        const text = await file.text()
+        await saveDraft(newId, title, defaultPdfOptions, [
+          { id: crypto.randomUUID(), type: "section", data: { heading: "", content: text } },
+        ])
+      }
+
+      toast.dismiss(loadingToast)
+      toast.success(`Imported "${file.name}"`)
+      void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
+      onClose?.()
+      navigate({ to: "/new", search: { draft: newId } })
+    } catch (err) {
+      toast.dismiss(loadingToast)
+      toast.error(err instanceof Error ? err.message : "Failed to import file")
+    }
+  }
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragOver(true)
+  }, [])
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragOver(false)
+  }, [])
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      setIsDragOver(false)
+      const file = e.dataTransfer.files?.[0]
+      if (file) {
+        void handleImportFile(file)
+      }
+    },
+    []
+  )
 
   const handleUpgrade = async () => {
     setUpgrading(true)
@@ -187,7 +479,16 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
   }
 
   return (
-    <div className={cn("flex flex-col h-full overflow-hidden select-none", className)}>
+    <div
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={cn(
+        "relative flex flex-col h-full overflow-hidden select-none",
+        isDragOver && "ring-2 ring-primary ring-inset bg-primary/5",
+        className
+      )}
+    >
       {/* Brand Header */}
       <div data-drag-region={isMacOS() ? true : undefined} className="flex items-center justify-between pl-4 pr-3 h-13 shrink-0 mac:pl-[76px]">
         <Link
@@ -216,7 +517,7 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
       {/* Quick Action: New Document + Search */}
       <div className="px-3 pt-1 pb-2 shrink-0 space-y-2">
         <Button
-          onClick={handleCreateNewDraft}
+          onClick={() => handleCreateNewDraft()}
           className="w-full h-8.5 rounded-xl text-xs font-medium gap-1.5 shadow-xs bg-primary text-primary-foreground hover:bg-primary/90 transition-colors cursor-pointer"
           size="sm"
         >
@@ -244,7 +545,8 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
       {/* Main Navigation Links */}
       <div className="px-3 pb-1 shrink-0 space-y-0.5 pt-2">
         {NAV_ITEMS.filter((item) => !isDesktop() || item.to !== "/home").map(({ to, label, icon: Icon }) => (
-          <button type="button"
+          <button
+            type="button"
             key={to}
             onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to }) }}
             className={cn(
@@ -256,10 +558,45 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
             <span>{label}</span>
           </button>
         ))}
+
+        {/* Quick Launchers: Templates & Import */}
+        <button
+          type="button"
+          onClick={() => setTemplatePickerOpen(true)}
+          className="flex w-full items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer text-left text-xs font-medium text-foreground/80 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 mac-sb-row"
+        >
+          <SquaresFourIcon className="size-3.5 shrink-0 mac-sb-icon text-muted-foreground" />
+          <span>Templates</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="flex w-full items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer text-left text-xs font-medium text-foreground/80 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 mac-sb-row"
+        >
+          <UploadSimpleIcon className="size-3.5 shrink-0 mac-sb-icon text-muted-foreground" />
+          <span>Import document</span>
+        </button>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".docx,.typ,.md,.tex,.pdf,.txt"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) {
+              void handleImportFile(file)
+            }
+            e.target.value = ""
+          }}
+        />
       </div>
 
-      {/* Scrollable Center Section: Search Results or Recent Documents & Children */}
-      <div className="flex-1 overflow-y-auto space-y-0.5 px-3 pt-2">
+      <div className="border-t border-border/40 mx-3 my-1" />
+
+      {/* Scrollable Center Section: Search Results OR Favorites, Folders, Recents, Trash & Children */}
+      <div className="flex-1 overflow-y-auto space-y-2 px-3 pt-1">
         {showGlobalResults ? (
           <div className="py-1 space-y-3">
             {matchingDrafts.length > 0 && (
@@ -267,7 +604,8 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
                 <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 px-1">Documents</p>
                 <div className="space-y-0.5">
                   {matchingDrafts.map((d) => (
-                    <button type="button"
+                    <button
+                      type="button"
                       key={d.id}
                       onClick={() => handleOpenDraft(d.id)}
                       className={cn(
@@ -289,7 +627,8 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
                 <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 px-1">Guides</p>
                 <div className="space-y-0.5">
                   {matchingGuides.map((g) => (
-                    <button type="button"
+                    <button
+                      type="button"
                       key={g.slug}
                       onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to: "/help/$topic", params: { topic: g.slug } }) }}
                       className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer mac-sb-row text-foreground/80"
@@ -304,89 +643,142 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
           </div>
         ) : (
           <>
-            {/* Craft Docs-like Documents Tree / List */}
-            {draftMetas.length > 0 && (
-              <div className="mb-3">
-                <div className="flex items-center justify-between px-1 py-1 mb-1">
-                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    Recent Documents
-                  </span>
+            {/* ⭐ Favorites Section */}
+            {favoriteDrafts.length > 0 && (
+              <SidebarSection
+                id="favorites"
+                title="Favorites"
+                count={favoriteDrafts.length}
+                defaultOpen={true}
+              >
+                {favoriteDrafts.map((d) => (
+                  <SidebarDocItem
+                    key={d.id}
+                    doc={d}
+                    isSelected={currentDraftId === d.id}
+                    isPinned={true}
+                    onSelect={() => handleOpenDraft(d.id)}
+                    onTogglePin={(e) => handleTogglePin(d.id, e)}
+                    onRename={() => {
+                      setRenameTarget(d)
+                      setRenameTitle(d.title || "")
+                    }}
+                    onDuplicate={() => handleDuplicate(d)}
+                    onDelete={() => handleMoveToTrash(d)}
+                  />
+                ))}
+              </SidebarSection>
+            )}
+
+            {/* 📁 Folders Section */}
+            <SidebarSection
+              id="folders"
+              title="Folders"
+              count={folders.length}
+              defaultOpen={true}
+              action={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewFolderParentId(null)
+                    setNewFolderName("")
+                    setNewFolderOpen(true)
+                  }}
+                  title="Create new folder"
+                  aria-label="Create new folder"
+                  className="size-5 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <PlusIcon className="size-3" weight="bold" />
+                </button>
+              }
+            >
+              {folderTree.length > 0 ? (
+                folderTree.map((item: FolderTreeItemType) => (
+                  <FolderTreeItem
+                    key={item.id}
+                    item={item}
+                    isExpanded={expandedFolderIds.has(item.id)}
+                    onToggleExpand={() => handleToggleFolderExpanded(item.id)}
+                    activeDraftId={currentDraftId}
+                    draftsInFolder={draftsByFolderId.get(item.id) ?? []}
+                    pinnedIds={pinnedIds}
+                    onSelectDraft={handleOpenDraft}
+                    onTogglePinDraft={handleTogglePin}
+                    onRenameDraft={(d) => {
+                      setRenameTarget(d)
+                      setRenameTitle(d.title || "")
+                    }}
+                    onDuplicateDraft={handleDuplicate}
+                    onDeleteDraft={handleMoveToTrash}
+                    onCreateDraftInFolder={(fId) => handleCreateNewDraft(fId)}
+                    onCreateSubfolder={(parentFId) => {
+                      setNewFolderParentId(parentFId)
+                      setNewFolderName("")
+                      setNewFolderOpen(true)
+                    }}
+                    onRenameFolder={(fId, curName) => {
+                      setRenameFolderTarget({ id: fId, name: curName })
+                      setRenameFolderName(curName)
+                    }}
+                    onChangeFolderColor={(fId, color) => {
+                      void updateFolderMutation.mutateAsync({ id: fId, input: { color } })
+                    }}
+                    onDeleteFolder={(fId) => setDeleteFolderTarget(fId)}
+                    onDropDraftToFolder={handleDropDraftToFolder}
+                  />
+                ))
+              ) : (
+                <p className="px-2.5 py-1 text-[11px] text-muted-foreground/50 italic">
+                  No folders yet
+                </p>
+              )}
+            </SidebarSection>
+
+            {/* 📄 Recent Unfiled Documents Section */}
+            {recentDrafts.length > 0 && (
+              <SidebarSection
+                id="recents"
+                title="Recent Documents"
+                count={recentDrafts.length}
+                defaultOpen={true}
+                action={
                   <button
                     type="button"
-                    onClick={handleCreateNewDraft}
+                    onClick={() => handleCreateNewDraft()}
                     title="Create new document"
                     aria-label="Create new document"
                     className="size-5 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                   >
                     <PlusIcon className="size-3" weight="bold" />
                   </button>
-                </div>
-
-                <div className="space-y-0.5">
-                  {draftMetas.slice(0, 15).map((d) => {
-                    const isSelected = currentDraftId === d.id
-                    return (
-                      <div
-                        key={d.id}
-                        className={cn(
-                          "group relative flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer mac-sb-row",
-                          isSelected
-                            ? "bg-neutral-200/80 dark:bg-neutral-800/80 font-semibold text-foreground mac-sb-row-active"
-                            : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-foreground/80"
-                        )}
-                        onClick={() => handleOpenDraft(d.id)}
-                      >
-                        <FileTextIcon
-                          className={cn(
-                            "size-3.5 shrink-0 mac-sb-icon",
-                            isSelected ? "text-primary" : "text-muted-foreground"
-                          )}
-                        />
-                        <span className="truncate flex-1">{d.title || "Untitled"}</span>
-
-                        <div className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 flex items-center" onClick={(e) => e.stopPropagation()}>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              aria-label={`Options for ${d.title || "Untitled"}`}
-                              className="size-5 flex items-center justify-center rounded-md hover:bg-neutral-300/60 dark:hover:bg-neutral-700/60 text-muted-foreground hover:text-foreground transition-colors outline-none cursor-pointer"
-                            >
-                              <DotsThreeIcon className="size-3.5" weight="bold" />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-36">
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  setRenameTarget(d)
-                                  setRenameTitle(d.title || "")
-                                }}
-                                className="gap-2 text-xs"
-                              >
-                                <PencilSimpleIcon className="size-3.5 text-muted-foreground" />
-                                Rename
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => handleDuplicate(d)}
-                                className="gap-2 text-xs"
-                              >
-                                <CopySimpleIcon className="size-3.5 text-muted-foreground" />
-                                Duplicate
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                onClick={() => handleDelete(d)}
-                                className="gap-2 text-xs text-destructive focus:text-destructive"
-                              >
-                                <TrashIcon className="size-3.5" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
+                }
+              >
+                {recentDrafts.slice(0, 20).map((d) => (
+                  <SidebarDocItem
+                    key={d.id}
+                    doc={d}
+                    isSelected={currentDraftId === d.id}
+                    isPinned={pinnedIds.includes(d.id)}
+                    onSelect={() => handleOpenDraft(d.id)}
+                    onTogglePin={(e) => handleTogglePin(d.id, e)}
+                    onRename={() => {
+                      setRenameTarget(d)
+                      setRenameTitle(d.title || "")
+                    }}
+                    onDuplicate={() => handleDuplicate(d)}
+                    onDelete={() => handleMoveToTrash(d)}
+                  />
+                ))}
+              </SidebarSection>
             )}
+
+            {/* 🗑️ Trash & Recovery Section */}
+            <SidebarTrash
+              trashed={trashedList}
+              onRestore={handleRestoreFromTrash}
+              onPermanentDelete={handlePermanentDelete}
+              onEmptyTrash={handleEmptyTrash}
+            />
 
             {children}
           </>
@@ -464,7 +856,21 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
 
       <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" description="Sign in to sync your drafts and unlock more features." />
 
-      {/* Rename Dialog */}
+      {/* Template Picker Dialog */}
+      <TemplatePicker
+        open={templatePickerOpen}
+        onOpenChange={setTemplatePickerOpen}
+        onSelect={(template) => {
+          setTemplatePickerOpen(false)
+          onClose?.()
+          navigate({
+            to: "/new",
+            search: { draft: genDraftId(), template: template.id },
+          })
+        }}
+      />
+
+      {/* Rename Document Dialog */}
       <Dialog open={renameTarget !== null} onOpenChange={(open) => { if (!open) setRenameTarget(null) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -489,6 +895,94 @@ export function AppSidebar({ children, onClose, activeDraftId, onToggleCollapse,
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Create New Folder Dialog */}
+      <Dialog open={newFolderOpen} onOpenChange={setNewFolderOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{newFolderParentId ? "Create subfolder" : "Create new folder"}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreateFolderSubmit} className="space-y-4 pt-2">
+            <Input
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              placeholder="Folder name"
+              autoFocus
+              className="h-9 text-sm"
+            />
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setNewFolderOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={!newFolderName.trim() || createFolderMutation.isPending}
+              >
+                {createFolderMutation.isPending ? "Creating…" : "Create folder"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Rename Folder Dialog */}
+      <Dialog open={renameFolderTarget !== null} onOpenChange={(open) => { if (!open) setRenameFolderTarget(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Rename folder</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleRenameFolderSubmit} className="space-y-4 pt-2">
+            <Input
+              value={renameFolderName}
+              onChange={(e) => setRenameFolderName(e.target.value)}
+              placeholder="Folder name"
+              autoFocus
+              className="h-9 text-sm"
+            />
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setRenameFolderTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={!renameFolderName.trim() || updateFolderMutation.isPending}
+              >
+                {updateFolderMutation.isPending ? "Saving…" : "Save"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Folder Dialog */}
+      <Dialog open={deleteFolderTarget !== null} onOpenChange={(open) => { if (!open) setDeleteFolderTarget(null) }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete folder</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this folder? Any documents inside will be moved to the parent directory.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setDeleteFolderTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleDeleteFolderConfirm}
+              disabled={deleteFolderMutation.isPending}
+            >
+              {deleteFolderMutation.isPending ? "Deleting…" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Resizer Handle */}
+      {onWidthChange && <SidebarResizer onWidthChange={onWidthChange} />}
     </div>
   )
 }

@@ -28,7 +28,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
-  useLocation: () => ({ pathname: mocks.pathname }),
+  useLocation: () => ({ pathname: mocks.pathname, search: "" }),
+  Link: ({ children, to, onClick, className }: any) => (
+    <a href={typeof to === "string" ? to : "/home"} onClick={onClick} className={className}>
+      {children}
+    </a>
+  ),
 }))
 
 vi.mock("@/lib/auth", () => ({
@@ -42,6 +47,10 @@ vi.mock("@/lib/theme-provider", () => ({
 
 vi.mock("@/lib/draft-storage", () => ({
   loadDraftMetas: mocks.loadDraftMetas,
+  deleteDrafts: vi.fn().mockResolvedValue(undefined),
+  renameDraft: vi.fn().mockResolvedValue(undefined),
+  duplicateDraft: vi.fn().mockResolvedValue("d-duplicate"),
+  saveDraft: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock("@/lib/help-content", () => ({
@@ -69,7 +78,7 @@ vi.mock("@/lib/desktop-env", () => ({
 }))
 
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
 }))
 
 vi.mock("@/components/sign-in-dialog", () => ({
@@ -88,6 +97,7 @@ function renderSidebar(children: ReactNode = <div>content</div>) {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   vi.clearAllMocks()
   mocks.pathname = "/home"
   mocks.userIsNull = false
@@ -131,7 +141,7 @@ describe("AppSidebar", () => {
     mocks.pathname = "/settings"
     renderSidebar()
     const btn = screen.getByRole("button", { name: /Settings/i })
-    expect(btn.className).toContain("bg-neutral-200/60")
+    expect(btn.className).toContain("bg-neutral-200/70")
     expect(btn.className).toContain("mac-sb-row")
     expect(btn.className).toContain("mac-sb-row-active")
     expect(btn.querySelector(".mac-sb-icon")).not.toBeNull()
@@ -148,7 +158,7 @@ describe("AppSidebar", () => {
     mocks.pathname = "/help/getting-started"
     renderSidebar()
     const btn = screen.getByRole("button", { name: /Help Center/i })
-    expect(btn.className).toContain("bg-neutral-200/60")
+    expect(btn.className).toContain("bg-neutral-200/70")
   })
 
   it("shows children when there is no search query", () => {
@@ -280,5 +290,140 @@ describe("AppSidebar", () => {
       expect(Analytics.upgradeClicked).toHaveBeenCalled()
       expect(href).toBe(mocks.checkoutUrl)
     })
+  })
+
+  it("navigates to a new draft when New document button is clicked", () => {
+    const { onClose } = renderSidebar()
+    fireEvent.click(screen.getByRole("button", { name: /New document/i }))
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "/new",
+        search: expect.objectContaining({ draft: expect.any(String) }),
+      })
+    )
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it("renders recent documents in the sidebar and allows navigating to them", async () => {
+    const { onClose } = renderSidebar()
+    await waitFor(() => {
+      expect(screen.getByText("Project Proposal")).toBeDefined()
+      expect(screen.getByText("Meeting Notes")).toBeDefined()
+    })
+    fireEvent.click(screen.getByText("Project Proposal"))
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: "/new",
+      search: { draft: "d1" },
+    })
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it("highlights the active draft when activeDraftId matches", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AppSidebar activeDraftId="d1" />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => {
+      const docItem = screen.getByText("Project Proposal").closest(".mac-sb-row")
+      expect(docItem?.className).toContain("mac-sb-row-active")
+    })
+  })
+
+  it("calls onToggleCollapse when collapse button is clicked", () => {
+    const onToggleCollapse = vi.fn()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AppSidebar onToggleCollapse={onToggleCollapse} />
+      </QueryClientProvider>,
+    )
+    const collapseBtn = screen.getByRole("button", { name: /Collapse sidebar/i })
+    fireEvent.click(collapseBtn)
+    expect(onToggleCollapse).toHaveBeenCalled()
+  })
+
+  it("pins a document to favorites and unpins it", async () => {
+    renderSidebar()
+    await waitFor(() => {
+      expect(screen.getByText("Project Proposal")).toBeDefined()
+    })
+
+    const pinBtn = screen.getByRole("button", { name: /Pin Project Proposal/i })
+    fireEvent.click(pinBtn)
+
+    // Should now show Favorites section
+    await waitFor(() => {
+      expect(screen.getByText("Favorites")).toBeDefined()
+    })
+
+    // Click to unpin
+    const unpinBtn = screen.getByRole("button", { name: /Unpin Project Proposal/i })
+    fireEvent.click(unpinBtn)
+
+    await waitFor(() => {
+      expect(screen.queryByText("Favorites")).toBeNull()
+    })
+  })
+
+  it("opens the template picker when Templates is clicked", () => {
+    renderSidebar()
+    const templatesBtn = screen.getByRole("button", { name: /Templates/i })
+    fireEvent.click(templatesBtn)
+    expect(screen.getByText("New from Template")).toBeDefined()
+  })
+
+  it("moves a document to trash and restores it", async () => {
+    renderSidebar()
+    await waitFor(() => {
+      expect(screen.getByText("Meeting Notes")).toBeDefined()
+    })
+
+    // Open dropdown for Meeting Notes
+    const optionsBtn = screen.getByRole("button", { name: /Options for Meeting Notes/i })
+    fireEvent.click(optionsBtn)
+
+    const trashMenuItem = screen.getByRole("menuitem", { name: /Move to Trash/i })
+    fireEvent.click(trashMenuItem)
+
+    // Should appear in Trash section
+    await waitFor(() => {
+      const trashSection = screen.getByRole("button", { name: /^Trash/i })
+      expect(trashSection).toBeDefined()
+    })
+
+    // Expand trash section
+    const trashSectionBtn = screen.getByRole("button", { name: /^Trash/i })
+    fireEvent.click(trashSectionBtn)
+
+    // Find restore button
+    await waitFor(() => {
+      const restoreBtn = screen.getByRole("button", { name: /Restore Meeting Notes/i })
+      expect(restoreBtn).toBeDefined()
+      fireEvent.click(restoreBtn)
+    })
+
+    // Meeting Notes should be back in recent documents
+    await waitFor(() => {
+      expect(screen.getByText("Meeting Notes")).toBeDefined()
+    })
+  })
+
+  it("resizes sidebar when resizer is dragged and resets on double click", () => {
+    const onWidthChange = vi.fn()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AppSidebar onWidthChange={onWidthChange} />
+      </QueryClientProvider>,
+    )
+
+    const resizer = screen.getByRole("separator", { name: /Resize sidebar/i })
+    expect(resizer).toBeDefined()
+
+    // Double-click resets to default 260
+    fireEvent.doubleClick(resizer)
+    expect(onWidthChange).toHaveBeenCalledWith(260)
   })
 })

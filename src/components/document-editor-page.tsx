@@ -17,13 +17,13 @@ import {
 import { AppSidebar } from '@/components/app-sidebar';
 import { EditorBlocksNav } from '@/components/editor-blocks-nav';
 import { useUnderleafEditor } from '@/editor/create-editor';
-import { FixedToolbarPlugin } from '@/components/editor/plugins/fixed-toolbar-kit';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import {
   useDocument,
   useDocumentAutosave,
   type UseDocumentResult,
 } from '@/editor/document/use-document';
+import { useSidebarWidth } from '@/lib/sidebar-storage';
 import { cn } from '@/lib/utils';
 import { CurrentBlockSourceSheet } from '@/components/current-block-source-sheet';
 import { DocumentConflictDialog } from '@/components/document-conflict-dialog';
@@ -101,16 +101,9 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
-  const { onValueChange, saveNow } = useDocumentAutosave(editor);
+  const { onValueChange } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [viewMode, setViewMode] = useState<DocumentViewMode>('editor');
-  const [showFixedToolbar, setShowFixedToolbar] = useState(() => {
-    try {
-      return localStorage.getItem('underleaf:show-fixed-toolbar') !== 'false';
-    } catch {
-      return true;
-    }
-  });
   const [showAppSidebar, setShowAppSidebar] = useState(() => {
     try {
       return localStorage.getItem('underleaf:show-editor-sidebar') !== 'false';
@@ -118,6 +111,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
       return true;
     }
   });
+  const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
   const [mobileAppSidebarOpen, setMobileAppSidebarOpen] = useState(false);
   const [showBlocksNav, setShowBlocksNav] = useState(true);
   const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
@@ -139,15 +133,6 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   useEffect(() => {
     markPerformance('underleaf.editor-ready', { blockCount: editor.children.length });
   }, [editor]);
-
-  useEffect(() => {
-    editor.setOption(FixedToolbarPlugin, 'enabled', showFixedToolbar);
-    try {
-      localStorage.setItem('underleaf:show-fixed-toolbar', String(showFixedToolbar));
-    } catch {
-      // Storage may be unavailable in private browsing; the setting still works for this session.
-    }
-  }, [editor, showFixedToolbar]);
 
   useEffect(() => {
     try {
@@ -302,15 +287,18 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
           {/* Desktop Left Navigation Sidebar (Craft Docs style) */}
           <aside
             aria-label="Navigation sidebar"
+            style={{ width: showAppSidebar ? `${sidebarWidth}px` : 0 }}
             className={cn(
-              "hidden md:flex flex-col shrink-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-[width,opacity] duration-200 ease-in-out overflow-hidden z-10",
-              showAppSidebar ? "w-72 lg:w-80 mac:w-[260px] opacity-100" : "w-0 opacity-0 pointer-events-none"
+              "hidden md:flex flex-col shrink-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-[opacity] duration-200 ease-in-out overflow-hidden z-10 relative",
+              showAppSidebar ? "opacity-100" : "w-0 opacity-0 pointer-events-none"
             )}
           >
             {showAppSidebar && (
               <AppSidebar
                 activeDraftId={document.id}
                 onToggleCollapse={() => setShowAppSidebar(false)}
+                width={sidebarWidth}
+                onWidthChange={setSidebarWidth}
               />
             )}
           </aside>
@@ -332,8 +320,6 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
               editor={editor}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
-              showFixedToolbar={showFixedToolbar}
-              onToggleFixedToolbar={() => setShowFixedToolbar((s) => !s)}
               showBlocksNav={showBlocksNav}
               onToggleBlocksNav={() => setShowBlocksNav((s) => !s)}
               onOpenMobileBlocksNav={() => setMobileBlocksNavOpen(true)}
@@ -344,7 +330,6 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
               onToggleAppSidebar={() => setShowAppSidebar((s) => !s)}
               onOpenMobileAppSidebar={() => setMobileAppSidebarOpen(true)}
               onOpenCommandMenu={() => commandMenu?.setOpen(true)}
-              onRetrySave={() => { void saveNow() }}
               onOpenExportDialog={() => setExportOpen(true)}
             />
 
@@ -356,12 +341,10 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                 <DocumentEditorCommands
                   editor={editor}
                   viewMode={viewMode}
-                  showFixedToolbar={showFixedToolbar}
                   showBlocksNav={showBlocksNav}
                   showChatSidebar={showChatSidebar}
                   showAppSidebar={showAppSidebar}
                   onViewModeChange={setViewMode}
-                  onToggleFixedToolbar={() => setShowFixedToolbar((current) => !current)}
                   onToggleBlocksNav={() => setShowBlocksNav((current) => !current)}
                   onToggleChatSidebar={() => setShowChatSidebar((current) => !current)}
                   onToggleAppSidebar={() => setShowAppSidebar((current) => !current)}
@@ -391,7 +374,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
 
                     <main className={cn(
                       'w-full min-w-0',
-                      viewMode === 'split' ? 'max-w-[680px] px-4 sm:px-6 py-8' : 'max-w-[820px] px-4 sm:px-8 py-10 lg:py-14',
+                      viewMode === 'split' ? 'max-w-[720px] pl-14 sm:pl-16 pr-4 sm:pr-6 py-8' : 'max-w-[860px] pl-14 sm:pl-16 pr-4 sm:pr-8 py-10 lg:py-14',
                     )}>
                       <div className={viewMode === 'split' ? 'mb-5' : 'mb-6'}>
                         <input
@@ -520,23 +503,23 @@ function PreviewLoading() {
 function DocumentEditorCommands({
   editor,
   viewMode,
-  showFixedToolbar,
   showBlocksNav,
   showChatSidebar,
+  showAppSidebar,
   onViewModeChange,
-  onToggleFixedToolbar,
   onToggleBlocksNav,
   onToggleChatSidebar,
+  onToggleAppSidebar,
 }: {
   editor: ReturnType<typeof useUnderleafEditor>;
   viewMode: DocumentViewMode;
-  showFixedToolbar: boolean;
   showBlocksNav: boolean;
   showChatSidebar: boolean;
+  showAppSidebar?: boolean;
   onViewModeChange: (mode: DocumentViewMode) => void;
-  onToggleFixedToolbar: () => void;
   onToggleBlocksNav: () => void;
   onToggleChatSidebar: () => void;
+  onToggleAppSidebar?: () => void;
 }) {
   const selection = useEditorSelector((currentEditor) => currentEditor.selection, []);
   const selectedBlockIds = useMemo(
@@ -618,12 +601,6 @@ function DocumentEditorCommands({
       onSelect: () => onViewModeChange('pdf'),
     },
     {
-      ...EDITOR_ACTIONS.toggleFixedToolbar,
-      keywords: [...EDITOR_ACTIONS.toggleFixedToolbar.keywords],
-      description: `${showFixedToolbar ? 'Hide' : 'Show'} the formatting toolbar`,
-      onSelect: onToggleFixedToolbar,
-    },
-    {
       ...EDITOR_ACTIONS.toggleBlocksOutline,
       keywords: [...EDITOR_ACTIONS.toggleBlocksOutline.keywords],
       description: `${showBlocksNav ? 'Hide' : 'Show'} document block navigation`,
@@ -635,7 +612,13 @@ function DocumentEditorCommands({
       description: `${showChatSidebar ? 'Hide' : 'Show'} the AI assistant sidebar`,
       onSelect: onToggleChatSidebar,
     },
-  ], [editor, onToggleBlocksNav, onToggleChatSidebar, onToggleFixedToolbar, onViewModeChange, selectedBlockIds, showBlocksNav, showChatSidebar, showFixedToolbar, viewMode]);
+    ...(onToggleAppSidebar ? [{
+      ...EDITOR_ACTIONS.toggleAppSidebar,
+      keywords: [...EDITOR_ACTIONS.toggleAppSidebar.keywords],
+      description: `${showAppSidebar ? 'Hide' : 'Show'} the navigation sidebar`,
+      onSelect: onToggleAppSidebar,
+    }] : []),
+  ], [editor, onToggleAppSidebar, onToggleBlocksNav, onToggleChatSidebar, onViewModeChange, selectedBlockIds, showAppSidebar, showBlocksNav, showChatSidebar, viewMode]);
 
   useRegisterCommands('Editor', commands);
   return null;
