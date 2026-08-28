@@ -587,7 +587,7 @@ export function ChatInput({
       onDrop={handleDrop}
       onPaste={handlePaste}
       className={cn(
-        "p-3 shrink-0 transition-all bg-secondary/70 dark:bg-card/90 rounded-2xl mx-3 mb-3 shadow-xs",
+        "p-3 shrink-0 transition-all rounded-2xl border border-border/80 bg-background shadow-xs mx-3 mb-3 dark:bg-background/90",
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
       style={keyboardHeight > 0 ? { paddingBottom: `${keyboardHeight + 12}px` } : undefined}

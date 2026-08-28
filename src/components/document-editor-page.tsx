@@ -10,10 +10,7 @@ import { CursorIcon, SpinnerGapIcon } from '@phosphor-icons/react';
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
 import { Button } from '@/components/ui/button';
-import {
-  DocumentEditorHeader,
-  type DocumentViewMode,
-} from '@/components/document-editor-header';
+import { DocumentEditorHeader } from '@/components/document-editor-header';
 import { AppSidebar } from '@/components/app-sidebar';
 import { EditorBlocksNav } from '@/components/editor-blocks-nav';
 import { useUnderleafEditor } from '@/editor/create-editor';
@@ -33,17 +30,16 @@ import { useOptionalCommandMenu, useRegisterCommands, type Command } from '@/com
 import { EDITOR_ACTIONS } from '@/editor/action-registry';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { moveSelectedBlocks } from '@/components/editor/transforms';
-import { ChatSidebar } from '@/components/chat-sidebar';
-
-const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
+import { DocumentRightSidebar } from '@/components/document-right-sidebar';
+import { useEditorUIStore } from '@/lib/editor-ui-store';
 const ExportDialog = lazy(() => import('@/components/export-dialog').then((module) => ({ default: module.ExportDialog })));
 
 /**
  * The primary Underleaf editing surface: a V2 UnderleafDocument hydrated into
  * a Plate editor. Both document routes (/new and /compose) render this page.
  *
- * Provides distraction-free document composition, split-screen Typst live
- * compilation, and real-time formatting.
+ * Provides distraction-free document composition, an optional right-side
+ * workspace for PDF preview and AI assistance, and real-time formatting.
  */
 export function DocumentEditorPage() {
   const document = useDocument();
@@ -103,7 +99,6 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   });
   const { onValueChange } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<DocumentViewMode>('editor');
   const [showAppSidebar, setShowAppSidebar] = useState(() => {
     try {
       return localStorage.getItem('underleaf:show-editor-sidebar') !== 'false';
@@ -115,20 +110,32 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   const [mobileAppSidebarOpen, setMobileAppSidebarOpen] = useState(false);
   const [showBlocksNav, setShowBlocksNav] = useState(true);
   const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
-  const [showChatSidebar, setShowChatSidebar] = useState(() => {
-    try {
-      return localStorage.getItem('underleaf:show-chat-sidebar') !== 'false';
-    } catch {
-      return false;
-    }
-  });
-  const [mobileChatSidebarOpen, setMobileChatSidebarOpen] = useState(false);
+  const [mobileRightSidebarOpen, setMobileRightSidebarOpen] = useState(false);
   const [sourceBlockId, setSourceBlockId] = useState<string | null>(null);
+  const showRightSidebar = useEditorUIStore((state) => state.rightSidebarOpen);
+  const rightSidebarTab = useEditorUIStore((state) => state.rightSidebarTab);
+  const rightPanelWidth = useEditorUIStore((state) => state.rightPanelWidth);
+  const setRightSidebarOpen = useEditorUIStore((state) => state.setRightSidebarOpen);
+  const setRightSidebarTab = useEditorUIStore((state) => state.setRightSidebarTab);
+  const setRightPanelWidth = useEditorUIStore((state) => state.setRightPanelWidth);
   const saveStatus = useDocumentStore((state) => state.saveStatus);
   const commandMenu = useOptionalCommandMenu();
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const splitScrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const toggleChatSidebar = useCallback(() => {
+    if (showRightSidebar && rightSidebarTab === 'chat') {
+      setRightSidebarOpen(false);
+      return;
+    }
+    setRightSidebarTab('chat');
+    setRightSidebarOpen(true);
+  }, [rightSidebarTab, setRightSidebarOpen, setRightSidebarTab, showRightSidebar]);
+
+  const openMobileChatSidebar = useCallback(() => {
+    setRightSidebarTab('chat');
+    setMobileRightSidebarOpen(true);
+  }, [setRightSidebarTab]);
 
   useEffect(() => {
     markPerformance('underleaf.editor-ready', { blockCount: editor.children.length });
@@ -143,18 +150,10 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   }, [showAppSidebar]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('underleaf:show-chat-sidebar', String(showChatSidebar));
-    } catch {
-      // Storage may be unavailable in private browsing; the setting still works for this session.
-    }
-  }, [showChatSidebar]);
-
-  useEffect(() => {
     if (scrollContainerRef.current) {
       editor.setOption(DndPlugin, 'scrollerProps', { containerRef: scrollContainerRef });
     }
-  }, [editor, viewMode]);
+  }, [editor]);
 
   useEffect(() => {
     const handleOpenSource = (event: Event) => {
@@ -210,7 +209,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
       // Toggle AI Assistant sidebar: Mod+J or Mod+Shift+A
       if ((isMod && key === 'j' && !isShift && !isAlt) || (isMod && isShift && key === 'a' && !isAlt)) {
         event.preventDefault();
-        setShowChatSidebar((current) => !current);
+        toggleChatSidebar();
         return;
       }
 
@@ -248,7 +247,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
 
     window.document.addEventListener('keydown', handleGlobalShortcuts);
     return () => window.document.removeEventListener('keydown', handleGlobalShortcuts);
-  }, [editor]);
+  }, [editor, toggleChatSidebar]);
 
   const handleReloadRemote = useCallback((value: import('platejs').Value, version: number, title: string) => {
     editor.tf.withoutNormalizing(() => {
@@ -289,7 +288,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
             aria-label="Navigation sidebar"
             style={{ width: showAppSidebar ? `${sidebarWidth}px` : 0 }}
             className={cn(
-              "hidden md:flex flex-col shrink-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-[opacity] duration-200 ease-in-out overflow-hidden z-10 relative",
+              "hidden md:flex flex-col shrink-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-[width,opacity] duration-200 ease-in-out overflow-hidden z-10 relative",
               showAppSidebar ? "opacity-100" : "w-0 opacity-0 pointer-events-none"
             )}
           >
@@ -314,18 +313,18 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
           </Sheet>
 
           {/* Main Craft Docs Card Canvas */}
-          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs">
+          <main
+            className={cn(
+              "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs",
+              !showAppSidebar && "md:ml-3",
+              "transition-[margin-left] duration-200 ease-in-out"
+            )}
+          >
             {/* Top Application Header */}
             <DocumentEditorHeader
-              editor={editor}
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
-              showBlocksNav={showBlocksNav}
-              onToggleBlocksNav={() => setShowBlocksNav((s) => !s)}
-              onOpenMobileBlocksNav={() => setMobileBlocksNavOpen(true)}
-              showChatSidebar={showChatSidebar}
-              onToggleChatSidebar={() => setShowChatSidebar((s) => !s)}
-              onOpenMobileChatSidebar={() => setMobileChatSidebarOpen(true)}
+              showChatSidebar={showRightSidebar && rightSidebarTab === 'chat'}
+              onToggleChatSidebar={toggleChatSidebar}
+              onOpenMobileChatSidebar={openMobileChatSidebar}
               showAppSidebar={showAppSidebar}
               onToggleAppSidebar={() => setShowAppSidebar((s) => !s)}
               onOpenMobileAppSidebar={() => setMobileAppSidebarOpen(true)}
@@ -335,48 +334,38 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
 
             {/* Keep one Plate tree mounted. Layout changes only hide/reflow its canvas,
                 so undo history, composition state, and plugin state survive view changes. */}
-            <div className="relative flex-1 min-h-0 overflow-hidden flex flex-row">
+            <div className="relative flex-1 min-h-0 overflow-hidden">
               <div className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
                 <Plate editor={editor} onValueChange={onValueChange}>
                 <DocumentEditorCommands
                   editor={editor}
-                  viewMode={viewMode}
                   showBlocksNav={showBlocksNav}
-                  showChatSidebar={showChatSidebar}
+                  showRightSidebar={showRightSidebar}
+                  rightSidebarTab={rightSidebarTab}
                   showAppSidebar={showAppSidebar}
-                  onViewModeChange={setViewMode}
                   onToggleBlocksNav={() => setShowBlocksNav((current) => !current)}
-                  onToggleChatSidebar={() => setShowChatSidebar((current) => !current)}
+                  onToggleChatSidebar={toggleChatSidebar}
+                  onOpenPreview={() => {
+                    setRightSidebarTab('preview');
+                    setRightSidebarOpen(true);
+                  }}
                   onToggleAppSidebar={() => setShowAppSidebar((current) => !current)}
                 />
                 <div
-                  ref={(node) => {
-                    scrollContainerRef.current = node;
-                    splitScrollContainerRef.current = node;
-                  }}
-                  className={viewMode === 'split'
-                    ? 'absolute inset-y-0 left-0 w-1/2 overflow-y-auto border-r border-border/60 bg-background selection:bg-brand/25 motion-reduce:scroll-auto'
-                    : viewMode === 'pdf'
-                      ? 'absolute inset-0 overflow-hidden opacity-0 pointer-events-none'
-                      : 'absolute inset-0 overflow-y-auto bg-background selection:bg-brand/25 motion-reduce:scroll-auto'}
+                  ref={scrollContainerRef}
+                  className="absolute inset-0 overflow-y-auto bg-background selection:bg-brand/25 motion-reduce:scroll-auto"
                 >
-                  <div className={viewMode === 'split'
-                    ? 'relative mx-auto flex w-full max-w-[960px] justify-center px-4 sm:px-6'
-                    : 'relative mx-auto flex w-full max-w-[1360px] justify-center px-4 sm:px-6'}>
+                  <div className="relative mx-auto flex w-full max-w-[1360px] justify-center px-4 sm:px-6">
                     {showBlocksNav && (
                       <div
                         className={cn(
-                          'shrink-0 pointer-events-none',
-                          viewMode === 'split' ? 'hidden 2xl:block w-20' : 'hidden xl:block w-24',
+                          'hidden shrink-0 pointer-events-none xl:block w-24',
                         )}
                       />
                     )}
 
-                    <main className={cn(
-                      'w-full min-w-0',
-                      viewMode === 'split' ? 'max-w-[720px] pl-14 sm:pl-16 pr-4 sm:pr-6 py-8' : 'max-w-[860px] pl-14 sm:pl-16 pr-4 sm:pr-8 py-10 lg:py-14',
-                    )}>
-                      <div className={viewMode === 'split' ? 'mb-5' : 'mb-6'}>
+                    <main className="w-full min-w-0 max-w-[860px] pl-14 sm:pl-16 pr-4 sm:pr-8 py-10 lg:py-14">
+                      <div className="mb-6">
                         <input
                           value={document.title}
                           onChange={(event) => handleTitleChange(event.target.value)}
@@ -398,61 +387,47 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                     {showBlocksNav && (
                       <aside
                         className={cn(
-                          'shrink-0 sticky top-6 self-start py-8 pl-4 pr-2',
-                          viewMode === 'split' ? 'hidden 2xl:block w-20' : 'hidden xl:block w-24',
+                          'hidden shrink-0 sticky top-6 self-start py-8 pl-4 pr-2 xl:block w-24',
                         )}
                         aria-label="Blocks navigation"
                       >
                         <EditorBlocksNav
                           editor={editor}
-                          scrollContainerRef={viewMode === 'split' ? splitScrollContainerRef : scrollContainerRef}
+                          scrollContainerRef={scrollContainerRef}
                         />
                       </aside>
                     )}
                   </div>
                 </div>
 
-                {viewMode === 'split' && (
-                  <div className="absolute inset-y-0 right-0 w-1/2 min-h-0 bg-muted/30">
-                    <Suspense fallback={<PreviewLoading />}>
-                      <PdfLivePreview editor={editor} />
-                    </Suspense>
-                  </div>
-                )}
-                {viewMode === 'pdf' && (
-                  <div className="absolute inset-0">
-                    <Suspense fallback={<PreviewLoading />}>
-                      <PdfLivePreview editor={editor} className="border-l-0" />
-                    </Suspense>
-                  </div>
-                )}
                 </Plate>
               </div>
-
-              {/* Right AI Assistant Chat Sidebar */}
-              <ChatSidebar
-                editor={editor}
-                open={showChatSidebar && viewMode !== 'pdf'}
-                onOpenChange={setShowChatSidebar}
-                mobileOpen={mobileChatSidebarOpen}
-                onMobileOpenChange={setMobileChatSidebarOpen}
-                viewMode={viewMode}
-              />
             </div>
 
-            {/* Floating AI Assistant Button — desktop only, hidden when sidebar is open */}
-            {!showChatSidebar && viewMode !== 'pdf' && (
+            {!showRightSidebar && (
               <button
                 type="button"
-                onClick={() => setShowChatSidebar(true)}
+                onClick={toggleChatSidebar}
                 title="Open AI Assistant (⌘J)"
                 aria-label="Open AI Assistant"
-                className="hidden md:flex items-center justify-center absolute bottom-6 right-6 z-30 size-12 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 hover:shadow-xl active:scale-95 transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="absolute bottom-6 right-6 z-30 hidden size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-all duration-150 hover:bg-primary/90 hover:shadow-xl active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:flex"
               >
                 <CursorIcon weight="fill" className="size-5" />
               </button>
             )}
           </main>
+
+          <DocumentRightSidebar
+            editor={editor}
+            open={showRightSidebar}
+            tab={rightSidebarTab}
+            width={rightPanelWidth}
+            onOpenChange={setRightSidebarOpen}
+            onTabChange={setRightSidebarTab}
+            onWidthChange={setRightPanelWidth}
+            mobileOpen={mobileRightSidebarOpen}
+            onMobileOpenChange={setMobileRightSidebarOpen}
+          />
         </div>
 
         {/* Export Dialog */}
@@ -472,7 +447,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
             side="right"
             className={cn(
               'w-[min(22rem,calc(100vw-2rem))] gap-0 p-0',
-              viewMode === 'split' ? '2xl:hidden' : 'xl:hidden',
+              'xl:hidden',
             )}
           >
             <SheetHeader className="border-b border-border/70 px-5 py-4">
@@ -504,34 +479,25 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   );
 }
 
-function PreviewLoading() {
-  return (
-    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-      <SpinnerGapIcon className="mr-2 size-4 animate-spin text-primary" />
-      Loading PDF preview…
-    </div>
-  );
-}
-
 function DocumentEditorCommands({
   editor,
-  viewMode,
   showBlocksNav,
-  showChatSidebar,
+  showRightSidebar,
+  rightSidebarTab,
   showAppSidebar,
-  onViewModeChange,
   onToggleBlocksNav,
   onToggleChatSidebar,
+  onOpenPreview,
   onToggleAppSidebar,
 }: {
   editor: ReturnType<typeof useUnderleafEditor>;
-  viewMode: DocumentViewMode;
   showBlocksNav: boolean;
-  showChatSidebar: boolean;
+  showRightSidebar: boolean;
+  rightSidebarTab: 'preview' | 'chat';
   showAppSidebar?: boolean;
-  onViewModeChange: (mode: DocumentViewMode) => void;
   onToggleBlocksNav: () => void;
   onToggleChatSidebar: () => void;
+  onOpenPreview: () => void;
   onToggleAppSidebar?: () => void;
 }) {
   const selection = useEditorSelector((currentEditor) => currentEditor.selection, []);
@@ -596,22 +562,10 @@ function DocumentEditorCommands({
       onSelect: () => editor.tf.focus(),
     },
     {
-      ...EDITOR_ACTIONS.showEditor,
-      keywords: [...EDITOR_ACTIONS.showEditor.keywords],
-      disabled: viewMode === 'editor',
-      onSelect: () => onViewModeChange('editor'),
-    },
-    {
-      ...EDITOR_ACTIONS.showSplit,
-      keywords: [...EDITOR_ACTIONS.showSplit.keywords],
-      disabled: viewMode === 'split',
-      onSelect: () => onViewModeChange('split'),
-    },
-    {
       ...EDITOR_ACTIONS.showPdf,
       keywords: [...EDITOR_ACTIONS.showPdf.keywords],
-      disabled: viewMode === 'pdf',
-      onSelect: () => onViewModeChange('pdf'),
+      disabled: showRightSidebar && rightSidebarTab === 'preview',
+      onSelect: onOpenPreview,
     },
     {
       ...EDITOR_ACTIONS.toggleBlocksOutline,
@@ -622,7 +576,7 @@ function DocumentEditorCommands({
     {
       ...EDITOR_ACTIONS.toggleChatSidebar,
       keywords: [...EDITOR_ACTIONS.toggleChatSidebar.keywords],
-      description: `${showChatSidebar ? 'Hide' : 'Show'} the AI assistant sidebar`,
+      description: `${showRightSidebar && rightSidebarTab === 'chat' ? 'Hide' : 'Show'} the AI assistant sidebar`,
       onSelect: onToggleChatSidebar,
     },
     ...(onToggleAppSidebar ? [{
@@ -631,7 +585,7 @@ function DocumentEditorCommands({
       description: `${showAppSidebar ? 'Hide' : 'Show'} the navigation sidebar`,
       onSelect: onToggleAppSidebar,
     }] : []),
-  ], [editor, onToggleAppSidebar, onToggleBlocksNav, onToggleChatSidebar, onViewModeChange, selectedBlockIds, showAppSidebar, showBlocksNav, showChatSidebar, viewMode]);
+  ], [editor, onOpenPreview, onToggleAppSidebar, onToggleBlocksNav, onToggleChatSidebar, rightSidebarTab, selectedBlockIds, showAppSidebar, showBlocksNav, showRightSidebar]);
 
   useRegisterCommands('Editor', commands);
   return null;

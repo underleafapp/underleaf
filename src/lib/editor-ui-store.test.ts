@@ -11,6 +11,8 @@ describe("editor-ui-store", () => {
     expect(s.showPdfPreview).toBe(false)
     expect(s.leftSidebarTab).toBe("blocks")
     expect(s.rightPanelTab).toBe("preview")
+    expect(s.rightSidebarOpen).toBe(true)
+    expect(s.rightSidebarTab).toBe("preview")
     expect(s.centerTab).toBe("editor")
   })
 
@@ -66,6 +68,13 @@ describe("editor-ui-store", () => {
   it("setRightPanelTab updates tab", () => {
     useEditorUIStore.getState().setRightPanelTab("source")
     expect(useEditorUIStore.getState().rightPanelTab).toBe("source")
+  })
+
+  it("sets the right sidebar visibility and active surface", () => {
+    useEditorUIStore.getState().setRightSidebarOpen(false)
+    useEditorUIStore.getState().setRightSidebarTab("chat")
+    expect(useEditorUIStore.getState().rightSidebarOpen).toBe(false)
+    expect(useEditorUIStore.getState().rightSidebarTab).toBe("chat")
   })
 
   it("setCenterTab updates tab", () => {

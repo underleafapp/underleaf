@@ -1904,13 +1904,13 @@ export function AgentChat({
         </div>
       )}
 
-      <div className="flex-1 min-h-0 flex flex-col">
+      <div className="flex-1 min-h-0 flex flex-col bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
       <MessageScrollerProvider autoScroll>
-        <MessageScroller className="flex-1 min-h-0">
+        <MessageScroller className="flex-1 min-h-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
           <MessageScrollerViewport>
             <MessageScrollerContent
               aria-busy={status === "thinking" || undefined}
-              className={cn("px-4 pb-4", entries.length > 0 && "pt-12")}
+              className={cn("bg-muted px-4 pb-4 dark:bg-card mac:bg-transparent mac:dark:bg-transparent", entries.length > 0 && "pt-12")}
             >
               <AnimatePresence>
               <motion.div

@@ -21,6 +21,8 @@ export interface ChatSidebarProps {
   mobileOpen?: boolean
   onMobileOpenChange?: (open: boolean) => void
   viewMode?: "editor" | "split" | "pdf"
+  /** Render only the assistant content when another shell owns the rail. */
+  contentOnly?: boolean
   className?: string
 }
 
@@ -31,6 +33,7 @@ export function ChatSidebar({
   mobileOpen,
   onMobileOpenChange,
   viewMode: _viewMode = "editor",
+  contentOnly = false,
   className,
 }: ChatSidebarProps) {
   const title = useDocumentStore((s) => s.title)
@@ -69,55 +72,42 @@ export function ChatSidebar({
   )
 
   const renderContent = (isMobileSheet = false) => (
-    <div className="flex h-full flex-col min-h-0 bg-background overflow-hidden">
-      {/* Sidebar Header */}
-      <div className="flex items-center justify-between border-b border-border/60 px-4 py-2.5 shrink-0 bg-muted/20">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
-            <CursorIcon weight="fill" className="size-4" />
-          </div>
-          <div className="flex flex-col min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-foreground tracking-tight">AI Assistant</span>
-              {status === "thinking" && (
-                <span className="inline-flex items-center rounded-full bg-primary/10 px-1.5 py-0.2 text-[10px] font-medium text-primary animate-pulse">
-                  Thinking…
-                </span>
-              )}
-              {status === "compiling" && (
-                <span className="inline-flex items-center rounded-full bg-amber-500/10 px-1.5 py-0.2 text-[10px] font-medium text-amber-600 dark:text-amber-400">
-                  Compiling…
-                </span>
-              )}
+    <div className={cn(
+      "flex h-full flex-col min-h-0 overflow-hidden",
+      contentOnly ? "bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent" : "bg-background",
+    )}>
+      {!contentOnly && (
+        <div className="flex items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2.5 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
+              <CursorIcon weight="fill" className="size-4" />
             </div>
-            <span className="text-[10px] text-muted-foreground truncate">
-              {title || "Untitled document"}
-            </span>
+            <div className="flex flex-col min-w-0">
+              <span className="text-xs font-semibold text-foreground tracking-tight">AI Assistant</span>
+              {status === "thinking" && <span className="text-[10px] text-primary animate-pulse">Thinking…</span>}
+              {status === "compiling" && <span className="text-[10px] text-amber-600 dark:text-amber-400">Compiling…</span>}
+              <span className="text-[10px] text-muted-foreground truncate">{title || "Untitled document"}</span>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-1 shrink-0">
           <Button
             variant="ghost"
             size="icon-xs"
             onClick={() => {
-              if (isMobileSheet) {
-                onMobileOpenChange?.(false)
-              } else {
-                onOpenChange(false)
-              }
+              if (isMobileSheet) onMobileOpenChange?.(false)
+              else onOpenChange(false)
             }}
             title="Close assistant (⌘J)"
             aria-label="Close assistant"
-            className="size-7 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+            className="size-7 shrink-0 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
           >
             <XIcon className="size-3.5" />
           </Button>
         </div>
-      </div>
+      )}
 
       {/* Main Agent Chat Body */}
-      <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+      <div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
         <AgentChat
           blocks={blocks}
           title={title}
@@ -134,6 +124,10 @@ export function ChatSidebar({
       </div>
     </div>
   )
+
+  if (contentOnly) {
+    return renderContent(Boolean(mobileOpen))
+  }
 
   return (
     <>

@@ -68,6 +68,7 @@ vi.mock("@/editor/document/storage", async () => {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { TooltipProvider } from "@/components/ui/plate/tooltip"
 import { useDocumentStore } from "@/editor/document/store"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 import type { UnderleafDocument } from "@/editor/document/schema"
 import { Route } from "./new"
 
@@ -130,6 +131,7 @@ beforeEach(() => {
     createdAt: null,
     cloudVersion: undefined,
   })
+  useEditorUIStore.setState({ rightSidebarOpen: true, rightSidebarTab: "preview" })
 })
 
 function renderPage() {
@@ -207,13 +209,12 @@ describe("/new route", () => {
     expect(typeof saved.id).toBe("string")
   })
 
-  it("renders AI Assistant toggle button and toggles the ChatSidebar", async () => {
+  it("renders the right side panel and AI Assistant toggle", async () => {
     const { container } = renderPage()
-    const toggleBtn = await screen.findByRole("button", { name: /toggle ai assistant/i })
-    expect(toggleBtn).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "AI assistant panel" })).toBeInTheDocument()
 
     // Initially sidebar is closed (or open depending on state)
-    const aside = container.querySelector("[data-slot='chat-sidebar']")
+    const aside = container.querySelector("[data-slot='right-sidebar']")
     expect(aside).toBeInTheDocument()
   })
 })
