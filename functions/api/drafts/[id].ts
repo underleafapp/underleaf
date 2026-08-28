@@ -2,6 +2,7 @@ import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { ensureDraftIndexed } from "../utils/permissions"
 import { deleteDraftResource, r2Key } from "../utils/drafts"
+import { buildDraftPreview } from "../utils/draft-preview"
 import { isRateLimited } from "../utils/rate-limit"
 import { readJsonBody, serializedSize, MAX_DRAFT_BODY, MAX_DOC_BLOCKS, MAX_BLOCK_DATA, MAX_TITLE } from "../utils/limits"
 import type { Logger } from "../utils/logger"
@@ -64,6 +65,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
     const data = await obj.json() as Record<string, unknown>
+    if (new URL(request.url).searchParams.get("preview") === "1") {
+      return json({
+        id: draftId,
+        title: typeof data.title === "string" ? data.title : "",
+        blocks: buildDraftPreview(data),
+      }, 200, cors)
+    }
     return json({ ...data, _version: version, folderId: (data.folderId as string | null) ?? folderId }, 200, cors)
   } catch (err) {
     logger.error("Failed to get draft", { error: err, draftId })

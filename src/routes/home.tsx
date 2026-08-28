@@ -8,9 +8,7 @@ import {
   UploadIcon,
   TrashIcon,
   CaretDownIcon,
-  DotsThreeIcon,
   PencilIcon,
-  CopyIcon,
   FileTextIcon,
   BookIcon,
   CodeIcon,
@@ -64,7 +62,6 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import {
   Dialog,
@@ -89,7 +86,7 @@ import type { Block } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
 
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
-import { Checkbox } from "@/components/ui/checkbox"
+import { DraftCard, DraftCardSkeleton, type DraftViewMode } from "@/components/draft-card"
 import { TemplateCard, TemplateCardSkeleton } from "@/components/template-card"
 import { TemplateDetailSheet } from "@/components/template-detail-sheet"
 import { listMarketplaceTemplates, toggleUpvote } from "@/lib/marketplace"
@@ -107,14 +104,6 @@ export const Route = createFileRoute("/home")({
   },
   component: DocumentsPage,
 })
-
-import { formatDistanceToNow } from "date-fns"
-
-function formatTimeAgo(dateInput: Date | string | number): string {
-  const d = new Date(dateInput)
-  if (Number.isNaN(d.getTime())) return "recently"
-  return formatDistanceToNow(d, { addSuffix: true })
-}
 
 type SortOption = "updated-desc" | "updated-asc" | "title-asc" | "title-desc" | "blocks-desc" | "blocks-asc"
 
@@ -135,7 +124,7 @@ function DocumentsPage() {
   const currentFolderId = (search as { folder?: string })?.folder ?? null
   const queryClient = useQueryClient()
   const { user } = useAuth()
-  const { data: queryDrafts, isError, error } = useDraftMetas()
+  const { data: queryDrafts, isError, error, isLoading } = useDraftMetas()
   const drafts = queryDrafts ?? []
   const { data: folders = [] } = useFolders()
 
@@ -193,6 +182,16 @@ function DocumentsPage() {
     }
   })
 
+  const [documentView, setDocumentView] = useState<DraftViewMode>(() => {
+    if (typeof localStorage === "undefined") return "grid"
+    try {
+      return localStorage.getItem("underleaf:document-view") === "list" ? "list" : "grid"
+    } catch {
+      return "grid"
+    }
+  })
+  const [documentSearch, setDocumentSearch] = useState("")
+
   // Marketplace state
   const [marketTemplates, setMarketTemplates] = useState<TemplateDefinition[]>([])
   const [marketLoading, setMarketLoading] = useState(false)
@@ -242,6 +241,15 @@ function DocumentsPage() {
   }, [sortBy])
 
   useEffect(() => {
+    try {
+      localStorage.setItem("underleaf:document-view", documentView)
+    } catch (err) {
+      logger.warn("[home] localStorage write failed", { error: err instanceof Error ? err.message : String(err) })
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "localStorage_write_view" })
+    }
+  }, [documentView])
+
+  useEffect(() => {
     if (renameTarget) {
       setRenameTitle(renameTarget.title)
     }
@@ -281,7 +289,7 @@ function DocumentsPage() {
 
   const handleSelectAll = 
     () => {
-      setSelected(new Set(sortedDrafts.map((d) => d.id)))
+      setSelected(new Set(visibleDrafts.map((d) => d.id)))
     }
 
   const handleDeselectAll = 
@@ -656,6 +664,12 @@ function DocumentsPage() {
     }
   })()
 
+  const visibleDrafts = useMemo(() => {
+    const query = documentSearch.trim().toLocaleLowerCase()
+    if (!query) return sortedDrafts
+    return sortedDrafts.filter((draft) => draft.title.toLocaleLowerCase().includes(query))
+  }, [sortedDrafts, documentSearch])
+
   // Marketplace data fetching
   const fetchMarketTemplates = async (append = false) => {
     setMarketLoading(true)
@@ -944,7 +958,7 @@ function DocumentsPage() {
                   </div>
                 )}
 
-              {(sortedDrafts.length > 0 || currentSubfolders.length > 0) && (
+              {(isLoading || sortedDrafts.length > 0 || currentSubfolders.length > 0) && (
                 <div className="mb-6">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm text-muted-foreground">
@@ -961,7 +975,7 @@ function DocumentsPage() {
                           size="sm"
                           className="text-xs"
                           onClick={handleSelectAll}
-                          disabled={selected.size === sortedDrafts.length}
+                          disabled={selected.size === visibleDrafts.length}
                         >
                           Select all
                         </Button>
@@ -1004,7 +1018,27 @@ function DocumentsPage() {
                         </Button>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <div className="relative w-36 sm:w-48">
+                          <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                          <Input
+                            value={documentSearch}
+                            onChange={(event) => setDocumentSearch(event.target.value)}
+                            placeholder="Search documents..."
+                            aria-label="Search documents"
+                            className="h-8.5 rounded-full border border-input bg-background pl-8 pr-7 text-xs shadow-none"
+                          />
+                          {documentSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setDocumentSearch("")}
+                              aria-label="Clear document search"
+                              className="absolute right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground"
+                            >
+                              <XIcon className="size-3" />
+                            </button>
+                          )}
+                        </div>
                         <DropdownMenu>
                           <DropdownMenuTrigger className="text-xs text-muted-foreground/60 hover:text-foreground flex items-center gap-1 transition-colors focus:outline-none">
                             {SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Most Recent"}
@@ -1031,6 +1065,28 @@ function DocumentsPage() {
                             })}
                           </DropdownMenuContent>
                         </DropdownMenu>
+                        <div className="flex items-center gap-0.5 rounded-lg border border-border/50 p-0.5">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className={cn("rounded-md", documentView === "grid" && "bg-accent")}
+                            aria-label="Grid view"
+                            aria-pressed={documentView === "grid"}
+                            onClick={() => setDocumentView("grid")}
+                          >
+                            <SquaresFourIcon className="size-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className={cn("rounded-md", documentView === "list" && "bg-accent")}
+                            aria-label="List view"
+                            aria-pressed={documentView === "list"}
+                            onClick={() => setDocumentView("list")}
+                          >
+                            <ListIcon className="size-3.5" />
+                          </Button>
+                        </div>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -1045,105 +1101,46 @@ function DocumentsPage() {
                       </div>
                     )}
                   </div>
-                  {sortedDrafts.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {sortedDrafts.map((draft) => {
+                  {isLoading ? (
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                      {Array.from({ length: 6 }).map((_, index) => <DraftCardSkeleton key={index} />)}
+                    </div>
+                  ) : visibleDrafts.length > 0 ? (
+                    <div className={cn(
+                      "gap-3",
+                      documentView === "grid" ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" : "flex flex-col",
+                    )}>
+                      {visibleDrafts.map((draft) => {
                         const isSelected = selectionMode && selected.has(draft.id)
                         return (
-                          <div
+                          <DraftCard
                             key={draft.id}
-                            onClick={() => selectionMode ? toggleSelect(draft.id) : handleOpenDraft(draft.id)}
-                            className={cn(
-                              "group flex w-full items-center gap-3 px-4 py-3 rounded-xl transition-colors cursor-pointer",
-                              isSelected
-                                ? "bg-primary/10 dark:bg-primary/20"
-                                : "bg-neutral-100/70 dark:bg-neutral-800/50 hover:bg-neutral-200/60 dark:hover:bg-neutral-700/60"
-                            )}
-                          >
-                            {selectionMode && (
-                              <Checkbox
-                                checked={isSelected}
-                                onCheckedChange={() => toggleSelect(draft.id)}
-                                onClick={(e) => e.stopPropagation()}
-                                ariaLabel={`Select ${draft.title}`}
-                                className="mt-0.5"
-                              />
-                            )}
-                            <FileTextIcon className="size-5 shrink-0 mt-0.5 text-muted-foreground" />
-                            <div className="flex-1 min-w-0">
-                              <div className="text-sm font-medium truncate">{draft.title}</div>
-                              <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
-                                <span>{draft.blockCount} block{draft.blockCount !== 1 ? "s" : ""}</span>
-                                <span>&middot;</span>
-                                <span>{formatTimeAgo(draft.updatedAt)}</span>
-                              </div>
-                            </div>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger
-                                onClick={(e) => e.stopPropagation()}
-                                className="size-6 rounded-md flex items-center justify-center max-md:opacity-100 opacity-0 group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-all shrink-0 focus:outline-none data-open:opacity-100"
-                              >
-                                <DotsThreeIcon weight="regular" className="size-3.5" />
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" side="bottom" className="w-40">
-                                <DropdownMenuItem
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setRenameTarget({ id: draft.id, title: draft.title })
-                                  }}
-                                  className="gap-2"
-                                >
-                                  <PencilIcon className="size-3.5" />
-                                  Rename
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setMoveToFolderDraftIds([draft.id])
-                                  }}
-                                  className="gap-2"
-                                >
-                                  <ArrowsLeftRightIcon className="size-3.5" />
-                                  Move to...
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={async (e) => {
-                                    e.stopPropagation()
-                                    try {
-                                      await duplicateDraft(draft.id)
-                                      toast.success("Document duplicated")
-                                      void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
-                                    } catch (err) {
-                                      logger.warn(`[home] duplicateDraft failed: ${err instanceof Error ? err.message : String(err)}`)
-                                      toast.error("Failed to duplicate document")
-                                    }
-                                  }}
-                                  className="gap-2"
-                                >
-                                  <CopyIcon className="size-3.5" />
-                                  Duplicate
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  variant="destructive"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setDeleteTargets([draft.id])
-                                  }}
-                                  className="gap-2"
-                                >
-                                  <TrashIcon className="size-3.5" />
-                                  Delete
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
+                            draft={draft}
+                            isSelected={isSelected}
+                            selectionMode={selectionMode}
+                            viewMode={documentView}
+                            onOpen={() => handleOpenDraft(draft.id)}
+                            onToggleSelect={() => toggleSelect(draft.id)}
+                            onRename={() => setRenameTarget({ id: draft.id, title: draft.title })}
+                            onMoveToFolder={() => setMoveToFolderDraftIds([draft.id])}
+                            onDuplicate={async () => {
+                              try {
+                                await duplicateDraft(draft.id)
+                                toast.success("Document duplicated")
+                                void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
+                              } catch (err) {
+                                logger.warn(`[home] duplicateDraft failed: ${err instanceof Error ? err.message : String(err)}`)
+                                toast.error("Failed to duplicate document")
+                              }
+                            }}
+                            onDelete={() => setDeleteTargets([draft.id])}
+                          />
                         )
                       })}
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground/60 italic py-2">
-                      No documents in this folder yet
+                      {documentSearch ? "No documents match your search" : "No documents in this folder yet"}
                     </p>
                   )}
                 </div>
