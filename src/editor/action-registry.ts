@@ -58,9 +58,23 @@ export const EDITOR_ACTIONS = {
   },
   toggleFixedToolbar: {
     id: 'editor.toggle-fixed-toolbar',
-    label: 'Toggle fixed toolbar',
+    label: 'Toggle toolbar',
     description: 'Show or hide the formatting toolbar',
-    keywords: ['toolbar', 'formatting', 'view'],
+    keywords: ['toolbar', 'formatting', 'hide'],
+  },
+  toggleChatSidebar: {
+    id: 'editor.toggle-chat-sidebar',
+    label: 'Toggle AI Assistant',
+    description: 'Show or hide the AI assistant sidebar',
+    shortcut: '⌘J',
+    keywords: ['ai', 'agent', 'chat', 'assistant', 'sidebar', 'copilot'],
+  },
+  toggleAppSidebar: {
+    id: 'editor.toggle-app-sidebar',
+    label: 'Toggle sidebar',
+    description: 'Show or hide the navigation sidebar',
+    shortcut: '⌘\\',
+    keywords: ['sidebar', 'navigation', 'documents', 'hide', 'show'],
   },
   toggleBlocksOutline: {
     id: 'editor.toggle-blocks-outline',

@@ -3,8 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useEditorSelector, type PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
-import { ListBulletsIcon } from "@phosphor-icons/react"
-import { LineNav, type LineNavItem } from "@/components/line-nav"
+import { TOCMinimap, type TOCItemType } from "@/components/toc-minimap"
 import { cn } from "@/lib/utils"
 
 function getNodeText(node: unknown): string {
@@ -21,9 +20,9 @@ function getNodeText(node: unknown): string {
 /**
  * Extracts a list of navigational items from Plate editor top-level children blocks.
  */
-export function extractBlockNavItems(nodes: unknown): LineNavItem[] {
+export function extractBlockNavItems(nodes: unknown): TOCItemType[] {
   if (!Array.isArray(nodes)) return []
-  const items: LineNavItem[] = []
+  const items: TOCItemType[] = []
 
   nodes.forEach((node, index) => {
     if (!node || typeof node !== "object") return
@@ -36,67 +35,83 @@ export function extractBlockNavItems(nodes: unknown): LineNavItem[] {
     const text = getNodeText(node).trim()
 
     let title = ""
+    let depth = 2
     switch (type) {
       case "h1":
         title = text || "Heading 1"
+        depth = 2
         break
       case "h2":
         title = text || "Heading 2"
+        depth = 2
         break
       case "h3":
         title = text || "Heading 3"
+        depth = 3
         break
       case "h4":
         title = text || "Heading 4"
+        depth = 4
         break
       case "h5":
         title = text || "Heading 5"
+        depth = 4
         break
       case "h6":
         title = text || "Heading 6"
+        depth = 4
         break
       case "heading":
         title = text || "Heading"
+        depth = 2
         break
       case "code_block":
       case "code": {
         const lang = (node as Record<string, unknown>).lang || (node as Record<string, unknown>).language
         title = typeof lang === "string" && lang ? `Code (${lang})` : "Code block"
+        depth = 3
         break
       }
       case "table": {
         const cap = (node as Record<string, unknown>).caption
         title = typeof cap === "string" && cap ? `Table: ${cap}` : "Table"
+        depth = 3
         break
       }
       case "callout": {
         title = text ? `Callout: ${text.slice(0, 24)}${text.length > 24 ? "…" : ""}` : "Callout"
+        depth = 3
         break
       }
       case "math":
       case "equation": {
         const eq = (node as Record<string, unknown>).texExpression || (node as Record<string, unknown>).equation || text
         title = typeof eq === "string" && eq ? `Math: ${eq.slice(0, 20)}${eq.length > 20 ? "…" : ""}` : "Equation"
+        depth = 3
         break
       }
       case "mermaid": {
         const cap = (node as Record<string, unknown>).caption
         title = typeof cap === "string" && cap ? `Diagram: ${cap}` : "Diagram"
+        depth = 3
         break
       }
       case "chart":
       case "barchart": {
         const t = (node as Record<string, unknown>).title || (node as Record<string, unknown>).caption
         title = typeof t === "string" && t ? `Chart: ${t}` : "Chart"
+        depth = 3
         break
       }
       case "drawing": {
         const cap = (node as Record<string, unknown>).caption
         title = typeof cap === "string" && cap ? `Drawing: ${cap}` : "Drawing"
+        depth = 3
         break
       }
       case "blockquote": {
         title = text ? `Quote: ${text.slice(0, 24)}${text.length > 24 ? "…" : ""}` : "Quote"
+        depth = 3
         break
       }
       case "img":
@@ -104,34 +119,41 @@ export function extractBlockNavItems(nodes: unknown): LineNavItem[] {
       case "media_embed": {
         const cap = (node as Record<string, unknown>).caption || (node as Record<string, unknown>).name || (node as Record<string, unknown>).alt
         title = typeof cap === "string" && cap ? `Image: ${cap}` : "Image"
+        depth = 3
         break
       }
       case "toc":
         title = "Table of Contents"
+        depth = 2
         break
       case "academic":
       case "author_list":
         title = "Authors"
+        depth = 2
         break
       case "column_group":
       case "column":
         title = "Columns"
+        depth = 2
         break
       case "hr":
         title = "Divider"
+        depth = 2
         break
       case "p":
       case "paragraph":
       default: {
         if (!text) return
         title = text.length > 28 ? `${text.slice(0, 28)}…` : text
+        depth = 2
         break
       }
     }
 
-    const item = title ? {
+    const item: TOCItemType | null = title ? {
       title,
-      href: `#${id}`,
+      url: `#${id}`,
+      depth,
     } : null
     if (item) items.push(item)
   })
@@ -141,15 +163,16 @@ export function extractBlockNavItems(nodes: unknown): LineNavItem[] {
     const firstId = typeof first?.id === "string" && first.id ? first.id : "block-0"
     items.push({
       title: "Document start",
-      href: `#${firstId}`,
+      url: `#${firstId}`,
+      depth: 2,
     })
   }
 
   return items
 }
 
-export function scrollToBlock(href: string) {
-  const rawId = href.replace(/^#/, "")
+export function scrollToBlock(url: string) {
+  const rawId = url.replace(/^#/, "")
   const target =
     document.getElementById(rawId) ||
     document.getElementById(`block-${rawId}`) ||
@@ -168,7 +191,7 @@ export interface EditorBlocksNavProps {
   nodes?: Value
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>
   className?: string
-  onItemClick?: (item: LineNavItem) => void
+  onItemClick?: (item: TOCItemType) => void
 }
 
 const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
@@ -187,7 +210,7 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
     }
   }, [editor.children, suppliedNodes])
 
-  const [activeHref, setActiveHref] = useState<string | undefined>(() => items[0]?.href)
+  const [activeHref, setActiveHref] = useState<string | undefined>(() => items[0]?.url)
   const isUserClickRef = useRef(false)
   const clickTimeoutRef = useRef<number | null>(null)
 
@@ -196,17 +219,17 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
     if (!container) return
     const targets = new Map<Element, string>()
     for (const item of items) {
-      const rawId = item.href.replace(/^#/, "")
+      const rawId = item.url.replace(/^#/, "")
       const target = document.getElementById(rawId)
         || document.getElementById(`block-${rawId}`)
         || document.getElementById(`heading-${rawId}`)
         || document.querySelector(`[data-block-id="${rawId}"]`)
-      if (target) targets.set(target, item.href)
+      if (target) targets.set(target, item.url)
     }
     if (targets.size === 0) return
 
     if (typeof IntersectionObserver === "undefined") {
-      setActiveHref(items[0]?.href)
+      setActiveHref(items[0]?.url)
       return
     }
 
@@ -215,8 +238,8 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
       const visible = entries
         .filter((entry) => entry.isIntersecting)
         .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-      const href = visible[0] && targets.get(visible[0].target)
-      if (href) setActiveHref(href)
+      const url = visible[0] && targets.get(visible[0].target)
+      if (url) setActiveHref(url)
     }, { root: container, rootMargin: "-160px 0px -55% 0px", threshold: [0, 1] })
     for (const target of targets.keys()) observer.observe(target)
     return () => observer.disconnect()
@@ -224,17 +247,17 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
 
   // Sync default active item if current is invalid
   useEffect(() => {
-    if (items.length > 0 && (!activeHref || !items.some((it) => it.href === activeHref))) {
-      setActiveHref(items[0].href)
+    if (items.length > 0 && (!activeHref || !items.some((it) => it.url === activeHref))) {
+      setActiveHref(items[0].url)
     }
   }, [items, activeHref])
 
   const handleItemClick = useCallback(
-    (item: LineNavItem, event: React.MouseEvent<HTMLAnchorElement>) => {
+    (item: TOCItemType, event: React.MouseEvent<HTMLAnchorElement>) => {
       event.preventDefault()
       isUserClickRef.current = true
-      setActiveHref(item.href)
-      scrollToBlock(item.href)
+      setActiveHref(item.url)
+      scrollToBlock(item.url)
       onItemClick?.(item)
 
       if (clickTimeoutRef.current) {
@@ -250,32 +273,20 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
   if (items.length === 0) return null
 
   return (
-    <aside
+    <div
       className={cn(
-        "flex flex-col select-none text-left min-w-44 max-w-64",
+        "flex flex-col items-end select-none",
         className
       )}
       aria-label="Blocks navigation"
     >
-      <div className="mb-2 flex items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-1.5 text-muted-foreground">
-          <ListBulletsIcon className="size-3.5" />
-          <span className="text-[11px] font-semibold uppercase tracking-wider">Blocks</span>
-        </div>
-        <span className="text-[10px] tabular-nums text-muted-foreground/60">
-          {items.length} {items.length === 1 ? 'block' : 'blocks'}
-        </span>
-      </div>
-      <div className="overflow-y-auto max-h-[calc(100vh-8rem)] pr-2 scrollbar-none">
-        <LineNav
-          className="w-full py-2"
-          items={items}
-          activeHref={activeHref}
-          scrollActiveIntoView={false}
-          onItemClick={handleItemClick}
-        />
-      </div>
-    </aside>
+      <TOCMinimap
+        items={items}
+        activeHeading={activeHref}
+        scrollContainerRef={scrollContainerRef}
+        onItemClick={handleItemClick}
+      />
+    </div>
   )
 })
 

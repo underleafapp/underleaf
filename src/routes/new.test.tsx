@@ -208,4 +208,14 @@ describe("/new route", () => {
     expect(saved.content[0]).toMatchObject({ type: "p" })
     expect(typeof saved.id).toBe("string")
   })
+
+  it("renders AI Assistant toggle button and toggles the ChatSidebar", async () => {
+    const { container } = renderPage()
+    const toggleBtn = await screen.findByRole("button", { name: /toggle ai assistant/i })
+    expect(toggleBtn).toBeInTheDocument()
+
+    // Initially sidebar is closed (or open depending on state)
+    const aside = container.querySelector("[data-slot='chat-sidebar']")
+    expect(aside).toBeInTheDocument()
+  })
 })

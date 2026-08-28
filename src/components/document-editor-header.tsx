@@ -16,9 +16,12 @@ import {
   FilePdfIcon,
   FileTextIcon,
   ListBulletsIcon,
+  ListIcon,
   MagnifyingGlassIcon,
   MoonIcon,
+  SidebarSimpleIcon,
   SlidersHorizontalIcon,
+  SparkleIcon,
   SpinnerGapIcon,
   SunIcon,
   WarningCircleIcon,
@@ -51,6 +54,12 @@ export interface DocumentEditorHeaderProps {
   showBlocksNav?: boolean;
   onToggleBlocksNav?: () => void;
   onOpenMobileBlocksNav?: () => void;
+  showChatSidebar?: boolean;
+  onToggleChatSidebar?: () => void;
+  onOpenMobileChatSidebar?: () => void;
+  showAppSidebar?: boolean;
+  onToggleAppSidebar?: () => void;
+  onOpenMobileAppSidebar?: () => void;
   onOpenCommandMenu: () => void;
   onRetrySave: () => void;
   onOpenExportDialog: () => void;
@@ -63,6 +72,12 @@ export function DocumentEditorHeader({
   showBlocksNav,
   onToggleBlocksNav,
   onOpenMobileBlocksNav,
+  showChatSidebar,
+  onToggleChatSidebar,
+  onOpenMobileChatSidebar,
+  showAppSidebar,
+  onToggleAppSidebar,
+  onOpenMobileAppSidebar,
   showFixedToolbar,
   onToggleFixedToolbar,
   onOpenCommandMenu,
@@ -164,16 +179,52 @@ export function DocumentEditorHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-13 items-center justify-between border-b border-border/60 bg-background px-3.5">
-        {/* Left: Navigation & Document Title */}
-        <div className="flex items-center gap-2.5 min-w-0 flex-1 mr-2">
-          <Link
-            to="/home"
-            title="Back to documents"
-            className="flex items-center justify-center size-8 rounded-full text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
-          >
-            <ArrowLeftIcon className="size-4" />
-          </Link>
+      <header className="sticky top-0 z-30 flex h-13 items-center justify-between border-b border-border/60 bg-background px-3.5 shrink-0">
+        {/* Left: Sidebar Toggle, Breadcrumbs & Document Title */}
+        <div className="flex items-center gap-2 min-w-0 flex-1 mr-2">
+          {onToggleAppSidebar && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onToggleAppSidebar}
+              title={showAppSidebar ? "Hide sidebar (⌘\\)" : "Show sidebar (⌘\\)"}
+              aria-label="Toggle sidebar"
+              className={cn(
+                "hidden md:inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0 cursor-pointer",
+                showAppSidebar && "bg-accent/70 text-foreground"
+              )}
+            >
+              <SidebarSimpleIcon className="size-4" />
+            </Button>
+          )}
+
+          {onOpenMobileAppSidebar && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onOpenMobileAppSidebar}
+              title="Open navigation"
+              aria-label="Open navigation"
+              className="md:hidden inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0 cursor-pointer"
+            >
+              <ListIcon className="size-4" />
+            </Button>
+          )}
+
+          {/* Craft Docs Breadcrumb Navigation */}
+          <div className="flex items-center gap-1.5 min-w-0 px-1">
+            <Link
+              to="/home"
+              title="Back to documents"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0"
+            >
+              Documents
+            </Link>
+            <span className="text-muted-foreground/40 text-xs select-none">/</span>
+            <span className="truncate text-xs sm:text-sm font-semibold text-foreground max-w-[140px] sm:max-w-[220px] md:max-w-xs">
+              {title}
+            </span>
+          </div>
 
           {onToggleBlocksNav && (
             <Button
@@ -183,7 +234,7 @@ export function DocumentEditorHeader({
               title={showBlocksNav ? "Hide blocks navigation" : "Show blocks navigation"}
               aria-label="Toggle blocks navigation"
               className={cn(
-                "size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0",
+                "size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0 cursor-pointer ml-1",
                 viewMode === 'split' ? 'hidden 2xl:inline-flex' : 'hidden xl:inline-flex',
                 showBlocksNav && "bg-accent/70 text-foreground"
               )}
@@ -200,22 +251,13 @@ export function DocumentEditorHeader({
               title="Open blocks navigation"
               aria-label="Open blocks navigation"
               className={cn(
-                "size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0",
+                "size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0 cursor-pointer ml-1",
                 viewMode === 'split' ? '2xl:hidden' : 'xl:hidden',
               )}
             >
               <ListBulletsIcon className="size-4" />
             </Button>
           )}
-
-          <div className="h-4 w-px bg-border/60 shrink-0" />
-
-          {/* The page title below is the only title editing surface. */}
-          <div className="min-w-0 max-w-xs sm:max-w-sm lg:max-w-md px-2">
-            <span className="block truncate text-sm font-semibold text-foreground">
-              {title}
-            </span>
-          </div>
         </div>
 
         {/* Center: View Mode Switcher (Editor | Split | PDF) */}
@@ -280,6 +322,36 @@ export function DocumentEditorHeader({
             </DropdownMenuContent>
           </DropdownMenu>
 
+          {/* AI Assistant Toggle Button */}
+          {onToggleChatSidebar && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onToggleChatSidebar}
+              title={showChatSidebar ? "Hide AI Assistant (⌘J)" : "Show AI Assistant (⌘J)"}
+              aria-label="Toggle AI Assistant"
+              className={cn(
+                "hidden md:inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0",
+                showChatSidebar && "bg-accent/80 text-primary font-medium"
+              )}
+            >
+              <SparkleIcon weight={showChatSidebar ? "fill" : "regular"} className="size-4 text-primary" />
+            </Button>
+          )}
+
+          {onOpenMobileChatSidebar && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onOpenMobileChatSidebar}
+              title="Open AI Assistant"
+              aria-label="Open AI Assistant"
+              className="md:hidden inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+            >
+              <SparkleIcon weight="fill" className="size-4 text-primary" />
+            </Button>
+          )}
+
           <DropdownMenu>
             <DropdownMenuTrigger
               className="flex items-center justify-center size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
@@ -293,6 +365,13 @@ export function DocumentEditorHeader({
                 Command palette
                 <span className="ml-auto text-xs text-muted-foreground">⌘⇧K</span>
               </DropdownMenuItem>
+              {onToggleChatSidebar && (
+                <DropdownMenuItem onClick={onToggleChatSidebar}>
+                  <SparkleIcon className="size-4 text-primary" />
+                  {showChatSidebar ? 'Hide AI Assistant' : 'Show AI Assistant'}
+                  <span className="ml-auto text-xs text-muted-foreground">⌘J</span>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={onToggleFixedToolbar}>
                 {showFixedToolbar ? 'Hide fixed toolbar' : 'Show fixed toolbar'}

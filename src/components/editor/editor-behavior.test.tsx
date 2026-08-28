@@ -284,4 +284,22 @@ describe('Editor Behavior & Repair Plan Verification', () => {
       expect(mockEditor.tf.insertNodes.mock.calls[0][1]).toEqual({ at: [0] });
     });
   });
+
+  describe('Text Selection & Floating Toolbar Performance', () => {
+    it('Editor and EditorContainer enable text selection and apply brand selection background', () => {
+      const { container } = render(
+        <TestPlateWrapper>
+          <EditorContainer>
+            <Editor variant="default" />
+          </EditorContainer>
+        </TestPlateWrapper>
+      );
+      const containerEl = container.querySelector('[class*="relative w-full"]') as HTMLElement;
+      expect(containerEl.className).toContain('select-text');
+      expect(containerEl.className).toContain('selection:bg-brand/25');
+
+      const editorEl = container.querySelector('[data-slate-editor]') || container.querySelector('[contenteditable="true"]') || container.firstElementChild;
+      expect((editorEl as HTMLElement).className).toContain('select-text');
+    });
+  });
 });

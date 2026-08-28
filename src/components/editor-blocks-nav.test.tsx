@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from "vitest"
-import { render, screen, cleanup, fireEvent } from "@testing-library/react"
+import { render, screen, cleanup, fireEvent, act } from "@testing-library/react"
 import { extractBlockNavItems, scrollToBlock, EditorBlocksNav } from "./editor-blocks-nav"
 import type { PlateEditor } from "platejs/react"
 
@@ -25,10 +25,10 @@ describe("extractBlockNavItems", () => {
     ]
     const items = extractBlockNavItems(nodes)
     expect(items).toEqual([
-      { title: "Main Introduction", href: "#h1-1" },
-      { title: "Background & Details", href: "#h2-1" },
-      { title: "Sub-section", href: "#h3-1" },
-      { title: "Level 4", href: "#h4-1" },
+      { title: "Main Introduction", url: "#h1-1", depth: 2 },
+      { title: "Background & Details", url: "#h2-1", depth: 2 },
+      { title: "Sub-section", url: "#h3-1", depth: 3 },
+      { title: "Level 4", url: "#h4-1", depth: 4 },
     ])
   })
 
@@ -39,8 +39,8 @@ describe("extractBlockNavItems", () => {
     ]
     const items = extractBlockNavItems(nodes)
     expect(items).toEqual([
-      { title: "Heading 1", href: "#h1-empty" },
-      { title: "Heading 2", href: "#h2-empty" },
+      { title: "Heading 1", url: "#h1-empty", depth: 2 },
+      { title: "Heading 2", url: "#h2-empty", depth: 2 },
     ])
   })
 
@@ -52,9 +52,10 @@ describe("extractBlockNavItems", () => {
     ]
     const items = extractBlockNavItems(nodes)
     expect(items).toHaveLength(2)
-    expect(items[0]).toEqual({ title: "Title", href: "#h1-1" })
+    expect(items[0]).toEqual({ title: "Title", url: "#h1-1", depth: 2 })
     expect(items[1].title).toBe("Underleaf is an AI document …")
-    expect(items[1].href).toBe("#p-1")
+    expect(items[1].url).toBe("#p-1")
+    expect(items[1].depth).toBe(2)
   })
 
   it("extracts rich block types (code, table, math, callout, mermaid, chart, image, toc)", () => {
@@ -74,33 +75,33 @@ describe("extractBlockNavItems", () => {
     ]
     const items = extractBlockNavItems(nodes)
     expect(items).toEqual([
-      { title: "Code (rust)", href: "#code-1" },
-      { title: "Table: User growth", href: "#table-1" },
-      { title: "Math: E=mc^2", href: "#math-1" },
-      { title: "Callout: Important notice for use…", href: "#callout-1" },
-      { title: "Diagram: Architecture", href: "#diag-1" },
-      { title: "Chart: Monthly Stats", href: "#chart-1" },
-      { title: "Image: Screenshot", href: "#img-1" },
-      { title: "Quote: Simplicity is prerequisi…", href: "#quote-1" },
-      { title: "Table of Contents", href: "#toc-1" },
-      { title: "Authors", href: "#authors-1" },
-      { title: "Columns", href: "#col-1" },
-      { title: "Divider", href: "#divider-1" },
+      { title: "Code (rust)", url: "#code-1", depth: 3 },
+      { title: "Table: User growth", url: "#table-1", depth: 3 },
+      { title: "Math: E=mc^2", url: "#math-1", depth: 3 },
+      { title: "Callout: Important notice for use…", url: "#callout-1", depth: 3 },
+      { title: "Diagram: Architecture", url: "#diag-1", depth: 3 },
+      { title: "Chart: Monthly Stats", url: "#chart-1", depth: 3 },
+      { title: "Image: Screenshot", url: "#img-1", depth: 3 },
+      { title: "Quote: Simplicity is prerequisi…", url: "#quote-1", depth: 3 },
+      { title: "Table of Contents", url: "#toc-1", depth: 2 },
+      { title: "Authors", url: "#authors-1", depth: 2 },
+      { title: "Columns", url: "#col-1", depth: 2 },
+      { title: "Divider", url: "#divider-1", depth: 2 },
     ])
   })
 
   it("returns a starting item when document only contains an empty paragraph", () => {
     const nodes = [{ id: "empty-p", type: "p", children: [{ text: "" }] }]
     const items = extractBlockNavItems(nodes)
-    expect(items).toEqual([{ title: "Document start", href: "#empty-p" }])
+    expect(items).toEqual([{ title: "Document start", url: "#empty-p", depth: 2 }])
   })
 
   it("recomputes titles when Plate mutates a block in place", () => {
     const node = { id: "heading-1", type: "h1", children: [{ text: "Before" }] }
-    expect(extractBlockNavItems([node])[0]).toEqual({ title: "Before", href: "#heading-1" })
+    expect(extractBlockNavItems([node])[0]).toEqual({ title: "Before", url: "#heading-1", depth: 2 })
 
     node.children[0].text = "After"
-    expect(extractBlockNavItems([node])[0]).toEqual({ title: "After", href: "#heading-1" })
+    expect(extractBlockNavItems([node])[0]).toEqual({ title: "After", url: "#heading-1", depth: 2 })
   })
 })
 
@@ -127,7 +128,7 @@ describe("scrollToBlock", () => {
 })
 
 describe("EditorBlocksNav", () => {
-  it("renders block items with LineNav", () => {
+  it("renders block items with TOCMinimap", () => {
     const fakeEditor = {
       children: [
         { id: "h1-1", type: "h1", children: [{ text: "Getting Started" }] },
@@ -135,14 +136,12 @@ describe("EditorBlocksNav", () => {
       ],
     } as unknown as PlateEditor
 
-    render(<EditorBlocksNav editor={fakeEditor} />)
-    expect(screen.getByText("Blocks")).toBeInTheDocument()
-    expect(screen.getByText("2 blocks")).toBeInTheDocument()
-    expect(screen.getByText("Getting Started")).toBeInTheDocument()
-    expect(screen.getByText("Welcome to the editor guide.")).toBeInTheDocument()
+    const { container } = render(<EditorBlocksNav editor={fakeEditor} />)
+    const indicators = container.querySelectorAll("[data-depth]")
+    expect(indicators).toHaveLength(2)
   })
 
-  it("handles item click and invokes onItemClick callback", () => {
+  it("handles item click and invokes onItemClick callback", async () => {
     const onItemClick = vi.fn()
     const fakeEditor = {
       children: [
@@ -152,13 +151,20 @@ describe("EditorBlocksNav", () => {
     } as unknown as PlateEditor
 
     render(<EditorBlocksNav editor={fakeEditor} onItemClick={onItemClick} />)
-    const archLink = screen.getByText("Architecture").closest("a")
+    const trigger = screen.getByTestId("toc-minimap-trigger")
+    act(() => {
+      fireEvent.pointerEnter(trigger)
+      fireEvent.mouseEnter(trigger)
+    })
+
+    const archLink = await screen.findByText("Architecture")
     expect(archLink).toBeDefined()
-    fireEvent.click(archLink!)
+    fireEvent.click(archLink)
 
     expect(onItemClick).toHaveBeenCalledWith({
       title: "Architecture",
-      href: "#h2-1",
+      url: "#h2-1",
+      depth: 2,
     })
   })
 })
