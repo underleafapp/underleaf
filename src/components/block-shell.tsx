@@ -6,7 +6,7 @@ import {
   DotsSixVerticalIcon,
   PlusIcon,
   SlidersHorizontalIcon,
-  SparkleIcon,
+  CursorIcon,
   TrashIcon,
   ArrowsClockwiseIcon,
   TextHOneIcon,
@@ -322,7 +322,7 @@ export function BlockShell({
       )}
       {hasAi && (
         <DropdownMenuItem onClick={() => setAiOpen(true)}>
-          <SparkleIcon className="size-4" />AI…
+          <CursorIcon className="size-4" />AI…
         </DropdownMenuItem>
       )}
       {(hasSettings || hasAi || onTransform) && <DropdownMenuSeparator />}

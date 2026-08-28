@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
-import { SparkleIcon, XIcon } from "@phosphor-icons/react"
+import { CursorIcon, XIcon } from "@phosphor-icons/react"
 import { AgentChat } from "@/components/agent-chat"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -74,7 +74,7 @@ export function ChatSidebar({
       <div className="flex items-center justify-between border-b border-border/60 px-4 py-2.5 shrink-0 bg-muted/20">
         <div className="flex items-center gap-2 min-w-0">
           <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
-            <SparkleIcon weight="fill" className="size-4" />
+            <CursorIcon weight="fill" className="size-4" />
           </div>
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-1.5">
