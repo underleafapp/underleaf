@@ -14,6 +14,7 @@ import {
   DocumentEditorHeader,
   type DocumentViewMode,
 } from '@/components/document-editor-header';
+import { AppSidebar } from '@/components/app-sidebar';
 import { EditorBlocksNav } from '@/components/editor-blocks-nav';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { FixedToolbarPlugin } from '@/components/editor/plugins/fixed-toolbar-kit';
@@ -32,6 +33,7 @@ import { useOptionalCommandMenu, useRegisterCommands, type Command } from '@/com
 import { EDITOR_ACTIONS } from '@/editor/action-registry';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { moveSelectedBlocks } from '@/components/editor/transforms';
+import { ChatSidebar } from '@/components/chat-sidebar';
 
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
 const ExportDialog = lazy(() => import('@/components/export-dialog').then((module) => ({ default: module.ExportDialog })));
@@ -109,8 +111,24 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
       return true;
     }
   });
+  const [showAppSidebar, setShowAppSidebar] = useState(() => {
+    try {
+      return localStorage.getItem('underleaf:show-editor-sidebar') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [mobileAppSidebarOpen, setMobileAppSidebarOpen] = useState(false);
   const [showBlocksNav, setShowBlocksNav] = useState(true);
   const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
+  const [showChatSidebar, setShowChatSidebar] = useState(() => {
+    try {
+      return localStorage.getItem('underleaf:show-chat-sidebar') !== 'false';
+    } catch {
+      return false;
+    }
+  });
+  const [mobileChatSidebarOpen, setMobileChatSidebarOpen] = useState(false);
   const [sourceBlockId, setSourceBlockId] = useState<string | null>(null);
   const saveStatus = useDocumentStore((state) => state.saveStatus);
   const commandMenu = useOptionalCommandMenu();
@@ -130,6 +148,22 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
       // Storage may be unavailable in private browsing; the setting still works for this session.
     }
   }, [editor, showFixedToolbar]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('underleaf:show-editor-sidebar', String(showAppSidebar));
+    } catch {
+      // Storage may be unavailable in private browsing
+    }
+  }, [showAppSidebar]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('underleaf:show-chat-sidebar', String(showChatSidebar));
+    } catch {
+      // Storage may be unavailable in private browsing; the setting still works for this session.
+    }
+  }, [showChatSidebar]);
 
   useEffect(() => {
     if (scrollContainerRef.current) {
@@ -156,6 +190,13 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
       const isShift = event.shiftKey;
       const key = event.key.toLowerCase();
 
+      // Toggle Left Navigation Sidebar: Mod+\ or Mod+B
+      if ((isMod && key === '\\' && !isShift && !isAlt) || (isMod && key === 'b' && !isShift && !isAlt)) {
+        event.preventDefault();
+        setShowAppSidebar((current) => !current);
+        return;
+      }
+
       // Duplicate: Mod+D
       if (isMod && key === 'd' && !isShift && !isAlt) {
         const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
@@ -179,6 +220,13 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
           moveSelectedBlocks(editor, 'down');
           return;
         }
+      }
+
+      // Toggle AI Assistant sidebar: Mod+J or Mod+Shift+A
+      if ((isMod && key === 'j' && !isShift && !isAlt) || (isMod && isShift && key === 'a' && !isAlt)) {
+        event.preventDefault();
+        setShowChatSidebar((current) => !current);
+        return;
       }
 
       // Escape to select current block (Block mode)
@@ -249,154 +297,212 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
 
   return (
     <TooltipProvider>
-      <div className="h-screen bg-background flex flex-col overflow-hidden select-text">
-      {/* Top Application Header */}
-      <DocumentEditorHeader
-        editor={editor}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        showFixedToolbar={showFixedToolbar}
-        onToggleFixedToolbar={() => setShowFixedToolbar((s) => !s)}
-        showBlocksNav={showBlocksNav}
-        onToggleBlocksNav={() => setShowBlocksNav((s) => !s)}
-        onOpenMobileBlocksNav={() => setMobileBlocksNavOpen(true)}
-        onOpenCommandMenu={() => commandMenu?.setOpen(true)}
-        onRetrySave={() => { void saveNow() }}
-        onOpenExportDialog={() => setExportOpen(true)}
-      />
+      <div className="flex flex-col h-dvh overflow-hidden select-text bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
+        <div className="flex flex-1 min-h-0 relative">
+          {/* Desktop Left Navigation Sidebar (Craft Docs style) */}
+          <aside
+            aria-label="Navigation sidebar"
+            className={cn(
+              "hidden md:flex flex-col shrink-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-[width,opacity] duration-200 ease-in-out overflow-hidden z-10",
+              showAppSidebar ? "w-72 lg:w-80 mac:w-[260px] opacity-100" : "w-0 opacity-0 pointer-events-none"
+            )}
+          >
+            {showAppSidebar && (
+              <AppSidebar
+                activeDraftId={document.id}
+                onToggleCollapse={() => setShowAppSidebar(false)}
+              />
+            )}
+          </aside>
 
-      {/* Keep one Plate tree mounted. Layout changes only hide/reflow its canvas,
-          so undo history, composition state, and plugin state survive view changes. */}
-      <div className="relative flex-1 min-h-0 overflow-hidden">
-        <Plate editor={editor} onValueChange={onValueChange}>
-        <DocumentEditorCommands
-          editor={editor}
-          viewMode={viewMode}
-          showFixedToolbar={showFixedToolbar}
-          showBlocksNav={showBlocksNav}
-          onViewModeChange={setViewMode}
-          onToggleFixedToolbar={() => setShowFixedToolbar((current) => !current)}
-          onToggleBlocksNav={() => setShowBlocksNav((current) => !current)}
-        />
-        <div
-          ref={(node) => {
-            scrollContainerRef.current = node;
-            splitScrollContainerRef.current = node;
-          }}
-          className={viewMode === 'split'
-            ? 'absolute inset-y-0 left-0 w-1/2 overflow-y-auto border-r border-border/60 bg-background motion-reduce:scroll-auto'
-            : viewMode === 'pdf'
-              ? 'absolute inset-0 overflow-hidden opacity-0 pointer-events-none'
-              : 'absolute inset-0 overflow-y-auto bg-background selection:bg-brand/20 motion-reduce:scroll-auto'}
-        >
-          <div className={viewMode === 'split'
-            ? 'relative mx-auto flex w-full max-w-[960px] justify-center px-4 sm:px-6'
-            : 'relative mx-auto flex w-full max-w-[1360px] justify-center px-4 sm:px-6'}>
-            {showBlocksNav && (
-              <aside
-                className={cn(
-                  'shrink-0 sticky top-6 self-start overflow-y-auto py-8 pr-4 pl-2',
-                  viewMode === 'split' ? 'hidden 2xl:block w-48' : 'hidden xl:block w-56 2xl:w-64',
-                )}
-                aria-label="Blocks navigation"
-              >
-                <EditorBlocksNav
+          {/* Mobile AppSidebar Drawer Sheet */}
+          <Sheet open={mobileAppSidebarOpen} onOpenChange={setMobileAppSidebarOpen}>
+            <SheetContent side="left" className="w-80 p-0" showCloseButton={false}>
+              <AppSidebar
+                activeDraftId={document.id}
+                onClose={() => setMobileAppSidebarOpen(false)}
+              />
+            </SheetContent>
+          </Sheet>
+
+          {/* Main Craft Docs Card Canvas */}
+          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs">
+            {/* Top Application Header */}
+            <DocumentEditorHeader
+              editor={editor}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              showFixedToolbar={showFixedToolbar}
+              onToggleFixedToolbar={() => setShowFixedToolbar((s) => !s)}
+              showBlocksNav={showBlocksNav}
+              onToggleBlocksNav={() => setShowBlocksNav((s) => !s)}
+              onOpenMobileBlocksNav={() => setMobileBlocksNavOpen(true)}
+              showChatSidebar={showChatSidebar}
+              onToggleChatSidebar={() => setShowChatSidebar((s) => !s)}
+              onOpenMobileChatSidebar={() => setMobileChatSidebarOpen(true)}
+              showAppSidebar={showAppSidebar}
+              onToggleAppSidebar={() => setShowAppSidebar((s) => !s)}
+              onOpenMobileAppSidebar={() => setMobileAppSidebarOpen(true)}
+              onOpenCommandMenu={() => commandMenu?.setOpen(true)}
+              onRetrySave={() => { void saveNow() }}
+              onOpenExportDialog={() => setExportOpen(true)}
+            />
+
+            {/* Keep one Plate tree mounted. Layout changes only hide/reflow its canvas,
+                so undo history, composition state, and plugin state survive view changes. */}
+            <div className="relative flex-1 min-h-0 overflow-hidden flex flex-row">
+              <div className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
+                <Plate editor={editor} onValueChange={onValueChange}>
+                <DocumentEditorCommands
                   editor={editor}
-                  scrollContainerRef={viewMode === 'split' ? splitScrollContainerRef : scrollContainerRef}
+                  viewMode={viewMode}
+                  showFixedToolbar={showFixedToolbar}
+                  showBlocksNav={showBlocksNav}
+                  showChatSidebar={showChatSidebar}
+                  showAppSidebar={showAppSidebar}
+                  onViewModeChange={setViewMode}
+                  onToggleFixedToolbar={() => setShowFixedToolbar((current) => !current)}
+                  onToggleBlocksNav={() => setShowBlocksNav((current) => !current)}
+                  onToggleChatSidebar={() => setShowChatSidebar((current) => !current)}
+                  onToggleAppSidebar={() => setShowAppSidebar((current) => !current)}
                 />
-              </aside>
-            )}
+                <div
+                  ref={(node) => {
+                    scrollContainerRef.current = node;
+                    splitScrollContainerRef.current = node;
+                  }}
+                  className={viewMode === 'split'
+                    ? 'absolute inset-y-0 left-0 w-1/2 overflow-y-auto border-r border-border/60 bg-background selection:bg-brand/25 motion-reduce:scroll-auto'
+                    : viewMode === 'pdf'
+                      ? 'absolute inset-0 overflow-hidden opacity-0 pointer-events-none'
+                      : 'absolute inset-0 overflow-y-auto bg-background selection:bg-brand/25 motion-reduce:scroll-auto'}
+                >
+                  <div className={viewMode === 'split'
+                    ? 'relative mx-auto flex w-full max-w-[960px] justify-center px-4 sm:px-6'
+                    : 'relative mx-auto flex w-full max-w-[1360px] justify-center px-4 sm:px-6'}>
+                    {showBlocksNav && (
+                      <div
+                        className={cn(
+                          'shrink-0 pointer-events-none',
+                          viewMode === 'split' ? 'hidden 2xl:block w-20' : 'hidden xl:block w-24',
+                        )}
+                      />
+                    )}
 
-            <main className={cn(
-              'w-full min-w-0',
-              viewMode === 'split' ? 'max-w-[680px] px-4 sm:px-6 py-8' : 'max-w-[820px] px-4 sm:px-8 py-10 lg:py-14',
-            )}>
-              <div className={viewMode === 'split' ? 'mb-5' : 'mb-6'}>
-                <input
-                  value={document.title}
-                  onChange={(event) => handleTitleChange(event.target.value)}
-                  onKeyDown={handleTitleKeyDown}
-                  aria-label="Document title"
-                  placeholder="Untitled document"
-                  className="w-full border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30 transition-colors"
-                />
+                    <main className={cn(
+                      'w-full min-w-0',
+                      viewMode === 'split' ? 'max-w-[680px] px-4 sm:px-6 py-8' : 'max-w-[820px] px-4 sm:px-8 py-10 lg:py-14',
+                    )}>
+                      <div className={viewMode === 'split' ? 'mb-5' : 'mb-6'}>
+                        <input
+                          value={document.title}
+                          onChange={(event) => handleTitleChange(event.target.value)}
+                          onKeyDown={handleTitleKeyDown}
+                          aria-label="Document title"
+                          placeholder="Untitled document"
+                          className="w-full border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30 transition-colors"
+                        />
+                      </div>
+                      <EditorContainer className="min-h-[500px]">
+                        <Editor
+                          variant="default"
+                          placeholder="Start writing, or type '/' for commands…"
+                          spellCheck
+                        />
+                      </EditorContainer>
+                    </main>
+
+                    {showBlocksNav && (
+                      <aside
+                        className={cn(
+                          'shrink-0 sticky top-6 self-start py-8 pl-4 pr-2',
+                          viewMode === 'split' ? 'hidden 2xl:block w-20' : 'hidden xl:block w-24',
+                        )}
+                        aria-label="Blocks navigation"
+                      >
+                        <EditorBlocksNav
+                          editor={editor}
+                          scrollContainerRef={viewMode === 'split' ? splitScrollContainerRef : scrollContainerRef}
+                        />
+                      </aside>
+                    )}
+                  </div>
+                </div>
+
+                {viewMode === 'split' && (
+                  <div className="absolute inset-y-0 right-0 w-1/2 min-h-0 bg-muted/30">
+                    <Suspense fallback={<PreviewLoading />}>
+                      <PdfLivePreview editor={editor} />
+                    </Suspense>
+                  </div>
+                )}
+                {viewMode === 'pdf' && (
+                  <div className="absolute inset-0">
+                    <Suspense fallback={<PreviewLoading />}>
+                      <PdfLivePreview editor={editor} className="border-l-0" />
+                    </Suspense>
+                  </div>
+                )}
+                </Plate>
               </div>
-              <EditorContainer className="min-h-[500px]">
-                <Editor
-                  variant="default"
-                  placeholder="Start writing, or type '/' for commands…"
-                  spellCheck
-                />
-              </EditorContainer>
-            </main>
 
-            {showBlocksNav && (
-              <div className="hidden xl:block w-56 2xl:w-64 shrink-0 pointer-events-none" />
-            )}
-          </div>
+              {/* Right AI Assistant Chat Sidebar */}
+              <ChatSidebar
+                editor={editor}
+                open={showChatSidebar && viewMode !== 'pdf'}
+                onOpenChange={setShowChatSidebar}
+                mobileOpen={mobileChatSidebarOpen}
+                onMobileOpenChange={setMobileChatSidebarOpen}
+                viewMode={viewMode}
+              />
+            </div>
+          </main>
         </div>
 
-        {viewMode === 'split' && (
-          <div className="absolute inset-y-0 right-0 w-1/2 min-h-0 bg-muted/30">
-            <Suspense fallback={<PreviewLoading />}>
-              <PdfLivePreview editor={editor} />
-            </Suspense>
-          </div>
+        {/* Export Dialog */}
+        {exportOpen && (
+          <Suspense fallback={null}>
+            <ExportDialog open={exportOpen} onOpenChange={setExportOpen} editor={editor} />
+          </Suspense>
         )}
-        {viewMode === 'pdf' && (
-          <div className="absolute inset-0">
-            <Suspense fallback={<PreviewLoading />}>
-              <PdfLivePreview editor={editor} className="border-l-0" />
-            </Suspense>
-          </div>
-        )}
-        </Plate>
-      </div>
-
-      {/* Export Dialog */}
-      {exportOpen && (
-        <Suspense fallback={null}>
-          <ExportDialog open={exportOpen} onOpenChange={setExportOpen} editor={editor} />
-        </Suspense>
-      )}
-      <CurrentBlockSourceSheet
-        editor={editor}
-        blockId={sourceBlockId}
-        open={sourceBlockId !== null}
-        onOpenChange={(open) => { if (!open) setSourceBlockId(null); }}
-      />
-      <Sheet open={mobileBlocksNavOpen} onOpenChange={setMobileBlocksNavOpen}>
-        <SheetContent
-          side="left"
-          className={cn(
-            'w-[min(22rem,calc(100vw-2rem))] gap-0 p-0',
-            viewMode === 'split' ? '2xl:hidden' : 'xl:hidden',
-          )}
-        >
-          <SheetHeader className="border-b border-border/70 px-5 py-4">
-            <SheetTitle>Blocks navigation</SheetTitle>
-            <SheetDescription>Jump to any block in this document.</SheetDescription>
-          </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            <EditorBlocksNav
-              editor={editor}
-              scrollContainerRef={scrollContainerRef}
-              onItemClick={() => setMobileBlocksNavOpen(false)}
-            />
-          </div>
-        </SheetContent>
-      </Sheet>
-      <DocumentConflictDialog
-        editor={editor}
-        documentId={document.id}
-        open={saveStatus === 'conflict'}
-        onOpenChange={(open) => {
-          if (!open && useDocumentStore.getState().saveStatus === 'conflict') {
-            useDocumentStore.getState().setSaveStatus('error');
-          }
-        }}
-        onReloadRemote={handleReloadRemote}
-      />
+        <CurrentBlockSourceSheet
+          editor={editor}
+          blockId={sourceBlockId}
+          open={sourceBlockId !== null}
+          onOpenChange={(open) => { if (!open) setSourceBlockId(null); }}
+        />
+        <Sheet open={mobileBlocksNavOpen} onOpenChange={setMobileBlocksNavOpen}>
+          <SheetContent
+            side="right"
+            className={cn(
+              'w-[min(22rem,calc(100vw-2rem))] gap-0 p-0',
+              viewMode === 'split' ? '2xl:hidden' : 'xl:hidden',
+            )}
+          >
+            <SheetHeader className="border-b border-border/70 px-5 py-4">
+              <SheetTitle>Blocks navigation</SheetTitle>
+              <SheetDescription>Jump to any block in this document.</SheetDescription>
+            </SheetHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              <EditorBlocksNav
+                editor={editor}
+                scrollContainerRef={scrollContainerRef}
+                onItemClick={() => setMobileBlocksNavOpen(false)}
+              />
+            </div>
+          </SheetContent>
+        </Sheet>
+        <DocumentConflictDialog
+          editor={editor}
+          documentId={document.id}
+          open={saveStatus === 'conflict'}
+          onOpenChange={(open) => {
+            if (!open && useDocumentStore.getState().saveStatus === 'conflict') {
+              useDocumentStore.getState().setSaveStatus('error');
+            }
+          }}
+          onReloadRemote={handleReloadRemote}
+        />
       </div>
     </TooltipProvider>
   );
@@ -416,17 +522,21 @@ function DocumentEditorCommands({
   viewMode,
   showFixedToolbar,
   showBlocksNav,
+  showChatSidebar,
   onViewModeChange,
   onToggleFixedToolbar,
   onToggleBlocksNav,
+  onToggleChatSidebar,
 }: {
   editor: ReturnType<typeof useUnderleafEditor>;
   viewMode: DocumentViewMode;
   showFixedToolbar: boolean;
   showBlocksNav: boolean;
+  showChatSidebar: boolean;
   onViewModeChange: (mode: DocumentViewMode) => void;
   onToggleFixedToolbar: () => void;
   onToggleBlocksNav: () => void;
+  onToggleChatSidebar: () => void;
 }) {
   const selection = useEditorSelector((currentEditor) => currentEditor.selection, []);
   const selectedBlockIds = useMemo(
@@ -519,7 +629,13 @@ function DocumentEditorCommands({
       description: `${showBlocksNav ? 'Hide' : 'Show'} document block navigation`,
       onSelect: onToggleBlocksNav,
     },
-  ], [editor, onToggleBlocksNav, onToggleFixedToolbar, onViewModeChange, selectedBlockIds, showBlocksNav, showFixedToolbar, viewMode]);
+    {
+      ...EDITOR_ACTIONS.toggleChatSidebar,
+      keywords: [...EDITOR_ACTIONS.toggleChatSidebar.keywords],
+      description: `${showChatSidebar ? 'Hide' : 'Show'} the AI assistant sidebar`,
+      onSelect: onToggleChatSidebar,
+    },
+  ], [editor, onToggleBlocksNav, onToggleChatSidebar, onToggleFixedToolbar, onViewModeChange, selectedBlockIds, showBlocksNav, showChatSidebar, showFixedToolbar, viewMode]);
 
   useRegisterCommands('Editor', commands);
   return null;

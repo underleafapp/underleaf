@@ -26,7 +26,7 @@ export function LandingHero({ children }: LandingHeroProps) {
   return (
     <section className="relative w-full overflow-hidden">
       <div className="absolute inset-0 -z-10 pointer-events-none">
-        <div className="absolute inset-x-0 top-0 h-96 bg-[radial-gradient(ellipse_60%_60%_at_50%_0%,var(--brand)/8%,transparent_70%)]" />
+        <div className="absolute inset-x-0 top-0 h-96 bg-[radial-gradient(ellipse_60%_60%_at_50%_0%,color-mix(in_srgb,var(--brand)_8%,transparent),transparent_70%)]" />
       </div>
 
       <div className="flex flex-col items-center text-center px-4 sm:px-6 pt-8 md:pt-14 pb-16 md:pb-24 gap-5 md:gap-7">

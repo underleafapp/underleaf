@@ -75,7 +75,7 @@ export function FloatingToolbar({
         {...rootProps}
         ref={ref}
         className={cn(
-          'absolute z-50 max-w-[min(80vw,36rem)] overflow-x-auto whitespace-nowrap rounded-xl border border-border/80 bg-popover p-1 text-popover-foreground shadow-xl shadow-black/10 motion-reduce:transition-none animate-in fade-in-0 print:hidden',
+          'absolute z-50 max-w-[min(80vw,36rem)] overflow-x-auto whitespace-nowrap rounded-xl border border-border/80 bg-popover p-1 text-popover-foreground shadow-xl shadow-black/10 motion-reduce:transition-none animate-in fade-in-0 duration-150 print:hidden',
           'max-w-[80vw]',
           className
         )}

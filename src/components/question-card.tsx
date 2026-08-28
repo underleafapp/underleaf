@@ -2,6 +2,12 @@ import { useState, useRef, useEffect } from "react"
 import { ArrowUpIcon, CheckIcon, CursorIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import {
+  Questionnaire,
+  QuestionnaireItem,
+  QuestionnaireTitle,
+} from "@/components/ui/questionnaire"
+import { cn } from "@/lib/utils"
 
 export interface QuestionData {
   question: string
@@ -14,6 +20,7 @@ export interface QuestionData {
 interface QuestionCardProps extends QuestionData {
   onAnswer: (value: string) => void
   disabled?: boolean
+  className?: string
 }
 
 export function QuestionCard({
@@ -23,6 +30,7 @@ export function QuestionCard({
   answered,
   onAnswer,
   disabled = false,
+  className,
 }: QuestionCardProps) {
   const [custom, setCustom] = useState("")
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -42,71 +50,86 @@ export function QuestionCard({
   }
 
   return (
-    <div className="rounded-lg border bg-card text-card-foreground shadow-xs w-full">
-      <div className="flex items-center gap-1.5 px-3 py-2">
-        <CursorIcon className="size-3 text-muted-foreground" />
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Question</span>
+    <div className={cn("rounded-2xl border bg-card text-card-foreground shadow-xs w-full overflow-hidden", className)}>
+      <div className="flex items-center gap-1.5 px-3.5 pt-3 pb-1 border-b border-border/40 bg-muted/20">
+        <CursorIcon className="size-3.5 text-primary" />
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Question</span>
       </div>
-      <div className="px-3 pb-2.5 space-y-2">
-        <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground/90">{question}</p>
 
+      <div className="p-3.5 space-y-3">
         {isAnswered ? (
-          <div className="flex items-start gap-1.5 rounded-md bg-green-500/10 border border-green-500/20 px-2.5 py-2 text-xs text-green-700 dark:text-green-400">
-            <CheckIcon weight="regular" className="size-3.5 mt-0.5 shrink-0" />
-            <span className="whitespace-pre-wrap leading-relaxed">{answered}</span>
+          <div className="space-y-2">
+            <p className="text-sm font-medium leading-relaxed whitespace-pre-wrap text-foreground/90">{question}</p>
+            <div className="flex items-start gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <CheckIcon weight="bold" className="size-3.5 mt-0.5 shrink-0" />
+              <span className="whitespace-pre-wrap leading-relaxed">{answered}</span>
+            </div>
           </div>
         ) : (
-          <>
-            {options && options.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {options.map((option, index) => (
-                  <Button
-                    key={`${option}-${index}`}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={disabled}
-                    onClick={() => onAnswer(option)}
-                    className="rounded-full text-xs py-1"
-                  >
-                    {option}
-                  </Button>
-                ))}
-              </div>
-            )}
+          <Questionnaire
+            defaultAnswers={{ question: "" }}
+            disabled={disabled}
+            onSubmit={(e) => {
+              e.preventDefault()
+              handleCustomSubmit()
+            }}
+          >
+            <QuestionnaireItem name="question">
+              <QuestionnaireTitle className="text-sm font-medium leading-relaxed whitespace-pre-wrap text-foreground/95">
+                {question}
+              </QuestionnaireTitle>
 
-            {canTypeOwn && (
-              <div className="flex items-end gap-1.5">
-                <Textarea
-                  ref={inputRef}
-                  value={custom}
-                  onChange={(e) => setCustom(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                      e.preventDefault()
-                      handleCustomSubmit()
-                    }
-                  }}
-                  disabled={disabled}
-                  placeholder={options && options.length > 0 ? "Or type your own…" : "Type your answer…"}
-                  className="min-h-9 max-h-28 rounded-lg py-1.5 text-sm"
-                  rows={1}
-                  aria-label="Your answer"
-                />
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="outline"
-                  disabled={disabled || !custom.trim()}
-                  onClick={handleCustomSubmit}
-                  aria-label="Send answer"
-                  className="shrink-0"
-                >
-                  <ArrowUpIcon weight="bold" className="size-4" />
-                </Button>
-              </div>
-            )}
-          </>
+              {options && options.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {options.map((option, index) => (
+                    <Button
+                      key={`${option}-${index}`}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={disabled}
+                      onClick={() => onAnswer(option)}
+                      className="rounded-full text-xs h-7 px-3 border-border/80 hover:border-primary/50 hover:bg-primary/5 cursor-pointer transition-all"
+                    >
+                      {option}
+                    </Button>
+                  ))}
+                </div>
+              )}
+
+              {canTypeOwn && (
+                <div className="flex items-end gap-2 pt-1">
+                  <Textarea
+                    ref={inputRef}
+                    value={custom}
+                    onChange={(e) => setCustom(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault()
+                        handleCustomSubmit()
+                      }
+                    }}
+                    disabled={disabled}
+                    placeholder={options && options.length > 0 ? "Or type your own…" : "Type your answer…"}
+                    className="min-h-9 max-h-28 rounded-xl py-2 px-3 text-sm resize-none"
+                    rows={1}
+                    aria-label="Your answer"
+                  />
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    disabled={disabled || !custom.trim()}
+                    onClick={handleCustomSubmit}
+                    aria-label="Send answer"
+                    className="shrink-0 size-9 rounded-xl cursor-pointer"
+                  >
+                    <ArrowUpIcon weight="bold" className="size-4" />
+                  </Button>
+                </div>
+              )}
+            </QuestionnaireItem>
+          </Questionnaire>
         )}
       </div>
     </div>
