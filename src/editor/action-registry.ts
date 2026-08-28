@@ -46,14 +46,14 @@ export const EDITOR_ACTIONS = {
   },
   showSplit: {
     id: 'editor.view-split',
-    label: 'Show split view',
-    description: 'Show the editor beside the live PDF preview',
+    label: 'Show PDF preview beside editor',
+    description: 'Open the PDF preview in the right sidebar beside the editor',
     keywords: ['view', 'pdf', 'preview'],
   },
   showPdf: {
     id: 'editor.view-pdf',
     label: 'Show PDF preview',
-    description: 'Switch to the PDF preview',
+    description: 'Open the PDF preview in the right sidebar',
     keywords: ['view', 'pdf', 'preview'],
   },
   toggleChatSidebar: {

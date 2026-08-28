@@ -17,6 +17,8 @@ export interface EditorUIState {
   showPdfPreview: boolean
   leftSidebarTab: "blocks" | "history"
   rightPanelTab: "preview" | "source"
+  rightSidebarOpen: boolean
+  rightSidebarTab: "preview" | "chat"
   centerTab: "editor" | "agent"
   showBlockIconColors: boolean
 
@@ -28,6 +30,8 @@ export interface EditorUIState {
   setShowPdfPreview: (v: boolean) => void
   setLeftSidebarTab: (t: "blocks" | "history") => void
   setRightPanelTab: (t: "preview" | "source") => void
+  setRightSidebarOpen: (v: boolean) => void
+  setRightSidebarTab: (t: "preview" | "chat") => void
   setCenterTab: (t: "editor" | "agent") => void
   setShowBlockIconColors: (v: boolean) => void
 }
@@ -56,6 +60,8 @@ export const useEditorUIStore = create<EditorUIState>()(
       showPdfPreview: false,
       leftSidebarTab: "blocks",
       rightPanelTab: "preview",
+      rightSidebarOpen: true,
+      rightSidebarTab: "preview",
       centerTab: "editor",
       showBlockIconColors: true,
 
@@ -72,15 +78,14 @@ export const useEditorUIStore = create<EditorUIState>()(
       setShowPdfPreview: (showPdfPreview) => set({ showPdfPreview }),
       setLeftSidebarTab: (leftSidebarTab) => set({ leftSidebarTab }),
       setRightPanelTab: (rightPanelTab) => set({ rightPanelTab }),
+      setRightSidebarOpen: (rightSidebarOpen) => set({ rightSidebarOpen }),
+      setRightSidebarTab: (rightSidebarTab) => set({ rightSidebarTab }),
       setCenterTab: (centerTab) => set({ centerTab }),
       setShowBlockIconColors: (showBlockIconColors) => set({ showBlockIconColors }),
     }),
     {
       name: "editor-ui",
-      version: 2,
-      // v2 intentionally drops persisted side-by-side PDF state. The previous
-      // preview pane belonged to the PDF-builder product model and must not
-      // reappear for existing beta users after the Notion-style rewrite.
+      version: 3,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<EditorUIState>
         return {
@@ -91,6 +96,8 @@ export const useEditorUIStore = create<EditorUIState>()(
               )
             : DEFAULT_PINNED_TYPES,
           showPdfPreview: false,
+          rightSidebarOpen: typeof state.rightSidebarOpen === "boolean" ? state.rightSidebarOpen : true,
+          rightSidebarTab: state.rightSidebarTab === "chat" ? "chat" : "preview",
         } as EditorUIState
       },
       partialize: (state) => ({
@@ -101,6 +108,8 @@ export const useEditorUIStore = create<EditorUIState>()(
         // Retained only while /new still contains the old pane code. New
         // sessions and migrations always start false.
         showPdfPreview: state.showPdfPreview,
+        rightSidebarOpen: state.rightSidebarOpen,
+        rightSidebarTab: state.rightSidebarTab,
         showBlockIconColors: state.showBlockIconColors,
       }),
     }

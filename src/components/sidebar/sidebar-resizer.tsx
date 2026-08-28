@@ -4,10 +4,11 @@ import { cn } from "@/lib/utils"
 
 export interface SidebarResizerProps {
   onWidthChange: (width: number) => void
+  side?: "left" | "right"
   className?: string
 }
 
-export function SidebarResizer({ onWidthChange, className }: SidebarResizerProps) {
+export function SidebarResizer({ onWidthChange, side = "right", className }: SidebarResizerProps) {
   const [isDragging, setIsDragging] = useState(false)
   const startXRef = useRef(0)
   const startWidthRef = useRef(0)
@@ -37,7 +38,7 @@ export function SidebarResizer({ onWidthChange, className }: SidebarResizerProps
     if (!isDragging) return
 
     const handleMouseMove = (e: MouseEvent) => {
-      const deltaX = e.clientX - startXRef.current
+      const deltaX = (side === "left" ? startXRef.current - e.clientX : e.clientX - startXRef.current)
       const newWidth = Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, startWidthRef.current + deltaX))
       onWidthChange(newWidth)
     }
@@ -60,7 +61,7 @@ export function SidebarResizer({ onWidthChange, className }: SidebarResizerProps
       document.body.style.removeProperty("cursor")
       document.body.style.removeProperty("user-select")
     }
-  }, [isDragging, onWidthChange])
+  }, [isDragging, onWidthChange, side])
 
   return (
     <div
@@ -71,7 +72,8 @@ export function SidebarResizer({ onWidthChange, className }: SidebarResizerProps
       onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
       className={cn(
-        "absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize group/resizer z-30 touch-none flex items-center justify-center select-none",
+        "absolute top-0 bottom-0 w-1.5 cursor-col-resize group/resizer z-30 touch-none flex items-center justify-center select-none",
+        side === "left" ? "left-0" : "right-0",
         isDragging && "w-2 bg-primary/20",
         className
       )}

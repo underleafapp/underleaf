@@ -1,0 +1,153 @@
+"use client"
+
+import type { PlateEditor } from "platejs/react"
+import { lazy, Suspense } from "react"
+import { CursorIcon, SidebarSimpleIcon, XIcon } from "@phosphor-icons/react"
+
+import { ChatSidebar } from "@/components/chat-sidebar"
+import { Button } from "@/components/ui/button"
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { SidebarResizer } from "@/components/sidebar/sidebar-resizer"
+import { cn } from "@/lib/utils"
+
+const PdfLivePreview = lazy(() => import("@/components/pdf-live-preview").then((module) => ({ default: module.PdfLivePreview })))
+
+export type RightSidebarTab = "preview" | "chat"
+
+export interface DocumentRightSidebarProps {
+  editor: PlateEditor
+  open: boolean
+  tab: RightSidebarTab
+  width: number
+  onOpenChange: (open: boolean) => void
+  onTabChange: (tab: RightSidebarTab) => void
+  onWidthChange: (width: number) => void
+  mobileOpen?: boolean
+  onMobileOpenChange?: (open: boolean) => void
+}
+
+export function DocumentRightSidebar({
+  editor,
+  open,
+  tab,
+  width,
+  onOpenChange,
+  onTabChange,
+  onWidthChange,
+  mobileOpen = false,
+  onMobileOpenChange,
+}: DocumentRightSidebarProps) {
+  const renderPanel = (isMobile = false) => {
+    const close = () => {
+      if (isMobile) {
+        onMobileOpenChange?.(false)
+      } else {
+        onOpenChange(false)
+      }
+    }
+
+    return (
+      <div className="flex h-full min-h-0 flex-col overflow-hidden bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
+        <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border/60 bg-transparent px-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1 rounded-xl border border-border/60 bg-background/30 p-1">
+            <button
+              type="button"
+              aria-label="PDF preview panel"
+              aria-pressed={tab === "preview"}
+              onClick={() => onTabChange("preview")}
+              className={cn(
+                "flex h-8 min-w-0 flex-1 items-center justify-center rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
+                tab === "preview" && "bg-background text-foreground shadow-xs",
+              )}
+            >
+              <span className="truncate">PDF preview</span>
+            </button>
+            <button
+              type="button"
+              aria-label="AI assistant panel"
+              aria-pressed={tab === "chat"}
+              onClick={() => onTabChange("chat")}
+              className={cn(
+                "flex h-8 min-w-0 flex-1 items-center justify-center rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
+                tab === "chat" && "bg-background text-foreground shadow-xs",
+              )}
+            >
+              <CursorIcon weight="fill" className="size-3.5 shrink-0 text-primary" />
+              <span className="truncate">AI assistant</span>
+            </button>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={close}
+            title="Close side panel"
+            aria-label="Close side panel"
+            className="size-7 shrink-0 rounded-lg text-muted-foreground hover:text-foreground"
+          >
+            <XIcon className="size-3.5" />
+          </Button>
+        </div>
+
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          <div className={cn("absolute inset-0", tab !== "preview" && "invisible pointer-events-none")} aria-hidden={tab !== "preview"}>
+            <Suspense fallback={<PreviewLoading />}>
+              <PdfLivePreview editor={editor} className="border-l-0 bg-transparent" sidebarSurface />
+            </Suspense>
+          </div>
+          <div className={cn("absolute inset-0", tab !== "chat" && "invisible pointer-events-none")} aria-hidden={tab !== "chat"}>
+            <ChatSidebar
+              editor={editor}
+              open={open && tab === "chat"}
+              onOpenChange={onOpenChange}
+              mobileOpen={isMobile ? mobileOpen : undefined}
+              onMobileOpenChange={onMobileOpenChange}
+              contentOnly
+            />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <aside
+        data-slot="right-sidebar"
+        data-state={open ? "open" : "closed"}
+        aria-label="Document side panel"
+        style={{ width: open ? `${width}px` : 0 }}
+        className={cn(
+          "relative hidden min-h-0 shrink-0 flex-col overflow-hidden bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent transition-[width,opacity,margin] duration-200 ease-in-out md:flex",
+          open ? "opacity-100 md:mr-3" : "pointer-events-none opacity-0",
+        )}
+      >
+        {open && renderPanel()}
+        {open && <SidebarResizer side="left" onWidthChange={onWidthChange} />}
+      </aside>
+
+      {onMobileOpenChange && (
+        <Sheet open={mobileOpen} onOpenChange={onMobileOpenChange}>
+          <SheetContent
+            side="right"
+            showCloseButton={false}
+            className="w-[min(28rem,calc(100vw-1rem))] gap-0 border-l border-border/60 p-0 md:hidden"
+          >
+            <SheetHeader className="sr-only">
+              <SheetTitle>Document side panel</SheetTitle>
+            </SheetHeader>
+            {mobileOpen && renderPanel(true)}
+          </SheetContent>
+        </Sheet>
+      )}
+    </>
+  )
+}
+
+function PreviewLoading() {
+  return (
+    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+      <SidebarSimpleIcon className="mr-2 size-4 animate-pulse text-primary" />
+      Loading PDF preview…
+    </div>
+  )
+}
