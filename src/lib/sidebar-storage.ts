@@ -1,0 +1,207 @@
+import { useState, useCallback, useEffect } from "react"
+import type { DraftMeta } from "@/lib/draft-storage"
+
+const SIDEBAR_WIDTH_KEY = "underleaf:sidebar-width"
+const SIDEBAR_FAVORITES_KEY = "underleaf:sidebar-favorites"
+const SIDEBAR_TRASH_KEY = "underleaf:sidebar-trash"
+const SIDEBAR_SECTIONS_KEY = "underleaf:sidebar-sections"
+
+export const DEFAULT_SIDEBAR_WIDTH = 260
+export const MIN_SIDEBAR_WIDTH = 220
+export const MAX_SIDEBAR_WIDTH = 420
+
+export function useSidebarWidth() {
+  const [width, setWidthState] = useState<number>(() => getSidebarWidth())
+
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === SIDEBAR_WIDTH_KEY) {
+        setWidthState(getSidebarWidth())
+      }
+    }
+    window.addEventListener("storage", handleStorage)
+    return () => window.removeEventListener("storage", handleStorage)
+  }, [])
+
+  const setWidth = useCallback((newWidth: number) => {
+    setSidebarWidth(newWidth)
+    setWidthState(newWidth)
+  }, [])
+
+  return [width, setWidth] as const
+}
+
+export interface TrashedDraftMeta {
+  id: string
+  title: string
+  updatedAt: number
+  blockCount: number
+  deletedAt: number
+}
+
+function safeLocalStorageGet<T>(key: string, fallback: T): T {
+  if (typeof localStorage === "undefined") return fallback
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return fallback
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
+function safeLocalStorageSet(key: string, value: unknown): void {
+  if (typeof localStorage === "undefined") return
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // ignore storage quota or private browsing errors
+  }
+}
+
+// ---------------- Width ----------------
+export function getSidebarWidth(): number {
+  if (typeof localStorage === "undefined") return DEFAULT_SIDEBAR_WIDTH
+  try {
+    const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
+    if (Number.isFinite(stored) && stored >= MIN_SIDEBAR_WIDTH && stored <= MAX_SIDEBAR_WIDTH) {
+      return stored
+    }
+  } catch {
+    // fallback
+  }
+  return DEFAULT_SIDEBAR_WIDTH
+}
+
+export function setSidebarWidth(width: number): void {
+  if (typeof localStorage === "undefined") return
+  try {
+    const clamped = Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)))
+    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped))
+  } catch {
+    // ignore
+  }
+}
+
+// ---------------- Favorites ----------------
+export function getPinnedDraftIds(): string[] {
+  return safeLocalStorageGet<string[]>(SIDEBAR_FAVORITES_KEY, [])
+}
+
+export function isDraftPinned(id: string): boolean {
+  const ids = getPinnedDraftIds()
+  return ids.includes(id)
+}
+
+export function setDraftPinned(id: string, pinned: boolean): void {
+  const ids = new Set(getPinnedDraftIds())
+  if (pinned) {
+    ids.add(id)
+  } else {
+    ids.delete(id)
+  }
+  safeLocalStorageSet(SIDEBAR_FAVORITES_KEY, Array.from(ids))
+}
+
+export function toggleDraftPinned(id: string): boolean {
+  const ids = new Set(getPinnedDraftIds())
+  const willPin = !ids.has(id)
+  if (willPin) {
+    ids.add(id)
+  } else {
+    ids.delete(id)
+  }
+  safeLocalStorageSet(SIDEBAR_FAVORITES_KEY, Array.from(ids))
+  return willPin
+}
+
+// ---------------- Trash ----------------
+export function getTrashedDrafts(): TrashedDraftMeta[] {
+  return safeLocalStorageGet<TrashedDraftMeta[]>(SIDEBAR_TRASH_KEY, [])
+}
+
+export function isDraftTrashed(id: string): boolean {
+  const trashed = getTrashedDrafts()
+  return trashed.some(d => d.id === id)
+}
+
+export function moveToTrash(draft: DraftMeta): void {
+  // Remove from favorites if pinned
+  setDraftPinned(draft.id, false)
+  const trashed = getTrashedDrafts().filter(d => d.id !== draft.id)
+  trashed.unshift({
+    id: draft.id,
+    title: draft.title || "Untitled",
+    updatedAt: draft.updatedAt,
+    blockCount: draft.blockCount,
+    deletedAt: Date.now(),
+  })
+  safeLocalStorageSet(SIDEBAR_TRASH_KEY, trashed)
+}
+
+export function restoreFromTrash(id: string): TrashedDraftMeta | null {
+  const trashed = getTrashedDrafts()
+  const target = trashed.find(d => d.id === id) || null
+  if (target) {
+    const remaining = trashed.filter(d => d.id !== id)
+    safeLocalStorageSet(SIDEBAR_TRASH_KEY, remaining)
+  }
+  return target
+}
+
+export function removeFromTrash(id: string): void {
+  const trashed = getTrashedDrafts().filter(d => d.id !== id)
+  safeLocalStorageSet(SIDEBAR_TRASH_KEY, trashed)
+}
+
+export function emptyTrash(): string[] {
+  const trashed = getTrashedDrafts()
+  const ids = trashed.map(d => d.id)
+  safeLocalStorageSet(SIDEBAR_TRASH_KEY, [])
+  return ids
+}
+
+// ---------------- Section Accordions ----------------
+export function getSectionState(sectionKey: string, defaultOpen = true): boolean {
+  const state = safeLocalStorageGet<Record<string, boolean>>(SIDEBAR_SECTIONS_KEY, {})
+  return state[sectionKey] ?? defaultOpen
+}
+
+export function setSectionState(sectionKey: string, open: boolean): void {
+  const state = safeLocalStorageGet<Record<string, boolean>>(SIDEBAR_SECTIONS_KEY, {})
+  state[sectionKey] = open
+  safeLocalStorageSet(SIDEBAR_SECTIONS_KEY, state)
+}
+
+// ---------------- Expanded Folders ----------------
+const SIDEBAR_EXPANDED_FOLDERS_KEY = "underleaf:sidebar-expanded-folders"
+
+export function getExpandedFolderIds(): string[] {
+  return safeLocalStorageGet<string[]>(SIDEBAR_EXPANDED_FOLDERS_KEY, [])
+}
+
+export function isFolderExpanded(folderId: string): boolean {
+  return getExpandedFolderIds().includes(folderId)
+}
+
+export function setFolderExpanded(folderId: string, expanded: boolean): void {
+  const ids = new Set(getExpandedFolderIds())
+  if (expanded) {
+    ids.add(folderId)
+  } else {
+    ids.delete(folderId)
+  }
+  safeLocalStorageSet(SIDEBAR_EXPANDED_FOLDERS_KEY, Array.from(ids))
+}
+
+export function toggleFolderExpanded(folderId: string): boolean {
+  const ids = new Set(getExpandedFolderIds())
+  const willExpand = !ids.has(folderId)
+  if (willExpand) {
+    ids.add(folderId)
+  } else {
+    ids.delete(folderId)
+  }
+  safeLocalStorageSet(SIDEBAR_EXPANDED_FOLDERS_KEY, Array.from(ids))
+  return willExpand
+}

@@ -51,6 +51,10 @@ export interface DraftMeta {
   updatedAt: number
   blockCount: number
   version?: number
+  folderId?: string | null
+  isPinned?: boolean
+  isTrashed?: boolean
+  deletedAt?: number
 }
 
 export interface DraftOutput {
@@ -60,6 +64,7 @@ export interface DraftOutput {
   blocks: Block[]
   selectedId: string | null
   updatedAt: number
+  folderId?: string | null
   template?: string
   agentSessionId?: string
   variables?: VariableDefinition[]
@@ -136,6 +141,7 @@ export async function saveDraft(
   agentSessionId?: string,
   _maxDrafts?: number,
   variables?: VariableDefinition[],
+  folderId?: string | null,
 ): Promise<void> {
   logger.info(`[draft-storage] saveDraft — ${blocks.length} block(s), ${blocks.filter(b => b.type === "image").length} image(s)`)
 
@@ -208,6 +214,7 @@ export async function saveDraft(
   if (template) body.template = template
   if (agentSessionId) body.agentSessionId = agentSessionId
   if (variables) body.variables = variables
+  if (folderId !== undefined) body.folderId = folderId
 
   let res: Response
   try {
@@ -274,6 +281,7 @@ export async function loadDraft(id: string): Promise<DraftOutput | null> {
         pdfOptions: PdfOptions
         blocks: StoredBlock[]
         selectedId: string | null
+        folderId?: string | null
         template?: string
         agentSessionId?: string
         variables?: VariableDefinition[]
@@ -294,6 +302,7 @@ export async function loadDraft(id: string): Promise<DraftOutput | null> {
         blocks,
         selectedId: data.selectedId ?? null,
         updatedAt: data.updatedAt,
+        folderId: data.folderId ?? null,
         template: data.template,
         agentSessionId: data.agentSessionId,
         variables: data.variables,
