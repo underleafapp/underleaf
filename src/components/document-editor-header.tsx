@@ -6,7 +6,6 @@ import type { PlateEditor } from 'platejs/react';
 import type { Value } from 'platejs';
 import {
   CaretDownIcon,
-  CheckCircleIcon,
   DotsThreeIcon,
   ExportIcon,
   FileCodeIcon,
@@ -21,9 +20,7 @@ import {
   SidebarSimpleIcon,
   SlidersHorizontalIcon,
   SparkleIcon,
-  SpinnerGapIcon,
   SunIcon,
-  WarningCircleIcon,
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
@@ -36,7 +33,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { DocumentSettingsMenu } from '@/components/document-settings-sheet';
-import { DocumentHealthV2 } from '@/components/document-health-v2';
 import { useThemeStore } from '@/lib/theme-store';
 import { useDocumentStore } from '@/editor/document/store';
 import { useFolders } from '@/hooks/use-folders';
@@ -83,8 +79,6 @@ export function DocumentEditorHeader({
   const folderId = useDocumentStore((s) => s.folderId);
   const publishing = useDocumentStore((s) => s.publishing);
   const variables = useDocumentStore((s) => s.variables);
-  const saveStatus = useDocumentStore((s) => s.saveStatus);
-  const isDirty = useDocumentStore((s) => s.globalRevision !== s.savedRevision);
 
   const { data: folders = [] } = useFolders();
   const folderBreadcrumbs = React.useMemo(() => getFolderBreadcrumbs(folders, folderId ?? null), [folders, folderId]);
@@ -316,9 +310,6 @@ export function DocumentEditorHeader({
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1.5 shrink-0 ml-2">
-          <DocumentHealthV2 editor={editor} onRetrySave={() => {}} />
-          <SaveStatusIndicator saveStatus={saveStatus} isDirty={isDirty} />
-
           <DropdownMenu>
             <DropdownMenuTrigger
               className="flex lg:hidden items-center gap-1 h-8 px-2.5 rounded-full bg-secondary/60 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
@@ -462,38 +453,5 @@ export function DocumentEditorHeader({
         </div>
       </header>
     </>
-  );
-}
-
-function SaveStatusIndicator({
-  saveStatus,
-  isDirty,
-}: {
-  saveStatus: ReturnType<typeof useDocumentStore.getState>['saveStatus'];
-  isDirty: boolean;
-}) {
-  const status = saveStatus === 'saving'
-    ? { label: 'Saving', Icon: SpinnerGapIcon, className: 'text-muted-foreground' }
-    : saveStatus === 'saved' && !isDirty
-      ? { label: 'Saved', Icon: CheckCircleIcon, className: 'text-emerald-600 dark:text-emerald-400' }
-      : saveStatus === 'conflict'
-        ? { label: 'Conflict', Icon: WarningCircleIcon, className: 'text-amber-600 dark:text-amber-400' }
-        : saveStatus === 'error'
-          ? { label: 'Save failed', Icon: WarningCircleIcon, className: 'text-destructive' }
-          : isDirty
-            ? { label: 'Unsaved', Icon: WarningCircleIcon, className: 'text-amber-600 dark:text-amber-400' }
-            : { label: 'Ready', Icon: CheckCircleIcon, className: 'text-muted-foreground' };
-
-  return (
-    <div
-      className={cn('flex h-8 items-center gap-1.5 rounded-full px-2 text-xs font-medium', status.className)}
-      role="status"
-      aria-live="polite"
-      aria-label={`Document status: ${status.label}`}
-      title={`Document status: ${status.label}`}
-    >
-      <status.Icon className={cn('size-3.5', saveStatus === 'saving' && 'animate-spin motion-reduce:animate-none')} />
-      <span className="hidden lg:inline">{status.label}</span>
-    </div>
   );
 }
