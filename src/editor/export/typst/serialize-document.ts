@@ -6,7 +6,7 @@ import { applyBlockFont } from "@/lib/templates/render"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "@/lib/templates/variables"
 import type { CoverPageConfig, VariableDefinition } from "@/types/block"
 import { renderNode } from "./serialize-node"
-import type { SourceMapEntry, TypstRenderContext, TypstSerializeOptions } from "./types"
+import type { SourceMapEntry, TypstHeadingNumbering, TypstRenderContext, TypstSerializeOptions } from "./types"
 
 export const COVER_SOURCE_ID = "__cover__"
 
@@ -26,6 +26,14 @@ function pageMarginStr(margin?: "compact" | "normal" | "wide"): string {
   if (margin === "compact") return "(top: 1.5cm, bottom: 1.5cm, left: 1.5cm, right: 1.5cm)"
   if (margin === "wide") return "(top: 3.5cm, bottom: 3.5cm, left: 3.5cm, right: 3.5cm)"
   return "(top: 2.5cm, bottom: 2.5cm, left: 2.5cm, right: 2.5cm)"
+}
+
+function headingNumberingValue(value?: TypstHeadingNumbering): string {
+  const valid: Record<TypstHeadingNumbering, string> = {
+    "1": '"1"', "1.1": '"1.1"', "1.1.1": '"1.1.1"',
+    I: '"I"', "I.1": '"I.1"', a: '"a"', "a.1": '"a.1"',
+  }
+  return value ? valid[value] : "none"
 }
 
 function renderPageSetup(title: string, options: TypstSerializeOptions): string {
@@ -69,7 +77,7 @@ function renderPageSetup(title: string, options: TypstSerializeOptions): string 
   settings.push(`#set text(font: "${escapeTypst(fontFamily)}", size: ${fontSize}pt)`)
   settings.push(`#show math.equation: set text(font: ("New Computer Modern Math", "Latin Modern Math"))`)
   settings.push(`#set par(leading: ${lineSpacing}em)`)
-  settings.push(`#set heading(numbering: "1.1")`)
+  settings.push(`#set heading(numbering: ${headingNumberingValue(pub.headingNumbering as TypstHeadingNumbering | undefined)})`)
 
   if (accentColor && accentColor !== "#000000") {
     settings.push(`#show heading: set text(fill: rgb("${accentColor}"))`)

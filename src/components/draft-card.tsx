@@ -47,7 +47,7 @@ function formatTimeAgo(dateInput: Date | string | number): string {
 
 function PreviewBlock({ block }: { block: DraftPreviewBlock }) {
   if (block.kind === "divider") {
-    return <div className="flex items-center gap-2 py-1.5"><span className="h-px flex-1 bg-border/70" /><span className="text-[8px] uppercase tracking-wider text-muted-foreground/45">{block.label}</span></div>
+    return <div className="flex items-center gap-2 py-1.5"><span className="h-px flex-1 bg-border/70" /></div>
   }
 
   return (
@@ -57,16 +57,9 @@ function PreviewBlock({ block }: { block: DraftPreviewBlock }) {
       block.kind === "code" && "bg-muted/60 dark:bg-muted/30",
       block.kind === "table" && "border-primary/15",
     )}>
-      <div className={cn(
-        "truncate text-[8px] font-medium uppercase tracking-[0.08em] text-muted-foreground/55",
-        block.kind === "heading" && "text-[9px] normal-case tracking-normal text-foreground/75",
-        block.kind === "code" && "font-mono normal-case tracking-normal text-muted-foreground/60",
-      )}>
-        {block.label}
-      </div>
       {block.text && (
         <div className={cn(
-          "mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-foreground/75",
+          "line-clamp-2 text-[10px] leading-relaxed text-foreground/75",
           block.kind === "heading" && "line-clamp-1 text-xs font-semibold text-foreground/90",
           block.kind === "code" && "font-mono text-[9px] leading-snug text-foreground/65 whitespace-pre-line",
           block.kind === "table" && "line-clamp-1 text-[9px]",

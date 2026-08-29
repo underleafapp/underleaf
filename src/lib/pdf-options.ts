@@ -27,7 +27,6 @@ export const defaultPdfOptions: PdfOptions = {
   fontSize: 0,
   lineSpacing: 0,
   justify: false,
-  headingNumbering: "1.1",
   figureNumbering: "1.1",
   tableNumbering: "1.1",
   mathNumbering: "1.1",

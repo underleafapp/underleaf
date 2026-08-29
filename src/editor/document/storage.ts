@@ -29,8 +29,13 @@ function apiHeaders(): Record<string, string> {
 
 export type LoadDocumentV2Result =
   | { ok: true; document: UnderleafDocument; cloudVersion: number }
-  | { ok: false; reason: "not-found" | "legacy-format" | "invalid" }
+  | { ok: false; reason: "not-found" | "legacy-format" | "invalid"; legacyPayload?: Record<string, unknown> }
   | { ok: false; reason: "network"; message: string }
+
+export interface LoadDocumentV2Options {
+  /** Include the raw V1 payload for metadata-only migration operations. */
+  includeLegacyPayload?: boolean
+}
 
 export interface SaveDocumentV2Options {
   /** Last known server-side draft version; a mismatch surfaces a 409 conflict. */
@@ -82,7 +87,10 @@ export async function saveDocumentV2(
   return { version: data.version ?? 1 }
 }
 
-export async function loadDocumentV2(id: string): Promise<LoadDocumentV2Result> {
+export async function loadDocumentV2(
+  id: string,
+  options: LoadDocumentV2Options = {},
+): Promise<LoadDocumentV2Result> {
   let lastError: unknown
 
   // Mirrors loadDraft: right after a save, a stale replica read can surface as
@@ -107,7 +115,9 @@ export async function loadDocumentV2(id: string): Promise<LoadDocumentV2Result> 
       if (body.version !== 2) {
         // Hard format break: V1 drafts (Block[]) are not loaded by the V2
         // document surface. Users see a "legacy format" notice instead.
-        return { ok: false, reason: "legacy-format" }
+        return options.includeLegacyPayload
+          ? { ok: false, reason: "legacy-format", legacyPayload: body }
+          : { ok: false, reason: "legacy-format" }
       }
       if (!Array.isArray(body.content)) {
         return { ok: false, reason: "invalid" }

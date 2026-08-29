@@ -6,6 +6,7 @@ const mockRefreshUser = vi.fn()
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: (options: any) => ({ options }),
   Outlet: () => null,
+  useNavigate: () => vi.fn(),
 }))
 
 vi.mock("@/lib/auth", () => ({

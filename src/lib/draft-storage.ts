@@ -75,6 +75,56 @@ export interface DraftOutput {
 
 export interface StoredBlock extends SerializedBlock {}
 
+type MutationDocument =
+  | { format: "v2"; document: UnderleafDocument; cloudVersion: number }
+  | { format: "v1"; draft: DraftOutput }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}
+
+async function loadDocumentForMutation(id: string): Promise<MutationDocument | null> {
+  const result = await loadDocumentV2(id, { includeLegacyPayload: true })
+  if (result.ok) {
+    return { format: "v2", document: result.document, cloudVersion: result.cloudVersion }
+  }
+
+  if (result.reason !== "legacy-format" || !result.legacyPayload) {
+    if (result.reason === "not-found") return null
+    throw new StorageError(
+      result.reason === "invalid" ? "Cannot modify an invalid document" : "Failed to load draft",
+    )
+  }
+
+  const payload = result.legacyPayload
+  if (typeof payload.title !== "string" || !Array.isArray(payload.blocks)) {
+    throw new StorageError("Cannot modify an invalid document")
+  }
+
+  const blocks = payload.blocks.map((block) => {
+    if (!isRecord(block) || typeof block.id !== "string" || typeof block.type !== "string" || !isRecord(block.data)) {
+      throw new StorageError("Cannot modify an invalid document")
+    }
+    return deserializeBlock(block as unknown as SerializedBlock)
+  })
+
+  return {
+    format: "v1",
+    draft: {
+      id,
+      title: payload.title,
+      pdfOptions: (isRecord(payload.pdfOptions) ? payload.pdfOptions : {}) as unknown as PdfOptions,
+      blocks,
+      selectedId: typeof payload.selectedId === "string" ? payload.selectedId : null,
+      updatedAt: typeof payload.updatedAt === "number" ? payload.updatedAt : Date.now(),
+      folderId: typeof payload.folderId === "string" ? payload.folderId : null,
+      template: typeof payload.template === "string" ? payload.template : undefined,
+      agentSessionId: typeof payload.agentSessionId === "string" ? payload.agentSessionId : undefined,
+      variables: Array.isArray(payload.variables) ? payload.variables as VariableDefinition[] : undefined,
+    },
+  }
+}
+
 export function apiHeaders(): Record<string, string> {
   return {
     "Content-Type": "application/json",
@@ -341,40 +391,70 @@ export async function loadDraftMetas(): Promise<DraftMeta[]> {
 }
 
 export async function renameDraft(id: string, newTitle: string): Promise<void> {
-  const result = await loadDocumentV2(id)
-  if (!result.ok) {
-    throw new StorageError(result.reason === "not-found" ? "Draft not found" : "Cannot rename a legacy or invalid document")
+  const loaded = await loadDocumentForMutation(id)
+  if (!loaded) {
+    throw new StorageError("Draft not found")
+  }
+
+  if (loaded.format === "v1") {
+    await saveDraft(
+      id,
+      newTitle,
+      loaded.draft.pdfOptions,
+      loaded.draft.blocks,
+      loaded.draft.selectedId,
+      loaded.draft.template,
+      loaded.draft.agentSessionId,
+      undefined,
+      loaded.draft.variables,
+      loaded.draft.folderId,
+    )
+    return
   }
 
   const now = new Date().toISOString()
   const document: UnderleafDocument = {
-    ...result.document,
+    ...loaded.document,
     title: newTitle,
     updatedAt: now,
   }
   try {
-    await saveDocumentV2(document, { clientVersion: result.cloudVersion })
+    await saveDocumentV2(document, { clientVersion: loaded.cloudVersion })
   } catch (err) {
     throw new StorageError("Failed to rename draft", err)
   }
 }
 
 export async function duplicateDraft(id: string): Promise<string> {
-  const result = await loadDocumentV2(id)
-  if (!result.ok) {
-    throw new StorageError(result.reason === "not-found" ? "Draft not found" : "Cannot duplicate a legacy or invalid document")
+  const loaded = await loadDocumentForMutation(id)
+  if (!loaded) {
+    throw new StorageError("Draft not found")
   }
 
   const newId = crypto.randomUUID()
   const now = new Date().toISOString()
-  const content = result.document.content.map((node) => ({
-    ...node,
-    id: crypto.randomUUID(),
-  }))
+  if (loaded.format === "v1") {
+    const blocks = loaded.draft.blocks.map((block) => ({ ...block, id: crypto.randomUUID() }))
+    await saveDraft(
+      newId,
+      `${loaded.draft.title} (copy)`,
+      loaded.draft.pdfOptions,
+      blocks,
+      null,
+      loaded.draft.template,
+      loaded.draft.agentSessionId,
+      undefined,
+      loaded.draft.variables,
+      loaded.draft.folderId,
+    )
+    return newId
+  }
+
+  const content = loaded.document.content.map((node) => ({ ...node, id: crypto.randomUUID() }))
   await saveDocumentV2({
-    ...result.document,
+    ...loaded.document,
     id: newId,
-    title: `${result.document.title} (copy)`,
+    title: `${loaded.document.title} (copy)`,
     content,
     createdAt: now,
     updatedAt: now,

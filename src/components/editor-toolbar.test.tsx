@@ -152,10 +152,10 @@ describe("EditorToolbar", () => {
     expect(callbacks.onOpenVersionHistory).toHaveBeenCalledTimes(1)
   })
 
-  it("navigates home", () => {
+  it("opens all documents", () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null)
     setup()
-    fireEvent.click(screen.getByRole("button", { name: "Home" }))
+    fireEvent.click(screen.getByRole("button", { name: "All Documents" }))
     expect(openSpy).toHaveBeenCalledWith("/home", "_self")
   })
 

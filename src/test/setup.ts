@@ -111,6 +111,14 @@ if (typeof window !== "undefined") {
     })
   }
 
+  // Keep telemetry from consuming request mocks used by individual tests.
+  if (!("sendBeacon" in navigator)) {
+    Object.defineProperty(navigator, "sendBeacon", {
+      value: vi.fn(() => true),
+      configurable: true,
+    })
+  }
+
   // base-ui's ScrollArea calls viewport.getAnimations() on a delay; jsdom
   // has no Web Animations API. Return an empty list so scroll areas don't
   // throw in tests.

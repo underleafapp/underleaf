@@ -2,6 +2,27 @@ import { describe, it, expect } from "vitest"
 import { renderTemplate, getContentArea } from "./render"
 import { ALL_BLOCK_TYPES, TEXT_FONT_BLOCK_TYPES } from "@/types/block"
 
+describe("heading numbering", () => {
+  it("leaves section headings unnumbered by default", () => {
+    const result = renderTemplate("T", [{ type: "section", id: "1", data: { heading: "Intro", content: "Text" } }]).source
+    expect(result).toContain("#set heading(numbering: none)")
+  })
+
+  it("supports explicit section heading numbering", () => {
+    const result = renderTemplate("T", [{ type: "section", id: "1", data: { heading: "Intro", content: "Text" } }], { headingNumbering: "I" }).source
+    expect(result).toContain('#set heading(numbering: "I")')
+  })
+
+  it("does not emit references to unnumbered section headings", () => {
+    const result = renderTemplate("T", [
+      { type: "section", id: "s1", data: { heading: "Intro", content: "Text", label: "sec:intro" } },
+      { type: "ref", id: "r1", data: { target: "sec:intro" } },
+    ]).source
+    expect(result).not.toContain("<sec:intro>")
+    expect(result).not.toContain("#ref(<sec:intro>)")
+  })
+})
+
 describe("getContentArea", () => {
   it("returns A4 content area with default margins", () => {
     const area = getContentArea()
@@ -639,7 +660,7 @@ describe("renderTemplate - cross-references", () => {
       { id: "s1", type: "section", data: { heading: "Intro", content: "Hello", label: "sec:intro" } },
       { id: "r1", type: "ref", data: { target: "sec:intro" } },
     ] as any
-    const result = renderTemplate("T", blocks)
+    const result = renderTemplate("T", blocks, { headingNumbering: "1.1" })
     expect(result.source).toContain("#pagebreak()")
     expect(result.source).toContain("= Intro <sec:intro>")
     expect(result.source).toContain("#ref(<sec:intro>)")

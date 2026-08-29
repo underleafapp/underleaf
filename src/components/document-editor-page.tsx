@@ -112,6 +112,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   const [showBlocksNav, setShowBlocksNav] = useState(true);
   const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
   const [mobileRightSidebarOpen, setMobileRightSidebarOpen] = useState(false);
+  const [hoveredSidebar, setHoveredSidebar] = useState<'left' | 'right' | null>(null);
   const [sourceBlockId, setSourceBlockId] = useState<string | null>(null);
   const showRightSidebar = useEditorUIStore((state) => state.rightSidebarOpen);
   const rightSidebarTab = useEditorUIStore((state) => state.rightSidebarTab);
@@ -305,7 +306,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   );
 
   const handleTitleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.key === 'Enter' || e.key === 'ArrowDown') {
         e.preventDefault();
         editor.tf.focus({ edge: 'start' });
@@ -318,16 +319,36 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
     <TooltipProvider>
       <div className="flex flex-col h-dvh overflow-hidden select-text bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
         <div className="flex flex-1 min-h-0 relative">
+          {!showAppSidebar && (
+            <div
+              aria-hidden="true"
+              onMouseEnter={() => setHoveredSidebar('left')}
+              className="fixed inset-y-0 left-0 z-40 hidden w-3 md:block"
+            />
+          )}
+
+          {!showRightSidebar && (
+            <div
+              aria-hidden="true"
+              onMouseEnter={() => setHoveredSidebar('right')}
+              className="fixed inset-y-0 right-0 z-40 hidden w-3 md:block"
+            />
+          )}
+
           {/* Desktop Left Navigation Sidebar (Craft Docs style) */}
           <aside
             aria-label="Navigation sidebar"
-            style={{ width: showAppSidebar ? `${sidebarWidth}px` : 0 }}
+            style={{ width: showAppSidebar || hoveredSidebar === 'left' ? `${sidebarWidth}px` : 0 }}
+            onMouseLeave={() => {
+              if (!showAppSidebar && hoveredSidebar === 'left') setHoveredSidebar(null)
+            }}
             className={cn(
-              "hidden md:flex flex-col shrink-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-[width,opacity] duration-200 ease-in-out overflow-hidden z-10 relative",
-              showAppSidebar ? "opacity-100" : "w-0 opacity-0 pointer-events-none"
+              "hidden md:mt-1 md:flex flex-col shrink-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-opacity duration-200 ease-in-out overflow-hidden z-10 relative",
+              hoveredSidebar === 'left' && !showAppSidebar && "fixed inset-y-0 left-0 z-50 md:mt-0 shadow-xl",
+              showAppSidebar || hoveredSidebar === 'left' ? "opacity-100 pointer-events-auto" : "w-0 opacity-0 pointer-events-none"
             )}
           >
-            {showAppSidebar && (
+            {(showAppSidebar || hoveredSidebar === 'left') && (
               <AppSidebar
                 activeDraftId={document.id}
                 onToggleCollapse={() => setShowAppSidebar(false)}
@@ -350,7 +371,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
           {/* Main Craft Docs Card Canvas */}
           <main
             className={cn(
-              "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs",
+              "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-1 md:mt-3 border border-border/40 shadow-xs",
               !showAppSidebar && "md:ml-3",
               "transition-[margin-left] duration-200 ease-in-out"
             )}
@@ -366,11 +387,13 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
               onOpenMobileAppSidebar={() => setMobileAppSidebarOpen(true)}
               onOpenCommandMenu={() => commandMenu?.setOpen(true)}
               onOpenExportDialog={() => setExportOpen(true)}
+              documentSettingsOpen={documentSettingsOpen}
+              onDocumentSettingsOpenChange={setDocumentSettingsOpen}
             />
 
             {/* Keep one Plate tree mounted. Layout changes only hide/reflow its canvas,
                 so undo history, composition state, and plugin state survive view changes. */}
-            <div className="relative flex-1 min-h-0 overflow-hidden">
+            <div className="relative flex flex-1 min-h-0 overflow-hidden">
               <div className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
                 <Plate editor={editor} onValueChange={onValueChange}>
                 <DocumentEditorCommands
@@ -389,10 +412,10 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                 />
                 <div
                   ref={scrollContainerRef}
-                  className="absolute inset-0 overflow-y-auto bg-background selection:bg-brand/25 motion-reduce:scroll-auto"
+                  className="absolute inset-0 overflow-x-hidden overflow-y-auto bg-background selection:bg-brand/25 motion-reduce:scroll-auto"
                 >
                   <div className="relative mx-auto flex w-full max-w-[1360px] justify-center px-4 sm:px-6">
-                    {showBlocksNav && (
+                    {showBlocksNav && !showRightSidebar && (
                       <div
                         className={cn(
                           'hidden shrink-0 pointer-events-none xl:block w-24',
@@ -400,15 +423,16 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                       />
                     )}
 
-                    <main className="w-full min-w-0 max-w-[860px] px-4 sm:pl-16 sm:pr-8 py-6 sm:py-10 lg:py-14">
+                    <main className="w-full min-w-0 max-w-[860px] px-4 sm:px-16 py-6 sm:py-10 lg:py-14">
                       <div className="mb-6">
-                        <input
+                        <textarea
                           value={document.title}
                           onChange={(event) => handleTitleChange(event.target.value)}
                           onKeyDown={handleTitleKeyDown}
                           aria-label="Document title"
                           placeholder="Untitled document"
-                          className="w-full border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30 transition-colors"
+                          rows={1}
+                          className="field-sizing-content min-h-0 w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30 transition-colors"
                         />
                       </div>
                       <EditorContainer className="min-h-[500px]">
@@ -420,15 +444,16 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                       </EditorContainer>
                     </main>
 
-                    {showBlocksNav && (
+                    {showBlocksNav && !showRightSidebar && (
                       <aside
                         className={cn(
-                          'hidden shrink-0 sticky top-6 self-start py-8 pl-4 pr-2 xl:block w-24',
+                          'hidden shrink-0 sticky top-8 self-start translate-x-32 pt-12 pb-8 pl-4 pr-0 xl:block w-24',
                         )}
                         aria-label="Blocks navigation"
                       >
                         <EditorBlocksNav
                           editor={editor}
+                          minItems={3}
                           scrollContainerRef={scrollContainerRef}
                         />
                       </aside>
@@ -463,6 +488,8 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
             onWidthChange={setRightPanelWidth}
             mobileOpen={mobileRightSidebarOpen}
             onMobileOpenChange={setMobileRightSidebarOpen}
+            hoverPreview={hoveredSidebar === 'right'}
+            onHoverPreviewChange={(hovering) => setHoveredSidebar(hovering ? 'right' : null)}
           />
         </div>
 

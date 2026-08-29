@@ -7,6 +7,20 @@ import { applyVariables, convertLatexMathSafely, serializeInline } from "./seria
 const ctx = { options: {}, variables: [] }
 
 describe("plateToTypst", () => {
+  it("leaves headings unnumbered by default", () => {
+    const { source } = plateToTypst([
+      { id: "h1", type: "h1", children: [{ text: "Introduction" }] },
+    ] as any)
+    expect(source).toContain("#set heading(numbering: none)")
+  })
+
+  it("supports explicit heading numbering", () => {
+    const { source } = plateToTypst([
+      { id: "h1", type: "h1", children: [{ text: "Introduction" }] },
+    ] as any, { publishing: { headingNumbering: "1.1" } })
+    expect(source).toContain('#set heading(numbering: "1.1")')
+  })
+
   it("serializes page setup, headings, text marks and links", () => {
     const { source, sourceMap } = plateToTypst(goldenDocumentValue, {
       title: "Golden Doc",

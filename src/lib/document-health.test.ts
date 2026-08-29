@@ -53,7 +53,7 @@ describe("buildDocumentHealth", () => {
       block("empty", "ref", { target: "" }),
       block("missing", "ref", { target: "sec:gone" }),
     ]
-    const result = health({ blocks })
+    const result = health({ blocks, pdfOptions: { ...defaultPdfOptions, headingNumbering: "1.1" } })
 
     expect(result.issues.find((issue) => issue.id === "block:valid:dangling-reference")).toBeUndefined()
     expect(result.issues.find((issue) => issue.id === "block:empty:empty-reference")?.severity).toBe("warning")

@@ -19,7 +19,6 @@ export function SidebarTrash({
     <SidebarSection
       id="trash"
       title="Trash"
-      count={trashed.length}
       defaultOpen={false}
       action={
         trashed.length > 0 ? (

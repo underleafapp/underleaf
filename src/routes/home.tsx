@@ -23,12 +23,14 @@ import {
   FolderPlusIcon,
   ArrowsLeftRightIcon,
   HouseSimpleIcon,
+  SidebarSimpleIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AppSidebar } from "@/components/app-sidebar"
+import { useSidebarWidth } from "@/lib/sidebar-storage"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import {
   useFolders,
@@ -119,6 +121,7 @@ type HomeTab = "documents" | "templates"
 
 function DocumentsPage() {
   const navigate = useNavigate()
+  const [sidebarWidth] = useSidebarWidth()
   const search = typeof Route.useSearch === "function" ? Route.useSearch() : {}
   const currentFolderId = (search as { folder?: string })?.folder ?? null
   const queryClient = useQueryClient()
@@ -154,6 +157,14 @@ function DocumentsPage() {
   const [activeTab, setActiveTab] = useState<HomeTab>("documents")
 
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [hoveredSidebar, setHoveredSidebar] = useState(false)
+  const [showSidebar, setShowSidebar] = useState(() => {
+    try {
+      return localStorage.getItem("underleaf:show-home-sidebar") !== "false"
+    } catch {
+      return true
+    }
+  })
 
   const currentSubfolders = useMemo(
     () => folders.filter((f) => f.parentId === (currentFolderId ?? null)),
@@ -848,9 +859,25 @@ function DocumentsPage() {
       />
 
       <div className="flex flex-1 min-h-0 relative">
+        {!showSidebar && (
+          <div
+            aria-hidden="true"
+            onMouseEnter={() => setHoveredSidebar(true)}
+            className="fixed inset-y-0 left-0 z-40 hidden w-3 md:block"
+          />
+        )}
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <aside className="hidden md:flex flex-col shrink-0 w-80 mac:w-[260px] bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
-            <AppSidebar onClose={() => setSheetOpen(false)} />
+          <aside
+            style={{ width: showSidebar || hoveredSidebar ? `${sidebarWidth}px` : 0 }}
+            onMouseLeave={() => {
+              if (!showSidebar && hoveredSidebar) setHoveredSidebar(false)
+            }}
+            className={cn(
+              "hidden md:flex flex-col shrink-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-opacity duration-200 overflow-hidden",
+              hoveredSidebar && !showSidebar && "fixed inset-y-0 left-0 z-50 shadow-xl",
+            )}
+          >
+            {(showSidebar || hoveredSidebar) && <AppSidebar onClose={() => setSheetOpen(false)} onToggleCollapse={() => setShowSidebar(false)} />}
           </aside>
 
           <SheetContent side="left" className="w-80 p-0" showCloseButton={false}>
@@ -860,6 +887,17 @@ function DocumentsPage() {
         <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs">
           <div className="flex items-center justify-between px-4 md:px-6 py-3 shrink-0 border-b border-border/50">
             <div className="flex items-center gap-2 min-w-0 flex-1">
+              {!showSidebar && (
+                <button
+                  type="button"
+                  onClick={() => setShowSidebar((visible) => { const next = !visible; localStorage.setItem("underleaf:show-home-sidebar", String(next)); return next })}
+                  aria-label="Show sidebar"
+                  title="Show sidebar"
+                  className="hidden md:flex size-8 items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 shrink-0"
+                >
+                  <SidebarSimpleIcon className="size-4" />
+                </button>
+              )}
               <SheetTrigger className="md:hidden size-8 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 -ml-1 shrink-0">
                 <ListIcon className="size-5" />
               </SheetTrigger>

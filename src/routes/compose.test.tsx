@@ -76,6 +76,7 @@ vi.mock("@/editor/document/storage", async () => {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { TooltipProvider } from "@/components/ui/plate/tooltip"
 import { useDocumentStore } from "@/editor/document/store"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { Route } from "./compose"
 
 // With autoCodeSplitting the router plugin rewrites `component` into a loader
@@ -116,6 +117,7 @@ beforeEach(() => {
     createdAt: null,
     cloudVersion: undefined,
   })
+  useEditorUIStore.setState({ rightSidebarOpen: true, rightSidebarTab: "preview" })
 })
 
 function renderPage() {
@@ -153,7 +155,23 @@ describe("ComposePage", () => {
     const { container } = renderPage()
     await waitFor(() => {
       expect(container.querySelector("[data-slate-editor='true']")).not.toBeNull()
+    }, { timeout: 10_000 })
+  }, 10_000)
+
+  it("keeps the editor canvas wrapper as a flex container", async () => {
+    const { container } = renderPage()
+    await waitFor(() => {
+      const editor = container.querySelector<HTMLElement>("[data-slate-editor='true']")
+      expect(editor).not.toBeNull()
+      expect(editor?.closest("div.flex.flex-1")).not.toBeNull()
     })
+  })
+
+  it("hides the blocks navigation while the right sidebar is open", async () => {
+    renderPage()
+    const title = await screen.findByLabelText("Document title")
+    expect(screen.queryByRole("complementary", { name: "Blocks navigation" })).not.toBeInTheDocument()
+    expect(title.closest("main")).toHaveClass("sm:px-16")
   })
 
   it("accepts real keyboard input and marks the document dirty", async () => {
