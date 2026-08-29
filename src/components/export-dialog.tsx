@@ -481,7 +481,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                         </div>
                         <div className="flex flex-col gap-1.5">
                           {(cover.lines ?? []).map((line: any, index: number) => (
-                            <div key={index} className="grid grid-cols-[0.8fr_1.2fr_auto] items-center gap-1.5">
+                            <div key={index} className="grid grid-cols-1 sm:grid-cols-[0.8fr_1.2fr_auto] items-center gap-1.5">
                               <InputBorderless
                                 value={line.label}
                                 onChange={(e) => updateCoverLine(index, 'label', e.target.value)}
