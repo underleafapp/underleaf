@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { convertLatexToTypstMath, renderMarkdown } from "./markdown"
+import { convertLatexToTypstMath, renderMarkdown, renderMarkdownInline } from "./markdown"
 
 describe("convertLatexToTypstMath", () => {
   describe("basic symbols", () => {
@@ -361,13 +361,42 @@ describe("convertLatexToTypstMath", () => {
       expect(convertLatexToTypstMath("\\{x\\}")).toBe("{x}")
     })
 
-    it("handles spacing commands", () => {
+  it("handles spacing commands", () => {
       expect(convertLatexToTypstMath("x\\,y")).toBe("x y")
       expect(convertLatexToTypstMath("x\\:y")).toBe("x y")
       expect(convertLatexToTypstMath("x\\;y")).toBe("x y")
       expect(convertLatexToTypstMath("x\\!y")).toBe("xy")
-      expect(convertLatexToTypstMath("x\\ y")).toBe("x y")
-    })
+    expect(convertLatexToTypstMath("x\\ y")).toBe("x y")
+  })
+
+  it("handles bare circ prefixes and cancel variants", () => {
+    expect(convertLatexToTypstMath("^circ x")).toContain("degree")
+    expect(convertLatexToTypstMath("\\bcancel{x} \\xcancel{y}")).toContain("cancel(x)")
+    expect(convertLatexToTypstMath("cancelled")).toBe("c a n c e l l e d")
+  })
+
+  it("survives malformed groups and incomplete macro calls", () => {
+    const malformed = [
+      "\\frac", "\\frac{a}", "x_{", "x^{", "\\sqrt[3]", "\\sqrt[",
+      "\\text", "\\mathrm", "\\mathbf", "\\mathit", "\\mathcal", "\\mathbb", "\\mathfrak",
+      "\\hat", "\\hat 1", "\\binom", "\\binom{a}", "\\overset", "\\overset{a}",
+      "\\pmod", "\\mod", "\\mod{x}", "\\boxed", "\\operatorname",
+      "\\begin{cases} lone \\end{cases}", "\\begin{matrix} a & b \\end{matrix}",
+      "\\begin{mystery}x\\end{mystery}", "\\newcommand", "\\newcommand{x}{bad}",
+      "\\newcommand{\\x}", "\\newcommand{\\x}[1]{#1} \\x{a}", "\\newcommand{\\y}[1]{#1} \\y a",
+      "\\newcommand{\\z}[1]{#1} \\z{unterminated", "\\newcommand{\\w}[1]{#2} \\w{a}",
+      "\\newcommand{\\x}{x} \\x{unterminated", "\\newcommand{\\x}[bad]{x} \\x",
+    ]
+    for (const formula of malformed) expect(() => convertLatexToTypstMath(formula)).not.toThrow()
+    expect(renderMarkdown("UNDERLEAFMATHIDX999END")).toBe("")
+    expect(renderMarkdown("<div>raw html</div>")).toBe("")
+    expect(renderMarkdownInline("<br>")).toBe("\\<br\\>")
+    expect(renderMarkdownInline("> quote")).toContain("quote")
+    expect(convertLatexToTypstMath("\\frac\\alpha\\beta")).toContain("frac")
+    expect(convertLatexToTypstMath("\\frac\\%{b}")).toContain("frac")
+    expect(convertLatexToTypstMath("\\begin{cases} & 1 \\end{cases}")).toContain("cases")
+    expect(renderMarkdown("-")).toBe("-")
+  })
   })
 
   describe("complex formulas", () => {
@@ -515,6 +544,39 @@ describe("renderMarkdown", () => {
     expect(result).toContain("#underline[")
     expect(result).toContain("underlined")
   })
+
+  it("handles alternate inline renderer paths and protected syntax", () => {
+    expect(renderMarkdownInline("")).toBe("")
+    expect(renderMarkdownInline("  ")).toBe("")
+    expect(renderMarkdownInline("**bold** *italic* ~~deleted~~")).toContain("#strong[")
+    expect(renderMarkdownInline("[link](https://x.test/a\\b\"c)")).toContain('#link("https://x.test/a\\\\b\\\"c")')
+    expect(renderMarkdownInline("`code` and $x^2$ and \\(y\\)")).toContain("$y$")
+    expect(renderMarkdownInline("<u>underlined</u>")).toContain("#underline[")
+    expect(renderMarkdownInline("plain\nsecond")).toContain("plain")
+  })
+
+  it("preserves dollar amounts and bracket display math", () => {
+    expect(renderMarkdown("Cost is $50 and the discount is $20")).toContain("$50")
+    expect(renderMarkdown("$2x$")).toContain("$2x$")
+    expect(renderMarkdown("\\[x^2 + y^2\\]")).toContain("x^2 + y^2")
+    expect(renderMarkdown("![alt](https://example.test/image.png)")).toBe("")
+    expect(renderMarkdown("<u></u>")).toBe("#underline[]")
+  })
+
+  it("renders loose and nested list content without throwing", () => {
+    const result = renderMarkdown("- top\n\n  continuation\n\n  - nested\n\n    ```ts\n    const x = 1\n    ```")
+    expect(result).toContain("top")
+    expect(result).toContain("nested")
+    expect(result).toContain("const x = 1")
+    for (const markdown of [
+      "-\n  - nested",
+      "- top\n\n  > quote",
+      "- top\n\n  ---",
+      "- top\n\n  # heading",
+    ]) {
+      expect(() => renderMarkdown(markdown)).not.toThrow()
+    }
+  })
 })
 
 describe("convertLatexToTypstMath — edge cases", () => {
@@ -636,6 +698,12 @@ describe("convertLatexToTypstMath — edge cases", () => {
 
   it("keeps positive thin space \\, as a separator", () => {
     expect(convertLatexToTypstMath("x\\,y")).toBe("x y")
+  })
+
+  it("handles malformed commands and degree-prefixed expressions", () => {
+    expect(convertLatexToTypstMath("\\cancel")).toBe("")
+    expect(convertLatexToTypstMath("\\unknown x")).toContain("u n k n o w n")
+    expect(convertLatexToTypstMath("^\\circ x")).toContain("degree")
   })
 })
 

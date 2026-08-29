@@ -1,8 +1,11 @@
 import { marked, type Token, type Tokens } from "marked"
-import { escapeTypst as escapeTypstBase } from "./escape-typst"
+import { escapeTypst as escapeTypstBase, sanitizeTypstText } from "./escape-typst"
 
-const UL_START = "\x00UL\x00"
-const UL_END = "\x00/UL\x00"
+// Alphanumeric sentinels survive Markdown tokenization and Typst escaping.
+// NUL sentinels are tempting here, but Typst correctly rejects them if one
+// reaches the final source after a malformed token is processed.
+const UL_START = "UNDERLEAFULSTART"
+const UL_END = "UNDERLEAFULEND"
 
 function decodeHtmlEntities(text: string): string {
   const entities: Record<string, string> = {
@@ -38,33 +41,33 @@ function protectMath(md: string): { text: string; mathBlocks: string[]; displayM
   let text = md.replace(/```[\s\S]*?```/g, (match) => {
     const idx = codeBlocks.length
     codeBlocks.push(match)
-    return `\x00CODE_${idx}\x00`
+    return `UNDERLEAFCODE${idx}END`
   })
 
   // 2. Protect inline code (`...`)
   text = text.replace(/`[^`\n]+`/g, (match) => {
     const idx = inlineCodes.length
     inlineCodes.push(match)
-    return `\x00ICODE_${idx}\x00`
+    return `UNDERLEAFICODE${idx}END`
   })
 
   // 3. Match display math: $$...$$ or \[...\]
   text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, m: string) => {
     const idx = displayMathBlocks.length
     displayMathBlocks.push(m)
-    return `\x00DMATHIDX${idx}\x00`
+    return `UNDERLEAFDMATHIDX${idx}END`
   })
   text = text.replace(/\\\[([\s\S]+?)\\\]/g, (_, m: string) => {
     const idx = displayMathBlocks.length
     displayMathBlocks.push(m)
-    return `\x00DMATHIDX${idx}\x00`
+    return `UNDERLEAFDMATHIDX${idx}END`
   })
 
   // 4. Match inline math: \(...\) or $math$ (ensuring no leading/trailing whitespace, no newlines)
   text = text.replace(/\\\(([\s\S]+?)\\\)/g, (_, m: string) => {
     const idx = mathBlocks.length
     mathBlocks.push(m)
-    return `\x00MATHIDX${idx}\x00`
+    return `UNDERLEAFMATHIDX${idx}END`
   })
   text = text.replace(/(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g, (match: string, m: string) => {
     // A dollar amount such as "$50 and the discount is $20" has the same
@@ -77,25 +80,25 @@ function protectMath(md: string): { text: string; mathBlocks: string[]; displayM
     if (/\$\s*\d/.test(m)) return match
     const idx = mathBlocks.length
     mathBlocks.push(m)
-    return `\x00MATHIDX${idx}\x00`
+    return `UNDERLEAFMATHIDX${idx}END`
   })
 
   // 5. Restore inline code and code blocks into the text for marked to process
-  text = text.replace(/\x00ICODE_(\d+)\x00/g, (_, idx) => inlineCodes[Number(idx)] ?? "")
-  text = text.replace(/\x00CODE_(\d+)\x00/g, (_, idx) => codeBlocks[Number(idx)] ?? "")
+  text = text.replace(/UNDERLEAFICODE(\d+)END/g, (_, idx) => inlineCodes[Number(idx)] ?? "")
+  text = text.replace(/UNDERLEAFCODE(\d+)END/g, (_, idx) => codeBlocks[Number(idx)] ?? "")
 
   return { text, mathBlocks, displayMathBlocks }
 }
 
 function restoreMath(typst: string, mathBlocks: string[], displayMathBlocks: string[]): string {
   let result = typst
-  result = result.replace(/\x00DMATH(?:IDX|_)?(\d+)\x00/g, (_, idx) => {
+  result = result.replace(/UNDERLEAFDMATHIDX(\d+)END/g, (_, idx) => {
     const original = displayMathBlocks[Number(idx)]
     if (original === undefined) return ""
     const converted = convertLatexToTypstMath(original)
     return `$\n${converted}\n$`
   })
-  result = result.replace(/\x00MATH(?:IDX|_)?(\d+)\x00/g, (_, idx) => {
+  result = result.replace(/UNDERLEAFMATHIDX(\d+)END/g, (_, idx) => {
     const original = mathBlocks[Number(idx)]
     if (original === undefined) return ""
     const converted = convertLatexToTypstMath(original)
@@ -1178,7 +1181,7 @@ function convertCancel(str: string): string {
 }
 
 export function convertLatexToTypstMath(formula: string): string {
-  let result = formula
+  let result = sanitizeTypstText(formula)
   // Unescape markdown-escaped math characters
   result = result
     .replace(/\\_/g, "_")

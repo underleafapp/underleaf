@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { escapeTypst, esc, typstStr, sanitizeLabel, normalizeColor } from "./escape-typst"
+import { escapeTypst, escapeTypstString, esc, typstStr, sanitizeLabel, sanitizeTypstText, normalizeColor } from "./escape-typst"
 
 describe("escapeTypst", () => {
   it("escapes all Typst-special characters", () => {
@@ -38,6 +38,15 @@ describe("escapeTypst", () => {
     expect(result).toContain("\\_")
     expect(result).toContain("\\@")
     expect(result).toContain("\\\\")
+  })
+
+  it("removes control and replacement characters that Typst rejects", () => {
+    expect(sanitizeTypstText("a\u0000b\u000bc\uFFFDd\te\nf")).toBe("abcd\te\nf")
+    expect(escapeTypst("a\u0000b\uFFFD")).toBe("ab")
+  })
+
+  it("escapes backslashes and quotes in Typst strings", () => {
+    expect(escapeTypstString(`a\\b\"c`)).toBe(`a\\\\b\\\"c`)
   })
 })
 

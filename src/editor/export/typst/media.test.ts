@@ -1,0 +1,210 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+const mocks = vi.hoisted(() => ({
+  containsForeignObject: vi.fn(() => false),
+  mermaidSvgToFile: vi.fn(() => new File(["<svg />"], "diagram.svg", { type: "image/svg+xml" })),
+  renderMermaid: vi.fn(async () => ({ svg: "<svg />" })),
+  svgToPngBlob: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
+  drawingSvgToFile: vi.fn(() => new File(["<svg />"], "drawing.svg", { type: "image/svg+xml" })),
+  hasEraseStrokes: vi.fn(() => false),
+  rasterizeDrawingToPng: vi.fn(async () => new File(["png"], "drawing.png", { type: "image/png" })),
+  renderDrawingSvg: vi.fn(() => ({ svg: "<svg />" })),
+  applyImageCrop: vi.fn(async (file: File) => file),
+  compressImage: vi.fn(async (file: File) => file),
+  getTargetWidth: vi.fn(() => 100),
+  qualityFromLevel: vi.fn(() => 0.8),
+}))
+
+vi.mock("@/lib/mermaid", () => mocks)
+vi.mock("@/lib/drawing", () => mocks)
+vi.mock("@/lib/image-compression", () => mocks)
+
+import { resolvePlateMedia } from "./media"
+
+const PNG_DATA = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
+if (!File.prototype.arrayBuffer) {
+  Object.defineProperty(File.prototype, "arrayBuffer", {
+    configurable: true,
+    value: async () => new Uint8Array([1, 2, 3]).buffer,
+  })
+}
+
+describe("resolvePlateMedia", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.containsForeignObject.mockReturnValue(false)
+    mocks.hasEraseStrokes.mockReturnValue(false)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("resolves data URI images and reuses the processed-media cache", async () => {
+    const value = [{ id: "photo", type: "img", url: `data:image/png;base64,${PNG_DATA}`, width: "50%", children: [{ text: "" }] }] as any
+    const first = await resolvePlateMedia(value)
+    const second = await resolvePlateMedia(value)
+    expect(first.images).toHaveLength(1)
+    expect(first.images[0].id).toContain("img_photo_")
+    expect((first.processedValue[0] as any)._imageId).toBe(first.images[0].id)
+    expect(second.images[0].id).toContain("img_photo_")
+    expect(second.images[0].file.name).toBe(first.images[0].file.name)
+    expect(mocks.compressImage).not.toHaveBeenCalled()
+  })
+
+  it("handles invalid data images and aborted work without throwing unrelated errors", async () => {
+    const invalid = await resolvePlateMedia([{ id: "bad", type: "img", url: "data:not-a-real-image" }] as any)
+    expect(invalid.images).toEqual([])
+    const textData = await resolvePlateMedia([{ id: "text-data", type: "img", url: "data:text/plain,hello%20world" }] as any)
+    expect(textData.images[0].file.type).toBe("text/plain")
+    const defaultMime = await resolvePlateMedia([{ id: "default-mime", type: "img", url: "data:,hello" }] as any)
+    expect(defaultMime.images[0].file.type).toBe("application/octet-stream")
+    const defaultExtension = await resolvePlateMedia([{ id: "default-extension", type: "img", url: "data:custom,hello" }] as any)
+    expect(defaultExtension.images[0].file.name).toBe("image.bin")
+    const malformedEscape = await resolvePlateMedia([{ id: "malformed-escape", type: "img", url: "data:text/plain,%E0%A4%A" }] as any)
+    expect(malformedEscape.images).toEqual([])
+    const malformedData = await resolvePlateMedia([{ id: "malformed-data", type: "img", url: "data:image/png;base64,%" }] as any)
+    expect(malformedData.images).toEqual([])
+    const controller = new AbortController()
+    controller.abort()
+    await expect(resolvePlateMedia([{ id: "abort", type: "mermaid", source: "x" }] as any, undefined, controller.signal)).rejects.toMatchObject({ name: "AbortError" })
+  })
+
+  it("loads file and imageUrl media, including failed remote responses", async () => {
+    const localFile = new File(["local"], "local.jpg", { type: "image/jpeg" })
+    const local = await resolvePlateMedia([
+      { id: "local", type: "image", file: localFile },
+      { id: "missing-url", type: "image" },
+    ] as any)
+    expect(local.images[0].file).toBe(localFile)
+    expect(local.processedValue[1]).toEqual({ id: "missing-url", type: "image" })
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith("/not-found")) return { ok: false, blob: async () => new Blob() }
+      if (url.endsWith("/no-type")) return { ok: true, blob: async () => new Blob(["remote"]) }
+      if (url.endsWith("/throws")) throw new Error("network down")
+      return { ok: true, blob: async () => new Blob(["remote"], { type: "image/webp" }) }
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const remote = await resolvePlateMedia([
+      { id: "remote", type: "image", imageUrl: "https://example.test/image" },
+      { id: "not-found", type: "image", url: "https://example.test/not-found" },
+      { id: "no-type", type: "image", url: "https://example.test/no-type" },
+      { id: "throws", type: "image", url: "https://example.test/throws" },
+      { id: "unsupported", type: "image", url: "ftp://example.test/image" },
+    ] as any)
+    expect(remote.images[0].file.name).toBe("image.webp")
+    expect(remote.images[1].file.name).toBe("image.png")
+    expect(remote.images).toHaveLength(2)
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it("applies image crop and compression while keeping originals on failures", async () => {
+    const original = new File(["a large original"], "original.png", { type: "image/png" })
+    const cropped = new File(["cropped"], "cropped.png", { type: "image/png" })
+    mocks.applyImageCrop.mockResolvedValueOnce(cropped)
+    mocks.compressImage.mockResolvedValueOnce(new File(["small"], "small.png", { type: "image/png" }))
+    const compressed = await resolvePlateMedia([
+      { id: "compressed", type: "image", file: original, crop: { x: 1, y: 1, width: 2, height: 2 }, width: "25%", naturalWidth: 800 },
+    ] as any, { imageCompression: { enabled: true, level: 80 } } as any)
+    expect(compressed.images[0].file.name).toBe("small.png")
+    expect(mocks.getTargetWidth).toHaveBeenCalledWith(25, 800, expect.any(Number))
+
+    mocks.applyImageCrop.mockRejectedValueOnce(new Error("crop failed"))
+    mocks.compressImage.mockRejectedValueOnce(new Error("compression failed"))
+    const originalKept = await resolvePlateMedia([
+      { id: "kept", type: "image", file: original, crop: { x: 1 }, width: "not-a-width" },
+    ] as any, { imageCompression: { enabled: true } } as any)
+    expect(originalKept.images[0].file).toBe(original)
+
+    mocks.applyImageCrop.mockRejectedValueOnce("string crop failure")
+    const dotName = await resolvePlateMedia([{ id: "dot-name", type: "image", file: new File(["dot"], "", { type: "image/png" }), crop: { x: 1 } }] as any)
+    expect((dotName.processedValue[0] as any)._ext).toBe("png")
+
+    mocks.compressImage.mockResolvedValueOnce(new File(["larger than original"], "larger.png", { type: "image/png" }))
+    const larger = await resolvePlateMedia([{ id: "larger", type: "image", file: original }] as any, { imageCompression: { enabled: true } } as any)
+    expect(larger.images[0].file).toBe(original)
+  })
+
+  it("renders Mermaid SVG and rasterizes foreign-object diagrams", async () => {
+    const value = [{ id: "flow", type: "mermaid", source: "flowchart LR\nA-->B", children: [{ text: "" }] }] as any
+    const svg = await resolvePlateMedia(value)
+    expect(svg.images[0].id).toContain("mermaid_flow_")
+    expect((svg.processedValue[0] as any)._ext).toBe("svg")
+
+    mocks.containsForeignObject.mockReturnValue(true)
+    const png = await resolvePlateMedia([{ ...value[0], id: "flow-raster" }] as any)
+    expect((png.processedValue[0] as any)._ext).toBe("png")
+    expect(mocks.svgToPngBlob).toHaveBeenCalled()
+
+    mocks.svgToPngBlob.mockRejectedValueOnce(new Error("canvas unavailable"))
+    const svgFallback = await resolvePlateMedia([{ id: "flow-raster-fallback", type: "mermaid", source: "flowchart LR\nA-->B" }] as any)
+    expect((svgFallback.processedValue[0] as any)._ext).toBe("svg")
+
+    const cached = await resolvePlateMedia([{ ...value[0], id: "flow-raster" }] as any)
+    expect(cached.images).toHaveLength(1)
+    expect(mocks.renderMermaid).toHaveBeenCalledTimes(3)
+  })
+
+  it("falls back safely when Mermaid rendering fails", async () => {
+    mocks.renderMermaid.mockRejectedValueOnce(new Error("bad diagram"))
+    const result = await resolvePlateMedia([{ id: "flow", type: "mermaid", source: "bad" }] as any)
+    expect(result.images).toEqual([])
+    expect((result.processedValue[0] as any)._imageId).toBeUndefined()
+    mocks.renderMermaid.mockRejectedValueOnce("string failure")
+    await resolvePlateMedia([{ id: "flow-string", type: "mermaid", source: "bad" }] as any)
+    await resolvePlateMedia([{ id: "no-source", type: "mermaid", source: 42 }] as any)
+  })
+
+  it("renders regular and eraser drawings", async () => {
+    const value = [{ id: "drawing", type: "drawing", strokes: [{ id: 1 }], children: [{ text: "" }] }] as any
+    const svg = await resolvePlateMedia(value)
+    expect((svg.processedValue[0] as any)._ext).toBe("svg")
+    mocks.hasEraseStrokes.mockReturnValue(true)
+    const png = await resolvePlateMedia([{ ...value[0], id: "drawing-raster", strokes: [{ id: 2 }] }] as any)
+    expect((png.processedValue[0] as any)._ext).toBe("png")
+    expect(mocks.rasterizeDrawingToPng).toHaveBeenCalled()
+
+    const cached = await resolvePlateMedia([{ ...value[0], id: "drawing-raster", strokes: [{ id: 2 }] }] as any)
+    expect(cached.images).toHaveLength(1)
+    expect(mocks.rasterizeDrawingToPng).toHaveBeenCalledTimes(1)
+  })
+
+  it("leaves empty drawings and child nodes intact", async () => {
+    const result = await resolvePlateMedia([{ id: "empty", type: "drawing", strokes: [], children: [null] }] as any)
+    expect(result.images).toEqual([])
+    expect((result.processedValue[0] as any).children).toEqual([null])
+  })
+
+  it("handles drawing failures and recursively processes nested media", async () => {
+    mocks.renderDrawingSvg.mockImplementationOnce(() => { throw new Error("drawing failed") })
+    const result = await resolvePlateMedia([{
+      id: "parent",
+      type: "group",
+      children: [
+        { id: "nested-image", type: "img", file: new File(["nested"], "nested.png", { type: "image/png" }) },
+        { id: "broken-drawing", type: "drawing", strokes: [{ id: 3 }] },
+        null,
+      ],
+    }] as any)
+    expect(result.images).toHaveLength(1)
+    expect((result.processedValue[0] as any).children[0]._imageId).toContain("img_nested-image_")
+    expect((result.processedValue[0] as any).children[1]._imageId).toBeUndefined()
+
+    mocks.renderDrawingSvg.mockImplementationOnce(() => { throw "string drawing failure" })
+    await resolvePlateMedia([{ id: "broken-string", type: "drawing", strokes: [{ id: 4 }] }] as any)
+  })
+
+  it("bounds processed media cache growth", async () => {
+    const value = Array.from({ length: 65 }, (_, index) => ({
+      id: `cache-${index}`,
+      type: "image",
+      file: new File([String(index)], `${index}.png`, { type: "image/png" }),
+    }))
+    const result = await resolvePlateMedia(value as any)
+    expect(result.images).toHaveLength(65)
+    const repeat = await resolvePlateMedia([{ ...value[0] }] as any)
+    expect(repeat.images).toHaveLength(1)
+  })
+})

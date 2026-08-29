@@ -18,7 +18,7 @@ vi.mock("@platejs/math", async () => {
 })
 
 import { goldenDocumentValue } from "./golden-document"
-import { markdownToPlateValue, plateToMarkdown } from "./markdown"
+import { ensureContentIds, markdownToPlateValue, plateToMarkdown } from "./markdown"
 
 describe("plateToMarkdown", () => {
   const md = plateToMarkdown(goldenDocumentValue)
@@ -109,5 +109,32 @@ describe("markdownToPlateValue", () => {
       | { url: string; children: Array<{ text: string }> }
       | undefined
     expect(linkChild?.url).toBe("https://platejs.org")
+  })
+
+  it("deserializes GFM, code, images, math, and footnotes", () => {
+    const value = markdownToPlateValue(
+      "~~strike~~\n\n```ts\nconst x = 1\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n![alt](/images/a.png)\n\n$E=mc^2$\n\nText[^1]\n\n[^1]: Note",
+    ) as Array<Record<string, any>>
+    expect(value.some((node) => node.type === "code_block")).toBe(true)
+    expect(value.some((node) => node.type === "table")).toBe(true)
+    expect(value.some((node) => node.type === "img")).toBe(true)
+    expect(value.every((node) => typeof node.id === "string" && node.id.length > 0)).toBe(true)
+  })
+})
+
+describe("ensureContentIds", () => {
+  it("normalizes empty and malformed values to editable paragraph nodes", () => {
+    expect(ensureContentIds([])).toEqual([{ id: expect.any(String), type: "p", children: [{ text: "" }] }])
+    expect(ensureContentIds(null as any)).toEqual([{ id: expect.any(String), type: "p", children: [{ text: "" }] }])
+    expect(ensureContentIds([null, 4, { id: "", type: "", children: [] }] as any)).toEqual([
+      { id: expect.any(String), type: "p", children: [{ text: "" }] },
+      { id: expect.any(String), type: "p", children: [{ text: "" }] },
+      { id: expect.any(String), type: "p", children: [{ text: "" }] },
+    ])
+  })
+
+  it("preserves valid identity and child content", () => {
+    const value = ensureContentIds([{ id: "stable", type: "h1", children: [{ text: "Title" }] }] as any)
+    expect(value).toEqual([{ id: "stable", type: "h1", children: [{ text: "Title" }] }])
   })
 })

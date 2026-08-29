@@ -1,9 +1,16 @@
 const SPECIAL_CHARS = new Set(["[", "]", "#", "$", "<", ">", "*", "_", "@", "`"])
 
+export function sanitizeTypstText(text: string): string {
+  return Array.from(text).filter((char) =>
+    char !== "\uFFFD" && (char >= " " || char === "\n" || char === "\t")
+  ).join("")
+}
+
 export function escapeTypst(text: string): string {
   let out = ""
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i]
+  const sanitized = sanitizeTypstText(text)
+  for (let i = 0; i < sanitized.length; i++) {
+    const char = sanitized[i]
     if (char === "\\") {
       const next = text[i + 1]
       // An escaped special ("\\#") is already legal Typst: escape only the
@@ -24,6 +31,11 @@ export function escapeTypst(text: string): string {
 
 export function esc(val: string): string {
   return escapeTypst(val).replace(/"/g, '\\"')
+}
+
+/** Escape a value used inside a Typst string literal. */
+export function escapeTypstString(text: string): string {
+  return sanitizeTypstText(text).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
 }
 
 export function typstStr(s: string): string {
