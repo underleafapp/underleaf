@@ -66,7 +66,15 @@ function protectMath(md: string): { text: string; mathBlocks: string[]; displayM
     mathBlocks.push(m)
     return `\x00MATHIDX${idx}\x00`
   })
-  text = text.replace(/(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g, (_, m: string) => {
+  text = text.replace(/(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g, (match: string, m: string) => {
+    // A dollar amount such as "$50 and the discount is $20" has the same
+    // delimiter shape as inline math. Treat a digit-led span containing
+    // whitespace as prose; compact expressions such as "$2x$" remain math.
+    if (/^\d/.test(m) && /\s/.test(m)) return match
+    // A second amount may otherwise be consumed as the closing delimiter of
+    // the first one. Leave the span alone when another dollar-prefixed number
+    // occurs inside it.
+    if (/\$\s*\d/.test(m)) return match
     const idx = mathBlocks.length
     mathBlocks.push(m)
     return `\x00MATHIDX${idx}\x00`
@@ -753,6 +761,7 @@ function splitMultiLetterVars(formula: string, preserveAdjacentPairs = false): s
   let result = ""
   let i = 0
   let inQuote = false
+  const functionParenStack: boolean[] = []
 
   while (i < formula.length) {
     const char = formula[i]
@@ -766,6 +775,30 @@ function splitMultiLetterVars(formula: string, preserveAdjacentPairs = false): s
     }
     if (char === '"') {
       inQuote = !inQuote
+      result += char
+      i++
+      continue
+    }
+
+    if (char === "(") {
+      // Function arguments are semantic strings/expressions in the Typst
+      // output we generate (`bold(xyz)`, `arrow(AB)`, `op("cost")`). Do not
+      // turn their contents into a sequence of independent variables.
+      const functionName = result.match(/([a-zA-Z]+)$/)?.[1]
+      functionParenStack.push(Boolean(functionName && TYPST_MATH_KEYWORDS.has(functionName)))
+      result += char
+      i++
+      continue
+    }
+
+    if (char === ")" && functionParenStack.length > 0) {
+      functionParenStack.pop()
+      result += char
+      i++
+      continue
+    }
+
+    if (functionParenStack.includes(true)) {
       result += char
       i++
       continue

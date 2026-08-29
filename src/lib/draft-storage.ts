@@ -5,6 +5,8 @@ import type { Block, VariableDefinition } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import { uploadWithRetry } from "@/lib/upload-service"
 import { serializeBlocks as serializeBlocksForSave, deserializeBlock, type SerializedBlock } from "@/lib/block-serialization"
+import { loadDocumentV2, saveDocumentV2 } from "@/editor/document/storage"
+import type { UnderleafDocument } from "@/editor/document/schema"
 
 export class StorageError extends Error {
   constructor(message: string, public readonly cause?: unknown) {
@@ -339,16 +341,44 @@ export async function loadDraftMetas(): Promise<DraftMeta[]> {
 }
 
 export async function renameDraft(id: string, newTitle: string): Promise<void> {
-  const draft = await loadDraft(id)
-  if (!draft) throw new StorageError("Draft not found")
-  await saveDraft(id, newTitle, draft.pdfOptions, draft.blocks, draft.selectedId, draft.template, draft.agentSessionId, undefined, draft.variables, draft.folderId)
+  const result = await loadDocumentV2(id)
+  if (!result.ok) {
+    throw new StorageError(result.reason === "not-found" ? "Draft not found" : "Cannot rename a legacy or invalid document")
+  }
+
+  const now = new Date().toISOString()
+  const document: UnderleafDocument = {
+    ...result.document,
+    title: newTitle,
+    updatedAt: now,
+  }
+  try {
+    await saveDocumentV2(document, { clientVersion: result.cloudVersion })
+  } catch (err) {
+    throw new StorageError("Failed to rename draft", err)
+  }
 }
 
 export async function duplicateDraft(id: string): Promise<string> {
-  const draft = await loadDraft(id)
-  if (!draft) throw new StorageError("Draft not found")
+  const result = await loadDocumentV2(id)
+  if (!result.ok) {
+    throw new StorageError(result.reason === "not-found" ? "Draft not found" : "Cannot duplicate a legacy or invalid document")
+  }
+
   const newId = crypto.randomUUID()
-  await saveDraft(newId, `${draft.title} (copy)`, draft.pdfOptions, draft.blocks, null, draft.template, draft.agentSessionId, undefined, draft.variables, draft.folderId)
+  const now = new Date().toISOString()
+  const content = result.document.content.map((node) => ({
+    ...node,
+    id: crypto.randomUUID(),
+  }))
+  await saveDocumentV2({
+    ...result.document,
+    id: newId,
+    title: `${result.document.title} (copy)`,
+    content,
+    createdAt: now,
+    updatedAt: now,
+  })
   return newId
 }
 
