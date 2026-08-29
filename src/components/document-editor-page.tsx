@@ -99,6 +99,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   });
   const { onValueChange, saveNow } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
+  const [documentSettingsOpen, setDocumentSettingsOpen] = useState(false);
   const [showAppSidebar, setShowAppSidebar] = useState(() => {
     try {
       return localStorage.getItem('underleaf:show-editor-sidebar') !== 'false';
@@ -468,7 +469,12 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
         {/* Export Dialog */}
         {exportOpen && (
           <Suspense fallback={null}>
-            <ExportDialog open={exportOpen} onOpenChange={setExportOpen} editor={editor} />
+            <ExportDialog
+              open={exportOpen}
+              onOpenChange={setExportOpen}
+              editor={editor}
+              onOpenDocumentSettings={() => setDocumentSettingsOpen(true)}
+            />
           </Suspense>
         )}
         <CurrentBlockSourceSheet

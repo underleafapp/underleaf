@@ -5,7 +5,8 @@ import type { PlateEditor } from 'platejs/react';
 import type { Value } from 'platejs';
 import {
   ArrowCounterClockwiseIcon,
-  BookOpenIcon,
+  CaretDownIcon,
+  CaretRightIcon,
   CheckIcon,
   CopyIcon,
   DownloadSimpleIcon,
@@ -30,19 +31,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { InputBorderless } from '@/components/ui/input-borderless';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { FontFamilyPicker, fontStyle } from '@/components/font-family-picker';
+import { fontStyle } from '@/components/font-family-picker';
 import { VariantPicker } from '@/components/variant-picker';
 import { compilePlateToPdf } from '@/editor/export/typst/compile';
 import { plateToTypst } from '@/editor/export/typst/serialize-document';
@@ -54,6 +47,7 @@ import type { UnderleafDocument } from '@/editor/document/schema';
 import { downloadBlob } from '@/lib/storage-adapter';
 import { CompileError } from '@/lib/typst';
 import { Analytics, trackEvent } from '@/lib/analytics';
+import { DEFAULT_FONT_FAMILY, resolveFontFamily } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
 import { PdfViewer } from '@/components/pdf-viewer';
 
@@ -61,12 +55,95 @@ export interface ExportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editor: PlateEditor;
+  onOpenDocumentSettings?: () => void;
 }
 
-type TabKey = 'pdf' | 'docx' | 'typst' | 'markdown' | 'html' | 'underleaf';
+export type ExportFormat = 'pdf' | 'docx' | 'markdown' | 'html' | 'typst' | 'underleaf';
 
-export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) {
-  const [tab, setTab] = React.useState<TabKey>('pdf');
+export const EXPORT_FORMATS = {
+  primary: ['pdf', 'docx'] as const,
+  additional: ['markdown', 'html', 'typst', 'underleaf'] as const,
+} satisfies { primary: readonly ExportFormat[]; additional: readonly ExportFormat[] };
+
+type PrimaryFormat = (typeof EXPORT_FORMATS.primary)[number];
+type AdditionalFormat = (typeof EXPORT_FORMATS.additional)[number];
+
+function FormatOption({
+  format,
+  selected,
+  onSelect,
+  icon,
+  title,
+  description,
+}: {
+  format: PrimaryFormat;
+  selected: boolean;
+  onSelect: () => void;
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+}) {
+  return (
+    <button
+      type="button"
+      data-format={format}
+      aria-pressed={selected}
+      onClick={onSelect}
+      className={cn(
+        'flex min-h-11 items-center gap-3 rounded-xl border px-3 text-left text-xs transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+        selected ? 'border-foreground/25 bg-muted font-medium' : 'border-border'
+      )}
+    >
+      <span className={cn('flex size-8 items-center justify-center rounded-lg', selected ? 'bg-background' : 'bg-muted')}>{icon}</span>
+      <span className="min-w-0 flex-1"><span className="block text-foreground">{title}</span><span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">{description}</span></span>
+      <CaretRightIcon className="size-4 text-muted-foreground" />
+    </button>
+  );
+}
+
+function AdditionalFormatOption({
+  format,
+  selected,
+  onSelect,
+  icon,
+  title,
+  description,
+}: {
+  format: AdditionalFormat;
+  selected: boolean;
+  onSelect: () => void;
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+}) {
+  return (
+    <button
+      type="button"
+      data-format={format}
+      aria-pressed={selected}
+      onClick={onSelect}
+      className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+    >
+      <span className="text-muted-foreground">{icon}</span>
+      <span className="min-w-0 flex-1"><span className="block font-medium">{title}</span><span className="block text-[11px] text-muted-foreground">{description}</span></span>
+      {selected && <CheckIcon className="size-3.5" />}
+    </button>
+  );
+}
+
+export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSettings }: ExportDialogProps) {
+  const [format, setFormat] = React.useState<ExportFormat>('pdf');
+  const [moreFormatsOpen, setMoreFormatsOpen] = React.useState(false);
+  const [previewExpanded, setPreviewExpanded] = React.useState(false);
+  const [pdfOptionsOpen, setPdfOptionsOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!open) return;
+    setFormat('pdf');
+    setPreviewExpanded(false);
+    setPdfOptionsOpen(false);
+  }, [open]);
+
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
   const id = useDocumentStore((s) => s.id);
   const folderId = useDocumentStore((s) => s.folderId);
@@ -93,7 +170,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
 
   // Debounced PDF Compilation
   React.useEffect(() => {
-    if (!open || tab !== 'pdf') return;
+    if (!open || format !== 'pdf') return;
 
     let cancelled = false;
     const controller = new AbortController();
@@ -141,7 +218,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [open, tab, retryNonce, title, publishing, variables, editor]);
+  }, [open, format, retryNonce, title, publishing, variables, editor]);
 
   // Clean up PDF blob URL
   React.useEffect(() => {
@@ -153,7 +230,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   // Generate text formats when their tabs open
   React.useEffect(() => {
     if (!open) return;
-    if (tab === 'typst') {
+    if (format === 'typst') {
       try {
         const res = plateToTypst(editor.children as Value, {
           title,
@@ -164,14 +241,14 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
       } catch {
         setTypstText('// Failed to generate Typst source');
       }
-    } else if (tab === 'markdown') {
+    } else if (format === 'markdown') {
       try {
         const md = plateToMarkdown(editor.children as Value);
         setMarkdownText(md);
       } catch {
         setMarkdownText('Failed to generate markdown');
       }
-    } else if (tab === 'html') {
+    } else if (format === 'html') {
       void (async () => {
         try {
           const html = await plateToHtml(editor.children as Value);
@@ -181,7 +258,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
         }
       })();
     }
-  }, [open, tab, editor, title, publishing, variables]);
+  }, [open, format, editor, title, publishing, variables]);
 
   const cover = (publishing.coverPage as Record<string, any>) || {
     enabled: false,
@@ -316,135 +393,183 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   };
 
   const handleExport = () => {
-    if (tab === 'pdf') handleDownloadPdf();
-    if (tab === 'docx') void handleDownloadDocx();
-    if (tab === 'typst') handleDownloadTypst();
-    if (tab === 'markdown') handleDownloadMarkdown();
-    if (tab === 'html') handleDownloadHtml();
-    if (tab === 'underleaf') handleDownloadUnderleaf();
+    if (format === 'pdf') handleDownloadPdf();
+    if (format === 'docx') void handleDownloadDocx();
+    if (format === 'typst') handleDownloadTypst();
+    if (format === 'markdown') handleDownloadMarkdown();
+    if (format === 'html') handleDownloadHtml();
+    if (format === 'underleaf') handleDownloadUnderleaf();
   };
 
   const exportLabel = {
-    pdf: previewState === 'compiling' && !pdfBytes ? 'Preparing PDF…' : 'Download PDF',
-    docx: isExportingDocx ? 'Preparing Word…' : 'Download Word',
-    typst: 'Download .typ',
+    pdf: 'Export PDF',
+    docx: 'Export Word',
+    typst: 'Download Typst',
     markdown: 'Download Markdown',
     html: 'Download HTML',
-    underleaf: 'Download .underleaf',
-  }[tab];
+    underleaf: 'Download backup',
+  }[format];
 
-  const exportDisabled = (tab === 'pdf' && (previewState !== 'ready' || !pdfBytes)) || isExportingDocx;
+  const exportDisabled = (format === 'pdf' && (previewState !== 'ready' || !pdfBytes)) || isExportingDocx;
+
+  const setSelectedFormat = (nextFormat: ExportFormat) => {
+    setFormat(nextFormat);
+    setPreviewExpanded(false);
+    setPdfOptionsOpen(false);
+    setMoreFormatsOpen(false);
+  };
+
+  const paperLabel = {
+    a4: 'A4',
+    'us-letter': 'US Letter',
+    legal: 'Legal',
+    a3: 'A3',
+    a5: 'A5',
+    b5: 'B5',
+  }[publishing.paperSize || 'a4'] || publishing.paperSize || 'A4';
+  const marginLabel = {
+    compact: 'Compact margins',
+    normal: 'Normal margins',
+    wide: 'Wide margins',
+  }[publishing.margin || 'normal'] || 'Normal margins';
+  const fontLabel = resolveFontFamily(publishing.fontFamily) || DEFAULT_FONT_FAMILY;
+  const pageNumbersLabel = publishing.pageNumbers === false ? 'No page numbers' : 'Page numbers';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[calc(100dvh-1rem)] max-h-[860px] flex-col gap-0 overflow-hidden rounded-xl p-0 sm:h-[min(88vh,860px)] sm:max-w-5xl sm:rounded-2xl lg:max-w-6xl">
+      <DialogContent className={cn(
+        'flex max-h-[calc(100dvh-1rem)] flex-col gap-0 overflow-hidden rounded-xl p-0 sm:rounded-2xl',
+        previewExpanded ? 'h-[calc(100dvh-1rem)] sm:h-[min(88vh,860px)] sm:max-w-5xl lg:max-w-6xl' : 'w-full sm:max-w-xl'
+      )}>
         <DialogHeader className="shrink-0 border-b px-5 py-4 pr-14 sm:px-6 sm:py-5">
           <DialogTitle className="text-base font-semibold tracking-tight sm:text-lg">Export</DialogTitle>
           <DialogDescription className="flex min-w-0 items-center gap-1.5 text-xs">
             <span className="truncate text-foreground/80">{title}</span>
             <span aria-hidden="true" className="text-muted-foreground/50">·</span>
-            <span className="shrink-0">Choose a format and review its settings.</span>
+            <span className="shrink-0">Choose what you want to make.</span>
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)} className="min-h-0 flex-1 gap-0">
-          <div className="shrink-0 overflow-x-auto border-b px-3 sm:px-5">
-            <TabsList variant="line" className="h-11 min-w-max gap-1 p-0">
-              <TabsTrigger value="pdf" className="h-full flex-none gap-2 px-3 text-xs">
-                <FilePdfIcon />
-                PDF
-              </TabsTrigger>
-              <TabsTrigger value="docx" className="h-full flex-none gap-2 px-3 text-xs">
-                <FileDocIcon />
-                Word
-              </TabsTrigger>
-              <TabsTrigger value="typst" className="h-full flex-none gap-2 px-3 text-xs">
-                <FileCodeIcon />
-                Typst (.typ)
-              </TabsTrigger>
-              <TabsTrigger value="markdown" className="h-full flex-none gap-2 px-3 text-xs">
-                <FileTextIcon />
-                Markdown
-              </TabsTrigger>
-              <TabsTrigger value="html" className="h-full flex-none gap-2 px-3 text-xs">
-                <FileHtmlIcon />
-                HTML
-              </TabsTrigger>
-              <TabsTrigger value="underleaf" className="h-full flex-none gap-2 px-3 text-xs">
-                <FileCodeIcon />
-                Underleaf
-              </TabsTrigger>
-            </TabsList>
-          </div>
-
-          <TabsContent value="pdf" className="m-0 min-h-0 overflow-y-auto md:overflow-hidden">
-            <div className="grid min-h-full grid-cols-1 md:h-full md:grid-cols-[minmax(320px,0.8fr)_minmax(380px,1.2fr)]">
-              <div className="flex flex-col gap-5 border-b p-5 md:min-h-0 md:overflow-y-auto md:border-r md:border-b-0 sm:p-6">
-                <section className="flex flex-col gap-4">
-                  <div>
-                    <h3 className="text-sm font-medium">Page setup</h3>
-                    <p className="mt-0.5 text-xs text-muted-foreground">Changes update the preview automatically.</p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="flex flex-col gap-1.5">
-                      <Label className="text-xs">Paper size</Label>
-                      <Select
-                        value={publishing.paperSize || 'a4'}
-                        onValueChange={(value) => setPublishing((p) => ({ ...p, paperSize: value ?? 'a4' }))}
-                      >
-                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                        <SelectContent><SelectGroup>
-                          <SelectItem value="a4">A4 · 210 × 297 mm</SelectItem>
-                          <SelectItem value="us-letter">US Letter · 8.5 × 11 in</SelectItem>
-                          <SelectItem value="legal">Legal · 8.5 × 14 in</SelectItem>
-                          <SelectItem value="a3">A3</SelectItem>
-                          <SelectItem value="a5">A5</SelectItem>
-                          <SelectItem value="b5">B5</SelectItem>
-                        </SelectGroup></SelectContent>
-                      </Select>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex flex-col gap-5 px-5 py-5 sm:px-6 sm:py-6">
+            <section aria-labelledby="export-format-heading" className="flex flex-col gap-2">
+              <h3 id="export-format-heading" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Format</h3>
+              <div className="flex flex-col gap-2">
+                <FormatOption
+                  format="pdf"
+                  selected={format === 'pdf'}
+                  onSelect={() => setSelectedFormat('pdf')}
+                  icon={<FilePdfIcon className="size-5" />}
+                  title="PDF"
+                  description="Best for sharing"
+                />
+                <FormatOption
+                  format="docx"
+                  selected={format === 'docx'}
+                  onSelect={() => setSelectedFormat('docx')}
+                  icon={<FileDocIcon className="size-5" />}
+                  title="Word"
+                  description="Editable document"
+                />
+                <Popover open={moreFormatsOpen} onOpenChange={setMoreFormatsOpen}>
+                  <PopoverTrigger render={<Button variant="outline" className="h-11 justify-between rounded-xl px-3 text-left text-xs font-normal" />}>
+                    <span className="flex items-center gap-3"><FileCodeIcon className="size-5 text-muted-foreground" /><span>More formats…</span></span>
+                    <CaretRightIcon className="size-4 text-muted-foreground" />
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-[min(20rem,calc(100vw-2rem))] p-1.5">
+                    <p className="px-2.5 py-2 text-xs font-medium text-muted-foreground">Additional formats</p>
+                    <div className="flex flex-col">
+                      <AdditionalFormatOption format="markdown" selected={format === 'markdown'} onSelect={() => setSelectedFormat('markdown')} icon={<FileTextIcon />} title="Markdown" description="Portable plain text" />
+                      <AdditionalFormatOption format="html" selected={format === 'html'} onSelect={() => setSelectedFormat('html')} icon={<FileHtmlIcon />} title="HTML" description="Structured web markup" />
+                      <AdditionalFormatOption format="typst" selected={format === 'typst'} onSelect={() => setSelectedFormat('typst')} icon={<FileCodeIcon />} title="Typst" description="Native source code" />
+                      <AdditionalFormatOption format="underleaf" selected={format === 'underleaf'} onSelect={() => setSelectedFormat('underleaf')} icon={<FileCodeIcon />} title="Underleaf document backup" description="Complete lossless copy" />
                     </div>
-                    <div className="flex flex-col gap-1.5">
-                      <Label className="text-xs">Margins</Label>
-                      <Select
-                        value={publishing.margin || 'normal'}
-                        onValueChange={(value) => setPublishing((p) => ({ ...p, margin: (value ?? 'normal') as any }))}
+                  </PopoverContent>
+                </Popover>
+              </div>
+              {format !== 'pdf' && format !== 'docx' && (
+                <p className="mt-1 text-xs text-muted-foreground">Selected: <span className="font-medium text-foreground">{format === 'underleaf' ? 'Underleaf document backup' : format.toUpperCase()}</span></p>
+              )}
+            </section>
+
+          {format === 'pdf' && (
+            <div className={cn(
+              'flex flex-col gap-4',
+              previewExpanded && 'md:grid md:grid-cols-[minmax(320px,0.8fr)_minmax(380px,1.2fr)] md:gap-0'
+            )}>
+              <div className={cn('flex flex-col gap-4', previewExpanded && 'border-b p-5 md:min-h-0 md:overflow-y-auto md:border-r md:border-b-0 sm:p-6')}>
+                {!previewExpanded && (
+                  <>
+                    <div className="rounded-xl border bg-muted/25 px-3.5 py-3">
+                      <p className="text-xs font-medium">Using saved document settings</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{paperLabel} · {marginLabel} · {fontLabel} · {pageNumbersLabel}</p>
+                      <Button
+                        variant="link"
+                        size="xs"
+                        className="mt-2 h-auto px-0 text-xs"
+                        onClick={() => {
+                          onOpenChange(false);
+                          onOpenDocumentSettings?.();
+                        }}
+                        disabled={!onOpenDocumentSettings}
                       >
-                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                        <SelectContent><SelectGroup>
-                          <SelectItem value="compact">Compact · 1.5 cm</SelectItem>
-                          <SelectItem value="normal">Normal · 2.5 cm</SelectItem>
-                          <SelectItem value="wide">Wide · 3.5 cm</SelectItem>
-                        </SelectGroup></SelectContent>
-                      </Select>
+                        Document Settings…
+                      </Button>
                     </div>
-                  </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <Label className="text-xs">Typeface</Label>
-                    <FontFamilyPicker
-                      value={publishing.fontFamily}
-                      onChange={(fontFamily) => setPublishing((p) => ({ ...p, fontFamily }))}
-                      className="h-8 w-full text-xs"
-                    />
-                  </div>
+                    <div className="overflow-hidden rounded-xl border bg-muted/30 p-3">
+                      <div className="mb-2 flex items-center justify-between">
+                        <div>
+                          <p className="text-xs font-medium">PDF preview</p>
+                          <p className="text-[11px] text-muted-foreground">{pageCount} {pageCount === 1 ? 'page' : 'pages'}</p>
+                        </div>
+                        <Button variant="outline" size="xs" onClick={() => setPreviewExpanded(true)}>
+                          Preview <CaretRightIcon data-icon="inline-end" />
+                        </Button>
+                      </div>
+                      <div className="relative mx-auto h-36 max-w-[11rem] overflow-hidden rounded-md border bg-background shadow-sm">
+                        {pdfUrl ? (
+                          <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={0.45} enablePinchToResize={false} renderTextLayer={false} renderAnnotationLayer={false} onPageCountChange={(count) => setPageCount(Math.max(1, count))} />
+                        ) : (
+                          <div className="flex h-full items-center justify-center text-muted-foreground"><SpinnerGapIcon className="size-4 animate-spin" /></div>
+                        )}
+                        {previewState === 'compiling' && <div className="absolute inset-0 flex items-center justify-center bg-background/60"><SpinnerGapIcon className="size-4 animate-spin text-muted-foreground" /></div>}
+                      </div>
+                      {previewState === 'error' && (
+                        <div role="alert" className="mt-2 flex items-center justify-between gap-2 text-[11px] text-destructive">
+                          <span>Preview could not render.</span>
+                          <Button variant="ghost" size="xs" className="text-destructive" onClick={() => setRetryNonce((n) => n + 1)}>Try again</Button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
 
-                  <div className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2.5">
-                    <Label htmlFor="pdf-page-numbers" className="text-xs font-medium">Show page numbers</Label>
-                    <Switch
-                      id="pdf-page-numbers"
-                      checked={publishing.pageNumbers !== false}
-                      onCheckedChange={(checked) => setPublishing((p) => ({ ...p, pageNumbers: checked }))}
-                    />
-                  </div>
-                </section>
+                {previewExpanded && (
+                  <section className="flex flex-col gap-3">
+                    <div>
+                      <h3 className="text-sm font-medium">PDF options</h3>
+                      <p className="mt-0.5 text-xs text-muted-foreground">One-off settings for this PDF.</p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-expanded={pdfOptionsOpen}
+                      onClick={() => setPdfOptionsOpen((open) => !open)}
+                      className="flex items-center justify-between rounded-lg border px-3 py-2.5 text-left text-xs font-medium hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    >
+                      <span className="flex items-center gap-2">{pdfOptionsOpen ? <CaretDownIcon /> : <CaretRightIcon />} Cover page</span>
+                      <span className="text-[11px] font-normal text-muted-foreground">{coverEnabled ? 'Included' : 'Not included'}</span>
+                    </button>
+                  </section>
+                )}
 
-                <section className="border-t pt-5">
+                {previewExpanded && pdfOptionsOpen && (
+                <section className="border-t pt-4">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                      <div className="flex size-8 items-center justify-center rounded-lg bg-muted"><BookOpenIcon className="size-4" /></div>
                       <div>
-                        <Label htmlFor="export-cover-enabled" className="text-sm font-medium">Cover page</Label>
-                        <p className="text-xs text-muted-foreground">Add a designed first page.</p>
+                        <Label htmlFor="export-cover-enabled" className="text-sm font-medium">Include cover page</Label>
+                        <p className="text-xs text-muted-foreground">Add a designed first page to this PDF.</p>
                       </div>
                     </div>
                     <Switch
@@ -540,9 +665,10 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                     </div>
                   )}
                 </section>
+                )}
               </div>
 
-              <aside className="flex min-h-[420px] flex-col bg-muted/35 p-4 md:min-h-0 md:overflow-y-auto sm:p-5">
+              {previewExpanded && <aside className="flex min-h-[420px] flex-col bg-muted/35 p-4 md:min-h-0 md:overflow-y-auto sm:p-5">
                 <div className="sticky top-0 mb-3 flex items-center justify-between rounded-xl border bg-background/90 px-3 py-2 shadow-xs backdrop-blur">
                   <div>
                     <p className="text-xs font-medium">Preview</p>
@@ -592,12 +718,12 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                     </div>
                   )}
                 </div>
-              </aside>
+              </aside>}
             </div>
+          )}
 
-          </TabsContent>
-
-          <TabsContent value="docx" className="m-0 min-h-0 overflow-y-auto">
+          {format === 'docx' && (
+          <div className="min-h-0 overflow-y-auto">
             <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-5 py-8 sm:px-8 sm:py-12">
               <div className="flex items-start gap-4">
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"><FileDocIcon className="size-5" /></div>
@@ -639,9 +765,11 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                   </div>
               </section>
             </div>
-          </TabsContent>
+          </div>
+          )}
 
-          <TabsContent value="typst" className="m-0 flex min-h-0 flex-col gap-3 p-4 sm:p-6">
+          {format === 'typst' && (
+          <div className="flex min-h-0 flex-col gap-3 p-4 sm:p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium">Typst Source</p>
@@ -659,9 +787,11 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                 value={typstText}
                 className="min-h-0 flex-1 resize-none rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               />
-          </TabsContent>
+          </div>
+          )}
 
-          <TabsContent value="markdown" className="m-0 flex min-h-0 flex-col gap-3 p-4 sm:p-6">
+          {format === 'markdown' && (
+          <div className="flex min-h-0 flex-col gap-3 p-4 sm:p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium">Markdown</p>
@@ -679,9 +809,11 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                 value={markdownText}
                 className="min-h-0 flex-1 resize-none rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               />
-          </TabsContent>
+          </div>
+          )}
 
-          <TabsContent value="html" className="m-0 flex min-h-0 flex-col gap-3 p-4 sm:p-6">
+          {format === 'html' && (
+          <div className="flex min-h-0 flex-col gap-3 p-4 sm:p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium">HTML</p>
@@ -699,9 +831,11 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                 value={htmlText}
                 className="min-h-0 flex-1 resize-none rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               />
-          </TabsContent>
+          </div>
+          )}
 
-          <TabsContent value="underleaf" className="m-0 min-h-0 overflow-y-auto">
+          {format === 'underleaf' && (
+          <div className="min-h-0 overflow-y-auto">
             <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-5 py-8 sm:px-8 sm:py-12">
               <div className="flex items-start gap-4">
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"><FileCodeIcon className="size-5" /></div>
@@ -721,15 +855,17 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                 ))}
               </div>
             </div>
-          </TabsContent>
-        </Tabs>
+          </div>
+          )}
+          </div>
+        </div>
 
         <DialogFooter className="m-0 shrink-0 flex-row items-center justify-between rounded-none border-t bg-background px-4 py-3 sm:px-6">
           <p className="hidden text-xs text-muted-foreground sm:block">Exports are created locally on this device.</p>
           <div className="ml-auto flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button size="sm" onClick={handleExport} disabled={exportDisabled}>
-              {isExportingDocx || (tab === 'pdf' && previewState === 'compiling' && !pdfBytes)
+              {isExportingDocx || (format === 'pdf' && previewState === 'compiling' && !pdfBytes)
                 ? <SpinnerGapIcon className="animate-spin" data-icon="inline-start" />
                 : <DownloadSimpleIcon data-icon="inline-start" />}
               {exportLabel}

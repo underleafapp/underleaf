@@ -1,0 +1,147 @@
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+
+import { ExportDialog } from './export-dialog'
+import { useDocumentStore } from '@/editor/document/store'
+
+const { compilePlateToPdf, plateToDocxBlob, plateToMarkdown, plateToHtml, plateToTypst, downloadBlob } = vi.hoisted(() => ({
+  compilePlateToPdf: vi.fn(),
+  plateToDocxBlob: vi.fn(),
+  plateToMarkdown: vi.fn(() => '# Report'),
+  plateToHtml: vi.fn(async () => '<h1>Report</h1>'),
+  plateToTypst: vi.fn(() => ({ source: '= Report' })),
+  downloadBlob: vi.fn(),
+}))
+
+vi.mock('@/editor/export/typst/compile', () => ({
+  compilePlateToPdf,
+}))
+vi.mock('@/editor/export/docx', () => ({ plateToDocxBlob }))
+vi.mock('@/editor/export/markdown', () => ({ plateToMarkdown }))
+vi.mock('@/editor/export/html', () => ({ plateToHtml, wrapHtmlDocument: (html: string) => html }))
+vi.mock('@/editor/export/typst/serialize-document', () => ({ plateToTypst }))
+vi.mock('@/lib/storage-adapter', () => ({ downloadBlob }))
+vi.mock('@/components/pdf-viewer', () => ({
+  PdfViewer: () => <div data-testid="pdf-viewer" />,
+}))
+
+const editor = { children: [{ id: 'paragraph-1', type: 'p', children: [{ text: 'Report' }] }] } as any
+
+function renderDialog(onOpenChange = vi.fn(), onOpenDocumentSettings = vi.fn()) {
+  return render(
+    <ExportDialog
+      open
+      onOpenChange={onOpenChange}
+      onOpenDocumentSettings={onOpenDocumentSettings}
+      editor={editor}
+    />
+  )
+}
+
+describe('ExportDialog', () => {
+  beforeEach(() => {
+    useDocumentStore.setState({
+      title: 'Quarterly Report',
+      id: 'document-1',
+      folderId: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      publishing: { paperSize: 'a4', margin: 'normal', fontFamily: 'Inter', pageNumbers: true },
+      variables: [],
+    })
+    compilePlateToPdf.mockResolvedValue({ pdf: new Uint8Array([1, 2, 3]) })
+    plateToDocxBlob.mockResolvedValue(new Blob(['docx']))
+    downloadBlob.mockClear()
+    vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('starts with a calm PDF-first export action and saved-settings summary', () => {
+    const onOpenChange = vi.fn()
+    const onOpenDocumentSettings = vi.fn()
+    renderDialog(onOpenChange, onOpenDocumentSettings)
+
+    expect(screen.getByRole('heading', { name: 'Export' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Export PDF/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /PDF.*Best for sharing/i })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('A4 · Normal margins · Inter · Page numbers')).toBeInTheDocument()
+    expect(screen.queryByText('Paper size')).not.toBeInTheDocument()
+    expect(screen.queryByText('Typeface')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Author Name')).not.toBeInTheDocument()
+
+    screen.getByRole('button', { name: 'Document Settings…' }).click()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(onOpenDocumentSettings).toHaveBeenCalledOnce()
+  })
+
+  it('exports the default PDF after compilation', async () => {
+    const onOpenChange = vi.fn()
+    renderDialog(onOpenChange)
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /Export PDF/i })).toBeEnabled(), { timeout: 1000 })
+    await userEvent.setup().click(screen.getByRole('button', { name: /Export PDF/i }))
+
+    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly_Report.pdf')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('exposes only orientation for Word and defaults to portrait', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.click(screen.getByRole('button', { name: /Word.*Editable document/i }))
+
+    expect(screen.getByRole('button', { name: /Export Word/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Portrait.*Standard pages/i })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: /Landscape.*Wide layouts/i }))
+    expect(screen.getByRole('button', { name: /Landscape.*Wide layouts/i })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: /Export Word/i }))
+    expect(plateToDocxBlob).toHaveBeenCalledWith(
+      editor.children,
+      expect.objectContaining({ orientation: 'landscape' })
+    )
+    expect(screen.queryByText('Paper size')).not.toBeInTheDocument()
+  })
+
+  it('keeps source download and copy actions behind More formats', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    expect(screen.queryByText('Markdown')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /More formats/i }))
+    await user.click(screen.getByRole('button', { name: /Markdown.*Portable plain text/i }))
+
+    expect(screen.getByRole('textbox', { name: 'Markdown output' })).toHaveValue('# Report')
+    await user.click(screen.getByRole('button', { name: 'Copy' }))
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('# Report')
+    await user.click(screen.getByRole('button', { name: /Download Markdown/i }))
+    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly_Report.md')
+  })
+
+  it('reveals cover details only through the PDF options disclosure', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.click(screen.getByRole('button', { name: /Preview/i }))
+    expect(screen.queryByRole('switch', { name: /Include cover page/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Cover page.*Not included/i }))
+    expect(screen.getByRole('switch', { name: /Include cover page/i })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.queryByPlaceholderText('Author Name')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('switch', { name: /Include cover page/i }))
+    expect(screen.getByPlaceholderText('Author Name')).toBeInTheDocument()
+  })
+
+  it('shows a retryable compile error and closes on Escape', async () => {
+    compilePlateToPdf.mockRejectedValueOnce(new Error('Typst failed'))
+    const onOpenChange = vi.fn()
+    renderDialog(onOpenChange)
+
+    expect(await screen.findByRole('alert', {}, { timeout: 1000 })).toHaveTextContent('Preview could not render.')
+
+    await userEvent.setup().keyboard('{Escape}')
+    expect(onOpenChange.mock.calls[0]?.[0]).toBe(false)
+  })
+})

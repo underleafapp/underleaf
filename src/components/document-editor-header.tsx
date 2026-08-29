@@ -36,6 +36,8 @@ export interface DocumentEditorHeaderProps {
   onOpenMobileAppSidebar?: () => void;
   onOpenCommandMenu: () => void;
   onOpenExportDialog: () => void;
+  documentSettingsOpen?: boolean;
+  onDocumentSettingsOpenChange?: (open: boolean) => void;
 }
 
 export function DocumentEditorHeader({
@@ -48,6 +50,8 @@ export function DocumentEditorHeader({
   onOpenMobileAppSidebar,
   onOpenCommandMenu,
   onOpenExportDialog,
+  documentSettingsOpen,
+  onDocumentSettingsOpenChange,
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
   const folderId = useDocumentStore((s) => s.folderId);
@@ -57,6 +61,9 @@ export function DocumentEditorHeader({
 
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
+  const [internalSettingsOpen, setInternalSettingsOpen] = React.useState(false);
+  const settingsOpen = documentSettingsOpen ?? internalSettingsOpen;
+  const setSettingsOpen = onDocumentSettingsOpenChange ?? setInternalSettingsOpen;
 
   const lastFolder = folderBreadcrumbs.length > 0 ? folderBreadcrumbs[folderBreadcrumbs.length - 1] : null;
 
@@ -189,6 +196,8 @@ export function DocumentEditorHeader({
           )}
 
           <DocumentSettingsMenu
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
             extraItems={
               <>
               {onOpenMobileBlocksNav && (
