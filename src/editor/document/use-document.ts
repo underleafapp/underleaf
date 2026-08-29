@@ -44,6 +44,12 @@ function syncDraftUrl(draftId: string): void {
   if (typeof window === "undefined") return
   const url = new URL(window.location.href)
   url.searchParams.set("draft", draftId)
+  // These parameters describe how the document was created, not how it
+  // should be opened. Leaving them in the URL makes every later hydration
+  // treat the persisted draft as a fresh document again.
+  url.searchParams.delete("isNew")
+  url.searchParams.delete("new")
+  url.searchParams.delete("template")
   window.history.replaceState(window.history.state, "", url)
 }
 
@@ -85,7 +91,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
   const saveStatus = useDocumentStore((s) => s.saveStatus)
 
   const initialContentRef = useRef<Value | null>(null)
-  const lastRequestedIdRef = useRef<string | null | undefined>(undefined)
   const loadGenerationRef = useRef(0)
 
   const hydrate = useCallback(async (loaded: {
@@ -99,6 +104,9 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     cloudVersion?: number
   }, isCurrent: () => boolean = () => true) => {
     if (!isCurrent()) return
+    // Read creation metadata before syncDraftUrl removes its one-shot query
+    // parameters from the address bar.
+    const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
     initialContentRef.current = loaded.content
     useDocumentStore.getState().setDocumentIdentity(loaded.id, loaded.createdAt)
     useDocumentStore.getState().setCloudVersion(loaded.cloudVersion)
@@ -117,7 +125,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     // A fresh document is immediately persisted so a later reload with
     // ?draft=... finds it instead of regenerating under a new key.
     if (loaded.content === null) {
-      const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
       const templateParam = searchParams?.get("template") || undefined
       const def = templateParam ? getStartingTemplate(templateParam) : null
       const initialBlocks = def ? createDefaultBlocks(def) : []
@@ -184,9 +191,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
   }, [])
 
   useEffect(() => {
-    if (requestedId === lastRequestedIdRef.current) return
-    lastRequestedIdRef.current = requestedId
-
     const state = useDocumentStore.getState()
     if (state.id && state.id === requestedId && initialContentRef.current !== null) {
       useDocumentStore.getState().setIsLoaded(true)

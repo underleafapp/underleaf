@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeAll, beforeEach, vi } from "vitest"
+import { StrictMode } from "react"
 import { render, screen, waitFor } from "@testing-library/react"
 
 // The real createFileRoute requires an active router/generator context; other
@@ -134,12 +135,13 @@ beforeEach(() => {
   useEditorUIStore.setState({ rightSidebarOpen: true, rightSidebarTab: "preview" })
 })
 
-function renderPage() {
+function renderPage(strictMode = false) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const page = <NewPage />
   return render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <NewPage />
+        {strictMode ? <StrictMode>{page}</StrictMode> : page}
       </TooltipProvider>
     </QueryClientProvider>,
   )
@@ -207,6 +209,21 @@ describe("/new route", () => {
     expect(saved.version).toBe(2)
     expect(saved.content[0]).toMatchObject({ type: "p" })
     expect(typeof saved.id).toBe("string")
+  })
+
+  it("consumes fresh-document URL flags after hydration", async () => {
+    window.history.replaceState({}, "", "/new?draft=fresh-1&template=welcome&isNew=true")
+    loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "not-found" })
+
+    renderPage(true)
+
+    await screen.findByLabelText("Document title")
+    await waitFor(() => {
+      expect(new URL(window.location.href).search).toBe("?draft=fresh-1")
+    })
+    await waitFor(() => expect(saveDocumentV2Mock).toHaveBeenCalledTimes(1))
+    expect((saveDocumentV2Mock.mock.calls[0][0] as UnderleafDocument).content.length).toBeGreaterThan(1)
+    expect(loadDocumentV2Mock).not.toHaveBeenCalled()
   })
 
   it("renders the right side panel and AI Agent toggle", async () => {
