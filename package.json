@@ -22,6 +22,8 @@
     "test": "vitest",
     "test:run": "vitest run --maxWorkers=2",
     "test:coverage": "vitest run --coverage",
+    "test:pipeline": "vitest run --config vitest.pipeline.config.ts --maxWorkers=2",
+    "test:pipeline:coverage": "vitest run --config vitest.pipeline.config.ts --coverage --maxWorkers=2",
     "postinstall": "node scripts/patch-drawesome.mjs"
   },
   "dependencies": {

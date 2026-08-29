@@ -1,4 +1,4 @@
-import { escapeTypst } from "@/lib/templates/escape-typst"
+import { escapeTypst, escapeTypstString, sanitizeTypstText } from "@/lib/templates/escape-typst"
 import type { TText, TypstRenderContext } from "./types"
 
 const VARIABLE_RE = /\{\{(\w+)\}\}/g
@@ -26,6 +26,7 @@ function escapeRawBackticks(text: string): number {
 }
 
 function rawInline(text: string): string {
+  text = sanitizeTypstText(text)
   const ticks = "`".repeat(escapeRawBackticks(text))
   return `${ticks}${text}${ticks}`
 }
@@ -63,24 +64,27 @@ function renderLeaf(leaf: TText, ctx: TypstRenderContext): string {
  * Serialize Slate inline content (text leaves plus inline elements like
  * links and inline equations) directly to Typst — no Markdown intermediary.
  */
-export function serializeInline(children: unknown[], ctx: TypstRenderContext): string {
+export function serializeInline(children: unknown[] | undefined, ctx: TypstRenderContext): string {
   let out = ""
-  for (const child of children) {
+  for (const child of Array.isArray(children) ? children : []) {
     if (child === null || child === undefined) continue
     const node = child as Record<string, unknown>
-    if (typeof node.text === "string") {
+    if ("text" in node) {
       out += renderLeaf(node as TText, ctx)
       continue
     }
     switch (node.type) {
       case "a": {
         const url = typeof node.url === "string" ? node.url : ""
-        out += `#link("${url.replace(/"/g, '\\"')}")[${serializeInline(node.children as unknown[], ctx)}]`
+        out += `#link("${escapeTypstString(url)}")[${serializeInline(node.children as unknown[], ctx)}]`
         break
       }
       case "inline_equation": {
         const tex = typeof node.texExpression === "string" ? node.texExpression : ""
-        out += tex.trim() ? `$${convertLatexMath(tex)}$` : ""
+        if (tex.trim()) {
+          const converted = convertLatexMathSafely(tex)
+          out += converted ? `$${converted}$` : escapeTypst(tex)
+        }
         break
       }
       case "date": {
@@ -103,6 +107,17 @@ export function serializeInline(children: unknown[], ctx: TypstRenderContext): s
 
 // Re-exported here so every renderer shares one conversion entry point.
 import { convertLatexToTypstMath } from "@/lib/templates/markdown"
-function convertLatexMath(tex: string): string {
-  return convertLatexToTypstMath(tex).trim()
+export function convertLatexMathSafely(tex: string): string {
+  const converted = convertLatexToTypstMath(tex).trim()
+  if (!converted || /[`#\uFFFD]/.test(converted)) return ""
+
+  const stack: string[] = []
+  const pairs: Record<string, string> = { ")": "(", "]": "[", "}": "{" }
+  for (const char of converted) {
+    if (char === "(" || char === "[" || char === "{") stack.push(char)
+    if (char in pairs && stack.pop() !== pairs[char]) return ""
+  }
+  if (stack.length > 0) return ""
+  if (/[+*/=<>^_,|:]\s*$/.test(converted)) return ""
+  return converted
 }

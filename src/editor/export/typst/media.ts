@@ -45,8 +45,7 @@ function rememberMedia(key: string, value: { file: File; ext: string }): void {
   processedMediaCache.delete(key)
   processedMediaCache.set(key, value)
   while (processedMediaCache.size > MEDIA_CACHE_LIMIT) {
-    const oldest = processedMediaCache.keys().next().value
-    if (oldest === undefined) break
+    const oldest = processedMediaCache.keys().next().value as string
     processedMediaCache.delete(oldest)
   }
 }
@@ -68,48 +67,44 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
   const cached = remoteFileCache.get(url)
   if (cached) return cached
   const load = (async () => {
-  if (url.startsWith("data:")) {
-    const match = url.match(/^data:([^;,]+)(?:;[^,]*?)*(;base64)?,(.*)$/s)
-    if (!match) return null
-    const mimeType = match[1] || "application/octet-stream"
-    const isBase64 = Boolean(match[2])
-    const dataPart = match[3] || ""
-    try {
-      const bytes = isBase64
-        ? Uint8Array.from(atob(dataPart), (char) => char.charCodeAt(0))
-        : new TextEncoder().encode(decodeURIComponent(dataPart))
-      const ext = mimeType.split("/")[1]?.split("+")[0] || "bin"
-      return new File([bytes], `image.${ext}`, { type: mimeType })
-    } catch {
-      return null
+    if (url.startsWith("data:")) {
+      const comma = url.indexOf(",")
+      if (comma === -1) return null
+      const metadata = url.slice(5, comma)
+      const dataPart = url.slice(comma + 1)
+      const [declaredMimeType, ...parameters] = metadata.split(";")
+      const mimeType = declaredMimeType || "application/octet-stream"
+      const isBase64 = parameters.some((parameter) => parameter.toLowerCase() === "base64")
+      try {
+        const bytes = isBase64
+          ? Uint8Array.from(atob(dataPart), (char) => char.charCodeAt(0))
+          : new TextEncoder().encode(decodeURIComponent(dataPart))
+        const ext = mimeType.split("/")[1]?.split("+")[0] ?? "bin"
+        return new File([bytes], `image.${ext}`, { type: mimeType })
+      } catch {
+        return null
+      }
     }
-  }
-  if (url.startsWith("blob:") || url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/")) {
-    try {
-      // The shared request intentionally is not tied to one compile's abort
-      // signal. A later revision can reuse the bytes already in flight; the
-      // caller still checks its signal immediately after awaiting this value.
-      const res = await fetch(url)
-      if (!res.ok) return null
-      const blob = await res.blob()
-      const ext = blob.type.split("/")[1] || "png"
-      return new File([blob], `image.${ext}`, { type: blob.type })
-    } catch {
-      return null
+    if (url.startsWith("blob:") || url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/")) {
+      try {
+        // The shared request intentionally is not tied to one compile's abort
+        // signal. A later revision can reuse the bytes already in flight; the
+        // caller still checks its signal immediately after awaiting this value.
+        const res = await fetch(url)
+        if (!res.ok) return null
+        const blob = await res.blob()
+        const ext = blob.type.split("/")[1] || "png"
+        return new File([blob], `image.${ext}`, { type: blob.type })
+      } catch {
+        return null
+      }
     }
-  }
-  return null
+    return null
   })()
   remoteFileCache.set(url, load)
-  try {
-    const file = await load
-    if (!file) remoteFileCache.delete(url)
-    return file
-  } catch (error) {
-    remoteFileCache.delete(url)
-    if (signal?.aborted) throw error
-    return null
-  }
+  const file = await load
+  if (!file) remoteFileCache.delete(url)
+  return file
 }
 
 export async function resolvePlateMedia(

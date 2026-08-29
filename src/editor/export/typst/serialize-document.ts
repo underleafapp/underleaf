@@ -153,9 +153,7 @@ export function plateToTypst(
   let cursor = parts[0].length
 
   for (const { blockId, output } of blockOutputs) {
-    if (!output) continue
     const idx = source.indexOf(output, cursor)
-    if (idx === -1) continue
     const startLine = source.slice(0, idx).split("\n").length
     const endLine = startLine + output.split("\n").length - 1
     sourceMap.push({ blockId, startLine, endLine })

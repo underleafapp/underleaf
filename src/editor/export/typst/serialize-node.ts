@@ -1,14 +1,14 @@
 import type { TElement } from "platejs"
-import { escapeTypst, typstStr } from "@/lib/templates/escape-typst"
-import { convertLatexToTypstMath } from "@/lib/templates/markdown"
+import { escapeTypst, escapeTypstString, sanitizeTypstText, typstStr } from "@/lib/templates/escape-typst"
 import { applyBlockFont } from "@/lib/templates/render"
-import { serializeInline } from "./serialize-text"
+import { convertLatexMathSafely, serializeInline } from "./serialize-text"
 import type { TypstRenderContext, TypstRenderer } from "./types"
 
 function serializeChildren(node: TElement, ctx: TypstRenderContext): string {
   if (!node.children || !Array.isArray(node.children)) return ""
   return node.children
     .map((child) => {
+      if (child === null || child === undefined || typeof child !== "object") return ""
       const el = child as Record<string, unknown>
       if (typeof el.text === "string") {
         return serializeInline([child], ctx)
@@ -80,7 +80,7 @@ function renderHr(): string {
 }
 
 function renderCodeBlock(node: TElement): string {
-  const lang = typeof node.lang === "string" ? node.lang : ""
+  const lang = typeof node.lang === "string" ? node.lang.replace(/[^A-Za-z0-9_+#.-]/g, "") : ""
   const lines: string[] = []
   if (Array.isArray(node.children)) {
     for (const child of node.children) {
@@ -92,8 +92,11 @@ function renderCodeBlock(node: TElement): string {
       }
     }
   }
-  const rawCode = lines.join("\n")
-  return `\`\`\`${lang}\n${rawCode}\n\`\`\``
+  const rawCode = sanitizeTypstText(lines.join("\n"))
+  let longestRun = 0
+  for (const match of rawCode.matchAll(/`+/g)) longestRun = Math.max(longestRun, match[0].length)
+  const fence = "`".repeat(Math.max(3, longestRun + 1))
+  return `${fence}${lang}\n${rawCode}\n${fence}`
 }
 
 function renderTable(node: TElement, ctx: TypstRenderContext): string {
@@ -143,7 +146,8 @@ function renderTable(node: TElement, ctx: TypstRenderContext): string {
 function renderEquation(node: TElement): string {
   const tex = typeof node.texExpression === "string" ? node.texExpression : ""
   if (!tex.trim()) return ""
-  const converted = convertLatexToTypstMath(tex).trim()
+  const converted = convertLatexMathSafely(tex)
+  if (!converted) return escapeTypst(tex)
   const caption = typeof node.caption === "string" ? node.caption.trim() : ""
   if (caption) {
     return `#figure(
@@ -167,7 +171,7 @@ function renderCallout(node: TElement, ctx: TypstRenderContext): string {
   #grid(
     columns: (auto, 1fr),
     gutter: 8pt,
-    [${icon}],
+    [${escapeTypst(icon)}],
     [${inner.replace(/\n/g, "\n    ")}]
   )
 ]`
@@ -182,17 +186,29 @@ function renderPageBreak(): string {
   return `#pagebreak()`
 }
 
+function safeWidth(value: unknown): string {
+  if (typeof value !== "string") return "100%"
+  const width = value.trim()
+  return /^(?:\d+(?:\.\d+)?)(?:%|pt|cm|mm|in|em|fr)$/.test(width) ? width : "100%"
+}
+
+function safeMediaPath(path: string): string {
+  return escapeTypstString(path)
+}
+
 function renderImage(node: TElement): string {
-  const imageId = typeof node._imageId === "string" ? node._imageId : typeof node.id === "string" ? node.id : ""
+  const explicitImageId = typeof node._imageId === "string" ? node._imageId : ""
   const ext = typeof node._ext === "string" ? node._ext : "png"
   const url = typeof node.url === "string" ? node.url : ""
-  const width = typeof node.width === "string" ? node.width : "100%"
+  const fallbackId = typeof node.id === "string" ? node.id : ""
+  const imageId = explicitImageId || (!url ? fallbackId : "")
+  const width = safeWidth(node.width)
   const caption = typeof node.caption === "string" ? node.caption.trim() : ""
 
   const path = imageId ? `/images/${imageId}.${ext}` : url
   if (!path) return ""
 
-  const imgStr = `image("${path}", width: ${width})`
+  const imgStr = `image("${safeMediaPath(path)}", width: ${width})`
   if (caption) {
     return `#figure(
   ${imgStr},
@@ -206,12 +222,12 @@ function renderImage(node: TElement): string {
 function renderMermaid(node: TElement): string {
   const imageId = typeof node._imageId === "string" ? node._imageId : typeof node.id === "string" ? node.id : ""
   const ext = typeof node._ext === "string" ? node._ext : "svg"
-  const width = typeof node.width === "string" ? node.width : "100%"
+  const width = safeWidth(node.width)
   const caption = typeof node.caption === "string" ? node.caption.trim() : ""
 
   if (imageId) {
     const path = `/images/${imageId}.${ext}`
-    const imgStr = `image("${path}", width: ${width})`
+    const imgStr = `image("${safeMediaPath(path)}", width: ${width})`
     if (caption) {
       return `#figure(
   ${imgStr},
@@ -230,12 +246,12 @@ function renderMermaid(node: TElement): string {
 function renderDrawing(node: TElement): string {
   const imageId = typeof node._imageId === "string" ? node._imageId : typeof node.id === "string" ? node.id : ""
   const ext = typeof node._ext === "string" ? node._ext : "svg"
-  const width = typeof node.width === "string" ? node.width : "100%"
+  const width = safeWidth(node.width)
   const caption = typeof node.caption === "string" ? node.caption.trim() : ""
 
   if (imageId) {
     const path = `/images/${imageId}.${ext}`
-    const imgStr = `image("${path}", width: ${width})`
+    const imgStr = `image("${safeMediaPath(path)}", width: ${width})`
     if (caption) {
       return `#figure(
   ${imgStr},
@@ -412,7 +428,8 @@ const nodeRenderers: Record<string, TypstRenderer> = {
 }
 
 export function renderNode(node: TElement, ctx: TypstRenderContext): string {
-  const renderer = nodeRenderers[node.type]
+  if (!node || typeof node !== "object") return ""
+  const renderer = typeof node.type === "string" ? nodeRenderers[node.type] : undefined
   let output = renderer ? renderer(node, ctx) : serializeChildren(node, ctx)
   if (typeof node.fontFamily === "string" && node.fontFamily) {
     output = applyBlockFont(output, node.fontFamily)
