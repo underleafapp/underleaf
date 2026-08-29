@@ -50,6 +50,7 @@ import { Analytics, trackEvent } from '@/lib/analytics';
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
 import { PdfViewer } from '@/components/pdf-viewer';
+import { hasUploadingImages, useUploadStore } from '@/lib/upload-store';
 
 export interface ExportDialogProps {
   open: boolean;
@@ -151,6 +152,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const publishing = useDocumentStore((s) => s.publishing);
   const setPublishing = useDocumentStore((s) => s.setPublishing);
   const variables = useDocumentStore((s) => s.variables);
+  const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
 
   // PDF Preview State
   const [pdfBytes, setPdfBytes] = React.useState<Uint8Array | null>(null);
@@ -218,7 +220,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [open, format, retryNonce, title, publishing, variables, editor]);
+  }, [open, format, retryNonce, title, publishing, variables, editor, isUploadingImages]);
 
   // Clean up PDF blob URL
   React.useEffect(() => {
@@ -410,7 +412,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     underleaf: 'Download backup',
   }[format];
 
-  const exportDisabled = (format === 'pdf' && (previewState !== 'ready' || !pdfBytes)) || isExportingDocx;
+  const exportDisabled = (format === 'pdf' && (previewState !== 'ready' || !pdfBytes || isUploadingImages)) || isExportingDocx;
 
   const setSelectedFormat = (nextFormat: ExportFormat) => {
     setFormat(nextFormat);

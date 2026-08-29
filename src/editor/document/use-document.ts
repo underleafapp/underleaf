@@ -86,6 +86,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
 
   const initialContentRef = useRef<Value | null>(null)
   const lastRequestedIdRef = useRef<string | null | undefined>(undefined)
+  const loadGenerationRef = useRef(0)
 
   const hydrate = useCallback(async (loaded: {
     id: string
@@ -96,7 +97,8 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     publishing?: UnderleafDocument["publishing"]
     variables?: UnderleafDocument["variables"]
     cloudVersion?: number
-  }) => {
+  }, isCurrent: () => boolean = () => true) => {
+    if (!isCurrent()) return
     initialContentRef.current = loaded.content
     useDocumentStore.getState().setDocumentIdentity(loaded.id, loaded.createdAt)
     useDocumentStore.getState().setCloudVersion(loaded.cloudVersion)
@@ -161,10 +163,12 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       useDocumentStore.getState().setSaveStatus("saving")
       try {
         const { version } = await saveDocumentV2(doc)
+        if (!isCurrent()) return
         useDocumentStore.getState().setCloudVersion(version)
         useDocumentStore.getState().markSaved()
         useDocumentStore.getState().setSaveStatus("saved")
       } catch (err) {
+        if (!isCurrent()) return
         useDocumentStore.getState().setSaveStatus("error")
         logger.warn(`[document] initial save failed: ${err instanceof Error ? err.message : String(err)}`)
         captureSentryExceptionDeferred(err instanceof Error ? err : new Error(String(err)), { context: "initialDocumentSave" })
@@ -176,7 +180,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       useDocumentStore.getState().markSaved()
       useDocumentStore.getState().setSaveStatus("saved")
     }
-    useDocumentStore.getState().setIsLoaded(true)
+    if (isCurrent()) useDocumentStore.getState().setIsLoaded(true)
   }, [])
 
   useEffect(() => {
@@ -188,6 +192,10 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       useDocumentStore.getState().setIsLoaded(true)
       return
     }
+
+    const controller = new AbortController()
+    const generation = ++loadGenerationRef.current
+    const isCurrent = () => generation === loadGenerationRef.current && !controller.signal.aborted
 
     ;(async () => {
       const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
@@ -202,11 +210,13 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
           content: null,
           folderId: urlFolderId,
           createdAt: null,
-        })
+        }, isCurrent)
+        if (!isCurrent()) return
         return
       }
 
-      const result = await loadDocumentV2(requestedId)
+      const result = await loadDocumentV2(requestedId, { signal: controller.signal })
+      if (!isCurrent()) return
       if (result.ok) {
         await hydrate({
           id: result.document.id,
@@ -217,7 +227,8 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
           publishing: result.document.publishing,
           variables: result.document.variables,
           cloudVersion: result.cloudVersion,
-        })
+        }, isCurrent)
+        if (!isCurrent()) return
         return
       }
       switch (result.reason) {
@@ -228,7 +239,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
             title: "Untitled document",
             content: null,
             createdAt: null,
-          })
+          }, isCurrent)
           break
         case "legacy-format":
           useDocumentStore.getState().setErrorReason("legacy-format")
@@ -248,7 +259,15 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
           useDocumentStore.getState().setIsLoaded(true)
           break
       }
-    })()
+    })().catch((err) => {
+      if (err instanceof DOMException && err.name === "AbortError") return
+      if (isCurrent()) {
+        logger.warn(`[document] hydration failed: ${err instanceof Error ? err.message : String(err)}`)
+        useDocumentStore.getState().setErrorReason("network")
+        useDocumentStore.getState().setIsLoaded(true)
+      }
+    })
+    return () => controller.abort()
   }, [requestedId, hydrate])
 
   return {
@@ -280,6 +299,7 @@ export interface UseDocumentAutosaveResult {
 export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveResult {
   const editorRef = useRef(editor)
   editorRef.current = editor
+  const boundDocumentIdRef = useRef(useDocumentStore.getState().id)
 
   const lastSavedRevisionRef = useRef(useDocumentStore.getState().savedRevision)
   const inFlightRef = useRef(false)
@@ -290,7 +310,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
 
   const captureSnapshot = useCallback((type: "auto_save" | "manual_save") => {
     const s = useDocumentStore.getState()
-    if (!s.id || s.saveStatus === "saving") return
+    if (!s.id || s.id !== boundDocumentIdRef.current || s.saveStatus === "saving") return
     lastSnapshotTimeRef.current = Date.now()
     void saveDocumentSnapshot(s.id, {
       content: toDocumentContent(editorRef.current.children),
@@ -304,6 +324,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
 
   const saveNow = useCallback(async (): Promise<void> => {
     const s = useDocumentStore.getState()
+    if (!s.id || s.id !== boundDocumentIdRef.current) return
     const revision = s.globalRevision
     if (revision === lastSavedRevisionRef.current) {
       s.setSaveStatus("saved")
@@ -369,6 +390,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
   }
 
   const onValueChange = useCallback(() => {
+    if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
     if (!firstInputReportedRef.current) {
       firstInputReportedRef.current = true
       markPerformance("underleaf.first-input")
@@ -413,61 +435,25 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     const handleVisibility = () => {
       if (!document.hidden) return
       const s = useDocumentStore.getState()
-      if (s.globalRevision === s.savedRevision || inFlightRef.current) return
-      const revision = s.globalRevision
-      const now = toIsoTimestamp()
-      const doc: UnderleafDocument = {
-        version: 2,
-        id: s.id,
-        title: s.title,
-        content: toDocumentContent(editorRef.current.children),
-        folderId: s.folderId,
-        variables: s.variables,
-        publishing: s.publishing,
-        createdAt: s.createdAt ?? now,
-        updatedAt: now,
-      }
-      saveDocumentV2(doc, { clientVersion: s.cloudVersion, keepalive: true })
-        .then(({ version }) => {
-          const current = useDocumentStore.getState()
-          current.setCloudVersion(version)
-          lastSavedRevisionRef.current = revision
-          current.markSaved(revision)
-        })
-        .catch((err) => {
-          logger.warn(`[document] visibility save failed: ${err instanceof Error ? err.message : String(err)}`)
-          captureSentryExceptionDeferred(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
-        })
+      if (s.globalRevision === s.savedRevision) return
+      // Visibility saves use the same debounced queue as autosaves. This
+      // prevents two PUTs from sharing one cloud version and makes an
+      // in-flight autosave's pending revision win deterministically.
+      void debouncedSave.flush()
     }
 
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       const s = useDocumentStore.getState()
-      if (s.globalRevision === s.savedRevision || inFlightRef.current) return
+      if (s.globalRevision === s.savedRevision) return
+      if (inFlightRef.current) {
+        pendingSaveRef.current = true
+        event.preventDefault()
+        event.returnValue = ""
+        return
+      }
       event.preventDefault()
       event.returnValue = ""
-      const revision = s.globalRevision
-      const now = toIsoTimestamp()
-      const doc: UnderleafDocument = {
-        version: 2,
-        id: s.id,
-        title: s.title,
-        content: toDocumentContent(editorRef.current.children),
-        folderId: s.folderId,
-        variables: s.variables,
-        publishing: s.publishing,
-        createdAt: s.createdAt ?? now,
-        updatedAt: now,
-      }
-      saveDocumentV2(doc, { clientVersion: s.cloudVersion, keepalive: true })
-        .then(({ version }) => {
-          const current = useDocumentStore.getState()
-          current.setCloudVersion(version)
-          lastSavedRevisionRef.current = revision
-          current.markSaved(revision)
-        })
-        .catch((err) => {
-          logger.warn(`[document] beforeunload save failed: ${err instanceof Error ? err.message : String(err)}`)
-        })
+      void debouncedSave.flush()
     }
 
     document.addEventListener("visibilitychange", handleVisibility)

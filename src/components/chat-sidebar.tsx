@@ -13,6 +13,8 @@ import { defaultPdfOptions } from "@/lib/pdf-options"
 import type { PdfOptions } from "@/lib/api"
 import type { Block } from "@/types/block"
 import { cn } from "@/lib/utils"
+import { compilePlateToPdf } from "@/editor/export/typst/compile"
+import { CompileError } from "@/lib/typst"
 
 export interface ChatSidebarProps {
   editor: PlateEditor
@@ -39,6 +41,7 @@ export function ChatSidebar({
   const title = useDocumentStore((s) => s.title)
   const setTitle = useDocumentStore((s) => s.setTitle)
   const draftId = useDocumentStore((s) => s.id)
+  const variables = useDocumentStore((s) => s.variables)
   const [status, setStatus] = React.useState<"idle" | "thinking" | "waiting" | "compiling">("idle")
   const [pdfOptions, setPdfOptions] = React.useState<PdfOptions>(defaultPdfOptions)
 
@@ -53,11 +56,32 @@ export function ChatSidebar({
     (newBlocks: Block[]) => {
       const newPlateNodes = blocksToPlateNodes(newBlocks)
       editor.tf.withoutNormalizing(() => {
-        // Replace all nodes in editor
+        // Apply an id-based patch. The agent protocol remains Block-shaped,
+        // but the editor is updated through native Plate transforms so an
+        // unchanged node keeps every plugin field the protocol does not know.
+        const currentIds = new Set(editor.children.map((node: any) => node?.id))
         for (let i = editor.children.length - 1; i >= 0; i--) {
-          editor.tf.removeNodes({ at: [i] })
+          if (!currentIds.has((editor.children[i] as any)?.id) || !newBlocks.some((block) => block.id === (editor.children[i] as any)?.id)) {
+            editor.tf.removeNodes({ at: [i] })
+          }
         }
-        editor.tf.insertNodes(newPlateNodes, { at: [0], select: false })
+        for (let i = 0; i < newPlateNodes.length; i++) {
+          const desired = newPlateNodes[i]
+          const current = editor.children[i] as any
+          if (!current) {
+            editor.tf.insertNodes(desired, { at: [i], select: false })
+            continue
+          }
+          if (current?.id === (desired as any)?.id) {
+            if (typeof editor.tf.setNodes === "function") editor.tf.setNodes(desired as any, { at: [i] })
+            continue
+          }
+          editor.tf.removeNodes({ at: [i] })
+          editor.tf.insertNodes(desired, { at: [i], select: false })
+        }
+        if (editor.children.length < newPlateNodes.length) {
+          editor.tf.insertNodes(newPlateNodes.slice(editor.children.length), { at: [editor.children.length], select: false })
+        }
       })
       useDocumentStore.getState().touchContent()
     },
@@ -70,6 +94,30 @@ export function ChatSidebar({
     },
     [setTitle]
   )
+
+  const handleComplete = React.useCallback(async (_nextBlocks: Block[], nextTitle: string, nextPdfOptions: PdfOptions) => {
+    // The agent protocol remains Block-shaped for compatibility, but the
+    // editor and compiler both consume the same current Plate tree. The
+    // native patch above has already applied the accepted changes by the time
+    // the agent asks us to compile.
+    const value = editor.children as Value
+    try {
+      const result = await compilePlateToPdf(value, {
+        title: nextTitle,
+        publishing: { ...nextPdfOptions },
+        variables,
+      })
+      return { success: true, sourceMap: result.sourceMap, diagnostics: result.diagnostics }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Compilation failed"
+      return {
+        success: false,
+        error: message,
+        sourceMap: error instanceof CompileError ? error.sourceMap : undefined,
+        diagnostics: error instanceof CompileError ? error.diagnostics : undefined,
+      }
+    }
+  }, [editor, variables])
 
   const renderContent = (isMobileSheet = false) => (
     <div className={cn(
@@ -116,6 +164,7 @@ export function ChatSidebar({
           onTitleChange={handleTitleChange}
           onPdfOptionsChange={setPdfOptions}
           onStatusChange={setStatus}
+          onComplete={handleComplete}
           draftId={draftId}
           embedded
           active={isMobileSheet ? Boolean(mobileOpen) : open}

@@ -10,8 +10,8 @@ import {
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { SignInDialog } from "@/components/sign-in-dialog"
-import { submitCompile, warmTypst } from "@/lib/api"
-import { getStorage, downloadBlob } from "@/lib/storage-adapter"
+import { warmTypst } from "@/lib/api"
+import { downloadBlob } from "@/lib/storage-adapter"
 import { loadDocumentV2 } from "@/editor/document/storage"
 import { compilePlateToPdf } from "@/editor/export/typst/compile"
 import { CompileError } from "@/lib/typst"
@@ -102,6 +102,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
     }
 
     let cancelled = false
+    const controller = new AbortController()
     setBusy("loading")
     setError(null)
     setTitle("")
@@ -114,8 +115,8 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
     ;(async () => {
       try {
-        const v2Result = await loadDocumentV2(draftId)
-        if (cancelled) return
+        const v2Result = await loadDocumentV2(draftId, { signal: controller.signal })
+        if (cancelled || controller.signal.aborted) return
 
         let pdfBytes: Uint8Array<ArrayBuffer>
         let safeTitle: string
@@ -125,26 +126,17 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
           const res = await compilePlateToPdf(v2Result.document.content as unknown as Value, {
             publishing: v2Result.document.publishing,
             variables: v2Result.document.variables,
-          })
+          }, controller.signal)
           if (cancelled) return
           pdfBytes = res.pdf
           safeTitle = v2Result.document.title || "Untitled Document"
         } else if (v2Result.reason === "legacy-format") {
-          const draft = await getStorage().load(draftId)
-          if (cancelled) return
-          if (!draft) {
-            setBusy(null)
-            setError({
-              heading: "Document not found",
-              message: `No document with id “${draftId}” was found. It may have been deleted, or you may not have access to it.`,
-            })
-            return
-          }
-          setBusy("compiling")
-          const result = await submitCompile(draft.title, draft.blocks, draft.pdfOptions, draft.variables)
-          if (cancelled) return
-          pdfBytes = result.pdf
-          safeTitle = typeof draft.title === "string" ? draft.title : "Untitled Document"
+          setBusy(null)
+          setError({
+            heading: "Legacy document format",
+            message: "This document must be migrated before it can be previewed with the Plate-native PDF pipeline.",
+          })
+          return
         } else if (v2Result.reason === "not-found") {
           setBusy(null)
           setError({
@@ -179,6 +171,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
     return () => {
       cancelled = true
+      controller.abort()
       if (urlRef.current) {
         URL.revokeObjectURL(urlRef.current)
         urlRef.current = null

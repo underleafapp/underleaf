@@ -41,21 +41,41 @@ export const PUBLISHING_SCHEMA = z
 
 export type PublishingSettings = z.infer<typeof PUBLISHING_SCHEMA>
 
-/**
- * Top-level plate element. Nested descendants are deliberately not
- * deep-validated here — Plate normalization owns that. Persistence must know
- * that every top-level block carries a stable id (node.id is Underleaf's
- * domain identity for comments, AI, source maps, diagnostics and links) and a
- * type, nothing more.
- */
-export const CONTENT_ELEMENT_SCHEMA = z
-  .object({
-    id: z.string().min(1),
-    type: z.string().min(1),
-  })
-  .passthrough()
+/** Plate persistence nodes are recursively checked at the storage boundary.
+ * Plugin-specific fields remain open, but malformed descendants and duplicate
+ * identities must never be written as a document that cannot be reopened. */
+const PLATE_NODE_SCHEMA: z.ZodType<unknown> = z.lazy(() => z.union([
+  z.object({ text: z.string() }).passthrough(),
+  z.object({
+    id: z.string().min(1).optional(),
+    type: z.string().min(1).optional(),
+    children: z.array(PLATE_NODE_SCHEMA),
+  }).passthrough(),
+]))
 
-export const CONTENT_SCHEMA = z.array(CONTENT_ELEMENT_SCHEMA)
+export const CONTENT_ELEMENT_SCHEMA = z.object({
+  id: z.string().min(1),
+  type: z.string().min(1),
+  children: z.array(PLATE_NODE_SCHEMA),
+}).passthrough()
+
+export const CONTENT_SCHEMA = z.array(CONTENT_ELEMENT_SCHEMA).superRefine((nodes, ctx) => {
+  const ids = new Set<string>()
+  const visit = (value: unknown, path: Array<string | number>) => {
+    if (!value || typeof value !== "object") return
+    const node = value as { id?: unknown; children?: unknown }
+    if (typeof node.id === "string") {
+      if (ids.has(node.id)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...path, "id"], message: "Duplicate block id" })
+      }
+      ids.add(node.id)
+    }
+    if (Array.isArray(node.children)) {
+      node.children.forEach((child, index) => visit(child, [...path, "children", index]))
+    }
+  }
+  nodes.forEach((node, index) => visit(node, [index]))
+})
 
 export type DocumentContent = z.infer<typeof CONTENT_SCHEMA>
 

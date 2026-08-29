@@ -101,4 +101,18 @@ describe("block-bridge", () => {
     expect(nodes[2].type).toBe("toc")
     expect(nodes[2].title).toBe("Contents")
   })
+
+  it("round-trips marked and plugin-rich nodes without flattening them", () => {
+    const original = {
+      id: "rich-1",
+      type: "p",
+      align: "center",
+      children: [
+        { text: "Bold", bold: true, link: "https://example.com" },
+        { text: " and italic", italic: true },
+      ],
+    }
+    const [roundTripped] = blocksToPlateNodes(plateNodesToBlocks([original] as any)) as any
+    expect(roundTripped).toEqual(original)
+  })
 })

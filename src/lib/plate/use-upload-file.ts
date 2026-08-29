@@ -1,6 +1,8 @@
 import * as React from 'react';
 
 import { uploadWithRetry } from '@/lib/upload-service';
+import { useUploadStore } from '@/lib/upload-store';
+import { toast } from 'sonner';
 
 export interface UploadedFile {
   url: string
@@ -15,30 +17,65 @@ interface UseUploadFileResult {
   uploadedFile?: UploadedFile
   uploadingFile?: File
   uploadFile: (file: File) => void
+  error?: string
 }
 
-export function useUploadFile(): UseUploadFileResult {
+function isAbortError(error: unknown): boolean {
+  return !!error && typeof error === 'object' && (error as { name?: unknown }).name === 'AbortError'
+}
+
+export function useUploadFile(uploadKey?: string): UseUploadFileResult {
   const [isUploading, setIsUploading] = React.useState(false)
   const [progress, setProgress] = React.useState(0)
   const [uploadedFile, setUploadedFile] = React.useState<UploadedFile>()
   const [uploadingFile, setUploadingFile] = React.useState<File>()
+  const [error, setError] = React.useState<string>()
+  const controllerRef = React.useRef<AbortController | null>(null)
+  const activeUploadIdRef = React.useRef<string | null>(null)
+  const mountedRef = React.useRef(true)
+  const startUpload = useUploadStore((s) => s.startUpload)
+  const setUploadStatus = useUploadStore((s) => s.setStatus)
+  const setUploadProgress = useUploadStore((s) => s.setProgress)
+  const removeUpload = useUploadStore((s) => s.removeUpload)
+
+  React.useEffect(() => () => {
+    mountedRef.current = false
+    controllerRef.current?.abort()
+    if (activeUploadIdRef.current) removeUpload(activeUploadIdRef.current)
+  }, [removeUpload])
 
   const uploadFile = React.useCallback((file: File) => {
+    if (!file || !file.type.startsWith('image/')) {
+      const message = 'Only image files are supported here.'
+      setError(message)
+      toast.error(message)
+      return
+    }
+    controllerRef.current?.abort()
+    const uploadId = uploadKey || crypto.randomUUID()
+    activeUploadIdRef.current = uploadId
+    const controller = new AbortController()
+    controllerRef.current = controller
+    startUpload(uploadId, 'draft-image')
+    setUploadStatus(uploadId, 'compressing')
     setUploadingFile(file)
     setIsUploading(true)
     setUploadedFile(undefined)
     setProgress(0)
+    setError(undefined)
 
     const draftId = typeof window === 'undefined'
       ? ''
       : new URLSearchParams(window.location.search).get('draft') ?? ''
 
-    void uploadWithRetry(crypto.randomUUID(), file, {
+    void uploadWithRetry(uploadId, file, {
       type: 'draft-image',
       draftId,
+      signal: controller.signal,
       compress: true,
-      onProgress: setProgress,
+      onProgress: (pct) => { setUploadProgress(uploadId, pct); setProgress(pct) },
     }).then((result) => {
+      if (!mountedRef.current) return
       setProgress(100)
       setUploadedFile({
         url: result.url,
@@ -47,10 +84,16 @@ export function useUploadFile(): UseUploadFileResult {
         size: file.size,
       })
       setIsUploading(false)
-    }).catch(() => {
+      setUploadStatus(uploadId, 'done')
+    }).catch((err: unknown) => {
+      if (!mountedRef.current || isAbortError(err)) return
+      const message = err instanceof Error ? err.message : 'Image upload failed'
+      setError(message)
+      setUploadStatus(uploadId, 'error', message)
+      toast.error(message)
       setIsUploading(false)
     })
-  }, [])
+  }, [setUploadProgress, setUploadStatus, startUpload, uploadKey])
 
-  return { isUploading, progress, uploadedFile, uploadingFile, uploadFile }
+  return { isUploading, progress, uploadedFile, uploadingFile, uploadFile, error }
 }

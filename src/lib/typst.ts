@@ -429,16 +429,6 @@ async function waitForEngine(
   return { initWaitMs: Math.round(performance.now() - started), engineWasReady }
 }
 
-// Upper bound for waiting on a previous compile's wasm promise to settle
-// before the next compile starts. The compiler is a single shared instance,
-// so every compile path is serialized on a module-level queue and the next
-// compile drains the previous one first — otherwise interleaved
-// reset()/addSource()/mapShadow() calls corrupt each other (e.g. an equation
-// preview racing a document compile). A compile that has not settled after
-// this long is stuck in an internal await; we proceed and let the next
-// compile's reset() recover.
-const COMPILE_SETTLE_TIMEOUT = 10_000
-
 let compileTail: Promise<void> = Promise.resolve()
 let inFlightCompile: Promise<unknown> | null = null
 
@@ -446,20 +436,10 @@ async function waitForInFlightCompile(): Promise<void> {
   const pending = inFlightCompile
   inFlightCompile = null
   if (!pending) return
-  let cap: ReturnType<typeof setTimeout> | null = null
-  const settled = await Promise.race([
-    pending.then(
-      () => true,
-      () => true,
-    ),
-    new Promise<false>((resolve) => {
-      cap = setTimeout(() => resolve(false), COMPILE_SETTLE_TIMEOUT)
-    }),
-  ])
-  if (cap) clearTimeout(cap)
-  if (!settled) {
-    logger.warn("Previous compilation did not settle; proceeding with a fresh compiler reset")
-  }
+  // Abort only stops the caller waiting for a result; typst-ts does not
+  // cancel the underlying WASM operation. Never reset the shared compiler
+  // while that operation is still mutating its state.
+  await pending.then(() => undefined, () => undefined)
 }
 
 /**
