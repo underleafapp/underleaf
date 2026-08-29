@@ -189,6 +189,7 @@ export function scrollToBlock(url: string) {
 export interface EditorBlocksNavProps {
   editor: PlateEditor
   nodes?: Value
+  minItems?: number
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>
   className?: string
   onItemClick?: (item: TOCItemType) => void
@@ -200,6 +201,7 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
   className,
   onItemClick,
   nodes: suppliedNodes,
+  minItems = 1,
 }: EditorBlocksNavProps) {
   const items = useMemo(() => {
     try {
@@ -270,7 +272,7 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
     [onItemClick]
   )
 
-  if (items.length === 0) return null
+  if (items.length < minItems) return null
 
   return (
     <div

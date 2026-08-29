@@ -7,7 +7,6 @@ import type { ReactNode } from "react"
 export interface SidebarSectionProps {
   id: string
   title: string
-  count?: number
   defaultOpen?: boolean
   action?: ReactNode
   children: ReactNode
@@ -17,7 +16,6 @@ export interface SidebarSectionProps {
 export function SidebarSection({
   id,
   title,
-  count,
   defaultOpen = true,
   action,
   children,
@@ -37,8 +35,24 @@ export function SidebarSection({
         <button
           type="button"
           onClick={toggleOpen}
-          className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring rounded px-0.5 py-0.5"
+          className="flex flex-1 items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring rounded px-0.5 py-0.5"
           aria-expanded={isOpen}
+        >
+          <span>{title}</span>
+        </button>
+
+        {action && (
+          <div className="order-2 opacity-0 group-hover/header:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
+            {action}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={toggleOpen}
+          className="order-3 flex size-6 items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring rounded"
+          aria-expanded={isOpen}
+          aria-label={`${isOpen ? "Collapse" : "Expand"} ${title}`}
         >
           <CaretDownIcon
             className={cn(
@@ -47,19 +61,7 @@ export function SidebarSection({
             )}
             weight="bold"
           />
-          <span>{title}</span>
-          {count !== undefined && count > 0 && (
-            <span className="text-[10px] text-muted-foreground/50 tabular-nums ml-1">
-              ({count})
-            </span>
-          )}
         </button>
-
-        {action && (
-          <div className="opacity-0 group-hover/header:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
-            {action}
-          </div>
-        )}
       </div>
 
       {isOpen && <div className="space-y-0.5 mt-0.5">{children}</div>}

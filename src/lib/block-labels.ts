@@ -17,6 +17,8 @@ export interface BlockLabel {
  * `undefined` means the option is enabled (the PdfOptions defaults).
  */
 export interface BlockLabelOptions {
+  /** Omitted means headings are unnumbered and cannot be Typst references. */
+  headingNumbering?: string
   figureLabels?: boolean
   tableLabels?: boolean
   mathLabels?: boolean
@@ -50,10 +52,11 @@ function headingEmitsLabel(data: Record<string, unknown>): boolean {
   return !!str(data, "text").trim()
 }
 
-function sectionEmitsLabel(data: Record<string, unknown>): boolean {
+function sectionEmitsLabel(data: Record<string, unknown>, opts?: BlockLabelOptions): boolean {
   // The renderer checks the markdown-rendered content, so render it first —
   // sectionEmitsOutput sees exactly the string renderSection checks.
   return (
+    !!opts?.headingNumbering &&
     sectionLabelIsReferenceable(data) &&
     sectionEmitsOutput({ ...data, content: renderMarkdown(str(data, "content")) })
   )

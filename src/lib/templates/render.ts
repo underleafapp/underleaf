@@ -85,7 +85,6 @@ const defaultOptions: PdfOptions = {
   fontSize: 0,
   lineSpacing: 0,
   justify: false,
-  headingNumbering: "1.1",
   figureNumbering: "1.1",
   tableNumbering: "1.1",
   mathNumbering: "1.1",
@@ -458,7 +457,7 @@ function numberingStyle(s?: string): string {
     "1": '"1"', "1.1": '"1.1"', "1.1.1": '"1.1.1"',
     I: '"I"', "I.1": '"I.1"', a: '"a"', "a.1": '"a.1"',
   }
-  return valid[s || "1.1"] || '"1.1"'
+  return s ? (valid[s] || "none") : "none"
 }
 
 function renderPageSetup(title: string, opts: PdfOptions): string {
@@ -552,6 +551,11 @@ export function renderTemplate(
     ...b,
     data: resolveBlockData(b.data, context),
   }))
+  const unnumberedSectionLabels = !opts.headingNumbering
+    ? new Set(resolvedBlocks
+      .filter((block) => block.type === "section" && typeof block.data?.label === "string")
+      .map((block) => sanitizeLabel(block.data.label)))
+    : new Set<string>()
 
   const parts: string[] = []
   parts.push(renderPageSetup(resolvedTitle, opts))
@@ -568,6 +572,9 @@ export function renderTemplate(
   }
 
   for (const block of resolvedBlocks) {
+    if (block.type === "ref" && unnumberedSectionLabels.has(sanitizeLabel(String(block.data?.target || "")))) {
+      continue
+    }
     const render = (renderers as any)[block.type]
     if (!render) continue
     let out = render(block.data, opts)

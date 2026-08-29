@@ -55,6 +55,7 @@ export function DocumentEditorHeader({
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
   const folderId = useDocumentStore((s) => s.folderId);
+  const saveStatus = useDocumentStore((s) => s.saveStatus);
 
   const { data: folders = [] } = useFolders();
   const folderBreadcrumbs = React.useMemo(() => getFolderBreadcrumbs(folders, folderId ?? null), [folders, folderId]);
@@ -66,10 +67,22 @@ export function DocumentEditorHeader({
   const setSettingsOpen = onDocumentSettingsOpenChange ?? setInternalSettingsOpen;
 
   const lastFolder = folderBreadcrumbs.length > 0 ? folderBreadcrumbs[folderBreadcrumbs.length - 1] : null;
+  const statusLabel = saveStatus === 'saved'
+    ? 'Saved'
+    : saveStatus === 'saving'
+      ? 'Saving'
+      : saveStatus === 'error'
+        ? 'Save failed'
+        : saveStatus === 'conflict'
+          ? 'Save conflict'
+          : 'Unsaved changes';
 
   return (
     <>
       <header className="sticky top-0 z-30 relative flex h-13 items-center justify-between border-b border-border/60 bg-background px-2.5 sm:px-3.5 shrink-0">
+        <div role="status" aria-label={`Document status: ${statusLabel}`} className="sr-only">
+          {statusLabel}
+        </div>
         {/* Left: Sidebar Toggle, Breadcrumbs & Document Title */}
         <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 mr-1 sm:mr-2">
           {onToggleAppSidebar && !showAppSidebar && (

@@ -102,6 +102,13 @@ export function DocumentSettingsMenu({
       )}
 
       <DropdownMenuContent align="end" className="w-64 p-1.5 shadow-xl">
+        <div className="px-2 py-1.5">
+          <p className="text-xs font-semibold">Document &amp; PDF Settings</p>
+          <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+            Configure typography, page layout, and Typst compiler options.
+          </p>
+        </div>
+        <DropdownMenuSeparator />
         {extraItems}
         {extraItems && <DropdownMenuSeparator />}
         {/* Typography Submenus */}

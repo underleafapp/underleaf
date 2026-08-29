@@ -164,6 +164,7 @@ export function buildDocumentHealth(input: BuildDocumentHealthInput): DocumentHe
   }
 
   const labels = new Set(collectBlockLabels(blocks, {
+    headingNumbering: pdfOptions.headingNumbering,
     figureLabels: pdfOptions.figureLabels,
     tableLabels: pdfOptions.tableLabels,
     mathLabels: pdfOptions.mathLabels,

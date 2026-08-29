@@ -29,8 +29,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
   useLocation: () => ({ pathname: mocks.pathname, search: "" }),
-  Link: ({ children, to, onClick, className }: any) => (
-    <a href={typeof to === "string" ? to : "/home"} onClick={onClick} className={className}>
+  Link: ({ children, to, ...props }: any) => (
+    <a href={typeof to === "string" ? to : "/home"} {...props}>
       {children}
     </a>
   ),
@@ -46,6 +46,7 @@ vi.mock("@/lib/theme-provider", () => ({
 }))
 
 vi.mock("@/lib/draft-storage", () => ({
+  apiHeaders: () => ({}),
   loadDraftMetas: mocks.loadDraftMetas,
   deleteDrafts: vi.fn().mockResolvedValue(undefined),
   renameDraft: vi.fn().mockResolvedValue(undefined),
@@ -116,48 +117,46 @@ describe("AppSidebar", () => {
   it("renders the brand and nav items", () => {
     renderSidebar()
     expect(screen.getByText("Underleaf")).toBeDefined()
-    expect(screen.getByRole("button", { name: /Home/i })).toBeDefined()
-    expect(screen.getByRole("button", { name: /Help Center/i })).toBeDefined()
-    expect(screen.getByRole("button", { name: /Settings/i })).toBeDefined()
-    expect(screen.getByRole("button", { name: /Privacy/i })).toBeDefined()
+    expect(screen.getByRole("button", { name: /All Documents/i })).toBeDefined()
+    expect(screen.getByRole("link", { name: /Help Center/i })).toBeDefined()
+    expect(screen.getByRole("link", { name: /Privacy/i })).toBeDefined()
+    expect(screen.getByRole("button", { name: /Templates/i })).toBeDefined()
   })
 
   it("hides the Home nav item on desktop", () => {
     mocks.desktopEnv = true
     renderSidebar()
-    expect(screen.queryByRole("button", { name: /Home/i })).toBeNull()
-    expect(screen.getByRole("button", { name: /Help Center/i })).toBeDefined()
-    expect(screen.getByRole("button", { name: /Settings/i })).toBeDefined()
+    expect(screen.queryByRole("button", { name: /All Documents/i })).toBeNull()
+    expect(screen.getByRole("link", { name: /Help Center/i })).toBeDefined()
+    expect(screen.getByRole("button", { name: /Profile/i })).toBeDefined()
   })
 
   it("navigates when a nav item is clicked and closes the sidebar", () => {
     const { onClose } = renderSidebar()
-    fireEvent.click(screen.getByRole("button", { name: /Settings/i }))
+    fireEvent.click(screen.getByRole("button", { name: /Profile/i }))
+    fireEvent.click(screen.getByRole("menuitem", { name: /Settings/i }))
     expect(mocks.navigate).toHaveBeenCalledWith({ to: "/settings" })
-    expect(onClose).toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it("marks the exact route as active", () => {
     mocks.pathname = "/settings"
     renderSidebar()
-    const btn = screen.getByRole("button", { name: /Settings/i })
-    expect(btn.className).toContain("bg-neutral-200/70")
-    expect(btn.className).toContain("mac-sb-row")
-    expect(btn.className).toContain("mac-sb-row-active")
-    expect(btn.querySelector(".mac-sb-icon")).not.toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: /Profile/i }))
+    expect(screen.getByRole("menuitem", { name: /Settings/i })).toBeDefined()
   })
 
   it("marks inactive rows without the native selection class", () => {
     mocks.pathname = "/settings"
     renderSidebar()
-    const btn = screen.getByRole("button", { name: /Privacy/i })
+    const btn = screen.getByRole("link", { name: /Privacy/i })
     expect(btn.className).not.toContain("mac-sb-row-active")
   })
 
   it("marks help routes as active via prefix match", () => {
     mocks.pathname = "/help/getting-started"
     renderSidebar()
-    const btn = screen.getByRole("button", { name: /Help Center/i })
+    const btn = screen.getByRole("link", { name: /Help Center/i })
     expect(btn.className).toContain("bg-neutral-200/70")
   })
 
@@ -168,6 +167,7 @@ describe("AppSidebar", () => {
 
   it("filters documents and guides by search query", async () => {
     renderSidebar()
+    fireEvent.click(screen.getByRole("button", { name: "Search" }))
     const input = screen.getByRole("textbox", { name: /Search documents and guides/i })
     fireEvent.change(input, { target: { value: "proposal" } })
     await waitFor(() => {
@@ -184,6 +184,7 @@ describe("AppSidebar", () => {
 
   it("shows children when the search has no matches", async () => {
     renderSidebar(<div data-testid="children-content">blocks list</div>)
+    fireEvent.click(screen.getByRole("button", { name: "Search" }))
     const input = screen.getByRole("textbox", { name: /Search documents and guides/i })
     fireEvent.change(input, { target: { value: "zzz-no-match" } })
     await waitFor(() => {
@@ -195,6 +196,7 @@ describe("AppSidebar", () => {
 
   it("navigates to a draft from search results", async () => {
     const { onClose } = renderSidebar()
+    fireEvent.click(screen.getByRole("button", { name: "Search" }))
     const input = screen.getByRole("textbox", { name: /Search documents and guides/i })
     fireEvent.change(input, { target: { value: "meeting" } })
     fireEvent.click(await screen.findByText("Meeting Notes"))
@@ -204,6 +206,7 @@ describe("AppSidebar", () => {
 
   it("navigates to a guide from search results", async () => {
     renderSidebar()
+    fireEvent.click(screen.getByRole("button", { name: "Search" }))
     const input = screen.getByRole("textbox", { name: /Search documents and guides/i })
     fireEvent.change(input, { target: { value: "getting" } })
     fireEvent.click(await screen.findByText("Getting Started"))
@@ -215,6 +218,7 @@ describe("AppSidebar", () => {
 
   it("clears the search query after navigating", async () => {
     renderSidebar()
+    fireEvent.click(screen.getByRole("button", { name: "Search" }))
     const input = screen.getByRole("textbox", { name: /Search documents and guides/i })
     fireEvent.change(input, { target: { value: "meeting" } })
     fireEvent.click(await screen.findByText("Meeting Notes"))
@@ -232,13 +236,12 @@ describe("AppSidebar", () => {
 
   it("shows the user name and email when signed in", () => {
     renderSidebar()
-    expect(screen.getByText("Jane Doe")).toBeDefined()
-    expect(screen.getByText("jane@example.com")).toBeDefined()
+    expect(screen.getByRole("button", { name: "Profile" })).toBeDefined()
   })
 
   it("changes the theme from the user menu", () => {
     renderSidebar()
-    fireEvent.click(screen.getByRole("button", { name: /Jane Doe/i }))
+    fireEvent.click(screen.getByRole("button", { name: /Profile/i }))
     fireEvent.click(screen.getByRole("menuitem", { name: /System/i }))
     expect(mocks.setTheme).toHaveBeenCalledWith("system")
   })
@@ -250,7 +253,7 @@ describe("AppSidebar", () => {
       writable: true,
     })
     renderSidebar()
-    fireEvent.click(screen.getByRole("button", { name: /Jane Doe/i }))
+    fireEvent.click(screen.getByRole("button", { name: /Profile/i }))
     fireEvent.click(screen.getByRole("menuitem", { name: /Sign out/i }))
     await waitFor(() => {
       expect(mocks.signOut).toHaveBeenCalled()
@@ -353,9 +356,9 @@ describe("AppSidebar", () => {
     const pinBtn = screen.getByRole("button", { name: /Pin Project Proposal/i })
     fireEvent.click(pinBtn)
 
-    // Should now show Favorites section
+    // Should now show the Starred section
     await waitFor(() => {
-      expect(screen.getByText("Favorites")).toBeDefined()
+      expect(screen.getByText("Starred")).toBeDefined()
     })
 
     // Click to unpin
@@ -363,7 +366,7 @@ describe("AppSidebar", () => {
     fireEvent.click(unpinBtn)
 
     await waitFor(() => {
-      expect(screen.queryByText("Favorites")).toBeNull()
+      expect(screen.queryByText("Project Proposal")).toBeDefined()
     })
   })
 

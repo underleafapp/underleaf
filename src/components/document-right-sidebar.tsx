@@ -24,6 +24,8 @@ export interface DocumentRightSidebarProps {
   onWidthChange: (width: number) => void
   mobileOpen?: boolean
   onMobileOpenChange?: (open: boolean) => void
+  hoverPreview?: boolean
+  onHoverPreviewChange?: (hovering: boolean) => void
 }
 
 export function DocumentRightSidebar({
@@ -36,7 +38,10 @@ export function DocumentRightSidebar({
   onWidthChange,
   mobileOpen = false,
   onMobileOpenChange,
+  hoverPreview = false,
+  onHoverPreviewChange,
 }: DocumentRightSidebarProps) {
+  const visible = open || hoverPreview
   const renderPanel = (isMobile = false) => {
     const close = () => {
       if (isMobile) {
@@ -112,16 +117,20 @@ export function DocumentRightSidebar({
     <>
       <aside
         data-slot="right-sidebar"
-        data-state={open ? "open" : "closed"}
+        data-state={visible ? "open" : "closed"}
         aria-label="Document side panel"
-        style={{ width: open ? `${width}px` : 0 }}
+        style={{ width: visible ? `${width}px` : 0 }}
+        onMouseLeave={() => {
+          if (hoverPreview) onHoverPreviewChange?.(false)
+        }}
         className={cn(
-          "relative hidden min-h-0 shrink-0 flex-col overflow-hidden bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent transition-[width,opacity,margin] duration-200 ease-in-out md:flex",
-          open ? "opacity-100 md:mr-3" : "pointer-events-none opacity-0",
+          "relative hidden min-h-0 shrink-0 flex-col overflow-hidden bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent transition-opacity duration-200 ease-in-out md:mt-3 md:flex",
+          hoverPreview && !open && "fixed inset-y-0 right-0 z-50 m-0 shadow-xl",
+          visible && !hoverPreview ? "pointer-events-auto opacity-100 md:mr-2" : visible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         )}
       >
-        {open && renderPanel()}
-        {open && <SidebarResizer side="left" onWidthChange={onWidthChange} />}
+        {visible && renderPanel()}
+        {visible && !hoverPreview && <SidebarResizer side="left" onWidthChange={onWidthChange} />}
       </aside>
 
       {onMobileOpenChange && (

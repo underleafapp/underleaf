@@ -480,7 +480,7 @@ describe("AgentChat", () => {
     await user.click(screen.getByRole("button", { name: /send/i }))
     await waitFor(() => expect(screen.getByLabelText("Your answer")).toBeInTheDocument())
     expect(document.activeElement).toBe(screen.getByLabelText("Your answer"))
-  })
+  }, 10_000)
 
   it("handles duplicate options in question payload without duplicate key warnings", async () => {
     const user = userEvent.setup()

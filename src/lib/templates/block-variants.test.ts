@@ -15,7 +15,7 @@ describe("renderHeading", () => {
   })
 
   it("renders decorative heading with accent color and label", () => {
-    const res = renderHeading({ text: "Features", variant: "decorative", accentColor: "#6366f1", label: "sec:features" })
+    const res = renderHeading({ text: "Features", variant: "decorative", accentColor: "#6366f1", label: "sec:features" }, { headingNumbering: "1.1" })
     expect(res).toContain('rgb("#6366f1")')
     expect(res).toContain("Features")
     expect(res).toContain("<sec:features>")
@@ -101,27 +101,27 @@ describe("renderSection", () => {
   })
 
   it("attaches label to the heading", () => {
-    const result = renderSection({ heading: "Intro", content: "Hello world", label: "sec:intro" })
+    const result = renderSection({ heading: "Intro", content: "Hello world", label: "sec:intro" }, undefined, { headingNumbering: "1.1" })
     expect(result).toContain("= Intro <sec:intro>")
   })
 
   it("attaches label to the heading at the requested level", () => {
-    const result = renderSection({ heading: "H", content: "", level: 2, label: "sec:sub" })
+    const result = renderSection({ heading: "H", content: "", level: 2, label: "sec:sub" }, undefined, { headingNumbering: "1.1" })
     expect(result).toContain("== H <sec:sub>")
   })
 
   it("attaches label after decorative heading block", () => {
-    const result = renderSection({ heading: "Deco", content: "Content", label: "sec:deco" }, "decorative")
+    const result = renderSection({ heading: "Deco", content: "Content", label: "sec:deco" }, "decorative", { headingNumbering: "1.1" })
     expect(result).toContain("}) <sec:deco>")
   })
 
   it("keeps label attached to the heading inside a backgrounded section", () => {
-    const result = renderSection({ heading: "Intro", content: "Hello world", label: "sec:intro", backgroundColor: "#ff0000" })
+    const result = renderSection({ heading: "Intro", content: "Hello world", label: "sec:intro", backgroundColor: "#ff0000" }, undefined, { headingNumbering: "1.1" })
     expect(result).toContain("= Intro <sec:intro>")
   })
 
   it("attaches label after content when heading is missing", () => {
-    const result = renderSection({ heading: "", content: "Body only", label: "sec:body" })
+    const result = renderSection({ heading: "", content: "Body only", label: "sec:body" }, undefined, { headingNumbering: "1.1" })
     expect(result).toBe("#align(left)[\n  Body only\n]\n<sec:body>")
   })
 
@@ -130,7 +130,7 @@ describe("renderSection", () => {
   })
 
   it("sanitizes label names", () => {
-    const result = renderSection({ heading: "Intro", content: "", label: "My Section!" })
+    const result = renderSection({ heading: "Intro", content: "", label: "My Section!" }, undefined, { headingNumbering: "1.1" })
     expect(result).toContain("= Intro <My-Section>")
   })
 

@@ -45,7 +45,7 @@ export function sectionLabelIsReferenceable(data: { heading?: string; variant?: 
 
 export function renderHeading(
   data: { text: string; level?: number; variant?: SectionVariant; accentColor?: string; label?: string },
-  opts?: { accentColor?: string },
+  opts?: { accentColor?: string; headingNumbering?: string },
 ): string {
   const { text: rawText, level = 1, variant = "plain", accentColor, label: rawLabel } = data
   const text = (rawText || "").trim()
@@ -54,7 +54,7 @@ export function renderHeading(
     .replace(/^[#=]+\s*/, "")
     .replace(/^(?:\d+|[A-Z])(?:\.\d+)*[\.\)]\s+/, "")
     .trim() || text
-  const label = sanitizeLabel(rawLabel || "")
+  const label = opts?.headingNumbering ? sanitizeLabel(rawLabel || "") : ""
   const headingPrefix = "=".repeat(Math.max(1, Math.min(6, level)))
   const formattedHeading = renderMarkdownInline(cleanHeading) || escapeTypst(cleanHeading)
 
@@ -84,7 +84,7 @@ export function renderParagraph(
 export function renderSection(
   data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; backgroundColor?: string; accentColor?: string; label?: string },
   variant?: SectionVariant,
-  opts?: { accentColor?: string },
+  opts?: { accentColor?: string; headingNumbering?: string },
 ): string {
   const { heading, content, alignment, columns, backgroundColor, accentColor, label: rawLabel } = data
   let body = content
@@ -95,7 +95,7 @@ export function renderSection(
   const level = data.level || 1
   const headingPrefix = "=".repeat(level)
   const rawHeading = (heading || "").trim()
-  const label = sanitizeLabel(rawLabel || "")
+  const label = opts?.headingNumbering ? sanitizeLabel(rawLabel || "") : ""
   const bg = normalizeColor(backgroundColor)
 
   if (!sectionEmitsOutput({ heading, content, backgroundColor })) return ""
@@ -529,4 +529,3 @@ export function renderBibliography(data: { title?: string; entries?: Array<{ key
   parts.push(`#bibliography(bytes("${bibs.join("\\n")}"), full: true)`)
   return parts.join("\n\n")
 }
-

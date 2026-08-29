@@ -34,6 +34,7 @@ export const PUBLISHING_SCHEMA = z
     fontSize: z.number().positive().optional(),
     lineSpacing: z.number().positive().optional(),
     justify: z.boolean().optional(),
+    headingNumbering: z.enum(["1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"]).optional(),
     coverPage: z.record(z.string(), z.unknown()).optional(),
   })
   .passthrough()

@@ -22,7 +22,7 @@ describe("collectBlockLabels", () => {
       block("mermaid", { caption: "Flow", label: "diag:flow", _imageId: "img2" }),
       block("drawing", { caption: "Sketch", label: "fig:sketch", _imageId: "img3" }),
     ]
-    const labels = collectBlockLabels(blocks)
+    const labels = collectBlockLabels(blocks, { headingNumbering: "1.1" })
     expect(labels).toHaveLength(7)
     expect(labels.map((l) => l.label)).toEqual([
       "code:x", "diag:flow", "eq:x", "fig:chart", "fig:sketch", "sec:intro", "tab:data",
@@ -30,7 +30,7 @@ describe("collectBlockLabels", () => {
   })
 
   it("uses the section heading as description", () => {
-    const labels = collectBlockLabels([block("section", { heading: "Intro", label: "sec:intro" })])
+    const labels = collectBlockLabels([block("section", { heading: "Intro", label: "sec:intro" })], { headingNumbering: "1.1" })
     expect(labels[0].description).toBe("Intro")
   })
 
@@ -61,12 +61,12 @@ describe("collectBlockLabels", () => {
   })
 
   it("sanitizes labels to match Typst emission", () => {
-    const labels = collectBlockLabels([block("section", { heading: "Intro", label: "My Section!" })])
+    const labels = collectBlockLabels([block("section", { heading: "Intro", label: "My Section!" })], { headingNumbering: "1.1" })
     expect(labels[0].label).toBe("My-Section")
   })
 
   it("ignores whitespace-only labels", () => {
-    const labels = collectBlockLabels([block("section", { heading: "Intro", label: "   " })])
+    const labels = collectBlockLabels([block("section", { heading: "Intro", label: "   " })], { headingNumbering: "1.1" })
     expect(labels).toEqual([])
   })
 
@@ -74,7 +74,7 @@ describe("collectBlockLabels", () => {
     const labels = collectBlockLabels([
       block("section", { heading: "A", label: "my section" }),
       block("section", { heading: "B", label: "my-section" }),
-    ])
+    ], { headingNumbering: "1.1" })
     expect(labels).toHaveLength(1)
     expect(labels[0].label).toBe("my-section")
   })
@@ -83,7 +83,7 @@ describe("collectBlockLabels", () => {
     const labels = collectBlockLabels([
       block("section", { heading: "Hidden", label: "sec:hidden" }, { disabled: true }),
       block("section", { heading: "Visible", label: "sec:visible" }),
-    ])
+    ], { headingNumbering: "1.1" })
     expect(labels.map((l) => l.label)).toEqual(["sec:visible"])
   })
 
@@ -92,7 +92,7 @@ describe("collectBlockLabels", () => {
       block("section", { heading: "Z", label: "z:sec" }),
       block("section", { heading: "A", label: "a:sec" }),
       block("section", { heading: "M", label: "m:sec" }),
-    ])
+    ], { headingNumbering: "1.1" })
     expect(labels.map((l) => l.label)).toEqual(["a:sec", "m:sec", "z:sec"])
   })
 
@@ -184,7 +184,7 @@ describe("collectBlockLabels", () => {
       block("drawing", { caption: "", label: "fig:d", _imageId: "img3" }),
       block("code", { code: "x", label: "code:x" }),
     ]
-    const labels = collectBlockLabels(blocks, { figureLabels: false })
+    const labels = collectBlockLabels(blocks, { headingNumbering: "1.1", figureLabels: false })
     expect(labels.map((l) => l.label)).toEqual(["sec:intro"])
   })
 
@@ -210,7 +210,7 @@ describe("collectBlockLabels", () => {
       block("math", { equation: "x", isBlock: true, label: "eq:x" }),
       block("image", { caption: "", label: "fig:a", _imageId: "img1" }),
     ]
-    const labels = collectBlockLabels(blocks, { figureLabels: false, tableLabels: false, mathLabels: false })
+    const labels = collectBlockLabels(blocks, { headingNumbering: "1.1", figureLabels: false, tableLabels: false, mathLabels: false })
     expect(labels.map((l) => l.label)).toEqual(["sec:intro"])
   })
 })

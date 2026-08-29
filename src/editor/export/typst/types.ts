@@ -2,6 +2,8 @@ import type { TElement, TText, Value } from "platejs"
 
 export type { TElement, TText, Value }
 
+export type TypstHeadingNumbering = "1" | "1.1" | "1.1.1" | "I" | "I.1" | "a" | "a.1"
+
 /** Options for the Plate → Typst serialization pass. */
 export interface TypstSerializeOptions {
   title?: string
@@ -16,6 +18,8 @@ export interface TypstSerializeOptions {
     fontSize?: number
     lineSpacing?: number
     justify?: boolean
+    /** Omitted means headings are unnumbered; set a style to opt in. */
+    headingNumbering?: TypstHeadingNumbering
     [key: string]: unknown
   }
   /** {{key}} substitutions applied to text leaves before escaping. */

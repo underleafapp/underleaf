@@ -5,7 +5,6 @@ import {
   MoonIcon,
   MonitorIcon,
   SignInIcon,
-  CaretDownIcon,
   QuestionIcon,
   FileTextIcon,
   HouseSimpleIcon,
@@ -13,6 +12,7 @@ import {
   GearSixIcon,
   PlusIcon,
   SidebarSimpleIcon,
+  XIcon,
   SquaresFourIcon,
   UploadSimpleIcon,
 } from "@phosphor-icons/react"
@@ -95,10 +95,7 @@ export interface AppSidebarProps {
 }
 
 const NAV_ITEMS = [
-  { to: "/home" as const, label: "Home", icon: HouseSimpleIcon },
-  { to: "/help" as const, label: "Help Center", icon: QuestionIcon },
-  { to: "/settings" as const, label: "Settings", icon: GearSixIcon },
-  { to: "/privacy" as const, label: "Privacy", icon: ShieldIcon },
+  { to: "/home" as const, label: "All Documents", icon: HouseSimpleIcon },
 ]
 
 export function AppSidebar({
@@ -119,6 +116,7 @@ export function AppSidebar({
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [searchQuery, setSearchQuery] = useState("")
+  const [searchExpanded, setSearchExpanded] = useState(false)
   const [signInOpen, setSignInOpen] = useState(false)
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
@@ -543,21 +541,65 @@ export function AppSidebar({
           className="flex items-center gap-2.5 rounded-lg px-1 py-1 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors group cursor-pointer"
         >
           <img src="/underleaf-icon.png" alt="Underleaf" className="size-5.5 transition-transform group-hover:scale-105" />
-          <span className="text-sm font-semibold tracking-tight text-foreground">Underleaf</span>
+          {searchExpanded ? (
+            <Input
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search..."
+              aria-label="Search documents and guides"
+              className="h-7 w-36 border-none bg-input/40 px-2 text-xs shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setSearchQuery("")
+                  setSearchExpanded(false)
+                }
+              }}
+            />
+          ) : (
+            <span className="text-sm font-semibold tracking-tight text-foreground">Underleaf</span>
+          )}
         </Link>
 
-        {onToggleCollapse && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={onToggleCollapse}
-            title="Collapse sidebar (⌘\)"
-            aria-label="Collapse sidebar"
-            className="size-7 rounded-lg text-muted-foreground hover:text-foreground hidden md:flex cursor-pointer"
+        <div className="flex items-center gap-1 shrink-0">
+          {searchExpanded && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("")
+                setSearchExpanded(false)
+              }}
+              title="Close search"
+              aria-label="Close search"
+              className="size-7 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors cursor-pointer"
+            >
+              <XIcon className="size-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setSearchExpanded(true)}
+            title="Search"
+            aria-label="Search"
+            className={cn("size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors cursor-pointer", searchExpanded ? "hidden" : "flex")}
           >
-            <SidebarSimpleIcon className="size-4" />
-          </Button>
-        )}
+            <MagnifyingGlassIcon className="size-4" />
+          </button>
+
+          {onToggleCollapse && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              onClick={onToggleCollapse}
+              title="Collapse sidebar (⌘\)"
+              aria-label="Collapse sidebar"
+              className="size-7 rounded-lg text-muted-foreground hover:text-foreground hidden md:flex cursor-pointer"
+            >
+              <SidebarSimpleIcon className="size-4" />
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Quick Action: New Document + Search */}
@@ -571,19 +613,6 @@ export function AppSidebar({
           <span>New document</span>
         </Button>
 
-        <div className="relative">
-          <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search..."
-            aria-label="Search documents and guides"
-            className={cn(
-              "h-8 pl-8 text-xs rounded-lg border-none bg-input/40 dark:bg-neutral-800/70 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search",
-              !hasQuery && "mac:text-center mac:placeholder:text-center"
-            )}
-          />
-        </div>
       </div>
 
       <div className="border-t border-border/40 mx-3" />
@@ -605,25 +634,6 @@ export function AppSidebar({
           </button>
         ))}
 
-        {/* Quick Launchers: Templates & Import */}
-        <button
-          type="button"
-          onClick={() => setTemplatePickerOpen(true)}
-          className="flex w-full items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer text-left text-xs font-medium text-foreground/80 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 mac-sb-row"
-        >
-          <SquaresFourIcon className="size-3.5 shrink-0 mac-sb-icon text-muted-foreground" />
-          <span>Templates</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="flex w-full items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer text-left text-xs font-medium text-foreground/80 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 mac-sb-row"
-        >
-          <UploadSimpleIcon className="size-3.5 shrink-0 mac-sb-icon text-muted-foreground" />
-          <span>Import document</span>
-        </button>
-
         <input
           ref={fileInputRef}
           type="file"
@@ -642,7 +652,7 @@ export function AppSidebar({
       <div className="border-t border-border/40 mx-3 my-1" />
 
       {/* Scrollable Center Section: Search Results OR Favorites, Folders, Recents, Trash & Children */}
-      <div className="flex-1 overflow-y-auto space-y-2 px-3 pt-1">
+      <div className="flex-1 overflow-y-auto space-y-2 pl-3 pr-0 pt-1">
         {showGlobalResults ? (
           <div className="py-1 space-y-3">
             {matchingDrafts.length > 0 && (
@@ -689,15 +699,13 @@ export function AppSidebar({
           </div>
         ) : (
           <>
-            {/* ⭐ Favorites Section */}
-            {favoriteDrafts.length > 0 && (
-              <SidebarSection
+            {/* ⭐ Starred Section */}
+            <SidebarSection
                 id="favorites"
-                title="Favorites"
-                count={favoriteDrafts.length}
+                title="Starred"
                 defaultOpen={true}
               >
-                {favoriteDrafts.map((d) => (
+                {favoriteDrafts.length > 0 ? favoriteDrafts.map((d) => (
                   <SidebarDocItem
                     key={d.id}
                     doc={d}
@@ -712,15 +720,15 @@ export function AppSidebar({
                     onDuplicate={() => handleDuplicate(d)}
                     onDelete={() => handleMoveToTrash(d)}
                   />
-                ))}
+                )) : (
+                  <p className="px-2.5 py-1 text-[11px] text-muted-foreground/50 italic">No starred documents</p>
+                )}
               </SidebarSection>
-            )}
 
             {/* 📁 Folders Section */}
             <SidebarSection
               id="folders"
               title="Folders"
-              count={folders.length}
               defaultOpen={true}
               action={
                 <button
@@ -787,8 +795,7 @@ export function AppSidebar({
             {recentDrafts.length > 0 && (
               <SidebarSection
                 id="recents"
-                title="Recent Documents"
-                count={recentDrafts.length}
+                title="Recents"
                 defaultOpen={true}
                 action={
                   <button
@@ -834,7 +841,7 @@ export function AppSidebar({
         )}
       </div>
 
-      {/* Footer: User & Settings */}
+      {/* Footer actions and profile */}
       <div className="shrink-0 border-t border-border/40 p-3">
         {user && user.plan !== "premium" && (
           <Button
@@ -846,10 +853,25 @@ export function AppSidebar({
             {upgrading ? "Opening checkout…" : "Start Free Trial"}
           </Button>
         )}
+        <div className="flex items-center justify-between gap-1">
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => fileInputRef.current?.click()} title="Import document" aria-label="Import document" className="size-8 flex items-center justify-center rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
+            <UploadSimpleIcon className="size-4" />
+          </button>
+          <button type="button" onClick={() => setTemplatePickerOpen(true)} title="Templates" aria-label="Templates" className="size-8 flex items-center justify-center rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
+            <SquaresFourIcon className="size-4" />
+          </button>
+          <Link to="/help" title="Help Center" aria-label="Help Center" className={cn("size-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors", isActive("/help") && "bg-neutral-200/70 dark:bg-neutral-800/80 text-foreground")}>
+            <QuestionIcon className="size-4" />
+          </Link>
+          <Link to="/privacy" title="Privacy" aria-label="Privacy" className={cn("size-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors", isActive("/privacy") && "bg-neutral-200/70 dark:bg-neutral-800/80 text-foreground")}>
+            <ShieldIcon className="size-4" />
+          </Link>
+        </div>
         {user ? (
           <DropdownMenu>
-            <DropdownMenuTrigger className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 cursor-pointer transition-colors group text-left mac-sb-row outline-none">
-              <Avatar className="size-7 shrink-0">
+            <DropdownMenuTrigger title="Profile" aria-label="Profile" className="size-8 flex items-center justify-center rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 cursor-pointer transition-colors outline-none">
+              <Avatar className="size-6 shrink-0">
                 {user.avatar_url ? (
                   <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
                 ) : (
@@ -858,13 +880,13 @@ export function AppSidebar({
                   </AvatarFallback>
                 )}
               </Avatar>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-medium truncate leading-tight">{user.name ?? "User"}</p>
-                <p className="text-[11px] text-muted-foreground/70 truncate leading-tight">{user.email}</p>
-              </div>
-              <CaretDownIcon className="size-3.5 text-muted-foreground/40 shrink-0" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" side={isMobile ? "top" : "right"} className="w-48">
+              <DropdownMenuItem onClick={() => navigate({ to: "/settings" })} className="gap-2 text-xs">
+                <GearSixIcon className="size-3.5 text-muted-foreground" />
+                Settings
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <div className="px-2 py-1.5 text-xs text-muted-foreground font-medium">Theme</div>
               {([
                 { value: "light" as const, label: "Light", icon: SunIcon },
@@ -901,6 +923,7 @@ export function AppSidebar({
             Sign in
           </Button>
         )}
+        </div>
       </div>
 
       <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" description="Sign in to sync your drafts and unlock more features." />

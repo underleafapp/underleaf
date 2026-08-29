@@ -78,7 +78,7 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger>{children}</DropdownMenuTrigger>
+        <DropdownMenuTrigger render={children as React.ReactElement} />
         <DropdownMenuContent align="end" className="w-64 p-1.5">
           <div className="flex items-center gap-3 px-2.5 py-2.5 pr-4">
             <Avatar size="default" className="shrink-0">

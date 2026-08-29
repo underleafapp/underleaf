@@ -27,20 +27,6 @@ export interface SidebarDocItemProps {
   onDelete: () => void
 }
 
-function formatRelativeTime(timestamp: number): string {
-  if (!timestamp) return ""
-  const diff = Date.now() - timestamp
-  if (diff < 60_000) return "just now"
-  const mins = Math.floor(diff / 60_000)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days === 1) return "1d"
-  if (days < 30) return `${days}d`
-  return new Date(timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric" })
-}
-
 export function SidebarDocItem({
   doc,
   isSelected,
@@ -51,8 +37,6 @@ export function SidebarDocItem({
   onDuplicate,
   onDelete,
 }: SidebarDocItemProps) {
-  const timeAgo = formatRelativeTime(doc.updatedAt)
-
   return (
     <div
       role="button"
@@ -65,9 +49,9 @@ export function SidebarDocItem({
         }
       }}
       className={cn(
-        "group relative flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer mac-sb-row select-none",
+        "group relative flex items-center gap-2 pl-2.5 pr-4 py-2 rounded-lg text-[13px] transition-colors cursor-pointer mac-sb-row select-none",
         isSelected
-          ? "bg-neutral-200/80 dark:bg-neutral-800/80 font-semibold text-foreground mac-sb-row-active"
+          ? "bg-neutral-200/80 dark:bg-neutral-800/80 text-foreground dark:text-white mac-sb-row-active"
           : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-foreground/80"
       )}
     >
@@ -82,35 +66,28 @@ export function SidebarDocItem({
         {doc.title || "Untitled"}
       </span>
 
-      {timeAgo && (
-        <span className="text-[10px] text-muted-foreground/60 shrink-0 tabular-nums group-hover:hidden">
-          {timeAgo}
-        </span>
-      )}
+      {/* Star control */}
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); onTogglePin(e) }}
+        title={isPinned ? "Remove from Starred" : "Add to Starred"}
+        aria-label={isPinned ? `Unpin ${doc.title || "document"}` : `Pin ${doc.title || "document"}`}
+        className={cn(
+          "absolute right-8 top-1/2 -translate-y-1/2 size-5 items-center justify-center rounded-md hover:bg-neutral-300/60 dark:hover:bg-neutral-700/60 transition-colors cursor-pointer outline-none",
+          isPinned ? "flex text-amber-500 hover:text-amber-600" : "hidden group-hover:flex text-muted-foreground hover:text-foreground"
+        )}
+      >
+        <StarIcon className="size-3.5" weight={isPinned ? "fill" : "regular"} />
+      </button>
 
-      {/* Hover action buttons: Pin star & Dropdown Menu */}
+      {/* Overflow action, replacing the timestamp on hover */}
       <div
         className={cn(
-          "shrink-0 flex items-center gap-0.5",
-          isPinned ? "opacity-100" : "opacity-0 group-hover:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
+          "absolute right-2 top-1/2 -translate-y-1/2 shrink-0 flex items-center gap-0.5 bg-neutral-200/90 dark:bg-neutral-800/90 rounded-md",
+          "opacity-0 group-hover:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <button
-          type="button"
-          onClick={onTogglePin}
-          title={isPinned ? "Remove from Favorites" : "Add to Favorites"}
-          aria-label={isPinned ? `Unpin ${doc.title || "document"}` : `Pin ${doc.title || "document"}`}
-          className={cn(
-            "size-5 flex items-center justify-center rounded-md hover:bg-neutral-300/60 dark:hover:bg-neutral-700/60 transition-colors cursor-pointer outline-none",
-            isPinned
-              ? "text-amber-500 hover:text-amber-600"
-              : "text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100"
-          )}
-        >
-          <StarIcon className="size-3.5" weight={isPinned ? "fill" : "regular"} />
-        </button>
-
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`Options for ${doc.title || "Untitled"}`}
@@ -121,7 +98,7 @@ export function SidebarDocItem({
           <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuItem onClick={onTogglePin} className="gap-2 text-xs">
               <StarIcon className={cn("size-3.5", isPinned ? "text-amber-500 fill-amber-500" : "text-muted-foreground")} weight={isPinned ? "fill" : "regular"} />
-              {isPinned ? "Remove from Favorites" : "Add to Favorites"}
+              {isPinned ? "Remove from Starred" : "Add to Starred"}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={onRename} className="gap-2 text-xs">
               <PencilSimpleIcon className="size-3.5 text-muted-foreground" />
