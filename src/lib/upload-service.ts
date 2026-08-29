@@ -28,6 +28,11 @@ export class UploadError extends Error {
 
 const DEFAULT_TIMEOUT_MS = 60_000
 
+function isAbortLike(err: unknown): boolean {
+  return err instanceof DOMException && err.name === "AbortError"
+    || !!err && typeof err === "object" && (err as { name?: unknown }).name === "AbortError"
+}
+
 // Only network errors, 429 (rate limit), and 5xx are worth retrying.
 // Other 4xx responses are client/request failures and retrying the same
 // upload cannot make them succeed.
@@ -84,18 +89,42 @@ async function putWithProgress(
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<Response> {
   if (!onProgress && !signal) {
+    const controller = new AbortController()
+    let requestSignal: AbortSignal | undefined
+    try {
+      // Some fetch interceptors (notably the Node/MSW bridge) reject a
+      // cross-realm AbortSignal. Keep the timeout fallback there while using
+      // native cancellation in browsers.
+      if (typeof Request === "function") {
+        new Request(url, { signal: controller.signal })
+        requestSignal = controller.signal
+      }
+    } catch {
+      requestSignal = undefined
+    }
     return new Promise<Response>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      let settled = false
+      let timedOut = false
+      const timeout = setTimeout(() => {
+        timedOut = true
+        if (requestSignal) controller.abort()
+        settled = true
         reject(new UploadError(`Upload timed out after ${timeoutMs / 1000}s`))
       }, timeoutMs)
-      fetch(url, { method: "PUT", headers, body, credentials: "same-origin" })
+      fetch(url, { method: "PUT", headers, body, credentials: "same-origin", ...(requestSignal ? { signal: requestSignal } : {}) })
         .then((res) => {
-          clearTimeout(timer)
+          clearTimeout(timeout)
+          if (settled) return
+          settled = true
           resolve(res)
         })
         .catch((err) => {
-          clearTimeout(timer)
-          reject(err)
+          clearTimeout(timeout)
+          if (settled) return
+          settled = true
+          reject(isAbortLike(err) && timedOut
+            ? new UploadError(`Upload timed out after ${timeoutMs / 1000}s`, undefined, err)
+            : err)
         })
     })
   }
@@ -158,7 +187,7 @@ export async function uploadBlob(
   try {
     res = await putWithProgress(url, processed, headers, options.onProgress, options.signal, options.timeoutMs)
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
+    if (isAbortLike(err)) {
       throw err
     }
     if (err instanceof UploadError) {
@@ -199,7 +228,7 @@ export async function uploadWithRetry(
     try {
       return await uploadBlob(key, file, options)
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
+      if (isAbortLike(err)) {
         throw err
       }
       if (!isRetryableError(err)) {
@@ -207,7 +236,13 @@ export async function uploadWithRetry(
       }
       lastError = err
       if (attempt < maxRetries) {
-        await new Promise(r => setTimeout(r, (attempt + 1) * 1000))
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(resolve, (attempt + 1) * 1000)
+          options.signal?.addEventListener("abort", () => {
+            clearTimeout(timer)
+            reject(new DOMException("Upload aborted", "AbortError"))
+          }, { once: true })
+        })
       }
     }
   }

@@ -35,6 +35,7 @@ export type LoadDocumentV2Result =
 export interface LoadDocumentV2Options {
   /** Include the raw V1 payload for metadata-only migration operations. */
   includeLegacyPayload?: boolean
+  signal?: AbortSignal
 }
 
 export interface SaveDocumentV2Options {
@@ -96,11 +97,16 @@ export async function loadDocumentV2(
   // Mirrors loadDraft: right after a save, a stale replica read can surface as
   // a lost document. Retry with a short backoff before giving up.
   for (let attempt = 0; attempt < 5; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 500 * attempt))
+    if (options.signal?.aborted) throw new DOMException("Document load aborted", "AbortError")
+    if (attempt > 0) await new Promise((r, reject) => {
+      const timer = setTimeout(r, 500 * attempt)
+      options.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("Document load aborted", "AbortError")) }, { once: true })
+    })
     try {
       const res = await fetch(getApiUrl(`/api/drafts/${id}`), {
         headers: apiHeaders(),
         credentials: "same-origin",
+        signal: options.signal,
       })
 
       if (res.status === 404) return { ok: false, reason: "not-found" }

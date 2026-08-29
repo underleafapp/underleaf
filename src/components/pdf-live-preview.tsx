@@ -9,6 +9,7 @@ import { useDocumentStore } from "@/editor/document/store"
 import { CompileError } from "@/lib/typst"
 import { markPerformance } from "@/lib/performance"
 import { cn } from "@/lib/utils"
+import { hasUploadingImages, useUploadStore } from "@/lib/upload-store"
 
 interface PreviewCacheEntry {
   pdf: Uint8Array
@@ -59,6 +60,7 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false }: Pd
   const publishing = useDocumentStore((s) => s.publishing)
   const variables = useDocumentStore((s) => s.variables)
   const globalRevision = useDocumentStore((s) => s.globalRevision)
+  const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads))
   const [pdfUrl, setPdfUrl] = React.useState<string | null>(null)
   const [errorText, setErrorText] = React.useState<string | null>(null)
   const [scale, setScale] = React.useState(0.9)
@@ -100,7 +102,7 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false }: Pd
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [editor, globalRevision, title, publishing, variables])
+  }, [editor, globalRevision, title, publishing, variables, isUploadingImages])
 
   React.useEffect(() => () => {
     if (pdfUrl) URL.revokeObjectURL(pdfUrl)

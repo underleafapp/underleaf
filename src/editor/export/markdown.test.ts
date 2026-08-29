@@ -17,8 +17,13 @@ vi.mock("@platejs/math", async () => {
   }
 })
 
+vi.mock("@/lib/upload-service", () => ({
+  uploadWithRetry: vi.fn(),
+}))
+
 import { goldenDocumentValue } from "./golden-document"
-import { ensureContentIds, markdownToPlateValue, plateToMarkdown } from "./markdown"
+import { ensureContentIds, markdownToPlateValue, materializeMarkdownImages, MarkdownAssetError, plateToMarkdown } from "./markdown"
+import { uploadWithRetry } from "@/lib/upload-service"
 
 describe("plateToMarkdown", () => {
   const md = plateToMarkdown(goldenDocumentValue)
@@ -89,6 +94,37 @@ describe("markdownToPlateValue", () => {
     expect(p.type).toBe("p")
     expect(p.children.some((c) => c.bold === true && c.text === "world")).toBe(true)
     expect(p.children.some((c) => c.code === true && c.text === "code")).toBe(true)
+  })
+
+  it("materializes remote Markdown images into the new draft", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      blob: async () => new Blob(["image"], { type: "image/png" }),
+    } as Response)
+    vi.mocked(uploadWithRetry).mockResolvedValue({
+      url: "/api/uploads/markdown-image",
+      contentType: "image/png",
+      key: "markdown-image",
+    })
+    const value = markdownToPlateValue("![Remote](https://example.test/figure.png)")
+
+    await materializeMarkdownImages(value, "draft-markdown")
+
+    expect(fetchMock).toHaveBeenCalledWith("https://example.test/figure.png", expect.objectContaining({ signal: undefined }))
+    expect(uploadWithRetry).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ name: "figure.png", type: "image/png" }),
+      expect.objectContaining({ draftId: "draft-markdown", type: "draft-image" }),
+    )
+    expect((value[0] as any).url).toBe("/api/uploads/markdown-image")
+    fetchMock.mockRestore()
+    vi.mocked(uploadWithRetry).mockReset()
+  })
+
+  it("rejects unresolved relative Markdown image paths with an actionable error", async () => {
+    const value = markdownToPlateValue("![Local](figures/figure.png)")
+    await expect(materializeMarkdownImages(value, "draft-markdown")).rejects.toBeInstanceOf(MarkdownAssetError)
   })
 
   it("deserializes lists and links into the canonical flat list model", () => {

@@ -10,13 +10,14 @@ import {
   PlaceholderProvider,
   updateUploadHistory,
 } from '@platejs/media/react';
-import { AudioLines, FileUp, Film, ImageIcon, Loader2Icon } from 'lucide-react';
+import { ImageIcon, Loader2Icon } from 'lucide-react';
 import { KEYS } from 'platejs';
 import { PlateElement, useEditorPlugin, withHOC } from 'platejs/react';
 import { useFilePicker } from 'use-file-picker';
 
 import { cn } from '@/lib/utils';
 import { useUploadFile } from '@/lib/plate/use-upload-file';
+import { useUploadStore } from '@/lib/upload-store';
 
 const CONTENT: Record<
   string,
@@ -26,25 +27,10 @@ const CONTENT: Record<
     icon: React.ReactNode;
   }
 > = {
-  [KEYS.audio]: {
-    accept: ['audio/*'],
-    content: 'Add an audio file',
-    icon: <AudioLines />,
-  },
-  [KEYS.file]: {
-    accept: ['*'],
-    content: 'Add a file',
-    icon: <FileUp />,
-  },
   [KEYS.img]: {
     accept: ['image/*'],
     content: 'Add an image',
     icon: <ImageIcon />,
-  },
-  [KEYS.video]: {
-    accept: ['video/*'],
-    content: 'Add a video',
-    icon: <Film />,
   },
 };
 
@@ -55,14 +41,15 @@ export const PlaceholderElement = withHOC(
 
     const { api } = useEditorPlugin(PlaceholderPlugin);
 
-    const { isUploading, progress, uploadedFile, uploadFile, uploadingFile } =
-      useUploadFile();
+    const { isUploading, progress, uploadedFile, uploadFile, uploadingFile, error } =
+      useUploadFile(element.id as string);
 
     const loading = isUploading && uploadingFile;
 
-    const currentContent = CONTENT[element.mediaType];
-
     const isImage = element.mediaType === KEYS.img;
+    const currentContent = isImage
+      ? CONTENT[KEYS.img]
+      : { accept: [], content: 'This media type is not supported yet', icon: <ImageIcon /> };
 
     const imageRef = React.useRef<HTMLImageElement>(null);
 
@@ -74,7 +61,7 @@ export const PlaceholderElement = withHOC(
         const firstFile = updatedFiles[0];
         const restFiles = updatedFiles.slice(1);
 
-        replaceCurrentPlaceholder(firstFile);
+        if (firstFile) replaceCurrentPlaceholder(firstFile);
 
         if (restFiles.length > 0) {
           editor
@@ -117,6 +104,7 @@ export const PlaceholderElement = withHOC(
       });
 
       api.placeholder.removeUploadingFile(element.id as string);
+      useUploadStore.getState().removeUpload(element.id as string);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [uploadedFile, element.id]);
 
@@ -146,7 +134,7 @@ export const PlaceholderElement = withHOC(
             className={cn(
               'flex cursor-pointer select-none items-center rounded-sm bg-muted p-3 pr-9 hover:bg-primary/10'
             )}
-            onClick={() => !loading && openFilePicker()}
+            onClick={() => !loading && isImage && openFilePicker()}
             contentEditable={false}
           >
             <div className="relative mr-3 flex text-muted-foreground/80 [&_svg]:size-6">
@@ -167,6 +155,7 @@ export const PlaceholderElement = withHOC(
                   </div>
                 </div>
               )}
+              {!loading && error && <div className="mt-1 whitespace-normal text-destructive">{error} Click to retry.</div>}
             </div>
           </div>
         )}

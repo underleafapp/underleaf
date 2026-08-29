@@ -151,6 +151,7 @@ describe("resolvePlateMedia", () => {
     mocks.renderMermaid.mockRejectedValueOnce(new Error("bad diagram"))
     const result = await resolvePlateMedia([{ id: "flow", type: "mermaid", source: "bad" }] as any)
     expect(result.images).toEqual([])
+    expect(result.diagnostics[0]?.message).toContain("could not be rendered")
     expect((result.processedValue[0] as any)._imageId).toBeUndefined()
     mocks.renderMermaid.mockRejectedValueOnce("string failure")
     await resolvePlateMedia([{ id: "flow-string", type: "mermaid", source: "bad" }] as any)

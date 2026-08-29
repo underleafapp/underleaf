@@ -4,6 +4,7 @@ import { drawingSvgToFile, hasEraseStrokes, rasterizeDrawingToPng, renderDrawing
 import { applyImageCrop, compressImage, getTargetWidth, qualityFromLevel } from "@/lib/image-compression"
 import { getContentArea, type PdfOptions } from "@/lib/templates/render"
 import { logger } from "@/lib/client-logger"
+import type { TypstDiagnostic } from "@/lib/typst"
 
 export interface ResolvedTypstMedia {
   id: string
@@ -11,12 +12,38 @@ export interface ResolvedTypstMedia {
   ext: string
 }
 
-const remoteFileCache = new Map<string, Promise<File | null>>()
+export interface ResolvePlateMediaResult {
+  processedValue: Value
+  images: Array<{ id: string; file: File }>
+  diagnostics: TypstDiagnostic[]
+}
+
+interface RemoteCacheEntry { promise: Promise<File | null>; touchedAt: number; bytes: number }
+const remoteFileCache = new Map<string, RemoteCacheEntry>()
 const processedMediaCache = new Map<string, { file: File; ext: string }>()
 const MEDIA_CACHE_LIMIT = 64
+const MEDIA_CACHE_BYTES = 32 * 1024 * 1024
+const REMOTE_CACHE_TTL_MS = 10 * 60 * 1000
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024
+const MAX_MEDIA_COUNT = 100
+let processedMediaBytes = 0
+const fileHashCache = new WeakMap<File, Promise<string>>()
 
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new DOMException("Compilation aborted", "AbortError")
+}
+
+async function mapWithConcurrency<T, R>(items: T[], worker: (item: T, index: number) => Promise<R>, limit = 3): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  let next = 0
+  const run = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await worker(items[index], index)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run))
+  return results
 }
 
 function hashString(value: string): string {
@@ -42,12 +69,25 @@ function mediaId(prefix: string, nodeKey: string, fingerprint: string): string {
 }
 
 function rememberMedia(key: string, value: { file: File; ext: string }): void {
+  const previous = processedMediaCache.get(key)
+  if (previous) processedMediaBytes -= previous.file.size
   processedMediaCache.delete(key)
   processedMediaCache.set(key, value)
-  while (processedMediaCache.size > MEDIA_CACHE_LIMIT) {
+  processedMediaBytes += value.file.size
+  while (processedMediaCache.size > MEDIA_CACHE_LIMIT || processedMediaBytes > MEDIA_CACHE_BYTES) {
     const oldest = processedMediaCache.keys().next().value as string
+    const removed = processedMediaCache.get(oldest)
     processedMediaCache.delete(oldest)
+    processedMediaBytes -= removed?.file.size ?? 0
   }
+}
+
+async function fingerprintFile(file: File): Promise<string> {
+  const cached = fileHashCache.get(file)
+  if (cached) return cached
+  const hash = file.arrayBuffer().then((bytes) => hashBytes(new Uint8Array(bytes)))
+  fileHashCache.set(file, hash)
+  return hash
 }
 
 function getProcessedMedia(key: string): { file: File; ext: string } | undefined {
@@ -65,7 +105,11 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
   const url = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : ""
   if (!url) return null
   const cached = remoteFileCache.get(url)
-  if (cached) return cached
+  if (cached && Date.now() - cached.touchedAt < REMOTE_CACHE_TTL_MS) {
+    cached.touchedAt = Date.now()
+    return cached.promise
+  }
+  if (cached) remoteFileCache.delete(url)
   const load = (async () => {
     if (url.startsWith("data:")) {
       const comma = url.indexOf(",")
@@ -101,8 +145,17 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
     }
     return null
   })()
-  remoteFileCache.set(url, load)
+  const entry: RemoteCacheEntry = { promise: load, touchedAt: Date.now(), bytes: 0 }
+  remoteFileCache.set(url, entry)
   const file = await load
+  if (file) {
+    entry.bytes = file.size
+    while (remoteFileCache.size > 32 || [...remoteFileCache.values()].reduce((total, item) => total + item.bytes, 0) > MEDIA_CACHE_BYTES) {
+      const oldest = remoteFileCache.keys().next().value
+      if (oldest === undefined || oldest === url) break
+      remoteFileCache.delete(oldest)
+    }
+  }
   if (!file) remoteFileCache.delete(url)
   return file
 }
@@ -111,8 +164,9 @@ export async function resolvePlateMedia(
   value: Value,
   pdfOptions?: Partial<PdfOptions>,
   signal?: AbortSignal,
-): Promise<{ processedValue: Value; images: Array<{ id: string; file: File }> }> {
+): Promise<ResolvePlateMediaResult> {
   const images: Array<{ id: string; file: File }> = []
+  const diagnostics: TypstDiagnostic[] = []
 
   async function processNode(node: unknown, path: string): Promise<unknown> {
     throwIfAborted(signal)
@@ -122,11 +176,26 @@ export async function resolvePlateMedia(
 
     if (el.type === "img" || el.type === "image") {
       let file = await resolveImageFile(el, signal)
+      const hasReference = (typeof el.file === "object" && el.file !== null) || typeof el.url === "string" || typeof el.imageUrl === "string"
+      if (!file && hasReference) {
+        diagnostics.push({ severity: "error", message: `Image block ${nodeKey} could not be loaded. Check that the file is still available and try again.` })
+      }
+      if (file) {
+        if (file.size > MAX_MEDIA_BYTES) {
+          diagnostics.push({ severity: "error", message: `Image block ${nodeKey} is too large (${Math.ceil(file.size / 1024 / 1024)} MB). The maximum is 25 MB.` })
+          file = null
+        }
+      }
+      if (file) {
+        if (images.length >= MAX_MEDIA_COUNT) {
+          diagnostics.push({ severity: "error", message: `The document contains more than ${MAX_MEDIA_COUNT} media assets.` })
+          file = null
+        }
+      }
       if (file) {
         throwIfAborted(signal)
-        const originalBytes = await file.arrayBuffer()
+        const originalHash = await fingerprintFile(file)
         throwIfAborted(signal)
-        const originalHash = hashBytes(new Uint8Array(originalBytes))
         const settingsKey = JSON.stringify({
           crop: el.crop ?? null,
           width: el.width ?? null,
@@ -140,7 +209,7 @@ export async function resolvePlateMedia(
           images.push({ id, file: cachedMedia.file })
           el._imageId = id
           el._ext = cachedMedia.ext
-          if (Array.isArray(el.children)) el.children = await Promise.all(el.children.map((child, index) => processNode(child, `${path}.${index}`)))
+          if (Array.isArray(el.children)) el.children = await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
           return el
         }
         if (el.crop && typeof (el.crop as any).x === "number") {
@@ -191,6 +260,7 @@ export async function resolvePlateMedia(
             images.push({ id, file: cachedMedia.file })
             el._imageId = id
             el._ext = cachedMedia.ext
+            if (Array.isArray(el.children)) el.children = await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
             return el
           }
           const rendered = await renderMermaid(source, el.theme as any)
@@ -215,6 +285,7 @@ export async function resolvePlateMedia(
           el._ext = ext
         } catch (e) {
           logger.warn(`[typst-media] mermaid render error: ${e instanceof Error ? e.message : String(e)}`)
+          diagnostics.push({ severity: "error", message: `Mermaid block ${nodeKey} could not be rendered: ${e instanceof Error ? e.message : String(e)}` })
         }
       }
     } else if (el.type === "drawing") {
@@ -228,6 +299,7 @@ export async function resolvePlateMedia(
             images.push({ id, file: cachedMedia.file })
             el._imageId = id
             el._ext = cachedMedia.ext
+            if (Array.isArray(el.children)) el.children = await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
             return el
           }
           let file: File
@@ -246,17 +318,18 @@ export async function resolvePlateMedia(
           el._ext = ext
         } catch (e) {
           logger.warn(`[typst-media] drawing render error: ${e instanceof Error ? e.message : String(e)}`)
+          diagnostics.push({ severity: "error", message: `Drawing block ${nodeKey} could not be rendered: ${e instanceof Error ? e.message : String(e)}` })
         }
       }
     }
 
     if (Array.isArray(el.children)) {
-      el.children = await Promise.all(el.children.map((child, index) => processNode(child, `${path}.${index}`)))
+      el.children = await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
     }
 
     return el
   }
 
-  const processedValue = (await Promise.all(value.map((node, index) => processNode(node, String(index))))) as Value
-  return { processedValue, images }
+  const processedValue = (await mapWithConcurrency(value, (node, index) => processNode(node, String(index)))) as Value
+  return { processedValue, images, diagnostics }
 }

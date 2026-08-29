@@ -37,6 +37,7 @@ function withUploadedImage(blocks: Block[], blockId: string, result: UploadResul
 export function useDraftImageUpload() {
   const queryClient = useQueryClient()
   const setStatus = useUploadStore((s) => s.setStatus)
+  const startUpload = useUploadStore((s) => s.startUpload)
   const setProgress = useUploadStore((s) => s.setProgress)
   const removeUpload = useUploadStore((s) => s.removeUpload)
   const activeUploadByBlock = useRef(new Map<string, symbol>())
@@ -49,6 +50,7 @@ export function useDraftImageUpload() {
       const token = Symbol(uploadKey)
       activeUploadByBlock.current.set(uploadKey, token)
       tokenByInput.current.set(input, token)
+      startUpload(blockId, "draft-image")
       setStatus(blockId, "compressing")
 
       const result = await uploadWithRetry(blockId, file, {

@@ -428,9 +428,10 @@ function DocumentsPage() {
       if (file.name.endsWith(".md") || file.name.endsWith(".markdown")) {
         try {
           const text = await file.text()
-          const { markdownToPlateValue } = await import("@/editor/export/markdown")
-          const content = markdownToPlateValue(text)
           const newId = genDraftId()
+          const { markdownToPlateValue, materializeMarkdownImages } = await import("@/editor/export/markdown")
+          const content = markdownToPlateValue(text)
+          await materializeMarkdownImages(content, newId)
           const title = file.name.replace(/\.(md|markdown)$/i, "")
           const now = toIsoTimestamp()
           await saveDocumentV2({
@@ -449,7 +450,12 @@ function DocumentsPage() {
           await navigate({ to: "/new", search: { draft: newId } })
           return
         } catch (e) {
-          toast.error("Failed to import Markdown file")
+          if (e instanceof Error && e.name === "MarkdownAssetError") {
+            const failures = (e as { failures?: string[] }).failures ?? []
+            toast.error(failures[0] || e.message)
+          } else {
+            toast.error("Failed to import Markdown file")
+          }
           return
         }
       }

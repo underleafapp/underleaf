@@ -120,8 +120,17 @@ export async function diagnoseCompilationErrors(
   sourceMap?: SourceMapEntry[],
   diagnostics?: TypstDiagnostic[],
 ): Promise<DiagnosisResult> {
-  if (sourceMap && diagnostics) {
+  if (diagnostics) {
     const errorDiagnostics = diagnostics.filter((d) => d.severity === "error")
+    if (!sourceMap) {
+      return {
+        culpritCount: 0,
+        culprits: [],
+        allClean: false,
+        nonBlockError: errorDiagnostics.map((diagnostic) => diagnostic.message).join("\n")
+          || "Compilation failed before Typst diagnostics were available.",
+      }
+    }
     if (errorDiagnostics.length === 0) {
       return { culpritCount: 0, culprits: [], allClean: true }
     }

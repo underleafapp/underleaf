@@ -134,32 +134,26 @@ describe("PreviewPage", () => {
   it("loads the draft and renders the compiled PDF", async () => {
     render(<PreviewPage draftId="draft-1" />)
     const viewer = await screen.findByTestId("pdf-viewer")
-    expect(mockLoadV2Fn).toHaveBeenCalledWith("draft-1")
+    expect(mockLoadV2Fn).toHaveBeenCalledWith("draft-1", expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(mockCompilePlateToPdf).toHaveBeenCalledWith(
       testV2Document.content,
       {
         publishing: testV2Document.publishing,
         variables: testV2Document.variables,
       },
+      expect.any(AbortSignal),
     )
     expect(viewer).toHaveAttribute("data-url", "blob:mock")
     expect(screen.getByText("Test Document")).toBeInTheDocument()
   })
 
-  it("falls back to legacy compiler when draft has legacy format", async () => {
+  it("does not compile legacy drafts through the old pipeline", async () => {
     mockLoadV2Fn.mockResolvedValue({ ok: false, reason: "legacy-format" })
     mockLoadFn.mockResolvedValue(testDraft)
     render(<PreviewPage draftId="legacy-1" />)
-    const viewer = await screen.findByTestId("pdf-viewer")
-    expect(mockLoadFn).toHaveBeenCalledWith("legacy-1")
-    expect(mockSubmitCompile).toHaveBeenCalledWith(
-      "Test Document",
-      testDraft.blocks,
-      testDraft.pdfOptions,
-      testDraft.variables,
-    )
-    expect(viewer).toHaveAttribute("data-url", "blob:mock")
-    expect(screen.getByText("Test Document")).toBeInTheDocument()
+    expect(await screen.findByText("Legacy document format")).toBeInTheDocument()
+    expect(mockLoadFn).not.toHaveBeenCalled()
+    expect(mockSubmitCompile).not.toHaveBeenCalled()
   })
 
   it("shows document-not-found state when the draft is missing", async () => {
@@ -214,7 +208,7 @@ describe("PreviewPage", () => {
     await user.click(screen.getByTitle("Recompile preview"))
     expect(await screen.findByText("Updated Document")).toBeInTheDocument()
     expect(mockLoadV2Fn).toHaveBeenCalledTimes(2)
-    expect(mockLoadV2Fn).toHaveBeenLastCalledWith("draft-1")
+    expect(mockLoadV2Fn).toHaveBeenLastCalledWith("draft-1", expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(mockCompilePlateToPdf).toHaveBeenCalledTimes(2)
   })
 

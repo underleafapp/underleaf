@@ -66,6 +66,18 @@ describe("UNDERLEAF_DOCUMENT_SCHEMA", () => {
     expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse(nested).success).toBe(true)
   })
 
+  it("rejects malformed descendants and duplicate nested identities", () => {
+    expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse({
+      ...validDocument,
+      content: [{ id: "n-1", type: "p", children: [{ type: "link" }] }],
+    }).success).toBe(false)
+
+    expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse({
+      ...validDocument,
+      content: [{ id: "n-1", type: "p", children: [{ id: "n-1", type: "span", children: [{ text: "x" }] }] }],
+    }).success).toBe(false)
+  })
+
   it("createEmptyContent returns a single id-carrying paragraph", () => {
     const empty = createEmptyContent()
     expect(empty).toHaveLength(1)

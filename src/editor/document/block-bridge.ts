@@ -20,7 +20,7 @@ function extractText(node: unknown): string {
 export function plateNodesToBlocks(nodes: Value): Block[] {
   const blocks: Block[] = []
 
-  for (const node of nodes) {
+  for (const [nodeIndex, node] of nodes.entries()) {
     const id = (node as { id?: string }).id || crypto.randomUUID()
     const type = (node as { type?: string }).type || "p"
 
@@ -156,6 +156,33 @@ export function plateNodesToBlocks(nodes: Value): Block[] {
         break
       }
 
+      case "img":
+      case "image": {
+        blocks.push({
+          id,
+          type: "image",
+          name: "Image",
+          data: {
+            imageUrl: (node as any).url,
+            caption: (node as any).caption || "",
+            width: (node as any).width || "100%",
+            file: (node as any).file || null,
+            preview: (node as any).preview || "",
+          },
+        } as unknown as Block)
+        break
+      }
+
+      case "drawing": {
+        blocks.push({
+          id,
+          type: "drawing",
+          name: "Drawing",
+          data: { strokes: (node as any).strokes || [], caption: (node as any).caption || "" },
+        } as unknown as Block)
+        break
+      }
+
       case "p":
       default: {
         blocks.push({
@@ -169,6 +196,18 @@ export function plateNodesToBlocks(nodes: Value): Block[] {
         } as unknown as Block)
         break
       }
+    }
+
+    // The agent protocol is still Block-shaped, but retain the exact Plate
+    // node alongside the projection. This makes the bridge lossless for
+    // marks, links, captions, layout metadata, plugin fields, and children
+    // that the legacy Block union does not model.
+    const projected = blocks[nodeIndex]
+    if (projected) {
+      projected.data = {
+        ...(projected.data as Record<string, unknown>),
+        __plateNode: node,
+      } as never
     }
   }
 
@@ -186,6 +225,68 @@ export function blocksToPlateNodes(blocks: Block[]): Value {
   return blocks.map((b) => {
     const id = b.id || crypto.randomUUID()
     const data = (b.data || {}) as Record<string, any>
+
+    const original = data.__plateNode
+    if (original && typeof original === "object") {
+      const node = { ...(original as Record<string, unknown>) } as Record<string, any>
+      node.id = id
+      const originalType = node.type
+      const compatible = (b.type === "heading" && typeof originalType === "string" && /^h[1-6]$/.test(originalType))
+        || (b.type === "paragraph" && (originalType === "p" || originalType === "paragraph"))
+        || (b.type === "blockquote" && originalType === "blockquote")
+        || (b.type === "callout" && originalType === "callout")
+        || (b.type === "code" && originalType === "code_block")
+        || (b.type === "math" && originalType === "equation")
+        || (b.type === "mermaid" && originalType === "mermaid")
+        || (b.type === "image" && (originalType === "img" || originalType === "image"))
+        || (b.type === "drawing" && originalType === "drawing")
+      const knownOriginal = compatible || ["hr", "page_break", "table", "toc", "column", "column_group", "ul", "ol", "li", "link", "date", "inline_equation"].includes(originalType)
+      if (!knownOriginal) return node
+      if (compatible) {
+        if (b.type === "image") {
+          if (typeof data.imageUrl === "string") node.url = data.imageUrl
+          if (typeof data.url === "string") node.url = data.url
+          if (typeof data.caption === "string") node.caption = data.caption
+          if (typeof data.width === "string") node.width = data.width
+        } else if (b.type === "mermaid" && typeof data.code === "string") {
+          node.source = data.code
+          node.value = data.code
+        } else if (b.type === "math" && typeof data.content === "string") {
+          node.texExpression = data.content
+        } else if (b.type === "heading" && typeof data.level === "number") {
+          node.type = `h${Math.min(6, Math.max(1, Math.round(data.level)))}`
+        } else if (b.type === "code") {
+          if (typeof data.language === "string") node.lang = data.language
+          if (typeof data.code === "string") {
+            const existingLines = Array.isArray(node.children) ? node.children : []
+            node.children = data.code.split("\n").map((line: string, index: number) => ({
+              ...(existingLines[index] && typeof existingLines[index] === "object" ? existingLines[index] : { type: "code_line" }),
+              children: [{ text: line }],
+            }))
+          }
+        }
+        const text = typeof data.content === "string" ? data.content : typeof data.text === "string" ? data.text : typeof data.quote === "string" ? data.quote : undefined
+        // For an untouched projection, return the exact node. In particular,
+        // do not flatten multiple marked text leaves just because the agent
+        // protocol also carries a plain-text summary.
+        if (text !== undefined && text !== extractText(original) && Array.isArray(node.children)) {
+          let remaining = text
+          const rewrite = (children: unknown[]): unknown[] => children.map((child) => {
+            if (!child || typeof child !== "object") return child
+            const item = { ...(child as Record<string, unknown>) }
+            if (typeof item.text === "string") {
+              const value = remaining
+              remaining = ""
+              return { ...item, text: value }
+            }
+            if (Array.isArray(item.children)) return { ...item, children: rewrite(item.children) }
+            return item
+          })
+          node.children = rewrite(node.children)
+        }
+        return node
+      }
+    }
 
     // Importers can emit newer block discriminants before the legacy Block
     // union is updated; keep the bridge forward-compatible and let unknown
@@ -338,5 +439,5 @@ export function blocksToPlateNodes(blocks: Block[]): Value {
         }
       }
     }
-  })
+  }) as Value
 }

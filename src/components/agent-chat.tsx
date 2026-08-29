@@ -803,6 +803,19 @@ export function AgentChat({
 
     // First pass: match by ID
     const firstPassBlocks = newBlocks.map((b) => {
+      const previous = prevBlocks.find((candidate) => candidate.id === b.id)
+      // The server intentionally receives a JSON-safe Block projection, so
+      // the private lossless Plate payload is not guaranteed to survive the
+      // round trip. Reattach the exact local node by stable id before applying
+      // the agent result; blocksToPlateNodes can then patch only the fields
+      // the agent actually changed.
+      const withOriginal = previous?.data && !(b.data as any)?.__plateNode
+        ? {
+            ...b,
+            data: { ...(b.data as any), __plateNode: (previous.data as any).__plateNode },
+          } as Block
+        : b
+      b = withOriginal
       if (b.type === "image") {
         const hasValidFile = b.data && (
           (b.data as any).file instanceof File ||

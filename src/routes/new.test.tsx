@@ -166,7 +166,7 @@ describe("/new route", () => {
     renderPage()
     const title = await screen.findByLabelText("Document title")
     expect(title).toHaveValue("Untitled document")
-    expect(loadDocumentV2Mock).toHaveBeenCalledWith("test-1")
+    expect(loadDocumentV2Mock).toHaveBeenCalledWith("test-1", expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   it("renders hydrated Plate content on a Slate editable surface", async () => {
