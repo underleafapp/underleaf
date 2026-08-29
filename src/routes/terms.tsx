@@ -312,7 +312,7 @@ function TermsPage() {
         </div>
       </div>
 
-      <div className="md:hidden fixed bottom-4 right-4 z-20">
+      <div className="md:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] right-4 z-20">
         <Button
           variant="outline"
           size="sm"

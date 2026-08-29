@@ -82,9 +82,9 @@ function Draggable(props: PlateElementProps) {
     useDraggable({
       element,
       onDropHandler: (_, { dragItem }) => {
-        const id = (dragItem as { id: string[] | string }).id;
+        const id = (dragItem as { id?: string[] | string })?.id;
 
-        if (blockSelectionApi) {
+        if (id && blockSelectionApi) {
           blockSelectionApi.add(id);
         }
         resetPreview();
@@ -145,8 +145,9 @@ function Draggable(props: PlateElementProps) {
             style={{ marginTop: `${dragButtonTop + 2}px` }}
           >
             <QuickAddButton />
-            <div ref={handleRef} className="flex items-center">
+            <div className="flex items-center">
               <DragHandle
+                handleRef={handleRef}
                 isDragging={isDragging}
                 previewRef={previewRef}
                 resetPreview={resetPreview}
@@ -168,7 +169,7 @@ function Draggable(props: PlateElementProps) {
         ref={nodeRef}
         id={typeof element.id === 'string' ? `block-${element.id}` : undefined}
         data-block-id={typeof element.id === 'string' ? element.id : undefined}
-        className="slate-blockWrapper flow-root"
+        className="slate-blockWrapper flow-root relative"
         onContextMenu={(event) => {
           event.preventDefault();
           const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
@@ -258,11 +259,13 @@ function Gutter({
 }
 
 const DragHandle = React.memo(function DragHandle({
+  handleRef,
   isDragging,
   previewRef,
   resetPreview,
   setPreviewTop,
 }: {
+  handleRef?: React.Ref<any>;
   isDragging: boolean;
   previewRef: React.RefObject<HTMLDivElement | null>;
   resetPreview: () => void;
@@ -270,35 +273,49 @@ const DragHandle = React.memo(function DragHandle({
 }) {
   const editor = useEditorRef();
   const element = useElement();
+  const hasDraggedRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (isDragging) {
+      hasDraggedRef.current = true;
+    }
+  }, [isDragging]);
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
+          ref={handleRef}
           type="button"
           aria-label="Block actions and drag handle"
           className="flex size-7 sm:size-8 items-center justify-center rounded-md text-muted-foreground/60 hover:bg-accent hover:text-foreground cursor-grab active:cursor-grabbing transition-colors"
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            if (hasDraggedRef.current) {
+              hasDraggedRef.current = false;
+              return;
+            }
             const rect = e.currentTarget.getBoundingClientRect();
-            const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
-            if (!selection.has(element.id as string)) {
+            const selection = editor.getApi(BlockSelectionPlugin)?.blockSelection;
+            if (selection && !selection.has(element.id as string)) {
               selection.set(element.id as string);
             }
-            editor.getApi(BlockMenuPlugin).blockMenu.show(element.id as string, {
+            editor.getApi(BlockMenuPlugin)?.blockMenu?.show(element.id as string, {
               x: rect.right + 6,
               y: rect.top,
             });
           }}
           onMouseDown={(e) => {
+            hasDraggedRef.current = false;
             resetPreview();
 
             if ((e.button !== 0 && e.button !== 2) || e.shiftKey) return;
 
-            const blockSelection = editor
-              .getApi(BlockSelectionPlugin)
-              .blockSelection.getNodes({ sort: true });
+            const blockSelectionApi = editor.getApi(BlockSelectionPlugin)?.blockSelection;
+            const blockSelection = blockSelectionApi
+              ? blockSelectionApi.getNodes({ sort: true })
+              : [];
 
             let selectionNodes =
               blockSelection.length > 0
@@ -307,7 +324,10 @@ const DragHandle = React.memo(function DragHandle({
 
             // If current block is not in selection, use it as the starting point
             if (!selectionNodes.some(([node]) => node.id === element.id)) {
-              selectionNodes = [[element, editor.api.findPath(element)!]];
+              const path = editor.api.findPath(element);
+              if (path) {
+                selectionNodes = [[element, path]];
+              }
             }
 
             // Process selection nodes to include list children
@@ -322,16 +342,17 @@ const DragHandle = React.memo(function DragHandle({
             previewRef.current?.classList.add('opacity-0');
             editor.setOption(DndPlugin, 'multiplePreviewRef', previewRef);
 
-            editor
-              .getApi(BlockSelectionPlugin)
-              .blockSelection.set(blocks.map((block) => block.id as string));
+            if (blockSelectionApi) {
+              blockSelectionApi.set(blocks.map((block) => block.id as string));
+            }
           }}
           onMouseEnter={() => {
             if (isDragging) return;
 
-            const blockSelection = editor
-              .getApi(BlockSelectionPlugin)
-              .blockSelection.getNodes({ sort: true });
+            const blockSelectionApi = editor.getApi(BlockSelectionPlugin)?.blockSelection;
+            const blockSelection = blockSelectionApi
+              ? blockSelectionApi.getNodes({ sort: true })
+              : [];
 
             let selectedBlocks =
               blockSelection.length > 0
@@ -340,7 +361,10 @@ const DragHandle = React.memo(function DragHandle({
 
             // If current block is not in selection, use it as the starting point
             if (!selectedBlocks.some(([node]) => node.id === element.id)) {
-              selectedBlocks = [[element, editor.api.findPath(element)!]];
+              const path = editor.api.findPath(element);
+              if (path) {
+                selectedBlocks = [[element, path]];
+              }
             }
 
             // Process selection to include list children

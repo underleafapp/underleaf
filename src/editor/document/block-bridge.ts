@@ -187,7 +187,10 @@ export function blocksToPlateNodes(blocks: Block[]): Value {
     const id = b.id || crypto.randomUUID()
     const data = (b.data || {}) as Record<string, any>
 
-    switch (b.type) {
+    // Importers can emit newer block discriminants before the legacy Block
+    // union is updated; keep the bridge forward-compatible and let unknown
+    // values fall back to a paragraph.
+    switch ((b as { type?: string }).type) {
       case "heading": {
         const level = data.level || 1
         const type = `h${Math.min(6, Math.max(1, level))}`
@@ -258,7 +261,8 @@ export function blocksToPlateNodes(blocks: Block[]): Value {
         }
       }
 
-      case "pagebreak": {
+      case "pagebreak":
+      case "page_break": {
         return {
           id,
           type: "page_break",

@@ -90,14 +90,14 @@ export function DocumentEditorPage() {
     );
   }
 
-  return <DocumentEditor document={document} />;
+  return <DocumentEditor key={document.id} document={document} />;
 }
 
 function DocumentEditor({ document }: { document: UseDocumentResult }) {
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
-  const { onValueChange } = useDocumentAutosave(editor);
+  const { onValueChange, saveNow } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [showAppSidebar, setShowAppSidebar] = useState(() => {
     try {
@@ -163,6 +163,40 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
     window.addEventListener('underleaf:open-block-source', handleOpenSource);
     return () => window.removeEventListener('underleaf:open-block-source', handleOpenSource);
   }, []);
+
+  useEffect(() => {
+    const handleMenuAction = (event: Event) => {
+      const action = (event as CustomEvent<string>).detail;
+      switch (action) {
+        case 'save':
+          void saveNow();
+          break;
+        case 'undo':
+          editor.undo();
+          break;
+        case 'redo':
+          editor.redo();
+          break;
+        case 'export-pdf':
+          setExportOpen(true);
+          break;
+        case 'toggle-preview':
+          if (showRightSidebar && rightSidebarTab === 'preview') {
+            setRightSidebarOpen(false);
+          } else {
+            setRightSidebarTab('preview');
+            setRightSidebarOpen(true);
+          }
+          break;
+        case 'show-agent-tab':
+          setRightSidebarTab('chat');
+          setRightSidebarOpen(true);
+          break;
+      }
+    };
+    window.addEventListener('underleaf:menu-action', handleMenuAction);
+    return () => window.removeEventListener('underleaf:menu-action', handleMenuAction);
+  }, [editor, saveNow, setRightSidebarOpen, setRightSidebarTab, showRightSidebar, rightSidebarTab]);
 
   useEffect(() => {
     const handleGlobalShortcuts = (event: KeyboardEvent) => {
@@ -325,6 +359,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
               showChatSidebar={showRightSidebar && rightSidebarTab === 'chat'}
               onToggleChatSidebar={toggleChatSidebar}
               onOpenMobileChatSidebar={openMobileChatSidebar}
+              onOpenMobileBlocksNav={() => setMobileBlocksNavOpen(true)}
               showAppSidebar={showAppSidebar}
               onToggleAppSidebar={() => setShowAppSidebar((s) => !s)}
               onOpenMobileAppSidebar={() => setMobileAppSidebarOpen(true)}
@@ -364,7 +399,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                       />
                     )}
 
-                    <main className="w-full min-w-0 max-w-[860px] pl-14 sm:pl-16 pr-4 sm:pr-8 py-10 lg:py-14">
+                    <main className="w-full min-w-0 max-w-[860px] px-4 sm:pl-16 sm:pr-8 py-6 sm:py-10 lg:py-14">
                       <div className="mb-6">
                         <input
                           value={document.title}

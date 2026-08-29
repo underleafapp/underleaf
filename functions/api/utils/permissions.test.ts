@@ -84,6 +84,7 @@ describe("ensureDraftIndexed", () => {
       "report",
       "session-1",
       expect.any(Number),
+      1,
     )
   })
 
@@ -145,6 +146,34 @@ describe("ensureDraftIndexed", () => {
       null,
       null,
       expect.any(Number),
+      1,
+    )
+  })
+
+  it("correctly indexes a V2 document with content array and version 2", async () => {
+    const { db, insertBind } = makeDb([null])
+    const { bucket } = makeBucket({
+      "drafts/u1/draft-v2/draft.json": {
+        version: 2,
+        title: "V2 Doc",
+        content: [{ id: "c1", type: "p" }, { id: "c2", type: "h1" }, { id: "c3", type: "img" }],
+      },
+    })
+
+    await expect(ensureDraftIndexed(db, bucket, "draft-v2", "u1")).resolves.toBe("u1")
+
+    expect(insertBind).toHaveBeenCalledWith(
+      "draft-v2",
+      "u1",
+      "V2 Doc",
+      expect.any(Number),
+      3,
+      "",
+      "{}",
+      null,
+      null,
+      expect.any(Number),
+      2,
     )
   })
 

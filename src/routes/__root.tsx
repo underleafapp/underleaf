@@ -9,6 +9,7 @@ import { isDesktop } from "@/lib/desktop-env"
 import { bind } from "cuelume"
 import { toast } from "sonner"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
+import { DesktopIpcHandler } from "@/components/desktop-ipc-handler"
 
 const COMMAND_MENU_OPEN_EVENT = "underleaf:command-menu-open"
 
@@ -146,6 +147,7 @@ function RootLayout() {
               <Outlet />
             </DeferredCommandMenuProvider>
             <CheckoutHandler />
+            <DesktopIpcHandler />
           </div>
         </DeferredAnalyticsProvider>
         <Toaster />

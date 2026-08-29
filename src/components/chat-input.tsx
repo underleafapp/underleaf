@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect } from "react"
-import { useMediaQuery } from "@/lib/use-media-query"
 import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PaperclipIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, FileIcon, CaretDownIcon, ListChecksIcon, PlayIcon } from "@phosphor-icons/react"
 import type { ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
@@ -131,20 +130,8 @@ export function ChatInput({
   const dictPausedRef = useRef(false)
   const dictActiveRef = useRef(false)
 
-  const isMobile = useMediaQuery("(max-width: 767px)")
-  const [keyboardHeight, setKeyboardHeight] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
   const dragCounter = useRef(0)
-
-  useEffect(() => {
-    if (!isMobile || !window.visualViewport) return
-    const handler = () => {
-      const diff = window.innerHeight - window.visualViewport!.height
-      setKeyboardHeight(Math.max(0, diff))
-    }
-    window.visualViewport.addEventListener("resize", handler)
-    return () => window.visualViewport?.removeEventListener("resize", handler)
-  }, [isMobile])
 
   const removeAttachment = (id: string) => {
     attachmentsCountRef.current = Math.max(0, attachmentsCountRef.current - 1)
@@ -590,7 +577,6 @@ export function ChatInput({
         "p-3 shrink-0 transition-all rounded-2xl border border-border/80 bg-background shadow-xs mx-3 mb-3 dark:bg-background/90",
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
-      style={keyboardHeight > 0 ? { paddingBottom: `${keyboardHeight + 12}px` } : undefined}
     >
       {attachments.length > 0 && (
         <AttachmentGroup className="mb-2">

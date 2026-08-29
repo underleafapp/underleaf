@@ -1,4 +1,4 @@
-const SPECIAL_CHARS = new Set(["[", "]", "#", "$", "<", ">", "*", "_", "@"])
+const SPECIAL_CHARS = new Set(["[", "]", "#", "$", "<", ">", "*", "_", "@", "`"])
 
 export function escapeTypst(text: string): string {
   let out = ""

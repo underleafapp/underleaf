@@ -159,7 +159,7 @@ describe("convertLatexToTypstMath", () => {
     })
 
     it("converts \\vec", () => {
-      expect(convertLatexToTypstMath("\\vec{x}")).toBe("vec(x)")
+      expect(convertLatexToTypstMath("\\vec{x}")).toBe("arrow(x)")
     })
 
     it("converts \\bar", () => {
@@ -212,7 +212,7 @@ describe("convertLatexToTypstMath", () => {
 
   describe("operatorname", () => {
     it("converts \\operatorname", () => {
-      expect(convertLatexToTypstMath("\\operatorname{tr}")).toBe("op(tr)")
+      expect(convertLatexToTypstMath("\\operatorname{tr}")).toBe('op("tr")')
     })
   })
 
@@ -583,7 +583,7 @@ describe("convertLatexToTypstMath — edge cases", () => {
 
   it("expands nested \\newcommand macros", () => {
     const result = convertLatexToTypstMath("\\newcommand{\\R}{\\mathbb{R}} \\newcommand{\\vR}{\\vec{\\R}} \\vR")
-    expect(result).toContain("vec(")
+    expect(result).toContain("arrow(")
     expect(result).toContain("bb(R)")
   })
 

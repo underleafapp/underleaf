@@ -7,6 +7,7 @@ import {
   DotsThreeIcon,
   ExportIcon,
   ListIcon,
+  ListBulletsIcon,
   MagnifyingGlassIcon,
   MoonIcon,
   SidebarSimpleIcon,
@@ -29,6 +30,7 @@ export interface DocumentEditorHeaderProps {
   showChatSidebar?: boolean;
   onToggleChatSidebar?: () => void;
   onOpenMobileChatSidebar?: () => void;
+  onOpenMobileBlocksNav?: () => void;
   showAppSidebar?: boolean;
   onToggleAppSidebar?: () => void;
   onOpenMobileAppSidebar?: () => void;
@@ -40,6 +42,7 @@ export function DocumentEditorHeader({
   showChatSidebar,
   onToggleChatSidebar,
   onOpenMobileChatSidebar,
+  onOpenMobileBlocksNav,
   showAppSidebar,
   onToggleAppSidebar,
   onOpenMobileAppSidebar,
@@ -55,11 +58,13 @@ export function DocumentEditorHeader({
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
 
+  const lastFolder = folderBreadcrumbs.length > 0 ? folderBreadcrumbs[folderBreadcrumbs.length - 1] : null;
+
   return (
     <>
-      <header className="sticky top-0 z-30 relative flex h-13 items-center justify-between border-b border-border/60 bg-background px-3.5 shrink-0">
+      <header className="sticky top-0 z-30 relative flex h-13 items-center justify-between border-b border-border/60 bg-background px-2.5 sm:px-3.5 shrink-0">
         {/* Left: Sidebar Toggle, Breadcrumbs & Document Title */}
-        <div className="flex items-center gap-2 min-w-0 flex-1 mr-2">
+        <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 mr-1 sm:mr-2">
           {onToggleAppSidebar && !showAppSidebar && (
             <Button
               variant="ghost"
@@ -90,7 +95,7 @@ export function DocumentEditorHeader({
           )}
 
           {/* Breadcrumb Navigation */}
-          <div className="flex items-center gap-1.5 min-w-0 px-1">
+          <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 px-0.5 sm:px-1">
             <Link
               to="/home"
               title="Back to documents"
@@ -98,21 +103,57 @@ export function DocumentEditorHeader({
             >
               Documents
             </Link>
-            {folderBreadcrumbs.map((fb) => (
-              <React.Fragment key={fb.id}>
+
+            {/* Desktop: Full Breadcrumbs */}
+            <div className="hidden md:flex items-center gap-1.5 min-w-0 shrink-0">
+              {folderBreadcrumbs.map((fb) => (
+                <React.Fragment key={fb.id}>
+                  <span className="text-muted-foreground/40 text-xs select-none">/</span>
+                  <Link
+                    to="/home"
+                    search={{ folder: fb.id }}
+                    title={`Folder: ${fb.name}`}
+                    className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0 max-w-[100px] truncate"
+                  >
+                    {fb.name}
+                  </Link>
+                </React.Fragment>
+              ))}
+            </div>
+
+            {/* Mobile: Truncated Breadcrumb trail */}
+            {folderBreadcrumbs.length > 1 && (
+              <div className="md:hidden flex items-center gap-1 min-w-0 shrink-0">
+                <span className="text-muted-foreground/40 text-xs select-none">/</span>
+                <span className="text-muted-foreground/50 text-xs select-none">…</span>
                 <span className="text-muted-foreground/40 text-xs select-none">/</span>
                 <Link
                   to="/home"
-                  search={{ folder: fb.id }}
-                  title={`Folder: ${fb.name}`}
-                  className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0 max-w-[100px] truncate"
+                  search={{ folder: lastFolder!.id }}
+                  title={`Folder: ${lastFolder!.name}`}
+                  className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0 max-w-[65px] truncate"
                 >
-                  {fb.name}
+                  {lastFolder!.name}
                 </Link>
-              </React.Fragment>
-            ))}
+              </div>
+            )}
+
+            {folderBreadcrumbs.length === 1 && (
+              <div className="md:hidden flex items-center gap-1 min-w-0 shrink-0">
+                <span className="text-muted-foreground/40 text-xs select-none">/</span>
+                <Link
+                  to="/home"
+                  search={{ folder: folderBreadcrumbs[0].id }}
+                  title={`Folder: ${folderBreadcrumbs[0].name}`}
+                  className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0 max-w-[75px] truncate"
+                >
+                  {folderBreadcrumbs[0].name}
+                </Link>
+              </div>
+            )}
+
             <span className="text-muted-foreground/40 text-xs select-none">/</span>
-            <span className="truncate text-xs sm:text-sm font-semibold text-foreground max-w-[140px] sm:max-w-[220px] md:max-w-xs">
+            <span className="truncate text-xs sm:text-sm font-semibold text-foreground max-w-[100px] xs:max-w-[140px] sm:max-w-[220px] md:max-w-xs">
               {title}
             </span>
           </div>
@@ -120,7 +161,20 @@ export function DocumentEditorHeader({
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-1.5 shrink-0 ml-2">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-1 sm:ml-2">
+          {onOpenMobileBlocksNav && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onOpenMobileBlocksNav}
+              title="Table of contents / Blocks"
+              aria-label="Table of contents"
+              className="xl:hidden inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+            >
+              <ListBulletsIcon className="size-4" />
+            </Button>
+          )}
+
           {onOpenMobileChatSidebar && (
             <Button
               variant="ghost"
@@ -137,6 +191,12 @@ export function DocumentEditorHeader({
           <DocumentSettingsMenu
             extraItems={
               <>
+              {onOpenMobileBlocksNav && (
+                <DropdownMenuItem onClick={onOpenMobileBlocksNav} className="xl:hidden">
+                  <ListBulletsIcon className="size-4" />
+                  Blocks navigation
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={onOpenCommandMenu}>
                 <MagnifyingGlassIcon className="size-4" />
                 Command palette

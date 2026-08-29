@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from "react"
 import type { DraftMeta } from "@/lib/draft-storage"
+import { useAuthStore } from "@/lib/auth-store"
 
 const SIDEBAR_WIDTH_KEY = "underleaf:sidebar-width"
 const SIDEBAR_FAVORITES_KEY = "underleaf:sidebar-favorites"
@@ -9,6 +10,15 @@ const SIDEBAR_SECTIONS_KEY = "underleaf:sidebar-sections"
 export const DEFAULT_SIDEBAR_WIDTH = 260
 export const MIN_SIDEBAR_WIDTH = 220
 export const MAX_SIDEBAR_WIDTH = 420
+
+function getUserScopedKey(baseKey: string): string {
+  try {
+    const uid = useAuthStore.getState().effectiveUserId
+    return uid ? `${baseKey}:${uid}` : baseKey
+  } catch {
+    return baseKey
+  }
+}
 
 export function useSidebarWidth() {
   const [width, setWidthState] = useState<number>(() => getSidebarWidth())
@@ -42,7 +52,8 @@ export interface TrashedDraftMeta {
 function safeLocalStorageGet<T>(key: string, fallback: T): T {
   if (typeof localStorage === "undefined") return fallback
   try {
-    const raw = localStorage.getItem(key)
+    const scopedKey = getUserScopedKey(key)
+    const raw = localStorage.getItem(scopedKey) ?? (scopedKey !== key ? localStorage.getItem(key) : null)
     if (!raw) return fallback
     return JSON.parse(raw) as T
   } catch {
@@ -53,7 +64,8 @@ function safeLocalStorageGet<T>(key: string, fallback: T): T {
 function safeLocalStorageSet(key: string, value: unknown): void {
   if (typeof localStorage === "undefined") return
   try {
-    localStorage.setItem(key, JSON.stringify(value))
+    const scopedKey = getUserScopedKey(key)
+    localStorage.setItem(scopedKey, JSON.stringify(value))
   } catch {
     // ignore storage quota or private browsing errors
   }

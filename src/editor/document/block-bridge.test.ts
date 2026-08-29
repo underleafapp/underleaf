@@ -69,4 +69,36 @@ describe("block-bridge", () => {
     expect(nodes).toHaveLength(1)
     expect(nodes[0].type).toBe("p")
   })
+
+  it("converts image, page_break, and toc blocks to plate nodes", () => {
+    const blocks: Block[] = [
+      {
+        id: "img-1",
+        type: "image",
+        name: "Image",
+        data: { imageUrl: "https://example.com/pic.png", caption: "Caption" },
+      } as unknown as Block,
+      {
+        id: "pb-1",
+        type: "page_break",
+        name: "Page Break",
+        data: {},
+      } as unknown as Block,
+      {
+        id: "toc-1",
+        type: "toc",
+        name: "Table of Contents",
+        data: { title: "Contents" },
+      } as unknown as Block,
+    ]
+
+    const nodes = blocksToPlateNodes(blocks)
+    expect(nodes).toHaveLength(3)
+    expect(nodes[0].type).toBe("img")
+    expect(nodes[0].url).toBe("https://example.com/pic.png")
+    expect(nodes[0].caption).toBe("Caption")
+    expect(nodes[1].type).toBe("page_break")
+    expect(nodes[2].type).toBe("toc")
+    expect(nodes[2].title).toBe("Contents")
+  })
 })

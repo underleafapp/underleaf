@@ -2,7 +2,7 @@
 
 import type { PlateEditor } from "platejs/react"
 import { lazy, Suspense } from "react"
-import { CursorIcon, SidebarSimpleIcon, XIcon } from "@phosphor-icons/react"
+import { SidebarSimpleIcon, XIcon } from "@phosphor-icons/react"
 
 import { ChatSidebar } from "@/components/chat-sidebar"
 import { Button } from "@/components/ui/button"
@@ -48,11 +48,11 @@ export function DocumentRightSidebar({
 
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
-        <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border/60 bg-transparent px-2.5">
+        <div className="relative flex h-10 shrink-0 items-center justify-center bg-transparent px-2.5">
           <div className="flex w-fit max-w-full min-w-0 items-center gap-0.5 rounded-full border border-border/60 bg-background/30 p-0.5 shadow-xs">
             <button
               type="button"
-              aria-label="PDF preview panel"
+              aria-label="Preview panel"
               aria-pressed={tab === "preview"}
               onClick={() => onTabChange("preview")}
               className={cn(
@@ -60,7 +60,7 @@ export function DocumentRightSidebar({
                 tab === "preview" && "bg-background text-foreground shadow-xs",
               )}
             >
-              <span className="truncate">PDF preview</span>
+              <span className="truncate">Preview</span>
             </button>
             <button
               type="button"
@@ -72,7 +72,6 @@ export function DocumentRightSidebar({
                 tab === "chat" && "bg-background text-foreground shadow-xs",
               )}
             >
-              <CursorIcon weight="fill" className="size-3.5 shrink-0 text-primary" />
               <span className="truncate">AI agent</span>
             </button>
           </div>
@@ -80,11 +79,11 @@ export function DocumentRightSidebar({
             variant="ghost"
             size="icon-xs"
             onClick={close}
-            title="Close side panel"
-            aria-label="Close side panel"
-            className="size-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+            title={isMobile ? "Close side panel" : "Collapse sidebar (⌘⇧\\)"}
+            aria-label={isMobile ? "Close side panel" : "Collapse sidebar"}
+            className="absolute left-2.5 size-7 rounded-lg text-muted-foreground hover:text-foreground flex items-center justify-center cursor-pointer"
           >
-            <XIcon className="size-3.5" />
+            {isMobile ? <XIcon className="size-4" /> : <SidebarSimpleIcon className="size-4" />}
           </Button>
         </div>
 

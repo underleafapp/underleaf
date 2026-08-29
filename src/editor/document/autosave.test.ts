@@ -63,4 +63,25 @@ describe("useDocumentAutosave", () => {
     expect(useDocumentStore.getState().globalRevision).toBe(before + 1)
     unmount()
   })
+
+  it("persists folderId during saveNow", async () => {
+    useDocumentStore.setState({ folderId: "folder-123" })
+    const children = [{ id: "n1", type: "p", children: [{ text: "Content" }] }]
+    const editor = { children } as unknown as PlateEditor
+    const { result, unmount } = renderHook(() => useDocumentAutosave(editor))
+
+    await act(async () => {
+      await result.current.saveNow()
+    })
+
+    expect(saveDocumentV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        version: 2,
+        id: "doc-1",
+        folderId: "folder-123",
+      }),
+      expect.any(Object),
+    )
+    unmount()
+  })
 })

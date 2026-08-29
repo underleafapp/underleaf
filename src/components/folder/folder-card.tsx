@@ -132,7 +132,7 @@ export function FolderCard({
         <DropdownMenuTrigger
           onClick={(e) => e.stopPropagation()}
           aria-label={`Options for ${folder.name}`}
-          className="size-7 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-all shrink-0 focus:outline-none data-open:opacity-100 text-muted-foreground hover:text-foreground"
+          className="size-7 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-all shrink-0 focus:outline-none data-open:opacity-100 text-muted-foreground hover:text-foreground"
         >
           <DotsThreeIcon weight="bold" className="size-4" />
         </DropdownMenuTrigger>

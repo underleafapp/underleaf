@@ -92,7 +92,7 @@ export function SidebarDocItem({
       <div
         className={cn(
           "shrink-0 flex items-center gap-0.5",
-          isPinned ? "opacity-100" : "opacity-0 group-hover:opacity-100 transition-opacity"
+          isPinned ? "opacity-100" : "opacity-0 group-hover:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
         )}
         onClick={(e) => e.stopPropagation()}
       >
@@ -105,7 +105,7 @@ export function SidebarDocItem({
             "size-5 flex items-center justify-center rounded-md hover:bg-neutral-300/60 dark:hover:bg-neutral-700/60 transition-colors cursor-pointer outline-none",
             isPinned
               ? "text-amber-500 hover:text-amber-600"
-              : "text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100"
+              : "text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100"
           )}
         >
           <StarIcon className="size-3.5" weight={isPinned ? "fill" : "regular"} />

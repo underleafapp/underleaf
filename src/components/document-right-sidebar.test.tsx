@@ -36,6 +36,9 @@ describe("DocumentRightSidebar", () => {
     expect(rail).toHaveAttribute("data-slot", "right-sidebar")
     expect(rail).toHaveAttribute("data-state", "open")
     expect(rail).toHaveStyle({ width: "480px" })
+    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Collapse sidebar" }).parentElement).not.toHaveClass("border-b")
+    expect(screen.getByRole("button", { name: "Preview panel" })).toHaveTextContent("Preview")
     expect(await screen.findByTestId("pdf-live-preview")).toBeInTheDocument()
   })
 
@@ -47,11 +50,11 @@ describe("DocumentRightSidebar", () => {
     expect(onTabChange).toHaveBeenCalledWith("chat")
   })
 
-  it("closes through the rail close button", () => {
+  it("collapses through the rail sidebar toggle", () => {
     const onOpenChange = vi.fn()
     renderSidebar({ onOpenChange })
 
-    fireEvent.click(screen.getByRole("button", { name: "Close side panel" }))
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 })

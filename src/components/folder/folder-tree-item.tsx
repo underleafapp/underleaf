@@ -30,6 +30,9 @@ export interface FolderTreeItemProps {
   onToggleExpand: () => void
   activeDraftId?: string | null
   draftsInFolder?: DraftMeta[]
+  expandedFolderIds?: Set<string>
+  onToggleFolderExpanded?: (folderId: string) => void
+  draftsByFolderId?: Map<string, DraftMeta[]>
   pinnedIds?: string[]
   onSelectDraft: (id: string) => void
   onTogglePinDraft: (id: string, e: React.MouseEvent) => void
@@ -68,6 +71,9 @@ export function FolderTreeItem({
   onToggleExpand,
   activeDraftId,
   draftsInFolder = [],
+  expandedFolderIds,
+  onToggleFolderExpanded,
+  draftsByFolderId,
   pinnedIds = [],
   onSelectDraft,
   onTogglePinDraft,
@@ -172,7 +178,7 @@ export function FolderTreeItem({
 
         {/* Hover action menu & quick add */}
         <div
-          className="shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+          className="shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
           onClick={(e) => e.stopPropagation()}
         >
           <button
@@ -250,10 +256,13 @@ export function FolderTreeItem({
             <FolderTreeItem
               key={child.id}
               item={child}
-              isExpanded={false}
-              onToggleExpand={() => {}}
+              isExpanded={expandedFolderIds?.has(child.id) ?? false}
+              onToggleExpand={() => onToggleFolderExpanded?.(child.id)}
               activeDraftId={activeDraftId}
-              draftsInFolder={[]}
+              draftsInFolder={draftsByFolderId?.get(child.id) ?? []}
+              expandedFolderIds={expandedFolderIds}
+              onToggleFolderExpanded={onToggleFolderExpanded}
+              draftsByFolderId={draftsByFolderId}
               pinnedIds={pinnedIds}
               onSelectDraft={onSelectDraft}
               onTogglePinDraft={onTogglePinDraft}

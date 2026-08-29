@@ -44,6 +44,11 @@ vi.mock("@/lib/utils", () => ({
   getUserId: () => "user1",
 }))
 
+vi.mock("@/editor/document/storage", () => ({
+  saveDocumentV2: vi.fn(async () => ({ version: 1 })),
+  loadDocumentV2: vi.fn(),
+}))
+
 vi.mock("@/lib/storage-adapter", () => ({
   getStorage: vi.fn(() => ({ save: vi.fn() })),
   importFromUnderleafFile: vi.fn(),
@@ -329,7 +334,7 @@ describe("DocumentsPage (home route)", () => {
         await user.click(newBtn)
         expect(mockNavigate).toHaveBeenCalledWith({
           to: "/new",
-          search: { draft: "new-draft-id", template: "blank" },
+          search: { draft: "new-draft-id", template: "blank", isNew: true },
         })
       }
     })
@@ -635,35 +640,28 @@ describe("DocumentsPage (home route)", () => {
     })
 
     it("keeps the review dialog open when saving the new draft fails", async () => {
-      const { getStorage } = await import("@/lib/storage-adapter")
-      vi.mocked(getStorage).mockImplementation(() => ({
-        save: vi.fn().mockRejectedValue(new Error("boom")),
-        list: vi.fn().mockResolvedValue([]),
-      }) as any)
-      try {
-        await renderHome()
-        await waitFor(() => {
-          expect(screen.getByText(/my documents/i)).toBeInTheDocument()
-        })
-        mockImportDocument.mockResolvedValue(sampleResult())
-        const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
+      const { saveDocumentV2 } = await import("@/editor/document/storage")
+      vi.mocked(saveDocumentV2).mockRejectedValueOnce(new Error("boom"))
+      await renderHome()
+      await waitFor(() => {
+        expect(screen.getByText(/my documents/i)).toBeInTheDocument()
+      })
+      mockImportDocument.mockResolvedValue(sampleResult())
+      const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
 
-        fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
-        await waitFor(() => {
-          expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument()
-        })
-
-        fireEvent.click(screen.getByText("Import as new draft"))
-        await waitFor(() => {
-          expect(screen.getByText("boom")).toBeInTheDocument()
-        })
-        // The dialog stays open for a retry instead of silently closing.
+      fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
+      await waitFor(() => {
         expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument()
-        expect(mockNavigate).not.toHaveBeenCalled()
-        expect(vi.mocked(toast.success)).not.toHaveBeenCalled()
-      } finally {
-        vi.mocked(getStorage).mockImplementation(() => ({ save: vi.fn() }) as any)
-      }
+      })
+
+      fireEvent.click(screen.getByText("Import as new draft"))
+      await waitFor(() => {
+        expect(screen.getByText("boom")).toBeInTheDocument()
+      })
+      // The dialog stays open for a retry instead of silently closing.
+      expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument()
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(vi.mocked(toast.success)).not.toHaveBeenCalled()
     })
 
     it("shows an error when nothing could be extracted", async () => {
