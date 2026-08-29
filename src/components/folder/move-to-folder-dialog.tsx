@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect } from "react"
 import {
   Dialog,
   DialogContent,
@@ -53,6 +53,15 @@ export function MoveToFolderDialog({
   const [searchQuery, setSearchQuery] = useState("")
   const [creatingNew, setCreatingNew] = useState(false)
   const [newFolderName, setNewFolderName] = useState("")
+
+  useEffect(() => {
+    if (open) {
+      setSelectedFolderId(currentFolderId ?? null)
+      setSearchQuery("")
+      setCreatingNew(false)
+      setNewFolderName("")
+    }
+  }, [open, currentFolderId])
 
   const folderTree = useMemo(() => buildFolderTree(folders), [folders])
 

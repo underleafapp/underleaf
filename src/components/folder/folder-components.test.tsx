@@ -138,6 +138,38 @@ describe("FolderTreeItem", () => {
 
     expect(screen.getByText("Documents Tree")).toBeInTheDocument()
   })
+
+  it("renders subfolders and documents inside subfolders when expanded", () => {
+    const handleToggleFolder = vi.fn()
+    const expanded = new Set(["f1-sub"])
+    const draftsMap = new Map([
+      ["f1-sub", [{ id: "nested-doc", title: "Nested Doc", updatedAt: Date.now(), blockCount: 1 }]],
+    ])
+
+    renderWithClient(
+      <FolderTreeItem
+        item={sampleTreeItem}
+        isExpanded={true}
+        onToggleExpand={vi.fn()}
+        expandedFolderIds={expanded}
+        onToggleFolderExpanded={handleToggleFolder}
+        draftsByFolderId={draftsMap}
+        onSelectDraft={vi.fn()}
+        onTogglePinDraft={vi.fn()}
+        onRenameDraft={vi.fn()}
+        onDuplicateDraft={vi.fn()}
+        onDeleteDraft={vi.fn()}
+        onCreateDraftInFolder={vi.fn()}
+        onCreateSubfolder={vi.fn()}
+        onRenameFolder={vi.fn()}
+        onChangeFolderColor={vi.fn()}
+        onDeleteFolder={vi.fn()}
+      />
+    )
+
+    expect(screen.getByText("Subproject")).toBeInTheDocument()
+    expect(screen.getByText("Nested Doc")).toBeInTheDocument()
+  })
 })
 
 describe("MoveToFolderDialog", () => {

@@ -315,6 +315,66 @@ describe('Editor Behavior & Repair Plan Verification', () => {
 
       expect(quickAddBtn).toBeInTheDocument();
       expect(dragHandleBtn).toBeInTheDocument();
+      expect(dragHandleBtn).toHaveAttribute('draggable', 'true');
+    });
+
+    it('reorders editor blocks correctly when onDropNode executes', async () => {
+      const { onDropNode } = await import('@platejs/dnd');
+      const { renderHook } = await import('@testing-library/react');
+
+      const initialValue = [
+        { id: 'b0', type: 'p', children: [{ text: 'Block 0' }] },
+        { id: 'b1', type: 'p', children: [{ text: 'Block 1' }] },
+        { id: 'b2', type: 'p', children: [{ text: 'Block 2' }] },
+      ];
+
+      const { result } = renderHook(() =>
+        usePlateEditor({
+          plugins: [...BasicBlocksKit, ...DndKit],
+          value: initialValue,
+        })
+      );
+      const testEditor = result.current;
+
+      const elementB2 = testEditor.children[2] as any;
+      const elementB0 = testEditor.children[0] as any;
+
+      // Mock nodeRef bounding rect for drop target B0
+      const mockNodeRef = {
+        current: {
+          getBoundingClientRect: () => ({
+            top: 100,
+            bottom: 200,
+            left: 50,
+            right: 500,
+            height: 100,
+            width: 450,
+          }),
+        },
+      };
+
+      // Mock monitor hovering near top of Block 0 (y = 120, middle is 150 -> direction: top)
+      const mockMonitor = {
+        getClientOffset: () => ({ x: 100, y: 120 }),
+        canDrop: () => true,
+      };
+
+      onDropNode(testEditor, {
+        dragItem: {
+          id: 'b2',
+          editorId: testEditor.id,
+          element: elementB2,
+        } as any,
+        element: elementB0,
+        monitor: mockMonitor as any,
+        nodeRef: mockNodeRef,
+        orientation: 'vertical',
+      });
+
+      // B2 should have been moved to index 0
+      expect((testEditor.children[0] as any).id).toBe('b2');
+      expect((testEditor.children[1] as any).id).toBe('b0');
+      expect((testEditor.children[2] as any).id).toBe('b1');
     });
   });
 

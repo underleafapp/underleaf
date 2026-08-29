@@ -62,12 +62,10 @@ export function ActiveBlockMarkdown({
       if (parsed.length === 0) {
         throw new Error('Markdown cannot be empty.');
       }
-      const replacements = parsed.map((node, i) => {
-        if (i === 0) {
-          return { ...node, id: blockId };
-        }
-        return node;
-      });
+      const replacements = parsed.map((node, i) => ({
+        ...node,
+        id: i === 0 && blockId ? blockId : ((node as any).id || crypto.randomUUID()),
+      }));
 
       editor.tf.withoutNormalizing(() => {
         editor.tf.removeNodes({ at: [original.index] });

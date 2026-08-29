@@ -91,10 +91,10 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
         </DialogHeader>
 
         <Tabs value={activeCategory} onValueChange={setActiveCategory} className="flex flex-col flex-1 min-h-0">
-          <div className="px-5 pb-3 shrink-0">
-            <TabsList className="h-9 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none">
+          <div className="px-5 pb-3 shrink-0 overflow-x-auto scrollbar-none">
+            <TabsList className="h-9 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none flex w-max min-w-full justify-start">
               {categories.map(cat => (
-                <TabsTrigger key={cat} value={cat} className="h-full rounded-full px-3.5 text-xs font-medium border-none shadow-none data-active:bg-white dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 capitalize">
+                <TabsTrigger key={cat} value={cat} className="h-full rounded-full px-3.5 text-xs font-medium border-none shadow-none data-active:bg-white dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 capitalize shrink-0">
                   {cat === "all" ? "All" : categoryLabels[cat] || cat}
                 </TabsTrigger>
               ))}

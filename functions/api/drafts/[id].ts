@@ -72,7 +72,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         blocks: buildDraftPreview(data),
       }, 200, cors)
     }
-    return json({ ...data, _version: version, folderId: (data.folderId as string | null) ?? folderId }, 200, cors)
+    return json({ ...data, _version: version, folderId }, 200, cors)
   } catch (err) {
     logger.error("Failed to get draft", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)

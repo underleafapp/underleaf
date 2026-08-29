@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { submitCompile, warmTypst } from "@/lib/api"
 import { getStorage, downloadBlob } from "@/lib/storage-adapter"
+import { loadDocumentV2 } from "@/editor/document/storage"
+import { compilePlateToPdf } from "@/editor/export/typst/compile"
 import { CompileError } from "@/lib/typst"
 import { reportCompileError } from "@/lib/report-compile"
 import { Analytics } from "@/lib/analytics"
@@ -19,6 +21,7 @@ import { useAuth } from "@/lib/auth"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
 import { useCompileStore } from "@/lib/compile-store"
+import type { Value } from "platejs"
 
 const PdfViewer = lazy(() => import("@/components/pdf-viewer").then((m) => ({ default: m.PdfViewer })))
 
@@ -111,24 +114,52 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
     ;(async () => {
       try {
-        const draft = await getStorage().load(draftId)
+        const v2Result = await loadDocumentV2(draftId)
         if (cancelled) return
-        if (!draft) {
+
+        let pdfBytes: Uint8Array<ArrayBuffer>
+        let safeTitle: string
+
+        if (v2Result.ok) {
+          setBusy("compiling")
+          const res = await compilePlateToPdf(v2Result.document.content as unknown as Value, {
+            publishing: v2Result.document.publishing,
+            variables: v2Result.document.variables,
+          })
+          if (cancelled) return
+          pdfBytes = res.pdf
+          safeTitle = v2Result.document.title || "Untitled Document"
+        } else if (v2Result.reason === "legacy-format") {
+          const draft = await getStorage().load(draftId)
+          if (cancelled) return
+          if (!draft) {
+            setBusy(null)
+            setError({
+              heading: "Document not found",
+              message: `No document with id “${draftId}” was found. It may have been deleted, or you may not have access to it.`,
+            })
+            return
+          }
+          setBusy("compiling")
+          const result = await submitCompile(draft.title, draft.blocks, draft.pdfOptions, draft.variables)
+          if (cancelled) return
+          pdfBytes = result.pdf
+          safeTitle = typeof draft.title === "string" ? draft.title : "Untitled Document"
+        } else if (v2Result.reason === "not-found") {
           setBusy(null)
           setError({
             heading: "Document not found",
             message: `No document with id “${draftId}” was found. It may have been deleted, or you may not have access to it.`,
           })
           return
+        } else {
+          throw new Error(v2Result.reason === "network" ? v2Result.message : "Failed to load document")
         }
-        setBusy("compiling")
-        const result = await submitCompile(draft.title, draft.blocks, draft.pdfOptions, draft.variables)
-        if (cancelled) return
-        const blob = new Blob([result.pdf], { type: "application/pdf" })
+
+        const blob = new Blob([pdfBytes], { type: "application/pdf" })
         const url = URL.createObjectURL(blob)
         urlRef.current = url
-        pdfBytesRef.current = result.pdf
-        const safeTitle = typeof draft.title === "string" ? draft.title : "Untitled Document"
+        pdfBytesRef.current = pdfBytes
         document.title = `${safeTitle} · Preview`
         setTitle(safeTitle)
         setPdfUrl(url)

@@ -32,6 +32,7 @@ export interface DocumentSettingsMenuProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   children?: ReactNode;
+  extraItems?: ReactNode;
 }
 
 const PAPER_SIZES = [
@@ -62,6 +63,7 @@ export function DocumentSettingsMenu({
   open,
   onOpenChange,
   children,
+  extraItems,
 }: DocumentSettingsMenuProps) {
   const publishing = useDocumentStore((s) => s.publishing);
   const setPublishing = useDocumentStore((s) => s.setPublishing);
@@ -100,22 +102,8 @@ export function DocumentSettingsMenu({
       )}
 
       <DropdownMenuContent align="end" className="w-64 p-1.5 shadow-xl">
-        <div className="px-2 py-2 flex items-center gap-2.5">
-          <div className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-primary shrink-0">
-            <SlidersHorizontalIcon className="size-3.5" />
-          </div>
-          <div className="flex flex-col min-w-0">
-            <span className="text-xs font-semibold text-foreground truncate">
-              Document & PDF Settings
-            </span>
-            <span className="text-[10px] text-muted-foreground font-normal leading-tight">
-              Configure typography, page layout, and Typst compiler options.
-            </span>
-          </div>
-        </div>
-
-        <DropdownMenuSeparator />
-
+        {extraItems}
+        {extraItems && <DropdownMenuSeparator />}
         {/* Typography Submenus */}
         <DropdownMenuGroup>
           <DropdownMenuSub>

@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { MagnifyingGlassIcon, ArrowRightIcon, BookIcon, FileTextIcon, KeyboardIcon, QuestionIcon, LightbulbIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, ArrowRightIcon, BookIcon, FileTextIcon, KeyboardIcon, QuestionIcon, LightbulbIcon, ListIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { AppSidebar } from "@/components/app-sidebar"
 import { guides } from "@/lib/help-content"
 import { searchHelpContent } from "@/lib/help-search"
@@ -23,6 +24,7 @@ const guideIcons: Record<string, typeof BookIcon> = {
 
 function HelpPage() {
   const navigate = useNavigate()
+  const [sheetOpen, setSheetOpen] = useState(false)
   const [query, setQuery] = useState("")
   const results = searchHelpContent(query)
   const hasQuery = query.trim().length > 0
@@ -33,30 +35,45 @@ function HelpPage() {
   return (
     <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
       <div className="flex flex-1 min-h-0 relative">
-        <aside className="hidden md:flex flex-col shrink-0 w-80 mac:w-[260px] bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
-          <AppSidebar />
-        </aside>
+        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+          <aside className="hidden md:flex flex-col shrink-0 w-80 mac:w-[260px] bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
+            <AppSidebar onClose={() => setSheetOpen(false)} />
+          </aside>
 
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs mac:rounded-none mac:mb-0 mac:mr-0 mac:mt-0">
-          <div className="flex items-center justify-between px-6 py-3 shrink-0 border-b border-border/50">
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight">Help Center</h1>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {guides.length} guides to help you get started
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="relative w-full max-w-56">
-                <MagnifyingGlassIcon className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                <Input
-                  placeholder="Search guides..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search"
-                />
+          <SheetContent side="left" className="w-80 p-0" showCloseButton={false}>
+            <AppSidebar onClose={() => setSheetOpen(false)} />
+          </SheetContent>
+
+          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs mac:rounded-none mac:mb-0 mac:mr-0 mac:mt-0">
+            <div className="flex items-center justify-between px-4 md:px-6 py-3 shrink-0 border-b border-border/50 gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setSheetOpen(true)}
+                  className="md:hidden size-8 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 -ml-1 shrink-0 cursor-pointer"
+                  aria-label="Open navigation"
+                >
+                  <ListIcon className="size-5" />
+                </button>
+                <div className="min-w-0">
+                  <h1 className="text-base md:text-lg font-semibold tracking-tight truncate">Help Center</h1>
+                  <p className="text-xs text-muted-foreground mt-0.5 hidden sm:block">
+                    {guides.length} guides to help you get started
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="relative w-full max-w-40 sm:max-w-56">
+                  <MagnifyingGlassIcon className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                  <Input
+                    placeholder="Search guides..."
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search"
+                  />
+                </div>
               </div>
             </div>
-          </div>
 
           <div className="flex-1 overflow-y-auto px-6 pb-6">
             <div className="pt-6">
@@ -197,6 +214,7 @@ function HelpPage() {
             </div>
           </div>
         </main>
+        </Sheet>
       </div>
     </div>
   )

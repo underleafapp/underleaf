@@ -54,10 +54,8 @@ import {
   deleteDrafts,
   renameDraft,
   duplicateDraft,
-  saveDraft,
   type DraftMeta,
 } from "@/lib/draft-storage"
-import { defaultPdfOptions } from "@/lib/pdf-options"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import { guides } from "@/lib/help-content"
@@ -249,7 +247,7 @@ export function AppSidebar({
     onClose?.()
     navigate({
       to: "/new",
-      search: folderId ? { draft: newId, folder: folderId } : { draft: newId },
+      search: folderId ? { draft: newId, folder: folderId, isNew: true } : { draft: newId, isNew: true },
     })
   }
 
@@ -415,17 +413,66 @@ export function AppSidebar({
       const newId = genDraftId()
       const title = file.name.replace(/\.[^.]+$/, "")
 
+      const { saveDocumentV2 } = await import("@/editor/document/storage")
+      const now = new Date().toISOString()
+
       if (file.name.endsWith(".docx") || file.name.endsWith(".pdf")) {
         const { importDocument } = await import("@/lib/document-import")
         const { importModelToBlocks } = await import("@/lib/import-model-to-blocks")
+        const { blocksToPlateNodes } = await import("@/editor/document/block-bridge")
         const result = await importDocument(file, { localOcr: false })
         const blocks = importModelToBlocks(result.items, { insertPageBreaks: file.name.endsWith(".pdf") })
-        await saveDraft(newId, title, defaultPdfOptions, blocks.length > 0 ? blocks : [{ id: crypto.randomUUID(), type: "section", data: { heading: "", content: `Imported ${file.name}` } }])
+        const plateNodes = blocksToPlateNodes(blocks.length > 0 ? blocks : [{ id: crypto.randomUUID(), type: "paragraph", name: "Paragraph", data: { content: `Imported ${file.name}` } } as any])
+        await saveDocumentV2({
+          version: 2,
+          id: newId,
+          title,
+          content: plateNodes as any,
+          variables: [],
+          publishing: {},
+          createdAt: now,
+          updatedAt: now,
+        })
+      } else if (file.name.endsWith(".md") || file.name.endsWith(".markdown")) {
+        const { markdownToPlateValue } = await import("@/editor/export/markdown")
+        const text = await file.text()
+        const content = markdownToPlateValue(text)
+        await saveDocumentV2({
+          version: 2,
+          id: newId,
+          title,
+          content: content as any,
+          variables: [],
+          publishing: {},
+          createdAt: now,
+          updatedAt: now,
+        })
+      } else if (file.name.endsWith(".html") || file.name.endsWith(".htm")) {
+        const { htmlToPlateValue } = await import("@/editor/export/html")
+        const text = await file.text()
+        const content = htmlToPlateValue(text)
+        await saveDocumentV2({
+          version: 2,
+          id: newId,
+          title,
+          content: content as any,
+          variables: [],
+          publishing: {},
+          createdAt: now,
+          updatedAt: now,
+        })
       } else {
         const text = await file.text()
-        await saveDraft(newId, title, defaultPdfOptions, [
-          { id: crypto.randomUUID(), type: "section", data: { heading: "", content: text } },
-        ])
+        await saveDocumentV2({
+          version: 2,
+          id: newId,
+          title,
+          content: [{ id: crypto.randomUUID(), type: "p", children: [{ text }] }],
+          variables: [],
+          publishing: {},
+          createdAt: now,
+          updatedAt: now,
+        })
       }
 
       toast.dismiss(loadingToast)
@@ -600,7 +647,7 @@ export function AppSidebar({
           <div className="py-1 space-y-3">
             {matchingDrafts.length > 0 && (
               <div>
-                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 px-1">Documents</p>
+                <p className="text-[11px] font-semibold text-muted-foreground mb-1.5 px-1">Documents</p>
                 <div className="space-y-0.5">
                   {matchingDrafts.map((d) => (
                     <button
@@ -623,7 +670,7 @@ export function AppSidebar({
             )}
             {matchingGuides.length > 0 && (
               <div>
-                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 px-1">Guides</p>
+                <p className="text-[11px] font-semibold text-muted-foreground mb-1.5 px-1">Guides</p>
                 <div className="space-y-0.5">
                   {matchingGuides.map((g) => (
                     <button
@@ -700,6 +747,9 @@ export function AppSidebar({
                     onToggleExpand={() => handleToggleFolderExpanded(item.id)}
                     activeDraftId={currentDraftId}
                     draftsInFolder={draftsByFolderId.get(item.id) ?? []}
+                    expandedFolderIds={expandedFolderIds}
+                    onToggleFolderExpanded={handleToggleFolderExpanded}
+                    draftsByFolderId={draftsByFolderId}
                     pinnedIds={pinnedIds}
                     onSelectDraft={handleOpenDraft}
                     onTogglePinDraft={handleTogglePin}

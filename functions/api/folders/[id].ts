@@ -309,8 +309,8 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
         await env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(fid, userId).run()
       }
     } else {
-      // Default: Preserve documents by unlinking or moving them to parent folder
-      const targetParentId = folder.parent_id ?? null
+      // Preserve documents by unlinking (root) or moving to parent folder
+      const targetParentId = action === "move_to_parent" ? (folder.parent_id ?? null) : null
 
       // Move immediate drafts to parent folder
       await env.DB.prepare(

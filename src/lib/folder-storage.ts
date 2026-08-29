@@ -4,12 +4,24 @@ import { logger } from "@/lib/client-logger"
 import type { Folder, CreateFolderInput, UpdateFolderInput } from "@/types/folder"
 import type { DraftMeta } from "@/lib/draft-storage"
 
+import { useAuthStore } from "@/lib/auth-store"
+
 const LOCAL_FOLDERS_KEY = "underleaf:local-folders"
+
+function getUserScopedKey(baseKey: string): string {
+  try {
+    const uid = useAuthStore.getState().effectiveUserId
+    return uid ? `${baseKey}:${uid}` : baseKey
+  } catch {
+    return baseKey
+  }
+}
 
 function getLocalFolders(): Folder[] {
   if (typeof localStorage === "undefined") return []
   try {
-    const raw = localStorage.getItem(LOCAL_FOLDERS_KEY)
+    const scopedKey = getUserScopedKey(LOCAL_FOLDERS_KEY)
+    const raw = localStorage.getItem(scopedKey) ?? (scopedKey !== LOCAL_FOLDERS_KEY ? localStorage.getItem(LOCAL_FOLDERS_KEY) : null)
     if (!raw) return []
     return JSON.parse(raw) as Folder[]
   } catch {
@@ -20,7 +32,8 @@ function getLocalFolders(): Folder[] {
 function saveLocalFolders(folders: Folder[]): void {
   if (typeof localStorage === "undefined") return
   try {
-    localStorage.setItem(LOCAL_FOLDERS_KEY, JSON.stringify(folders))
+    const scopedKey = getUserScopedKey(LOCAL_FOLDERS_KEY)
+    localStorage.setItem(scopedKey, JSON.stringify(folders))
   } catch {
     // Quotas or private browsing
   }

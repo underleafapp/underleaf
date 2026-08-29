@@ -1,0 +1,218 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[table]{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{hyperref}
+
+\definecolor{navy}{HTML}{243447}
+\definecolor{accent}{HTML}{47657D}
+\definecolor{softgray}{HTML}{F1F3F5}
+\definecolor{muted}{HTML}{626B74}
+\definecolor{rulegray}{HTML}{CBD1D6}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=accent,
+  urlcolor=accent,
+  pdftitle={SentinelDSL Project Report},
+  pdfauthor={Ayush Pandey}
+}
+
+\setstretch{1.12}
+\setlength{\emergencystretch}{1em}
+\setlist[itemize]{leftmargin=0.28in,itemsep=3pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=0.32in,itemsep=3pt,topsep=3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{7pt}
+
+\titleformat{\section}{\Large\bfseries\color{navy}}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\large\bfseries\color{accent}}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{18pt}{8pt}
+\titlespacing*{\subsection}{0pt}{12pt}{5pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\textcolor{muted}{SentinelDSL}}
+\rhead{\textcolor{muted}{Project Report}}
+\cfoot{\textcolor{muted}{Page \thepage\ of \pageref{LastPage}}}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{rulegray}\leaders\hrule height \headrulewidth\hfill}}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\highlight}[1]{\textbf{\textcolor{navy}{#1}}}
+\newcommand{\screenshot}[3]{%
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{#1}
+    \caption{#2}
+    \label{#3}
+  \end{figure}
+}
+
+\begin{document}
+
+\begin{titlepage}
+\thispagestyle{empty}
+\vspace*{0.6in}
+\begin{center}
+  {\large\textcolor{accent}{\textbf{Theory of Computation Project}}}\\[0.16in]
+  {\normalsize\textcolor{muted}{\textbf{Project Report}}}
+
+  \vspace{0.65in}
+  {\Huge\textcolor{navy}{\textbf{SentinelDSL}}}\\[0.18in]
+  {\Large\textcolor{accent}{A Decidable Policy Language and Compiler\\
+  for Request Validation Firewall}}
+
+  \vspace{0.8in}
+  \rule{0.78\textwidth}{0.8pt}
+
+  \vspace{0.35in}
+  {\large\textcolor{muted}{Submitted by}}\\[0.12in]
+  {\Large\textcolor{navy}{\textbf{Ayush Pandey}}}\\[0.1in]
+  {\large Registration No.: 24BIT0394}
+
+  \vfill
+  {\large\textcolor{muted}{Academic Project Report}}
+\end{center}
+\end{titlepage}
+
+\section{Aim}
+
+The aim of SentinelDSL is to provide a domain-specific language (DSL) for writing HTTP access-control and request-validation policies. The implementation translates policy source into tokens, an abstract syntax tree, a semantically validated policy, and an explainable request decision. It also provides diagnostics, a command-line interface, an HTTP API, and middleware for applying policies to HTTP requests.
+
+SentinelDSL excludes unbounded loops, recursion, dynamic code, and external I/O. Each request evaluation traverses a finite rule list and finite expression trees, so it terminates for every request. This restricted evaluation model keeps policy validation and evaluation decidable while providing a concrete setting for applying Theory of Computation concepts.
+
+\section{Scope}
+
+SentinelDSL is intended for API request validation and access control. Its scope includes:
+
+\begin{itemize}
+  \item describing permitted methods, routes, roles, resources, and request constraints;
+  \item recognizing policy source text through a lexer and validating structure through a parser;
+  \item building an abstract syntax tree and checking policy semantics before execution;
+  \item evaluating a request as allowed, denied, or invalid with an explainable decision trace;
+  \item connecting the policy engine to a sample REST API as reusable middleware; and
+  \item demonstrating the Theory of Computation basis through regular languages, grammars, automata, and decidability.
+\end{itemize}
+
+The project does not attempt to replace a complete identity-management platform, a database authorization layer, or a general-purpose programming language. Advanced features such as distributed policy synchronization, production deployment, and policy conflict detection are extensions for later work.
+
+\subsection*{Related Theory of Computation topics highlighted}
+
+The core Theory of Computation mapping is \highlight{lexer to regular languages and DFA}, \highlight{parser to context-free grammars and PDA}, and \highlight{restricted policy evaluation to decidability and Turing-machine comparison}. The repository also includes supporting demonstrations for NFA, regular expressions, CFG, PDA, context-sensitive grammar, LBA, and Turing machines.
+
+\section{Technology Stack}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{0.94\textwidth}{>{\raggedright\arraybackslash\bfseries}p{2.1in}Y}
+\rowcolor{softgray}
+Technology & Purpose \\
+\midrule
+Go & Compiler front end, semantic checker, evaluator, diagnostics, HTTP API, middleware, CLI, and theory packages. \\
+Go standard library & HTTP serving, request handling, JSON processing, regular expressions, and command-line integration. \\
+React and TypeScript & Interactive web studio, client-side state, API integration, and typed frontend behavior. \\
+TanStack Start and TanStack Router & Web application structure, routing, and frontend development workflow. \\
+Vite & Web development server and production build tooling. \\
+Tailwind CSS and shadcn/ui & Interface styling, reusable components, and responsive studio layouts. \\
+Bun & Web package management and frontend project scripts. \\
+Vitest & Automated tests for the web studio. \\
+Docker & Reproducible packaging of the Go service for deployment. \\
+\end{tabularx}
+\end{center}
+
+\section{Modules Description}
+
+\begin{enumerate}
+  \item \highlight{Policy language design:} define keywords, policy declarations, request fields, literals, operators, and rule-composition behavior.
+  \item \highlight{Lexical analyzer:} convert policy text into tokens such as keywords, identifiers, literals, operators, and delimiters.
+  \item \highlight{Parser and abstract syntax tree:} validate policy structure using a context-free grammar and construct an AST for later stages.
+  \item \highlight{Semantic analyzer:} check types, field compatibility, valid operators, rule references, and policy constraints before execution.
+  \item \highlight{Policy execution engine:} evaluate a validated policy against an incoming HTTP request using first-match rule semantics and produce an allow or deny decision with a status and reason.
+  \item \highlight{Diagnostics and explainability:} report lexical, syntax, and semantic errors with source locations, and expose matched rules and decision traces.
+  \item \highlight{HTTP API and middleware:} expose validation, AST, evaluation, explanation, automata, CFG, PDA, LBA, CSG, and Turing-machine endpoints, and integrate policy decisions with Go's \texttt{net/http} middleware.
+  \item \highlight{Command-line interface:} provide policy checking, compilation, evaluation, explanation, automata operations, and HTTP serving commands.
+  \item \highlight{Automata and theory laboratory:} provide supporting DFA, NFA, regular-expression, CFG, PDA, context-sensitive grammar, LBA, and Turing-machine representations and simulations.
+  \item \highlight{Web studio:} interactive policy, automata, theory, compiler, and test-matrix views connected to the HTTP API.
+\end{enumerate}
+
+\section{Team Member Contribution}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{0.94\textwidth}{>{\bfseries}p{1.55in} p{1.5in} Y}
+\rowcolor{softgray}
+Registration Number & Team Member & Contribution \\
+\midrule
+24BIT0394 & Ayush Pandey & Project definition, SentinelDSL language design, Theory of Computation mapping, policy workflow design, and initial interface planning. \\
+\end{tabularx}
+\end{center}
+
+\section{Implementation}
+
+The project includes a working reference implementation of SentinelDSL. The lexer, recursive-descent parser, AST, semantic checker, evaluator, diagnostics, HTTP API, Go middleware, command-line interface, and theory packages are implemented. The React web studio connects to the HTTP API and provides interactive policy, automata, theory, compiler, and test-matrix views. The core theory packages are implemented, while selected visualization and analysis panels in the web interface remain under development.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{0.94\textwidth}{>{\bfseries}p{1.75in}Y}
+\rowcolor{softgray}
+Component & Implementation status \\
+\midrule
+Compiler front end & Lexer, parser, AST construction, diagnostics, and semantic validation implemented and tested. \\
+Policy runtime & First-match evaluator, default-deny behavior, decision traces, and request validation implemented and tested. \\
+Integration layer & Go HTTP API, net/http middleware, command-line interface, and JSON request handling implemented. \\
+Theory packages & Supporting DFA/NFA, regular-expression, CFG, PDA, CSG, LBA, and Turing-machine packages implemented. \\
+Web studio & React and TypeScript interface implemented with policy, automata, theory, compiler, and test-matrix views. \\
+\end{tabularx}
+\end{center}
+
+\section{Screenshot Description}
+
+The screenshots show the main SentinelDSL modules and representative policy-analysis outputs.
+
+\screenshot{screenshots/policy-studio-decision-trace.png}{Policy Studio - Role-Based Access. GET /api/users/42 is allowed for the support role with HTTP 200 after the ReadUsers rule matches.}{fig:policy-studio}
+
+\screenshot{screenshots/automata-lab-minimized-dfa.png}{Automata Lab - API Versions. The simulator displays the NFA, DFA, and minimized-DFA state counts alongside a sample API path test.}{fig:automata-lab}
+
+\screenshot{screenshots/chomsky-lab-first-follow.png}{Chomsky Lab - CFG Analysis. The interface displays FIRST/FOLLOW sets, generated terminal sentences, and a simplified grammar.}{fig:chomsky-lab}
+
+\screenshot{screenshots/compiler-pipeline-token-stream.png}{Compiler Pipeline - Token Stream. The lexer displays policy keywords, identifiers, braces, operators, strings, and source positions.}{fig:compiler-pipeline}
+
+\screenshot{screenshots/test-matrix-authorization.png}{Test Matrix - Authorization Coverage. Six authorization scenarios are listed with expected and actual decisions, matched rules, and execution times.}{fig:test-matrix}
+
+\clearpage
+\section{Social Benefits}
+
+SentinelDSL can improve API security by making request-validation and access-control rules explicit, predictable, and easier to inspect. Its restricted language prevents non-terminating policy execution, while explainable decisions help developers understand why a request was allowed or denied.
+
+\section{Extensions}
+
+Future extensions for SentinelDSL include:
+
+\begin{itemize}
+  \item adding policy hot-reloading, versioned policy storage, and safe rollout controls;
+  \item implementing audit logging, persistent decision traces, and role-based administration;
+  \item adding syntax highlighting, autocomplete, richer diagnostics, and policy simulation tools;
+  \item adding policy conflict detection and equivalence checking;
+  \item expanding property-based, negative, integration, and performance testing across API scenarios; and
+  \item improving deployment packaging, service configuration, observability, and evaluation across multiple API services.
+\end{itemize}
+
+\section{Conclusion}
+
+SentinelDSL provides a domain-specific language and working reference implementation for API request validation and access control. Its finite policy model supports predictable evaluation, clear diagnostics, and explainable request decisions. The project applies Theory of Computation concepts directly through its lexer, parser, policy evaluator, and supporting automata and grammar components.
+
+\end{document}

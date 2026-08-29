@@ -45,9 +45,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FontFamilyPicker, fontStyle } from '@/components/font-family-picker';
 import { VariantPicker } from '@/components/variant-picker';
 import { compilePlateToPdf } from '@/editor/export/typst/compile';
+import { plateToTypst } from '@/editor/export/typst/serialize-document';
 import { plateToDocxBlob } from '@/editor/export/docx';
 import { plateToMarkdown } from '@/editor/export/markdown';
-import { plateToHtml } from '@/editor/export/html';
+import { plateToHtml, wrapHtmlDocument } from '@/editor/export/html';
 import { useDocumentStore } from '@/editor/document/store';
 import type { UnderleafDocument } from '@/editor/document/schema';
 import { downloadBlob } from '@/lib/storage-adapter';
@@ -62,12 +63,14 @@ export interface ExportDialogProps {
   editor: PlateEditor;
 }
 
-type TabKey = 'pdf' | 'docx' | 'markdown' | 'html' | 'underleaf';
+type TabKey = 'pdf' | 'docx' | 'typst' | 'markdown' | 'html' | 'underleaf';
 
 export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) {
   const [tab, setTab] = React.useState<TabKey>('pdf');
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
   const id = useDocumentStore((s) => s.id);
+  const folderId = useDocumentStore((s) => s.folderId);
+  const createdAt = useDocumentStore((s) => s.createdAt);
   const publishing = useDocumentStore((s) => s.publishing);
   const setPublishing = useDocumentStore((s) => s.setPublishing);
   const variables = useDocumentStore((s) => s.variables);
@@ -81,6 +84,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   const [retryNonce, setRetryNonce] = React.useState(0);
 
   // Text Formats State
+  const [typstText, setTypstText] = React.useState('');
   const [markdownText, setMarkdownText] = React.useState('');
   const [htmlText, setHtmlText] = React.useState('');
   const [copiedFormat, setCopiedFormat] = React.useState<string | null>(null);
@@ -120,6 +124,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
         })
         .catch((err: unknown) => {
           if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
+          setPdfBytes(null);
           const msg =
             err instanceof CompileError
               ? err.details || err.message
@@ -145,10 +150,21 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     };
   }, [pdfUrl]);
 
-  // Generate Markdown and HTML when their tabs open
+  // Generate text formats when their tabs open
   React.useEffect(() => {
     if (!open) return;
-    if (tab === 'markdown') {
+    if (tab === 'typst') {
+      try {
+        const res = plateToTypst(editor.children as Value, {
+          title,
+          publishing,
+          variables,
+        });
+        setTypstText(res.source);
+      } catch {
+        setTypstText('// Failed to generate Typst source');
+      }
+    } else if (tab === 'markdown') {
       try {
         const md = plateToMarkdown(editor.children as Value);
         setMarkdownText(md);
@@ -165,7 +181,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
         }
       })();
     }
-  }, [open, tab, editor]);
+  }, [open, tab, editor, title, publishing, variables]);
 
   const cover = (publishing.coverPage as Record<string, any>) || {
     enabled: false,
@@ -222,6 +238,8 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
         title,
         orientation: docxOrientation,
         fontFamily: publishing.fontFamily,
+        margin: publishing.margin,
+        variables,
       });
       const filename = `${title.replace(/\s+/g, '_') || 'document'}.docx`;
       downloadBlob(blob, filename);
@@ -235,6 +253,15 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     }
   };
 
+  const handleDownloadTypst = () => {
+    const blob = new Blob([typstText], { type: 'text/plain;charset=utf-8' });
+    const filename = `${title.replace(/\s+/g, '_') || 'document'}.typ`;
+    downloadBlob(blob, filename);
+    trackEvent('export_typst');
+    toast.success('Downloaded Typst source file');
+    onOpenChange(false);
+  };
+
   const handleDownloadMarkdown = () => {
     const blob = new Blob([markdownText], { type: 'text/markdown' });
     const filename = `${title.replace(/\s+/g, '_') || 'document'}.md`;
@@ -245,7 +272,11 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   };
 
   const handleDownloadHtml = () => {
-    const blob = new Blob([htmlText], { type: 'text/html' });
+    const fullHtml = wrapHtmlDocument(htmlText, {
+      title,
+      fontFamily: publishing.fontFamily,
+    });
+    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
     const filename = `${title.replace(/\s+/g, '_') || 'document'}.html`;
     downloadBlob(blob, filename);
     Analytics.exportHtml();
@@ -259,9 +290,10 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
       id: id || crypto.randomUUID(),
       title,
       content: editor.children as any,
+      folderId: folderId ?? null,
       variables,
       publishing,
-      createdAt: new Date().toISOString(),
+      createdAt: createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
     const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
@@ -286,6 +318,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   const handleExport = () => {
     if (tab === 'pdf') handleDownloadPdf();
     if (tab === 'docx') void handleDownloadDocx();
+    if (tab === 'typst') handleDownloadTypst();
     if (tab === 'markdown') handleDownloadMarkdown();
     if (tab === 'html') handleDownloadHtml();
     if (tab === 'underleaf') handleDownloadUnderleaf();
@@ -294,12 +327,13 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   const exportLabel = {
     pdf: previewState === 'compiling' && !pdfBytes ? 'Preparing PDF…' : 'Download PDF',
     docx: isExportingDocx ? 'Preparing Word…' : 'Download Word',
+    typst: 'Download .typ',
     markdown: 'Download Markdown',
     html: 'Download HTML',
     underleaf: 'Download .underleaf',
   }[tab];
 
-  const exportDisabled = (tab === 'pdf' && !pdfBytes) || isExportingDocx;
+  const exportDisabled = (tab === 'pdf' && (previewState !== 'ready' || !pdfBytes)) || isExportingDocx;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -323,6 +357,10 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
               <TabsTrigger value="docx" className="h-full flex-none gap-2 px-3 text-xs">
                 <FileDocIcon />
                 Word
+              </TabsTrigger>
+              <TabsTrigger value="typst" className="h-full flex-none gap-2 px-3 text-xs">
+                <FileCodeIcon />
+                Typst (.typ)
               </TabsTrigger>
               <TabsTrigger value="markdown" className="h-full flex-none gap-2 px-3 text-xs">
                 <FileTextIcon />
@@ -444,7 +482,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                           placeholder="Author Name"
                           style={fontStyle(cover.fontFamily)}
                         />
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <InputBorderless
                             value={cover.subject}
                             onChange={(e) => updateCover({ subject: e.target.value })}
@@ -601,6 +639,26 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
                   </div>
               </section>
             </div>
+          </TabsContent>
+
+          <TabsContent value="typst" className="m-0 flex min-h-0 flex-col gap-3 p-4 sm:p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium">Typst Source</p>
+                  <p className="text-xs text-muted-foreground">Native Typst source code for local compilation and CLI workflows.</p>
+                </div>
+                <Button variant="outline" size="xs" onClick={() => copyToClipboard(typstText, 'Typst')}>
+                  {copiedFormat === 'Typst' ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
+                  {copiedFormat === 'Typst' ? 'Copied' : 'Copy'}
+                </Button>
+              </div>
+
+              <textarea
+                readOnly
+                aria-label="Typst source output"
+                value={typstText}
+                className="min-h-0 flex-1 resize-none rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              />
           </TabsContent>
 
           <TabsContent value="markdown" className="m-0 flex min-h-0 flex-col gap-3 p-4 sm:p-6">

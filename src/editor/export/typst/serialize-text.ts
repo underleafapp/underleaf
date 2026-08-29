@@ -83,6 +83,17 @@ export function serializeInline(children: unknown[], ctx: TypstRenderContext): s
         out += tex.trim() ? `$${convertLatexMath(tex)}$` : ""
         break
       }
+      case "date": {
+        const dateStr = typeof node.date === "string" ? node.date : typeof node.rawDate === "string" ? node.rawDate : ""
+        out += dateStr ? escapeTypst(dateStr) : serializeInline((node.children ?? []) as unknown[], ctx)
+        break
+      }
+      case "footnote":
+      case "footnote_reference": {
+        const inner = serializeInline((node.children ?? []) as unknown[], ctx) || (typeof node.identifier === "string" ? node.identifier : "")
+        out += `#footnote[${inner}]`
+        break
+      }
       default:
         out += serializeInline((node.children ?? []) as unknown[], ctx)
     }
