@@ -337,13 +337,6 @@ describe("startup wiring", () => {
     expect(mocks.session.defaultSession.webRequest.onHeadersReceived).toHaveBeenCalled()
   })
 
-  it("wipes stale code-block directories", async () => {
-    const stale = path.join(userDataDir, "code-blocks", "nested")
-    mkdirSync(stale, { recursive: true })
-    writeFileSync(path.join(stale, "source.py"), "x")
-    await readyApp()
-    expect(existsSync(path.join(userDataDir, "code-blocks"))).toBe(false)
-  })
 
   it("registers the IPC handler wired to the real command context", async () => {
     await readyApp()

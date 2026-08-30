@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { loadDraftMetas } from "@/lib/draft-storage"
+import { loadDraftMetas } from "@/editor/document/repository"
 
 export function useDraftMetas(options?: { enabled?: boolean }) {
   return useQuery({

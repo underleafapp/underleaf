@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { importModelToBlocks } from "@/lib/import-model-to-blocks"
+import { importModelToPlateValue } from "@/lib/import-model-to-plate"
 import type { DocumentImportResult, ImportItem } from "@/lib/import-model"
 import { PdfImportReviewDialog, type PdfImportLimits } from "@/components/pdf-import-review-dialog"
 
@@ -135,11 +135,11 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
 
   const displayItems = useMemo(() => result.items.map((item, index) => ({ item: edited.get(index) ?? item, index })), [result.items, edited])
   const keptItems = displayItems.filter(({ index }) => !excluded.has(index)).map(({ item }) => item)
-  const blocks = useMemo(() => importModelToBlocks(keptItems, { insertPageBreaks: true }), [keptItems])
-  const imageCount = blocks.filter((block) => block.type === "image").length
-  const blockOver = limits?.blockLimit !== undefined && blocks.length > limits.blockLimit
+  const content = useMemo(() => importModelToPlateValue(keptItems, { insertPageBreaks: true }), [keptItems])
+  const imageCount = content.filter((node) => (node as { type?: string }).type === "img").length
+  const blockOver = limits?.blockLimit !== undefined && content.length > limits.blockLimit
   const imageOver = limits?.imageLimit !== undefined && imageCount > limits.imageLimit
-  const disabledReason = blocks.length === 0
+  const disabledReason = content.length === 0
     ? "Select at least one valid item to continue."
     : blockOver || imageOver
       ? "Remove items until the import is within your plan limits."
@@ -189,7 +189,7 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
           <div className="flex items-center gap-2 flex-wrap">
             <DialogTitle className="text-lg">Review Word import · {file.name}</DialogTitle>
             <Badge variant="secondary">{displayItems.length} extracted</Badge>
-            <Badge variant="secondary">{blocks.length} blocks</Badge>
+            <Badge variant="secondary">{content.length} nodes</Badge>
             {imageCount > 0 && <Badge variant="secondary">{imageCount} images</Badge>}
           </div>
           <DialogDescription>Make a clean, editable document from the Word flow. Every item can be checked, edited, or excluded before it reaches the canvas.</DialogDescription>
@@ -221,7 +221,7 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
                 {editableValue(selectedItem.item) !== null && <div className="mt-4 flex justify-end"><Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setEditing(selectedItem.index); setDraft(editableValue(selectedItem.item) ?? "") }}><PencilIcon className="size-3.5" />Edit item</Button></div>}
                 {editing === selectedItem.index && <div className="mt-3 space-y-2"><Textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={selectedItem.item.kind === "code" || selectedItem.item.kind === "table" ? 10 : 6} className="font-mono text-xs" autoFocus /><div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setEditing(null)}><XIcon className="size-3.5" />Cancel</Button><Button size="sm" onClick={saveEdit}><CheckIcon className="size-3.5" />Save</Button></div></div>}
               </div> : <p className="p-8 text-center text-sm text-muted-foreground">Select an extracted item to review it.</p>}
-              <div className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground"><p className="font-medium text-foreground">Import summary</p><p className="mt-1">{excluded.size > 0 ? `${excluded.size} item(s) excluded · ` : ""}{keptItems.length} item(s) selected · {blocks.length} block(s) · {imageCount} image(s)</p></div>
+              <div className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground"><p className="font-medium text-foreground">Import summary</p><p className="mt-1">{excluded.size > 0 ? `${excluded.size} item(s) excluded · ` : ""}{keptItems.length} item(s) selected · {content.length} node(s) · {imageCount} image(s)</p></div>
             </div>
           </ScrollArea>
         </div>

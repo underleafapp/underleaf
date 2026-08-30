@@ -1,7 +1,8 @@
 import { ArrowRightIcon, FileTextIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
-import { icons, blockColors } from "@/components/sortable-block"
+const icons = { section: FileTextIcon, code: FileTextIcon, image: FileTextIcon, math: FileTextIcon, barchart: FileTextIcon, table: FileTextIcon, toc: FileTextIcon }
+const blockColors: Record<string, string> = {}
 
 const BLOCK_TYPES: Array<{ type: keyof typeof icons; label: string }> = [
   { type: "section", label: "Section" },
@@ -142,5 +143,4 @@ export function CompilePipelineDiagram() {
     </div>
   )
 }
-
 

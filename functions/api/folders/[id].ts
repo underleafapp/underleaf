@@ -48,12 +48,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     const drafts = await env.DB.prepare(
-      "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND folder_id = ? ORDER BY updated_at DESC"
+      "SELECT id, title, updated_at, node_count, version, folder_id FROM drafts WHERE user_id = ? AND folder_id = ? ORDER BY updated_at DESC"
     ).bind(userId, folderId).all<{
       id: string
       title: string
       updated_at: number
-      block_count: number
+      node_count: number
       version: number
       folder_id: string | null
     }>()
@@ -85,7 +85,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         id: r.id,
         title: r.title,
         updatedAt: r.updated_at,
-        blockCount: r.block_count,
+        nodeCount: r.node_count,
         version: r.version ?? 1,
         folderId: r.folder_id,
       })),

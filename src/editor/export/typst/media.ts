@@ -2,9 +2,10 @@ import type { Value } from "platejs"
 import { containsForeignObject, mermaidSvgToFile, renderMermaid, svgToPngBlob } from "@/lib/mermaid"
 import { drawingSvgToFile, hasEraseStrokes, rasterizeDrawingToPng, renderDrawingSvg } from "@/lib/drawing"
 import { applyImageCrop, compressImage, getTargetWidth, qualityFromLevel } from "@/lib/image-compression"
-import { getContentArea, type PdfOptions } from "@/lib/templates/render"
+import { getContentArea } from "./settings"
 import { logger } from "@/lib/client-logger"
-import type { TypstDiagnostic } from "@/lib/typst"
+import type { TypstDiagnostic } from "@/lib/compile-errors"
+import type { PublishingSettings } from "@/editor/document/schema"
 
 export interface ResolvedTypstMedia {
   id: string
@@ -162,7 +163,7 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
 
 export async function resolvePlateMedia(
   value: Value,
-  pdfOptions?: Partial<PdfOptions>,
+  publishing?: Partial<PublishingSettings>,
   signal?: AbortSignal,
 ): Promise<ResolvePlateMediaResult> {
   const images: Array<{ id: string; file: File }> = []
@@ -200,7 +201,7 @@ export async function resolvePlateMedia(
           crop: el.crop ?? null,
           width: el.width ?? null,
           naturalWidth: el.naturalWidth ?? null,
-          compression: pdfOptions?.imageCompression ?? null,
+          compression: publishing?.imageCompression ?? null,
         })
         const cacheKey = `image:${nodeKey}:${originalHash}:${hashString(settingsKey)}`
         const cachedMedia = getProcessedMedia(cacheKey)
@@ -222,9 +223,10 @@ export async function resolvePlateMedia(
         }
         throwIfAborted(signal)
 
-        if (pdfOptions?.imageCompression?.enabled) {
-          const comp = pdfOptions.imageCompression
-          const contentArea = getContentArea(pdfOptions)
+        const imageCompression = publishing?.imageCompression as { enabled?: boolean; level?: number } | undefined
+        if (imageCompression?.enabled) {
+          const comp = imageCompression
+          const contentArea = getContentArea(publishing)
           const level = comp.level ?? 70
           const quality = qualityFromLevel(level, file.size)
           try {

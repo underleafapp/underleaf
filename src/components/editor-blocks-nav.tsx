@@ -203,10 +203,33 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
   nodes: suppliedNodes,
   minItems = 1,
 }: EditorBlocksNavProps) {
+  const itemCacheRef = useRef(new Map<string, { node: unknown; item: TOCItemType | null }>())
   const items = useMemo(() => {
     try {
       const nodes = (suppliedNodes ?? editor.children) as Value
-      return extractBlockNavItems(nodes)
+      const activeIds = new Set<string>()
+      const result: TOCItemType[] = []
+      for (const node of nodes) {
+        const id = typeof (node as { id?: unknown }).id === "string"
+          ? (node as unknown as { id: string }).id
+          : null
+        if (!id) continue
+        activeIds.add(id)
+        const cached = itemCacheRef.current.get(id)
+        const item = cached?.node === node
+          ? cached.item
+          : extractBlockNavItems([node])[0] ?? null
+        itemCacheRef.current.set(id, { node, item })
+        if (item) result.push(item)
+      }
+      for (const id of itemCacheRef.current.keys()) {
+        if (!activeIds.has(id)) itemCacheRef.current.delete(id)
+      }
+      if (result.length === 0 && nodes.length > 0) {
+        const first = nodes[0] as { id?: unknown }
+        result.push({ title: "Document start", url: `#${typeof first.id === "string" ? first.id : "block-0"}`, depth: 2 })
+      }
+      return result
     } catch {
       return []
     }
@@ -219,8 +242,10 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
   useEffect(() => {
     const container = scrollContainerRef?.current
     if (!container) return
+    const activeIndex = Math.max(0, items.findIndex((item) => item.url === activeHref))
+    const visibleItems = items.slice(Math.max(0, activeIndex - 16), activeIndex + 17)
     const targets = new Map<Element, string>()
-    for (const item of items) {
+    for (const item of visibleItems) {
       const rawId = item.url.replace(/^#/, "")
       const target = document.getElementById(rawId)
         || document.getElementById(`block-${rawId}`)
@@ -245,7 +270,7 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
     }, { root: container, rootMargin: "-160px 0px -55% 0px", threshold: [0, 1] })
     for (const target of targets.keys()) observer.observe(target)
     return () => observer.disconnect()
-  }, [items, scrollContainerRef])
+  }, [activeHref, items, scrollContainerRef])
 
   // Sync default active item if current is invalid
   useEffect(() => {

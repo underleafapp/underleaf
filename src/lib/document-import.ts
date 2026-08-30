@@ -1,4 +1,4 @@
-import { importModelToBlocks } from "@/lib/import-model-to-blocks"
+import { importModelToPlateValue } from "@/lib/import-model-to-plate"
 import {
   type DocumentImportResult,
   type ImportItem,
@@ -64,8 +64,8 @@ function withSource(result: DocumentImportResult): DocumentImportResult {
     ...page,
     status: page.status ?? (page.engine === "vision" ? "cloud-vision" : page.engine === "local-ocr" ? "local-ocr" : page.engine === "docx" ? "docx" : page.engine === "blank" ? "blank" : page.engine === "failed" ? "failed" : "text"),
   }))
-  const blocks = importModelToBlocks(items, { insertPageBreaks: result.source === "pdf" })
-  const imageCount = blocks.filter((block) => block.type === "image").length
+  const content = importModelToPlateValue(items, { insertPageBreaks: result.source === "pdf" })
+  const imageCount = content.filter((node) => (node as { type?: string }).type === "img").length
   return {
     ...result,
     items,
@@ -74,7 +74,7 @@ function withSource(result: DocumentImportResult): DocumentImportResult {
     stats: {
       itemCount: items.length,
       pageCount: result.totalPages,
-      blockCount: blocks.length,
+      nodeCount: content.length,
       imageCount,
       warningCount: warnings.length,
       ...(result.stats?.durationMs !== undefined ? { durationMs: result.stats.durationMs } : {}),
@@ -100,7 +100,7 @@ export async function importDocument(file: File, options?: DocumentImportOptions
     }
     result = await extractDocx(file, docxOptions)
   } else {
-    const pdfOptions: ExtractPdfStructureOptions = {
+    const extractOptions: ExtractPdfStructureOptions = {
       signal: options?.signal,
       rasterizeFigures: true,
       useVision: false,
@@ -109,7 +109,7 @@ export async function importDocument(file: File, options?: DocumentImportOptions
       onProgress: (page, total) => options?.onProgress?.({ source, stage: "extracting", completed: page, total }),
       onStage: (stage, completed, total) => options?.onProgress?.({ source, stage, completed, total }),
     }
-    result = { source, ...(await extractPdfStructure(file, pdfOptions)) }
+    result = { source, ...(await extractPdfStructure(file, extractOptions)) }
 
     // Pages local recovery could not read are the candidates for optional
     // authenticated cloud OCR reconstruction.
@@ -126,7 +126,7 @@ export async function importDocument(file: File, options?: DocumentImportOptions
   }
 
   throwIfAborted(options?.signal)
-  result.stats = { ...(result.stats ?? { itemCount: 0, pageCount: result.totalPages, blockCount: 0, imageCount: 0, warningCount: 0 }), durationMs: Math.round(performance.now() - started) }
+  result.stats = { ...(result.stats ?? { itemCount: 0, pageCount: result.totalPages, nodeCount: 0, imageCount: 0, warningCount: 0 }), durationMs: Math.round(performance.now() - started) }
   options?.onProgress?.({ source, stage: "ready", completed: 1, total: 1 })
   return withSource(result)
 }

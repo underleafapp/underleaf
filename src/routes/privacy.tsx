@@ -124,7 +124,7 @@ function PrivacyPage() {
                   Underleaf includes optional AI features, including the AI Agent chat assistant, inline rewrites, automatic document titles, text extraction from images and PDFs, and AI-assisted resolution of compilation errors. The AI Agent requires a signed-in account. When you send a message to the AI Agent, the following is transmitted to our server:
                 </p>
                 <ul>
-                  <li>Your chat message, the full content of your document (blocks, title, and PDF options), and any image descriptions</li>
+                  <li>Your chat message, the full content of your document (Plate content, title, and publishing settings), and any image descriptions</li>
                   <li>Your signed-in account identifier</li>
                 </ul>
                 <p>
@@ -139,7 +139,7 @@ function PrivacyPage() {
 
                 <h2 id="chat-sessions">Chat Session Storage</h2>
                 <p>
-                  When you use the AI Agent, your chat session is stored in the cloud (a Cloudflare D1 database). Each session stores your messages, the document state (blocks, title, PDF options) at the time of the conversation, and is linked to your user ID (or an anonymous user ID if you're not signed in). Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
+                  When you use the AI Agent, your chat session is stored in the cloud (a Cloudflare D1 database). Each session stores your messages, the document state (Plate content, title, and publishing settings) at the time of the conversation, and is linked to your user ID (or an anonymous user ID if you're not signed in). Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
                 </p>
                 <p>
                   You can start a new chat at any time by clicking the "+" button in the AI Agent panel. Sessions are retained up to per-plan limits (10 for anonymous users, 30 on the free plan, 500 on Premium), and the oldest sessions are pruned automatically.

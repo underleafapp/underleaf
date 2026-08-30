@@ -2,9 +2,23 @@ import type { Value, TElement } from "platejs"
 import { escapeTypst, normalizeColor } from "@/lib/templates/escape-typst"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 import { renderCover } from "@/lib/templates/cover-styles"
-import { applyBlockFont } from "@/lib/templates/render"
+import { applyBlockFont } from "./settings"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "@/lib/templates/variables"
-import type { CoverPageConfig, VariableDefinition } from "@/types/block"
+import type { VariableDefinition } from "@/editor/document/schema"
+
+type CoverPageConfig = {
+  title?: string
+  author?: string
+  subject?: string
+  college?: string
+  registrationNumber?: string
+  date?: string
+  lines?: Array<{ label: string; value: string }>
+  enabled?: boolean
+  variant?: "centered" | "minimal" | "academic"
+  fontFamily?: string
+  [key: string]: unknown
+}
 import { renderNode } from "./serialize-node"
 import type { SourceMapEntry, TypstHeadingNumbering, TypstRenderContext, TypstSerializeOptions } from "./types"
 

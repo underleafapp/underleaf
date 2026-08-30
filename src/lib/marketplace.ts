@@ -1,5 +1,4 @@
-import type { TemplateDefinition, InitialBlock } from "@/types/template"
-import type { StyleDefaults } from "@/types/block"
+import type { TemplateDefinition } from "@/types/template"
 import { getApiUrl } from "@/lib/api-url"
 import { getUserId } from "@/lib/utils"
 
@@ -87,7 +86,7 @@ export async function publishMarketplaceTemplate(
       description: template.description,
       category: template.category,
       icon: template.icon,
-      initialBlocks: template.initialBlocks,
+      content: template.content,
       pdfDefaults: template.pdfDefaults,
       styleDefaults: template.styleDefaults,
       preamble: template.preamble,
@@ -135,14 +134,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function normalizeMarketplaceTemplate(raw: Record<string, unknown>): TemplateDefinition {
-  const parsedInitialBlocks = parseJsonField<unknown>(raw.initial_blocks, [])
+  const parsedContent = parseJsonField<unknown>(raw.content, [])
   const parsedPdfDefaults = parseJsonField<unknown>(raw.pdf_defaults, null)
   const parsedStyleDefaults = parseJsonField<unknown>(raw.style_defaults, null)
   const parsedTags = parseJsonField<unknown>(raw.tags, [])
 
-  const initialBlocks = Array.isArray(parsedInitialBlocks) ? parsedInitialBlocks as InitialBlock[] : []
+  const content = Array.isArray(parsedContent) ? parsedContent : []
   const pdfDefaults = isRecord(parsedPdfDefaults) ? parsedPdfDefaults : undefined
-  const styleDefaults = isRecord(parsedStyleDefaults) ? parsedStyleDefaults as StyleDefaults : undefined
+  const styleDefaults = isRecord(parsedStyleDefaults) ? parsedStyleDefaults : undefined
   const tags = Array.isArray(parsedTags) && parsedTags.every((tag) => typeof tag === "string")
     ? parsedTags
     : []
@@ -153,7 +152,7 @@ export function normalizeMarketplaceTemplate(raw: Record<string, unknown>): Temp
     description: (raw.description as string) ?? "",
     category: (raw.category as string) as TemplateDefinition["category"],
     icon: (raw.icon as string) ?? undefined,
-    initialBlocks,
+    content: content as TemplateDefinition["content"],
     pdfDefaults,
     styleDefaults,
     preamble: (raw.preamble as string) ?? undefined,

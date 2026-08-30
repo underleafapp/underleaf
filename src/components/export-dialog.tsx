@@ -44,8 +44,8 @@ import { plateToMarkdown } from '@/editor/export/markdown';
 import { plateToHtml, wrapHtmlDocument } from '@/editor/export/html';
 import { useDocumentStore } from '@/editor/document/store';
 import type { UnderleafDocument } from '@/editor/document/schema';
-import { downloadBlob } from '@/lib/storage-adapter';
-import { CompileError } from '@/lib/typst';
+import { downloadBlob } from '@/lib/file-download';
+import { CompileError } from '@/lib/compile-errors';
 import { Analytics, trackEvent } from '@/lib/analytics';
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
@@ -136,13 +136,13 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const [format, setFormat] = React.useState<ExportFormat>('pdf');
   const [moreFormatsOpen, setMoreFormatsOpen] = React.useState(false);
   const [previewExpanded, setPreviewExpanded] = React.useState(false);
-  const [pdfOptionsOpen, setPdfOptionsOpen] = React.useState(false);
+  const [coverSettingsOpen, setCoverSettingsOpen] = React.useState(false);
 
   React.useEffect(() => {
     if (!open) return;
     setFormat('pdf');
     setPreviewExpanded(false);
-    setPdfOptionsOpen(false);
+    setCoverSettingsOpen(false);
   }, [open]);
 
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
@@ -417,7 +417,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const setSelectedFormat = (nextFormat: ExportFormat) => {
     setFormat(nextFormat);
     setPreviewExpanded(false);
-    setPdfOptionsOpen(false);
+    setCoverSettingsOpen(false);
     setMoreFormatsOpen(false);
   };
 
@@ -555,17 +555,17 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                     </div>
                     <button
                       type="button"
-                      aria-expanded={pdfOptionsOpen}
-                      onClick={() => setPdfOptionsOpen((open) => !open)}
+                      aria-expanded={coverSettingsOpen}
+                      onClick={() => setCoverSettingsOpen((open) => !open)}
                       className="flex items-center justify-between rounded-lg border px-3 py-2.5 text-left text-xs font-medium hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                     >
-                      <span className="flex items-center gap-2">{pdfOptionsOpen ? <CaretDownIcon /> : <CaretRightIcon />} Cover page</span>
+                      <span className="flex items-center gap-2">{coverSettingsOpen ? <CaretDownIcon /> : <CaretRightIcon />} Cover page</span>
                       <span className="text-[11px] font-normal text-muted-foreground">{coverEnabled ? 'Included' : 'Not included'}</span>
                     </button>
                   </section>
                 )}
 
-                {previewExpanded && pdfOptionsOpen && (
+                {previewExpanded && coverSettingsOpen && (
                 <section className="border-t pt-4">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">

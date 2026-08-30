@@ -1,5 +1,14 @@
 import { format } from "date-fns"
-import type { CoverBlockData, VariableDefinition } from "@/types/block"
+import type { VariableDefinition } from "@/editor/document/schema"
+
+type CoverBlockData = {
+  title?: string
+  author?: string
+  subject?: string
+  date?: string
+  college?: string
+  registrationNumber?: string
+}
 
 const COVER_FIELDS = ["title", "author", "subject", "date", "college", "registrationNumber"] as const
 

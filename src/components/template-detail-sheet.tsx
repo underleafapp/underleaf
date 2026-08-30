@@ -1,8 +1,5 @@
 import type { ReactNode } from "react"
-import type { TemplateDefinition, InitialBlock } from "@/types/template"
-import { cn } from "@/lib/utils"
-import { icons, labels, blockColors } from "@/components/sortable-block"
-import { useEditorUIStore } from "@/lib/editor-ui-store"
+import type { TemplateDefinition } from "@/types/template"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { CaretUpIcon, BookIcon, FileTextIcon, CodeSimpleIcon, NotePencilIcon, SquaresFourIcon } from "@phosphor-icons/react"
@@ -33,18 +30,20 @@ interface TemplateDetailSheetProps {
   hasUpvoted?: boolean
 }
 
-function renderBlockIcon(type: string, showBlockIconColors: boolean): ReactNode {
-  const Icon = icons[type as keyof typeof icons] ?? FileTextIcon
-  return <Icon className={cn("size-3.5", showBlockIconColors ? (blockColors[type as keyof typeof blockColors] ?? "text-muted-foreground") : "text-muted-foreground")} />
+function renderNodeIcon(): ReactNode {
+  return <FileTextIcon className="size-3.5 text-muted-foreground" />
 }
 
-function getBlockName(block: InitialBlock): string {
-  return block.name || labels[block.type as keyof typeof labels] || block.type
+type TemplateElement = { type: string; id?: string; label?: unknown; variant?: unknown }
+
+function getNodeName(node: TemplateElement): string {
+  const label = (node as Record<string, unknown>).label
+  return typeof label === "string" ? label : node.type.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter: string) => letter.toUpperCase())
 }
 
-function getBlockVariant(block: InitialBlock): string | undefined {
-  const data = block.overrides as Record<string, unknown> | undefined
-  return data?.variant as string | undefined
+function getNodeVariant(node: TemplateElement): string | undefined {
+  const variant = (node as Record<string, unknown>).variant
+  return typeof variant === "string" ? variant : undefined
 }
 
 export function TemplateDetailSheet({
@@ -57,7 +56,6 @@ export function TemplateDetailSheet({
 }: TemplateDetailSheetProps) {
   if (!template) return null
 
-  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   const Icon = categoryIcons[template.category] || BookIcon
 
   return (
@@ -89,7 +87,7 @@ export function TemplateDetailSheet({
                 </Badge>
               ))}
               <span className="text-xs text-muted-foreground/50 ml-auto">
-                {template.initialBlocks.length} block{template.initialBlocks.length !== 1 ? "s" : ""}
+                {template.content.length} node{template.content.length !== 1 ? "s" : ""}
               </span>
             </div>
 
@@ -111,26 +109,26 @@ export function TemplateDetailSheet({
 
             <div className="space-y-2">
               <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Blocks
+                Content
               </h4>
               <div className="space-y-1">
-                {template.initialBlocks.map((block, i) => (
+                {template.content.map((node, i) => (
                   <div
-                    key={`${block.type}-${i}`}
+                    key={`${node.id ?? node.type}-${i}`}
                     className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-muted/30 dark:bg-muted/10"
                   >
-                    {renderBlockIcon(block.type, showBlockIconColors)}
-                    <span className="text-sm flex-1 truncate">{getBlockName(block)}</span>
-                    {getBlockVariant(block) && (
+                    {renderNodeIcon()}
+                    <span className="text-sm flex-1 truncate">{getNodeName(node as TemplateElement)}</span>
+                    {getNodeVariant(node as TemplateElement) && (
                       <span className="text-[10px] text-muted-foreground/50 capitalize">
-                        {getBlockVariant(block)}
+                        {getNodeVariant(node as TemplateElement)}
                       </span>
                     )}
                   </div>
                 ))}
-                {template.initialBlocks.length === 0 && (
+                {template.content.length === 0 && (
                   <p className="text-xs text-muted-foreground/50 italic px-1">
-                    Empty document, no blocks
+                    Empty document, no content
                   </p>
                 )}
               </div>

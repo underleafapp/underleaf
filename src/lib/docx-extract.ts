@@ -307,7 +307,7 @@ export async function extractDocx(
   const stats = {
     itemCount: items.length,
     pageCount: 1,
-    blockCount: items.length,
+    nodeCount: items.length,
     imageCount,
     warningCount: warnings.length,
     durationMs: Math.round(performance.now() - started),

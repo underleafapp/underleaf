@@ -19,10 +19,8 @@ export const Route = createFileRoute("/new")({
 /**
  * The main document route. Entirely V2: the Plate editor owns content and
  * history, persistence writes `editor.children` directly (see
- * src/editor/document). The legacy Block[] workspace — TipTap block editors,
- * manual selection/drag/slash state, the permanent PDF pane — was removed in
- * the Plate-native migration; export/AI/publishing surfaces return through
- * the dedicated editor/export phases.
+ * src/editor/document). Legacy formats are rejected at the storage boundary;
+ * export, AI and publishing operate on the live Plate value.
  */
 function NewAssignment() {
   return <DocumentEditorPage />

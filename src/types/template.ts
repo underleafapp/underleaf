@@ -1,8 +1,8 @@
-import type { BlockType } from "./block"
-import type { StyleDefaults } from "./block"
+import type { Value } from "platejs"
 
-export interface InitialBlock {
-  type: BlockType
+export interface TemplateNodeSeed {
+  /** Native Plate node family used by the template factory. */
+  type: string
   name?: string
   overrides?: Record<string, unknown>
 }
@@ -19,9 +19,9 @@ export interface TemplateDefinition {
   description: string
   category: "blank" | "academic" | "report" | "technical" | "custom"
   icon?: string
-  initialBlocks: InitialBlock[]
+  content: Value
   pdfDefaults?: Record<string, unknown>
-  styleDefaults?: StyleDefaults
+  styleDefaults?: Record<string, unknown>
   preamble?: string
   // Marketplace fields
   author?: TemplateAuthor

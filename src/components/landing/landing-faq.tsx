@@ -11,7 +11,7 @@ const FAQ_ITEMS = [
     value: "what-is",
     question: "What is Underleaf?",
     answer:
-      "Underleaf is an in-browser document editor for creating beautiful, polished PDFs. You compose documents using 24 modular blocks (cover pages, sections, code blocks, images, math, charts, tables, and more), arrange them on a visual canvas, and generate beautiful PDFs.",
+      "Underleaf is an in-browser document editor for creating beautiful, polished PDFs. You compose documents using native Plate nodes (cover pages, sections, code, images, math, charts, tables, and more), arrange them on a visual canvas, and generate beautiful PDFs.",
   },
   {
     value: "how-pdf",
@@ -35,7 +35,7 @@ const FAQ_ITEMS = [
     value: "cost",
     question: "Is Underleaf free?",
     answer:
-      "Underleaf has a free plan with up to 50 blocks, 30 images per document, and 10 saved documents. Premium at \u20B9199/month unlocks unlimited blocks & images, an advanced reasoning model, higher DOCX export limits, and template marketplace publishing, with a 7-day free trial. Ultra (coming soon) will offer maximum AI limits and dedicated support.",
+      "Underleaf has a free plan with up to 50 nodes, 30 images per document, and 10 saved documents. Premium at \u20B9199/month unlocks unlimited nodes & images, an advanced reasoning model, higher DOCX export limits, and template marketplace publishing, with a 7-day free trial. Ultra (coming soon) will offer maximum AI limits and dedicated support.",
   },
 ]
 

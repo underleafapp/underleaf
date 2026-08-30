@@ -9,21 +9,11 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
-import { SignInDialog } from "@/components/sign-in-dialog"
-import { warmTypst } from "@/lib/api"
-import { downloadBlob } from "@/lib/storage-adapter"
-import { loadDocumentV2 } from "@/editor/document/storage"
-import { compilePlateToPdf } from "@/editor/export/typst/compile"
-import { CompileError } from "@/lib/typst"
-import { reportCompileError } from "@/lib/report-compile"
-import { Analytics } from "@/lib/analytics"
 import { useAuth } from "@/lib/auth"
 import { logger } from "@/lib/client-logger"
-import { captureSentryException } from "@/lib/sentry"
-import { useCompileStore } from "@/lib/compile-store"
-import type { Value } from "platejs"
 
 const PdfViewer = lazy(() => import("@/components/pdf-viewer").then((m) => ({ default: m.PdfViewer })))
+const SignInDialog = lazy(() => import("@/components/sign-in-dialog").then((m) => ({ default: m.SignInDialog })))
 
 const DEFAULT_PAGE_TITLE = "Underleaf · Beautiful Documents"
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
@@ -49,11 +39,12 @@ interface PreviewError {
 }
 
 function formatError(err: unknown): PreviewError {
-  if (err instanceof CompileError) {
+  if (err && typeof err === "object" && "name" in err && err.name === "CompileError") {
+    const compileError = err as { message?: string; details?: string }
     return {
       heading: "Compilation failed",
-      message: err.message,
-      detail: err.details,
+      message: compileError.message ?? "Compilation failed",
+      detail: compileError.details,
     }
   }
   const message = err instanceof Error ? err.message : String(err)
@@ -71,15 +62,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
   const { user } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
-  const engineStatus = useCompileStore((s) => s.engineStatus)
-  const engineProgress = useCompileStore((s) => s.engineProgress)
-  const preparingEngine = busy === "compiling" && engineStatus === "loading"
-  const enginePercent = engineProgress !== null ? ` ${Math.round(engineProgress * 100)}%` : ""
-  const statusLabel = preparingEngine
-    ? `Preparing PDF engine…${enginePercent}`
-    : busy === "compiling"
-      ? "Compiling…"
-      : "Loading…"
+  const statusLabel = busy === "compiling" ? "Compiling…" : "Loading…"
 
   const urlRef = useRef<string | null>(null)
   const pdfBytesRef = useRef<Uint8Array<ArrayBuffer> | null>(null)
@@ -88,7 +71,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
     // Warm the Typst WASM compiler only when the preview page is actually
     // mounted — never at module scope, so a plain visit to the app does not
     // trigger a multi-megabyte CDN fetch.
-    warmTypst()
+    void import("@/lib/typst").then(({ warmTypst }) => warmTypst())
   }, [])
 
   useEffect(() => {
@@ -115,6 +98,10 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
     ;(async () => {
       try {
+        const [{ loadDocumentV2 }, { compilePlateToPdf }] = await Promise.all([
+          import("@/editor/document/storage"),
+          import("@/editor/export/typst/compile"),
+        ])
         const v2Result = await loadDocumentV2(draftId, { signal: controller.signal })
         if (cancelled || controller.signal.aborted) return
 
@@ -123,7 +110,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
         if (v2Result.ok) {
           setBusy("compiling")
-          const res = await compilePlateToPdf(v2Result.document.content as unknown as Value, {
+          const res = await compilePlateToPdf(v2Result.document.content as never, {
             publishing: v2Result.document.publishing,
             variables: v2Result.document.variables,
           }, controller.signal)
@@ -134,7 +121,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
           setBusy(null)
           setError({
             heading: "Legacy document format",
-            message: "This document must be migrated before it can be previewed with the Plate-native PDF pipeline.",
+            message: "This document uses an unsupported legacy format. Underleaf does not migrate old documents.",
           })
           return
         } else if (v2Result.reason === "not-found") {
@@ -158,11 +145,11 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
         setBusy(null)
       } catch (err) {
         if (cancelled) return
-        if (err instanceof CompileError) {
-          reportCompileError(err)
+        if (err && typeof err === "object" && "name" in err && err.name === "CompileError") {
+          void import("@/lib/report-compile").then(({ reportCompileError }) => reportCompileError(err as Parameters<typeof reportCompileError>[0]))
         } else {
           logger.error("[preview] failed to load or compile draft", { error: err instanceof Error ? err.message : String(err) })
-          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "preview" })
+          void import("@/lib/sentry").then(({ captureSentryException }) => captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "preview" }))
         }
         setBusy(null)
         setError(formatError(err))
@@ -187,14 +174,14 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
   const handleDownload = () => {
     if (userPlan === "anonymous") {
-      Analytics.downloadSignInRequired()
+      void import("@/lib/analytics").then(({ Analytics }) => Analytics.downloadSignInRequired())
       setSignInOpen(true)
       return
     }
     if (!pdfBytesRef.current) return
     const blob = new Blob([pdfBytesRef.current], { type: "application/pdf" })
-    downloadBlob(blob, `${title.replace(/\s+/g, "_") || "document"}.pdf`)
-    Analytics.previewFullSizeDownloaded()
+    void import("@/lib/file-download").then(({ downloadBlob }) => downloadBlob(blob, `${title.replace(/\s+/g, "_") || "document"}.pdf`))
+    void import("@/lib/analytics").then(({ Analytics }) => Analytics.previewFullSizeDownloaded())
   }
 
   const zoomIn = () => {
@@ -258,7 +245,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
           title="Recompile preview"
         >
           {busy === "compiling" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <ArrowCounterClockwiseIcon className="size-3.5" />}
-          {busy === "compiling" ? (preparingEngine ? "Preparing…" : "Compiling…") : "Recompile"}
+          {busy === "compiling" ? "Compiling…" : "Recompile"}
         </Button>
         <Button
           variant="ghost"
@@ -318,12 +305,16 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
         )}
       </main>
 
-      <SignInDialog
-        open={signInOpen}
-        onOpenChange={setSignInOpen}
-        title="Sign in to download"
-        description="Sign in to download the PDF."
-      />
+      {signInOpen && (
+        <Suspense fallback={null}>
+          <SignInDialog
+            open={signInOpen}
+            onOpenChange={setSignInOpen}
+            title="Sign in to download"
+            description="Sign in to download the PDF."
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

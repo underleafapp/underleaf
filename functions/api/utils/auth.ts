@@ -98,6 +98,18 @@ export async function getSessionUser(
   return { user }
 }
 
+/** Reuse the authentication promise created by the API middleware when one is
+ * available; direct handler tests and local calls retain the safe fallback. */
+export async function getContextSessionUser(
+  context: { request: Request; env: { DB: D1Database }; data?: Record<string, unknown> },
+): Promise<{ user: User } | null> {
+  const cached = context.data?.sessionUser
+  if (cached && typeof (cached as Promise<unknown>).then === "function") {
+    return await cached as { user: User } | null
+  }
+  return getSessionUser(context.request, context.env)
+}
+
 export async function createSession(
   db: D1Database,
   userId: string

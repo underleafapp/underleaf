@@ -207,7 +207,7 @@ describe("ChatInput", () => {
     expect(button.querySelector("svg")).toBeTruthy()
   })
 
-  it("shows a reasoning picker instead of the model dropdown for premium users", () => {
+  it("shows a reasoning picker without legacy agent mode controls", () => {
     render(
       <ChatInput
         onSend={() => {}}
@@ -219,8 +219,8 @@ describe("ChatInput", () => {
     )
     expect(screen.getByText("GPT-5.6 Luna · Medium")).toBeInTheDocument()
     expect(screen.queryByText("Auto")).not.toBeInTheDocument()
-    expect(screen.getAllByText("Build").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Plan").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Build")).not.toBeInTheDocument()
+    expect(screen.queryByText("Plan")).not.toBeInTheDocument()
   })
 
   it("shows a static model label with no picker for free users", () => {
@@ -228,8 +228,8 @@ describe("ChatInput", () => {
     expect(screen.getByText("GPT-5.4 Mini")).toBeInTheDocument()
     expect(screen.queryByText("Auto")).not.toBeInTheDocument()
     expect(screen.queryByText(/DeepSeek/)).not.toBeInTheDocument()
-    expect(screen.getAllByText("Build").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Plan").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Build")).not.toBeInTheDocument()
+    expect(screen.queryByText("Plan")).not.toBeInTheDocument()
   })
 
   it("hides the model label for anonymous users", () => {
@@ -253,21 +253,9 @@ describe("ChatInput", () => {
     expect(onReasoningEffortChange).toHaveBeenCalledWith("high")
   })
 
-  it("updates the agent mode for free and premium users", async () => {
-    const user = userEvent.setup()
-    const onModeChange = vi.fn()
-    render(
-      <ChatInput
-        onSend={() => {}}
-        userPlan="free"
-        modelName="GPT-5.4 Mini"
-        mode="build"
-        onModeChange={onModeChange}
-      />,
-    )
-
-    await user.click(screen.getByRole("button", { name: /Plan.*Think through the changes/i }))
-    expect(onModeChange).toHaveBeenCalledWith("plan")
+  it("does not expose an agent mode request control", () => {
+    render(<ChatInput onSend={() => {}} userPlan="free" modelName="GPT-5.4 Mini" />)
+    expect(screen.queryByRole("button", { name: /Plan|Build/i })).not.toBeInTheDocument()
   })
 
 

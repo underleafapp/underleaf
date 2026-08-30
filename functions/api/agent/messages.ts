@@ -183,7 +183,7 @@ export function repairToolCallOrdering(messages: any[]): any[] {
   return out
 }
 
-export function compactPastSetBlocks(messages: any[], sessionBlocks?: any[]): any[] {
+export function compactPastDocument(messages: any[], content?: unknown[]): any[] {
   if (!Array.isArray(messages) || messages.length <= 6) return messages
 
   let recentStartIndex = Math.max(1, messages.length - 4)
@@ -223,12 +223,12 @@ export function compactPastSetBlocks(messages: any[], sessionBlocks?: any[]): an
           const tn = part.toolName || ""
           const args = part.input || part.args || {}
           let summary = ""
-          if (tn === "addBlock" || tn === "insertBlock") summary = `Added ${args.type} block`
-          else if (tn === "updateBlock") summary = `Updated block ${args.blockId}`
-          else if (tn === "removeBlock") summary = `Removed block ${args.blockId}`
-          else if (tn === "reorderBlocks") summary = "Reordered blocks"
-          else if (tn === "setBlocks") summary = "Replaced all blocks"
+          if (tn === "insertNodes") summary = "Inserted Plate nodes"
+          else if (tn === "replaceNode") summary = `Replaced node ${args.nodeId}`
+          else if (tn === "removeNodes") summary = "Removed Plate nodes"
+          else if (tn === "moveNodes") summary = "Moved Plate nodes"
           else if (tn === "setTitle") summary = `Set title to "${args.title}"`
+          else if (tn === "setPublishing") summary = "Updated publishing settings"
           else if (tn === "askUser") summary = `Asked user: ${String(args.question || "").slice(0, 80)}`
           else if (tn === "complete") summary = "Completed document"
           if (summary) toolOutcomes.push(summary)
@@ -249,23 +249,8 @@ export function compactPastSetBlocks(messages: any[], sessionBlocks?: any[]): an
     }
   }
 
-  const blockContentHints: string[] = []
-  if (sessionBlocks) {
-    for (const b of sessionBlocks) {
-      if (!b || typeof b !== "object") continue
-      const d = (b as any).data
-      if (!d) continue
-      if (b.type === "code" && typeof d.code === "string" && d.code.trim()) {
-        const snippet = d.code.length > 1500 ? d.code.slice(0, 1500) + "... [truncated]" : d.code
-        blockContentHints.push(`code block ${b.id}${b.name ? ` ("${b.name}")` : ""}:\n${snippet}`)
-      } else if (b.type === "math" && typeof d.equation === "string" && d.equation.trim()) {
-        blockContentHints.push(`math block ${b.id}: equation = ${d.equation}`)
-      }
-    }
-  }
-
-  const blockHintSection = blockContentHints.length > 0
-    ? "\nCURRENT CODE/MATH BLOCK CONTENT:\n" + blockContentHints.join("\n---\n")
+  const contentHint = Array.isArray(content)
+    ? ` Current Plate document has ${content.length} top-level node${content.length === 1 ? "" : "s"}; readDocument returns the current native value.`
     : ""
 
   const outcomeSummary = toolOutcomes.length > 0
@@ -279,8 +264,8 @@ export function compactPastSetBlocks(messages: any[], sessionBlocks?: any[]): an
   const summaryText =
     "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted. " +
     userPromptSummary + outcomeSummary +
-    ". Current block IDs and types are listed in the system prompt." +
-    blockHintSection
+    ". Current stable node IDs and types are available through readDocument." +
+    contentHint
 
   return [firstMsg, { role: "user", content: summaryText }, ...recentMessages]
 }
@@ -342,39 +327,18 @@ export function generateAccomplishmentSummary(session: { messages?: any[]; title
         const toolName = part.toolName || part.name
         const args = (part.args || part.parameters || part.input || {}) as Record<string, any>
 
-        if (toolName === "addBlock" || toolName === "insertBlock") {
-          const blockType = args.type || args.block?.type
-          if (blockType === "barchart") addAction("Added bar chart")
-          else if (blockType === "cover") addAction("Created cover page")
-          else if (blockType === "toc") addAction("Formatted TOC")
-          else if (blockType === "table") addAction("Inserted table")
-          else if (blockType === "math") addAction("Added math equation")
-          else if (blockType === "code") addAction("Added code block")
-          else if (blockType === "callout") addAction("Added callout")
-          else if (blockType === "blockquote") addAction("Added quote")
-          else if (blockType === "definition") addAction("Added definition")
-          else if (blockType === "appendix") addAction("Added appendix")
-          else if (blockType === "section") addAction("Added section")
-          else if (blockType) addAction(`Added ${blockType}`)
-        } else if (toolName === "updateBlock" || toolName === "patchBlockContent") {
-          const blockType = args.type || args.block?.type
-          if (blockType === "toc") addAction("Fixed TOC formatting")
-          else if (blockType === "barchart") addAction("Updated bar chart")
-          else if (blockType === "table") addAction("Formatted table")
-          else if (blockType === "section") addAction("Updated section content")
-          else addAction("Updated document content")
-        } else if (toolName === "reorderBlocks") {
-          addAction("Reordered sections")
-        } else if (toolName === "removeBlock") {
-          addAction("Removed block")
+        if (toolName === "insertNodes") {
+          addAction("Inserted document nodes")
+        } else if (toolName === "replaceNode") {
+          addAction("Replaced document content")
+        } else if (toolName === "moveNodes") {
+          addAction("Moved document nodes")
+        } else if (toolName === "removeNodes") {
+          addAction("Removed document nodes")
         } else if (toolName === "setTitle") {
           addAction("Set document title")
-        } else if (toolName === "setPdfOption") {
-          addAction("Configured page layout")
-        } else if (toolName === "setCover") {
-          addAction(args.enabled === false ? "Removed cover page" : "Updated cover page")
-        } else if (toolName === "selectTemplate") {
-          addAction("Applied template")
+        } else if (toolName === "setPublishing") {
+          addAction("Updated publishing settings")
         }
       }
     }
@@ -414,7 +378,7 @@ function lastMessageWasAskUser(messages?: any[]): boolean {
 
 export function classifyTask(
   message?: string,
-  blockCount?: number,
+  nodeCount?: number,
   pastMessages?: any[]
 ): "simple" | "complex" | "approval" {
   if (!message) return "complex"
@@ -473,8 +437,7 @@ export function classifyTask(
 function hasPriorDocEdits(messages?: any[]): boolean {
   if (!Array.isArray(messages)) return false
   const editingTools = new Set([
-    "addBlock", "insertBlock", "updateBlock", "patchBlockContent",
-    "removeBlock", "setBlocks", "reorderBlocks", "setTitle", "setPdfOption", "setCover", "selectTemplate",
+    "insertNodes", "replaceNode", "removeNodes", "moveNodes", "setTitle", "setPublishing",
   ])
   for (const msg of messages) {
     if (!msg || msg.role !== "assistant" || !Array.isArray(msg.content)) continue

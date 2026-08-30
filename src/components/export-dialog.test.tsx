@@ -21,7 +21,7 @@ vi.mock('@/editor/export/docx', () => ({ plateToDocxBlob }))
 vi.mock('@/editor/export/markdown', () => ({ plateToMarkdown }))
 vi.mock('@/editor/export/html', () => ({ plateToHtml, wrapHtmlDocument: (html: string) => html }))
 vi.mock('@/editor/export/typst/serialize-document', () => ({ plateToTypst }))
-vi.mock('@/lib/storage-adapter', () => ({ downloadBlob }))
+vi.mock('@/lib/file-download', () => ({ downloadBlob }))
 vi.mock('@/components/pdf-viewer', () => ({
   PdfViewer: () => <div data-testid="pdf-viewer" />,
 }))

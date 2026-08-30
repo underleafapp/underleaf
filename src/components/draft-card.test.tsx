@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 import { DraftCard } from "./draft-card"
-import type { DraftMeta } from "@/lib/draft-storage"
+import type { DraftMeta } from "@/editor/document/repository"
 import { loadDraftPreview } from "@/lib/draft-preview"
 
 vi.mock("@/lib/draft-preview", () => ({
@@ -27,7 +27,7 @@ const draft: DraftMeta = {
   id: "draft-1",
   title: "Quarterly report",
   updatedAt: Date.now(),
-  blockCount: 3,
+  nodeCount: 3,
 }
 
 function renderCard(overrides: Partial<React.ComponentProps<typeof DraftCard>> = {}) {
@@ -50,7 +50,7 @@ beforeEach(() => {
   queryClient.clear()
   vi.clearAllMocks()
   mockLoadDraftPreview.mockResolvedValue({
-    blocks: [
+    items: [
       { kind: "heading", label: "Heading", text: "Revenue overview" },
       { kind: "body", label: "Paragraph", text: "Real document content appears here." },
     ],

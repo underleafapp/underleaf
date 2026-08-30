@@ -1,6 +1,4 @@
-import type { MermaidTheme } from "@/types/block"
-
-export type { MermaidTheme }
+export type MermaidTheme = "default" | "neutral" | "forest" | "dark"
 
 export interface MermaidRenderResult {
   svg: string

@@ -402,39 +402,6 @@ html.mac.dark ::-webkit-scrollbar-thumb:hover {
   color: var(--foreground) !important;
 }
 
-/* TipTap / ProseMirror editor caret and cursor visibility fixes for macOS WebKit */
-.ProseMirror {
-  caret-color: var(--color-foreground, currentColor) !important;
-}
-
-.ProseMirror:focus {
-  outline: none !important;
-  caret-color: var(--color-foreground, currentColor) !important;
-}
-
-.ProseMirror p {
-  margin: 0;
-}
-
-.ProseMirror p.is-editor-empty:first-child::before {
-  color: var(--color-muted-foreground);
-  opacity: 0.35;
-  content: attr(data-placeholder);
-  float: left;
-  height: 0;
-  pointer-events: none;
-  font-style: normal;
-}
-
-.ProseMirror code {
-  background-color: var(--color-muted);
-  padding: 0.15rem 0.35rem;
-  border-radius: 0.25rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  font-size: 0.875em;
-  border: 1px solid var(--color-border);
-}
-
 span[data-dynamic-variable] {
   color: oklch(0.48 0.16 265);
   font-weight: 500;
@@ -460,6 +427,13 @@ span[data-dynamic-variable] {
   width: 100% !important;
   height: auto !important;
   max-width: none !important;
+}
+
+/* Let Chromium skip layout/paint for distant Plate blocks. Plate still owns
+   the full value and selection history; this is a rendering boundary only. */
+.editor-surface > [data-slate-node="element"] {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 64px;
 }
 
 /* Drawesome's drawing toolbar is a fixed-width pill that is wider than a phone

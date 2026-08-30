@@ -4,13 +4,13 @@ import type { PlateEditor } from "platejs/react"
 import { lazy, Suspense } from "react"
 import { SidebarSimpleIcon, XIcon } from "@phosphor-icons/react"
 
-import { ChatSidebar } from "@/components/chat-sidebar"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { SidebarResizer } from "@/components/sidebar/sidebar-resizer"
 import { cn } from "@/lib/utils"
 
 const PdfLivePreview = lazy(() => import("@/components/pdf-live-preview").then((module) => ({ default: module.PdfLivePreview })))
+const ChatSidebar = lazy(() => import("@/components/chat-sidebar").then((module) => ({ default: module.ChatSidebar })))
 
 export type RightSidebarTab = "preview" | "chat"
 
@@ -93,21 +93,26 @@ export function DocumentRightSidebar({
         </div>
 
         <div className="relative min-h-0 flex-1 overflow-hidden">
-          <div className={cn("absolute inset-0", tab !== "preview" && "invisible pointer-events-none")} aria-hidden={tab !== "preview"}>
-            <Suspense fallback={<PreviewLoading />}>
-              <PdfLivePreview editor={editor} className="border-l-0 bg-transparent" sidebarSurface />
-            </Suspense>
-          </div>
-          <div className={cn("absolute inset-0", tab !== "chat" && "invisible pointer-events-none")} aria-hidden={tab !== "chat"}>
-            <ChatSidebar
-              editor={editor}
-              open={open && tab === "chat"}
-              onOpenChange={onOpenChange}
-              mobileOpen={isMobile ? mobileOpen : undefined}
-              onMobileOpenChange={onMobileOpenChange}
-              contentOnly
-            />
-          </div>
+          {tab === "preview" ? (
+            <div className="absolute inset-0">
+              <Suspense fallback={<PreviewLoading />}>
+                <PdfLivePreview editor={editor} className="border-l-0 bg-transparent" sidebarSurface />
+              </Suspense>
+            </div>
+          ) : (
+            <div className="absolute inset-0">
+              <Suspense fallback={<PreviewLoading label="Loading AI agent…" />}>
+                <ChatSidebar
+                  editor={editor}
+                  open={open && tab === "chat"}
+                  onOpenChange={onOpenChange}
+                  mobileOpen={isMobile ? mobileOpen : undefined}
+                  onMobileOpenChange={onMobileOpenChange}
+                  contentOnly
+                />
+              </Suspense>
+            </div>
+          )}
         </div>
       </div>
     )
@@ -151,11 +156,11 @@ export function DocumentRightSidebar({
   )
 }
 
-function PreviewLoading() {
+function PreviewLoading({ label = "Loading PDF preview…" }: { label?: string }) {
   return (
     <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
       <SidebarSimpleIcon className="mr-2 size-4 animate-pulse text-primary" />
-      Loading PDF preview…
+      {label}
     </div>
   )
 }

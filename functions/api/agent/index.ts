@@ -1,21 +1,21 @@
 import type { Env, Session, SessionMessagePart } from "./types"
-import type { AgentMode } from "./types"
 import { OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST, PREMIUM_AGENT_MODEL } from "./types"
 import type { Logger } from "../utils/logger"
 import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import { getBudgetRetryAfter, releaseBudget, reserveBudget } from "../utils/budget"
-import { extractCleanTitle, compactPastSetBlocks, repairToolCallOrdering } from "./messages"
+import { extractCleanTitle, repairToolCallOrdering } from "./messages"
 import { runAgentLoop } from "./run-agent"
 import { readJsonBody, MAX_AGENT_BODY } from "../utils/limits"
 import { claimContinuation, commitContinuationClaim, createSession, loadSession, releaseContinuationClaim, saveSession } from "./session"
 import { CONTINUATION_CLAIM_LEASE_MS, MAX_MESSAGES } from "./constants"
+import { documentContentSchema, publishingSchema } from "../utils/document-validation"
 
 const corsHeaders = getCorsHeaders()
 
 const MAX_MESSAGE_LENGTH = 100000
-const MAX_BLOCKS = 500
+const MAX_NODES = 500
 const MAX_COMPILATION_FIXES = 3
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
@@ -61,13 +61,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     draftId?: string
     message?: string
     continuationToken?: string
-    blocks?: unknown[]
+    content?: unknown[]
     title?: string
-    pdfOptions?: Record<string, unknown>
-    blockDefaults?: Record<string, Record<string, unknown>>
+    publishing?: Record<string, unknown>
     modelPreference?: string
     reasoningEffort?: string
-    mode?: AgentMode
 
     attachments?: Array<{
       filename?: string
@@ -152,8 +150,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       geminiKeyCount: geminiApiKeys.length,
       openAiKeyCount: openAiApiKeys.length,
       userPlan, userId,
-      hasBlocks: !!body.blocks?.length,
-      blockCount: body.blocks?.length ?? 0,
+      hasContent: !!body.content?.length,
+      nodeCount: body.content?.length ?? 0,
       messagePreview: body.message?.slice(0, 200),
       isContinuation: !!body.continuationToken,
     })
@@ -179,7 +177,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     let rawMessage = body.message
     if (typeof rawMessage === "string") {
       // Strip inline base64 images
-      const base64Stripped = rawMessage.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image description/OCR provided in block data]")
+      const base64Stripped = rawMessage.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image description/OCR provided in node data]")
       // Strip long base64-like strings that aren't caught by the above (e.g. from attachments)
       const cleaned = base64Stripped.replace(/[a-zA-Z0-9+/=]{200,}/g, (match) => {
         if (/^[a-zA-Z0-9+/=]+$/.test(match) && match.length % 4 === 0) {
@@ -201,8 +199,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       body.message = body.message!.slice(0, MAX_ATTACHMENT_TEXT) + "\n\n[... remaining attachment text truncated to " + MAX_ATTACHMENT_TEXT.toLocaleString() + " characters ...]"
     }
 
-    if (body.blocks && body.blocks.length > MAX_BLOCKS) {
-      return new Response(JSON.stringify({ error: "Blocks array exceeds " + MAX_BLOCKS + " item limit" }), {
+    if (!documentContentSchema.safeParse(body.content === undefined ? [] : body.content).success) {
+      return new Response(JSON.stringify({ error: "Invalid Plate document content" }), {
+        status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+    if (body.content && body.content.length > MAX_NODES) {
+      return new Response(JSON.stringify({ error: "Content array exceeds " + MAX_NODES + " item limit" }), {
+        status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+    if (body.publishing !== undefined && !publishingSchema.safeParse(body.publishing).success) {
+      return new Response(JSON.stringify({ error: "Invalid publishing settings" }), {
         status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
       })
     }
@@ -234,7 +242,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         session = loaded
         logger.info("[SESSION RESTORED]", {
           sessionId: body.sessionId,
-          existingBlocks: (session.blocks ?? []).length,
+          existingNodes: session.content.length,
           existingMessages: session.messages.length,
           title: session.title,
           status: session.status,
@@ -376,14 +384,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     // Trim messages — use compaction to preserve meaning instead of blind splice
     if (session.messages.length > MAX_MESSAGES) {
-      const compacted = compactPastSetBlocks(session.messages, session.blocks)
-      if (compacted.length < session.messages.length) {
-        session.messages = compacted
-        session.messages.push({
-          role: "user",
-          content: "SYSTEM: Messages were compacted to stay within the " + MAX_MESSAGES + "-message limit.",
-        })
-      }
+      session.messages = session.messages.slice(-MAX_MESSAGES)
+      session.messages.push({
+        role: "user",
+        content: "SYSTEM: Messages were compacted to stay within the " + MAX_MESSAGES + "-message limit.",
+      })
       // If still over limit after compaction, force trim oldest non-essential messages
       if (session.messages.length > MAX_MESSAGES) {
         const excess = session.messages.length - MAX_MESSAGES
@@ -527,7 +532,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       void send({ type: "heartbeat" }).catch(() => { logger.warn("[agent] heartbeat send failed") })
     }, 15_000)
 
-    const requestedMode: AgentMode = body.mode === "plan" ? "plan" : "build"
     context.waitUntil(
       runAgentLoop({
         env,
@@ -536,7 +540,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         send,
         writer,
         userPlan,
-        mode: isContinuationRequest ? "build" : requestedMode,
         logger,
         modelPreference,
         reasoningEffort,

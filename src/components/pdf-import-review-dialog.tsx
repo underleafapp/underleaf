@@ -25,7 +25,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { importModelToBlocks } from "@/lib/import-model-to-blocks"
+import { importModelToPlateValue } from "@/lib/import-model-to-plate"
 import type { ImportItem, PdfImportResult } from "@/lib/import-model"
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"
@@ -297,10 +297,10 @@ export function PdfImportReviewDialog({
     () => displayItems.filter(({ index }) => !excluded.has(index)).map(({ item }) => item),
     [displayItems, excluded],
   )
-  const mappedBlocks = useMemo(() => importModelToBlocks(keptItems, { insertPageBreaks }), [keptItems, insertPageBreaks])
-  const blockCount = mappedBlocks.length
-  const imageCount = mappedBlocks.filter((block) => block.type === "image").length
-  const blockOver = limits?.blockLimit !== undefined && blockCount > limits.blockLimit
+  const mappedContent = useMemo(() => importModelToPlateValue(keptItems, { insertPageBreaks }), [keptItems, insertPageBreaks])
+  const nodeCount = mappedContent.length
+  const imageCount = mappedContent.filter((node) => (node as { type?: string }).type === "img").length
+  const blockOver = limits?.blockLimit !== undefined && nodeCount > limits.blockLimit
   const imageOver = limits?.imageLimit !== undefined && imageCount > limits.imageLimit
   const overLimit = blockOver || imageOver
   const disabledReason = keptItems.length === 0
@@ -389,10 +389,10 @@ export function PdfImportReviewDialog({
           <div className="flex items-center gap-2 flex-wrap">
             <DialogTitle className="text-lg">Review import · {file.name}</DialogTitle>
             <Badge variant="secondary">{result.totalPages} page(s)</Badge>
-            <Badge variant="secondary">{blockCount} block(s)</Badge>
+            <Badge variant="secondary">{nodeCount} node(s)</Badge>
             {imageCount > 0 && <Badge variant="secondary">{imageCount} image(s)</Badge>}
           </div>
-          <DialogDescription>Inspect the source page beside its reconstructed blocks. Edit or exclude anything that needs correction before importing.</DialogDescription>
+          <DialogDescription>Inspect the source page beside its reconstructed nodes. Edit or exclude anything that needs correction before importing.</DialogDescription>
           {cloudOcrPages.length > 0 && onCloudOcr && <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs space-y-2">
             <p><span className="font-medium">Optional cloud OCR:</span> {cloudOcrPages.length} page(s) still need reconstruction. The source will be sent only if you approve.</p>
             <Button size="sm" variant="outline" disabled={cloudBusy} onClick={() => void requestCloudOcr()}>{cloudBusy ? "Reconstructing…" : `Send ${cloudOcrPages.length} page(s) to cloud OCR`}</Button>

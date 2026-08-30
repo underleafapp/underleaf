@@ -3,6 +3,7 @@ import { getCorsHeaders, json } from "../../../utils/cors"
 import { isRateLimited } from "../../../utils/rate-limit"
 import { readJsonBody, serializedSize, MAX_SNAPSHOT_DATA, MAX_SNAPSHOTS_PER_DRAFT } from "../../../utils/limits"
 import type { Logger } from "../../../utils/logger"
+import { documentSnapshotDataSchema } from "../../../utils/document-validation"
 
 interface Env {
   DB: D1Database
@@ -31,29 +32,31 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const rows = await env.DB.prepare(
-      `SELECT id, draft_id, timestamp, title, block_count, type,
+      `SELECT id, draft_id, timestamp, title, node_count, type,
               agent_session_id, agent_turn_index, parent_snapshot_id, label, data
        FROM version_snapshots
        WHERE user_id = ? AND draft_id = ?
+         AND EXISTS (SELECT 1 FROM drafts WHERE id = draft_id AND user_id = ? AND document_version = 2)
        ORDER BY timestamp DESC, created_at DESC, id DESC
        LIMIT ?`
-    ).bind(userId, draftId, MAX_SNAPSHOTS_PER_DRAFT).all<any>()
+    ).bind(userId, draftId, userId, MAX_SNAPSHOTS_PER_DRAFT).all<any>()
 
     const snapshots: Array<Record<string, unknown>> = []
     for (const r of rows.results || []) {
       try {
+        const snapshotData = documentSnapshotDataSchema.parse(JSON.parse(r.data))
         snapshots.push({
           id: r.id,
           draftId: r.draft_id,
           timestamp: r.timestamp * 1000,
           title: r.title,
-          blockCount: r.block_count,
+          nodeCount: r.node_count,
           type: r.type,
           agentSessionId: r.agent_session_id,
           agentTurnIndex: r.agent_turn_index,
           parentSnapshotId: r.parent_snapshot_id,
           label: r.label,
-          data: JSON.parse(r.data),
+          data: snapshotData,
         })
       } catch (err) {
         logger.warn("Skipping corrupt snapshot row", { draftId, id: r.id, error: err })
@@ -81,10 +84,15 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
-  const draftId = params.id as string
+    const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  try {
+    try {
+    const draft = await env.DB.prepare(
+      "SELECT document_version FROM drafts WHERE id = ? AND user_id = ?"
+    ).bind(draftId, userId).first<{ document_version: number }>()
+    if (!draft || draft.document_version !== 2) return json({ error: "V2 document not found" }, 404, cors)
+
     const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_SNAPSHOT_DATA + 64 * 1024)
     if (!parsed.ok) return parsed.response
     const body = parsed.body
@@ -93,6 +101,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       return json({ error: "Missing required fields: id, data" }, 400, cors)
     }
 
+    const snapshotValidation = documentSnapshotDataSchema.safeParse(body.data)
+    if (!snapshotValidation.success) return json({ error: "Invalid V2 snapshot data" }, 400, cors)
+
     if (serializedSize(body.data) > MAX_SNAPSHOT_DATA) {
       return json({ error: "Snapshot data exceeds " + (MAX_SNAPSHOT_DATA / 1024 / 1024) + " MB limit" }, 400, cors)
     }
@@ -100,13 +111,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const now = Math.floor(Date.now() / 1000)
 
     await env.DB.prepare(
-      `INSERT INTO version_snapshots (id, user_id, draft_id, timestamp, title, block_count, type,
+      `INSERT INTO version_snapshots (id, user_id, draft_id, timestamp, title, node_count, type,
         agent_session_id, agent_turn_index, parent_snapshot_id, label, data, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, id) DO UPDATE SET
          timestamp = excluded.timestamp,
          title = excluded.title,
-         block_count = excluded.block_count,
+         node_count = excluded.node_count,
          type = excluded.type,
          agent_session_id = excluded.agent_session_id,
          agent_turn_index = excluded.agent_turn_index,
@@ -119,7 +130,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       draftId,
       now,
       String(body.title ?? "Snapshot"),
-      typeof body.blockCount === "number" ? body.blockCount : 0,
+      typeof body.nodeCount === "number" ? body.nodeCount : 0,
       String(body.type ?? "auto_save"),
       body.agentSessionId ? String(body.agentSessionId) : null,
       typeof body.agentTurnIndex === "number" ? body.agentTurnIndex : null,

@@ -55,7 +55,7 @@ import {
   renameDraft,
   duplicateDraft,
   type DraftMeta,
-} from "@/lib/draft-storage"
+} from "@/editor/document/repository"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import { guides } from "@/lib/help-content"
@@ -162,6 +162,7 @@ export function AppSidebar({
     () => draftMetas.filter((d) => !trashedIdSet.has(d.id)),
     [draftMetas, trashedIdSet]
   )
+  const pinnedIdSet = useMemo(() => new Set(pinnedIds), [pinnedIds])
 
   // Group drafts by folder
   const draftsByFolderId = useMemo(() => {
@@ -181,8 +182,8 @@ export function AppSidebar({
 
   // Separate favorites vs unfiled recent drafts
   const favoriteDrafts = useMemo(
-    () => activeDrafts.filter((d) => pinnedIds.includes(d.id)),
-    [activeDrafts, pinnedIds]
+    () => activeDrafts.filter((d) => pinnedIdSet.has(d.id)),
+    [activeDrafts, pinnedIdSet]
   )
 
   // Unfiled drafts are drafts at root level (without a folderId)
@@ -192,8 +193,8 @@ export function AppSidebar({
   )
 
   const recentDrafts = useMemo(
-    () => (favoriteDrafts.length > 0 ? unfiledDrafts.filter((d) => !pinnedIds.includes(d.id)) : unfiledDrafts),
-    [unfiledDrafts, favoriteDrafts.length, pinnedIds]
+    () => (favoriteDrafts.length > 0 ? unfiledDrafts.filter((d) => !pinnedIdSet.has(d.id)) : unfiledDrafts),
+    [unfiledDrafts, favoriteDrafts.length, pinnedIdSet]
   )
 
   // Rename modal state
@@ -416,16 +417,15 @@ export function AppSidebar({
 
       if (file.name.endsWith(".docx") || file.name.endsWith(".pdf")) {
         const { importDocument } = await import("@/lib/document-import")
-        const { importModelToBlocks } = await import("@/lib/import-model-to-blocks")
-        const { blocksToPlateNodes } = await import("@/editor/document/block-bridge")
+        const { importModelToPlateValue, materializeImportedPlateImages } = await import("@/lib/import-model-to-plate")
         const result = await importDocument(file, { localOcr: false })
-        const blocks = importModelToBlocks(result.items, { insertPageBreaks: file.name.endsWith(".pdf") })
-        const plateNodes = blocksToPlateNodes(blocks.length > 0 ? blocks : [{ id: crypto.randomUUID(), type: "paragraph", name: "Paragraph", data: { content: `Imported ${file.name}` } } as any])
+        const plateNodes = importModelToPlateValue(result.items, { insertPageBreaks: file.name.endsWith(".pdf") })
+        await materializeImportedPlateImages(plateNodes, newId)
         await saveDocumentV2({
           version: 2,
           id: newId,
           title,
-          content: plateNodes as any,
+          content: (plateNodes.length > 0 ? plateNodes : [{ id: crypto.randomUUID(), type: "p", children: [{ text: `Imported ${file.name}` }] }]) as any,
           variables: [],
           publishing: {},
           createdAt: now,
@@ -814,7 +814,7 @@ export function AppSidebar({
                     key={d.id}
                     doc={d}
                     isSelected={currentDraftId === d.id}
-                    isPinned={pinnedIds.includes(d.id)}
+                    isPinned={pinnedIdSet.has(d.id)}
                     onSelect={() => handleOpenDraft(d.id)}
                     onTogglePin={(e) => handleTogglePin(d.id, e)}
                     onRename={() => {

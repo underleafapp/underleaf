@@ -3,6 +3,29 @@ export interface RateLimitResult {
   retryAfter: number | null
 }
 
+export interface CloudflareRateLimiter {
+  limit(input: { key: string }): Promise<{ success: boolean }>
+}
+
+/** Prefer the low-latency Cloudflare binding when configured; D1 remains the
+ * deterministic local/development fallback. */
+export async function isRateLimitedWithBinding(
+  db: D1Database,
+  identity: string,
+  limit: number,
+  periodSeconds: number,
+  type: string,
+  binding?: CloudflareRateLimiter,
+): Promise<RateLimitResult> {
+  if (!binding) return isRateLimited(db, identity, limit, periodSeconds, type)
+  try {
+    const result = await binding.limit({ key: `${type}:${identity}` })
+    return { limited: !result.success, retryAfter: result.success ? null : periodSeconds }
+  } catch {
+    return { limited: false, retryAfter: null }
+  }
+}
+
 const RETRY_SQL = `
   INSERT INTO rate_limits (key, count, window_start, expires_at)
   VALUES (?, 1, ?, ?)

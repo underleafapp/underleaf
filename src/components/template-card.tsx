@@ -1,6 +1,5 @@
 import { type ReactNode } from "react"
 import type { TemplateDefinition } from "@/types/template"
-import { labels } from "@/components/sortable-block"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { CaretUpIcon, BookIcon, FileTextIcon, CodeSimpleIcon, NotePencilIcon, SquaresFourIcon } from "@phosphor-icons/react"
@@ -21,16 +20,16 @@ const categoryLabels: Record<string, string> = {
   custom: "Custom",
 }
 
-function getBlockPreviewLabel(type: string, count: number): string {
-  const label = labels[type as keyof typeof labels] || type
+function getNodePreviewLabel(type: string, count: number): string {
+  const label = type.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
   if (count === 1) return label
   return `${label} \u00d7${count}`
 }
 
-function renderBlockPreview(initialBlocks: TemplateDefinition["initialBlocks"]): ReactNode {
+function renderNodePreview(content: TemplateDefinition["content"]): ReactNode {
   const counts = new Map<string, number>()
-  for (const ib of initialBlocks) {
-    counts.set(ib.type, (counts.get(ib.type) || 0) + 1)
+  for (const node of content) {
+    counts.set(String(node.type), (counts.get(String(node.type)) || 0) + 1)
   }
   const items = Array.from(counts.entries())
 
@@ -53,7 +52,7 @@ function renderBlockPreview(initialBlocks: TemplateDefinition["initialBlocks"]):
           key={type}
           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-muted/60 dark:bg-muted/20 text-[10px] font-medium text-muted-foreground/80 leading-tight"
         >
-          {getBlockPreviewLabel(type, count)}
+          {getNodePreviewLabel(type, count)}
         </span>
       ))}
       {remaining > 0 && (
@@ -98,7 +97,7 @@ export function TemplateCard({ template, onUse, onPreview, onUpvote, showUpvote 
         </div>
 
         <div className="w-full space-y-1.5">
-          {renderBlockPreview(template.initialBlocks)}
+          {renderNodePreview(template.content)}
 
           <div className="flex items-center gap-2 pt-0.5">
             <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 font-normal">

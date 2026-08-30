@@ -87,6 +87,7 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
   touchContent: () => set((s) => ({ globalRevision: s.globalRevision + 1 })),
   markSaved: (revision) => set((s) => ({
     savedRevision: Math.max(s.savedRevision, revision ?? s.globalRevision),
+    saveStatus: "saved",
   })),
   setCloudVersion: (cloudVersion) => set({ cloudVersion }),
 }))

@@ -1,14 +1,14 @@
-import { getSessionUser } from "../utils/auth"
+import { getContextSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { deleteDraftResource } from "../utils/drafts"
-import { isRateLimited } from "../utils/rate-limit"
-import { sanitizeInt } from "../utils/limits"
+import { isRateLimitedWithBinding } from "../utils/rate-limit"
 import type { Logger } from "../utils/logger"
 
 interface Env {
   DB: D1Database
   AGENT_SESSIONS: KVNamespace
   DATA_BUCKET: R2Bucket
+  RATE_LIMITER_DRAFTS?: import("../utils/rate-limit").CloudflareRateLimiter
 }
 
 const MAX_BATCH_DELETE = 100
@@ -40,50 +40,49 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited } = await isRateLimited(env.DB, ip, 60, 60, "draft-list")
+  const { limited } = await isRateLimitedWithBinding(env.DB, ip, 60, 60, "draft-list", env.RATE_LIMITER_DRAFTS)
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
-  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
   const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   try {
     const url = new URL(request.url)
     const cursor = decodeCursor(url.searchParams.get("cursor"))
-    const offset = sanitizeInt(url.searchParams.get("offset"), 0, 10_000)
     const folderIdParam = url.searchParams.get("folder_id")
     let rows
     if (folderIdParam === "root") {
       rows = cursor
         ? await env.DB.prepare(
-          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND (folder_id IS NULL OR folder_id = '') AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
-        ).bind(userId, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+          "SELECT id, title, updated_at, node_count, version, document_version, folder_id FROM drafts WHERE user_id = ? AND document_version = 2 AND (folder_id IS NULL OR folder_id = '') AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
+        ).bind(userId, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; node_count: number; version: number; folder_id: string | null }>()
         : await env.DB.prepare(
-          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND (folder_id IS NULL OR folder_id = '') ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?"
-        ).bind(userId, MAX_DRAFT_LIST, offset).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+          "SELECT id, title, updated_at, node_count, version, document_version, folder_id FROM drafts WHERE user_id = ? AND document_version = 2 AND (folder_id IS NULL OR folder_id = '') ORDER BY updated_at DESC, id DESC LIMIT ?"
+        ).bind(userId, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; node_count: number; version: number; folder_id: string | null }>()
     } else if (folderIdParam) {
       rows = cursor
         ? await env.DB.prepare(
-          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND folder_id = ? AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
-        ).bind(userId, folderIdParam, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+          "SELECT id, title, updated_at, node_count, version, document_version, folder_id FROM drafts WHERE user_id = ? AND document_version = 2 AND folder_id = ? AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
+        ).bind(userId, folderIdParam, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; node_count: number; version: number; folder_id: string | null }>()
         : await env.DB.prepare(
-          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND folder_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?"
-        ).bind(userId, folderIdParam, MAX_DRAFT_LIST, offset).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+          "SELECT id, title, updated_at, node_count, version, document_version, folder_id FROM drafts WHERE user_id = ? AND document_version = 2 AND folder_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?"
+        ).bind(userId, folderIdParam, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; node_count: number; version: number; folder_id: string | null }>()
     } else {
       rows = cursor
         ? await env.DB.prepare(
-          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
-        ).bind(userId, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+          "SELECT id, title, updated_at, node_count, version, document_version, folder_id FROM drafts WHERE user_id = ? AND document_version = 2 AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
+        ).bind(userId, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; node_count: number; version: number; folder_id: string | null }>()
         : await env.DB.prepare(
-          "SELECT id, title, updated_at, block_count, version, folder_id FROM drafts WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?"
-        ).bind(userId, MAX_DRAFT_LIST, offset).all<{ id: string; title: string; updated_at: number; block_count: number; version: number; folder_id: string | null }>()
+          "SELECT id, title, updated_at, node_count, version, document_version, folder_id FROM drafts WHERE user_id = ? AND document_version = 2 ORDER BY updated_at DESC, id DESC LIMIT ?"
+        ).bind(userId, MAX_DRAFT_LIST).all<{ id: string; title: string; updated_at: number; node_count: number; version: number; folder_id: string | null }>()
     }
 
-    const drafts = (rows.results ?? []).map(r => ({
+    const drafts = (rows.results ?? []).filter((r) => r.document_version === 2).map(r => ({
       id: r.id,
       title: r.title,
       updatedAt: r.updated_at,
-      blockCount: r.block_count,
+      nodeCount: r.node_count,
       version: r.version ?? 1,
       folderId: r.folder_id ?? null,
     }))
@@ -105,10 +104,10 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited } = await isRateLimited(env.DB, ip, 10, 60, "draft-batch-delete")
+  const { limited } = await isRateLimitedWithBinding(env.DB, ip, 10, 60, "draft-batch-delete", env.RATE_LIMITER_DRAFTS)
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
-  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
   const xUserId = request.headers.get("x-user-id") ?? ""
   const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)

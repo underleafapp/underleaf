@@ -92,7 +92,7 @@ export function DocumentHealthV2({
         <Separator />
         <div className="space-y-2 px-4 py-3">
           {issues.length === 0 ? (
-            <p className="text-xs text-muted-foreground">{editor.children.length} block{editor.children.length === 1 ? ' is' : 's are'} ready.</p>
+            <p className="text-xs text-muted-foreground">{editor.children.length} node{editor.children.length === 1 ? ' is' : 's are'} ready.</p>
           ) : issues.map((issue, index) => (
             <div key={`${issue.title}-${index}`} className="space-y-0.5">
               <p className={cn('text-xs font-medium', issue.tone === 'error' && 'text-destructive')}>{issue.title}</p>

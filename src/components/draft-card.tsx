@@ -16,8 +16,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import type { DraftMeta } from "@/lib/draft-storage"
-import { loadDraftPreview, type DraftPreviewBlock } from "@/lib/draft-preview"
+import type { DraftMeta } from "@/editor/document/repository"
+import { loadDraftPreview, type DraftPreviewItem } from "@/lib/draft-preview"
 import { cn } from "@/lib/utils"
 
 export type DraftViewMode = "grid" | "list"
@@ -45,7 +45,7 @@ function formatTimeAgo(dateInput: Date | string | number): string {
   }
 }
 
-function PreviewBlock({ block }: { block: DraftPreviewBlock }) {
+function PreviewBlock({ block }: { block: DraftPreviewItem }) {
   if (block.kind === "divider") {
     return <div className="flex items-center gap-2 py-1.5"><span className="h-px flex-1 bg-border/70" /></div>
   }
@@ -83,11 +83,11 @@ function DraftPreview({ draftId }: { draftId: string }) {
     return <div className="space-y-2 animate-pulse" aria-label="Loading preview"><div className="h-3 w-2/5 rounded bg-muted/50" /><div className="h-2 w-full rounded bg-muted/40" /><div className="h-2 w-4/5 rounded bg-muted/40" /><div className="h-2 w-3/5 rounded bg-muted/40" /></div>
   }
 
-  if (!data?.blocks.length) {
+  if (!data?.items.length) {
     return <div className="flex h-full items-center justify-center text-[10px] italic text-muted-foreground/50">No content yet</div>
   }
 
-  return <div className="space-y-1.5">{data.blocks.map((block, index) => <PreviewBlock key={`${block.label}-${index}`} block={block} />)}</div>
+  return <div className="space-y-1.5">{data.items.map((block, index) => <PreviewBlock key={`${block.label}-${index}`} block={block} />)}</div>
 }
 
 function DraftActions({ draft, onRename, onMoveToFolder, onDuplicate, onDelete }: Pick<DraftCardProps, "draft" | "onRename" | "onMoveToFolder" | "onDuplicate" | "onDelete">) {
@@ -191,7 +191,7 @@ export function DraftCard({
             <DraftActions draft={draft} onRename={onRename} onMoveToFolder={onMoveToFolder} onDuplicate={onDuplicate} onDelete={onDelete} />
           </div>
           <div className="mt-auto flex items-center gap-2 pt-3 text-xs text-muted-foreground/60">
-            <span>{draft.blockCount} block{draft.blockCount !== 1 ? "s" : ""}</span>
+            <span>{draft.nodeCount} node{draft.nodeCount !== 1 ? "s" : ""}</span>
             <span aria-hidden="true">·</span>
             <span>{formatTimeAgo(draft.updatedAt)}</span>
           </div>
@@ -202,7 +202,7 @@ export function DraftCard({
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium" title={draft.title}>{draft.title}</div>
             <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
-              <span>{draft.blockCount} block{draft.blockCount !== 1 ? "s" : ""}</span>
+              <span>{draft.nodeCount} node{draft.nodeCount !== 1 ? "s" : ""}</span>
               <span aria-hidden="true">·</span>
               <span>{formatTimeAgo(draft.updatedAt)}</span>
             </div>

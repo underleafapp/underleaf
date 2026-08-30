@@ -112,7 +112,7 @@ describe("document version snapshots", () => {
     const body = JSON.parse(config?.body as string)
     expect(body.data.content).toEqual(content)
     expect(body.data.blocks).toBeUndefined()
-    expect(body.blockCount).toBe(1)
+    expect(body.nodeCount).toBe(1)
   })
 
   it("loads and orders V2 snapshots without converting their content", async () => {
@@ -122,7 +122,7 @@ describe("document version snapshots", () => {
         draftId: "doc-1",
         timestamp: 100,
         title: "Document",
-        blockCount: 1,
+        nodeCount: 1,
         type: "auto_save",
         data: {
           content: [{ id: "node-1", type: "p", children: [{ text: "snapshot" }] }],

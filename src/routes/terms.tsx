@@ -122,7 +122,7 @@ function TermsPage() {
 
                 <h2 id="description">2. Description of Service</h2>
                 <p>
-                  Underleaf is an AI-assisted document editor that lets you compose documents as blocks and compile them to PDF in your browser. Key characteristics:
+                  Underleaf is an AI-assisted document editor that lets you compose documents with native rich-text content and compile them to PDF in your browser. Key characteristics:
                 </p>
                 <ul>
                   <li><strong>Cloud-first.</strong> Your documents, images, and version history are stored securely in the cloud via Cloudflare's global network. They are automatically saved as you edit and are available across your devices.</li>

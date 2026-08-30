@@ -15,6 +15,11 @@ function bundleStatsPlugin() {
           fileName,
           name: item.name ?? fileName,
           isEntry: item.isEntry === true,
+          imports: (item as { imports?: string[] }).imports ?? [],
+          dynamicImports: (item as { dynamicImports?: string[] }).dynamicImports ?? [],
+          modules: Object.entries((item as { modules?: Record<string, { renderedLength?: number }> }).modules ?? {})
+            .map(([id, module]) => ({ id, renderedLength: module.renderedLength ?? 0 }))
+            .sort((a, b) => b.renderedLength - a.renderedLength),
           rawBytes: item.code!.length,
           gzipBytes: gzipSync(item.code!).byteLength,
         }))
@@ -58,9 +63,12 @@ export default defineConfig({
     target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "es2020",
     minify: !process.env.TAURI_ENV_DEBUG ? "esbuild" : false,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    manifest: true,
     rollupOptions: {
       output: {
-        manualChunks(id) {
+        /* manualChunks intentionally omitted: Rollup feature boundaries are
+         * the lazy boundaries. */
+        /*
           // Keep the heavyweight extraction/rendering libraries in their own
           // lazily-loaded chunks so they can never be hoisted into the entry
           // bundle by Rollup's shared-module logic. React itself must be
@@ -74,8 +82,11 @@ export default defineConfig({
           if (/node_modules[\\/]cmdk[\\/]/.test(id)) return "command"
           if (/node_modules[\\/](mermaid|drawesome)[\\/]/.test(id)) return "media"
           if (/node_modules[\\/](?:@platejs\/(?:docx|docx-io|markdown)|mammoth|turndown|marked|docx)[\\/]/.test(id)) return "export"
-        },
+        }, */
       },
     },
+  },
+  worker: {
+    format: "es",
   },
 })

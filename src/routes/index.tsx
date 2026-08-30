@@ -1,24 +1,14 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { isDesktop } from "@/lib/desktop-env"
 import { getInitialAuthCheck } from "@/lib/auth"
 
-import { SignInDialog } from "@/components/sign-in-dialog"
-import { CTASection } from "@/components/ui/cta-section"
-import { PricingSection } from "@/components/pricing-section"
-
 import { LandingNav } from "@/components/landing/landing-nav"
 import { LandingHero } from "@/components/landing/landing-hero"
-import { LandingScreenshot } from "@/components/landing/landing-screenshot"
-import { LogoStrip } from "@/components/landing/logo-strip"
-import { HowItWorks } from "@/components/landing/how-it-works"
-import { BlockLibrary } from "@/components/landing/block-library"
-import { LandingFeatures } from "@/components/landing/landing-features"
-import { AiAgent } from "@/components/landing/ai-agent"
-import { LandingTestimonials } from "@/components/landing/landing-testimonials"
-import { LandingFaq } from "@/components/landing/landing-faq"
-import { LandingFooter } from "@/components/landing/landing-footer"
 import { StartCta } from "@/components/landing/start-cta"
+
+const SignInDialog = lazy(() => import("@/components/sign-in-dialog").then((module) => ({ default: module.SignInDialog })))
+const LandingSections = lazy(() => import("@/components/landing/landing-sections").then((module) => ({ default: module.LandingSections })))
 
 export const Route = createFileRoute("/")({
   beforeLoad: async () => {
@@ -45,45 +35,26 @@ function Home() {
 
       <LandingNav onSignIn={() => setSignInOpen(true)} />
 
-      <SignInDialog
-        open={signInOpen}
-        onOpenChange={setSignInOpen}
-        title="Sign in to Underleaf"
-        description="Sign in to save your documents to the cloud."
-      />
+      {signInOpen ? (
+        <Suspense fallback={null}>
+          <SignInDialog
+            open={signInOpen}
+            onOpenChange={setSignInOpen}
+            title="Sign in to Underleaf"
+            description="Sign in to save your documents to the cloud."
+          />
+        </Suspense>
+      ) : null}
 
       <main className="relative z-10 flex flex-col items-center w-full max-w-6xl px-4 sm:px-6 mx-auto space-y-40 md:space-y-64 pb-24">
         <LandingHero>
           <StartCta onSignIn={() => setSignInOpen(true)} showSignIn={false} />
         </LandingHero>
 
-        <LandingScreenshot />
-
-        <LogoStrip />
-
-        <HowItWorks />
-
-        <BlockLibrary />
-
-        <LandingFeatures />
-
-        <AiAgent />
-
-        <PricingSection />
-
-        <LandingTestimonials />
-
-        <LandingFaq />
-
-        <CTASection
-          title="Start writing your next document"
-          description="Compose with blocks and compile a polished PDF right in your browser."
-        >
-          <StartCta onSignIn={() => setSignInOpen(true)} fullWidth />
-        </CTASection>
+        <Suspense fallback={<div className="min-h-[1800px] w-full" aria-hidden="true" />}>
+          <LandingSections onSignIn={() => setSignInOpen(true)} />
+        </Suspense>
       </main>
-
-      <LandingFooter />
     </div>
   )
 }

@@ -4,11 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createElement, type ReactNode } from "react"
 import { useDraftMetas } from "./use-draft-metas"
 
-vi.mock("@/lib/draft-storage", () => ({
+vi.mock("@/editor/document/repository", () => ({
   loadDraftMetas: vi.fn(),
 }))
 
-import { loadDraftMetas } from "@/lib/draft-storage"
+import { loadDraftMetas } from "@/editor/document/repository"
 
 const mockLoadDraftMetas = vi.mocked(loadDraftMetas)
 
@@ -26,8 +26,8 @@ describe("useDraftMetas", () => {
 
   it("fetches draft metas", async () => {
     const metas = [
-      { id: "d1", title: "Draft", updatedAt: 100, blockCount: 0 },
-      { id: "d2", title: "Newer", updatedAt: 200, blockCount: 1 },
+      { id: "d1", title: "Draft", updatedAt: 100, nodeCount: 0 },
+      { id: "d2", title: "Newer", updatedAt: 200, nodeCount: 1 },
     ]
     mockLoadDraftMetas.mockResolvedValue(metas)
 

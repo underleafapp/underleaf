@@ -24,18 +24,4 @@ describe("buildDraftPreview", () => {
     ])
   })
 
-  it("extracts text from legacy blocks without returning their full data", () => {
-    const result = buildDraftPreview({
-      blocks: [
-        { type: "section", data: { heading: "Overview", content: "Actual legacy content" } },
-        { type: "image", data: { caption: "Architecture diagram", imageUrl: "/private/image" } },
-      ],
-    })
-
-    expect(result).toEqual([
-      { kind: "body", label: "Overview", text: "Overview — Actual legacy content" },
-      { kind: "media", label: "Image", text: "Architecture diagram" },
-    ])
-    expect(JSON.stringify(result)).not.toContain("/private/image")
-  })
 })

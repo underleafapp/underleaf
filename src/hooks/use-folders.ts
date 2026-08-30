@@ -7,7 +7,7 @@ import {
   moveDraftsToFolder,
 } from "@/lib/folder-storage"
 import type { Folder, CreateFolderInput, UpdateFolderInput } from "@/types/folder"
-import type { DraftMeta } from "@/lib/draft-storage"
+import type { DraftMeta } from "@/editor/document/repository"
 import { toast } from "sonner"
 
 export const FOLDERS_QUERY_KEY = ["folders"] as const
