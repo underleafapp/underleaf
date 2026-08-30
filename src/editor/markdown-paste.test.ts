@@ -34,15 +34,20 @@ function makeEditor(type = "p") {
 
 function pasteEvent(text: string, options: { html?: string; types?: string[] } = {}) {
   const preventDefault = vi.fn()
+  const stopPropagation = vi.fn()
   return {
     preventDefault,
+    stopPropagation,
     clipboardData: {
       files: [],
       items: [],
       types: options.types ?? ["text/plain"],
       getData: (type: string) => type === "text/plain" ? text : type === "text/html" ? options.html ?? "" : "",
     },
-  } as unknown as React.ClipboardEvent<HTMLDivElement> & { preventDefault: ReturnType<typeof vi.fn> }
+  } as unknown as React.ClipboardEvent<HTMLDivElement> & {
+    preventDefault: ReturnType<typeof vi.fn>
+    stopPropagation: ReturnType<typeof vi.fn>
+  }
 }
 
 describe("handleMarkdownPaste", () => {
@@ -53,6 +58,7 @@ describe("handleMarkdownPaste", () => {
     await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
 
     expect(event.preventDefault).toHaveBeenCalledTimes(1)
+    expect(event.stopPropagation).toHaveBeenCalledTimes(1)
     expect(editor.insertNodes).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ type: "h1" })]),
       expect.objectContaining({ select: true }),
@@ -69,5 +75,24 @@ describe("handleMarkdownPaste", () => {
     const richEvent = pasteEvent("# Heading\n\n- one\n- two", { html: "<h1>Heading</h1>" })
     await expect(handleMarkdownPaste(richEvent, richEditor)).resolves.toBe(false)
     expect(richEvent.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it("converts structured Markdown despite browser-added wrapper-only HTML", async () => {
+    const editor = makeEditor()
+    const markdown = "# Underleaf Performance Rewrite Plan\n\n## Summary\n\n- First finding\n- Second finding"
+    const event = pasteEvent(markdown, {
+      html: "<div># Underleaf Performance Rewrite Plan</div><div><br></div><div>## Summary</div><div><br></div><div>- First finding</div><div>- Second finding</div>",
+    })
+
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
+
+    expect(event.preventDefault).toHaveBeenCalledTimes(1)
+    expect(editor.insertNodes).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "h1" }),
+        expect.objectContaining({ type: "h2" }),
+      ]),
+      expect.objectContaining({ select: true }),
+    )
   })
 })

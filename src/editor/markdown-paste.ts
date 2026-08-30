@@ -11,6 +11,26 @@ function hasNativeEditorFragment(clipboard: DataTransfer): boolean {
   return Array.from(clipboard.types).some((type) => /(?:plate|slate)-fragment/i.test(type))
 }
 
+/**
+ * Browser clipboard APIs commonly add `text/html` even when the copied value
+ * is just source text wrapped in divs/spans. Do not let those presentation-only
+ * wrappers prevent the Markdown path; reserve native paste for markup that
+ * actually represents formatting Plate can retain.
+ */
+function hasPreservableRichHtml(html: string): boolean {
+  const value = html.trim()
+  if (!value) return false
+
+  // Structural blocks and inline marks whose semantics would be lost by using
+  // text/plain. Plain div/p/br/span wrappers are intentionally absent.
+  if (/<\/?\s*(?:a|b|blockquote|code|del|em|h[1-6]|i|img|kbd|li|mark|ol|pre|s|strong|sub|sup|table|tbody|td|th|thead|tr|u|ul)\b/i.test(value)) {
+    return true
+  }
+
+  // A styled wrapper may carry a mark even when no semantic tag is present.
+  return /\bstyle\s*=\s*["'][^"']*\b(?:background(?:-color)?|color|font-(?:family|size|style|weight)|text-decoration)\s*:/i.test(value)
+}
+
 function isSourceContext(editor: PlateEditor): boolean {
   const topLevelIndex = editor.selection?.anchor.path[0]
   if (typeof topLevelIndex !== "number") return false
@@ -39,9 +59,10 @@ function insertLiteral(editor: PlateEditor, text: string): void {
 }
 
 /**
- * Intercept only unambiguously structured, plaintext Markdown. Rich clipboard
- * data and native Plate fragments keep their default behaviour, while source
- * nodes always receive literal text.
+ * Intercept only unambiguously structured Markdown. Presentation-only HTML
+ * wrappers still use the Markdown path; semantically rich clipboard data and
+ * native Plate fragments keep their default behaviour, while source nodes
+ * always receive literal text.
  */
 export async function handleMarkdownPaste(
   event: ClipboardEvent<HTMLDivElement>,
@@ -54,14 +75,18 @@ export async function handleMarkdownPaste(
   const text = clipboard.getData("text/plain")
   const html = clipboard.getData("text/html")
   const hasExplicitMarkdown = Array.from(clipboard.types).some((type) => type.toLowerCase() === "text/markdown")
-  // Preserve rich HTML whenever available. An explicit Markdown MIME type is
-  // the sole exception because it describes the author's intended source.
-  if (!text || (html.trim() && !hasExplicitMarkdown)) return false
+  // Preserve semantic HTML whenever available. Browsers add HTML wrappers
+  // around ordinary source text, so that alone must not suppress conversion.
+  if (!text || (hasPreservableRichHtml(html) && !hasExplicitMarkdown)) return false
 
   const markdown = hasExplicitMarkdown ? clipboard.getData("text/markdown") || text : text
   if (!isClearlyStructuredMarkdown(markdown) || hasUnsafeMarkdownPasteSyntax(markdown)) return false
 
   event.preventDefault()
+  // This handler is installed in the container's capture phase. Once we take
+  // ownership of an unambiguous Markdown paste, prevent Plate's later native
+  // paste plugins from consuming the same clipboard event first.
+  event.stopPropagation()
   let nodes: Value | null = null
   try {
     const { markdownPasteToPlateValue, materializeMarkdownImages } = await import("@/editor/export/markdown")
