@@ -434,9 +434,9 @@ export function AppSidebar({
         })
         savedDraftId = saved.filePath ?? newId
       } else if (file.name.endsWith(".md") || file.name.endsWith(".markdown")) {
-        const { markdownToPlateValue } = await import("@/editor/export/markdown")
+        const { importMarkdownToPlateValue } = await import("@/editor/export/markdown")
         const text = await file.text()
-        const content = markdownToPlateValue(text)
+        const content = await importMarkdownToPlateValue(text, newId)
         const saved = await saveDocumentV2({
           version: 2,
           id: newId,

@@ -367,9 +367,8 @@ function DocumentsPage() {
         try {
           const text = await file.text()
           const newId = genDraftId()
-          const { markdownToPlateValue, materializeMarkdownImages } = await import("@/editor/export/markdown")
-          const content = markdownToPlateValue(text)
-          await materializeMarkdownImages(content, newId)
+          const { importMarkdownToPlateValue } = await import("@/editor/export/markdown")
+          const content = await importMarkdownToPlateValue(text, newId)
           const title = file.name.replace(/\.(md|markdown)$/i, "")
           const now = toIsoTimestamp()
           const saved = await saveDocumentV2({

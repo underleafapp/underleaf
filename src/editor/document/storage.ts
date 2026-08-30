@@ -11,11 +11,13 @@ import { markPerformance, measurePerformance } from "@/lib/performance"
 
 export class DocumentStorageError extends Error {
   public readonly status?: number
+  public readonly code?: string
 
-  constructor(message: string, public readonly cause?: unknown) {
+  constructor(message: string, public readonly cause?: unknown, code?: string) {
     super(message)
     this.name = "DocumentStorageError"
     this.status = cause instanceof Response ? cause.status : undefined
+    this.code = code
   }
 }
 
@@ -25,6 +27,24 @@ function apiHeaders(): Record<string, string> {
   return {
     "Content-Type": "application/json",
   }
+}
+
+/** Mutation ids make a bounded retry safe after a transient network failure or
+ * an ambiguous 5xx response. The server will replay the original version when
+ * it already committed the request. */
+async function fetchDocumentSave(url: string, init: RequestInit): Promise<Response> {
+  let lastError: unknown
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const response = await fetch(url, init)
+      if (response.status < 500 || attempt === 2) return response
+      await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)))
+    } catch (error) {
+      lastError = error
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)))
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Document save failed")
 }
 
 export type LoadDocumentV2Result =
@@ -41,6 +61,8 @@ export interface SaveDocumentV2Options {
   clientVersion?: number
   /** Keep-alive fetch for page-hide saves; only works on small bodies. */
   keepalive?: boolean
+  /** A stable operation id makes network retries safe and replayable. */
+  mutationId?: string
 }
 
 export type DocumentNodePatch =
@@ -49,6 +71,7 @@ export type DocumentNodePatch =
 
 export interface PatchDocumentRequest {
   baseVersion: number
+  mutationId: string
   changedNodes?: DocumentNodePatch[]
   order?: string[]
   metadata?: {
@@ -204,11 +227,12 @@ export async function saveDocumentV2(
     throw new DocumentStorageError("Cannot save an invalid V2 document")
   }
 
-  const body = JSON.stringify({ ...parsed.data, clientVersion: options.clientVersion })
+  const mutationId = options.mutationId ?? crypto.randomUUID()
+  const body = JSON.stringify({ ...parsed.data, clientVersion: options.clientVersion, mutationId })
   markPerformance("underleaf.save-start", { payloadBytes: new TextEncoder().encode(body).byteLength })
   const saveStarted = typeof performance !== "undefined" ? performance.now() : 0
 
-  const res = await fetch(getApiUrl(`/api/drafts/${document.id}`), {
+  const res = await fetchDocumentSave(getApiUrl(`/api/drafts/${document.id}`), {
     method: "PUT",
     headers: apiHeaders(),
     credentials: "same-origin",
@@ -219,14 +243,16 @@ export async function saveDocumentV2(
   })
 
   if (!res.ok) {
+    const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
+    const code = typeof errorBody.code === "string" ? errorBody.code : undefined
     if (res.status === 409) {
       throw new DocumentStorageError(
         "This document was modified by someone else. Choose how to recover your local changes.",
         res,
+        code,
       )
     }
-    const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
-    throw new DocumentStorageError((errorBody.error as string) || `Failed to save document (${res.status})`, res)
+    throw new DocumentStorageError((errorBody.error as string) || `Failed to save document (${res.status})`, res, code)
   }
 
   const data = await res.json().catch(() => ({})) as { version?: number }
@@ -241,14 +267,14 @@ export async function patchDocumentV2(
   patch: PatchDocumentRequest,
   options: { keepalive?: boolean } = {},
 ): Promise<{ version: number }> {
-  if (!id || !Number.isInteger(patch.baseVersion) || patch.baseVersion < 1) {
+  if (!id || !Number.isInteger(patch.baseVersion) || patch.baseVersion < 1 || !patch.mutationId) {
     throw new DocumentStorageError("Cannot save an invalid document patch")
   }
   const body = JSON.stringify(patch)
   const bytes = new TextEncoder().encode(body).byteLength
   markPerformance("underleaf.save-patch-start", { payloadBytes: bytes })
   const started = typeof performance !== "undefined" ? performance.now() : 0
-  const res = await fetch(getApiUrl(`/api/drafts/${id}`), {
+  const res = await fetchDocumentSave(getApiUrl(`/api/drafts/${id}`), {
     method: "PATCH",
     headers: apiHeaders(),
     credentials: "same-origin",
@@ -256,14 +282,16 @@ export async function patchDocumentV2(
     ...(options.keepalive && bytes <= MAX_DOCUMENT_BODY_BYTES ? { keepalive: true } : {}),
   })
   if (!res.ok) {
+    const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
+    const code = typeof errorBody.code === "string" ? errorBody.code : undefined
     if (res.status === 409) {
       throw new DocumentStorageError(
         "This document was modified by someone else. Choose how to recover your local changes.",
         res,
+        code,
       )
     }
-    const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
-    throw new DocumentStorageError((errorBody.error as string) || `Failed to patch document (${res.status})`, res)
+    throw new DocumentStorageError((errorBody.error as string) || `Failed to patch document (${res.status})`, res, code)
   }
   const data = await res.json().catch(() => ({})) as { version?: number }
   markPerformance("underleaf.save-patch-complete", {
@@ -428,13 +456,30 @@ async function saveVersionSnapshotV2(
   }
 
   try {
-    const res = await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots`), {
-      method: "POST",
-      headers: apiHeaders(),
-      credentials: "same-origin",
-      body: JSON.stringify(snapshot),
-    })
-    return res.ok ? snapshot.id : ""
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const res = await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots`), {
+        method: "POST",
+        headers: apiHeaders(),
+        credentials: "same-origin",
+        body: JSON.stringify(snapshot),
+      })
+      if (res.ok) return snapshot.id
+      const body = await res.json().catch(() => ({})) as { code?: unknown; error?: unknown }
+      // Validation and authorization failures cannot recover by retrying. A
+      // transient server failure gets two bounded retries with the same
+      // snapshot id, making the endpoint upsert idempotent.
+      if (res.status < 500) {
+        logger.warn("[document/storage] version snapshot rejected", {
+          draftId,
+          status: res.status,
+          code: body.code,
+          error: body.error,
+        })
+        return ""
+      }
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
+    }
+    return ""
   } catch (err) {
     logger.warn(`[document/storage] version snapshot failed: ${err instanceof Error ? err.message : String(err)}`)
     return ""

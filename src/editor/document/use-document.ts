@@ -9,7 +9,6 @@ import { isDesktop } from "@/lib/desktop-env"
 import {
   createEmptyContent,
   toIsoTimestamp,
-  CONTENT_ELEMENT_SCHEMA,
   type DocumentContent,
   type PublishingSettings,
   type UnderleafDocument,
@@ -320,79 +319,119 @@ export interface UseDocumentAutosaveResult {
 }
 
 /**
- * Attach persistence to a live Plate editor: bumps dirtiness on every
- * `editor.children` change and debounce-saves the current value directly into
- * the persisted UnderleafDocument. There is no mirrored content state;
- * snapshots store the Plate value as-is.
+ * Attach persistence to a live Plate editor. The editor remains the live
+ * source of truth, while an immutable acknowledged snapshot is retained only
+ * to derive a safe patch at save time. This avoids depending on Slate's
+ * transient `operations` array, which is already cleared for some changes by
+ * the time React's value callback runs.
  */
 export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveResult {
   const editorRef = useRef(editor)
   editorRef.current = editor
   const boundDocumentIdRef = useRef(useDocumentStore.getState().id)
 
-  const lastSavedRevisionRef = useRef(useDocumentStore.getState().savedRevision)
   const inFlightRef = useRef(false)
   const lastSnapshotTimeRef = useRef(0)
   const pendingSaveRef = useRef(false)
   const scheduleSaveRef = useRef<(() => void) | null>(null)
   const firstInputReportedRef = useRef(false)
   const lastSnapshotHashRef = useRef<string | null>(null)
-  const dirtyNodeIdsRef = useRef(new Set<string>())
-  const deletedNodeIdsRef = useRef(new Set<string>())
-  const orderDirtyRef = useRef(false)
-  const patchCapableRef = useRef(false)
+  const acknowledgedDocumentRef = useRef<UnderleafDocument | null>(null)
+  const lastToastAtRef = useRef(0)
 
-  const collectDirtyNodes = useCallback(() => {
-    const state = editorRef.current as unknown as {
-      children: Array<{ id?: unknown }>
-      operations?: Array<Record<string, unknown>>
-    }
-    if (!Array.isArray(state.operations)) return
-    patchCapableRef.current = true
-    const idAtPath = (path: unknown): string | null => {
-      if (!Array.isArray(path) || typeof path[0] !== "number") return null
-      const id = state.children[path[0]]?.id
-      return typeof id === "string" ? id : null
-    }
-    for (const operation of state.operations) {
-      if (operation.type === "insert_node" || operation.type === "remove_node" || operation.type === "move_node") {
-        orderDirtyRef.current = true
-      }
-      const operationId = (operation.node as { id?: unknown } | undefined)?.id
-      if (typeof operationId === "string") {
-        if (operation.type === "remove_node") deletedNodeIdsRef.current.add(operationId)
-        else dirtyNodeIdsRef.current.add(operationId)
-      }
-      const id = idAtPath(operation.path)
-      if (id) dirtyNodeIdsRef.current.add(id)
-      const newId = idAtPath(operation.newPath)
-      if (newId) dirtyNodeIdsRef.current.add(newId)
-    }
+  const cloneDocument = useCallback((document: UnderleafDocument): UnderleafDocument => {
+    return JSON.parse(JSON.stringify(document)) as UnderleafDocument
   }, [])
 
-  const captureSnapshot = useCallback((type: "auto_save" | "manual_save") => {
+  const currentDocument = useCallback((): UnderleafDocument | null => {
     const s = useDocumentStore.getState()
-    if (!s.id || s.id !== boundDocumentIdRef.current || s.saveStatus === "saving") return
-    const content = toDocumentContent(editorRef.current.children)
-    const snapshotHash = `${s.title}|${JSON.stringify(content)}|${JSON.stringify(s.publishing)}|${JSON.stringify(s.variables)}`
+    if (!s.id || s.id !== boundDocumentIdRef.current) return null
+    const now = toIsoTimestamp()
+    return cloneDocument({
+      version: 2,
+      id: s.id,
+      title: s.title,
+      content: toDocumentContent(editorRef.current.children),
+      folderId: s.folderId,
+      variables: s.variables,
+      publishing: s.publishing,
+      createdAt: s.createdAt ?? now,
+      updatedAt: now,
+    })
+  }, [cloneDocument])
+
+  const captureSnapshot = useCallback((document: UnderleafDocument, type: "auto_save" | "manual_save") => {
+    const snapshotHash = `${document.title}|${JSON.stringify(document.content)}|${JSON.stringify(document.publishing)}|${JSON.stringify(document.variables)}`
     if (type === "auto_save" && snapshotHash === lastSnapshotHashRef.current) return
     lastSnapshotHashRef.current = snapshotHash
     lastSnapshotTimeRef.current = Date.now()
-    void saveDocumentSnapshot(s.filePath ?? s.id, {
-      content,
-      title: s.title,
-      publishing: s.publishing,
-      variables: s.variables,
-    }, { type }).catch((err) => {
-      logger.warn(`[document] snapshot failed: ${err instanceof Error ? err.message : String(err)}`)
+    const s = useDocumentStore.getState()
+    void saveDocumentSnapshot(s.filePath ?? document.id, {
+      content: document.content,
+      title: document.title,
+      publishing: document.publishing,
+      variables: document.variables,
+    }, { type }).then((snapshotId) => {
+      if (snapshotId) {
+        logger.info("[document] snapshot saved", { type, nodeCount: document.content.length })
+      } else {
+        logger.warn("[document] snapshot failed", { type, nodeCount: document.content.length })
+      }
+    }).catch((err) => {
+      logger.warn("[document] snapshot failed", { type, error: err instanceof Error ? err.message : String(err) })
     })
   }, [])
+
+  const hasSameJson = useCallback((a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b), [])
+
+  const patchFor = useCallback((base: UnderleafDocument, next: UnderleafDocument, baseVersion: number) => {
+    const baseNodes = new Map(base.content.map((node) => [node.id, node]))
+    const nextNodes = new Map(next.content.map((node) => [node.id, node]))
+    const changedNodes = next.content
+      .filter((node) => !hasSameJson(baseNodes.get(node.id), node))
+      .map((node) => ({ id: node.id, node }))
+    const deletedNodes = base.content
+      .filter((node) => !nextNodes.has(node.id))
+      .map((node) => ({ id: node.id, delete: true as const }))
+    const baseOrder = base.content.map((node) => node.id)
+    const nextOrder = next.content.map((node) => node.id)
+    const orderChanged = !hasSameJson(baseOrder, nextOrder)
+    const metadataChanged = !hasSameJson(
+      { title: base.title, folderId: base.folderId ?? null, publishing: base.publishing, variables: base.variables },
+      { title: next.title, folderId: next.folderId ?? null, publishing: next.publishing, variables: next.variables },
+    )
+
+    return {
+      baseVersion,
+      mutationId: crypto.randomUUID(),
+      changedNodes: [...changedNodes, ...deletedNodes],
+      ...(orderChanged ? { order: nextOrder } : {}),
+      ...(metadataChanged ? {
+        metadata: {
+          title: next.title,
+          folderId: next.folderId ?? null,
+          publishing: next.publishing,
+          variables: next.variables,
+        },
+      } : {}),
+      updatedAt: next.updatedAt,
+      isEmpty: changedNodes.length === 0 && deletedNodes.length === 0 && !orderChanged && !metadataChanged,
+    }
+  }, [hasSameJson])
+
+  if (acknowledgedDocumentRef.current === null) {
+    const s = useDocumentStore.getState()
+    if (s.cloudVersion !== undefined && s.globalRevision === s.savedRevision) {
+      const initial = currentDocument()
+      if (initial) acknowledgedDocumentRef.current = initial
+    }
+  }
 
   const saveNow = useCallback(async (): Promise<void> => {
     const s = useDocumentStore.getState()
     if (!s.id || s.id !== boundDocumentIdRef.current) return
     const revision = s.globalRevision
-    if (revision === lastSavedRevisionRef.current) {
+    if (revision === s.savedRevision) {
       s.setSaveStatus("saved")
       return
     }
@@ -403,74 +442,75 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
 
     inFlightRef.current = true
     s.setSaveStatus("saving")
-    const now = toIsoTimestamp()
-    const document: UnderleafDocument = {
-      version: 2,
-      id: s.id,
-      title: s.title,
-      content: toDocumentContent(editorRef.current.children),
-      folderId: s.folderId,
-      variables: s.variables,
-      publishing: s.publishing,
-      createdAt: s.createdAt ?? now,
-      updatedAt: now,
+    const document = currentDocument()
+    if (!document) {
+      inFlightRef.current = false
+      return
     }
+    const acknowledged = acknowledgedDocumentRef.current
     try {
-      const changedNodes = [...dirtyNodeIdsRef.current]
-        .map((id) => document.content.find((node) => node.id === id))
-        .filter((node): node is DocumentContent[number] => Boolean(node))
-        .filter((node) => CONTENT_ELEMENT_SCHEMA.safeParse(node).success)
-        .map((node) => ({ id: node.id, node }))
-      const liveNodeIds = new Set(document.content.map((node) => node.id))
-      // Plate may represent a replacement or move as remove+insert operations
-      // using the same stable id. A node present in the final value must never
-      // also be sent as a deletion, or the server would delete the replacement
-      // after applying the change.
-      const deletedNodes = [...deletedNodeIdsRef.current]
-        .filter((id) => !liveNodeIds.has(id))
-        .map((id) => ({ id, delete: true as const }))
+      const patch = acknowledged && s.cloudVersion !== undefined
+        ? patchFor(acknowledged, document, s.cloudVersion)
+        : null
+      if (patch?.isEmpty) {
+        useDocumentStore.getState().markSaved(revision)
+        useDocumentStore.getState().setSaveStatus("saved")
+        return
+      }
       const result: { version: number; filePath?: string } = s.filePath
         ? await saveLocalDocumentV2(document, { filePath: s.filePath })
-        : patchCapableRef.current && s.cloudVersion !== undefined
-        ? await patchDocumentV2(s.id, {
-          baseVersion: s.cloudVersion,
-          changedNodes: [
-            ...changedNodes,
-            ...deletedNodes,
-          ],
-          ...(orderDirtyRef.current ? { order: document.content.map((node) => node.id) } : {}),
-          metadata: {
-            title: s.title,
-            folderId: s.folderId ?? null,
-            publishing: s.publishing,
-            variables: s.variables,
-          },
-          updatedAt: now,
-        })
-        : await saveDocumentV2(document, { clientVersion: s.cloudVersion })
+        : patch
+          ? await patchDocumentV2(s.id, patch)
+          : await saveDocumentV2(document, { clientVersion: s.cloudVersion, mutationId: crypto.randomUUID() })
       const { version } = result
       if (result.filePath) s.setFilePath(result.filePath)
       s.setCloudVersion(version)
-      lastSavedRevisionRef.current = revision
-      dirtyNodeIdsRef.current.clear()
-      deletedNodeIdsRef.current.clear()
-      orderDirtyRef.current = false
+      acknowledgedDocumentRef.current = cloneDocument(document)
       s.markSaved(revision)
-      if (useDocumentStore.getState().globalRevision === revision) {
-        s.setSaveStatus("saved")
-      }
+      if (useDocumentStore.getState().globalRevision === revision) useDocumentStore.getState().setSaveStatus("saved")
+
+      logger.info("[document] save acknowledged", {
+        mode: s.filePath ? "local" : patch ? "patch" : "put",
+        mutationId: patch?.mutationId,
+        version,
+        changedNodeCount: patch?.changedNodes.length ?? document.content.length,
+      })
 
       if (Date.now() - lastSnapshotTimeRef.current > SNAPSHOT_INTERVAL_MS) {
-        captureSnapshot("auto_save")
+        captureSnapshot(document, "auto_save")
       }
     } catch (err) {
+      if (err instanceof DocumentStorageError && err.code === "PATCH_INVARIANT_FAILED" && !s.filePath) {
+        try {
+          const fallback = await saveDocumentV2(document, {
+            clientVersion: s.cloudVersion,
+            mutationId: crypto.randomUUID(),
+          })
+          s.setCloudVersion(fallback.version)
+          acknowledgedDocumentRef.current = cloneDocument(document)
+          s.markSaved(revision)
+          if (useDocumentStore.getState().globalRevision === revision) useDocumentStore.getState().setSaveStatus("saved")
+          logger.warn("[document] patch invariant fallback succeeded", {
+            version: fallback.version,
+            changedNodeCount: document.content.length,
+          })
+          return
+        } catch (fallbackError) {
+          err = fallbackError
+        }
+      }
       useDocumentStore.getState().setSaveStatus(
         err instanceof DocumentStorageError && err.status === 409 ? "conflict" : "error",
       )
       const msg = err instanceof Error ? err.message : "Failed to save document"
-      logger.warn(`[document] autosave failed: ${msg}`)
+      logger.warn("[document] autosave failed", {
+        message: msg,
+        status: err instanceof DocumentStorageError ? err.status : undefined,
+        code: err instanceof DocumentStorageError ? err.code : undefined,
+      })
       captureSentryExceptionDeferred(err instanceof Error ? err : new Error(String(err)), { context: "documentAutosave" })
-      if (!(err instanceof DocumentStorageError && err.status === 409)) {
+      if (!(err instanceof DocumentStorageError && err.status === 409) && Date.now() - lastToastAtRef.current > 10_000) {
+        lastToastAtRef.current = Date.now()
         toast.error(msg)
       }
     } finally {
@@ -480,7 +520,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         scheduleSaveRef.current?.()
       }
     }
-  }, [captureSnapshot])
+  }, [captureSnapshot, cloneDocument, currentDocument, patchFor])
 
   const debouncedSave = useDebouncedCallback(async () => {
     await saveNow()
@@ -496,19 +536,22 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       firstInputReportedRef.current = true
       markPerformance("underleaf.first-input")
     }
-    collectDirtyNodes()
     useDocumentStore.getState().touchContent()
     void debouncedSave()
-  }, [collectDirtyNodes, debouncedSave])
+  }, [debouncedSave])
 
   const discardPendingChanges = useCallback(() => {
     debouncedSave.cancel()
     pendingSaveRef.current = false
-    dirtyNodeIdsRef.current.clear()
-    deletedNodeIdsRef.current.clear()
-    orderDirtyRef.current = false
-    lastSavedRevisionRef.current = useDocumentStore.getState().globalRevision
-  }, [debouncedSave])
+    // Conflict recovery replaces Plate's value immediately after calling this
+    // function. Capture on the next microtask so the acknowledged baseline is
+    // the replacement document, not the local value being discarded.
+    queueMicrotask(() => {
+      const current = currentDocument()
+      if (current) acknowledgedDocumentRef.current = current
+      useDocumentStore.getState().markSaved(useDocumentStore.getState().globalRevision)
+    })
+  }, [currentDocument, debouncedSave])
 
   // Metadata changes (title, publishing, variables) take the same debounced
   // save path — content is read from the editor at save time.
