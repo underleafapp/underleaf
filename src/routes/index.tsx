@@ -13,7 +13,7 @@ const LandingSections = lazy(() => import("@/components/landing/landing-sections
 export const Route = createFileRoute("/")({
   beforeLoad: async () => {
     if (isDesktop()) {
-      throw redirect({ to: "/new", search: { draft: undefined } })
+      throw redirect({ to: "/home" })
     }
 
     // The OAuth callback sets the __session cookie directly and redirects here

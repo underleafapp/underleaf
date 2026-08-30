@@ -38,12 +38,12 @@ describe("landing route beforeLoad", () => {
     return mod.Route.options.beforeLoad as () => Promise<void>
   }
 
-  it("redirects desktop users straight to the editor", async () => {
+  it("redirects desktop users to the documents page", async () => {
     mockIsDesktop.mockReturnValue(true)
     const load = await beforeLoad()
 
     await expect(load()).rejects.toBeUndefined()
-    expect(mockRedirect).toHaveBeenCalledWith({ to: "/new", search: { draft: undefined } })
+    expect(mockRedirect).toHaveBeenCalledWith({ to: "/home" })
     expect(mockGetInitialAuthCheck).not.toHaveBeenCalled()
   })
 

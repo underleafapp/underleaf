@@ -122,10 +122,10 @@ describe("AppSidebar", () => {
     expect(screen.getByRole("button", { name: /Templates/i })).toBeDefined()
   })
 
-  it("hides the Home nav item on desktop", () => {
+  it("keeps the Documents nav item available on desktop", () => {
     mocks.desktopEnv = true
     renderSidebar()
-    expect(screen.queryByRole("button", { name: /All Documents/i })).toBeNull()
+    expect(screen.getByRole("button", { name: /All Documents/i })).toBeDefined()
     expect(screen.getByRole("link", { name: /Help Center/i })).toBeDefined()
     expect(screen.getByRole("button", { name: /Profile/i })).toBeDefined()
   })

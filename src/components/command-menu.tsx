@@ -23,7 +23,6 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { useTheme } from "@/lib/theme-provider"
-import { isDesktop } from "@/lib/desktop-env"
 import type { DraftMeta } from "@/editor/document/repository"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import { useFolders } from "@/hooks/use-folders"
@@ -207,7 +206,6 @@ function CommandMenu({
     }
   }, [open])
 
-  const desktop = isDesktop()
   const themeLabel =
     theme === "system"
       ? resolvedTheme === "dark" ? "System (Dark)" : "System (Light)"
@@ -219,7 +217,7 @@ function CommandMenu({
       commands: [
         { id: "new-draft", label: "New Draft", description: "Start with a blank document", icon: FilePlus, shortcut: modDisplay("Cmd+Alt+N"), keywords: ["document", "create"], onSelect: () => navigate({ to: "/new" }) },
         { id: "dashboard", label: "Dashboard", description: "Browse all of your documents", icon: House, keywords: ["home", "documents"], onSelect: () => navigate({ to: "/home" }) },
-      ].filter((command) => !desktop || command.id !== "dashboard"),
+      ],
     },
     {
       group: "Help & navigation",
@@ -247,7 +245,7 @@ function CommandMenu({
         },
       ],
     },
-  ], [desktop, navigate, resolvedTheme, setTheme, theme, themeLabel])
+  ], [navigate, resolvedTheme, setTheme, theme, themeLabel])
 
   const extraCommandGroups = React.useMemo<CommandGroupDefinition[]>(
     () => Array.from(extraGroups.entries()).map(([group, commands]) => ({ group, commands })),

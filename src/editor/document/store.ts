@@ -16,6 +16,8 @@ export interface DocumentState {
   isLoaded: boolean
   errorReason: string | null
   id: string
+  /** Native path for a desktop document. Cloud documents leave this empty. */
+  filePath: string | null
   title: string
   publishing: PublishingSettings
   variables: VariableDefinition[]
@@ -34,6 +36,7 @@ export interface DocumentActions {
   setIsLoaded: (v: boolean) => void
   setErrorReason: (reason: string | null) => void
   setDocumentIdentity: (id: string, createdAt: string | null) => void
+  setFilePath: (filePath: string | null) => void
   setTitle: (title: string) => void
   setFolderId: (folderId: string | null | undefined) => void
   setPublishing: (p: PublishingSettings | ((prev: PublishingSettings) => PublishingSettings)) => void
@@ -48,6 +51,7 @@ const initialState: DocumentState = {
   isLoaded: false,
   errorReason: null,
   id: "",
+  filePath: null,
   title: "Untitled document",
   folderId: null,
   publishing: {},
@@ -66,6 +70,7 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
   setIsLoaded: (isLoaded) => set({ isLoaded }),
   setErrorReason: (errorReason) => set({ errorReason }),
   setDocumentIdentity: (id, createdAt) => set({ id, createdAt }),
+  setFilePath: (filePath) => set({ filePath }),
   setTitle: (title) => set((s) => ({
     title,
     globalRevision: s.globalRevision + 1,
@@ -106,6 +111,7 @@ export function resetDocumentStore(): void {
     isLoaded: false,
     errorReason: null,
     id: "",
+    filePath: null,
     title: "Untitled document",
     saveStatus: "idle",
     globalRevision: 0,

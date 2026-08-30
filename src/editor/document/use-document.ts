@@ -5,6 +5,7 @@ import type { Value } from "platejs"
 import { toast } from "sonner"
 import { logger } from "@/lib/client-logger"
 import { captureSentryExceptionDeferred } from "@/lib/report-error"
+import { isDesktop } from "@/lib/desktop-env"
 import {
   createEmptyContent,
   toIsoTimestamp,
@@ -17,6 +18,7 @@ import { useDocumentStore, type DocumentActions, type DocumentState } from "./st
 import {
   loadDocumentV2,
   DocumentStorageError,
+  saveLocalDocumentV2,
   patchDocumentV2,
   saveDocumentSnapshot,
   saveDocumentV2,
@@ -105,6 +107,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     content: Value | null
     createdAt: string | null
     folderId?: string | null
+    filePath?: string | null
     publishing?: UnderleafDocument["publishing"]
     variables?: UnderleafDocument["variables"]
     cloudVersion?: number
@@ -115,6 +118,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
     initialContentRef.current = loaded.content
     useDocumentStore.getState().setDocumentIdentity(loaded.id, loaded.createdAt)
+    useDocumentStore.getState().setFilePath(loaded.filePath ?? null)
     useDocumentStore.getState().setCloudVersion(loaded.cloudVersion)
     useDocumentStore.getState().setTitle(loaded.title)
     if (loaded.folderId !== undefined) {
@@ -127,7 +131,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       useDocumentStore.getState().setVariables(loaded.variables)
     }
     useDocumentStore.getState().setErrorReason(null)
-    syncDraftUrl(loaded.id)
+    syncDraftUrl(loaded.filePath ?? loaded.id)
     // A fresh document is immediately persisted so a later reload with
     // ?draft=... finds it instead of regenerating under a new key.
     if (loaded.content === null) {
@@ -174,7 +178,14 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       }
       useDocumentStore.getState().setSaveStatus("saving")
       try {
-        const { version } = await saveDocumentV2(doc)
+        const result: { version: number; filePath?: string } = isDesktop()
+          ? await saveLocalDocumentV2(doc)
+          : await saveDocumentV2(doc)
+        if (result.filePath) {
+          useDocumentStore.getState().setFilePath(result.filePath)
+          syncDraftUrl(result.filePath)
+        }
+        const { version } = result
         if (!isCurrent()) return
         useDocumentStore.getState().setCloudVersion(version)
         useDocumentStore.getState().markSaved()
@@ -209,10 +220,13 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     ;(async () => {
       const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
       const urlFolderId = searchParams?.get("folder") || null
+      const creationRequested = searchParams?.get("isNew") === "true" || searchParams?.get("isNew") === "1"
 
-      // Creation flags are one-shot hints. A concrete draft id always wins so
-      // a stale URL cannot overwrite an existing document with a new template.
-      if (!requestedId) {
+      // Creation flags are one-shot hints. A concrete draft id wins for cloud
+      // documents so a stale URL cannot overwrite an existing document with a
+      // new template. Desktop creation flows use a temporary UUID before the
+      // native file has been written; do not send that UUID to the cloud API.
+      if (!requestedId || (isDesktop() && creationRequested)) {
         await hydrate({
           id: requestedId || crypto.randomUUID(),
           title: "Untitled document",
@@ -233,6 +247,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
           folderId: result.document.folderId ?? null,
           content: result.document.content as unknown as Value,
           createdAt: result.document.createdAt,
+          filePath: result.filePath,
           publishing: result.document.publishing,
           variables: result.document.variables,
           cloudVersion: result.cloudVersion,
@@ -252,18 +267,21 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
           break
         case "legacy-format":
           useDocumentStore.getState().setErrorReason("legacy-format")
+          useDocumentStore.getState().setFilePath(null)
           useDocumentStore.getState().setDocumentIdentity(requestedId, null)
           useDocumentStore.getState().setIsLoaded(true)
           break
         case "invalid":
           toast.error("This document has an invalid format")
           useDocumentStore.getState().setErrorReason("invalid")
+          useDocumentStore.getState().setFilePath(null)
           useDocumentStore.getState().setDocumentIdentity(requestedId, null)
           useDocumentStore.getState().setIsLoaded(true)
           break
         default:
           toast.error(result.reason === "network" ? result.message : "Failed to load document")
           useDocumentStore.getState().setErrorReason("network")
+          useDocumentStore.getState().setFilePath(null)
           useDocumentStore.getState().setDocumentIdentity(requestedId, null)
           useDocumentStore.getState().setIsLoaded(true)
           break
@@ -273,6 +291,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       if (isCurrent()) {
         logger.warn(`[document] hydration failed: ${err instanceof Error ? err.message : String(err)}`)
         useDocumentStore.getState().setErrorReason("network")
+        useDocumentStore.getState().setFilePath(null)
         useDocumentStore.getState().setIsLoaded(true)
       }
     })
@@ -359,7 +378,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     if (type === "auto_save" && snapshotHash === lastSnapshotHashRef.current) return
     lastSnapshotHashRef.current = snapshotHash
     lastSnapshotTimeRef.current = Date.now()
-    void saveDocumentSnapshot(s.id, {
+    void saveDocumentSnapshot(s.filePath ?? s.id, {
       content,
       title: s.title,
       publishing: s.publishing,
@@ -402,7 +421,9 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         .filter((node): node is DocumentContent[number] => Boolean(node))
         .filter((node) => CONTENT_ELEMENT_SCHEMA.safeParse(node).success)
         .map((node) => ({ id: node.id, node }))
-      const result = patchCapableRef.current && s.cloudVersion !== undefined
+      const result: { version: number; filePath?: string } = s.filePath
+        ? await saveLocalDocumentV2(document, { filePath: s.filePath })
+        : patchCapableRef.current && s.cloudVersion !== undefined
         ? await patchDocumentV2(s.id, {
           baseVersion: s.cloudVersion,
           changedNodes: [
@@ -420,6 +441,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         })
         : await saveDocumentV2(document, { clientVersion: s.cloudVersion })
       const { version } = result
+      if (result.filePath) s.setFilePath(result.filePath)
       s.setCloudVersion(version)
       lastSavedRevisionRef.current = revision
       dirtyNodeIdsRef.current.clear()

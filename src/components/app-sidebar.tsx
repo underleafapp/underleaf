@@ -60,7 +60,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import { guides } from "@/lib/help-content"
 import { logger } from "@/lib/client-logger"
-import { isDesktop, isMacOS } from "@/lib/desktop-env"
+import { isMacOS } from "@/lib/desktop-env"
 import {
   getPinnedDraftIds,
   toggleDraftPinned,
@@ -410,6 +410,7 @@ export function AppSidebar({
     const loadingToast = toast.loading(`Importing "${file.name}"...`)
     try {
       const newId = genDraftId()
+      let savedDraftId = newId
       const title = file.name.replace(/\.[^.]+$/, "")
 
       const { saveDocumentV2 } = await import("@/editor/document/storage")
@@ -421,7 +422,7 @@ export function AppSidebar({
         const result = await importDocument(file, { localOcr: false })
         const plateNodes = importModelToPlateValue(result.items, { insertPageBreaks: file.name.endsWith(".pdf") })
         await materializeImportedPlateImages(plateNodes, newId)
-        await saveDocumentV2({
+        const saved = await saveDocumentV2({
           version: 2,
           id: newId,
           title,
@@ -431,11 +432,12 @@ export function AppSidebar({
           createdAt: now,
           updatedAt: now,
         })
+        savedDraftId = saved.filePath ?? newId
       } else if (file.name.endsWith(".md") || file.name.endsWith(".markdown")) {
         const { markdownToPlateValue } = await import("@/editor/export/markdown")
         const text = await file.text()
         const content = markdownToPlateValue(text)
-        await saveDocumentV2({
+        const saved = await saveDocumentV2({
           version: 2,
           id: newId,
           title,
@@ -445,11 +447,12 @@ export function AppSidebar({
           createdAt: now,
           updatedAt: now,
         })
+        savedDraftId = saved.filePath ?? newId
       } else if (file.name.endsWith(".html") || file.name.endsWith(".htm")) {
         const { htmlToPlateValue } = await import("@/editor/export/html")
         const text = await file.text()
         const content = htmlToPlateValue(text)
-        await saveDocumentV2({
+        const saved = await saveDocumentV2({
           version: 2,
           id: newId,
           title,
@@ -459,9 +462,10 @@ export function AppSidebar({
           createdAt: now,
           updatedAt: now,
         })
+        savedDraftId = saved.filePath ?? newId
       } else {
         const text = await file.text()
-        await saveDocumentV2({
+        const saved = await saveDocumentV2({
           version: 2,
           id: newId,
           title,
@@ -471,13 +475,14 @@ export function AppSidebar({
           createdAt: now,
           updatedAt: now,
         })
+        savedDraftId = saved.filePath ?? newId
       }
 
       toast.dismiss(loadingToast)
       toast.success(`Imported "${file.name}"`)
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
       onClose?.()
-      navigate({ to: "/new", search: { draft: newId } })
+      navigate({ to: "/new", search: { draft: savedDraftId } })
     } catch (err) {
       toast.dismiss(loadingToast)
       toast.error(err instanceof Error ? err.message : "Failed to import file")
@@ -536,7 +541,7 @@ export function AppSidebar({
       {/* Brand Header */}
       <div data-drag-region={isMacOS() ? true : undefined} className="flex items-center justify-between pl-4 pr-3 h-13 shrink-0 mac:pl-[76px]">
         <Link
-          to={isDesktop() ? "/new" : "/home"}
+          to="/home"
           onClick={() => { setSearchQuery(""); onClose?.() }}
           className="flex items-center gap-2.5 rounded-lg px-1 py-1 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors group cursor-pointer"
         >
@@ -619,7 +624,7 @@ export function AppSidebar({
 
       {/* Main Navigation Links */}
       <div className="px-3 pb-1 shrink-0 space-y-0.5 pt-2">
-        {NAV_ITEMS.filter((item) => !isDesktop() || item.to !== "/home").map(({ to, label, icon: Icon }) => (
+        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
           <button
             type="button"
             key={to}
