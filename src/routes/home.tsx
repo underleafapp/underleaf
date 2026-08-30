@@ -34,13 +34,11 @@ import { useSidebarWidth } from "@/lib/sidebar-storage"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import {
   useFolders,
-  useCreateFolder,
-  useUpdateFolder,
-  useDeleteFolder,
   useMoveDraftsToFolder,
 } from "@/hooks/use-folders"
 import { FolderCard } from "@/components/folder/folder-card"
 import { MoveToFolderDialog } from "@/components/folder/move-to-folder-dialog"
+import { FolderCrudDialogs, useFolderCrud } from "@/components/folder/folder-crud-dialogs"
 import { getFolderBreadcrumbs, type Folder, type BreadcrumbFolder } from "@/types/folder"
 import {
   deleteDrafts,
@@ -120,10 +118,6 @@ function DocumentsPage() {
   const { data: queryDrafts, isError, error, isLoading } = useDraftMetas()
   const drafts = queryDrafts ?? []
   const { data: folders = [] } = useFolders()
-
-  const createFolderMutation = useCreateFolder()
-  const updateFolderMutation = useUpdateFolder()
-  const deleteFolderMutation = useDeleteFolder()
   const moveDraftsMutation = useMoveDraftsToFolder()
 
   const loadErrorReportedRef = useRef(false)
@@ -134,14 +128,15 @@ function DocumentsPage() {
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null)
   const [renameTitle, setRenameTitle] = useState("")
 
-  // Folder Modals State
   const [moveToFolderDraftIds, setMoveToFolderDraftIds] = useState<string[] | null>(null)
-  const [newFolderOpen, setNewFolderOpen] = useState(false)
-  const [newFolderParentId, setNewFolderParentId] = useState<string | null>(null)
-  const [newFolderName, setNewFolderName] = useState("")
-  const [renameFolderTarget, setRenameFolderTarget] = useState<{ id: string; name: string } | null>(null)
-  const [renameFolderName, setRenameFolderName] = useState("")
-  const [deleteFolderTarget, setDeleteFolderTarget] = useState<string | null>(null)
+
+  const folderCrud = useFolderCrud({
+    onDeleted: (folderId) => {
+      if (currentFolderId === folderId) {
+        void navigate({ to: "/home", search: { folder: undefined } })
+      }
+    },
+  })
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragCounterRef = useRef(0)
@@ -880,9 +875,7 @@ function DocumentsPage() {
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={() => {
-                        setNewFolderParentId(currentFolderId)
-                        setNewFolderName("")
-                        setNewFolderOpen(true)
+                        folderCrud.openCreateFolder(currentFolderId)
                       }}
                       className="gap-2 text-xs"
                     >
@@ -932,9 +925,7 @@ function DocumentsPage() {
                   size="sm"
                   className="gap-1.5 text-xs rounded-full h-8.5"
                   onClick={() => {
-                    setNewFolderParentId(currentFolderId)
-                    setNewFolderName("")
-                    setNewFolderOpen(true)
+                    folderCrud.openCreateFolder(currentFolderId)
                   }}
                 >
                   <FolderPlusIcon weight="regular" className="size-3.5" />
@@ -1006,13 +997,12 @@ function DocumentsPage() {
                             docCount={docCount}
                             onOpen={() => navigate({ to: "/home", search: { folder: folder.id } })}
                             onRename={() => {
-                              setRenameFolderTarget({ id: folder.id, name: folder.name })
-                              setRenameFolderName(folder.name)
+                              folderCrud.openRenameFolder(folder)
                             }}
                             onChangeColor={(color) => {
-                              void updateFolderMutation.mutateAsync({ id: folder.id, input: { color } })
+                              void folderCrud.updateFolderMutation.mutateAsync({ id: folder.id, input: { color } })
                             }}
-                            onDelete={() => setDeleteFolderTarget(folder.id)}
+                            onDelete={() => folderCrud.openDeleteFolder(folder.id)}
                             onDropDraft={(draftId, targetFolderId) => {
                               void moveDraftsMutation.mutateAsync({
                                 draftIds: [draftId],
@@ -1385,9 +1375,7 @@ function DocumentsPage() {
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
-                setNewFolderParentId(currentFolderId)
-                setNewFolderName("")
-                setNewFolderOpen(true)
+                folderCrud.openCreateFolder(currentFolderId)
               }}
               className="gap-2 text-xs"
             >
@@ -1545,133 +1533,7 @@ function DocumentsPage() {
         currentFolderId={currentFolderId}
       />
 
-      {/* Create New Folder Dialog */}
-      <Dialog open={newFolderOpen} onOpenChange={setNewFolderOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{newFolderParentId ? "Create subfolder" : "Create new folder"}</DialogTitle>
-          </DialogHeader>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault()
-              if (!newFolderName.trim()) return
-              try {
-                await createFolderMutation.mutateAsync({
-                  name: newFolderName.trim(),
-                  parentId: newFolderParentId,
-                })
-                setNewFolderOpen(false)
-                setNewFolderName("")
-              } catch {
-                // Toast handled by hook
-              }
-            }}
-            className="space-y-4 pt-2"
-          >
-            <Input
-              value={newFolderName}
-              onChange={(e) => setNewFolderName(e.target.value)}
-              placeholder="Folder name"
-              autoFocus
-              className="h-9 text-sm"
-            />
-            <DialogFooter className="gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setNewFolderOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!newFolderName.trim() || createFolderMutation.isPending}
-              >
-                {createFolderMutation.isPending ? "Creating…" : "Create folder"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Rename Folder Dialog */}
-      <Dialog open={renameFolderTarget !== null} onOpenChange={(open) => { if (!open) setRenameFolderTarget(null) }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Rename folder</DialogTitle>
-          </DialogHeader>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault()
-              if (!renameFolderTarget || !renameFolderName.trim()) return
-              try {
-                await updateFolderMutation.mutateAsync({
-                  id: renameFolderTarget.id,
-                  input: { name: renameFolderName.trim() },
-                })
-                setRenameFolderTarget(null)
-                setRenameFolderName("")
-              } catch {
-                // Toast handled by hook
-              }
-            }}
-            className="space-y-4 pt-2"
-          >
-            <Input
-              value={renameFolderName}
-              onChange={(e) => setRenameFolderName(e.target.value)}
-              placeholder="Folder name"
-              autoFocus
-              className="h-9 text-sm"
-            />
-            <DialogFooter className="gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setRenameFolderTarget(null)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!renameFolderName.trim() || updateFolderMutation.isPending}
-              >
-                {updateFolderMutation.isPending ? "Saving…" : "Save"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Folder Dialog */}
-      <Dialog open={deleteFolderTarget !== null} onOpenChange={(open) => { if (!open) setDeleteFolderTarget(null) }}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete folder</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete this folder? Any documents inside will be moved to the parent directory.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDeleteFolderTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={async () => {
-                if (!deleteFolderTarget) return
-                try {
-                  await deleteFolderMutation.mutateAsync({ id: deleteFolderTarget, action: "move_to_root" })
-                  setDeleteFolderTarget(null)
-                  if (currentFolderId === deleteFolderTarget) {
-                    navigate({ to: "/home", search: { folder: undefined } })
-                  }
-                } catch {
-                  // Toast handled by hook
-                }
-              }}
-              disabled={deleteFolderMutation.isPending}
-            >
-              {deleteFolderMutation.isPending ? "Deleting…" : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <FolderCrudDialogs controller={folderCrud} />
     </div>
   )
 }

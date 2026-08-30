@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { loadDocumentV2 } from '@/editor/document/storage'
 import { plateToMarkdown } from '@/editor/export/markdown'
 import type { UnderleafDocument } from '@/editor/document/schema'
+import { copyText } from '@/lib/clipboard'
 
 interface DocumentConflictDialogProps {
   editor: PlateEditor
@@ -24,10 +25,10 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
   const [loading, setLoading] = React.useState(false)
 
   const copyLocal = async () => {
-    try {
-      await navigator.clipboard.writeText(plateToMarkdown(editor.children as Value))
+    const ok = await copyText(plateToMarkdown(editor.children as Value))
+    if (ok) {
       toast.success('Copied local Markdown to clipboard')
-    } catch {
+    } else {
       toast.error('Could not copy local content')
     }
   }

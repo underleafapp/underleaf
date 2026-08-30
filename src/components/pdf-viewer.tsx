@@ -1,14 +1,15 @@
 import { memo, useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
-import { pdfjs, Document, Page } from "react-pdf"
+import { Document, Page } from "react-pdf"
 import { WarningCircleIcon, ArrowCounterClockwiseIcon, SpinnerGapIcon } from "@phosphor-icons/react"
 import { motion } from "motion/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { logger } from "@/lib/client-logger"
+import { ensurePdfjsWorker } from "@/lib/pdfjs-setup"
 import "react-pdf/dist/Page/AnnotationLayer.css"
 import "react-pdf/dist/Page/TextLayer.css"
 
-pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"
+ensurePdfjsWorker()
 
 export interface PdfViewerProps {
   pdfUrl: string
