@@ -36,6 +36,7 @@ const markdownCases = [
   ["math delimiters", "Inline \\(x^2\\) and display \\[y^2\\]."],
   ["dollar amounts", "The prices are $50 and the discount is $20."],
   ["html and underline", "<u>underlined</u> &copy; <span>literal-ish</span>"],
+  ["block callout with rich Markdown", '<callout variant="tip">\n\n**Tip:** formatted content\n\n</callout>'],
   ["emoji and unicode", "こんにちは — مرحبًا — 👩🏽‍💻 — é — \u200b"],
   ["malformed delimiters", "**open *nested [link( and `code\n\n\\frac{x"],
   ["long prose", `${"safe text with **marks** and $x^2$ ".repeat(200)}`],

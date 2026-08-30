@@ -18,27 +18,27 @@ Here is an exhaustive list of everything you can do with Underleaf:
 - **Premium Aesthetics:** Work comfortably late into the night with a beautifully crafted Dark Mode (or sync with your system), fluid micro-animations, and stunning Geist variable typography.
 - **Mobile-Ready Viewing:** Need to review on the go? Underleaf's PDF viewer supports touch, pinch-to-zoom, and slide-in panels optimized for phone screens.
 
-## 🧱 19 Smart Building Blocks & Customizations
-Every element in Underleaf is a specialized block with unique abilities and visual variants. Say goodbye to fighting with margins:
+## 🧱 Active Smart Building Blocks & Customizations
+Every element in Underleaf is a specialized block with unique abilities and visual variants. The list below reflects the active Plate editor and export implementation:
 1. **Professional Cover Pages:** Add titles, authors, dates, university details, registration numbers, and custom lines. Instantly switch between *Centered*, *Minimal*, or *Academic* layouts.
 2. **Rich Sections:** Standard text blocks with H1-H6 heading controls, left/center/right alignment, and *Plain* or *Decorative* styling.
 3. **Beautiful Code Snippets:** Paste your code and get instant syntax highlighting and optional line numbers.
-4. **Media & Images:** Effortlessly upload images from your device. Adjust width percentages, tweak the border radius, align it perfectly, crop with aspect-ratio presets, and add captions.
+4. **Media & Images:** Effortlessly upload images from your device. Adjust widths, align them, crop with aspect-ratio presets, and add captions.
 5. **Academic Problems:** Built specifically for homework. Features question/solution splits and *Standard*, *Compact*, or *Boxed* layouts.
 6. **Flexible Tables:** Build data grids visually. Toggle headers on or off, add captions, and choose between *Default* or *Minimal* grid styling.
 7. **Table of Contents:** Auto-generate a perfect ToC based on your document structure, complete with a customizable title.
-8. **Appendices:** Dedicated, beautifully formatted sections for your supplementary material at the end of a report.
-9. **Structural Dividers:** Break up your page visually with Horizontal Rules in 5 styles (*Line*, *Dashed*, *Dotted*, *Thick*, or invisible *Spacer*). Plus, insert strict Page Breaks.
-10. **Advanced Math:** Type complex formulas effortlessly. Toggle between inline math or standout block equations, and add descriptive captions.
-11. **Interactive Bar Charts:** Build clean bar charts on the fly with a visual data table. Customize your colors, adjust the bar roundness, and toggle value labels—no external tools needed.
-12. **Callouts & Alerts:** Draw attention to important notes with 5 semantic, color-coded styles: *Info*, *Warning*, *Tip*, *Danger*, and *Note*.
-13. **Block Quotes:** Perfect for referencing literature. Include the quote and author citation, formatted in *Bordered* or *Minimal* styles.
-14. **Definitions:** Create flashcard-style study guides with term and definition fields, rendered in *Inline* or *Card* layouts.
-15. **Resume Blocks:** Contact headers, work experience timelines, education entries, and project cards with tech tags—everything a polished resume needs.
-16. **Lists:** Full bullet and numbered lists with custom start numbers.
-17. **Footnotes, Cross-References & Bibliography:** Add numbered footnotes, link to figures/tables/sections with automatic numbering, and cite sources with auto-formatted entries.
-18. **Shapes:** Rectangles, circles, and lines to decorate or annotate.
-19. **Mermaid Diagrams:** Paste Mermaid DSL and get an instant live preview. Pick a theme, caption the diagram, and it renders crisply in the PDF — labels become native SVG text, and diagram types that rely on HTML labels (e.g. venn) are automatically rasterized to keep them intact in the PDF.
+8. **Structural Dividers:** Break up your page visually with Horizontal Rules in 5 styles (*Line*, *Dashed*, *Dotted*, *Thick*, or invisible *Spacer*). Plus, insert strict Page Breaks.
+9. **Advanced Math:** Type complex formulas effortlessly. Toggle between inline math or standout block equations, and add descriptive captions.
+10. **Interactive Bar Charts:** Build clean bar charts on the fly with a visual data table. Customize your colors, adjust the bar roundness, and toggle value labels—no external tools needed.
+11. **Callouts & Alerts:** Draw attention to important notes with six semantic styles: *Info*, *Warning*, *Tip*, *Note*, *Success*, and *Error*. *Danger* remains a compatibility alias for *Error*.
+12. **Block Quotes:** Perfect for referencing literature. Include the quote and author citation.
+13. **Definitions:** Create study guides with term and definition fields.
+14. **Lists:** Full bullet, numbered, task, nested, and restarted lists with custom start numbers.
+15. **Footnotes:** Add numbered footnotes with rich definitions; unresolved or editor-only footnote nodes remain visible and produce export diagnostics.
+16. **Drawings:** Add persisted freehand drawings that render as figures when their SVG/PNG export is available, with a visible fallback while unavailable.
+17. **Mermaid Diagrams:** Paste Mermaid DSL and get an instant live preview. Pick a theme, caption the diagram, and it renders crisply in the PDF — labels become native SVG text, and diagram types that rely on HTML labels (e.g. venn) are automatically rasterized to keep them intact in the PDF.
+
+Resume blocks, bibliography entries, cross-reference fields, and standalone shape primitives are not active Plate block types and are intentionally not advertised as supported editor features.
 
 ## 🤖 Meet Your AI Co-Pilot
 Why write alone when you have an expert assistant built right into your workspace?

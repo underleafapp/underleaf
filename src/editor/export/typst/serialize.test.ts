@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { goldenDocumentValue } from "../golden-document"
 import { plateToTypst } from "./serialize-document"
-import { renderNode } from "./serialize-node"
+import { renderNode, typstNodeRenderers } from "./serialize-node"
 import { applyVariables, convertLatexMathSafely, serializeInline } from "./serialize-text"
+import { CALLOUT_VARIANTS, TYPST_BLOCK_TYPES, normalizeCalloutVariant } from "./contract"
 
-const ctx = { options: {}, variables: [] }
+const ctx = { options: {}, variables: [], diagnostics: [], footnotes: new Map<string, string>() }
 
 describe("plateToTypst", () => {
   it("leaves headings unnumbered by default", () => {
@@ -51,11 +52,11 @@ describe("plateToTypst", () => {
 
   it("serializes lists and todos with indent structure", () => {
     const { source } = plateToTypst(goldenDocumentValue)
-    expect(source).toContain("- Bullet one")
-    expect(source).toContain("  - Nested bullet")
-    expect(source).toContain("+ Numbered step")
-    expect(source).toContain("- [x] Shipped task")
-    expect(source).toContain("- [ ] Open task")
+    expect(source).toContain("#list(")
+    expect(source).toContain("marker: [•]")
+    expect(source).toContain("☑ Shipped task")
+    expect(source).toContain("☐ Open task")
+    expect(source).toContain("#enum(")
   })
 
   it("serializes quotes, code blocks, tables and math", () => {
@@ -65,8 +66,8 @@ describe("plateToTypst", () => {
     expect(source).toContain("```ts")
     expect(source).toContain("const doc = editor.children")
     expect(source).toContain("#table(")
-    expect(source).toContain("[*Format*]")
-    expect(source).toContain("[*Round trip*]")
+    expect(source).toContain("#strong[Format]")
+    expect(source).toContain("#strong[Round trip]")
     expect(source).toContain("$ E = m c^2 $")
     expect(source).toContain("$a^2 + b^2 = c^2$")
   })
@@ -142,18 +143,32 @@ describe("plateToTypst", () => {
     expect(renderNode({ type: "p", align: "unsupported", children: [{ text: "Plain" }] } as any, ctx)).toBe("Plain")
     expect(renderNode({ type: "paragraph", children: [{ text: "Alias" }] } as any, ctx)).toBe("Alias")
     expect(renderNode({ type: "unknown", children: [null, { text: "Fallback" }] } as any, ctx)).toContain("Fallback")
-    expect(renderNode({ type: "unknown" } as any, ctx)).toBe("")
-    expect(renderNode({ children: [{ text: "No explicit type" }] } as any, ctx)).toBe("No explicit type")
+    expect(renderNode({ type: "unknown" } as any, ctx)).toContain("Unsupported unknown block")
+    expect(renderNode({ children: [{ text: "No explicit type" }] } as any, ctx)).toContain("Unsupported block")
     expect(renderNode(null as any, ctx)).toBe("")
   })
 
   it("serializes every list branch and handles malformed children", () => {
-    expect(renderNode({ type: "p", listStyleType: "bullet", indent: 0, children: [{ text: "Bullet" }] } as any, ctx)).toBe("- Bullet")
-    expect(renderNode({ type: "p", listStyleType: "number", indent: 2, children: [{ text: "Number" }] } as any, ctx)).toBe("  + Number")
-    expect(renderNode({ type: "p", listStyleType: "todo", checked: true, children: [{ text: "Done" }] } as any, ctx)).toBe("- [x] Done")
-    expect(renderNode({ type: "p", listStyleType: "todo", checked: false, children: [{ text: "Open" }] } as any, ctx)).toBe("- [ ] Open")
+    expect(renderNode({ type: "p", listStyleType: "bullet", indent: 0, children: [{ text: "Bullet" }] } as any, ctx)).toContain("#list(")
+    expect(renderNode({ type: "p", listStyleType: "number", indent: 2, children: [{ text: "Number" }] } as any, ctx)).toContain("#enum(")
+    expect(renderNode({ type: "p", listStyleType: "todo", checked: true, children: [{ text: "Done" }] } as any, ctx)).toContain("☑ Done")
+    expect(renderNode({ type: "p", listStyleType: "todo", checked: false, children: [{ text: "Open" }] } as any, ctx)).toContain("☐ Open")
     expect(renderNode({ type: "blockquote", children: [null, { type: "p", children: [{ text: "Quote" }] }] } as any, ctx)).toContain("Quote")
     expect(renderNode({ type: "p", children: undefined } as any, ctx)).toBe("")
+  })
+
+  it("nests list items and preserves aliases, starts, and restarts", () => {
+    const result = plateToTypst([
+      { id: "list-1", type: "p", indent: 1, listStyleType: "decimal", listStart: 3, children: [{ text: "First" }] },
+      { id: "list-2", type: "li", indent: 2, listStyleType: "lower-alpha", children: [{ text: "Nested" }] },
+      { id: "list-3", type: "p", indent: 1, listStyleType: "decimal", children: [{ text: "Second" }] },
+      { id: "list-4", type: "p", indent: 1, listStyleType: "decimal", listRestart: true, listStart: 1, children: [{ text: "Restarted" }] },
+    ] as any)
+    expect(result.source).toContain('#enum(')
+    expect(result.source).toContain('numbering: "a."')
+    expect(result.source).toContain('start: 3')
+    expect(result.source).toContain('start: 1')
+    expect(result.sourceMap.map((entry) => entry.blockId)).toEqual(expect.arrayContaining(["list-1", "list-2", "list-3", "list-4"]))
   })
 
   it("uses a raw-code fence longer than any embedded backtick run", () => {
@@ -168,11 +183,11 @@ describe("plateToTypst", () => {
     expect(image).toContain('image("/tmp/\\\"quoted\\\\path.png", width: 100%)')
     const fallback = renderNode({ type: "img", id: "fallback", width: "300pt" } as any, ctx)
     expect(fallback).toContain('/images/fallback.png", width: 300pt')
-    expect(renderNode({ type: "drawing", children: [{ text: "" }] } as any, ctx)).toBe("")
-    expect(renderNode({ type: "mermaid", source: "   " } as any, ctx)).toBe("")
-    expect(renderNode({ type: "mermaid", source: "flowchart LR\nA-->B" } as any, ctx)).toContain("// flowchart LR")
-    expect(renderNode({ type: "mermaid", source: 42 } as any, ctx)).toBe("")
-    expect(renderNode({ type: "img" } as any, ctx)).toBe("")
+    expect(renderNode({ type: "drawing", children: [{ text: "" }] } as any, ctx)).toContain("Drawing unavailable")
+    expect(renderNode({ type: "mermaid", source: "   " } as any, ctx)).toContain("Mermaid unavailable")
+    expect(renderNode({ type: "mermaid", source: "flowchart LR\nA-->B" } as any, ctx)).toContain("flowchart LR")
+    expect(renderNode({ type: "mermaid", source: 42 } as any, ctx)).toContain("Mermaid unavailable")
+    expect(renderNode({ type: "img" } as any, ctx)).toContain("Image unavailable")
     expect(renderNode({ type: "img", _imageId: "image-1", _ext: "jpg", caption: "Figure #1" } as any, ctx)).toContain("caption: [Figure \\#1]")
   })
 
@@ -186,16 +201,16 @@ describe("plateToTypst", () => {
     } as any, ctx)
     expect(table).toContain("colspan: 2")
     expect(table).toContain("rowspan: 2")
-    expect(renderNode({ type: "table", children: [{ type: "bad" }] } as any, ctx)).toBe("")
-    expect(renderNode({ type: "table" } as any, ctx)).toBe("")
-    expect(renderNode({ type: "table", children: [{ type: "table_row", children: [{ type: "td", children: [{ type: "unknown" }] }] }] } as any, ctx)).toContain("[]")
-    expect(renderNode({ type: "chart", labels: [], datasets: [] } as any, ctx)).toBe("")
-    expect(renderNode({ type: "chart", labels: "bad", datasets: "bad" } as any, ctx)).toBe("")
+    expect(renderNode({ type: "table", children: [{ type: "bad" }] } as any, ctx)).toContain("Empty table")
+    expect(renderNode({ type: "table" } as any, ctx)).toContain("Empty table")
+    expect(renderNode({ type: "table", children: [{ type: "table_row", children: [{ type: "td", children: [{ type: "unknown" }] }] }] } as any, ctx)).toContain("#table(")
+    expect(renderNode({ type: "chart", labels: [], datasets: [] } as any, ctx)).toContain("Empty chart")
+    expect(renderNode({ type: "chart", labels: "bad", datasets: "bad" } as any, ctx)).toContain("Empty chart")
     expect(renderNode({ type: "chart", title: "Chart", labels: ["A"], datasets: [{ label: "S", data: [1] }] } as any, ctx)).toContain("Chart")
     expect(renderNode({ type: "chart", labels: ["A", "B"], datasets: [{ label: "S1", data: [1, 2] }, { label: "S2", data: [2, 1] }, {}, { data: ["not-number", 0] }] } as any, ctx)).toContain("S2")
     expect(renderNode({ type: "equation", texExpression: "x +" } as any, ctx)).toContain("x +")
     expect(renderNode({ type: "equation", texExpression: "\\frac{a}{b}", caption: "Eq" } as any, ctx)).toContain("supplement: [Equation]")
-    expect(renderNode({ type: "equation", texExpression: 42 } as any, ctx)).toBe("")
+    expect(renderNode({ type: "equation", texExpression: 42 } as any, ctx)).toContain("Empty equation")
   })
 
   it("serializes all inline node fallbacks without throwing", () => {
@@ -208,16 +223,17 @@ describe("plateToTypst", () => {
     expect(serializeInline([{ type: "date" }], ctx)).toBe("")
     expect(serializeInline([{ type: "date", date: 42, rawDate: 43 } as any], ctx)).toBe("")
     expect(serializeInline([{ type: "footnote", children: [{ text: "note" }] }], ctx)).toContain("note")
-    expect(serializeInline([{ type: "footnote" }], ctx)).toContain("#footnote[]")
+    expect(serializeInline([{ type: "footnote" }], ctx)).toContain("#footnote[Missing footnote]")
     expect(serializeInline([{ type: "footnote_reference", identifier: "1" }], ctx)).toContain("[1]")
-    expect(serializeInline([{ type: "unknown", children: [{ text: "nested" }] }], ctx)).toBe("nested")
+    expect(serializeInline([{ type: "unknown", children: [{ text: "nested" }] }], ctx)).toContain("Unsupported inline unknown")
+    expect(serializeInline([{ type: "footnoteInput", children: [{ text: "edit-only" }] }], ctx)).toContain("Footnote input")
     expect(serializeInline([{ text: "`` inside", code: true }], ctx)).toContain("``` inside```")
   })
 
   it("covers academic and layout node renderers", () => {
-    expect(renderNode({ type: "toggle", children: [{ type: "p", children: [{ text: "Hidden" }] }] } as any, ctx)).toContain("▶")
-    expect(renderNode({ type: "column_group", children: [{ type: "column", children: [{ text: "A" }] }, { type: "column", children: [{ text: "B" }] }] } as any, ctx)).toContain("columns: (1fr, 1fr)")
-    expect(renderNode({ type: "column_group", children: [] } as any, ctx)).toBe("")
+    expect(renderNode({ type: "toggle", children: [{ type: "p", children: [{ text: "Hidden" }] }] } as any, ctx)).toContain("▾")
+    expect(renderNode({ type: "column_group", children: [{ type: "column", width: "30%", children: [{ text: "A" }] }, { type: "column", width: "70%", children: [{ text: "B" }] }] } as any, ctx)).toContain("columns: (0.6000fr, 1.4000fr)")
+    expect(renderNode({ type: "column_group", children: [] } as any, ctx)).toContain("Empty column group")
     expect(renderNode({ type: "problem", number: "2", children: [{ type: "problem_question", children: [{ text: "Q" }] }, { type: "problem_solution", children: [{ text: "A" }] }] } as any, ctx)).toContain("Problem 2")
     expect(renderNode({ type: "problem", children: [] } as any, ctx)).toContain("Problem]")
     expect(renderNode({ type: "definition", title: "Term", children: [{ type: "definition_content", children: [{ text: "Meaning" }] }] } as any, ctx)).toContain("Meaning")
@@ -230,7 +246,7 @@ describe("plateToTypst", () => {
     expect(renderNode({ type: "p", fontFamily: "lora", children: [{ text: "Scoped" }] } as any, ctx)).toContain("#set text(font:")
     expect(renderNode({ type: "definition_title", children: [{ text: "Title" }] } as any, ctx)).toBe("Title")
     expect(renderNode({ type: "column", children: [{ text: "Column" }] } as any, ctx)).toBe("Column")
-    expect(renderNode({ type: "column_group" } as any, ctx)).toBe("")
+    expect(renderNode({ type: "column_group" } as any, ctx)).toContain("Empty column group")
   })
 
   it("covers variable and safe-math fallbacks", () => {
@@ -244,5 +260,103 @@ describe("plateToTypst", () => {
     expect(convertLatexMathSafely("\\text{unterminated")).toBe("")
     expect(convertLatexMathSafely("x)")).toBe("")
     expect(convertLatexMathSafely("(")).toBe("")
+  })
+
+  it("maps every callout variant and keeps literal editor text literal", () => {
+    for (const [variant, palette] of Object.entries(CALLOUT_VARIANTS)) {
+      const result = plateToTypst([{
+        id: `callout-${variant}`,
+        type: "callout",
+        variant,
+        children: [{ type: "p", children: [{ text: "Bold", bold: true }, { text: " **literal**" }] }],
+      }] as any)
+      expect(result.source).toContain(`rgb("${palette.accent}")`)
+      expect(result.source).toContain("#strong[Bold]")
+      expect(result.source).toContain("\\*\\*literal\\*\\*")
+      expect(result.diagnostics).toEqual([])
+    }
+    const danger = plateToTypst([{ id: "danger", type: "callout", variant: "danger", children: [{ type: "p", children: [{ text: "Danger" }] }] }] as any)
+    expect(danger.source).toContain(`rgb("${CALLOUT_VARIANTS.error.accent}")`)
+    expect(normalizeCalloutVariant("danger")).toBe("error")
+    expect(normalizeCalloutVariant("not-real")).toBe("note")
+  })
+
+  it("collects real footnote definitions and reports unresolved references", () => {
+    const result = plateToTypst([
+      { id: "ref", type: "p", children: [{ text: "Reference " }, { type: "footnoteReference", identifier: "a", children: [{ text: "a" }] }] },
+      { id: "def", type: "footnoteDefinition", identifier: "a", children: [{ type: "p", children: [{ text: "Definition", italic: true }] }] },
+      { id: "unresolved", type: "p", children: [{ type: "footnoteReference", identifier: "missing", children: [{ text: "missing" }] }] },
+    ] as any)
+    expect(result.source).toContain("#footnote[#emph[Definition]]")
+    expect(result.source).not.toContain("footnoteDefinition")
+    expect(result.diagnostics.some((diagnostic) => diagnostic.message.includes("missing"))).toBe(true)
+    expect(result.sourceMap.some((entry) => entry.blockId === "def")).toBe(false)
+  })
+
+  it("supports lowercase footnote definition aliases and duplicate diagnostics", () => {
+    const result = plateToTypst([
+      { id: "alias-ref", type: "p", children: [{ type: "footnote_reference", identifier: "alias" }] },
+      { id: "alias-def", type: "footnote_definition", identifier: "alias", children: [{ type: "p", children: [{ text: "Alias definition" }] }] },
+      { id: "duplicate-def", type: "footnoteDefinition", identifier: "alias", children: [{ type: "p", children: [{ text: "Ignored duplicate" }] }] },
+    ] as any)
+    expect(result.source).toContain("Alias definition")
+    expect(result.source).not.toContain("Ignored duplicate")
+    expect(result.diagnostics.some((diagnostic) => diagnostic.message.includes("Duplicate footnote definition alias"))).toBe(true)
+  })
+
+  it("serializes inline styles, captions, media fallbacks, and safe dimensions", () => {
+    const result = plateToTypst([
+      { id: "styled", type: "p", align: "end", children: [{ text: "styled", subscript: true, superscript: false, kbd: true, color: "#123456", backgroundColor: "#fedcba", fontSize: 12 }] },
+      { id: "image", type: "img", _imageId: "image", _ext: "png", width: 240, caption: [{ text: "Caption", underline: true }], children: [{ text: "" }] },
+      { id: "video", type: "video", url: "https://example.com/video", caption: [{ text: "Video" }], children: [{ text: "" }] },
+      { id: "pending", type: "placeholder", name: "pending.png", children: [{ text: "" }] },
+    ] as any)
+    expect(result.source).toContain("#sub[")
+    expect(result.source).toContain("#box(")
+    expect(result.source).toContain('width: 240pt')
+    expect(result.source).toContain("#underline[Caption]")
+    expect(result.source).toContain('#link("https://example.com/video")')
+    expect(result.source).toContain("pending.png")
+  })
+
+  it("reports unsafe URLs, colors, sizes, widths, and malformed table styling", () => {
+    const result = plateToTypst([
+      { id: "unsafe", type: "p", indent: 2, lineHeight: 1.5, children: [
+        { text: "unsafe", color: "rgb(1, 2, 3)", backgroundColor: "#xyz", fontSize: "calc(1em)", fontFamily: "not-a-bundled-font" },
+        { type: "a", url: "javascript:alert(1)", children: [{ text: "bad link" }] },
+      ] },
+      { id: "unsafe-image", type: "img", url: "javascript:alert(1)", children: [{ text: "" }] },
+      { id: "bad-image", type: "img", url: "https://example.com/image.png", width: "calc(100% - 2px)", children: [{ text: "" }] },
+      { id: "bad-table", type: "table", children: [{ type: "tr", children: [{ type: "td", backgroundColor: "rgb(1,2,3)", children: [{ text: "cell" }] }] }] },
+      { id: "bad-chart", type: "chart", labels: ["A"], datasets: [{ data: [1], color: "not-a-color" }] },
+    ] as any)
+    expect(result.source).toContain("bad link")
+    expect(result.source).not.toContain("javascript:")
+    expect(result.source).toContain("Image unavailable")
+    expect(result.source).toContain("width: 100%")
+    expect(result.diagnostics.map((diagnostic) => diagnostic.message).join("\n")).toMatch(/unsafe link|color|font size|font family|width|background/i)
+    expect(result.source).toContain("#pad(left: 3em)")
+    expect(result.source).toContain("#set par(leading: 1.5em)")
+  })
+
+  it("honors publishing justification and keeps caption descendant arrays rich", () => {
+    const result = plateToTypst([
+      { id: "caption-table", type: "table", caption: [{ type: "p", children: [{ text: "Caption", bold: true }] }], children: [{ type: "tr", children: [{ type: "td", children: [{ text: "Cell" }] }] }] },
+    ] as any, { publishing: { justify: true } })
+    expect(result.source).toContain("#set par(justify: true)")
+    expect(result.source).toContain("caption: [#strong[Caption]]")
+  })
+
+  it("exposes an explicit contract for all supported persisted type names", () => {
+    expect(TYPST_BLOCK_TYPES).toEqual(expect.arrayContaining([
+      "callout",
+      "footnoteDefinition",
+      "footnoteReference",
+      "video",
+      "media_embed",
+      "problem",
+      "definition",
+    ]))
+    for (const type of TYPST_BLOCK_TYPES) expect(typeof typstNodeRenderers[type]).toBe("function")
   })
 })

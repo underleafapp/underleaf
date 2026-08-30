@@ -38,6 +38,17 @@ export function escapeTypstString(text: string): string {
   return sanitizeTypstText(text).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
 }
 
+/** Return a URL that is safe to place in a Typst link, or undefined. */
+export function normalizeTypstUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const url = value.trim()
+  if (!url) return undefined
+  // Typst emits clickable PDF links. Keep ordinary web/mail/telephone links
+  // and relative document links, but never pass executable or opaque schemes.
+  if (/^[a-z][a-z\d+.-]*:/i.test(url) && !/^(?:https?|mailto|tel|ftp):/i.test(url)) return undefined
+  return url
+}
+
 export function typstStr(s: string): string {
   return `[${esc(s)}]`
 }

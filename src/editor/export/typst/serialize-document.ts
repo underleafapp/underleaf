@@ -19,7 +19,7 @@ type CoverPageConfig = {
   fontFamily?: string
   [key: string]: unknown
 }
-import { renderNode } from "./serialize-node"
+import { isListNode, renderNode, serializeBlockChildren, serializeListRun } from "./serialize-node"
 import type { SourceMapEntry, TypstHeadingNumbering, TypstRenderContext, TypstSerializeOptions } from "./types"
 
 export const COVER_SOURCE_ID = "__cover__"
@@ -91,6 +91,7 @@ function renderPageSetup(title: string, options: TypstSerializeOptions): string 
   settings.push(`#set text(font: "${escapeTypst(fontFamily)}", size: ${fontSize}pt)`)
   settings.push(`#show math.equation: set text(font: ("New Computer Modern Math", "Latin Modern Math"))`)
   settings.push(`#set par(leading: ${lineSpacing}em)`)
+  if (pub.justify === true) settings.push(`#set par(justify: true)`)
   settings.push(`#set heading(numbering: ${headingNumberingValue(pub.headingNumbering as TypstHeadingNumbering | undefined)})`)
 
   if (accentColor && accentColor !== "#000000") {
@@ -114,6 +115,23 @@ function renderPageSetup(title: string, options: TypstSerializeOptions): string 
 export interface SerializeDocumentResult {
   source: string
   sourceMap: SourceMapEntry[]
+  diagnostics: import("@/lib/compile-errors").TypstDiagnostic[]
+}
+
+function collectFootnoteNodes(value: unknown): Array<TElement> {
+  const definitions: TElement[] = []
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== "object") return
+    if (Array.isArray(node)) {
+      node.forEach(visit)
+      return
+    }
+    const record = node as Record<string, unknown>
+    if (record.type === "footnoteDefinition" || record.type === "footnote_definition") definitions.push(record as TElement)
+    if (Array.isArray(record.children)) record.children.forEach(visit)
+  }
+  visit(value)
+  return definitions
 }
 
 /**
@@ -137,33 +155,78 @@ export function plateToTypst(
   const renderContext: TypstRenderContext = {
     options,
     variables,
+    diagnostics: [],
+    footnotes: new Map(),
+  }
+
+  const definitions = collectFootnoteNodes(value)
+  const acceptedDefinitions = new Set<TElement>()
+  for (const definition of definitions) {
+    const identifier = typeof definition.identifier === "string" ? definition.identifier.trim() : ""
+    if (!identifier) {
+      renderContext.diagnostics.push({ severity: "warning", message: "Footnote definition without an identifier was ignored." })
+      continue
+    }
+    if (renderContext.footnotes.has(identifier)) {
+      renderContext.diagnostics.push({ severity: "warning", message: `Duplicate footnote definition ${identifier}; the first definition was used.` })
+      continue
+    }
+    renderContext.footnotes.set(identifier, "")
+    acceptedDefinitions.add(definition)
+  }
+  for (const definition of definitions) {
+    const identifier = typeof definition.identifier === "string" ? definition.identifier.trim() : ""
+    if (identifier && acceptedDefinitions.has(definition)) {
+      renderContext.footnotes.set(identifier, serializeBlockChildren(definition, renderContext))
+    }
   }
 
   const parts: string[] = []
   parts.push(renderPageSetup(resolvedTitle, options))
 
-  const blockOutputs: Array<{ blockId: string; output: string }> = []
+  const blockOutputs: Array<{ blockIds: string[]; output: string }> = []
 
   // Document Cover Page if enabled
   if (coverConfig?.enabled) {
     const resolvedCover = resolveBlockData(coverConfig as unknown as Record<string, unknown>, context) as unknown as CoverPageConfig
     const coverOut = applyBlockFont(renderCover(resolvedCover, resolvedCover.variant), resolvedCover.fontFamily)
     if (coverOut) {
-      blockOutputs.push({ blockId: COVER_SOURCE_ID, output: coverOut })
+      blockOutputs.push({ blockIds: [COVER_SOURCE_ID], output: coverOut })
       parts.push(coverOut)
     }
   }
 
   // Top-level Plate nodes
-  for (const [index, node] of value.entries()) {
-    if (!node || typeof node !== "object") continue
+  for (let index = 0; index < value.length;) {
+    const node = value[index]
+    if (!node || typeof node !== "object") {
+      index += 1
+      continue
+    }
     const el = node as TElement
+    if (el.type === "footnoteDefinition" || el.type === "footnote_definition") {
+      index += 1
+      continue
+    }
     // IDs are used in source maps and media cache keys. A deterministic
     // fallback keeps documents with malformed/missing Plate IDs cacheable.
-    const id = typeof el.id === "string" && el.id ? el.id : `block-${index}`
-    const out = renderNode(el, renderContext)
+    const ids = [typeof el.id === "string" && el.id ? el.id : `block-${index}`]
+    let out: string
+    if (isListNode(el)) {
+      const run: TElement[] = [el]
+      index += 1
+      while (index < value.length && value[index] && typeof value[index] === "object" && isListNode(value[index] as TElement)) {
+        run.push(value[index] as TElement)
+        ids.push(typeof (value[index] as TElement).id === "string" && (value[index] as TElement).id ? (value[index] as TElement).id as string : `block-${index}`)
+        index += 1
+      }
+      out = serializeListRun(run, renderContext)
+    } else {
+      index += 1
+      out = renderNode(el, renderContext)
+    }
     if (out && out.trim()) {
-      blockOutputs.push({ blockId: id, output: out })
+      blockOutputs.push({ blockIds: ids, output: out })
       parts.push(out)
     }
   }
@@ -174,13 +237,13 @@ export function plateToTypst(
   const sourceMap: SourceMapEntry[] = []
   let cursor = parts[0].length
 
-  for (const { blockId, output } of blockOutputs) {
+  for (const { blockIds, output } of blockOutputs) {
     const idx = source.indexOf(output, cursor)
     const startLine = source.slice(0, idx).split("\n").length
     const endLine = startLine + output.split("\n").length - 1
-    sourceMap.push({ blockId, startLine, endLine })
+    for (const blockId of blockIds) sourceMap.push({ blockId, startLine, endLine })
     cursor = idx + output.length
   }
 
-  return { source, sourceMap }
+  return { source, sourceMap, diagnostics: renderContext.diagnostics }
 }
