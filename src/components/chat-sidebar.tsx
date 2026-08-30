@@ -8,7 +8,8 @@ import { AgentChat, type PlateAgentOperation } from "@/components/agent-chat"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { useDocumentStore } from "@/editor/document/store"
-import type { PublishingSettings } from "@/editor/document/schema"
+import { CONTENT_SCHEMA, VARIABLE_SCHEMA, type PublishingSettings, type VariableDefinition } from "@/editor/document/schema"
+import { computeDocumentDigest } from "@/lib/document-digest"
 import { cn } from "@/lib/utils"
 import { compilePlateToPdf } from "@/editor/export/typst/compile"
 import { CompileError } from "@/lib/compile-errors"
@@ -29,11 +30,12 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
   const setTitle = useDocumentStore((state) => state.setTitle)
   const publishing = useDocumentStore((state) => state.publishing)
   const setPublishing = useDocumentStore((state) => state.setPublishing)
+  const setVariables = useDocumentStore((state) => state.setVariables)
   const draftId = useDocumentStore((state) => state.id)
   const variables = useDocumentStore((state) => state.variables)
   const contentRevision = useDocumentStore((state) => state.globalRevision)
+  const cloudVersion = useDocumentStore((state) => state.cloudVersion)
   const [status, setStatus] = React.useState<"idle" | "thinking" | "waiting" | "compiling">("idle")
-  void contentRevision
 
   const applyOperation = React.useCallback((operation: PlateAgentOperation) => {
     const topLevel = editor.children as Value
@@ -76,20 +78,45 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
           if (moving.length) editor.tf.insertNodes(moving, { at: [insertAt], select: false })
           break
         }
+        case "selectTemplate": {
+          if (topLevel.length > 0) break
+          const nodes = Array.isArray(operation.nodes) ? operation.nodes : []
+          if (nodes.length) editor.tf.insertNodes(nodes as Value, { at: [0], select: false })
+          if (operation.publishing) setPublishing(operation.publishing)
+          break
+        }
         case "setTitle":
           if (typeof operation.title === "string") setTitle(operation.title)
           break
         case "setPublishing":
           if (operation.publishing) setPublishing((previous) => ({ ...previous, ...operation.publishing }))
           break
+        case "setVariables":
+          if (operation.variables) setVariables(operation.variables)
+          break
       }
     })
     if (["insertNodes", "replaceNode", "removeNodes", "moveNodes"].includes(operation.type ?? "")) useDocumentStore.getState().touchContent()
-  }, [editor, setPublishing, setTitle])
+  }, [editor, setPublishing, setTitle, setVariables])
+
+  const applySnapshot = React.useCallback((snapshot: { content: Value; title: string; publishing: PublishingSettings; variables: VariableDefinition[] }) => {
+    if (!CONTENT_SCHEMA.safeParse(snapshot.content).success || !snapshot.variables.every((variable) => VARIABLE_SCHEMA.safeParse(variable).success)) return
+    const currentDigest = computeDocumentDigest({ content: editor.children as Value, title: useDocumentStore.getState().title, publishing: useDocumentStore.getState().publishing, variables: useDocumentStore.getState().variables })
+    const nextDigest = computeDocumentDigest(snapshot)
+    if (currentDigest === nextDigest) return
+    editor.tf.withoutNormalizing(() => {
+      for (let index = editor.children.length - 1; index >= 0; index -= 1) editor.tf.removeNodes({ at: [index] })
+      if (snapshot.content.length) editor.tf.insertNodes(snapshot.content, { at: [0], select: false })
+    })
+    setTitle(snapshot.title)
+    setPublishing(snapshot.publishing)
+    setVariables(snapshot.variables)
+    useDocumentStore.getState().touchContent()
+  }, [editor, setPublishing, setTitle, setVariables])
 
   const compile = React.useCallback(async (nextTitle: string, nextPublishing: PublishingSettings) => {
     try {
-      const result = await compilePlateToPdf(editor.children as Value, { title: nextTitle, publishing: nextPublishing, variables })
+      const result = await compilePlateToPdf(editor.children as Value, { title: nextTitle, publishing: nextPublishing, variables: useDocumentStore.getState().variables })
       return { success: true, sourceMap: result.sourceMap, diagnostics: result.diagnostics }
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : "Compilation failed", sourceMap: error instanceof CompileError ? error.sourceMap : undefined, diagnostics: error instanceof CompileError ? error.diagnostics : undefined }
@@ -103,9 +130,14 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
         content={editor.children as Value}
         title={title}
         publishing={publishing}
+        variables={variables}
         onOperation={applyOperation}
+        onStateSnapshot={applySnapshot}
         onTitleChange={setTitle}
         onPublishingChange={setPublishing}
+        onVariablesChange={setVariables}
+        documentRevision={contentRevision}
+        documentCloudVersion={cloudVersion}
         onStatusChange={setStatus}
         onComplete={(nextTitle, nextPublishing) => compile(nextTitle, nextPublishing)}
         draftId={draftId}

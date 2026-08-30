@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi, beforeEach } from "vitest"
-import { onRequestGet, onRequestPut } from "./[id]"
+import { onRequestGet, onRequestPatch, onRequestPut } from "./[id]"
 
 vi.mock("../utils/auth", () => ({
   getContextSessionUser: vi.fn(),
@@ -88,5 +88,30 @@ describe("V2 draft endpoint", () => {
     vi.mocked(auth.getContextSessionUser).mockResolvedValue(null)
     const request = new Request("https://example.com/api/drafts/draft-1", { headers: { "x-user-id": "user-1" } })
     expect((await onRequestGet(makeContext({ request }))).status).toBe(401)
+  })
+
+  it("persists a same-ID replacement with its final order", async () => {
+    const row = { version: 3, user_id: "user-1", document_version: 2, object_key: "draft-object" }
+    const updated = vi.fn().mockResolvedValue({ version: 4 })
+    const first = vi.fn()
+      .mockResolvedValueOnce(row)
+      .mockResolvedValueOnce({ version: 4 })
+    const prepare = vi.fn()
+      .mockReturnValueOnce({ bind: vi.fn(() => ({ first })) })
+      .mockReturnValueOnce({ bind: vi.fn(() => ({ first: updated })) })
+    const db = { prepare } as unknown as D1Database
+    const bucket = { get: vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue(document) }), put: vi.fn() }
+    const request = new Request("https://example.com/api/drafts/draft-1", {
+      method: "PATCH",
+      body: JSON.stringify({
+        baseVersion: 3,
+        changedNodes: [{ id: "node-1", node: { id: "node-1", type: "p", children: [{ text: "Replacement" }] } }],
+        order: ["node-1"],
+        updatedAt: "2026-08-30T00:00:00.000Z",
+      }),
+    })
+    const response = await onRequestPatch(makeContext({ request, env: { DB: db, DATA_BUCKET: bucket } }))
+    expect(response.status).toBe(200)
+    expect(updated).toHaveBeenCalled()
   })
 })

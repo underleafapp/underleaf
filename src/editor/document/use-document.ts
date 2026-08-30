@@ -421,6 +421,14 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         .filter((node): node is DocumentContent[number] => Boolean(node))
         .filter((node) => CONTENT_ELEMENT_SCHEMA.safeParse(node).success)
         .map((node) => ({ id: node.id, node }))
+      const liveNodeIds = new Set(document.content.map((node) => node.id))
+      // Plate may represent a replacement or move as remove+insert operations
+      // using the same stable id. A node present in the final value must never
+      // also be sent as a deletion, or the server would delete the replacement
+      // after applying the change.
+      const deletedNodes = [...deletedNodeIdsRef.current]
+        .filter((id) => !liveNodeIds.has(id))
+        .map((id) => ({ id, delete: true as const }))
       const result: { version: number; filePath?: string } = s.filePath
         ? await saveLocalDocumentV2(document, { filePath: s.filePath })
         : patchCapableRef.current && s.cloudVersion !== undefined
@@ -428,7 +436,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
           baseVersion: s.cloudVersion,
           changedNodes: [
             ...changedNodes,
-            ...[...deletedNodeIdsRef.current].map((id) => ({ id, delete: true as const })),
+            ...deletedNodes,
           ],
           ...(orderDirtyRef.current ? { order: document.content.map((node) => node.id) } : {}),
           metadata: {

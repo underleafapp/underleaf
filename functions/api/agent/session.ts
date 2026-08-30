@@ -1,14 +1,15 @@
 import { type Session } from "./types"
 import { CONTINUATION_CLAIM_LEASE_MS, CONTINUATION_TOKEN_TTL_MS, MAX_AUTO_CONTINUATIONS, MAX_MESSAGES, MAX_SESSION_NODES } from "./constants"
 import { repairToolCallOrdering } from "./messages"
-import { documentContentSchema, publishingSchema } from "../utils/document-validation"
+import { documentContentSchema, publishingSchema, variableSchema } from "../utils/document-validation"
+import { validateAgentState } from "./document"
 import type { Logger } from "../utils/logger"
 
 export async function loadSession(
   db: D1Database,
   userId: string,
   sessionId: string,
-  body: { content?: unknown[]; title?: string; publishing?: Record<string, unknown>; draftId?: string; message?: string },
+  body: { content?: unknown[]; title?: string; publishing?: Record<string, unknown>; variables?: unknown; draftId?: string; message?: string; continuationToken?: string; documentRevision?: number; documentCloudVersion?: number; documentDigest?: string },
   extractCleanTitle: (msg?: string) => string,
 ): Promise<Session | null> {
   const row = await db.prepare(
@@ -36,6 +37,13 @@ export async function loadSession(
   } catch {
     publishing = {}
   }
+  let variables: unknown[]
+  try {
+    variables = row.variables ? JSON.parse(row.variables) : []
+  } catch {
+    variables = []
+  }
+  if (!variableSchema.array().safeParse(variables).success) return null
   let lessons: string[] | undefined
   try {
     lessons = row.lessons ? JSON.parse(row.lessons) : undefined
@@ -50,6 +58,10 @@ export async function loadSession(
     content: savedContent,
     title: typeof row.title === "string" ? row.title : "Untitled Chat",
     publishing: publishingSchema.parse(publishing),
+    variables: variableSchema.array().parse(variables),
+    documentRevision: typeof row.document_revision === "number" ? row.document_revision : undefined,
+    documentCloudVersion: typeof row.document_cloud_version === "number" ? row.document_cloud_version : undefined,
+    documentDigest: typeof row.document_digest === "string" ? row.document_digest : undefined,
     status: row.status,
     updatedAt: row.updated_at * 1000,
     compilationFixCount: 0,
@@ -67,23 +79,34 @@ export async function loadSession(
     session.draftId = body.draftId
   }
 
-  if (!body.message?.startsWith("SYSTEM")) {
-    if (!session.title || session.title === "Untitled Document") {
+  if (!body.continuationToken && !body.message?.startsWith("SYSTEM")) {
+    if (typeof body.title === "string") {
+      session.title = body.title
+    } else if (!session.title || session.title === "Untitled Document") {
       session.title = extractCleanTitle(body.message)
     }
     if (body.content !== undefined && documentContentSchema.safeParse(body.content).success) session.content = body.content
     if (body.publishing !== undefined && publishingSchema.safeParse(body.publishing).success) session.publishing = body.publishing
+    if (body.variables !== undefined && variableSchema.array().safeParse(body.variables).success) session.variables = body.variables as Session["variables"]
+    session.documentRevision = body.documentRevision
+    session.documentCloudVersion = body.documentCloudVersion
+    session.documentDigest = body.documentDigest
   }
 
   return session
 }
 
 export function createSession(
-  body: { content?: unknown[]; title?: string; publishing?: Record<string, unknown>; draftId?: string },
+  body: { content?: unknown[]; title?: string; publishing?: Record<string, unknown>; variables?: unknown; draftId?: string; documentRevision?: number; documentCloudVersion?: number; documentDigest?: string },
   extractCleanTitle: (msg?: string) => string,
 ): Session {
   const content = body.content ?? []
-  const title = extractCleanTitle(body.title || (content.length > 0 ? "Document" : "New Chat"))
+  // A document title is already user-authored metadata. Only derive a title
+  // when the caller did not provide one; running an existing title through the
+  // prompt-title heuristic would silently change it on the first turn.
+  const title = typeof body.title === "string"
+    ? body.title
+    : extractCleanTitle(content.length > 0 ? "Document" : "New Chat")
   return {
     id: crypto.randomUUID(),
     draftId: body.draftId,
@@ -91,6 +114,10 @@ export function createSession(
     content,
     title,
     publishing: body.publishing ?? {},
+    variables: variableSchema.array().parse(body.variables ?? []),
+    documentRevision: body.documentRevision,
+    documentCloudVersion: body.documentCloudVersion,
+    documentDigest: body.documentDigest,
     status: "active",
     updatedAt: Date.now(),
     compilationFixCount: 0,
@@ -105,15 +132,23 @@ export async function saveSession(
   logger: Logger,
 ): Promise<boolean> {
   try {
-    // Defense in depth: never persist more messages/content than the caps allow,
-    // even if a code path forgot to trim before saving. The front slice can cut
-    // into the middle of a tool-call group, so repair the ordering afterwards.
+    if (session.content.length > MAX_SESSION_NODES) {
+      logger.error("Refusing to persist an oversized agent document", { sessionId: session.id, nodeCount: session.content.length })
+      return false
+    }
+    const state = validateAgentState({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] })
+    if (!state.success) {
+      logger.error("Refusing to persist invalid agent document state", { sessionId: session.id, error: state.message })
+      return false
+    }
+
+    // Defense in depth: never persist more messages than the cap allows, even
+    // if a code path forgot to trim before saving. The front slice can cut into
+    // the middle of a tool-call group, so repair the ordering afterwards.
     const messages = session.messages.length > MAX_MESSAGES
       ? repairToolCallOrdering(session.messages.slice(-MAX_MESSAGES))
       : session.messages
-    const content = session.content.length > MAX_SESSION_NODES
-      ? session.content.slice(0, MAX_SESSION_NODES)
-      : session.content
+    const content = state.data.content
 
     // Image bytes are hydrated only for the active model request. Persist the
     // owner-scoped upload reference, never the potentially large data URL.
@@ -131,6 +166,7 @@ export async function saveSession(
     const serializedMessages = JSON.stringify(persistedMessages)
     const serializedContent = JSON.stringify(content)
     const publishing = JSON.stringify(session.publishing)
+    const variables = JSON.stringify(state.data.variables)
     const lessons = session.lessons?.length ? JSON.stringify(session.lessons) : null
     const now = Math.floor(Date.now() / 1000)
     const draftId = session.draftId ?? null
@@ -141,14 +177,18 @@ export async function saveSession(
     const continuationClaimedUntil = session.agentContinuationClaimedUntil ? Math.floor(session.agentContinuationClaimedUntil / 1000) : null
 
     await db.prepare(
-      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, content, publishing, status, updated_at, turn_index, lessons, agent_continuation_token, agent_continuation_reason, agent_continuation_count, agent_continuation_expires_at, agent_continuation_claim_id, agent_continuation_claimed_until)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, content, publishing, variables, document_revision, document_cloud_version, document_digest, status, updated_at, turn_index, lessons, agent_continuation_token, agent_continuation_reason, agent_continuation_count, agent_continuation_expires_at, agent_continuation_claim_id, agent_continuation_claimed_until)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, id) DO UPDATE SET
          draft_id = COALESCE(excluded.draft_id, chat_sessions.draft_id),
          title = excluded.title,
          messages = excluded.messages,
          content = excluded.content,
          publishing = excluded.publishing,
+         variables = excluded.variables,
+         document_revision = excluded.document_revision,
+         document_cloud_version = excluded.document_cloud_version,
+         document_digest = excluded.document_digest,
          status = excluded.status,
          updated_at = excluded.updated_at,
          turn_index = excluded.turn_index,
@@ -161,7 +201,11 @@ export async function saveSession(
          agent_continuation_claimed_until = excluded.agent_continuation_claimed_until`
     ).bind(
       session.id, userId, draftId, session.title,
-      serializedMessages, serializedContent, publishing, session.status, now, turnIndex, lessons,
+      serializedMessages, serializedContent, publishing, variables,
+      session.documentRevision ?? null,
+      session.documentCloudVersion ?? null,
+      session.documentDigest ?? null,
+      session.status, now, turnIndex, lessons,
       session.agentContinuationToken ?? null,
       session.agentContinuationReason ?? null,
       session.agentContinuationCount ?? 0,

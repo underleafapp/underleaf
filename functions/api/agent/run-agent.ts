@@ -4,6 +4,8 @@ import type { Logger } from "../utils/logger"
 import { sanitizeMessages, classifyTask, repairToolCallOrdering } from "./messages"
 import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel } from "./model"
 import { TOOL_DEFINITIONS, executeTool, type ToolResult } from "./tools"
+import { computeAgentDocumentDigest } from "./document"
+import { hydrateImageReferences } from "./media"
 import { saveSession, pruneSessions } from "./session"
 import { SYSTEM_PROMPT } from "./prompts"
 import { CONTINUATION_TOKEN_TTL_MS, MAX_AUTO_CONTINUATIONS, MAX_MESSAGES } from "./constants"
@@ -35,6 +37,8 @@ function operationSummary(result: ToolResult): string {
     case "moveNodes": return "Moved Plate nodes"
     case "setTitle": return "Updated document title"
     case "setPublishing": return "Updated publishing settings"
+    case "setVariables": return "Updated document variables"
+    case "selectTemplate": return "Applied a native document template"
     case "compileDocument": return "Requested document compilation"
     default: return result.toolName
   }
@@ -51,6 +55,8 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   const initialContent = JSON.stringify(session.content)
   const initialTitle = session.title
   const initialPublishing = JSON.stringify(session.publishing)
+  const initialVariables = JSON.stringify(session.variables ?? [])
+  const initialDigest = session.documentDigest ?? computeAgentDocumentDigest({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] })
   let tokens = 0
   let step = 0
   let stopReason: "timeout" | "step_limit" | "model_stopped" | undefined
@@ -81,8 +87,9 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         break
       }
       step++
-      const systemPrompt = `${SYSTEM_PROMPT}\n\nCURRENT DOCUMENT STATE (Plate JSON):\n${JSON.stringify(session.content)}\n\nTITLE: ${session.title}\nPUBLISHING: ${JSON.stringify(session.publishing)}\n\nUse only the native Plate operations in the tool catalog. Read before editing. Preserve untouched node fields exactly. There is no plan/build mode.`
-      const prepared = sanitizeMessages(currentMessages)
+      const systemPrompt = `${SYSTEM_PROMPT}\n\nCURRENT DOCUMENT STATE (Plate JSON):\n${JSON.stringify(session.content)}\n\nTITLE: ${session.title}\nPUBLISHING: ${JSON.stringify(session.publishing)}\nVARIABLES: ${JSON.stringify(session.variables ?? [])}\n\nUse only the native Plate operations in the tool catalog. Read before editing. Preserve untouched node fields exactly. There is no plan/build mode.`
+      const providerMessages = await hydrateImageReferences(env.DB, env.DATA_BUCKET, userId, currentMessages)
+      const prepared = sanitizeMessages(providerMessages)
       const onChunk = async (chunk: StreamChunk) => {
         if (chunk.type === "text" || chunk.type === "reasoning") await send({ type: chunk.type, content: chunk.content })
       }
@@ -109,7 +116,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
       const toolResults = response.toolCalls.map((call) => {
         const toolResult = executeTool(call.name, call.args, session, initialContent)
-        if (toolResult.operation) void send({ type: "operation", operation: toolResult.operation })
+        if (toolResult.operation) void send({ type: "operation", operation: toolResult.operation, baseDigest: initialDigest, documentRevision: session.documentRevision, documentCloudVersion: session.documentCloudVersion })
         if (toolResult.success && toolResult.toolName === "askUser") question = toolResult.operation ?? null
         if (toolResult.success && toolResult.toolName === "compileDocument") compileRequested = true
         if (toolResult.success && toolResult.toolName === "complete") completed = toolResult.operation ?? null
@@ -118,7 +125,18 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       const toolMessage = { role: "tool" as const, content: toolResults.map(({ call, toolResult }) => ({ type: "tool-result", toolCallId: call.id, toolName: call.name, output: { type: "json", value: toolResult.success ? { ok: true, operation: toolResult.operation, state: toolResult.state } : { ok: false, error: toolResult.error } } })) }
       session.messages.push(toolMessage)
       currentMessages.push(toolMessage)
-      await send({ type: "operations_applied", operations: toolResults.filter(({ toolResult }) => toolResult.operation).map(({ toolResult }) => toolResult.operation), content: session.content, title: session.title, publishing: session.publishing })
+      await send({
+        type: "operations_applied",
+        operations: toolResults.filter(({ toolResult }) => toolResult.operation).map(({ toolResult }) => toolResult.operation),
+        content: session.content,
+        title: session.title,
+        publishing: session.publishing,
+        variables: session.variables ?? [],
+        baseDigest: initialDigest,
+        documentDigest: computeAgentDocumentDigest({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] }),
+        documentRevision: session.documentRevision,
+        documentCloudVersion: session.documentCloudVersion,
+      })
       if (question || compileRequested || completed) break
       if (toolResults.some(({ toolResult }) => !toolResult.success)) await send({ type: "tool_error", message: toolResults.filter(({ toolResult }) => !toolResult.success).map(({ toolResult }) => operationSummary(toolResult)).join("\n") })
     }
@@ -129,7 +147,8 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       await settleBudget(env, userPlan, userId, 50_000, tokens, { skipTotal: skipTotalSettlement })
     }
 
-    const changed = JSON.stringify(session.content) !== initialContent || session.title !== initialTitle || JSON.stringify(session.publishing) !== initialPublishing
+    const finalDigest = computeAgentDocumentDigest({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] })
+    const changed = finalDigest !== initialDigest || JSON.stringify(session.content) !== initialContent || session.title !== initialTitle || JSON.stringify(session.publishing) !== initialPublishing || JSON.stringify(session.variables ?? []) !== initialVariables
     let continuation: { token: string; reason: "timeout" | "step_limit" } | null = null
     if (session.status === "active" && stopReason) {
       session.status = "waiting"
@@ -141,14 +160,18 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         continuation = { token, reason: stopReason }
       }
     }
+    // The persisted digest represents the latest state that a continuation is
+    // allowed to resume from. The original turn base is sent separately in
+    // SSE events for the browser's stale-edit guard.
+    session.documentDigest = finalDigest
     session.updatedAt = Date.now()
     session.messages = repairToolCallOrdering(session.messages.slice(-MAX_MESSAGES))
     const saved = await saveSession(env.DB, userId, session, logger)
     if (!saved) await send({ type: "persistence_error", message: "The latest agent state could not be saved." })
-    if (completed) await send({ type: "complete", message: completed.message ?? "Done.", content: session.content, title: session.title, publishing: session.publishing })
+    if (completed) await send({ type: "complete", message: completed.message ?? "Done.", content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [], baseDigest: initialDigest, documentDigest: finalDigest, documentRevision: session.documentRevision, documentCloudVersion: session.documentCloudVersion })
     else if (question) await send({ type: "question", ...question })
-    else if (compileRequested) await send({ type: "compile_request", content: session.content, title: session.title, publishing: session.publishing })
-    else if (continuation) await send({ type: "continuation_available", ...continuation, content: session.content })
+    else if (compileRequested) await send({ type: "compile_request", content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [], baseDigest: initialDigest, documentDigest: finalDigest, documentRevision: session.documentRevision, documentCloudVersion: session.documentCloudVersion })
+    else if (continuation) await send({ type: "continuation_available", ...continuation, content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [], baseDigest: initialDigest, documentDigest: finalDigest, documentRevision: session.documentRevision, documentCloudVersion: session.documentCloudVersion })
     await pruneSessions(env.DB, userId, userPlan)
   } finally {
     clearTimeout(timeout)

@@ -9,6 +9,7 @@ const session = (): Session => ({
   content: [node("a", "A"), node("b", "B"), node("c", "C")],
   title: "Document",
   publishing: { pageNumbers: true },
+  variables: [],
   status: "active",
   updatedAt: Date.now(),
 })
@@ -38,5 +39,28 @@ describe("native Plate agent operations", () => {
     expect(state.title).toBe("New title")
     expect(state.publishing).toEqual({ pageNumbers: true, footer: true })
     expect(state.content[0]).toEqual(node("a", "A"))
+  })
+
+  it("rejects recursive ID collisions without partially applying an insert", () => {
+    const state = session()
+    const original = structuredClone(state.content)
+    const nested = { id: "d", type: "callout", children: [{ id: "a", type: "p", children: [{ text: "collision" }] }] }
+    const result = executeTool("insertNodes", { nodes: [nested] }, state, "[]")
+    expect(result.success).toBe(false)
+    expect(result.error).toContain("Duplicate node id")
+    expect(state.content).toEqual(original)
+  })
+
+  it("round-trips variables and applies trusted templates only to empty documents", () => {
+    const state = session()
+    expect(executeTool("setVariables", { variables: [{ key: "company", value: "Acme" }] }, state, "[]").success).toBe(true)
+    expect(state.variables).toEqual([{ key: "company", value: "Acme" }])
+    expect(executeTool("selectTemplate", { templateId: "academic-report" }, state, "[]").success).toBe(false)
+
+    const empty = { ...session(), content: [] }
+    const result = executeTool("selectTemplate", { templateId: "academic-report" }, empty, "[]")
+    expect(result.success).toBe(true)
+    expect(empty.content.length).toBeGreaterThan(0)
+    expect(new Set(empty.content.map((item) => item.id)).size).toBe(empty.content.length)
   })
 })

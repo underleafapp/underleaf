@@ -286,15 +286,6 @@ export function convertToOpenAIMessages(systemPrompt: string, messages: any[], p
   return result
 }
 
-function extractTextFromParts(parts: any): string {
-  if (typeof parts === "string") return parts
-  if (!Array.isArray(parts)) return ""
-  return parts
-    .filter((p: any) => p?.type === "text")
-    .map((p: any) => p.text)
-    .join("\n")
-}
-
 export function convertToGeminiMessages(systemPrompt: string, messages: any[]): {
   contents: any[]
   systemInstruction?: any
@@ -305,8 +296,20 @@ export function convertToGeminiMessages(systemPrompt: string, messages: any[]): 
     if (!msg || typeof msg !== "object") continue
 
     if (msg.role === "user") {
-      const text = typeof msg.content === "string" ? msg.content : extractTextFromParts(msg.content)
-      contents.push({ role: "user", parts: [{ text }] })
+      if (typeof msg.content === "string") {
+        contents.push({ role: "user", parts: [{ text: msg.content }] })
+      } else {
+        const parts: any[] = []
+        for (const part of msg.content ?? []) {
+          if (!part || typeof part !== "object") continue
+          if (part.type === "text" && typeof part.text === "string") parts.push({ text: stripImagesFromText(part.text) })
+          if (part.type === "image_data" && typeof part.data === "string") {
+            const match = part.data.match(/^data:([^;]+);base64,(.+)$/s)
+            if (match) parts.push({ inlineData: { mimeType: part.contentType || match[1], data: match[2] } })
+          }
+        }
+        contents.push({ role: "user", parts: parts.length > 0 ? parts : [{ text: "" }] })
+      }
     } else if (msg.role === "assistant") {
       if (typeof msg.content === "string") {
         contents.push({ role: "model", parts: [{ text: msg.content }] })

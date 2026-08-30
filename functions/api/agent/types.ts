@@ -24,8 +24,11 @@ export const GEMINI_MODELS_LIST = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
 export const DEEPSEEK_MODELS_LIST = ["deepseek-v4-flash"]
 export const DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 
-export type DocumentContent = unknown[]
-export type PublishingSettings = Record<string, unknown>
+import type { DocumentContent as ValidatedDocumentContent, PublishingSettings as ValidatedPublishingSettings, VariableDefinition } from "../utils/document-validation"
+
+export type DocumentContent = ValidatedDocumentContent
+export type PublishingSettings = ValidatedPublishingSettings
+export type { VariableDefinition }
 
 export interface SessionMessagePart {
   type: string
@@ -49,6 +52,10 @@ export interface Session {
   content: DocumentContent
   title: string
   publishing: PublishingSettings
+  variables: VariableDefinition[]
+  documentRevision?: number
+  documentCloudVersion?: number
+  documentDigest?: string
   status: "active" | "waiting" | "complete"
   updatedAt: number
   compilationFixCount?: number
