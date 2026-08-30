@@ -26,6 +26,8 @@ export interface DocumentState {
   createdAt: string | null
   /** Last known server-side drafts.version (conflict detection on save). */
   cloudVersion: number | undefined
+  /** True only while conflict recovery replaces Plate's live value. */
+  isApplyingRemote: boolean
 }
 
 export interface DocumentActions {
@@ -55,6 +57,7 @@ const initialState: DocumentState = {
   savedRevision: 0,
   createdAt: null,
   cloudVersion: undefined,
+  isApplyingRemote: false,
 }
 
 export const useDocumentStore = create<DocumentState & DocumentActions>((set) => ({

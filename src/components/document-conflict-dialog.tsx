@@ -10,13 +10,14 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { loadDocumentV2 } from '@/editor/document/storage'
 import { plateToMarkdown } from '@/editor/export/markdown'
+import type { UnderleafDocument } from '@/editor/document/schema'
 
 interface DocumentConflictDialogProps {
   editor: PlateEditor
   documentId: string
   open: boolean
   onOpenChange: (open: boolean) => void
-  onReloadRemote: (value: Value, version: number, title: string) => void
+  onReloadRemote: (document: UnderleafDocument, version: number) => void
 }
 
 export function DocumentConflictDialog({ editor, documentId, open, onOpenChange, onReloadRemote }: DocumentConflictDialogProps) {
@@ -46,7 +47,7 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
     try {
       const result = await loadDocumentV2(documentId)
       if (!result.ok) throw new Error('The remote document could not be loaded.')
-      onReloadRemote(result.document.content as unknown as Value, result.cloudVersion, result.document.title)
+      onReloadRemote(result.document, result.cloudVersion)
       onOpenChange(false)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not load the remote document')

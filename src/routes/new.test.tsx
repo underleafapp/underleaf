@@ -211,9 +211,13 @@ describe("/new route", () => {
     expect(typeof saved.id).toBe("string")
   })
 
-  it("consumes fresh-document URL flags after hydration", async () => {
+  it("treats a concrete draft id as authoritative over stale creation flags", async () => {
     window.history.replaceState({}, "", "/new?draft=fresh-1&template=welcome&isNew=true")
-    loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "not-found" })
+    loadDocumentV2Mock.mockResolvedValue({
+      ok: true,
+      cloudVersion: 4,
+      document: { ...seededDocument(), id: "fresh-1", title: "Existing", content: [{ id: "p-1", type: "p", children: [{ text: "Existing content" }] }] },
+    })
 
     renderPage(true)
 
@@ -221,9 +225,9 @@ describe("/new route", () => {
     await waitFor(() => {
       expect(new URL(window.location.href).search).toBe("?draft=fresh-1")
     })
-    await waitFor(() => expect(saveDocumentV2Mock).toHaveBeenCalledTimes(1))
-    expect((saveDocumentV2Mock.mock.calls[0][0] as UnderleafDocument).content.length).toBeGreaterThan(1)
-    expect(loadDocumentV2Mock).not.toHaveBeenCalled()
+    expect(saveDocumentV2Mock).not.toHaveBeenCalled()
+    expect(loadDocumentV2Mock).toHaveBeenCalledWith("fresh-1", expect.any(Object))
+    expect(screen.getByText("Existing content")).toBeInTheDocument()
   })
 
   it("renders the right side panel and AI Agent toggle", async () => {

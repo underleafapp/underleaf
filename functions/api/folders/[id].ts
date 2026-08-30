@@ -24,8 +24,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   const folderId = params.id as string
   if (!folderId) return json({ error: "Missing folder id" }, 400, cors)
@@ -48,7 +48,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     const drafts = await env.DB.prepare(
-      "SELECT id, title, updated_at, node_count, version, folder_id FROM drafts WHERE user_id = ? AND folder_id = ? ORDER BY updated_at DESC"
+      "SELECT id, title, updated_at, node_count, version, folder_id FROM drafts WHERE user_id = ? AND document_version = 2 AND folder_id = ? ORDER BY updated_at DESC"
     ).bind(userId, folderId).all<{
       id: string
       title: string
@@ -127,22 +127,24 @@ async function getAllDescendantFolderIds(db: D1Database, userId: string, rootFol
   return descendants
 }
 
-/** Calculates the depth of a subtree starting from a folder */
+/** Calculates subtree depth iteratively so corrupted data cannot overflow the worker stack. */
 async function calculateSubtreeDepth(db: D1Database, userId: string, folderId: string): Promise<number> {
-  const children = await db.prepare(
-    "SELECT id FROM folders WHERE user_id = ? AND parent_id = ?"
-  ).bind(userId, folderId).all<{ id: string }>()
-
-  if (!children.results || children.results.length === 0) {
-    return 1
+  let maxDepth = 1
+  const seen = new Set<string>([folderId])
+  const queue: Array<{ id: string; depth: number }> = [{ id: folderId, depth: 1 }]
+  while (queue.length) {
+    const current = queue.shift()!
+    const children = await db.prepare("SELECT id FROM folders WHERE user_id = ? AND parent_id = ?")
+      .bind(userId, current.id).all<{ id: string }>()
+    for (const child of children.results ?? []) {
+      if (seen.has(child.id)) throw new Error("Folder hierarchy contains a cycle")
+      seen.add(child.id)
+      const depth = current.depth + 1
+      maxDepth = Math.max(maxDepth, depth)
+      queue.push({ id: child.id, depth })
+    }
   }
-
-  let maxChildDepth = 0
-  for (const child of children.results) {
-    const depth = await calculateSubtreeDepth(db, userId, child.id)
-    if (depth > maxChildDepth) maxChildDepth = depth
-  }
-  return 1 + maxChildDepth
+  return maxDepth
 }
 
 export const onRequestPut: PagesFunction<Env> = async (context) => {
@@ -155,8 +157,8 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   const folderId = params.id as string
   if (!folderId) return json({ error: "Missing folder id" }, 400, cors)
@@ -273,9 +275,8 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const xUserId = request.headers.get("x-user-id") ?? ""
-  const userId = sessionUser ? sessionUser.user.id : xUserId
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   const folderId = params.id as string
   if (!folderId) return json({ error: "Missing folder id" }, 400, cors)
@@ -299,11 +300,11 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
 
       for (const fid of allFolderIds) {
         const draftsInFolder = await env.DB.prepare(
-          "SELECT id FROM drafts WHERE user_id = ? AND folder_id = ?"
+          "SELECT id FROM drafts WHERE user_id = ? AND document_version = 2 AND folder_id = ?"
         ).bind(userId, fid).all<{ id: string }>()
 
         for (const draft of draftsInFolder.results ?? []) {
-          await deleteDraftResource(env.DB, env.DATA_BUCKET, draft.id, userId, xUserId)
+          await deleteDraftResource(env.DB, env.DATA_BUCKET, draft.id, userId, userId)
         }
 
         await env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(fid, userId).run()

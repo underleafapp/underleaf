@@ -23,9 +23,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const xUserId = request.headers.get("x-user-id") ?? ""
-  const userId = sessionUser ? sessionUser.user.id : xUserId
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
@@ -80,9 +79,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const xUserId = request.headers.get("x-user-id") ?? ""
-  const userId = sessionUser ? sessionUser.user.id : xUserId
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
     const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
@@ -171,9 +169,8 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const xUserId = request.headers.get("x-user-id") ?? ""
-  const userId = sessionUser ? sessionUser.user.id : xUserId
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)

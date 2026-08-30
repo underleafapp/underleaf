@@ -182,6 +182,19 @@ export function DocumentEditorHeader({
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-1 sm:ml-2">
+          <span
+            role="status"
+            title={statusLabel}
+            className={cn(
+              "hidden sm:inline-flex rounded-full px-2 py-1 text-[11px] font-medium",
+              saveStatus === "saved" && "text-muted-foreground",
+              saveStatus === "saving" && "bg-primary/10 text-primary",
+              (saveStatus === "error" || saveStatus === "conflict") && "bg-destructive/10 text-destructive",
+              saveStatus === "idle" && "text-muted-foreground",
+            )}
+          >
+            {statusLabel}
+          </span>
           {onOpenMobileBlocksNav && (
             <Button
               variant="ghost"

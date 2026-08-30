@@ -208,11 +208,11 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
 
     ;(async () => {
       const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
-      const isNewParam = searchParams?.get("isNew") === "true" || searchParams?.get("isNew") === "1" || searchParams?.get("new") === "true"
-      const templateParam = searchParams?.get("template") || null
       const urlFolderId = searchParams?.get("folder") || null
 
-      if (!requestedId || isNewParam || templateParam !== null) {
+      // Creation flags are one-shot hints. A concrete draft id always wins so
+      // a stale URL cannot overwrite an existing document with a new template.
+      if (!requestedId) {
         await hydrate({
           id: requestedId || crypto.randomUUID(),
           title: "Untitled document",
@@ -297,6 +297,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
 export interface UseDocumentAutosaveResult {
   onValueChange: () => void
   saveNow: () => Promise<void>
+  discardPendingChanges: () => void
 }
 
 /**
@@ -459,6 +460,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
   }
 
   const onValueChange = useCallback(() => {
+    if (useDocumentStore.getState().isApplyingRemote) return
     if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
     if (!firstInputReportedRef.current) {
       firstInputReportedRef.current = true
@@ -468,6 +470,15 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     useDocumentStore.getState().touchContent()
     void debouncedSave()
   }, [collectDirtyNodes, debouncedSave])
+
+  const discardPendingChanges = useCallback(() => {
+    debouncedSave.cancel()
+    pendingSaveRef.current = false
+    dirtyNodeIdsRef.current.clear()
+    deletedNodeIdsRef.current.clear()
+    orderDirtyRef.current = false
+    lastSavedRevisionRef.current = useDocumentStore.getState().globalRevision
+  }, [debouncedSave])
 
   // Metadata changes (title, publishing, variables) take the same debounced
   // save path — content is read from the editor at save time.
@@ -534,5 +545,5 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     }
   }, [])
 
-  return { onValueChange, saveNow }
+  return { onValueChange, saveNow, discardPendingChanges }
 }

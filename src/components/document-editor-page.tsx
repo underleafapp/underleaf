@@ -96,7 +96,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
-  const { onValueChange, saveNow } = useDocumentAutosave(editor);
+  const { onValueChange, saveNow, discardPendingChanges } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [documentSettingsOpen, setDocumentSettingsOpen] = useState(false);
   const [showAppSidebar, setShowAppSidebar] = useState(() => {
@@ -284,18 +284,34 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
     return () => window.document.removeEventListener('keydown', handleGlobalShortcuts);
   }, [editor, toggleChatSidebar]);
 
-  const handleReloadRemote = useCallback((value: import('platejs').Value, version: number, title: string) => {
-    editor.tf.withoutNormalizing(() => {
-      for (let index = editor.children.length - 1; index >= 0; index -= 1) {
-        editor.tf.removeNodes({ at: [index] });
-      }
-      editor.tf.insertNodes(value, { at: [0], select: true });
-    });
-    useDocumentStore.getState().setCloudVersion(version);
-    useDocumentStore.getState().setTitle(title);
-    useDocumentStore.getState().markSaved();
-    useDocumentStore.getState().setSaveStatus('saved');
-  }, [editor]);
+  const handleReloadRemote = useCallback((remote: import('@/editor/document/schema').UnderleafDocument, version: number) => {
+    discardPendingChanges();
+    useDocumentStore.setState({ isApplyingRemote: true });
+    try {
+      editor.tf.withoutNormalizing(() => {
+        for (let index = editor.children.length - 1; index >= 0; index -= 1) {
+          editor.tf.removeNodes({ at: [index] });
+        }
+        editor.tf.insertNodes(remote.content as import('platejs').Value, { at: [0], select: true });
+      });
+      // Replace every persisted field in one state update. Calling individual
+      // setters marks a remote reload dirty and schedules a stale autosave.
+      useDocumentStore.setState((state) => ({
+        ...state,
+        id: remote.id,
+        title: remote.title,
+        publishing: remote.publishing,
+        variables: remote.variables,
+        folderId: remote.folderId ?? null,
+        createdAt: remote.createdAt,
+        cloudVersion: version,
+        savedRevision: state.globalRevision,
+        saveStatus: 'saved',
+      }));
+    } finally {
+      queueMicrotask(() => useDocumentStore.setState({ isApplyingRemote: false }));
+    }
+  }, [discardPendingChanges, editor]);
 
   const handleTitleChange = useCallback(
     (title: string) => {

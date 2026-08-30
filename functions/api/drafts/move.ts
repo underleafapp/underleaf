@@ -10,6 +10,8 @@ interface Env {
   DATA_BUCKET: R2Bucket
 }
 
+const MAX_BATCH_MOVE = 100
+
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
@@ -24,9 +26,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const xUserId = request.headers.get("x-user-id") ?? ""
-  const userId = sessionUser ? sessionUser.user.id : xUserId
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   try {
     const parsed = await readJsonBody<Record<string, unknown>>(request, 10_000)
@@ -39,6 +40,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (draftIds.length === 0) {
       return json({ error: "Missing draftIds" }, 400, cors)
     }
+    if (draftIds.length > MAX_BATCH_MOVE) return json({ error: `Too many draftIds (max ${MAX_BATCH_MOVE})` }, 400, cors)
 
     const rawFolderId = body.folderId !== undefined ? body.folderId : body.folder_id
     const targetFolderId = typeof rawFolderId === "string" && rawFolderId.trim() ? rawFolderId.trim() : null
@@ -49,24 +51,21 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         "SELECT id, user_id FROM folders WHERE id = ?"
       ).bind(targetFolderId).first<{ id: string; user_id: string }>()
 
-      if (!folderRow || (folderRow.user_id !== userId && folderRow.user_id !== xUserId)) {
+      if (!folderRow || folderRow.user_id !== userId) {
         return json({ error: "Target folder not found" }, 404, cors)
       }
     }
 
-    // Update all matching drafts owned by the user
-    let movedCount = 0
-    for (const draftId of draftIds) {
-      const result = await env.DB.prepare(
-        "UPDATE drafts SET folder_id = ? WHERE id = ? AND (user_id = ? OR user_id = ?)"
-      ).bind(targetFolderId, draftId, userId, xUserId).run()
+    const placeholders = draftIds.map(() => "?").join(",")
+    const owned = await env.DB.prepare(
+      `SELECT id FROM drafts WHERE user_id = ? AND document_version = 2 AND id IN (${placeholders})`,
+    ).bind(userId, ...draftIds).all<{ id: string }>()
+    if ((owned.results?.length ?? 0) !== draftIds.length) return json({ error: "One or more documents were not found" }, 404, cors)
+    await env.DB.prepare(
+      `UPDATE drafts SET folder_id = ? WHERE user_id = ? AND document_version = 2 AND id IN (${placeholders})`,
+    ).bind(targetFolderId, userId, ...draftIds).run()
 
-      if (result.meta?.changes && result.meta.changes > 0) {
-        movedCount += result.meta.changes
-      }
-    }
-
-    return json({ success: true, moved: movedCount, folderId: targetFolderId }, 200, cors)
+    return json({ success: true, moved: draftIds.length, folderId: targetFolderId }, 200, cors)
   } catch (err) {
     logger.error("Failed to move drafts", { error: err })
     return json({ error: "Internal server error" }, 500, cors)

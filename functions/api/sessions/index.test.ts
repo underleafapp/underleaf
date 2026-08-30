@@ -77,10 +77,10 @@ describe("onRequestGet", () => {
     expect(response.status).toBe(429)
   })
 
-  it("returns 400 when no auth and no x-user-id header", async () => {
+  it("requires an authenticated session", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue(null)
     const response = await onRequestGet(makeContext())
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(401)
   })
 
   it("returns empty list when no sessions exist", async () => {
@@ -111,7 +111,7 @@ describe("onRequestGet", () => {
     expect(body[1].draftId).toBeUndefined()
   })
 
-  it("uses x-user-id header fallback", async () => {
+  it("rejects a caller-selected x-user-id", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue(null)
     const { db, allMock } = chainableDb()
     allMock.mockResolvedValue({ results: [] })
@@ -122,10 +122,10 @@ describe("onRequestGet", () => {
       }),
     })
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(200)
+    expect(response.status).toBe(401)
   })
 
-  it("falls back to the anonymous x-user-id path when session lookup throws", async () => {
+  it("rejects requests when session lookup fails", async () => {
     vi.mocked(auth.getSessionUser).mockRejectedValue(new Error("DB down"))
     const { db, bindMock } = chainableDb()
     bindMock.mockReturnValue({ first: vi.fn().mockResolvedValue(null), run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }), all: vi.fn().mockResolvedValue({ results: [] }) })
@@ -136,7 +136,7 @@ describe("onRequestGet", () => {
       }),
     })
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(200)
+    expect(response.status).toBe(401)
   })
 
   it("falls back to 'Untitled Session' for rows with a null or empty title", async () => {

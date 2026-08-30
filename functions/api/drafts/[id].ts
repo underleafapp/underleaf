@@ -1,6 +1,6 @@
 import { getContextSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
-import { deleteDraftResource, r2Key } from "../utils/drafts"
+import { deleteDraftResource, draftVersionKey, r2Key } from "../utils/drafts"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
 import { readJsonBody, serializedSize, MAX_DRAFT_BODY, MAX_DOC_NODES, MAX_NODE_DATA, MAX_TITLE } from "../utils/limits"
 import type { Logger } from "../utils/logger"
@@ -41,41 +41,34 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getContextSessionUser(context).catch(() => null)
-  const xUserId = request.headers.get("x-user-id") ?? ""
-  const userId = sessionUser ? sessionUser.user.id : xUserId
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
   try {
     const draftRow = await env.DB.prepare(
-      "SELECT version, user_id, folder_id, document_version FROM drafts WHERE id = ?"
-    ).bind(draftId).first<{ version: number; user_id: string; folder_id: string | null; document_version: number }>()
+      "SELECT version, user_id, folder_id, document_version, object_key FROM drafts WHERE id = ?"
+    ).bind(draftId).first<{ version: number; user_id: string; folder_id: string | null; document_version: number; object_key: string | null }>()
 
     if (draftRow && draftRow.document_version !== 2) {
       return json({ error: "unsupported legacy format", code: "UNSUPPORTED_LEGACY_FORMAT" }, 415, cors)
     }
 
-    let ownerId: string | null = draftRow?.user_id ?? null
+    const ownerId: string | null = draftRow?.user_id ?? null
     let version = draftRow?.version ?? 1
     let folderId = draftRow?.folder_id ?? null
 
-    if (!ownerId) {
-      for (const candidate of [userId, xUserId]) {
-        if (!candidate) continue
-        if (await env.DATA_BUCKET.get(r2Key(candidate, draftId))) { ownerId = candidate; break }
-      }
-      if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
-    }
+    if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
 
     // Ownership gate: the row may exist under another user's namespace (or be
     // re-indexed for them) — never serve a draft the caller does not own.
-    if (ownerId !== userId && ownerId !== xUserId) {
+    if (ownerId !== userId) {
       return json({ error: "Draft not found" }, 404, cors)
     }
 
-    const obj = await env.DATA_BUCKET.get(r2Key(ownerId, draftId))
+    const obj = await env.DATA_BUCKET.get(draftRow?.object_key || r2Key(ownerId, draftId))
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
     const data = await obj.json() as unknown
@@ -102,9 +95,8 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getContextSessionUser(context).catch(() => null)
-  const xUserId = request.headers.get("x-user-id") ?? ""
-  const userId = sessionUser ? sessionUser.user.id : xUserId
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
@@ -131,63 +123,59 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       return json({ error: `Title exceeds ${MAX_TITLE} character limit` }, 400, cors)
     }
 
-    const indexed = await env.DB.prepare("SELECT user_id, document_version FROM drafts WHERE id = ?").bind(draftId).first<{ user_id: string; document_version: number }>()
+    const indexed = await env.DB.prepare("SELECT user_id, document_version, version FROM drafts WHERE id = ?").bind(draftId).first<{ user_id: string; document_version: number; version: number }>()
     if (indexed && indexed.document_version !== 2) {
       return json({ error: "unsupported legacy format", code: "UNSUPPORTED_LEGACY_FORMAT" }, 415, cors)
     }
-    let ownerId = indexed?.user_id ?? null
-    if (!ownerId) {
-      for (const candidate of [userId, xUserId]) {
-        if (!candidate) continue
-        if (await env.DATA_BUCKET.get(r2Key(candidate, draftId))) { ownerId = candidate; break }
-      }
-    }
-    if (ownerId && ownerId !== userId && ownerId !== xUserId) return json({ error: "Draft not found" }, 404, cors)
-    const effectiveOwnerId = ownerId ?? userId
+    const ownerId = indexed?.user_id ?? userId
+    if (ownerId !== userId) return json({ error: "Draft not found" }, 404, cors)
 
     const now = Date.now()
 
     const clientVersion = typeof body.clientVersion === "number" ? body.clientVersion : null
-    if (clientVersion !== null) {
-      const current = await env.DB.prepare(
-        "SELECT version, user_id FROM drafts WHERE id = ?"
-      ).bind(draftId).first<{ version: number; user_id: string }>()
-
-      if (current && current.version !== clientVersion) {
-        return json({
-          error: "Version conflict",
-          currentVersion: current.version,
-          message: "This draft has been modified by someone else. Refresh to see the latest changes.",
-        }, 409, cors)
-      }
+    if (indexed && clientVersion !== indexed.version) {
+      return json({
+        error: "Version conflict",
+        currentVersion: indexed.version,
+        message: "This draft has been modified by someone else. Refresh to see the latest changes.",
+      }, 409, cors)
     }
 
-    await env.DATA_BUCKET.put(r2Key(effectiveOwnerId, draftId), JSON.stringify(document), {
+    const versionId = crypto.randomUUID()
+    const objectKey = draftVersionKey(ownerId, draftId, versionId)
+    await env.DATA_BUCKET.put(objectKey, JSON.stringify(document), {
       httpMetadata: { contentType: "application/json" },
     })
 
     const targetFolderId = document.folderId ?? null
 
     const updated = await env.DB.prepare(
-      `INSERT INTO drafts (id, user_id, title, updated_at, created_at, version, folder_id, node_count, document_version)
-       VALUES (?, ?, ?, ?, ?, 1, ?, ?, 2)
+      `INSERT INTO drafts (id, user_id, title, updated_at, created_at, version, folder_id, node_count, document_version, object_key)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?, 2, ?)
        ON CONFLICT (id) DO UPDATE SET
          title = excluded.title,
          updated_at = excluded.updated_at,
          folder_id = excluded.folder_id,
          node_count = excluded.node_count,
          document_version = 2,
+         object_key = excluded.object_key,
          version = drafts.version + 1
+       WHERE drafts.user_id = excluded.user_id
+         AND drafts.version = ?
        RETURNING version`
       ).bind(
         draftId,
-        effectiveOwnerId,
+        ownerId,
         document.title,
         now,
         now,
         targetFolderId,
         document.content.length,
+        objectKey,
+        indexed?.version ?? 1,
       ).first<{ version: number }>()
+
+    if (!updated) return json({ error: "Version conflict" }, 409, cors)
 
     return json({ success: true, version: updated?.version ?? 1 }, 200, cors)
   } catch (err) {
@@ -205,8 +193,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getContextSessionUser(context).catch(() => null)
-  const xUserId = request.headers.get("x-user-id") ?? ""
-  const userId = sessionUser ? sessionUser.user.id : xUserId
+  const userId = sessionUser?.user.id ?? ""
   const draftId = params.id as string
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
@@ -220,19 +207,19 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     }
 
     const row = await env.DB.prepare(
-      "SELECT version, user_id, document_version FROM drafts WHERE id = ?",
-    ).bind(draftId).first<{ version: number; user_id: string; document_version: number }>()
+      "SELECT version, user_id, document_version, object_key FROM drafts WHERE id = ?",
+    ).bind(draftId).first<{ version: number; user_id: string; document_version: number; object_key: string | null }>()
     if (row && row.document_version !== 2) {
       return json({ error: "unsupported legacy format", code: "UNSUPPORTED_LEGACY_FORMAT" }, 415, cors)
     }
     const ownerId = row?.user_id ?? userId
-    if (ownerId !== userId && ownerId !== xUserId) return json({ error: "Draft not found" }, 404, cors)
+    if (ownerId !== userId) return json({ error: "Draft not found" }, 404, cors)
     const currentVersion = row?.version ?? 1
     if (currentVersion !== body.baseVersion) {
       return json({ error: "Version conflict", currentVersion, message: "This draft has been modified by someone else. Refresh to see the latest changes." }, 409, cors)
     }
 
-    const object = await env.DATA_BUCKET.get(r2Key(ownerId, draftId))
+    const object = await env.DATA_BUCKET.get(row?.object_key || r2Key(ownerId, draftId))
     if (!object) return json({ error: "Draft not found" }, 404, cors)
     const currentValidation = validateDocument(await object.json())
     if (!currentValidation.success) return json({ error: "Invalid V2 document content" }, 400, cors)
@@ -269,10 +256,11 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       return json({ error: "Document exceeds the configured limits" }, 400, cors)
     }
 
-    await env.DATA_BUCKET.put(r2Key(ownerId, draftId), JSON.stringify(validation.data), { httpMetadata: { contentType: "application/json" } })
+    const objectKey = draftVersionKey(ownerId, draftId, crypto.randomUUID())
+    await env.DATA_BUCKET.put(objectKey, JSON.stringify(validation.data), { httpMetadata: { contentType: "application/json" } })
     const updated = await env.DB.prepare(
-      "UPDATE drafts SET title = ?, updated_at = ?, folder_id = ?, node_count = ?, version = version + 1, document_version = 2 WHERE id = ? AND user_id = ? AND version = ? RETURNING version",
-    ).bind(validation.data.title, Date.now(), validation.data.folderId ?? null, validation.data.content.length, draftId, ownerId, body.baseVersion).first<{ version: number }>()
+      "UPDATE drafts SET title = ?, updated_at = ?, folder_id = ?, node_count = ?, object_key = ?, version = version + 1, document_version = 2 WHERE id = ? AND user_id = ? AND version = ? RETURNING version",
+    ).bind(validation.data.title, Date.now(), validation.data.folderId ?? null, validation.data.content.length, objectKey, draftId, ownerId, body.baseVersion).first<{ version: number }>()
     if (!updated) return json({ error: "Version conflict", currentVersion: body.baseVersion + 1 }, 409, cors)
     return json({ success: true, version: updated.version }, 200, cors)
   } catch (err) {
@@ -291,15 +279,14 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getContextSessionUser(context).catch(() => null)
-  const xUserId = request.headers.get("x-user-id") ?? ""
-  const userId = sessionUser ? sessionUser.user.id : xUserId
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
   try {
-    const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, draftId, userId, xUserId)
+    const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, draftId, userId, userId)
     if (status === "not-found") return json({ error: "Draft not found" }, 404, cors)
     if (status === "forbidden") return json({ error: "Only the draft owner can delete" }, 403, cors)
     return json({ success: true }, 200, cors)

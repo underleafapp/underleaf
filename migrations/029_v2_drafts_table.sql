@@ -1,5 +1,5 @@
--- The V1 draft index carried block/editor/template fields that are not part of
--- the V2 repository. Keep only metadata needed to list and locate V2 documents.
+-- V1 records are intentionally retired. Valid V2 R2 objects missing an index
+-- are restored by the resumable admin reindex endpoint after this migration.
 CREATE TABLE drafts_v2 (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
