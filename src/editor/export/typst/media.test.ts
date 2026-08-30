@@ -88,11 +88,11 @@ describe("resolvePlateMedia", () => {
     })
     vi.stubGlobal("fetch", fetchMock)
     const remote = await resolvePlateMedia([
-      { id: "remote", type: "img", imageUrl: "https://example.test/image" },
-      { id: "not-found", type: "img", url: "https://example.test/not-found" },
-      { id: "no-type", type: "img", url: "https://example.test/no-type" },
-      { id: "throws", type: "img", url: "https://example.test/throws" },
-      { id: "unsupported", type: "img", url: "ftp://example.test/image" },
+      { id: "remote", type: "img", imageUrl: "https://media-export-test.invalid/image" },
+      { id: "not-found", type: "img", url: "https://media-export-test.invalid/not-found" },
+      { id: "no-type", type: "img", url: "https://media-export-test.invalid/no-type" },
+      { id: "throws", type: "img", url: "https://media-export-test.invalid/throws" },
+      { id: "unsupported", type: "img", url: "ftp://media-export-test.invalid/image" },
     ] as any)
     expect(remote.images[0].file.name).toBe("image.webp")
     expect(remote.images[1].file.name).toBe("image.png")

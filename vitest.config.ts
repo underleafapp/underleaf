@@ -30,7 +30,7 @@ export default defineConfig({
     // resolution rejects. Bundling it through Vite keeps the DOCX suite green.
     server: {
       deps: {
-        inline: [/@platejs\/docx-io/, /virtual-dom/, /html-to-vdom/],
+        inline: [/@platejs\/docx-io/, /@platejs\/math/, /virtual-dom/, /html-to-vdom/],
       },
     },
     coverage: {

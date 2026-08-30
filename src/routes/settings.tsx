@@ -18,12 +18,15 @@ import {
   CheckIcon,
   ListIcon,
 } from "@phosphor-icons/react"
-import { BarChart } from "@/components/dither-kit/bar-chart"
-import { Bar } from "@/components/dither-kit/bar"
-import { XAxis } from "@/components/dither-kit/x-axis"
-import { YAxis } from "@/components/dither-kit/y-axis"
-import { Tooltip } from "@/components/dither-kit/tooltip"
-import { Grid } from "@/components/dither-kit/grid"
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts"
 import { useUsageHistory } from "@/hooks/use-usage-history"
 import { useSubscription } from "@/hooks/use-subscription"
 import { Button } from "@/components/ui/button"
@@ -382,29 +385,65 @@ function AiUsageSection() {
   const { history, today } = data
   const hasData = history.some((d) => d.user > 0)
 
-  const chartConfig = {
-    user: { label: "Your usage", color: "blue" as const },
-  }
-
   return (
     <div className="space-y-4">
       <CardGroup title="AI Usage">
         {hasData ? (
-          <div className="h-48">
-            <BarChart data={history.slice(-7)} config={chartConfig} bloom="aura" stackType="stacked">
-              <Grid />
-              <XAxis
-                dataKey="date"
-                tickFormatter={(v: unknown) => dayLabel(v as string)}
-                maxTicks={7}
-              />
-              <YAxis tickFormatter={(v: number) => fmt(v)} tickCount={4} />
-              <Tooltip
-                labelKey="date"
-                valueFormatter={(v: number) => v.toLocaleString()}
-              />
-              <Bar dataKey="user" variant="dotted" />
-            </BarChart>
+          <div
+            className="h-48"
+            role="img"
+            aria-label="Your AI usage over the last 7 days"
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={history.slice(-7)}
+                margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+                accessibilityLayer
+              >
+                <CartesianGrid
+                  stroke="var(--border)"
+                  strokeDasharray="3 3"
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="date"
+                  tickFormatter={(value) => dayLabel(String(value))}
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                  interval="preserveStartEnd"
+                />
+                <YAxis
+                  tickFormatter={(value) => fmt(Number(value))}
+                  tickCount={4}
+                  allowDecimals={false}
+                  tickLine={false}
+                  axisLine={false}
+                  width={36}
+                  tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                />
+                <Tooltip
+                  cursor={{ fill: "var(--muted)", opacity: 0.35 }}
+                  labelFormatter={(value) => dayLabel(String(value))}
+                  formatter={(value) => [Number(value).toLocaleString(), "Your usage"]}
+                  contentStyle={{
+                    backgroundColor: "var(--popover)",
+                    borderColor: "var(--border)",
+                    borderRadius: "var(--radius)",
+                    color: "var(--popover-foreground)",
+                    fontSize: 12,
+                  }}
+                />
+                <Bar
+                  dataKey="user"
+                  name="Your usage"
+                  fill="var(--primary)"
+                  radius={[3, 3, 0, 0]}
+                  maxBarSize={36}
+                  isAnimationActive={false}
+                />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center py-6 text-center">

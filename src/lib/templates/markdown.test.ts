@@ -705,6 +705,11 @@ describe("convertLatexToTypstMath — edge cases", () => {
     expect(convertLatexToTypstMath("\\unknown x")).toContain("u n k n o w n")
     expect(convertLatexToTypstMath("^\\circ x")).toContain("degree")
   })
+
+  it("delegates commands outside the compatibility converter to tex2typst", () => {
+    expect(convertLatexToTypstMath("\\overline{x}")).toContain("overline")
+    expect(convertLatexToTypstMath("\\mathscr{L}")).toContain("scr(L)")
+  })
 })
 
 describe("renderMarkdown — edge cases", () => {

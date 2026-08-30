@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react"
+import prettyBytes from "pretty-bytes"
 import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PaperclipIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, FileIcon, CaretDownIcon } from "@phosphor-icons/react"
 import type { ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
@@ -541,12 +542,6 @@ export function ChatInput({
     return <FileIcon className="size-4" />
   }
 
-  function formatFileSize(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  }
-
   function fileTypeLabel(name: string): string {
     const ext = name.split(".").pop()?.toUpperCase() ?? ""
     if (["PNG", "JPG", "JPEG", "WEBP", "GIF", "BMP", "TIFF", "TIF", "HEIC", "HEIF"].includes(ext)) return "Image"
@@ -588,8 +583,8 @@ export function ChatInput({
                     : att.uploadProgress != null
                       ? `Uploading ${att.uploadProgress}%`
                       : att.note
-                        ? `${fileTypeLabel(att.file.name)} · ${formatFileSize(att.file.size)} · ${att.note}`
-                        : `${fileTypeLabel(att.file.name)} · ${formatFileSize(att.file.size)}`}
+                        ? `${fileTypeLabel(att.file.name)} · ${prettyBytes(att.file.size, { binary: true, maximumFractionDigits: 1 })} · ${att.note}`
+                        : `${fileTypeLabel(att.file.name)} · ${prettyBytes(att.file.size, { binary: true, maximumFractionDigits: 1 })}`}
                 </AttachmentDescription>
               </AttachmentContent>
               <AttachmentActions>

@@ -6,6 +6,7 @@ import { runAiChain, NoAiServiceConfiguredError } from "./utils/ai-chain"
 import {
   extractJson,
   parseStructuredOutput,
+  structuredJsonSchema,
   MAX_STRUCTURED_ATTEMPTS,
   type StructuredContext,
 } from "./utils/structured-ai"
@@ -129,6 +130,10 @@ async function runStructuredAi(
         maxTokens: 8000,
         temperature: 0.3,
         accept: (t) => extractJson(t) !== null,
+        structured: {
+          name: `${opts.context}_data`,
+          schema: structuredJsonSchema(opts.context),
+        },
       },
       logger,
     )
