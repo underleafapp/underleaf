@@ -26,14 +26,18 @@ export interface TypstSerializeOptions {
   /** {{key}} substitutions applied to text leaves before escaping. */
   variables?: Array<{ key: string; value: string }>
   /** Compile-only assets keyed by canonical Plate node id. */
-  assets?: ReadonlyMap<string, ResolvedAsset>
+  assets?: ReadonlyMap<string, SerializedAsset>
 }
 
-/** A compile-only resolved asset. Plate values stay free of private transport fields. */
-export interface ResolvedAsset {
+/** The serializer only needs the virtual filesystem identity and extension. */
+export interface SerializedAsset {
   id: string
-  file: File
   ext: string
+}
+
+/** A compile-only resolved asset including the bytes used by the compiler. */
+export interface ResolvedAsset extends SerializedAsset {
+  file: File
 }
 
 export interface AssetManifest {
@@ -48,7 +52,7 @@ export interface TypstRenderContext {
   variables: Array<{ key: string; value: string }>
   diagnostics: TypstDiagnostic[]
   footnotes: Map<string, string>
-  assets: ReadonlyMap<string, ResolvedAsset>
+  assets: ReadonlyMap<string, SerializedAsset>
 }
 
 /**

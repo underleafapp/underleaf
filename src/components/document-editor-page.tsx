@@ -391,10 +391,12 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
           {/* Mobile AppSidebar Drawer Sheet */}
           <Sheet open={mobileAppSidebarOpen} onOpenChange={setMobileAppSidebarOpen}>
             <SheetContent side="left" className="w-80 p-0" showCloseButton={false}>
-              <AppSidebar
-                activeDraftId={document.id}
-                onClose={() => setMobileAppSidebarOpen(false)}
-              />
+              {mobileAppSidebarOpen && (
+                <AppSidebar
+                  activeDraftId={document.id}
+                  onClose={() => setMobileAppSidebarOpen(false)}
+                />
+              )}
             </SheetContent>
           </Sheet>
 

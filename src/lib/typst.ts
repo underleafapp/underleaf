@@ -418,7 +418,13 @@ function isAbortError(e: unknown): boolean {
 async function compileCore(
   typstSource: string,
   format: CompileFormatEnum,
-  images?: Array<{ id: string; file: File }>,
+  images?: Array<{
+    id: string
+    file?: File
+    /** Already-transferred bytes used by the compile worker. */
+    buffer?: ArrayBuffer | Uint8Array
+    name?: string
+  }>,
   signal?: AbortSignal,
   sourceMap?: SourceMapEntry[]
 ): Promise<CompileResult> {
@@ -455,21 +461,25 @@ async function compileCore(
     if (images) {
       for (const img of images) {
         throwIfAborted(signal)
-        if (!img.file) continue
+        const name = img.file?.name ?? img.name ?? "image.png"
         try {
-          const buf = await img.file.arrayBuffer()
+          const buf = img.buffer
+            ? new Uint8Array(img.buffer)
+            : img.file
+              ? new Uint8Array(await img.file.arrayBuffer())
+              : null
           throwIfAborted(signal)
           if (!buf || buf.byteLength === 0) {
-            logger.warn("Image buffer is empty, skipping", { id: img.id, name: img.file?.name })
+            logger.warn("Image buffer is empty, skipping", { id: img.id, name })
             continue
           }
-          const ext = img.file.name.split(".").pop() || "png"
-          await compiler.mapShadow(`/images/${img.id}.${ext}`, new Uint8Array(buf))
+          const ext = name.split(".").pop() || "png"
+          await compiler.mapShadow(`/images/${img.id}.${ext}`, buf)
         } catch (e) {
           if (isAbortError(e)) throw e
           logger.warn("Failed to map image to Typst virtual filesystem", {
             id: img.id,
-            name: img.file?.name,
+            name,
             error: e instanceof Error ? e.message : String(e),
           })
         }
@@ -582,7 +592,12 @@ async function compileCore(
 
 export async function compileToPdf(
   typstSource: string,
-  images?: Array<{ id: string; file: File }>,
+  images?: Array<{
+    id: string
+    file?: File
+    buffer?: ArrayBuffer | Uint8Array
+    name?: string
+  }>,
   signal?: AbortSignal,
   sourceMap?: SourceMapEntry[]
 ): Promise<CompileResult> {

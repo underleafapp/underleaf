@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from "vitest"
 import { render, screen, cleanup, fireEvent, act } from "@testing-library/react"
-import { extractBlockNavItems, scrollToBlock, EditorBlocksNav } from "./editor-blocks-nav"
+import { extractBlockNavItems, extractHeadingIds, scrollToBlock, EditorBlocksNav } from "./editor-blocks-nav"
 import type { PlateEditor } from "platejs/react"
 
 beforeAll(() => {
@@ -103,6 +103,15 @@ describe("extractBlockNavItems", () => {
     node.children[0].text = "After"
     expect(extractBlockNavItems([node])[0]).toEqual({ title: "After", url: "#heading-1", depth: 2 })
   })
+
+  it("identifies only semantic heading blocks for active tracking", () => {
+    expect(extractHeadingIds([
+      { id: "intro", type: "h1", children: [{ text: "Intro" }] },
+      { id: "body", type: "p", children: [{ text: "Body" }] },
+      { id: "table", type: "table", children: [] },
+      { id: "section", type: "heading", children: [{ text: "Section" }] },
+    ])).toEqual(["intro", "section"])
+  })
 })
 
 describe("scrollToBlock", () => {
@@ -165,6 +174,48 @@ describe("EditorBlocksNav", () => {
       title: "Architecture",
       url: "#h2-1",
       depth: 2,
+    })
+  })
+
+  it("observes headings without registering observers for every block", () => {
+    const observe = vi.fn()
+    const disconnect = vi.fn()
+    const originalIntersectionObserver = window.IntersectionObserver
+    class TestIntersectionObserver {
+      constructor() {}
+      observe = observe
+      disconnect = disconnect
+    }
+    Object.defineProperty(window, "IntersectionObserver", {
+      configurable: true,
+      value: TestIntersectionObserver,
+    })
+
+    const container = document.createElement("div")
+    const heading = document.createElement("div")
+    heading.id = "h1-1"
+    const paragraph = document.createElement("div")
+    paragraph.id = "p-1"
+    container.append(heading, paragraph)
+    document.body.appendChild(container)
+
+    const scrollContainerRef = { current: container }
+    const fakeEditor = {
+      children: [
+        { id: "h1-1", type: "h1", children: [{ text: "Overview" }] },
+        { id: "p-1", type: "p", children: [{ text: "Body" }] },
+      ],
+    } as unknown as PlateEditor
+
+    render(<EditorBlocksNav editor={fakeEditor} scrollContainerRef={scrollContainerRef} />)
+    expect(observe).toHaveBeenCalledTimes(1)
+    expect(observe).toHaveBeenCalledWith(heading)
+
+    cleanup()
+    container.remove()
+    Object.defineProperty(window, "IntersectionObserver", {
+      configurable: true,
+      value: originalIntersectionObserver,
     })
   })
 })

@@ -32,23 +32,25 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false }: Pd
   const [scale, setScale] = React.useState(0.9)
   const [refreshToken, setRefreshToken] = React.useState(0)
   const firstCompileRef = React.useRef(true)
-  const lastCompileStartRef = React.useRef(0)
+  const requestSequenceRef = React.useRef(0)
 
   React.useEffect(() => {
     const controller = new AbortController()
     let active = true
+    const requestSequence = ++requestSequenceRef.current
     setErrorText(null)
-    const elapsedSinceCompile = Date.now() - lastCompileStartRef.current
-    const delay = firstCompileRef.current ? 0 : Math.max(1000, 5000 - elapsedSinceCompile)
+    // Compile immediately on first display, then wait for a quiet editing
+    // window. The previous schedule was based on the prior compile start,
+    // which could leave the preview stale for several seconds after typing.
+    const delay = firstCompileRef.current ? 0 : 650
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
           firstCompileRef.current = false
-          lastCompileStartRef.current = Date.now()
           const prepared = await buildDocumentArtifact(editor.children as any, { title, publishing, variables }, controller.signal)
-          if (!active || controller.signal.aborted) return
+          if (!active || controller.signal.aborted || requestSequence !== requestSequenceRef.current) return
           const result = await compilePreparedPlateToPdf(prepared, controller.signal)
-          if (!active || controller.signal.aborted) return
+          if (!active || controller.signal.aborted || requestSequence !== requestSequenceRef.current) return
           setPdfUrl((previous) => {
             if (previous) URL.revokeObjectURL(previous)
             return makePdfUrl(result.pdf)

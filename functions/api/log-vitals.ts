@@ -39,6 +39,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       id?: string
       url?: string
       userAgent?: string
+      route?: string
     }>(context.request, MAX_LOG_BODY)
     if (!parsed.ok) return parsed.response
     const body = parsed.body
@@ -56,6 +57,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       vitalRating: truncate(body.rating, 20),
       vitalDelta: body.delta,
       vitalId: truncate(body.id, 200),
+      vitalRoute: truncate(body.route, 80),
       url: truncate(body.url, 500),
       userAgent: truncate(body.userAgent, 500),
     })

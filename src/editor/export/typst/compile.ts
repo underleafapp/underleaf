@@ -5,7 +5,7 @@ import { plateToTypst } from "./serialize-document"
 import { resolvePlateMedia } from "./media"
 import type { TypstSerializeOptions } from "./types"
 import { hasUploadingImages, useUploadStore } from "@/lib/upload-store"
-import { compileInWorker } from "./worker-client"
+import { compileInWorker, prepareDocumentInWorker, type WorkerAsset } from "./worker-client"
 import type { AssetManifest } from "./types"
 import { CONTENT_SCHEMA } from "@/editor/document/schema"
 
@@ -36,24 +36,7 @@ export async function buildDocumentArtifact(
       }],
     })
   }
-  const canonical = CONTENT_SCHEMA.safeParse(value)
-  if (!canonical.success) {
-    const issue = canonical.error.issues[0]
-    throw new CompileError("Document content does not match the canonical V2 schema", {
-      kind: "validation",
-      diagnostics: [{
-        severity: "error",
-        phase: "validation",
-        blockId: typeof issue?.path[0] === "number" && Array.isArray(value)
-          ? (value[issue.path[0]] as { id?: unknown } | undefined)?.id as string | undefined
-          : undefined,
-        message: issue?.message ?? "Invalid document content",
-      }],
-      details: issue?.path.join(".") ?? "content",
-    })
-  }
-  const canonicalValue = canonical.data as Value
-  const { assetManifest, images } = await resolvePlateMedia(canonicalValue, options.publishing as any, signal)
+  const { assetManifest, images } = await resolvePlateMedia(value, options.publishing as any, signal)
   if (signal?.aborted) throw new DOMException("Compilation aborted", "AbortError")
   const blockingDiagnostics = assetManifest.diagnostics.filter((diagnostic) => diagnostic.severity === "error")
   if (blockingDiagnostics.length > 0) {
@@ -63,8 +46,41 @@ export async function buildDocumentArtifact(
       details: blockingDiagnostics.map((diagnostic) => diagnostic.message).join("\n"),
     })
   }
-  const { source, sourceMap, diagnostics: serializerDiagnostics } = plateToTypst(canonicalValue, { ...options, assets: assetManifest.byNodeId })
-  return { source, sourceMap, diagnostics: [...assetManifest.diagnostics, ...serializerDiagnostics], images, assetManifest }
+  const workerAssets: WorkerAsset[] = Array.from(assetManifest.byNodeId, ([nodeId, asset]) => ({
+    nodeId,
+    id: asset.id,
+    ext: asset.ext,
+  }))
+  let serialized: ReturnType<typeof plateToTypst>
+  try {
+    // Validation and the potentially large Plate → Typst traversal happen in
+    // the isolated worker. The media pass remains on the UI side because it
+    // may need fetch, Canvas, and Mermaid DOM APIs.
+    serialized = await prepareDocumentInWorker(value, options, workerAssets, signal)
+  } catch (error) {
+    // Keep export usable in non-browser environments and older embedded
+    // runtimes where Worker is unavailable. Browser/editor builds use the
+    // worker path above.
+    if (!(error instanceof Error) || error.message !== "Worker unavailable") throw error
+    const canonical = CONTENT_SCHEMA.safeParse(value)
+    if (!canonical.success) {
+      const issue = canonical.error.issues[0]
+      throw new CompileError("Document content does not match the canonical V2 schema", {
+        kind: "validation",
+        diagnostics: [{
+          severity: "error",
+          phase: "validation",
+          blockId: typeof issue?.path[0] === "number" && Array.isArray(value)
+            ? (value[issue.path[0]] as { id?: unknown } | undefined)?.id as string | undefined
+            : undefined,
+          message: issue?.message ?? "Invalid document content",
+        }],
+        details: issue?.path.join(".") ?? "content",
+      })
+    }
+    serialized = plateToTypst(canonical.data as Value, { ...options, assets: assetManifest.byNodeId })
+  }
+  return { ...serialized, diagnostics: [...assetManifest.diagnostics, ...serialized.diagnostics], images, assetManifest }
 }
 
 /** @deprecated Use buildDocumentArtifact. */
