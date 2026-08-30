@@ -25,11 +25,8 @@ import { TableKit } from "@/components/editor/plugins/table-kit"
 import { TocKit } from "@/components/editor/plugins/toc-kit"
 import { ToggleKit } from "@/components/editor/plugins/toggle-kit"
 
-import { AcademicKit } from "@/components/editor/plugins/academic-kit"
-import { ChartKit } from "@/components/editor/plugins/chart-kit"
-import { DrawingKit } from "@/components/editor/plugins/drawing-kit"
-import { MermaidKit } from "@/components/editor/plugins/mermaid-kit"
 import { PageBreakKit } from "@/components/editor/plugins/page-break-kit"
+import { CustomEditorKit } from "./document/node-registry"
 
 /**
  * Single source of truth for Underleaf editor plugins.
@@ -59,10 +56,7 @@ export const EditorKit = [
   ...DateKit,
   ...LinkKit,
   ...PageBreakKit,
-  ...MermaidKit,
-  ...DrawingKit,
-  ...ChartKit,
-  ...AcademicKit,
+  ...CustomEditorKit,
 
   // Marks
   ...BasicMarksKit,

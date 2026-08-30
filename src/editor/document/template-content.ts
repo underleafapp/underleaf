@@ -1,6 +1,6 @@
 import type { Value } from "platejs"
 import type { TemplateDefinition } from "@/types/template"
-import { markdownToPlateNodes } from "./template-markdown"
+import { PlateMarkdownCodec } from "@/editor/export/markdown"
 
 export interface TemplateNodeSeed {
   type: string
@@ -30,7 +30,7 @@ export function createTemplateContent(templateId: string, seeds: TemplateNodeSee
       ], ...(typeof data.caption === "string" ? { caption: data.caption } : {}), ...(typeof data.variant === "string" ? { variant: data.variant } : {}) }
       case "blockquote": return { id, type: "blockquote", ...label, children: [{ type: "p", children: [{ text: String(data.quote ?? "") }] }] }
       case "callout": {
-        const parsed = markdownToPlateNodes(String(data.content ?? ""), `${id}-content`)
+        const parsed = PlateMarkdownCodec.deserialize(String(data.content ?? "")) as Array<Record<string, unknown>>
         return { id, type: "callout", ...label, variant: data.variant, ...(typeof data.icon === "string" ? { icon: data.icon } : {}), children: parsed.length ? parsed : [{ type: "p", children: [{ text: "" }] }] }
       }
       case "list": {
@@ -45,11 +45,6 @@ export function createTemplateContent(templateId: string, seeds: TemplateNodeSee
       case "math": return { id, type: "equation", ...label, texExpression: String(data.equation ?? ""), children: [{ text: "" }] }
       case "barchart":
       case "chart": return { id, type: "barchart", ...label, title: String(data.title ?? ""), labels: Array.isArray(data.labels) ? data.labels.map(String) : [], datasets: Array.isArray(data.datasets) ? data.datasets : [], caption: data.caption, children: [{ text: "" }] }
-      case "definition": return { id, type: "definition", ...label, title: String(data.title ?? data.term ?? "Definition"), variant: data.variant, children: [{ type: "p", children: [{ text: String(data.definition ?? data.content ?? "") }] }] }
-      case "problem": return { id, type: "problem", ...label, number: typeof data.number === "string" ? data.number : "", children: [
-        { type: "problem_question", children: [{ type: "p", children: [{ text: String(data.question ?? "") }] }] },
-        { type: "problem_solution", children: [{ type: "p", children: [{ text: String(data.solution ?? "") }] }] },
-      ] }
       case "drawing": return { id, type: "drawing", ...label, strokes: Array.isArray(data.strokes) ? data.strokes : [], caption: data.caption, children: [{ text: "" }] }
       case "img":
       case "image": return { id, type: "img", ...label, url: typeof data.url === "string" ? data.url : "", caption: data.caption, width: data.width, children: [{ text: "" }] }

@@ -5,22 +5,22 @@ import userEvent from '@testing-library/user-event'
 import { ExportDialog } from './export-dialog'
 import { useDocumentStore } from '@/editor/document/store'
 
-const { compilePlateToPdf, plateToDocxBlob, plateToMarkdown, plateToHtml, plateToTypst, downloadBlob } = vi.hoisted(() => ({
+const { buildDocumentArtifact, compilePlateToPdf, plateToDocxBlob, plateToMarkdown, plateToHtml, downloadBlob } = vi.hoisted(() => ({
   compilePlateToPdf: vi.fn(),
+  buildDocumentArtifact: vi.fn(async () => ({ source: '= Report' })),
   plateToDocxBlob: vi.fn(),
   plateToMarkdown: vi.fn(() => '# Report'),
   plateToHtml: vi.fn(async () => '<h1>Report</h1>'),
-  plateToTypst: vi.fn(() => ({ source: '= Report' })),
   downloadBlob: vi.fn(),
 }))
 
 vi.mock('@/editor/export/typst/compile', () => ({
   compilePlateToPdf,
+  buildDocumentArtifact,
 }))
 vi.mock('@/editor/export/docx', () => ({ plateToDocxBlob }))
 vi.mock('@/editor/export/markdown', () => ({ plateToMarkdown }))
 vi.mock('@/editor/export/html', () => ({ plateToHtml, wrapHtmlDocument: (html: string) => html }))
-vi.mock('@/editor/export/typst/serialize-document', () => ({ plateToTypst }))
 vi.mock('@/lib/file-download', () => ({ downloadBlob }))
 vi.mock('@/components/pdf-viewer', () => ({
   PdfViewer: () => <div data-testid="pdf-viewer" />,

@@ -4,58 +4,15 @@ import * as React from "react"
 import type { PlateEditor } from "platejs/react"
 import { ArrowClockwiseIcon, SpinnerGapIcon, WarningCircleIcon } from "@phosphor-icons/react"
 import { PdfViewer } from "@/components/pdf-viewer"
-import { compilePreparedPlateToPdf, preparePlateDocument } from "@/editor/export/typst/compile"
+import { buildDocumentArtifact, compilePreparedPlateToPdf } from "@/editor/export/typst/compile"
 import { useDocumentStore } from "@/editor/document/store"
 import { CompileError } from "@/lib/compile-errors"
 import { markPerformance } from "@/lib/performance"
 import { cn } from "@/lib/utils"
 import { hasUploadingImages, useUploadStore } from "@/lib/upload-store"
 
-interface PreviewCacheEntry {
-  pdf: Uint8Array
-  bytes: number
-}
-
-const previewCache = new Map<string, PreviewCacheEntry>()
-const PREVIEW_CACHE_LIMIT = 3
-const PREVIEW_CACHE_BYTES = 24 * 1024 * 1024
-let previewCacheBytes = 0
-
-function getCachedPdf(key: string): Uint8Array | null {
-  const entry = previewCache.get(key)
-  if (!entry) return null
-  previewCache.delete(key)
-  previewCache.set(key, entry)
-  return entry.pdf
-}
-
-function cachePdf(key: string, pdf: Uint8Array): void {
-  const existing = previewCache.get(key)
-  if (existing) previewCacheBytes -= existing.bytes
-  const owned = new Uint8Array(pdf.byteLength)
-  owned.set(pdf)
-  previewCache.set(key, { pdf: owned, bytes: owned.byteLength })
-  previewCacheBytes += owned.byteLength
-  while (previewCache.size > PREVIEW_CACHE_LIMIT || previewCacheBytes > PREVIEW_CACHE_BYTES) {
-    const oldest = previewCache.keys().next().value
-    if (oldest === undefined) break
-    const removed = previewCache.get(oldest)
-    previewCache.delete(oldest)
-    previewCacheBytes -= removed?.bytes ?? 0
-  }
-}
-
 function makePdfUrl(pdf: Uint8Array): string {
   return URL.createObjectURL(new Blob([pdf as unknown as BlobPart], { type: "application/pdf" }))
-}
-
-function compactHash(value: string): string {
-  let hash = 2166136261
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return (hash >>> 0).toString(36)
 }
 
 export interface PdfLivePreviewProps {
@@ -88,26 +45,15 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false }: Pd
         try {
           firstCompileRef.current = false
           lastCompileStartRef.current = Date.now()
-          const prepared = await preparePlateDocument(editor.children as any, { title, publishing, variables }, controller.signal)
+          const prepared = await buildDocumentArtifact(editor.children as any, { title, publishing, variables }, controller.signal)
           if (!active || controller.signal.aborted) return
-          const cacheKey = compactHash(`${prepared.source}|${prepared.images.map((image) => `${image.id}:${image.file.name}:${image.file.size}:${image.file.lastModified}`).join(",")}`)
-          const cached = getCachedPdf(cacheKey)
-          if (cached) {
-            setPdfUrl((previous) => {
-              if (previous) URL.revokeObjectURL(previous)
-              return makePdfUrl(cached)
-            })
-            markPerformance("underleaf.preview-ready", { cached: true })
-            return
-          }
           const result = await compilePreparedPlateToPdf(prepared, controller.signal)
           if (!active || controller.signal.aborted) return
-          cachePdf(cacheKey, result.pdf)
           setPdfUrl((previous) => {
             if (previous) URL.revokeObjectURL(previous)
             return makePdfUrl(result.pdf)
           })
-          markPerformance("underleaf.preview-ready", { cached: false, durationMs: result.elapsedMs })
+          markPerformance("underleaf.preview-ready", { durationMs: result.elapsedMs })
         } catch (error) {
           if (!active || controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return
           setErrorText(error instanceof CompileError ? error.details || error.message : error instanceof Error ? error.message : "Compilation failed")

@@ -24,19 +24,17 @@ Every element in Underleaf is a specialized block with unique abilities and visu
 2. **Rich Sections:** Standard text blocks with H1-H6 heading controls, left/center/right alignment, and *Plain* or *Decorative* styling.
 3. **Beautiful Code Snippets:** Paste your code and get instant syntax highlighting and optional line numbers.
 4. **Media & Images:** Effortlessly upload images from your device. Adjust widths, align them, crop with aspect-ratio presets, and add captions.
-5. **Academic Problems:** Built specifically for homework. Features question/solution splits and *Standard*, *Compact*, or *Boxed* layouts.
-6. **Flexible Tables:** Build data grids visually. Toggle headers on or off, add captions, and choose between *Default* or *Minimal* grid styling.
-7. **Table of Contents:** Auto-generate a perfect ToC based on your document structure, complete with a customizable title.
-8. **Structural Dividers:** Break up your page visually with Horizontal Rules in 5 styles (*Line*, *Dashed*, *Dotted*, *Thick*, or invisible *Spacer*). Plus, insert strict Page Breaks.
-9. **Advanced Math:** Type complex formulas effortlessly. Toggle between inline math or standout block equations, and add descriptive captions.
-10. **Interactive Bar Charts:** Build clean bar charts on the fly with a visual data table. Customize your colors, adjust the bar roundness, and toggle value labels—no external tools needed.
-11. **Callouts & Alerts:** Draw attention to important notes with six semantic styles: *Info*, *Warning*, *Tip*, *Note*, *Success*, and *Error*. *Danger* remains a compatibility alias for *Error*.
-12. **Block Quotes:** Perfect for referencing literature. Include the quote and author citation.
-13. **Definitions:** Create study guides with term and definition fields.
-14. **Lists:** Full bullet, numbered, task, nested, and restarted lists with custom start numbers.
-15. **Footnotes:** Add numbered footnotes with rich definitions; unresolved or editor-only footnote nodes remain visible and produce export diagnostics.
-16. **Drawings:** Add persisted freehand drawings that render as figures when their SVG/PNG export is available, with a visible fallback while unavailable.
-17. **Mermaid Diagrams:** Paste Mermaid DSL and get an instant live preview. Pick a theme, caption the diagram, and it renders crisply in the PDF — labels become native SVG text, and diagram types that rely on HTML labels (e.g. venn) are automatically rasterized to keep them intact in the PDF.
+5. **Flexible Tables:** Build data grids visually. Toggle headers on or off, add captions, and choose between *Default* or *Minimal* grid styling.
+6. **Table of Contents:** Auto-generate a perfect ToC based on your document structure, complete with a customizable title.
+7. **Structural Dividers:** Break up your page visually with Horizontal Rules in 5 styles (*Line*, *Dashed*, *Dotted*, *Thick*, or invisible *Spacer*). Plus, insert strict Page Breaks.
+8. **Advanced Math:** Type complex formulas effortlessly. Toggle between inline math or standout block equations, and add descriptive captions.
+9. **Interactive Bar Charts:** Build clean bar charts on the fly with a visual data table. Customize your colors, adjust the bar roundness, and toggle value labels—no external tools needed.
+10. **Callouts & Alerts:** Draw attention to important notes with six semantic styles: *Info*, *Warning*, *Tip*, *Note*, *Success*, and *Error*. *Danger* remains a compatibility alias for *Error*.
+11. **Block Quotes:** Perfect for referencing literature. Include the quote and author citation.
+12. **Lists:** Full bullet, numbered, task, nested, and restarted lists with custom start numbers.
+13. **Footnotes:** Add numbered footnotes with rich definitions; unresolved or editor-only footnote nodes remain visible and produce export diagnostics.
+14. **Drawings:** Add persisted freehand drawings that render as figures when their SVG/PNG export is available, with a visible fallback while unavailable.
+15. **Mermaid Diagrams:** Paste Mermaid DSL and get an instant live preview. Pick a theme, caption the diagram, and it renders crisply in the PDF — labels become native SVG text, and diagram types that rely on HTML labels (e.g. venn) are automatically rasterized to keep them intact in the PDF.
 
 Resume blocks, bibliography entries, cross-reference fields, and standalone shape primitives are not active Plate block types and are intentionally not advertised as supported editor features.
 

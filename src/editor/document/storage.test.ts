@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from "vitest"
 import {
   loadDocumentSnapshots,
   loadDocumentV2,
-  patchDocumentV2,
   saveDocumentSnapshot,
   saveDocumentV2,
 } from "./storage"
 
 const document = {
   version: 2 as const,
+  schemaRevision: 2 as const,
   id: "doc-1",
   title: "My document",
   content: [{ id: "n-1", type: "p", children: [{ text: "hello" }] }],
@@ -53,17 +53,15 @@ describe("saveDocumentV2", () => {
     await expect(saveDocumentV2(document)).rejects.toThrow(/modified by someone else/)
   })
 
-  it("retries a transient PATCH with the same mutation id", async () => {
+  it("retries a transient PUT with the same mutation id", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ error: "temporary" }, 500))
       .mockResolvedValueOnce(jsonResponse({ success: true, version: 5, replayed: true }))
     vi.stubGlobal("fetch", fetchMock)
 
-    await expect(patchDocumentV2("doc-1", {
-      baseVersion: 4,
+    await expect(saveDocumentV2(document, {
+      clientVersion: 4,
       mutationId: "mutation-retry-1",
-      changedNodes: [{ id: "n-1", node: document.content[0] }],
-      updatedAt: document.updatedAt,
     })).resolves.toEqual({ version: 5 })
 
     expect(fetchMock).toHaveBeenCalledTimes(2)

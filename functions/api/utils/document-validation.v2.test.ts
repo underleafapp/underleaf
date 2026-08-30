@@ -3,6 +3,7 @@ import { validateDocument } from "./document-validation"
 
 const document = {
   version: 2,
+  schemaRevision: 2,
   id: "draft-1",
   title: "Native",
   content: [{ id: "node-1", type: "p", children: [{ text: "Hello", bold: true }] }],

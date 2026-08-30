@@ -25,22 +25,10 @@ import {
   KEYS,
   PathApi,
 } from 'platejs';
+import { createCustomDocumentNode } from '@/editor/document/node-registry';
 
 const ACTION_THREE_COLUMNS = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
-
-const cloneSlateNode = <T,>(node: T): T => {
-  if (Array.isArray(node)) return node.map(cloneSlateNode) as T;
-  if (node && typeof node === 'object') {
-    const prototype = Object.getPrototypeOf(node);
-    if (prototype !== Object.prototype && prototype !== null) return node;
-
-    return Object.fromEntries(
-      Object.entries(node).map(([key, value]) => [key, cloneSlateNode(value)]),
-    ) as T;
-  }
-  return node;
-};
 
 const insertList = (editor: PlateEditor, type: string) => {
   editor.tf.insertNodes(
@@ -100,74 +88,13 @@ const insertBlockMap: Record<
     );
   },
   mermaid: (editor) => {
-    editor.tf.insertNodes(
-      {
-        type: 'mermaid',
-        source: 'graph TD\n  A[Start] --> B{Process}\n  B -->|Yes| C[Result]\n  B -->|No| D[Retry]',
-        theme: 'default',
-        caption: '',
-        children: [{ text: '' }],
-      },
-      { select: true }
-    );
+    editor.tf.insertNodes(createCustomDocumentNode('mermaid') as any, { select: true });
   },
   drawing: (editor) => {
-    editor.tf.insertNodes(
-      {
-        type: 'drawing',
-        strokes: [],
-        caption: '',
-        children: [{ text: '' }],
-      },
-      { select: true }
-    );
+    editor.tf.insertNodes(createCustomDocumentNode('drawing') as any, { select: true });
   },
   barchart: (editor) => {
-    editor.tf.insertNodes(
-      {
-        type: 'barchart',
-        title: 'Quarterly Results',
-        labels: ['Q1', 'Q2', 'Q3', 'Q4'],
-        datasets: [{ label: 'Performance', data: [15, 28, 42, 60] }],
-        caption: '',
-        children: [{ text: '' }],
-      },
-      { select: true }
-    );
-  },
-  problem: (editor) => {
-    editor.tf.insertNodes(
-      {
-        type: 'problem',
-        number: '1',
-        children: [
-          {
-            type: 'problem_question',
-            children: [{ type: 'p', children: [{ text: 'State the problem here...' }] }],
-          },
-          {
-            type: 'problem_solution',
-            children: [{ type: 'p', children: [{ text: 'Explain the step-by-step solution here...' }] }],
-          },
-        ],
-      },
-      { select: true }
-    );
-  },
-  definition: (editor) => {
-    editor.tf.insertNodes(
-      {
-        type: 'definition',
-        title: 'Definition 1.1',
-        children: [
-          {
-            type: 'p',
-            children: [{ text: 'State the formal definition or theorem here...' }],
-          },
-        ],
-      },
-      { select: true }
-    );
+    editor.tf.insertNodes(createCustomDocumentNode('barchart') as any, { select: true });
   },
 };
 
@@ -375,15 +302,11 @@ export const moveSelectedBlocks = (
   editor.tf.withoutNormalizing(() => {
     if (direction === 'up') {
       for (const idx of indices) {
-        const node = cloneSlateNode(editor.children[idx]);
-        editor.tf.removeNodes({ at: [idx] });
-        editor.tf.insertNodes([node as any], { at: [idx - 1] });
+        editor.tf.moveNodes({ at: [idx], to: [idx - 1] });
       }
     } else {
       for (const idx of [...indices].reverse()) {
-        const node = cloneSlateNode(editor.children[idx]);
-        editor.tf.removeNodes({ at: [idx] });
-        editor.tf.insertNodes([node as any], { at: [idx + 1] });
+        editor.tf.moveNodes({ at: [idx], to: [idx + 1] });
       }
     }
   });

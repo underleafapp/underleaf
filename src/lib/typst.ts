@@ -302,6 +302,12 @@ export function warmTypst(): void {
   })
 }
 
+/** Worker-only warm-up entrypoint. The worker owns the compiler instance; UI
+ * code must call the RPC client rather than importing this runtime directly. */
+export async function warmTypstEngine(): Promise<void> {
+  await init()
+}
+
 export interface CompileResult {
   pdf: Uint8Array<ArrayBuffer>
   diagnostics: TypstDiagnostic[]

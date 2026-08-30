@@ -25,6 +25,22 @@ export interface TypstSerializeOptions {
   }
   /** {{key}} substitutions applied to text leaves before escaping. */
   variables?: Array<{ key: string; value: string }>
+  /** Compile-only assets keyed by canonical Plate node id. */
+  assets?: ReadonlyMap<string, ResolvedAsset>
+}
+
+/** A compile-only resolved asset. Plate values stay free of private transport fields. */
+export interface ResolvedAsset {
+  id: string
+  file: File
+  ext: string
+}
+
+export interface AssetManifest {
+  byNodeId: ReadonlyMap<string, ResolvedAsset>
+  diagnostics: TypstDiagnostic[]
+  /** Filled by the worker handoff; never embedded in Plate nodes. */
+  transferables: ArrayBuffer[]
 }
 
 export interface TypstRenderContext {
@@ -32,6 +48,7 @@ export interface TypstRenderContext {
   variables: Array<{ key: string; value: string }>
   diagnostics: TypstDiagnostic[]
   footnotes: Map<string, string>
+  assets: ReadonlyMap<string, ResolvedAsset>
 }
 
 /**

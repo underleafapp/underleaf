@@ -6,17 +6,11 @@ import { getContentArea } from "./settings"
 import { logger } from "@/lib/client-logger"
 import type { TypstDiagnostic } from "@/lib/compile-errors"
 import type { PublishingSettings } from "@/editor/document/schema"
-
-export interface ResolvedTypstMedia {
-  id: string
-  file: File
-  ext: string
-}
+import type { AssetManifest, ResolvedAsset } from "./types"
 
 export interface ResolvePlateMediaResult {
-  processedValue: Value
+  assetManifest: AssetManifest
   images: Array<{ id: string; file: File }>
-  diagnostics: TypstDiagnostic[]
 }
 
 interface RemoteCacheEntry { promise: Promise<File | null>; touchedAt: number; bytes: number }
@@ -47,22 +41,10 @@ async function mapWithConcurrency<T, R>(items: T[], worker: (item: T, index: num
   return results
 }
 
-function hashString(value: string): string {
-  let hash = 2166136261
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return (hash >>> 0).toString(36)
-}
-
-function hashBytes(bytes: Uint8Array): string {
-  let hash = 2166136261
-  for (const byte of bytes) {
-    hash ^= byte
-    hash = Math.imul(hash, 16777619)
-  }
-  return (hash >>> 0).toString(36)
+async function sha256(value: string | Uint8Array): Promise<string> {
+  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value)
+  const digest = await crypto.subtle.digest("SHA-256", bytes)
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
 function mediaId(prefix: string, nodeKey: string, fingerprint: string): string {
@@ -86,7 +68,7 @@ function rememberMedia(key: string, value: { file: File; ext: string }): void {
 async function fingerprintFile(file: File): Promise<string> {
   const cached = fileHashCache.get(file)
   if (cached) return cached
-  const hash = file.arrayBuffer().then((bytes) => hashBytes(new Uint8Array(bytes)))
+  const hash = file.arrayBuffer().then((bytes) => sha256(new Uint8Array(bytes)))
   fileHashCache.set(file, hash)
   return hash
 }
@@ -168,28 +150,34 @@ export async function resolvePlateMedia(
 ): Promise<ResolvePlateMediaResult> {
   const images: Array<{ id: string; file: File }> = []
   const diagnostics: TypstDiagnostic[] = []
+  const byNodeId = new Map<string, ResolvedAsset>()
+
+  const addAsset = (nodeId: string, id: string, file: File, ext: string) => {
+    byNodeId.set(nodeId, { id, file, ext })
+    images.push({ id, file })
+  }
 
   async function processNode(node: unknown, path: string): Promise<unknown> {
     throwIfAborted(signal)
     if (!node || typeof node !== "object") return node
-    const el = { ...(node as Record<string, unknown>) }
+    const el = node as Record<string, unknown>
     const nodeKey = typeof el.id === "string" && el.id.trim() ? el.id.trim() : path
 
-    if (el.type === "img" || el.type === "image") {
+    if (el.type === "img") {
       let file = await resolveImageFile(el, signal)
       const hasReference = (typeof el.file === "object" && el.file !== null) || typeof el.url === "string" || typeof el.imageUrl === "string"
       if (!file && hasReference) {
-        diagnostics.push({ severity: "error", message: `Image block ${nodeKey} could not be loaded. Check that the file is still available and try again.` })
+        diagnostics.push({ severity: "error", phase: "assets", blockId: nodeKey, message: `Image block ${nodeKey} could not be loaded. Check that the file is still available and try again.` })
       }
       if (file) {
         if (file.size > MAX_MEDIA_BYTES) {
-          diagnostics.push({ severity: "error", message: `Image block ${nodeKey} is too large (${Math.ceil(file.size / 1024 / 1024)} MB). The maximum is 25 MB.` })
+          diagnostics.push({ severity: "error", phase: "assets", blockId: nodeKey, message: `Image block ${nodeKey} is too large (${Math.ceil(file.size / 1024 / 1024)} MB). The maximum is 25 MB.` })
           file = null
         }
       }
       if (file) {
         if (images.length >= MAX_MEDIA_COUNT) {
-          diagnostics.push({ severity: "error", message: `The document contains more than ${MAX_MEDIA_COUNT} media assets.` })
+          diagnostics.push({ severity: "error", phase: "assets", blockId: nodeKey, message: `The document contains more than ${MAX_MEDIA_COUNT} media assets.` })
           file = null
         }
       }
@@ -203,14 +191,12 @@ export async function resolvePlateMedia(
           naturalWidth: el.naturalWidth ?? null,
           compression: publishing?.imageCompression ?? null,
         })
-        const cacheKey = `image:${nodeKey}:${originalHash}:${hashString(settingsKey)}`
+        const cacheKey = `image:${nodeKey}:${originalHash}:${await sha256(settingsKey)}`
         const cachedMedia = getProcessedMedia(cacheKey)
         if (cachedMedia) {
-          const id = mediaId("img", nodeKey, hashString(cacheKey))
-          images.push({ id, file: cachedMedia.file })
-          el._imageId = id
-          el._ext = cachedMedia.ext
-          if (Array.isArray(el.children)) el.children = await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
+          const id = mediaId("img", nodeKey, await sha256(cacheKey))
+          addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
+          if (Array.isArray(el.children)) await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
           return el
         }
         if (el.crop && typeof (el.crop as any).x === "number") {
@@ -245,24 +231,20 @@ export async function resolvePlateMedia(
         }
 
         const ext = file.name.split(".").pop() || "png"
-        const id = mediaId("img", nodeKey, hashString(`${cacheKey}:${file.size}:${file.type}`))
-        images.push({ id, file })
+        const id = mediaId("img", nodeKey, await sha256(`${cacheKey}:${file.size}:${file.type}`))
+        addAsset(nodeKey, id, file, ext)
         rememberMedia(cacheKey, { file, ext })
-        el._imageId = id
-        el._ext = ext
       }
     } else if (el.type === "mermaid") {
       const source = typeof el.source === "string" ? el.source.trim() : ""
       if (source) {
         try {
-          const mermaidKey = `mermaid:${nodeKey}:${hashString(`${source}:${String(el.theme ?? "")}`)}`
+          const mermaidKey = `mermaid:${nodeKey}:${await sha256(`${source}:${String(el.theme ?? "")}`)}`
           const cachedMedia = getProcessedMedia(mermaidKey)
           if (cachedMedia) {
-            const id = mediaId("mermaid", nodeKey, hashString(mermaidKey))
-            images.push({ id, file: cachedMedia.file })
-            el._imageId = id
-            el._ext = cachedMedia.ext
-            if (Array.isArray(el.children)) el.children = await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
+            const id = mediaId("mermaid", nodeKey, await sha256(mermaidKey))
+            addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
+            if (Array.isArray(el.children)) await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
             return el
           }
           const rendered = await renderMermaid(source, el.theme as any)
@@ -280,28 +262,24 @@ export async function resolvePlateMedia(
           } else {
             file = mermaidSvgToFile(rendered.svg)
           }
-          const id = mediaId("mermaid", nodeKey, hashString(mermaidKey))
-          images.push({ id, file })
+          const id = mediaId("mermaid", nodeKey, await sha256(mermaidKey))
+          addAsset(nodeKey, id, file, ext)
           rememberMedia(mermaidKey, { file, ext })
-          el._imageId = id
-          el._ext = ext
         } catch (e) {
           logger.warn(`[typst-media] mermaid render error: ${e instanceof Error ? e.message : String(e)}`)
-          diagnostics.push({ severity: "error", message: `Mermaid block ${nodeKey} could not be rendered: ${e instanceof Error ? e.message : String(e)}` })
+          diagnostics.push({ severity: "error", phase: "assets", blockId: nodeKey, message: `Mermaid block ${nodeKey} could not be rendered: ${e instanceof Error ? e.message : String(e)}` })
         }
       }
     } else if (el.type === "drawing") {
       const strokes = el.strokes
       if (Array.isArray(strokes) && strokes.length > 0) {
         try {
-          const drawingKey = `drawing:${nodeKey}:${hashString(JSON.stringify(strokes))}`
+          const drawingKey = `drawing:${nodeKey}:${await sha256(JSON.stringify(strokes))}`
           const cachedMedia = getProcessedMedia(drawingKey)
           if (cachedMedia) {
-            const id = mediaId("drawing", nodeKey, hashString(drawingKey))
-            images.push({ id, file: cachedMedia.file })
-            el._imageId = id
-            el._ext = cachedMedia.ext
-            if (Array.isArray(el.children)) el.children = await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
+            const id = mediaId("drawing", nodeKey, await sha256(drawingKey))
+            addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
+            if (Array.isArray(el.children)) await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
             return el
           }
           let file: File
@@ -313,25 +291,23 @@ export async function resolvePlateMedia(
             const rendered = renderDrawingSvg(strokes)
             file = drawingSvgToFile(rendered.svg)
           }
-          const id = mediaId("drawing", nodeKey, hashString(drawingKey))
-          images.push({ id, file })
+          const id = mediaId("drawing", nodeKey, await sha256(drawingKey))
+          addAsset(nodeKey, id, file, ext)
           rememberMedia(drawingKey, { file, ext })
-          el._imageId = id
-          el._ext = ext
         } catch (e) {
           logger.warn(`[typst-media] drawing render error: ${e instanceof Error ? e.message : String(e)}`)
-          diagnostics.push({ severity: "error", message: `Drawing block ${nodeKey} could not be rendered: ${e instanceof Error ? e.message : String(e)}` })
+          diagnostics.push({ severity: "error", phase: "assets", blockId: nodeKey, message: `Drawing block ${nodeKey} could not be rendered: ${e instanceof Error ? e.message : String(e)}` })
         }
       }
     }
 
     if (Array.isArray(el.children)) {
-      el.children = await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
+      await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
     }
 
     return el
   }
 
-  const processedValue = (await mapWithConcurrency(value, (node, index) => processNode(node, String(index)))) as Value
-  return { processedValue, images, diagnostics }
+  await mapWithConcurrency(value, (node, index) => processNode(node, String(index)))
+  return { assetManifest: { byNodeId, diagnostics, transferables: [] }, images }
 }

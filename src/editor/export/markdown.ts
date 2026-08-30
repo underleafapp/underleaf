@@ -7,17 +7,95 @@ import { StaticEditorKit } from "@/editor/static-editor-kit"
 import { uploadWithRetry } from "@/lib/upload-service"
 import { CONTENT_SCHEMA } from "@/editor/document/schema"
 import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
+import { DocumentNodeRegistry } from "@/editor/document/node-registry"
 
 export { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
 
 function createMarkdownEditor(value?: Value) {
   return createStaticEditor({ plugins: StaticEditorKit, ...(value ? { value } : {}) })
 }
+
+const CUSTOM_MARKDOWN_TAG = new RegExp(
+  `<(${DocumentNodeRegistry.map((node) => node.markdownTag).join("|")}) data-underleaf="([A-Za-z0-9+/=]+)"\\s*/>`,
+  "g",
+)
+
+function encodeCustomNode(node: Record<string, unknown>): string {
+  const descriptor = DocumentNodeRegistry.find((entry) => entry.type === node.type)
+  if (!descriptor) throw new Error(`Unsupported custom Markdown node: ${String(node.type)}`)
+  const bytes = new TextEncoder().encode(JSON.stringify(node))
+  let binary = ""
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return `<${descriptor.markdownTag} data-underleaf="${btoa(binary)}" />`
+}
+
+function decodeCustomNode(tag: string, encoded: string): Record<string, unknown> | null {
+  try {
+    const binary = atob(encoded)
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+    const parsed = JSON.parse(new TextDecoder().decode(bytes))
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
+    const node = parsed as Record<string, unknown>
+    const descriptor = DocumentNodeRegistry.find((entry) => entry.markdownTag === tag)
+    if (!descriptor || node.type !== descriptor.type || !Array.isArray(node.children)) return null
+    return node
+  } catch {
+    return null
+  }
+}
+
+function deserializeMarkdown(markdown: string): Value {
+  const segments: Value = []
+  let start = 0
+  let match: RegExpExecArray | null
+  CUSTOM_MARKDOWN_TAG.lastIndex = 0
+  while ((match = CUSTOM_MARKDOWN_TAG.exec(markdown))) {
+    const before = markdown.slice(start, match.index)
+    if (before.trim()) {
+      const editor = createMarkdownEditor()
+      segments.push(...editor.getApi(MarkdownPlugin).markdown.deserialize(before))
+    }
+    const custom = decodeCustomNode(match[1], match[2])
+    if (custom) segments.push(custom as Value[number])
+    else {
+      const editor = createMarkdownEditor()
+      segments.push(...editor.getApi(MarkdownPlugin).markdown.deserialize(match[0]))
+    }
+    start = match.index + match[0].length
+  }
+  const rest = markdown.slice(start)
+  if (rest.trim() || segments.length === 0) {
+    const editor = createMarkdownEditor()
+    segments.push(...editor.getApi(MarkdownPlugin).markdown.deserialize(rest))
+  }
+  return segments
+}
+
+function replaceCustomNodesForMarkdown(value: Value): { value: Value; tokens: Map<string, string> } {
+  const tokens = new Map<string, string>()
+  let index = 0
+  return {
+    value: value.map((node) => {
+      const record = node as Record<string, unknown>
+      const type = typeof record.type === "string" ? record.type : ""
+      if (!DocumentNodeRegistry.some((entry) => entry.type === type)) return node
+      // Letters/digits only: Markdown serializers do not escape this token.
+      const token = `UNDERLEAFCUSTOMBLOCK${index++}`
+      tokens.set(token, encodeCustomNode(record))
+      return { id: record.id, type: "p", children: [{ text: token }] }
+    }),
+    tokens,
+  }
+}
+
 /** Plate value → Markdown. The serializer is driven by StaticEditorKit, so
  * every node with a markdown rule round trips without a custom bridge. */
 export function plateToMarkdown(value: Value): string {
-  const editor = createMarkdownEditor(value)
-  return editor.getApi(MarkdownPlugin).markdown.serialize()
+  const custom = replaceCustomNodesForMarkdown(value)
+  const editor = createMarkdownEditor(custom.value)
+  let markdown = editor.getApi(MarkdownPlugin).markdown.serialize()
+  for (const [token, serialized] of custom.tokens) markdown = markdown.replace(token, serialized)
+  return markdown
 }
 
 export function ensureContentIds(value: Value): Value {
@@ -41,9 +119,7 @@ export function ensureContentIds(value: Value): Value {
 /** Markdown → Plate value. Node ids are assigned here so the parsed
  * content satisfies Underleaf's document schema contract immediately. */
 export function markdownToPlateValue(markdown: string): Value {
-  const editor = createMarkdownEditor()
-  const val = editor.getApi(MarkdownPlugin).markdown.deserialize(markdown)
-  return ensureContentIds(val)
+  return ensureContentIds(deserializeMarkdown(markdown))
 }
 
 function assignFreshElementIds(value: unknown, usedIds: Set<string>): unknown {
@@ -125,7 +201,7 @@ export async function materializeMarkdownImages(
   const visit = (node: unknown) => {
     if (!node || typeof node !== "object") return
     const record = node as Record<string, unknown>
-    if (record.type === "img" || record.type === "image") imageNodes.push({ node: record, index: imageNodes.length })
+    if (record.type === "img") imageNodes.push({ node: record, index: imageNodes.length })
     if (Array.isArray(record.children)) record.children.forEach(visit)
   }
   value.forEach(visit)
@@ -168,3 +244,17 @@ export async function materializeMarkdownImages(
   if (failures.length > 0) throw new MarkdownAssetError(failures)
   return value
 }
+
+/**
+ * The sole Markdown boundary for imports, paste, templates, and AI output.
+ * Keeping these operations together prevents one caller from assigning ids or
+ * materializing media differently from another.
+ */
+export const PlateMarkdownCodec = Object.freeze({
+  serialize: plateToMarkdown,
+  deserialize: markdownToPlateValue,
+  deserializeFragment: markdownPasteToPlateValue,
+  import: importMarkdownToPlateValue,
+  materializeMedia: materializeMarkdownImages,
+  validate: (value: Value) => CONTENT_SCHEMA.safeParse(value),
+})

@@ -22,6 +22,7 @@ import {
 
 const document = {
   version: 2 as const,
+  schemaRevision: 2 as const,
   id: "doc-1",
   title: "Desktop document",
   content: [{ id: "node-1", type: "p", children: [{ text: "hello" }] }],
@@ -42,6 +43,28 @@ describe("desktop document storage", () => {
 
     expect(result).toEqual({ ok: true, document, cloudVersion: 1, filePath })
     expect(invokeMock).toHaveBeenCalledWith("read_underleaf_file", { path: filePath })
+  })
+
+  it("snapshots and upgrades a local pre-revision document before opening it", async () => {
+    const filePath = "/Users/test/Documents/Underleaf/legacy-v2.underleaf"
+    const legacy = {
+      ...document,
+      schemaRevision: undefined,
+      content: [{ id: "legacy-p", type: "paragraph", children: [{ text: "Migrated" }] }],
+    }
+    invokeMock.mockResolvedValue(JSON.stringify(legacy))
+
+    const result = await loadDocumentV2(filePath)
+
+    expect(result).toMatchObject({ ok: true, document: { schemaRevision: 2, content: [{ type: "p" }] } })
+    expect(invokeMock).toHaveBeenCalledWith("write_underleaf_file", {
+      path: `${filePath}.schema-1.backup`,
+      data: JSON.stringify(legacy),
+    })
+    expect(invokeMock).toHaveBeenCalledWith("write_underleaf_file", expect.objectContaining({
+      path: filePath,
+      data: expect.stringContaining('"schemaRevision": 2'),
+    }))
   })
 
   it("reports malformed native documents as invalid", async () => {

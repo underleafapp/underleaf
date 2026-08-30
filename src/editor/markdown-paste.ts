@@ -89,13 +89,13 @@ export async function handleMarkdownPaste(
   event.stopPropagation()
   let nodes: Value | null = null
   try {
-    const { markdownPasteToPlateValue, materializeMarkdownImages } = await import("@/editor/export/markdown")
-    nodes = markdownPasteToPlateValue(markdown, editorIds(editor))
+    const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
+    nodes = PlateMarkdownCodec.deserializeFragment(markdown, editorIds(editor))
     if (nodes && draftId) {
       // Use the same asset materializer as .md imports. Failure is non-fatal:
       // the parsed document is still inserted with its original image URL so
       // a bad network response never discards the user's pasted text.
-      await materializeMarkdownImages(nodes, draftId).catch(() => undefined)
+      await PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
     }
   } catch {
     insertLiteral(editor, text)

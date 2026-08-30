@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { Value } from "platejs"
+import { CURRENT_DOCUMENT_SCHEMA_REVISION } from "./migration"
 
 /**
  * UnderleafDocument V2 — canonical document format.
@@ -12,6 +13,7 @@ import type { Value } from "platejs"
  * publishing. Plate plugins/normalization enforce editor-level invariants.
  */
 export const CURRENT_DOCUMENT_VERSION = 2 as const
+export { CURRENT_DOCUMENT_SCHEMA_REVISION }
 
 export const VARIABLE_SCHEMA = z.object({
   key: z.string(),
@@ -43,18 +45,69 @@ export type PublishingSettings = z.infer<typeof PUBLISHING_SCHEMA>
 /** Plate persistence nodes are recursively checked at the storage boundary.
  * Plugin-specific fields remain open, but malformed descendants and duplicate
  * identities must never be written as a document that cannot be reopened. */
+/** Canonical persisted element vocabulary. Aliases are upgraded by the
+ * migration boundary before this schema is applied. */
+export const CANONICAL_ELEMENT_TYPES = [
+  "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "hr", "pagebreak",
+  "code_block", "code_line", "code_syntax", "table", "tr", "td", "th", "table_row", "table_cell", "table_header_cell",
+  "equation", "inline_equation", "callout", "toc", "img", "video", "audio", "file", "media_embed", "placeholder",
+  "mermaid", "drawing", "barchart", "toggle", "column_group", "column", "footnoteDefinition", "footnoteReference", "footnoteInput", "footnote",
+  "li", "lic", "a", "date",
+] as const
+
+const ELEMENT_TYPE_SCHEMA = z.enum(CANONICAL_ELEMENT_TYPES)
+
+/** Persisted, editable data contracts for the three product-owned blocks. */
+export const DRAWING_STROKE_SCHEMA = z.object({
+  id: z.number().finite(),
+  pen: z.string().min(1),
+  color: z.string().min(1),
+  size: z.number().finite().positive(),
+  opacity: z.number().finite().min(0).max(1),
+  points: z.array(z.array(z.number().finite()).min(2).max(3)).min(1),
+  erase: z.boolean().optional(),
+}).passthrough()
+
+export const DRAWING_NODE_DATA_SCHEMA = z.object({
+  strokes: z.array(DRAWING_STROKE_SCHEMA),
+  caption: z.string().optional(),
+}).passthrough()
+
+export const MERMAID_NODE_DATA_SCHEMA = z.object({
+  source: z.string(),
+  theme: z.enum(["default", "neutral", "forest", "dark"]).optional(),
+  caption: z.string().optional(),
+}).passthrough()
+
+export const BARCHART_NODE_DATA_SCHEMA = z.object({
+  title: z.string().optional(),
+  labels: z.array(z.string()),
+  datasets: z.array(z.object({
+    label: z.string().optional(),
+    data: z.array(z.number().finite()),
+    color: z.string().optional(),
+  }).passthrough()),
+  caption: z.string().optional(),
+}).passthrough()
+
+const CUSTOM_NODE_DATA_SCHEMAS: Partial<Record<(typeof CANONICAL_ELEMENT_TYPES)[number], z.ZodType<unknown>>> = {
+  drawing: DRAWING_NODE_DATA_SCHEMA,
+  mermaid: MERMAID_NODE_DATA_SCHEMA,
+  barchart: BARCHART_NODE_DATA_SCHEMA,
+}
+
 const PLATE_NODE_SCHEMA: z.ZodType<unknown> = z.lazy(() => z.union([
   z.object({ text: z.string() }).passthrough(),
   z.object({
     id: z.string().min(1).optional(),
-    type: z.string().min(1),
+    type: ELEMENT_TYPE_SCHEMA,
     children: z.array(PLATE_NODE_SCHEMA),
   }).passthrough(),
 ]))
 
 export const CONTENT_ELEMENT_SCHEMA = z.object({
   id: z.string().min(1),
-  type: z.string().min(1),
+  type: ELEMENT_TYPE_SCHEMA,
   children: z.array(PLATE_NODE_SCHEMA),
 }).passthrough()
 
@@ -63,6 +116,18 @@ export const CONTENT_SCHEMA = z.array(CONTENT_ELEMENT_SCHEMA).superRefine((nodes
   const visit = (value: unknown, path: Array<string | number>) => {
     if (!value || typeof value !== "object") return
     const node = value as { id?: unknown; children?: unknown }
+    const type = typeof (value as { type?: unknown }).type === "string"
+      ? (value as { type: string }).type
+      : null
+    const customSchema = type ? CUSTOM_NODE_DATA_SCHEMAS[type as keyof typeof CUSTOM_NODE_DATA_SCHEMAS] : undefined
+    if (customSchema) {
+      const result = customSchema.safeParse(value)
+      if (!result.success) {
+        for (const issue of result.error.issues) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...path, ...issue.path], message: issue.message })
+        }
+      }
+    }
     if (typeof node.id === "string") {
       if (ids.has(node.id)) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...path, "id"], message: "Duplicate node id" })
@@ -87,6 +152,7 @@ export const DOCUMENT_SNAPSHOT_DATA_SCHEMA = z.object({
 
 export const UNDERLEAF_DOCUMENT_SCHEMA = z.object({
   version: z.literal(CURRENT_DOCUMENT_VERSION),
+  schemaRevision: z.literal(CURRENT_DOCUMENT_SCHEMA_REVISION),
   id: z.string().min(1),
   title: z.string().max(500),
   content: CONTENT_SCHEMA,

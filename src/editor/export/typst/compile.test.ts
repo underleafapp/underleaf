@@ -1,53 +1,43 @@
 import { afterAll, describe, expect, it } from "vitest"
-import { compileWithRealTypst, pdfHasMagic, stopWasmServer, TINY_PNG } from "@/test/typst-wasm-server"
+import { compileWithRealTypst, pdfHasMagic, stopWasmServer } from "@/test/typst-wasm-server"
 import { goldenDocumentValue } from "../golden-document"
 import { plateToTypst } from "./serialize-document"
 import { TYPST_BLOCK_TYPES } from "./contract"
 
 afterAll(() => stopWasmServer())
 
-const TINY_SVG = new TextEncoder().encode(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="white"/></svg>',
-)
-
 const compileCases = [
   ...goldenDocumentValue
     .filter((node) => !["img", "mermaid", "drawing"].includes(node.type as string))
     .concat([
-      { id: "compile-paragraph", type: "paragraph", children: [{ text: "Paragraph alias" }] },
+      { id: "compile-paragraph", type: "p", children: [{ text: "Paragraph" }] },
       { id: "compile-h3", type: "h3", children: [{ text: "Heading 3" }] },
       { id: "compile-h4", type: "h4", children: [{ text: "Heading 4" }] },
       { id: "compile-h5", type: "h5", children: [{ text: "Heading 5" }] },
       { id: "compile-h6", type: "h6", children: [{ text: "Heading 6" }] },
-      { id: "compile-page-break", type: "page_break", children: [{ text: "" }] },
-      { id: "compile-chart", type: "chart", labels: ["A"], datasets: [{ label: "Series", data: [1] }], children: [{ text: "" }] },
+      { id: "compile-page-break", type: "pagebreak", children: [{ text: "" }] },
+      { id: "compile-chart", type: "barchart", labels: ["A"], datasets: [{ label: "Series", data: [1] }], children: [{ text: "" }] },
       {
         id: "compile-mermaid",
         type: "mermaid",
-        _imageId: "compile-mermaid",
-        _ext: "svg",
+        source: "flowchart LR\\nA-->B",
         children: [{ text: "" }],
       },
       {
         id: "compile-image-alias",
-        type: "image",
-        _imageId: "compile-image-alias",
-        _ext: "png",
+        type: "img",
         children: [{ text: "" }],
       },
       {
         id: "compile-drawing",
         type: "drawing",
-        _imageId: "compile-drawing",
-        _ext: "png",
+        strokes: [],
         children: [{ text: "" }],
       },
     ] as any),
   {
     id: "compile-image",
     type: "img",
-    _imageId: "compile-image",
-    _ext: "png",
     width: "75%",
     align: "end",
     children: [{ text: "" }],
@@ -110,7 +100,7 @@ const edgeCases = [
   { id: "edge-placeholder", type: "placeholder", name: "upload.png", children: [{ text: "" }] },
   {
     id: "edge-chart",
-    type: "chart",
+    type: "barchart",
     labels: ["A", "B"],
     datasets: [{ label: "Series", data: [-2, 3], color: "#123456" }],
     showValues: true,
@@ -128,37 +118,22 @@ const contractFixtures = TYPST_BLOCK_TYPES.map((type, index) => {
   if (type === "table") fixture.children = []
   if (type === "column_group") fixture.children = [{ type: "column", children: [{ text: "Column" }] }]
   if (type === "callout") fixture.children = [{ type: "p", children: [{ text: "Callout" }] }]
-  if (type === "blockquote" || type === "problem") fixture.children = [{ type: "p", children: [{ text: "Nested" }] }]
-  if (type === "chart" || type === "barchart") {
+  if (type === "blockquote") fixture.children = [{ type: "p", children: [{ text: "Nested" }] }]
+  if (type === "barchart") {
     fixture.labels = ["A"]
     fixture.datasets = [{ label: "Series", data: [1] }]
   }
   if (type === "equation" || type === "inline_equation") fixture.texExpression = "x^2"
-  if (type === "footnoteReference" || type === "footnote_reference" || type === "footnote") fixture.identifier = "missing"
-  if (type === "img" || type === "image") {
-    fixture._imageId = fixture.id
-    fixture._ext = "png"
-  }
-  if (type === "mermaid") {
-    fixture._imageId = fixture.id
-    fixture._ext = "svg"
-  }
-  if (type === "drawing") {
-    fixture._imageId = fixture.id
-    fixture._ext = "png"
-  }
+  if (type === "footnoteReference" || type === "footnote") fixture.identifier = "missing"
+  if (type === "mermaid") fixture.source = "flowchart LR\\nA-->B"
+  if (type === "drawing") fixture.strokes = []
   return fixture
 })
 
 describe("Plate to Typst compilation", { timeout: 120_000 }, () => {
   it("compiles the complete block matrix together", async () => {
     const { source } = plateToTypst(compileCases as any)
-    const outcome = await compileWithRealTypst(source, [
-      { path: "/images/compile-image.png", data: TINY_PNG },
-      { path: "/images/compile-image-alias.png", data: TINY_PNG },
-      { path: "/images/compile-mermaid.svg", data: TINY_SVG },
-      { path: "/images/compile-drawing.png", data: TINY_PNG },
-    ])
+    const outcome = await compileWithRealTypst(source)
 
     expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
     expect(pdfHasMagic(outcome.pdf)).toBe(true)
@@ -168,15 +143,7 @@ describe("Plate to Typst compilation", { timeout: 120_000 }, () => {
     "compiles %s",
     async (_name, node) => {
       const { source } = plateToTypst([node] as any)
-      const outcome = await compileWithRealTypst(
-        source,
-        ["img", "mermaid", "drawing"].includes(node.type as string)
-          ? [{
-              path: `/images/${node.id}.${node._ext}`,
-              data: node.type === "mermaid" ? TINY_SVG : TINY_PNG,
-            }]
-          : undefined,
-      )
+      const outcome = await compileWithRealTypst(source)
 
       expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
       expect(pdfHasMagic(outcome.pdf)).toBe(true)
@@ -205,11 +172,7 @@ describe("Plate to Typst compilation", { timeout: 120_000 }, () => {
     "compiles every declared contract type independently: %s",
     async (_name, node) => {
       const { source } = plateToTypst([node] as any)
-      const type = node.type as string
-      const media = ["img", "image", "mermaid", "drawing"].includes(type)
-        ? [{ path: `/images/${node.id}.${node._ext}`, data: type === "mermaid" ? TINY_SVG : TINY_PNG }]
-        : undefined
-      const outcome = await compileWithRealTypst(source, media)
+      const outcome = await compileWithRealTypst(source)
       expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
       expect(pdfHasMagic(outcome.pdf)).toBe(true)
     },

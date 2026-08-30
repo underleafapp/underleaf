@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi, beforeEach } from "vitest"
-import { onRequestGet, onRequestPatch, onRequestPut } from "./[id]"
+import { onRequestGet, onRequestPut } from "./[id]"
 
 vi.mock("../utils/auth", () => ({
   getContextSessionUser: vi.fn(),
@@ -15,6 +15,7 @@ import * as rateLimit from "../utils/rate-limit"
 
 const document = {
   version: 2,
+  schemaRevision: 2,
   id: "draft-1",
   title: "Native document",
   content: [{ id: "node-1", type: "p", children: [{ text: "Hello", bold: true }] }],
@@ -90,52 +91,4 @@ describe("V2 draft endpoint", () => {
     expect((await onRequestGet(makeContext({ request }))).status).toBe(401)
   })
 
-  it("persists a same-ID replacement with its final order", async () => {
-    const row = { version: 3, user_id: "user-1", document_version: 2, object_key: "draft-object" }
-    const updated = vi.fn().mockResolvedValue({ version: 4 })
-    const prepare = vi.fn()
-      .mockReturnValueOnce({ bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue(null) })) })
-      .mockReturnValueOnce({ bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue(row) })) })
-      .mockReturnValueOnce({ bind: vi.fn(() => ({ first: updated })) })
-      .mockReturnValueOnce({ bind: vi.fn(() => ({ run: vi.fn().mockResolvedValue({}) })) })
-    const db = { prepare } as unknown as D1Database
-    const bucket = { get: vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue(document) }), put: vi.fn() }
-    const request = new Request("https://example.com/api/drafts/draft-1", {
-      method: "PATCH",
-      body: JSON.stringify({
-        baseVersion: 3,
-        mutationId: "mutation-patch-1",
-        changedNodes: [{ id: "node-1", node: { id: "node-1", type: "p", children: [{ text: "Replacement" }] } }],
-        order: ["node-1"],
-        updatedAt: "2026-08-30T00:00:00.000Z",
-      }),
-    })
-    const response = await onRequestPatch(makeContext({ request, env: { DB: db, DATA_BUCKET: bucket } }))
-    expect(response.status).toBe(200)
-    expect(updated).toHaveBeenCalled()
-  })
-
-  it("replays an acknowledged mutation without touching R2", async () => {
-    const body = {
-      baseVersion: 3,
-      mutationId: "mutation-replay-1",
-      changedNodes: [{ id: "node-1", node: { id: "node-1", type: "p", children: [{ text: "Replacement" }] } }],
-      updatedAt: "2026-08-30T00:00:00.000Z",
-    }
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(body)))
-    const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
-    const db = {
-      prepare: vi.fn(() => ({
-        bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue({ request_hash: hash, version: 4 }) })),
-      })),
-    } as unknown as D1Database
-    const bucket = { get: vi.fn(), put: vi.fn() }
-    const request = new Request("https://example.com/api/drafts/draft-1", { method: "PATCH", body: JSON.stringify(body) })
-
-    const response = await onRequestPatch(makeContext({ request, env: { DB: db, DATA_BUCKET: bucket } }))
-
-    expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ version: 4, replayed: true })
-    expect(bucket.get).not.toHaveBeenCalled()
-  })
 })

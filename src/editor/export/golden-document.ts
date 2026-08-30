@@ -4,7 +4,7 @@ import type { Value } from "platejs"
  * The golden test document (plan §35): one curated Plate value exercising
  * every supported native feature. Acceptance fixture for markdown/HTML/DOCX
  * export round trips today; the Typst serializer joins in PR 6 and custom
- * Underleaf nodes (mermaid, problem, chart…) extend it in later phases.
+ * Underleaf nodes (mermaid, drawing, chart…) extend it in later phases.
  */
 export const goldenDocumentValue: Value = [
   {
@@ -178,7 +178,7 @@ export const goldenDocumentValue: Value = [
   {
     id: "golden-h2-custom",
     type: "h2",
-    children: [{ text: "Custom and academic" }],
+    children: [{ text: "Custom blocks" }],
   },
   {
     id: "golden-pagebreak",
@@ -209,43 +209,4 @@ export const goldenDocumentValue: Value = [
     caption: "Revenue Chart",
     children: [{ text: "" }],
   },
-  {
-    id: "golden-problem",
-    type: "problem",
-    number: "1",
-    children: [
-      {
-        id: "golden-prob-q",
-        type: "problem_question",
-        children: [
-          {
-            type: "p",
-            children: [{ text: "Calculate the energy released." }],
-          },
-        ],
-      },
-      {
-        id: "golden-prob-s",
-        type: "problem_solution",
-        children: [
-          {
-            type: "p",
-            children: [{ text: "Using Einstein's relation, we find " }, { type: "inline_equation", texExpression: "E = mc^2", children: [{ text: "" }] }, { text: "." }],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: "golden-definition",
-    type: "definition",
-    title: "Definition 1: Conservation of Energy",
-    children: [
-      {
-        type: "p",
-        children: [{ text: "Energy cannot be created or destroyed." }],
-      },
-    ],
-  },
 ]
-

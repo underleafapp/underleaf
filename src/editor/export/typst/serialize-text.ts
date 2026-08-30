@@ -140,8 +140,7 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
         out += dateStr ? escapeTypst(dateStr) : serializeInline((node.children ?? []) as unknown[], ctx)
         break
       }
-      case "footnote":
-      case "footnote_reference": {
+      case "footnote": {
         const identifier = typeof node.identifier === "string" ? node.identifier : ""
         const definition = identifier ? ctx.footnotes.get(identifier) : undefined
         const inner = definition ?? serializeInline((node.children ?? []) as unknown[], ctx)

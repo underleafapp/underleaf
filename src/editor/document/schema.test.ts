@@ -13,6 +13,7 @@ function stripKeys(document: object, keys: string[]) {
 
 const validDocument = {
   version: 2,
+  schemaRevision: 2,
   id: "doc-1",
   title: "My document",
   content: [
@@ -58,12 +59,12 @@ describe("UNDERLEAF_DOCUMENT_SCHEMA", () => {
     expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse(noType).success).toBe(false)
   })
 
-  it("does not deep-validate nested children (Plate normalization owns invariants)", () => {
+  it("rejects retired and alias element types", () => {
     const nested = {
       ...validDocument,
       content: [{ id: "n-1", type: "problem", children: [{ type: "p", children: [{ text: "x" }] }] }],
     }
-    expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse(nested).success).toBe(true)
+    expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse(nested).success).toBe(false)
   })
 
   it("rejects malformed descendants and duplicate nested identities", () => {

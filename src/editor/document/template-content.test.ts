@@ -51,7 +51,7 @@ describe("template content producers", () => {
 
     expect(welcome.content.some((node: any) => node.type === "barchart")).toBe(true)
     expect(welcome.content.some((node: any) => node.type === "callout" && node.children[0].children.some((child: any) => child.bold))).toBe(true)
-    expect(technical.content.some((node: any) => node.type === "definition" && node.title === "Term")).toBe(true)
+    expect(technical.content.some((node: any) => node.type === "callout" && node.variant === "info")).toBe(true)
     expect(lab.content.some((node: any) => node.type === "table" && node.caption === "Experimental results")).toBe(true)
   })
 })

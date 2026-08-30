@@ -7,6 +7,7 @@ import {
   UNDERLEAF_DOCUMENT_SCHEMA,
   type UnderleafDocument,
 } from "./schema"
+import { migrateDocumentToCurrent } from "./migration"
 import { markPerformance, measurePerformance } from "@/lib/performance"
 
 export class DocumentStorageError extends Error {
@@ -65,24 +66,6 @@ export interface SaveDocumentV2Options {
   mutationId?: string
 }
 
-export type DocumentNodePatch =
-  | { id: string; node: unknown }
-  | { id: string; delete: true }
-
-export interface PatchDocumentRequest {
-  baseVersion: number
-  mutationId: string
-  changedNodes?: DocumentNodePatch[]
-  order?: string[]
-  metadata?: {
-    title?: string
-    folderId?: string | null
-    publishing?: UnderleafDocument["publishing"]
-    variables?: UnderleafDocument["variables"]
-  }
-  updatedAt: string
-}
-
 const MAX_DOCUMENT_BODY_BYTES = 60_000
 
 /** Native desktop document identifiers are absolute paths ending in .underleaf. */
@@ -104,27 +87,32 @@ function localPathInDirectory(directory: string, title: string): string {
   return `${directory.replace(/[\\/]+$/, "")}/${localDocumentName(title)}`
 }
 
-function parseLocalDocument(raw: string, id: string): LoadDocumentV2Result {
+function parseLocalDocument(raw: string, id: string): { result: LoadDocumentV2Result; migrated: boolean; document?: UnderleafDocument } {
   let body: unknown
   try {
     body = JSON.parse(raw)
   } catch {
-    return { ok: false, reason: "invalid" }
+    return { result: { ok: false, reason: "invalid" }, migrated: false }
   }
 
   if (!body || typeof body !== "object" || (body as Record<string, unknown>).version !== 2) {
-    return { ok: false, reason: "legacy-format" }
+    return { result: { ok: false, reason: "legacy-format" }, migrated: false }
   }
 
-  const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(body)
+  const migratedValue = migrateDocumentToCurrent(body)
+  const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(migratedValue)
   if (!parsed.success) {
     logger.warn(`[document/storage] invalid local V2 document payload for ${id}`, {
       issues: parsed.error.issues.slice(0, 5),
     })
-    return { ok: false, reason: "invalid" }
+    return { result: { ok: false, reason: "invalid" }, migrated: false }
   }
 
-  return { ok: true, document: parsed.data, cloudVersion: 1, filePath: id }
+  return {
+    result: { ok: true, document: parsed.data, cloudVersion: 1, filePath: id },
+    migrated: JSON.stringify(body) !== JSON.stringify(parsed.data),
+    document: parsed.data,
+  }
 }
 
 export async function loadLocalDocumentV2(
@@ -135,7 +123,20 @@ export async function loadLocalDocumentV2(
   try {
     const raw = await invoke<string>("read_underleaf_file", { path: filePath })
     if (options.signal?.aborted) throw new DOMException("Document load aborted", "AbortError")
-    return parseLocalDocument(raw, filePath)
+    const parsed = parseLocalDocument(raw, filePath)
+    if (parsed.result.ok && parsed.migrated && parsed.document) {
+      // A local migration must be recoverable even if a later app version is
+      // interrupted. Keep the exact original payload beside the document.
+      await invoke("write_underleaf_file", {
+        path: `${filePath}.schema-1.backup`,
+        data: raw,
+      })
+      await invoke("write_underleaf_file", {
+        path: filePath,
+        data: JSON.stringify(parsed.document, null, 2),
+      })
+    }
+    return parsed.result
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err
     const message = err instanceof Error ? err.message : String(err)
@@ -262,44 +263,6 @@ export async function saveDocumentV2(
   return { version: data.version ?? 1 }
 }
 
-export async function patchDocumentV2(
-  id: string,
-  patch: PatchDocumentRequest,
-  options: { keepalive?: boolean } = {},
-): Promise<{ version: number }> {
-  if (!id || !Number.isInteger(patch.baseVersion) || patch.baseVersion < 1 || !patch.mutationId) {
-    throw new DocumentStorageError("Cannot save an invalid document patch")
-  }
-  const body = JSON.stringify(patch)
-  const bytes = new TextEncoder().encode(body).byteLength
-  markPerformance("underleaf.save-patch-start", { payloadBytes: bytes })
-  const started = typeof performance !== "undefined" ? performance.now() : 0
-  const res = await fetchDocumentSave(getApiUrl(`/api/drafts/${id}`), {
-    method: "PATCH",
-    headers: apiHeaders(),
-    credentials: "same-origin",
-    body,
-    ...(options.keepalive && bytes <= MAX_DOCUMENT_BODY_BYTES ? { keepalive: true } : {}),
-  })
-  if (!res.ok) {
-    const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
-    const code = typeof errorBody.code === "string" ? errorBody.code : undefined
-    if (res.status === 409) {
-      throw new DocumentStorageError(
-        "This document was modified by someone else. Choose how to recover your local changes.",
-        res,
-        code,
-      )
-    }
-    throw new DocumentStorageError((errorBody.error as string) || `Failed to patch document (${res.status})`, res, code)
-  }
-  const data = await res.json().catch(() => ({})) as { version?: number }
-  markPerformance("underleaf.save-patch-complete", {
-    durationMs: started > 0 ? Math.round(performance.now() - started) : null,
-  })
-  return { version: data.version ?? patch.baseVersion + 1 }
-}
-
 export async function loadDocumentV2(
   id: string,
   options: LoadDocumentV2Options = {},
@@ -338,7 +301,7 @@ export async function loadDocumentV2(
         return { ok: false, reason: "invalid" }
       }
 
-      const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(body)
+      const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(migrateDocumentToCurrent(body))
       if (!parsed.success) {
         logger.warn(`[document/storage] invalid V2 document payload for ${id}`, {
           issues: parsed.error.issues.slice(0, 5),

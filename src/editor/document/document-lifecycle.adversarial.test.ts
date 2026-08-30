@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest"
 import {
   UNDERLEAF_DOCUMENT_SCHEMA,
   CURRENT_DOCUMENT_VERSION,
+  CURRENT_DOCUMENT_SCHEMA_REVISION,
   createEmptyContent,
   type UnderleafDocument,
 } from "./schema"
@@ -9,6 +10,7 @@ import { validateUnderleafFile } from "@/lib/validation"
 
 const makeValidDoc = (overrides: Partial<UnderleafDocument> = {}): UnderleafDocument => ({
   version: CURRENT_DOCUMENT_VERSION,
+  schemaRevision: CURRENT_DOCUMENT_SCHEMA_REVISION,
   id: "doc-adv-1",
   title: "Adversarial Document Test",
   content: [
@@ -137,6 +139,7 @@ describe("Document Lifecycle & Schema Boundary Adversarial Tests", () => {
     it("handles prototype pollution payloads safely without contaminating object prototype", () => {
       const maliciousJson = JSON.stringify({
         version: 2,
+        schemaRevision: 2,
         id: "doc-pollute",
         title: "Pollution Attempt",
         content: [{ id: "n1", type: "p", children: [{ text: "Safe" }] }],
