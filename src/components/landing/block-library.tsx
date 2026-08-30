@@ -11,6 +11,7 @@ import {
   ListNumbersIcon,
   NotePencilIcon,
   MinusIcon,
+  NetworkIcon,
 } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 
@@ -27,6 +28,7 @@ const BLOCK_TYPES_SHOWCASE = [
   { id: "definition", icon: BookBookmarkIcon, title: "Definition Lists", description: "Term/definition pairs for glossaries, in inline or card format." },
   { id: "lists", icon: ListNumbersIcon, title: "Lists", description: "Full bullet and numbered lists with custom start numbers." },
   { id: "footnotes", icon: NotePencilIcon, title: "Footnotes", description: "Add numbered footnotes anywhere in your document." },
+  { id: "mermaid", icon: NetworkIcon, title: "Mermaid Diagrams", description: "Turn diagram code into clean, publication-ready visuals." },
   { id: "dividers", icon: MinusIcon, title: "Dividers & Page Breaks", description: "Control document flow with spacers, dividers, and explicit page breaks." },
 ]
 

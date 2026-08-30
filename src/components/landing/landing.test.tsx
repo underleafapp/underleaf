@@ -13,6 +13,9 @@ import { LogoStrip } from "./logo-strip"
 import { LandingScreenshot } from "./landing-screenshot"
 import { AiAgent } from "./ai-agent"
 import { BlockLibrary } from "./block-library"
+import { ProductPillars } from "./product-pillars"
+import { TemplatesShowcase } from "./templates-showcase"
+import { ImportExport } from "./import-export"
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, ...props }: { children?: React.ReactNode; to?: string }) => (
@@ -27,7 +30,7 @@ vi.mock("@/lib/auth", () => ({
 describe("landing components", () => {
   it("LandingHero renders the headline and renders children", () => {
     render(<LandingHero><span data-testid="hero-child">CTA</span></LandingHero>)
-    expect(screen.getByText(/turn your work into/i)).toBeInTheDocument()
+    expect(screen.getByText(/write better documents/i)).toBeInTheDocument()
     expect(screen.getByTestId("hero-child")).toBeInTheDocument()
   })
 
@@ -55,12 +58,12 @@ describe("landing components", () => {
 
   it("HowItWorks renders the section title and steps", () => {
     render(<HowItWorks />)
-    expect(screen.getByText("Write once, export anywhere")).toBeInTheDocument()
+    expect(screen.getByText("From rough idea to finished work")).toBeInTheDocument()
   })
 
   it("LandingFeatures renders the section heading", () => {
     render(<LandingFeatures />)
-    expect(screen.getByText("Bring work in, send it out")).toBeInTheDocument()
+    expect(screen.getByText("A workspace that keeps up with you")).toBeInTheDocument()
   })
 
   it("LandingTestimonials renders testimonials", () => {
@@ -117,5 +120,19 @@ describe("landing components", () => {
     const { container } = render(<BlockLibrary />)
     expect(container.firstChild).toBeInTheDocument()
     expect(screen.getByText("Every block you need")).toBeInTheDocument()
+  })
+
+  it("renders the V2 workspace pillars and templates", () => {
+    render(<><ProductPillars /><TemplatesShowcase /></>)
+    expect(screen.getByText("More than an export button")).toBeInTheDocument()
+    expect(screen.getByText("Start with structure, not a blank page")).toBeInTheDocument()
+    expect(screen.getByText("Lab report")).toBeInTheDocument()
+  })
+
+  it("renders the import and export formats", () => {
+    render(<ImportExport />)
+    expect(screen.getByText("Bring in")).toBeInTheDocument()
+    expect(screen.getByText("Take out")).toBeInTheDocument()
+    expect(screen.getByText(/PDF compilation runs in your browser/i)).toBeInTheDocument()
   })
 })

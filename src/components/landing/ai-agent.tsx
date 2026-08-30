@@ -48,10 +48,10 @@ export function AiAgent() {
   }, [agentInView, agentLoading])
 
   return (
-    <section className="w-full max-w-4xl mx-auto">
+    <section id="ai" className="w-full max-w-5xl mx-auto">
       <SectionHeading
-        title="An agent that understands you"
-        description="Describe changes in English and the AI builds, rewrites, and fixes it for you."
+        title="An AI co-pilot for the whole document"
+        description="Describe what should change in plain English. Underleaf can work across your canvas, not just suggest a sentence."
       />
 
       <div ref={agentRef} className="flex flex-col items-center text-center max-w-2xl mx-auto mt-10 mb-12">
@@ -66,10 +66,10 @@ export function AiAgent() {
             <MultiStepLoader
               loadingStates={[
                 { text: "Reading your document..." },
-                { text: "Adding blocks to canvas..." },
-                { text: "Arranging content..." },
-                { text: "Polishing typography..." },
-                { text: "Ready!" },
+                { text: "Planning the changes..." },
+                { text: "Updating the canvas..." },
+                { text: "Checking the structure..." },
+                { text: "Ready for your review" },
               ]}
               loading={agentLoading}
               duration={1800}
