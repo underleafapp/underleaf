@@ -5,6 +5,10 @@ import { createStaticEditor } from "platejs/static"
 
 import { StaticEditorKit } from "@/editor/static-editor-kit"
 import { uploadWithRetry } from "@/lib/upload-service"
+import { CONTENT_SCHEMA } from "@/editor/document/schema"
+import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
+
+export { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
 
 function createMarkdownEditor(value?: Value) {
   return createStaticEditor({ plugins: StaticEditorKit, ...(value ? { value } : {}) })
@@ -40,6 +44,54 @@ export function markdownToPlateValue(markdown: string): Value {
   const editor = createMarkdownEditor()
   const val = editor.getApi(MarkdownPlugin).markdown.deserialize(markdown)
   return ensureContentIds(val)
+}
+
+function assignFreshElementIds(value: unknown, usedIds: Set<string>): unknown {
+  if (Array.isArray(value)) {
+    return value.map((node) => assignFreshElementIds(node, usedIds))
+  }
+  if (!value || typeof value !== "object") return value
+  const node = value as Record<string, unknown>
+  const isElement = typeof node.type === "string" && Array.isArray(node.children)
+  const children = Array.isArray(node.children)
+    ? node.children.map((child) => assignFreshElementIds(child, usedIds))
+    : node.children
+  if (!isElement) return { ...node, ...(children ? { children } : {}) }
+
+  // Pasted fragments are independent content. Always assigning a fresh id
+  // eliminates collisions with the live document and among parser extensions.
+  const generated = crypto.randomUUID()
+  let id = generated
+  let collision = 1
+  // Test environments and hardened browser contexts can supply a deterministic
+  // UUID shim. Suffix rather than repeatedly calling it forever.
+  while (usedIds.has(id)) id = `${generated}-${collision++}`
+  usedIds.add(id)
+  return { ...node, id, ...(children ? { children } : {}) }
+}
+
+/**
+ * Markdown → validated, collision-free Plate fragment for the interactive
+ * editor. `null` means the caller should allow Plate's normal plain-text or
+ * rich-content paste behaviour instead.
+ */
+export function markdownPasteToPlateValue(markdown: string, existingIds: Iterable<string>): Value | null {
+  if (!isClearlyStructuredMarkdown(markdown) || hasUnsafeMarkdownPasteSyntax(markdown)) return null
+  try {
+    const usedIds = new Set(existingIds)
+    const value = assignFreshElementIds(markdownToPlateValue(markdown), usedIds) as Value
+    const parsed = CONTENT_SCHEMA.safeParse(value)
+    return parsed.success ? parsed.data as Value : null
+  } catch {
+    return null
+  }
+}
+
+/** Shared Markdown file-import path used by every entry point. */
+export async function importMarkdownToPlateValue(markdown: string, draftId: string, signal?: AbortSignal): Promise<Value> {
+  const value = markdownToPlateValue(markdown)
+  await materializeMarkdownImages(value, draftId, signal)
+  return value
 }
 
 export class MarkdownAssetError extends Error {

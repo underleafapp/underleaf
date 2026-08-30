@@ -1,0 +1,69 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { onRequestPost } from "./index"
+
+vi.mock("../../../utils/auth", () => ({ getSessionUser: vi.fn() }))
+vi.mock("../../../utils/rate-limit", () => ({ isRateLimited: vi.fn() }))
+
+import { getSessionUser } from "../../../utils/auth"
+import { isRateLimited } from "../../../utils/rate-limit"
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(getSessionUser).mockResolvedValue({ user: { id: "user-1" } } as any)
+  vi.mocked(isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+})
+
+describe("V2 snapshot endpoint", () => {
+  it("uses validated snapshot data as the source of title and node count", async () => {
+    const statements: string[] = []
+    const bindings: unknown[][] = []
+    const db = {
+      prepare: vi.fn((sql: string) => {
+        statements.push(sql)
+        return {
+          bind: (...values: unknown[]) => {
+            bindings.push(values)
+            return {
+              first: vi.fn().mockResolvedValue({ document_version: 2 }),
+              run: vi.fn().mockResolvedValue({}),
+            }
+          },
+        }
+      }),
+    } as unknown as D1Database
+    const request = new Request("https://example.test/api/drafts/draft-1/snapshots", {
+      method: "POST",
+      body: JSON.stringify({
+        id: "snapshot-1",
+        // These duplicate presentation fields must not override snapshot data.
+        title: "untrusted title",
+        nodeCount: 999,
+        type: "manual_save",
+        data: {
+          title: "Canonical snapshot title",
+          content: [
+            { id: "one", type: "p", children: [{ text: "one" }] },
+            { id: "two", type: "p", children: [{ text: "two" }] },
+          ],
+          publishing: {},
+          variables: [],
+        },
+      }),
+    })
+    const response = await onRequestPost({
+      request,
+      env: { DB: db },
+      params: { id: "draft-1" },
+      data: { logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } },
+    } as any)
+
+    expect(response.status).toBe(200)
+    expect(statements.join("\n")).toContain("node_count")
+    const insertBindings = bindings.find((values) => values.includes("snapshot-1"))
+    expect(insertBindings).toContain("Canonical snapshot title")
+    expect(insertBindings).toContain(2)
+    expect(insertBindings).not.toContain("untrusted title")
+    expect(insertBindings).not.toContain(999)
+  })
+})

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   loadDocumentSnapshots,
   loadDocumentV2,
+  patchDocumentV2,
   saveDocumentSnapshot,
   saveDocumentV2,
 } from "./storage"
@@ -40,6 +41,7 @@ describe("saveDocumentV2", () => {
     expect(body.version).toBe(2)
     expect(body.content[0].id).toBe("n-1")
     expect(body.clientVersion).toBe(3)
+    expect(typeof body.mutationId).toBe("string")
     expect(version).toBe(7)
   })
 
@@ -49,6 +51,23 @@ describe("saveDocumentV2", () => {
     ))
 
     await expect(saveDocumentV2(document)).rejects.toThrow(/modified by someone else/)
+  })
+
+  it("retries a transient PATCH with the same mutation id", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ error: "temporary" }, 500))
+      .mockResolvedValueOnce(jsonResponse({ success: true, version: 5, replayed: true }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await expect(patchDocumentV2("doc-1", {
+      baseVersion: 4,
+      mutationId: "mutation-retry-1",
+      changedNodes: [{ id: "n-1", node: document.content[0] }],
+      updatedAt: document.updatedAt,
+    })).resolves.toEqual({ version: 5 })
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(fetchMock.mock.calls[1]?.[1]?.body)
   })
 })
 

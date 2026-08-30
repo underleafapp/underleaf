@@ -14,6 +14,7 @@ import { DocumentEditorHeader } from '@/components/document-editor-header';
 import { AppSidebar } from '@/components/app-sidebar';
 import { EditorBlocksNav } from '@/components/editor-blocks-nav';
 import { useUnderleafEditor } from '@/editor/create-editor';
+import { handleMarkdownPaste } from '@/editor/markdown-paste';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import {
   useDocument,
@@ -327,6 +328,10 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
     [editor]
   );
 
+  const handleEditorPaste = useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
+    void handleMarkdownPaste(event, editor, document.id)
+  }, [document.id, editor]);
+
   return (
     <TooltipProvider>
       <div className="flex flex-col h-dvh overflow-hidden select-text bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
@@ -452,6 +457,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                           variant="default"
                           placeholder="Start writing, or type '/' for commands…"
                           spellCheck
+                          onPaste={handleEditorPaste}
                         />
                       </EditorContainer>
                     </main>

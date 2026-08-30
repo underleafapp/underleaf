@@ -95,15 +95,15 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!parsed.ok) return parsed.response
     const body = parsed.body
 
-    if (!body.id || !body.data) {
-      return json({ error: "Missing required fields: id, data" }, 400, cors)
+    if (typeof body.id !== "string" || !body.id || !body.data) {
+      return json({ error: "Missing required fields: id, data", code: "SNAPSHOT_VALIDATION_FAILED" }, 400, cors)
     }
 
     const snapshotValidation = documentSnapshotDataSchema.safeParse(body.data)
-    if (!snapshotValidation.success) return json({ error: "Invalid V2 snapshot data" }, 400, cors)
+    if (!snapshotValidation.success) return json({ error: "Invalid V2 snapshot data", code: "SNAPSHOT_VALIDATION_FAILED" }, 400, cors)
 
     if (serializedSize(body.data) > MAX_SNAPSHOT_DATA) {
-      return json({ error: "Snapshot data exceeds " + (MAX_SNAPSHOT_DATA / 1024 / 1024) + " MB limit" }, 400, cors)
+      return json({ error: "Snapshot data exceeds " + (MAX_SNAPSHOT_DATA / 1024 / 1024) + " MB limit", code: "SNAPSHOT_LIMIT_EXCEEDED" }, 400, cors)
     }
 
     const now = Math.floor(Date.now() / 1000)
@@ -123,18 +123,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
          label = excluded.label,
          data = excluded.data`
     ).bind(
-      String(body.id),
+      body.id,
       userId,
       draftId,
       now,
-      String(body.title ?? "Snapshot"),
-      typeof body.nodeCount === "number" ? body.nodeCount : 0,
-      String(body.type ?? "auto_save"),
+      snapshotValidation.data.title,
+      snapshotValidation.data.content.length,
+      body.type === "manual_save" ? "manual_save" : "auto_save",
       body.agentSessionId ? String(body.agentSessionId) : null,
       typeof body.agentTurnIndex === "number" ? body.agentTurnIndex : null,
       body.parentSnapshotId ? String(body.parentSnapshotId) : null,
       body.label ? String(body.label) : null,
-      JSON.stringify(body.data),
+      JSON.stringify(snapshotValidation.data),
       now,
     ).run()
 
@@ -152,6 +152,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
          )`
     ).bind(userId, draftId, userId, draftId, MAX_SNAPSHOTS_PER_DRAFT).run()
 
+    logger.info("Snapshot saved", { draftId, snapshotId: body.id, nodeCount: snapshotValidation.data.content.length })
     return json({ success: true, id: body.id }, 200, cors)
   } catch (err) {
     logger.error("Failed to save snapshot", { error: err, draftId })

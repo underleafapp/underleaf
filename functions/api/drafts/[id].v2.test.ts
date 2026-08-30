@@ -75,9 +75,9 @@ describe("V2 draft endpoint", () => {
   })
 
   it("rejects a legacy indexed document instead of overwriting it", async () => {
-    const { db } = makeDb([{ user_id: "user-1", document_version: 1 }])
+    const { db } = makeDb([null, { user_id: "user-1", document_version: 1 }])
     const request = new Request("https://example.com/api/drafts/draft-1", {
-      method: "PUT", body: JSON.stringify(document),
+      method: "PUT", body: JSON.stringify({ ...document, mutationId: "mutation-legacy-1" }),
     })
     const response = await onRequestPut(makeContext({ request, env: { DB: db, DATA_BUCKET: { get: vi.fn(), put: vi.fn() } } }))
     expect(response.status).toBe(415)
@@ -93,18 +93,18 @@ describe("V2 draft endpoint", () => {
   it("persists a same-ID replacement with its final order", async () => {
     const row = { version: 3, user_id: "user-1", document_version: 2, object_key: "draft-object" }
     const updated = vi.fn().mockResolvedValue({ version: 4 })
-    const first = vi.fn()
-      .mockResolvedValueOnce(row)
-      .mockResolvedValueOnce({ version: 4 })
     const prepare = vi.fn()
-      .mockReturnValueOnce({ bind: vi.fn(() => ({ first })) })
+      .mockReturnValueOnce({ bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue(null) })) })
+      .mockReturnValueOnce({ bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue(row) })) })
       .mockReturnValueOnce({ bind: vi.fn(() => ({ first: updated })) })
+      .mockReturnValueOnce({ bind: vi.fn(() => ({ run: vi.fn().mockResolvedValue({}) })) })
     const db = { prepare } as unknown as D1Database
     const bucket = { get: vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue(document) }), put: vi.fn() }
     const request = new Request("https://example.com/api/drafts/draft-1", {
       method: "PATCH",
       body: JSON.stringify({
         baseVersion: 3,
+        mutationId: "mutation-patch-1",
         changedNodes: [{ id: "node-1", node: { id: "node-1", type: "p", children: [{ text: "Replacement" }] } }],
         order: ["node-1"],
         updatedAt: "2026-08-30T00:00:00.000Z",
@@ -113,5 +113,29 @@ describe("V2 draft endpoint", () => {
     const response = await onRequestPatch(makeContext({ request, env: { DB: db, DATA_BUCKET: bucket } }))
     expect(response.status).toBe(200)
     expect(updated).toHaveBeenCalled()
+  })
+
+  it("replays an acknowledged mutation without touching R2", async () => {
+    const body = {
+      baseVersion: 3,
+      mutationId: "mutation-replay-1",
+      changedNodes: [{ id: "node-1", node: { id: "node-1", type: "p", children: [{ text: "Replacement" }] } }],
+      updatedAt: "2026-08-30T00:00:00.000Z",
+    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(body)))
+    const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
+    const db = {
+      prepare: vi.fn(() => ({
+        bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue({ request_hash: hash, version: 4 }) })),
+      })),
+    } as unknown as D1Database
+    const bucket = { get: vi.fn(), put: vi.fn() }
+    const request = new Request("https://example.com/api/drafts/draft-1", { method: "PATCH", body: JSON.stringify(body) })
+
+    const response = await onRequestPatch(makeContext({ request, env: { DB: db, DATA_BUCKET: bucket } }))
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ version: 4, replayed: true })
+    expect(bucket.get).not.toHaveBeenCalled()
   })
 })

@@ -202,6 +202,18 @@ CREATE TABLE IF NOT EXISTS version_snapshots (
 CREATE INDEX IF NOT EXISTS idx_version_snapshots_draft ON version_snapshots(user_id, draft_id, timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_version_snapshots_agent ON version_snapshots(agent_session_id) WHERE agent_session_id IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS draft_save_receipts (
+  user_id TEXT NOT NULL,
+  draft_id TEXT NOT NULL,
+  mutation_id TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, draft_id, mutation_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_draft_save_receipts_created_at ON draft_save_receipts(created_at);
+
 CREATE TABLE IF NOT EXISTS uploads (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,

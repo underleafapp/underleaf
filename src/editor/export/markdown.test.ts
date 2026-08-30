@@ -22,7 +22,7 @@ vi.mock("@/lib/upload-service", () => ({
 }))
 
 import { goldenDocumentValue } from "./golden-document"
-import { ensureContentIds, markdownToPlateValue, materializeMarkdownImages, MarkdownAssetError, plateToMarkdown } from "./markdown"
+import { ensureContentIds, importMarkdownToPlateValue, markdownPasteToPlateValue, markdownToPlateValue, materializeMarkdownImages, MarkdownAssetError, plateToMarkdown } from "./markdown"
 import { uploadWithRetry } from "@/lib/upload-service"
 
 describe("plateToMarkdown", () => {
@@ -163,6 +163,47 @@ describe("markdownToPlateValue", () => {
     expect(callout).toMatchObject({ type: "callout", variant: "tip" })
     expect(callout?.children.some((child: any) => child.type === "p" && child.children.some((leaf: any) => leaf.bold))).toBe(true)
     expect(callout?.children.some((child: any) => child.listStyleType === "disc")).toBe(true)
+  })
+})
+
+describe("markdownPasteToPlateValue", () => {
+  it("converts clearly structured Markdown and assigns identities that cannot collide with the document", () => {
+    const value = markdownPasteToPlateValue(
+      "# Pasted plan\n\n- first\n- second\n\n| A | B |\n|---|---|\n| 1 | 2 |",
+      ["existing-id"],
+    )
+    expect(value).not.toBeNull()
+    expect(value?.some((node) => node.type === "h1")).toBe(true)
+    expect(value?.some((node) => node.type === "table")).toBe(true)
+    const ids = value?.map((node) => node.id) ?? []
+    expect(ids).not.toContain("existing-id")
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it("does not reinterpret ambiguous text or unsafe MDX/HTML paste", () => {
+    expect(markdownPasteToPlateValue("# single line", [])).toBeNull()
+    expect(markdownPasteToPlateValue("import Component from './component'\n\n# Heading", [])).toBeNull()
+    expect(markdownPasteToPlateValue("<script>alert(1)</script>\n\n# Heading", [])).toBeNull()
+  })
+
+  it("uses the same materializing import path for Markdown files", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      blob: async () => new Blob(["image"], { type: "image/png" }),
+    } as Response)
+    vi.mocked(uploadWithRetry).mockResolvedValue({
+      url: "/api/uploads/imported-markdown-image",
+      contentType: "image/png",
+      key: "markdown-image",
+    })
+
+    const value = await importMarkdownToPlateValue("# Imported\n\n![Image](https://example.test/figure.png)", "draft-import")
+
+    expect(value[0]).toMatchObject({ type: "h1" })
+    expect(value.some((node) => (node as { url?: string }).url === "/api/uploads/imported-markdown-image")).toBe(true)
+    fetchMock.mockRestore()
+    vi.mocked(uploadWithRetry).mockReset()
   })
 })
 
