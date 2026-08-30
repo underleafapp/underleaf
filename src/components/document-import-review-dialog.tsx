@@ -9,6 +9,13 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { importModelToPlateValue } from "@/lib/import-model-to-plate"
 import type { DocumentImportResult, ImportItem } from "@/lib/import-model"
+import {
+  IMPORT_ITEM_LABELS,
+  importConfidenceTone,
+  importItemEditableValue,
+  importItemPreview,
+  withImportItemText,
+} from "@/lib/import-review-item"
 import { PdfImportReviewDialog, type PdfImportLimits } from "@/components/pdf-import-review-dialog"
 
 interface DocumentImportReviewDialogProps {
@@ -24,20 +31,6 @@ interface DocumentImportReviewDialogProps {
   onCloudOcr?: (pageNumbers: number[]) => Promise<void>
 }
 
-const labels: Record<ImportItem["kind"], string> = {
-  heading: "Heading",
-  paragraph: "Paragraph",
-  list: "List",
-  code: "Code",
-  math: "Math",
-  table: "Table",
-  image: "Image",
-  blockquote: "Quote",
-  footnote: "Footnote",
-  hr: "Divider",
-  pagebreak: "Page break",
-}
-
 function iconFor(kind: ImportItem["kind"]) {
   switch (kind) {
     case "heading": return TextHIcon
@@ -51,63 +44,6 @@ function iconFor(kind: ImportItem["kind"]) {
     case "hr": return MinusIcon
     default: return FileTextIcon
   }
-}
-
-function previewFor(item: ImportItem): string {
-  switch (item.kind) {
-    case "heading": return item.text
-    case "paragraph": return item.text
-    case "list": return item.items.join(" · ")
-    case "code": return item.code.split("\n")[0] ?? ""
-    case "math": return item.expression
-    case "table": return `${item.rows.length} row(s) · ${item.headers.length || item.rows[0]?.length || 0} column(s)`
-    case "image": return item.caption || "Embedded figure"
-    case "blockquote": return item.text
-    case "footnote": return item.text
-    case "hr": return "Horizontal divider"
-    case "pagebreak": return "Preserve source page break"
-  }
-}
-
-function editableValue(item: ImportItem): string | null {
-  switch (item.kind) {
-    case "heading": return item.text
-    case "paragraph": return item.text
-    case "list": return item.items.join("\n")
-    case "code": return item.code
-    case "math": return item.expression
-    case "table": return [...(item.headers.length > 0 ? [item.headers] : []), ...item.rows].map((row) => row.join("\t")).join("\n")
-    case "image": return item.caption ?? ""
-    case "blockquote": return item.text
-    case "footnote": return item.text
-    default: return null
-  }
-}
-
-function withEditedValue(item: ImportItem, value: string): ImportItem {
-  switch (item.kind) {
-    case "heading": return { ...item, text: value }
-    case "paragraph": return { ...item, text: value }
-    case "list": return { ...item, items: value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) }
-    case "code": return { ...item, code: value }
-    case "math": return { ...item, expression: value }
-    case "table": {
-      const rows = value.split(/\r?\n/).filter(Boolean).map((row) => row.split("\t"))
-      return { ...item, headers: item.headers.length > 0 ? (rows.shift() ?? []) : [], rows }
-    }
-    case "image": return { ...item, caption: value.trim() || undefined }
-    case "blockquote": return { ...item, text: value }
-    case "footnote": return { ...item, text: value }
-    default: return item
-  }
-}
-
-function confidenceTone(confidence: ImportItem["confidence"]): string {
-  return confidence === "high"
-    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-    : confidence === "medium"
-      ? "bg-amber-500/10 text-amber-700 dark:text-amber-300"
-      : "bg-red-500/10 text-red-700 dark:text-red-300"
 }
 
 function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
@@ -150,7 +86,7 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
 
   const saveEdit = () => {
     if (editing === null) return
-    setEdited((previous) => new Map(previous).set(editing, withEditedValue(previous.get(editing) ?? result.items[editing], draft)))
+    setEdited((previous) => new Map(previous).set(editing, withImportItemText(previous.get(editing) ?? result.items[editing], draft)))
     setEditing(null)
   }
 
@@ -207,7 +143,7 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
                 const Icon = iconFor(item.kind)
                 const isExcluded = excluded.has(index)
                 return <button key={item.id ?? index} type="button" onClick={() => setSelected(index)} className={cn("w-full rounded-lg px-2.5 py-2 text-left transition-colors", selected === index ? "bg-primary/10 ring-1 ring-primary/30" : "hover:bg-muted", isExcluded && "opacity-50")}>
-                  <div className="flex items-start gap-2"><Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" /><div className="min-w-0"><div className="flex items-center gap-1.5"><span className="text-xs font-medium">{labels[item.kind]}</span><span className={cn("rounded-full px-1.5 py-0.5 text-[9px]", confidenceTone(item.confidence))}>{item.confidence}</span></div><p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{previewFor(item)}</p></div></div>
+                  <div className="flex items-start gap-2"><Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" /><div className="min-w-0"><div className="flex items-center gap-1.5"><span className="text-xs font-medium">{IMPORT_ITEM_LABELS[item.kind]}</span><span className={cn("rounded-full px-1.5 py-0.5 text-[9px]", importConfidenceTone(item.confidence))}>{item.confidence}</span></div><p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{importItemPreview(item)}</p></div></div>
                 </button>
               })}
             </div>
@@ -216,9 +152,9 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
           <ScrollArea className="rounded-xl border bg-background">
             <div className="space-y-3 p-4">
               {selectedItem ? <div className="rounded-xl border bg-muted/15 p-4">
-                <div className="flex items-start gap-3"><div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">{(() => { const Icon = iconFor(selectedItem.item.kind); return <Icon className="size-4" /> })()}</div><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h3 className="text-sm font-semibold">{labels[selectedItem.item.kind]}</h3><Badge className={cn("text-[10px]", confidenceTone(selectedItem.item.confidence))}>{selectedItem.item.confidence} confidence</Badge></div><p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">{previewFor(selectedItem.item)}</p></div><Checkbox checked={!excluded.has(selectedItem.index)} onCheckedChange={() => setExcluded((previous) => { const next = new Set(previous); if (next.has(selectedItem.index)) next.delete(selectedItem.index); else next.add(selectedItem.index); return next })} aria-label="Include this item" /></div>
+                <div className="flex items-start gap-3"><div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">{(() => { const Icon = iconFor(selectedItem.item.kind); return <Icon className="size-4" /> })()}</div><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h3 className="text-sm font-semibold">{IMPORT_ITEM_LABELS[selectedItem.item.kind]}</h3><Badge className={cn("text-[10px]", importConfidenceTone(selectedItem.item.confidence))}>{selectedItem.item.confidence} confidence</Badge></div><p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">{importItemPreview(selectedItem.item)}</p></div><Checkbox checked={!excluded.has(selectedItem.index)} onCheckedChange={() => setExcluded((previous) => { const next = new Set(previous); if (next.has(selectedItem.index)) next.delete(selectedItem.index); else next.add(selectedItem.index); return next })} aria-label="Include this item" /></div>
                 {selectedItem.item.kind === "image" && selectedItem.item.preview && <div className="mt-4 overflow-hidden rounded-lg border bg-muted/20"><img src={selectedItem.item.preview} alt={selectedItem.item.caption || "Imported image"} className="max-h-72 w-full object-contain" /></div>}
-                {editableValue(selectedItem.item) !== null && <div className="mt-4 flex justify-end"><Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setEditing(selectedItem.index); setDraft(editableValue(selectedItem.item) ?? "") }}><PencilIcon className="size-3.5" />Edit item</Button></div>}
+                {importItemEditableValue(selectedItem.item) !== null && <div className="mt-4 flex justify-end"><Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setEditing(selectedItem.index); setDraft(importItemEditableValue(selectedItem.item) ?? "") }}><PencilIcon className="size-3.5" />Edit item</Button></div>}
                 {editing === selectedItem.index && <div className="mt-3 space-y-2"><Textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={selectedItem.item.kind === "code" || selectedItem.item.kind === "table" ? 10 : 6} className="font-mono text-xs" autoFocus /><div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setEditing(null)}><XIcon className="size-3.5" />Cancel</Button><Button size="sm" onClick={saveEdit}><CheckIcon className="size-3.5" />Save</Button></div></div>}
               </div> : <p className="p-8 text-center text-sm text-muted-foreground">Select an extracted item to review it.</p>}
               <div className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground"><p className="font-medium text-foreground">Import summary</p><p className="mt-1">{excluded.size > 0 ? `${excluded.size} item(s) excluded · ` : ""}{keptItems.length} item(s) selected · {content.length} node(s) · {imageCount} image(s)</p></div>

@@ -1,4 +1,5 @@
 import { marked, type Token, type Tokens } from "marked"
+import { tex2typst } from "tex2typst"
 import { escapeTypst as escapeTypstBase, sanitizeTypstText } from "./escape-typst"
 
 // Alphanumeric sentinels survive Markdown tokenization and Typst escaping.
@@ -1000,7 +1001,7 @@ function convertEnvironments(str: string): string {
         .map((row: string) => row.trim())
         .filter(Boolean)
         .map((row: string) => {
-          const parts = row.split("&").map((p: string) => convertLatexToTypstMath(p.trim()))
+          const parts = row.split("&").map((p: string) => convertLatexToTypstMathLegacy(p.trim()))
           if (parts.length >= 2) {
             return `${parts[0]}, ${parts[1]}`
           }
@@ -1014,7 +1015,7 @@ function convertEnvironments(str: string): string {
         .map((row: string) => row.trim())
         .filter(Boolean)
         .map((row: string) => {
-          const cells = row.split("&").map((c: string) => convertLatexToTypstMath(c.trim()))
+          const cells = row.split("&").map((c: string) => convertLatexToTypstMathLegacy(c.trim()))
           return `(${cells.join(", ")})`
         })
         .join(", ")
@@ -1025,7 +1026,7 @@ function convertEnvironments(str: string): string {
         .map((row: string) => row.trim())
         .filter(Boolean)
         .map((row: string) => {
-          const cells = row.split("&").map((c: string) => convertLatexToTypstMath(c.trim()))
+          const cells = row.split("&").map((c: string) => convertLatexToTypstMathLegacy(c.trim()))
           return cells.join(" & ")
         })
         .join(" \\\\ ")
@@ -1180,7 +1181,13 @@ function convertCancel(str: string): string {
   return result
 }
 
-export function convertLatexToTypstMath(formula: string): string {
+/**
+ * The old converter is intentionally kept as a compatibility boundary. It
+ * has a few Underleaf-specific policies (for example, `\\frac` is always
+ * emitted as `frac(...)`, and unknown commands are split into variables) that
+ * are not tex2typst defaults.
+ */
+function convertLatexToTypstMathLegacy(formula: string): string {
   let result = sanitizeTypstText(formula)
   // Unescape markdown-escaped math characters
   result = result
@@ -1260,4 +1267,111 @@ export function convertLatexToTypstMath(formula: string): string {
   // Math leading/trailing whitespace is insignificant; trimming also clears
   // the gap left after stripping \newcommand definitions (e.g. ` \R` → `bb(R)`).
   return result.trim()
+}
+
+const TEX2TYPST_OPTIONS = {
+  // Match the historical Underleaf representation where possible. The
+  // adapter below still falls back for syntax whose output is intentionally
+  // different (fractions, compatibility shorthands, etc.).
+  preferShorthands: false,
+  fracToSlash: false,
+  optimize: false,
+} as const
+
+/** Commands whose behavior is already defined by the compatibility converter. */
+const LEGACY_COMMANDS = new Set([
+  "newcommand",
+  "renewcommand",
+  "def",
+  "degree",
+  "frac",
+  "sqrt",
+  "text",
+  "mathrm",
+  "mathbf",
+  "mathit",
+  "mathcal",
+  "mathbb",
+  "mathfrak",
+  "hat",
+  "vec",
+  "bar",
+  "tilde",
+  "dot",
+  "ddot",
+  "binom",
+  "overset",
+  "underset",
+  "pmod",
+  "bmod",
+  "mod",
+  "boxed",
+  "cancel",
+  "bcancel",
+  "xcancel",
+  "operatorname",
+  "tag",
+  "label",
+  "ref",
+  "begin",
+  "end",
+  "left",
+  "right",
+  ...STRIP_COMMANDS.map((command) => command.slice(1)),
+])
+
+for (const command of Object.keys(LATEX_COMMAND_MAP)) LEGACY_COMMANDS.add(command)
+
+/**
+ * Return true when the legacy converter has no command-specific behavior for
+ * the input. This lets tex2typst provide support for new TeX commands while
+ * preserving the exact output of the long-standing Underleaf cases.
+ */
+function hasUnsupportedLegacyCommand(formula: string): boolean {
+  for (const match of formula.matchAll(/\\([a-zA-Z]+)/g)) {
+    // A second slash in a TeX line break (`\\\\`) is not a command prefix.
+    if (match.index !== undefined && match.index > 0 && formula[match.index - 1] === "\\") continue
+    if (!LEGACY_COMMANDS.has(match[1])) return true
+  }
+  return false
+}
+
+function packageLeavesUnknownCommand(formula: string, packageResult: string): boolean {
+  for (const match of formula.matchAll(/\\([a-zA-Z]+)/g)) {
+    if (match.index !== undefined && match.index > 0 && formula[match.index - 1] === "\\") continue
+    if (LEGACY_COMMANDS.has(match[1])) continue
+    // tex2typst runs in non-strict mode and intentionally preserves unknown
+    // commands as ordinary words. That is useful only when it actually
+    // recognized the command; otherwise retain Underleaf's established
+    // letter-by-letter fallback for malformed/unknown input.
+    const escaped = match[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    if (new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`).test(packageResult)) return true
+  }
+  return false
+}
+
+function tryTex2Typst(formula: string): string | null {
+  try {
+    return tex2typst(formula, TEX2TYPST_OPTIONS).trim()
+  } catch {
+    // tex2typst is deliberately strict about malformed groups/environments;
+    // the existing converter is intentionally total for document import.
+    return null
+  }
+}
+
+/**
+ * Convert TeX math with tex2typst where it adds coverage, retaining the
+ * historical converter for all existing syntax and malformed-input behavior.
+ * The command check is the compatibility gate: tex2typst is only allowed to
+ * handle syntax the old converter did not understand, and non-strict output
+ * that merely preserves an unknown command is rejected.
+ */
+export function convertLatexToTypstMath(formula: string): string {
+  const legacyResult = convertLatexToTypstMathLegacy(formula)
+  if (!hasUnsupportedLegacyCommand(formula)) return legacyResult
+
+  const packageResult = tryTex2Typst(formula)
+  if (packageResult !== null && !packageLeavesUnknownCommand(formula, packageResult)) return packageResult
+  return legacyResult
 }

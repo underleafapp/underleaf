@@ -77,9 +77,9 @@ function mockCanvas(ink: "blank" | "inked"): void {
   })
 }
 
-function fetchMock(handler: (form: FormData) => Response | Promise<Response>): void {
-  globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-    return handler(init?.body as FormData)
+function fetchMock(handler: () => Response | Promise<Response>): void {
+  globalThis.fetch = vi.fn(async () => {
+    return handler()
   }) as unknown as typeof fetch
 }
 
@@ -127,11 +127,7 @@ describe("extractScannedPages", () => {
   it("stamps page numbers and the vision engine on block items", async () => {
     mockPdf(2)
     mockCanvas("inked")
-    fetchMock((form) =>
-      form.get("mode") === "blocks"
-        ? jsonResponse(200, { items: [{ kind: "paragraph", text: "hello" }] })
-        : jsonResponse(200, { text: "unexpected text call" }),
-    )
+    fetchMock(() => jsonResponse(200, { items: [{ kind: "paragraph", text: "hello" }] }))
     const result = await extractScannedPages(file, { pageNumbers: [1, 2], isAuthenticated: true })
     expect(result.failedPages).toEqual([])
     expect(result.blankPages).toEqual([])
@@ -146,11 +142,13 @@ describe("extractScannedPages", () => {
     try {
       mockPdf(1)
       mockCanvas("inked")
-      fetchMock((form) =>
-        form.get("mode") === "blocks"
+      let requestCount = 0
+      fetchMock(() => {
+        requestCount++
+        return requestCount <= 3
           ? jsonResponse(500, { error: "boom" })
-          : jsonResponse(200, { text: "fallback text" }),
-      )
+          : jsonResponse(200, { text: "fallback text" })
+      })
       const promise = extractScannedPages(file, { pageNumbers: [1], isAuthenticated: true })
       await vi.advanceTimersByTimeAsync(10_000)
       const result = await promise
@@ -206,9 +204,7 @@ describe("extractScannedPages", () => {
   it("reports progress as pages complete", async () => {
     mockPdf(2)
     mockCanvas("inked")
-    fetchMock((form) =>
-      form.get("mode") === "blocks" ? jsonResponse(200, { items: [] }) : jsonResponse(200, { text: "x" }),
-    )
+    fetchMock(() => jsonResponse(200, { items: [] }))
     const progress: number[] = []
     await extractScannedPages(file, {
       pageNumbers: [1, 2],

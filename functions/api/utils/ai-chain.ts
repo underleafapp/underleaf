@@ -40,6 +40,11 @@ export interface AiChainOptions {
   maxTokens: number
   temperature?: number
   accept?: (text: string) => boolean
+  /** Request provider-native JSON output when a schema is available. */
+  structured?: {
+    name: string
+    schema: Record<string, unknown>
+  }
 }
 
 function normalizedKey(value: string | undefined): string | undefined {
@@ -65,6 +70,7 @@ async function generateWithGroq(apiKey: string, opts: AiChainOptions): Promise<s
     ],
     temperature: opts.temperature ?? 0.3,
     max_tokens: opts.maxTokens,
+    ...(opts.structured ? { response_format: { type: "json_object" } } : {}),
   })
   return completion.choices[0]?.message?.content?.trim() || ""
 }
@@ -79,6 +85,10 @@ async function generateWithGemini(apiKey: string, opts: AiChainOptions): Promise
       systemInstruction: opts.systemPrompt,
       maxOutputTokens: opts.maxTokens,
       temperature: opts.temperature ?? 0.3,
+      ...(opts.structured ? {
+        responseMimeType: "application/json",
+        responseJsonSchema: opts.structured.schema,
+      } : {}),
     },
   })
   return response.text?.trim() || ""
@@ -95,6 +105,16 @@ async function generateWithOpenAI(apiKey: string, opts: AiChainOptions): Promise
     ],
     temperature: opts.temperature ?? 0.3,
     max_tokens: opts.maxTokens,
+    ...(opts.structured ? {
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: opts.structured.name,
+          strict: true,
+          schema: opts.structured.schema,
+        },
+      },
+    } : {}),
   })
   return completion.choices[0]?.message?.content?.trim() || ""
 }

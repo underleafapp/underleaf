@@ -1,4 +1,5 @@
 import { serializedSize } from "./limits"
+import { z } from "zod"
 
 export type StructuredContext = "table" | "chart"
 
@@ -14,6 +15,9 @@ export const MAX_STRUCTURED_ATTEMPTS = 2
 export type StructuredResult =
   | { ok: true; data: Record<string, unknown> }
   | { ok: false; error: string }
+
+/** JSON Schema understood by provider-native structured-output APIs. */
+export type StructuredJsonSchema = Record<string, unknown>
 
 const LABEL_PREFIX = /^(?:json|table|chart|data|output|result|answer|solution)\s*:\s*/i
 
@@ -92,134 +96,175 @@ function extractBalancedJson(source: string): unknown | null {
   return null
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((x) => typeof x === "string")
-}
-
-function isNumberArray(value: unknown): value is number[] {
-  return Array.isArray(value) && value.every((x) => typeof x === "number" && Number.isFinite(x))
-}
-
 function fail(error: string): { ok: false; error: string } {
   return { ok: false, error }
 }
 
-function parseTable(value: unknown): StructuredResult {
-  if (!isRecord(value)) {
-    return fail("expected a JSON object with 'headers' and 'rows' arrays")
+const tableCellSchema = z.string().trim().max(MAX_CELL_CHARS)
+export const STRUCTURED_TABLE_SCHEMA = z.object({
+  headers: z.array(tableCellSchema).max(MAX_TABLE_COLS).optional().default([]),
+  rows: z.array(z.array(tableCellSchema).max(MAX_TABLE_COLS)).max(MAX_TABLE_ROWS).optional().default([]),
+}).superRefine((table, ctx) => {
+  if (table.headers.length === 0 && table.rows.length === 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "must include at least one header or one row" })
+    return
   }
-
-  let headers: string[] = []
-  if (value.headers !== undefined) {
-    if (!isStringArray(value.headers)) return fail("'headers' must be an array of strings")
-    headers = value.headers.map((h) => h.trim())
-    if (headers.length > MAX_TABLE_COLS) {
-      return fail(`'headers' has ${headers.length} columns; maximum is ${MAX_TABLE_COLS}`)
+  const columnCount = table.headers.length > 0 ? table.headers.length : table.rows[0]?.length ?? 0
+  for (let index = 0; index < table.rows.length; index++) {
+    if (table.rows[index].length !== columnCount) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["rows", index],
+        message: `row ${index + 1} has ${table.rows[index].length} columns but expected ${columnCount}`,
+      })
     }
-    for (const h of headers) {
-      if (h.length > MAX_CELL_CHARS) {
-        return fail(`a header exceeds ${MAX_CELL_CHARS} characters`)
+  }
+})
+
+const chartDatasetSchema = z.object({
+  label: z.string().trim(),
+  data: z.array(z.number().finite()),
+})
+export const STRUCTURED_CHART_SCHEMA = z.object({
+  title: z.string().trim().max(500).optional().default(""),
+  labels: z.array(z.string().trim()).min(1).max(MAX_CHART_LABELS),
+  datasets: z.array(chartDatasetSchema).min(1).max(MAX_CHART_DATASETS),
+}).superRefine((chart, ctx) => {
+  for (let index = 0; index < chart.datasets.length; index++) {
+    const dataset = chart.datasets[index]
+    if (dataset.data.length !== chart.labels.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["datasets", index, "data"],
+        message: `dataset "${dataset.label}" has ${dataset.data.length} data points but expected ${chart.labels.length}`,
+      })
+    }
+    for (const value of dataset.data) {
+      if (Math.abs(value) > MAX_CHART_MAGNITUDE) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["datasets", index, "data"],
+          message: `dataset "${dataset.label}" contains a value exceeding ±${MAX_CHART_MAGNITUDE}`,
+        })
+        break
       }
     }
   }
+})
 
-  let rows: string[][] = []
-  if (value.rows !== undefined) {
-    if (!Array.isArray(value.rows)) return fail("'rows' must be an array of rows")
-    for (let i = 0; i < value.rows.length; i++) {
-      const row = value.rows[i]
-      if (!isStringArray(row)) return fail(`row ${i + 1} must be an array of strings`)
-      if (row.length > MAX_TABLE_COLS) {
-        return fail(`row ${i + 1} has ${row.length} columns; maximum is ${MAX_TABLE_COLS}`)
-      }
-    }
-    rows = (value.rows as string[][]).map((row) => row.map((cell) => cell.trim()))
-  }
-
-  if (rows.length > MAX_TABLE_ROWS) {
-    return fail(`table has ${rows.length} rows; maximum is ${MAX_TABLE_ROWS}`)
-  }
-
-  const colCount = headers.length > 0 ? headers.length : rows[0]?.length ?? 0
-  for (let i = 0; i < rows.length; i++) {
-    if (rows[i].length !== colCount) {
-      return fail(`row ${i + 1} has ${rows[i].length} columns but expected ${colCount}`)
-    }
-    for (const cell of rows[i]) {
-      if (cell.length > MAX_CELL_CHARS) {
-        return fail(`row ${i + 1} has a cell exceeding ${MAX_CELL_CHARS} characters`)
-      }
-    }
-  }
-
-  if (headers.length === 0 && rows.length === 0) {
-    return fail("must include at least one header or one row")
-  }
-
-  const data = { headers, rows }
-  if (serializedSize(data) > MAX_STRUCTURED_DATA) return fail("result is too large")
-  return { ok: true, data }
+/**
+ * Provider schemas intentionally contain only JSON-schema features supported
+ * by Gemini responseJsonSchema and OpenAI strict json_schema. Normalization
+ * and cross-field checks remain in the Zod schemas above.
+ */
+export const STRUCTURED_TABLE_JSON_SCHEMA: StructuredJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    headers: { type: "array", maxItems: MAX_TABLE_COLS, items: { type: "string", maxLength: MAX_CELL_CHARS } },
+    rows: { type: "array", maxItems: MAX_TABLE_ROWS, items: { type: "array", maxItems: MAX_TABLE_COLS, items: { type: "string", maxLength: MAX_CELL_CHARS } } },
+  },
+  required: ["headers", "rows"],
 }
 
-function parseChart(value: unknown): StructuredResult {
-  if (!isRecord(value)) {
-    return fail("expected a JSON object with 'title', 'labels', and 'datasets'")
+export const STRUCTURED_CHART_JSON_SCHEMA: StructuredJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    title: { type: "string", maxLength: 500 },
+    labels: { type: "array", minItems: 1, maxItems: MAX_CHART_LABELS, items: { type: "string" } },
+    datasets: {
+      type: "array",
+      minItems: 1,
+      maxItems: MAX_CHART_DATASETS,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          label: { type: "string" },
+          data: { type: "array", maxItems: MAX_CHART_LABELS, items: { type: "number", minimum: -MAX_CHART_MAGNITUDE, maximum: MAX_CHART_MAGNITUDE } },
+        },
+        required: ["label", "data"],
+      },
+    },
+  },
+  required: ["title", "labels", "datasets"],
+}
+
+export function structuredJsonSchema(context: StructuredContext): StructuredJsonSchema {
+  return context === "table" ? STRUCTURED_TABLE_JSON_SCHEMA : STRUCTURED_CHART_JSON_SCHEMA
+}
+
+function parseStructuredRecord(context: StructuredContext, value: unknown): StructuredResult {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return fail(context === "table"
+      ? "expected a JSON object with 'headers' and 'rows' arrays"
+      : "expected a JSON object with 'title', 'labels', and 'datasets'")
   }
 
-  if (value.title !== undefined && typeof value.title !== "string") {
-    return fail("'title' must be a string")
-  }
-  const title = typeof value.title === "string" ? value.title.trim() : ""
-  if (title.length > 500) return fail("'title' exceeds 500 characters")
-
-  if (!isStringArray(value.labels)) return fail("'labels' must be an array of strings")
-  const labels = value.labels.map((l) => l.trim())
-  if (labels.length === 0) return fail("'labels' must contain at least one label")
-  if (labels.length > MAX_CHART_LABELS) {
-    return fail(`'labels' has ${labels.length} entries; maximum is ${MAX_CHART_LABELS}`)
-  }
-
-  if (!Array.isArray(value.datasets)) return fail("'datasets' must be an array")
-  if (value.datasets.length === 0) return fail("'datasets' must contain at least one dataset")
-  if (value.datasets.length > MAX_CHART_DATASETS) {
-    return fail(`'datasets' has ${value.datasets.length} entries; maximum is ${MAX_CHART_DATASETS}`)
-  }
-
-  const datasets: { label: string; data: number[] }[] = []
-  for (let i = 0; i < value.datasets.length; i++) {
-    const ds = value.datasets[i]
-    if (!isRecord(ds)) {
-      return fail(`dataset ${i + 1} must be an object with 'label' and 'data'`)
-    }
-    if (typeof ds.label !== "string") {
-      return fail(`dataset ${i + 1} 'label' must be a string`)
-    }
-    if (!isNumberArray(ds.data)) {
-      return fail(`dataset ${i + 1} 'data' must be an array of numbers`)
-    }
-    const data = ds.data as number[]
-    if (data.length !== labels.length) {
-      return fail(`dataset "${ds.label}" has ${data.length} data points but expected ${labels.length}`)
-    }
-    for (const v of data) {
-      if (Math.abs(v) > MAX_CHART_MAGNITUDE) {
-        return fail(`dataset "${ds.label}" contains a value exceeding ±${MAX_CHART_MAGNITUDE}`)
+  const schema = context === "table" ? STRUCTURED_TABLE_SCHEMA : STRUCTURED_CHART_SCHEMA
+  const parsed = schema.safeParse(value)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    if (context === "table") {
+      const raw = value as Record<string, unknown>
+      const path = issue.path
+      if (path.length === 0 && issue.code === "custom") return fail(issue.message)
+      if (path[0] === "headers") {
+        if (issue.code === "too_big" && path.length === 1) return fail(`'headers' has ${Array.isArray(raw.headers) ? raw.headers.length : 0} columns; maximum is ${MAX_TABLE_COLS}`)
+        if (issue.code === "invalid_type") return fail("'headers' must be an array of strings")
+        if (path.length > 1 && issue.code === "too_big") return fail(`a header exceeds ${MAX_CELL_CHARS} characters`)
+      }
+      if (path[0] === "rows") {
+        if (issue.code === "too_big" && path.length === 1) return fail(`table has ${Array.isArray(raw.rows) ? raw.rows.length : 0} rows; maximum is ${MAX_TABLE_ROWS}`)
+        if (issue.code === "invalid_type" && path.length === 1) return fail("'rows' must be an array of rows")
+        const row = Number(path[1]) + 1
+        if (path.length === 2 && issue.code === "invalid_type") return fail(`row ${row} must be an array of strings`)
+        if (path.length === 2 && issue.code === "too_big") return fail(`row ${row} has ${Array.isArray((raw.rows as unknown[])[row - 1]) ? ((raw.rows as unknown[])[row - 1] as unknown[]).length : 0} columns; maximum is ${MAX_TABLE_COLS}`)
+        if (path.length >= 3 && issue.code === "invalid_type") return fail(`row ${row} must be an array of strings`)
+        if (path.length >= 3 && issue.code === "too_big") return fail(`row ${row} has a cell exceeding ${MAX_CELL_CHARS} characters`)
+        if (issue.code === "custom") return fail(issue.message)
+      }
+    } else {
+      const raw = value as Record<string, unknown>
+      const path = issue.path
+      if (path[0] === "title") return fail(issue.code === "invalid_type" ? "'title' must be a string" : "'title' exceeds 500 characters")
+      if (path[0] === "labels") {
+        if (issue.code === "too_small") return fail("'labels' must contain at least one label")
+        if (issue.code === "too_big") return fail(`'labels' has ${Array.isArray(raw.labels) ? raw.labels.length : 0} entries; maximum is ${MAX_CHART_LABELS}`)
+        return fail("'labels' must be an array of strings")
+      }
+      if (path[0] === "datasets") {
+        if (issue.code === "too_small") return fail("'datasets' must contain at least one dataset")
+        if (issue.code === "too_big") return fail(`'datasets' has ${Array.isArray(raw.datasets) ? raw.datasets.length : 0} entries; maximum is ${MAX_CHART_DATASETS}`)
+        if (path.length === 1 && issue.code === "invalid_type") return fail("'datasets' must be an array")
+        const datasetIndex = Number(path[1])
+        if (path[2] === "label") return fail(`dataset ${datasetIndex + 1} 'label' must be a string`)
+        if (path[2] === "data") {
+          if (issue.code === "custom") return fail(issue.message)
+          return fail(`dataset ${datasetIndex + 1} 'data' must be an array of numbers`)
+        }
+        if (path.length === 2 && issue.code === "invalid_type") return fail(`dataset ${datasetIndex + 1} must be an object with 'label' and 'data'`)
       }
     }
-    datasets.push({ label: ds.label.trim() || `Series ${i + 1}`, data })
+    return fail(issue.message)
   }
 
-  const data = { title, labels, datasets }
+  const data = context === "table"
+    ? parsed.data
+    : {
+        ...parsed.data,
+        datasets: parsed.data.datasets.map((dataset, index) => ({
+          ...dataset,
+          label: dataset.label || `Series ${index + 1}`,
+        })),
+      }
   if (serializedSize(data) > MAX_STRUCTURED_DATA) return fail("result is too large")
-  return { ok: true, data }
+  return { ok: true, data: data as Record<string, unknown> }
 }
 
 export function parseStructuredOutput(context: StructuredContext, raw: string): StructuredResult {
   const value = extractJson(raw)
   if (value === null) return fail("the AI response was not valid JSON")
-  return context === "table" ? parseTable(value) : parseChart(value)
+  return parseStructuredRecord(context, value)
 }

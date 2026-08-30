@@ -1,36 +1,9 @@
 import Tesseract from "tesseract.js"
 import { isImageFile } from "@/lib/validation"
 import { logger } from "@/lib/client-logger"
+import { postOcr } from "@/lib/ocr-request"
 
-const MAX_OCR_ATTEMPTS = 3
-const OCR_BASE_DELAY_MS = 1000
-const OCR_MAX_RETRY_DELAY_MS = 10_000
 const PDF_TEXT_LAYER_THRESHOLD = 100
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-function isRetryableStatus(status: number | undefined): boolean {
-  return status === 429 || (typeof status === "number" && status >= 500)
-}
-
-function parseRetryAfter(headers: Headers | undefined): number | null {
-  const raw = headers?.get("retry-after")?.trim()
-  if (!raw) return null
-
-  if (/^\d+$/.test(raw)) {
-    const seconds = Number(raw)
-    return Number.isSafeInteger(seconds) ? seconds : null
-  }
-
-  const isHttpDate = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s\d{2}\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s\d{4}\s\d{2}:\d{2}:\d{2}\sGMT$/.test(raw)
-  if (!isHttpDate) return null
-
-  const date = Date.parse(raw)
-  if (!Number.isNaN(date)) return Math.max(1, Math.ceil((date - Date.now()) / 1000))
-  return null
-}
 
 let worker: Tesseract.Worker | null = null
 let workerInit: Promise<Tesseract.Worker> | null = null
@@ -120,45 +93,8 @@ if (typeof window !== "undefined") {
 }
 
 async function fetchServerOcr(file: File): Promise<string | null> {
-  const formData = new FormData()
-  formData.append("file", file)
-  let delay = OCR_BASE_DELAY_MS
-
-  for (let attempt = 1; attempt <= MAX_OCR_ATTEMPTS; attempt++) {
-    try {
-      const res = await fetch("/api/ocr", {
-        method: "POST",
-        body: formData,
-        credentials: "same-origin",
-      })
-      if (res.ok) {
-        const data = await res.json() as { text?: string }
-        return typeof data.text === "string" ? data.text.trim() || null : null
-      }
-
-      // Retry rate limits (429) and server errors (5xx) with exponential backoff,
-      // honoring Retry-After when present. Other 4xx errors are permanent.
-      if (attempt < MAX_OCR_ATTEMPTS && isRetryableStatus(res.status)) {
-        const retryAfter = parseRetryAfter(res.headers)
-        const backoff = retryAfter !== null
-          ? Math.min(retryAfter * 1000, OCR_MAX_RETRY_DELAY_MS)
-          : delay
-        await sleep(backoff)
-        delay = Math.min(delay * 2, OCR_MAX_RETRY_DELAY_MS)
-        continue
-      }
-      return null
-    } catch {
-      if (attempt < MAX_OCR_ATTEMPTS) {
-        await sleep(delay)
-        delay = Math.min(delay * 2, OCR_MAX_RETRY_DELAY_MS)
-        continue
-      }
-      return null
-    }
-  }
-
-  return null
+  const data = await postOcr<{ text?: string }>(file)
+  return typeof data?.text === "string" ? data.text.trim() || null : null
 }
 
 export async function serverOcrImage(file: File): Promise<string | null> {

@@ -55,28 +55,14 @@ vi.mock("@/components/app-sidebar", () => ({
   AppSidebar: () => <div data-testid="app-sidebar" />,
 }))
 
-vi.mock("@/components/dither-kit/bar-chart", () => ({
+vi.mock("recharts", () => ({
   BarChart: ({ children }: any) => <div data-testid="bar-chart">{children}</div>,
-}))
-
-vi.mock("@/components/dither-kit/bar", () => ({
   Bar: () => <div data-testid="bar" />,
-}))
-
-vi.mock("@/components/dither-kit/x-axis", () => ({
   XAxis: () => <div data-testid="x-axis" />,
-}))
-
-vi.mock("@/components/dither-kit/y-axis", () => ({
   YAxis: () => <div data-testid="y-axis" />,
-}))
-
-vi.mock("@/components/dither-kit/tooltip", () => ({
   Tooltip: () => <div data-testid="tooltip" />,
-}))
-
-vi.mock("@/components/dither-kit/grid", () => ({
-  Grid: () => <div data-testid="grid" />,
+  CartesianGrid: () => <div data-testid="grid" />,
+  ResponsiveContainer: ({ children }: any) => <div data-testid="responsive-container">{children}</div>,
 }))
 
 vi.mock("@phosphor-icons/react", () => {
@@ -282,6 +268,12 @@ describe("SettingsPage", () => {
       renderPage()
       fireEvent.click(getSectionNavButtons()[2])
       expect(screen.getByTestId("bar-chart")).toBeInTheDocument()
+      expect(screen.getByRole("img", { name: "Your AI usage over the last 7 days" })).toBeInTheDocument()
+      expect(screen.getByTestId("responsive-container")).toBeInTheDocument()
+      expect(screen.getByTestId("grid")).toBeInTheDocument()
+      expect(screen.getByTestId("x-axis")).toBeInTheDocument()
+      expect(screen.getByTestId("y-axis")).toBeInTheDocument()
+      expect(screen.getByTestId("tooltip")).toBeInTheDocument()
       expect(screen.getByText(/^Today:/)).toBeInTheDocument()
     })
 

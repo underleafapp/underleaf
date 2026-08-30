@@ -1,4 +1,5 @@
 import type { ImportItem } from "@/lib/import-model"
+import { postOcr } from "@/lib/ocr-request"
 
 /**
  * Vision fallback for scanned/hybrid PDFs.
@@ -29,30 +30,9 @@ export interface ScannedPagesResult {
 }
 
 const MAX_CONCURRENCY = 2
-const MAX_ATTEMPTS = 3
-const BASE_DELAY_MS = 1000
-const MAX_RETRY_DELAY_MS = 10_000
 const BLANK_INK_RATIO = 0.005
 const INK_SAMPLE_STEP = 8
 const VISION_PAGE_SCALE = 1.5
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-function isRetryableStatus(status: number | undefined): boolean {
-  return status === 429 || (typeof status === "number" && status >= 500)
-}
-
-function parseRetryAfter(headers: Headers | undefined): number | null {
-  const raw = headers?.get("retry-after")
-  if (!raw) return null
-  const seconds = Number.parseInt(raw, 10)
-  if (!Number.isNaN(seconds)) return seconds
-  const date = Date.parse(raw)
-  if (!Number.isNaN(date)) return Math.max(1, Math.ceil((date - Date.now()) / 1000))
-  return null
-}
 
 export interface PagePng {
   blob: Blob
@@ -155,62 +135,15 @@ export async function extractLocalOcrPages(
 }
 
 /** POST one page image for structured reconstruction, with retry/backoff. */
-async function postBlocksRequest(blob: Blob): Promise<ImportItem[] | null> {
-  const formData = new FormData()
-  formData.append("file", new File([blob], "page.png", { type: "image/png" }))
-  formData.append("mode", "blocks")
-
-  let delay = BASE_DELAY_MS
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    try {
-      const res = await fetch("/api/ocr", {
-        method: "POST",
-        body: formData,
-        credentials: "same-origin",
-      })
-      if (res.ok) {
-        const data = await res.json() as { items?: unknown }
-        if (Array.isArray(data.items)) return data.items as ImportItem[]
-        return null
-      }
-      if (attempt < MAX_ATTEMPTS && isRetryableStatus(res.status)) {
-        const retryAfter = parseRetryAfter(res.headers)
-        await sleep(retryAfter !== null
-          ? Math.min(retryAfter * 1000, MAX_RETRY_DELAY_MS)
-          : delay)
-        delay = Math.min(delay * 2, MAX_RETRY_DELAY_MS)
-        continue
-      }
-      return null
-    } catch {
-      if (attempt < MAX_ATTEMPTS) {
-        await sleep(delay)
-        delay = Math.min(delay * 2, MAX_RETRY_DELAY_MS)
-        continue
-      }
-      return null
-    }
-  }
-  return null
+async function postBlocksRequest(blob: Blob, signal?: AbortSignal): Promise<ImportItem[] | null> {
+  const data = await postOcr<{ items?: unknown }>(blob, { mode: "blocks", signal })
+  return Array.isArray(data?.items) ? data.items as ImportItem[] : null
 }
 
 /** Plain-text OCR fallback for a page whose blocks reconstruction failed. */
-async function postTextRequest(blob: Blob): Promise<string | null> {
-  const formData = new FormData()
-  formData.append("file", new File([blob], "page.png", { type: "image/png" }))
-
-  try {
-    const res = await fetch("/api/ocr", {
-      method: "POST",
-      body: formData,
-      credentials: "same-origin",
-    })
-    if (!res.ok) return null
-    const data = await res.json() as { text?: string }
-    return typeof data.text === "string" ? data.text.trim() || null : null
-  } catch {
-    return null
-  }
+async function postTextRequest(blob: Blob, signal?: AbortSignal): Promise<string | null> {
+  const data = await postOcr<{ text?: string }>(blob, { signal })
+  return typeof data?.text === "string" ? data.text.trim() || null : null
 }
 
 export async function extractScannedPages(
@@ -245,12 +178,12 @@ export async function extractScannedPages(
         if (inkRatio < BLANK_INK_RATIO) {
           result.blankPages.push(pageNumber)
         } else {
-          const blocks = await postBlocksRequest(blob)
+          const blocks = await postBlocksRequest(blob, options.signal)
           if (blocks !== null) {
             result.items.push(...stamp(pageNumber, blocks))
           } else {
             // Fallback: plain-text OCR so the page stays importable.
-            const text = await postTextRequest(blob)
+            const text = await postTextRequest(blob, options.signal)
             if (text) {
               result.items.push({
                 kind: "paragraph",

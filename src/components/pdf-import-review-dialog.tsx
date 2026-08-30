@@ -27,6 +27,14 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { importModelToPlateValue } from "@/lib/import-model-to-plate"
 import type { ImportItem, PdfImportResult } from "@/lib/import-model"
+import {
+  IMPORT_ITEM_LABELS,
+  importConfidenceLabel,
+  importConfidenceTone,
+  importItemEditableValue,
+  importItemPreview,
+  withImportItemText,
+} from "@/lib/import-review-item"
 import { ensurePdfjsWorker } from "@/lib/pdfjs-setup"
 
 ensurePdfjsWorker()
@@ -59,20 +67,6 @@ const MAX_STRIPS = 60
  */
 const STRIP_PAGE_SIZE = 12
 
-const ITEM_LABELS: Record<ImportItem["kind"], string> = {
-  heading: "Heading",
-  paragraph: "Paragraph",
-  list: "List",
-  code: "Code",
-  math: "Math",
-  table: "Table",
-  image: "Image",
-  blockquote: "Quote",
-  footnote: "Footnote",
-  hr: "Divider",
-  pagebreak: "Page Break",
-}
-
 const ENGINE_LABELS: Record<string, string> = {
   text: "Text extraction",
   vision: "AI reconstruction",
@@ -97,75 +91,6 @@ function itemIcon(kind: ImportItem["kind"]) {
     case "hr": return MinusIcon
     case "pagebreak": return FrameCornersIcon
     default: return ParagraphIcon
-  }
-}
-
-function itemPreview(item: ImportItem): string {
-  switch (item.kind) {
-    case "heading": return item.text
-    case "paragraph": return item.text
-    case "list": return `${item.items.length} item(s)${item.items[0] ? ` · ${item.items[0]}` : ""}`
-    case "code": return item.code.split("\n")[0] ?? ""
-    case "math": return item.expression
-    case "table": return `${item.rows.length} row(s)${item.headers.length ? ` · ${item.headers.length} column(s)` : ""}`
-    case "image": return item.caption || "Figure"
-    case "blockquote": return item.text
-    case "footnote": return item.text
-    case "hr": return "Horizontal divider"
-    case "pagebreak": return "Page break"
-  }
-}
-
-function itemConfidenceLabel(confidence: ImportItem["confidence"]): string {
-  switch (confidence) {
-    case "high": return "High confidence"
-    case "medium": return "Medium confidence"
-    case "low": return "Check this"
-  }
-}
-
-function confidenceTone(confidence: ImportItem["confidence"]): string {
-  switch (confidence) {
-    case "high": return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-    case "medium": return "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-    case "low": return "bg-red-500/10 text-red-600 dark:text-red-400"
-  }
-}
-
-function editableValue(item: ImportItem): string | null {
-  switch (item.kind) {
-    case "heading": return item.text
-    case "paragraph": return item.text
-    case "list": return item.items.join("\n")
-    case "code": return item.code
-    case "math": return item.expression
-    case "table": return [
-      ...(item.headers.length > 0 ? [item.headers] : []),
-      ...item.rows,
-    ].map((row) => row.join("\t")).join("\n")
-    case "image": return item.caption ?? ""
-    case "blockquote": return item.text
-    case "footnote": return item.text
-    default: return null
-  }
-}
-
-function updateItemText(item: ImportItem, value: string): ImportItem {
-  switch (item.kind) {
-    case "heading": return { ...item, text: value }
-    case "paragraph": return { ...item, text: value }
-    case "list": return { ...item, items: value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) }
-    case "code": return { ...item, code: value }
-    case "math": return { ...item, expression: value }
-    case "table": {
-      const rows = value.split(/\r?\n/).filter((line) => line.trim() !== "").map((line) => line.split("\t"))
-      const headers = item.headers.length > 0 ? (rows.shift() ?? []) : []
-      return { ...item, headers, rows }
-    }
-    case "image": return { ...item, caption: value.trim() || undefined }
-    case "blockquote": return { ...item, text: value }
-    case "footnote": return { ...item, text: value }
-    default: return item
   }
 }
 
@@ -322,7 +247,7 @@ export function PdfImportReviewDialog({
   }
 
   const beginEdit = (displayItem: DisplayItem) => {
-    const value = editableValue(displayItem.item)
+    const value = importItemEditableValue(displayItem.item)
     if (value === null) return
     setEditingIndex(displayItem.index)
     setEditDraft(value)
@@ -334,7 +259,7 @@ export function PdfImportReviewDialog({
     if (!original) return
     setEditedItems((previous) => {
       const next = new Map(previous)
-      next.set(editingIndex, updateItemText(previous.get(editingIndex) ?? original, editDraft))
+      next.set(editingIndex, withImportItemText(previous.get(editingIndex) ?? original, editDraft))
       return next
     })
     setEditingIndex(null)
@@ -464,16 +389,16 @@ export function PdfImportReviewDialog({
                     const { index, item } = displayItem
                     const Icon = itemIcon(item.kind)
                     const excludedItem = excluded.has(index)
-                    const editable = editableValue(item) !== null
+                    const editable = importItemEditableValue(item) !== null
                     return <div key={index} className={cn("rounded-md border p-2 transition-colors", excludedItem ? "opacity-50" : "hover:bg-muted/50")}>
                       <div className="flex items-start gap-2">
-                        <Checkbox checked={!excludedItem} onCheckedChange={() => toggle(index)} className="mt-0.5" aria-label={`Keep ${ITEM_LABELS[item.kind]}`} />
+                        <Checkbox checked={!excludedItem} onCheckedChange={() => toggle(index)} className="mt-0.5" aria-label={`Keep ${IMPORT_ITEM_LABELS[item.kind]}`} />
                         <Icon className="size-4 mt-0.5 shrink-0 text-muted-foreground" />
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2"><span className="text-sm font-medium">{ITEM_LABELS[item.kind]}</span><Badge className={cn("text-[10px]", confidenceTone(item.confidence))}>{itemConfidenceLabel(item.confidence)}</Badge></div>
-                          <p className="text-xs text-muted-foreground line-clamp-3 break-words whitespace-pre-wrap">{itemPreview(item)}</p>
+                          <div className="flex items-center gap-2"><span className="text-sm font-medium">{IMPORT_ITEM_LABELS[item.kind]}</span><Badge className={cn("text-[10px]", importConfidenceTone(item.confidence))}>{importConfidenceLabel(item.confidence)}</Badge></div>
+                          <p className="text-xs text-muted-foreground line-clamp-3 break-words whitespace-pre-wrap">{importItemPreview(item)}</p>
                         </div>
-                        {editable && <Button variant="ghost" size="icon-xs" aria-label={`Edit ${ITEM_LABELS[item.kind]}`} onClick={() => beginEdit(displayItem)}><PencilIcon className="size-3.5" /></Button>}
+                        {editable && <Button variant="ghost" size="icon-xs" aria-label={`Edit ${IMPORT_ITEM_LABELS[item.kind]}`} onClick={() => beginEdit(displayItem)}><PencilIcon className="size-3.5" /></Button>}
                       </div>
                       {editingIndex === index && <div className="mt-2 pl-8 space-y-2">
                         <Textarea value={editDraft} onChange={(event) => setEditDraft(event.target.value)} rows={item.kind === "code" || item.kind === "table" ? 8 : 4} className="text-xs font-mono" autoFocus />

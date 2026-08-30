@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query"
-import { formatDistanceToNow } from "date-fns"
 import {
   ArrowsLeftRightIcon,
   CopyIcon,
@@ -18,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { DraftMeta } from "@/editor/document/repository"
 import { loadDraftPreview, type DraftPreviewItem } from "@/lib/draft-preview"
+import { formatRelativeTime } from "@/lib/use-relative-time"
 import { cn } from "@/lib/utils"
 
 export type DraftViewMode = "grid" | "list"
@@ -33,16 +33,6 @@ export interface DraftCardProps {
   onMoveToFolder: () => void
   onDuplicate: () => void
   onDelete: () => void
-}
-
-function formatTimeAgo(dateInput: Date | string | number): string {
-  const date = new Date(dateInput)
-  if (Number.isNaN(date.getTime())) return "recently"
-  try {
-    return formatDistanceToNow(date, { addSuffix: true })
-  } catch {
-    return "recently"
-  }
 }
 
 function PreviewBlock({ block }: { block: DraftPreviewItem }) {
@@ -193,7 +183,7 @@ export function DraftCard({
           <div className="mt-auto flex items-center gap-2 pt-3 text-xs text-muted-foreground/60">
             <span>{draft.nodeCount} node{draft.nodeCount !== 1 ? "s" : ""}</span>
             <span aria-hidden="true">·</span>
-            <span>{formatTimeAgo(draft.updatedAt)}</span>
+          <span>{formatRelativeTime(draft.updatedAt)}</span>
           </div>
         </div>
       ) : (
@@ -204,7 +194,7 @@ export function DraftCard({
             <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
               <span>{draft.nodeCount} node{draft.nodeCount !== 1 ? "s" : ""}</span>
               <span aria-hidden="true">·</span>
-              <span>{formatTimeAgo(draft.updatedAt)}</span>
+              <span>{formatRelativeTime(draft.updatedAt)}</span>
             </div>
           </div>
           <DraftActions draft={draft} onRename={onRename} onMoveToFolder={onMoveToFolder} onDuplicate={onDuplicate} onDelete={onDelete} />

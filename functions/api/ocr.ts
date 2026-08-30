@@ -5,7 +5,7 @@ import { isRateLimited } from "./utils/rate-limit"
 import { reserveBudget, releaseBudget, settleBudget, getBudgetRetryAfter } from "./utils/budget"
 import type { BudgetReservation } from "./utils/budget"
 import { extractJson } from "./utils/structured-ai"
-import { parseImportItems, type ImportItem } from "@/lib/import-model"
+import { parseImportItems, IMPORT_BLOCKS_JSON_SCHEMA, type ImportItem } from "@/lib/import-model"
 import type { Logger } from "./utils/logger"
 
 interface Env {
@@ -64,10 +64,10 @@ const BLOCKS_PROMPT = `You are a document reconstruction engine. Analyze the pag
 
 - {"kind":"heading","level":1,"text":"..."} — a section heading. "level" is 1 for the largest titles, up to 6 for the smallest.
 - {"kind":"paragraph","text":"..."} — normal prose. Plain text, no markdown syntax.
-- {"kind":"list","ordered":true,"start":3,"items":["...","..."]} — a bullet (ordered:false) or numbered (ordered:true) list. Include the first printed number as "start" when it is not 1. One list block per contiguous run.
-- {"kind":"table","headers":["..."],"rows":[["...","..."]]} — a table. "headers" is optional; when present every row must have exactly the same number of cells. Extract cell text faithfully.
+- {"kind":"list","ordered":true,"start":3,"items":["...","..."]} — a bullet (ordered:false) or numbered (ordered:true) list. Always include "start" (use 1 when there is no printed start number). One list block per contiguous run.
+- {"kind":"table","headers":["..."],"rows":[["...","..."]]} — a table. Always include "headers" (use [] if there is no header row); every row must have exactly the same number of cells. Extract cell text faithfully.
 - {"kind":"math","expression":"...","display":true} — an equation, written as a single-line LaTeX expression (e.g. \\frac{a}{b}, x^2, \\int_0^1 x\\,dx). Never use multi-line environments (align, cases, split) or "\\\\" row breaks.
-- {"kind":"code","code":"...","language":"python"} — a code listing. "language" is optional (omit when unknown).
+- {"kind":"code","code":"...","language":"python"} — a code listing. Always include "language" (use an empty string when unknown).
 - {"kind":"blockquote","text":"..."} — a quoted passage.
 - {"kind":"hr"} — a horizontal rule.
 
@@ -84,7 +84,13 @@ function splitKeys(value: string | undefined, single: string | undefined): strin
     : single ? [single] : []
 }
 
-async function tryGemini(apiKey: string, mimeType: string, imageData: string, prompt: string): Promise<VisionResult> {
+async function tryGemini(
+  apiKey: string,
+  mimeType: string,
+  imageData: string,
+  prompt: string,
+  structured?: StructuredProviderOptions,
+): Promise<VisionResult> {
   try {
     const body: Record<string, unknown> = {
       contents: [
@@ -98,6 +104,14 @@ async function tryGemini(apiKey: string, mimeType: string, imageData: string, pr
     }
     if (isPdf(mimeType)) {
       body.generationConfig = { maxOutputTokens: PDF_MAX_TOKENS }
+    }
+    if (structured) {
+      body.generationConfig = {
+        ...body.generationConfig as Record<string, unknown> | undefined,
+        maxOutputTokens: isPdf(mimeType) ? PDF_MAX_TOKENS : IMAGE_MAX_TOKENS,
+        responseMimeType: "application/json",
+        responseJsonSchema: structured.schema,
+      }
     }
 
     const res = await fetch(
@@ -129,7 +143,13 @@ async function tryGemini(apiKey: string, mimeType: string, imageData: string, pr
   }
 }
 
-async function tryOpenAI(apiKey: string, mimeType: string, imageData: string, prompt: string): Promise<VisionResult> {
+async function tryOpenAI(
+  apiKey: string,
+  mimeType: string,
+  imageData: string,
+  prompt: string,
+  structured?: StructuredProviderOptions,
+): Promise<VisionResult> {
   try {
     const isPdfFile = isPdf(mimeType)
     const userContent: OpenAI.Chat.Completions.ChatCompletionContentPart[] = isPdfFile
@@ -151,6 +171,16 @@ async function tryOpenAI(apiKey: string, mimeType: string, imageData: string, pr
       ],
       max_tokens: isPdfFile ? PDF_MAX_TOKENS : IMAGE_MAX_TOKENS,
       temperature: 0.2,
+      ...(structured ? {
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: structured.name,
+            strict: true,
+            schema: structured.schema,
+          },
+        },
+      } : {}),
     })
     const extracted = completion.choices[0]?.message?.content?.trim() ?? ""
     return { text: extracted, usage: completion.usage?.total_tokens }
@@ -160,6 +190,11 @@ async function tryOpenAI(apiKey: string, mimeType: string, imageData: string, pr
 }
 
 const MAX_BLOCKS_ATTEMPTS = 2
+
+interface StructuredProviderOptions {
+  name: string
+  schema: Record<string, unknown>
+}
 
 /**
  * Validate a blocks-mode model response. Image/pagebreak kinds are rejected:
@@ -212,7 +247,10 @@ async function handleBlocksMode(
     let geminiOk = false
 
     for (const apiKey of geminiKeys) {
-      const result = await tryGemini(apiKey, mimeType, imageData, attemptPrompt)
+      const result = await tryGemini(apiKey, mimeType, imageData, attemptPrompt, {
+        name: "underleaf_import_blocks",
+        schema: IMPORT_BLOCKS_JSON_SCHEMA,
+      })
       if (result.text) {
         producedText = result.text
         geminiOk = true
@@ -267,7 +305,10 @@ async function handleBlocksMode(
         && reservation.userReserved
 
       for (const apiKey of openAiKeys) {
-        const result = await tryOpenAI(apiKey, mimeType, imageData, attemptPrompt)
+        const result = await tryOpenAI(apiKey, mimeType, imageData, attemptPrompt, {
+          name: "underleaf_import_blocks",
+          schema: IMPORT_BLOCKS_JSON_SCHEMA,
+        })
         if (result.text) {
           producedText = result.text
           usedOpenAi = true

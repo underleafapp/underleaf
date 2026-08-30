@@ -9,6 +9,8 @@
  * control-character-stripped (`sanitizeImportText`) before use.
  */
 
+import { z } from "zod"
+
 export type ImportSource = "pdf" | "docx"
 
 export type ImportConfidence = "high" | "medium" | "low"
@@ -244,16 +246,8 @@ export type ParseImportItemsResult =
   | { ok: true; items: ImportItem[] }
   | { ok: false; error: string }
 
-const KIND_SET = new Set<string>(IMPORT_ITEM_KINDS)
-const CONFIDENCE_SET = new Set<string>(IMPORT_CONFIDENCES)
-const ENGINE_SET = new Set<string>(IMPORT_ENGINES)
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function asString(value: unknown): string | null {
-  return typeof value === "string" ? value : null
 }
 
 function asInt(value: unknown): number | null {
@@ -281,255 +275,268 @@ function asFinite(value: unknown): number | null {
   return null
 }
 
-type ItemParseResult =
-  | { ok: true; item: ImportItem }
-  | { ok: false; error: string }
+/**
+ * Import-item wire schemas. Zod objects intentionally use their default
+ * strip-unknown behavior: `parseImportItems` is an external-data boundary,
+ * while locally-created items may additionally carry `id`, `source`, `y`,
+ * `file`, and `preview` for the client/review pipeline.
+ */
+const optionalIntegerInput = (min: number, max: number) => z.preprocess(
+  (value) => value === undefined ? undefined : asInt(value),
+  z.number().int().min(min).max(max).optional(),
+)
+const nonNegativeInput = z.preprocess((value) => value === undefined ? 0 : asFinite(value), z.number().finite().nonnegative())
+const sanitized = (max: number) => z.string().transform((value) => sanitizeImportText(value)).pipe(z.string().max(max))
+const baseSchema = {
+  page: z.preprocess((value) => value === undefined ? 1 : asInt(value), z.number().int().min(1).max(MAX_IMPORT_PAGE)),
+  confidence: z.preprocess((value) => value === undefined ? "medium" : value, z.enum(IMPORT_CONFIDENCES as [ImportConfidence, ...ImportConfidence[]])),
+  engine: z.enum(IMPORT_ENGINES as [ImportEngine, ...ImportEngine[]]).optional(),
+}
 
-function parseItem(raw: unknown, index: number): ItemParseResult {
-  const ctx = `item ${index}`
-  if (!isRecord(raw)) return { ok: false, error: `${ctx} must be an object` }
+const headingSchema = z.object({
+  ...baseSchema,
+  kind: z.literal("heading"),
+  level: z.preprocess((value) => value === undefined ? 1 : asInt(value), z.number().int().min(1).max(6)),
+  text: sanitized(MAX_IMPORT_HEADING_CHARS),
+})
 
-  const kind = asString(raw.kind)
-  if (!kind || !KIND_SET.has(kind)) {
-    return { ok: false, error: `${ctx} has an invalid 'kind'` }
+const paragraphSchema = z.object({
+  ...baseSchema,
+  kind: z.literal("paragraph"),
+  text: sanitized(MAX_IMPORT_PARAGRAPH_CHARS),
+})
+
+const listSchema = z.object({
+  ...baseSchema,
+  kind: z.literal("list"),
+  ordered: z.preprocess((value) => value === undefined ? false : asBool(value), z.boolean()),
+  start: optionalIntegerInput(1, MAX_IMPORT_PAGE),
+  items: z.array(sanitized(MAX_IMPORT_LIST_ITEM_CHARS)).max(MAX_IMPORT_LIST_ITEMS),
+})
+
+const codeSchema = z.object({
+  ...baseSchema,
+  kind: z.literal("code"),
+  code: sanitized(MAX_IMPORT_CODE_CHARS),
+  language: sanitized(MAX_IMPORT_LANGUAGE_CHARS).transform((value) => value || undefined).optional(),
+})
+
+const mathSchema = z.object({
+  ...baseSchema,
+  kind: z.literal("math"),
+  expression: sanitized(MAX_IMPORT_MATH_CHARS),
+  display: z.preprocess((value) => value === undefined ? true : asBool(value), z.boolean()),
+})
+
+const tableCell = sanitized(MAX_IMPORT_CELL_CHARS)
+const tableSchema = z.object({
+  ...baseSchema,
+  kind: z.literal("table"),
+  headers: z.array(tableCell).max(MAX_IMPORT_TABLE_COLS).default([]),
+  rows: z.array(z.array(tableCell).max(MAX_IMPORT_TABLE_COLS)).max(MAX_IMPORT_TABLE_ROWS).default([]),
+}).superRefine((table, ctx) => {
+  const columnCount = table.headers.length > 0 ? table.headers.length : table.rows[0]?.length ?? 0
+  for (let index = 0; index < table.rows.length; index++) {
+    if (table.rows[index].length !== columnCount) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["rows", index],
+        message: `has ${table.rows[index].length} columns but expected ${columnCount}`,
+      })
+    }
   }
+})
 
-  const pageValue = raw.page === undefined ? 1 : asInt(raw.page)
-  if (pageValue === null || pageValue < 1 || pageValue > MAX_IMPORT_PAGE) {
-    return { ok: false, error: `${ctx} (${kind}) has an invalid 'page'` }
-  }
-  const page = pageValue
+const imageSchema = z.object({
+  ...baseSchema,
+  kind: z.literal("image"),
+  x: nonNegativeInput,
+  y: nonNegativeInput,
+  width: nonNegativeInput,
+  height: nonNegativeInput,
+  caption: sanitized(MAX_IMPORT_CAPTION_CHARS).optional(),
+})
 
-  const confidenceValue = raw.confidence === undefined ? "medium" : asString(raw.confidence)
-  if (!confidenceValue || !CONFIDENCE_SET.has(confidenceValue)) {
-    return { ok: false, error: `${ctx} (${kind}) has an invalid 'confidence'` }
-  }
-  const confidence = confidenceValue as ImportConfidence
+const blockquoteSchema = z.object({
+  ...baseSchema,
+  kind: z.literal("blockquote"),
+  text: sanitized(MAX_IMPORT_BLOCKQUOTE_CHARS),
+})
 
-  const engineValue = raw.engine === undefined ? undefined : asString(raw.engine)
-  if (engineValue === null || (engineValue !== undefined && !ENGINE_SET.has(engineValue))) {
-    return { ok: false, error: `${ctx} (${kind}) has an invalid 'engine'` }
-  }
+const footnoteSchema = z.object({
+  ...baseSchema,
+  kind: z.literal("footnote"),
+  text: sanitized(MAX_IMPORT_BLOCKQUOTE_CHARS),
+  label: sanitized(MAX_IMPORT_CAPTION_CHARS).transform((value) => value.trim()).optional(),
+})
 
-  const base = {
-    page,
-    confidence,
-    ...(engineValue ? { engine: engineValue as ImportEngine } : {}),
-  }
+const hrSchema = z.object({ ...baseSchema, kind: z.literal("hr") })
+const pagebreakSchema = z.object({ ...baseSchema, kind: z.literal("pagebreak") })
 
-  switch (kind) {
-    case "heading": {
-      const levelValue = raw.level === undefined ? 1 : asInt(raw.level)
-      if (levelValue === null || levelValue < 1 || levelValue > 6) {
-        return { ok: false, error: `${ctx} (heading) has an invalid 'level'` }
-      }
-      const textRaw = asString(raw.text)
-      if (textRaw === null) {
-        return { ok: false, error: `${ctx} (heading) 'text' must be a string` }
-      }
-      const text = sanitizeImportText(textRaw)
-      if (text.length > MAX_IMPORT_HEADING_CHARS) {
-        return { ok: false, error: `${ctx} (heading) 'text' exceeds ${MAX_IMPORT_HEADING_CHARS} characters` }
-      }
-      return { ok: true, item: { ...base, kind, level: levelValue, text } }
-    }
-    case "paragraph": {
-      const textRaw = asString(raw.text)
-      if (textRaw === null) {
-        return { ok: false, error: `${ctx} (paragraph) 'text' must be a string` }
-      }
-      const text = sanitizeImportText(textRaw)
-      if (text.length > MAX_IMPORT_PARAGRAPH_CHARS) {
-        return { ok: false, error: `${ctx} (paragraph) 'text' exceeds ${MAX_IMPORT_PARAGRAPH_CHARS} characters` }
-      }
-      return { ok: true, item: { ...base, kind, text } }
-    }
-    case "list": {
-      const orderedValue = raw.ordered === undefined ? false : asBool(raw.ordered)
-      if (orderedValue === null) {
-        return { ok: false, error: `${ctx} (list) 'ordered' must be a boolean` }
-      }
-      if (!Array.isArray(raw.items)) {
-        return { ok: false, error: `${ctx} (list) 'items' must be an array` }
-      }
-      const startValue = raw.start === undefined ? 1 : asInt(raw.start)
-      if (startValue === null || startValue < 1 || startValue > MAX_IMPORT_PAGE) {
-        return { ok: false, error: `${ctx} (list) 'start' must be a positive integer` }
-      }
-      if (raw.items.length > MAX_IMPORT_LIST_ITEMS) {
-        return { ok: false, error: `${ctx} (list) has more than ${MAX_IMPORT_LIST_ITEMS} items` }
-      }
-      const items: string[] = []
-      for (let i = 0; i < raw.items.length; i++) {
-        const itemRaw = asString(raw.items[i])
-        if (itemRaw === null) {
-          return { ok: false, error: `${ctx} (list) 'items[${i}]' must be a string` }
-        }
-        const item = sanitizeImportText(itemRaw)
-        if (item.length > MAX_IMPORT_LIST_ITEM_CHARS) {
-          return { ok: false, error: `${ctx} (list) 'items[${i}]' exceeds ${MAX_IMPORT_LIST_ITEM_CHARS} characters` }
-        }
-        items.push(item)
-      }
-      return { ok: true, item: { ...base, kind, ordered: orderedValue, ...(raw.start !== undefined ? { start: startValue } : {}), items } }
-    }
-    case "code": {
-      const codeRaw = asString(raw.code)
-      if (codeRaw === null) {
-        return { ok: false, error: `${ctx} (code) 'code' must be a string` }
-      }
-      const code = sanitizeImportText(codeRaw)
-      if (code.length > MAX_IMPORT_CODE_CHARS) {
-        return { ok: false, error: `${ctx} (code) 'code' exceeds ${MAX_IMPORT_CODE_CHARS} characters` }
-      }
-      let language: string | undefined
-      if (raw.language !== undefined) {
-        const languageRaw = asString(raw.language)
-        if (languageRaw === null) {
-          return { ok: false, error: `${ctx} (code) 'language' must be a string` }
-        }
-        language = sanitizeImportText(languageRaw)
-        if (language.length > MAX_IMPORT_LANGUAGE_CHARS) {
-          return { ok: false, error: `${ctx} (code) 'language' exceeds ${MAX_IMPORT_LANGUAGE_CHARS} characters` }
-        }
-      }
-      return { ok: true, item: { ...base, kind, code, ...(language !== undefined ? { language } : {}) } }
-    }
-    case "math": {
-      const expressionRaw = asString(raw.expression)
-      if (expressionRaw === null) {
-        return { ok: false, error: `${ctx} (math) 'expression' must be a string` }
-      }
-      const expression = sanitizeImportText(expressionRaw)
-      if (expression.length > MAX_IMPORT_MATH_CHARS) {
-        return { ok: false, error: `${ctx} (math) 'expression' exceeds ${MAX_IMPORT_MATH_CHARS} characters` }
-      }
-      const displayValue = raw.display === undefined ? true : asBool(raw.display)
-      if (displayValue === null) {
-        return { ok: false, error: `${ctx} (math) 'display' must be a boolean` }
-      }
-      return { ok: true, item: { ...base, kind, expression, display: displayValue } }
-    }
-    case "table": {
-      let headers: string[] = []
-      if (raw.headers !== undefined) {
-        if (!Array.isArray(raw.headers)) {
-          return { ok: false, error: `${ctx} (table) 'headers' must be an array` }
-        }
-        if (raw.headers.length > MAX_IMPORT_TABLE_COLS) {
-          return { ok: false, error: `${ctx} (table) has more than ${MAX_IMPORT_TABLE_COLS} header columns` }
-        }
-        for (let i = 0; i < raw.headers.length; i++) {
-          const headerRaw = asString(raw.headers[i])
-          if (headerRaw === null) {
-            return { ok: false, error: `${ctx} (table) 'headers[${i}]' must be a string` }
-          }
-          const header = sanitizeImportText(headerRaw)
-          if (header.length > MAX_IMPORT_CELL_CHARS) {
-            return { ok: false, error: `${ctx} (table) 'headers[${i}]' exceeds ${MAX_IMPORT_CELL_CHARS} characters` }
-          }
-          headers.push(header)
-        }
-      }
-      let rows: string[][] = []
-      if (raw.rows !== undefined) {
-        if (!Array.isArray(raw.rows)) {
-          return { ok: false, error: `${ctx} (table) 'rows' must be an array` }
-        }
-        if (raw.rows.length > MAX_IMPORT_TABLE_ROWS) {
-          return { ok: false, error: `${ctx} (table) has more than ${MAX_IMPORT_TABLE_ROWS} rows` }
-        }
-        for (let r = 0; r < raw.rows.length; r++) {
-          const rowRaw = raw.rows[r]
-          if (!Array.isArray(rowRaw)) {
-            return { ok: false, error: `${ctx} (table) 'rows[${r}]' must be an array` }
-          }
-          if (rowRaw.length > MAX_IMPORT_TABLE_COLS) {
-            return { ok: false, error: `${ctx} (table) 'rows[${r}]' has more than ${MAX_IMPORT_TABLE_COLS} cells` }
-          }
-          const row: string[] = []
-          for (let c = 0; c < rowRaw.length; c++) {
-            const cellRaw = asString(rowRaw[c])
-            if (cellRaw === null) {
-              return { ok: false, error: `${ctx} (table) 'rows[${r}][${c}]' must be a string` }
-            }
-            const cell = sanitizeImportText(cellRaw)
-            if (cell.length > MAX_IMPORT_CELL_CHARS) {
-              return { ok: false, error: `${ctx} (table) 'rows[${r}][${c}]' exceeds ${MAX_IMPORT_CELL_CHARS} characters` }
-            }
-            row.push(cell)
-          }
-          rows.push(row)
-        }
-      }
-      return { ok: true, item: { ...base, kind, headers, rows } }
-    }
-    case "image": {
-      const region: Record<string, number> = {}
-      for (const field of ["x", "y", "width", "height"] as const) {
-        const value = raw[field] === undefined ? 0 : asFinite(raw[field])
-        if (value === null || !Number.isFinite(value) || value < 0) {
-          return { ok: false, error: `${ctx} (image) '${field}' must be a non-negative number` }
-        }
-        region[field] = value
-      }
-      let caption: string | undefined
-      if (raw.caption !== undefined) {
-        const captionRaw = asString(raw.caption)
-        if (captionRaw === null) {
-          return { ok: false, error: `${ctx} (image) 'caption' must be a string` }
-        }
-        caption = sanitizeImportText(captionRaw)
-        if (caption.length > MAX_IMPORT_CAPTION_CHARS) {
-          return { ok: false, error: `${ctx} (image) 'caption' exceeds ${MAX_IMPORT_CAPTION_CHARS} characters` }
-        }
-      }
-      return {
-        ok: true,
-        item: {
-          ...base,
-          kind,
-          x: region.x,
-          y: region.y,
-          width: region.width,
-          height: region.height,
-          ...(caption !== undefined ? { caption } : {}),
+/** Public schema for external import payloads; client-only fields are not part of this schema. */
+export const IMPORT_ITEM_SCHEMA = z.discriminatedUnion("kind", [
+  headingSchema,
+  paragraphSchema,
+  listSchema,
+  codeSchema,
+  mathSchema,
+  tableSchema,
+  imageSchema,
+  blockquoteSchema,
+  footnoteSchema,
+  hrSchema,
+  pagebreakSchema,
+])
+
+export const IMPORT_ITEMS_SCHEMA = z.array(IMPORT_ITEM_SCHEMA).max(MAX_IMPORT_ITEMS)
+
+/**
+ * Schema for the OCR blocks endpoint. Vision cannot crop images or synthesize
+ * page breaks, so those two import kinds are intentionally excluded here.
+ * Fields omitted by a model are still accepted by `parseImportItems`, which
+ * applies the historical defaults after the provider response is received.
+ */
+export const IMPORT_BLOCKS_JSON_SCHEMA: Record<string, unknown> = {
+  type: "array",
+  maxItems: MAX_IMPORT_ITEMS,
+  items: {
+    anyOf: [
+      {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          kind: { enum: ["heading"] },
+          level: { type: "integer", minimum: 1, maximum: 6 },
+          text: { type: "string", maxLength: MAX_IMPORT_HEADING_CHARS },
         },
-      }
+        required: ["kind", "level", "text"],
+      },
+      {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          kind: { enum: ["paragraph"] },
+          text: { type: "string", maxLength: MAX_IMPORT_PARAGRAPH_CHARS },
+        },
+        required: ["kind", "text"],
+      },
+      {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          kind: { enum: ["list"] },
+          ordered: { type: "boolean" },
+          start: { type: "integer", minimum: 1, maximum: MAX_IMPORT_PAGE },
+          items: { type: "array", maxItems: MAX_IMPORT_LIST_ITEMS, items: { type: "string", maxLength: MAX_IMPORT_LIST_ITEM_CHARS } },
+        },
+        required: ["kind", "ordered", "start", "items"],
+      },
+      {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          kind: { enum: ["code"] },
+          code: { type: "string", maxLength: MAX_IMPORT_CODE_CHARS },
+          language: { type: "string", maxLength: MAX_IMPORT_LANGUAGE_CHARS },
+        },
+        required: ["kind", "code", "language"],
+      },
+      {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          kind: { enum: ["math"] },
+          expression: { type: "string", maxLength: MAX_IMPORT_MATH_CHARS },
+          display: { type: "boolean" },
+        },
+        required: ["kind", "expression", "display"],
+      },
+      {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          kind: { enum: ["table"] },
+          headers: { type: "array", maxItems: MAX_IMPORT_TABLE_COLS, items: { type: "string", maxLength: MAX_IMPORT_CELL_CHARS } },
+          rows: { type: "array", maxItems: MAX_IMPORT_TABLE_ROWS, items: { type: "array", maxItems: MAX_IMPORT_TABLE_COLS, items: { type: "string", maxLength: MAX_IMPORT_CELL_CHARS } } },
+        },
+        required: ["kind", "headers", "rows"],
+      },
+      {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          kind: { enum: ["blockquote"] },
+          text: { type: "string", maxLength: MAX_IMPORT_BLOCKQUOTE_CHARS },
+        },
+        required: ["kind", "text"],
+      },
+      {
+        type: "object",
+        additionalProperties: false,
+        properties: { kind: { enum: ["hr"] } },
+        required: ["kind"],
+      },
+    ],
+  },
+}
+
+function issueMessage(raw: Record<string, unknown>, index: number, issue: z.ZodIssue): string {
+  const ctx = `item ${index}`
+  const kind = typeof raw.kind === "string" ? raw.kind : "item"
+  const path = issue.path
+  const field = path[0] === undefined ? undefined : String(path[0])
+  const code = String(issue.code)
+  if (field === "kind") return `${ctx} has an invalid 'kind'`
+  if (field === "page") return `${ctx} (${kind}) has an invalid 'page'`
+  if (field === "confidence") return `${ctx} (${kind}) has an invalid 'confidence'`
+  if (field === "engine") return `${ctx} (${kind}) has an invalid 'engine'`
+  if (kind === "heading" && field === "level") return `${ctx} (heading) has an invalid 'level'`
+  if (kind === "list" && field === "ordered") return `${ctx} (list) 'ordered' must be a boolean`
+  if (kind === "list" && field === "start") return `${ctx} (list) 'start' must be a positive integer`
+  if (kind === "list" && field === "items") {
+    if (path.length === 1 && code === "too_big") return `${ctx} (list) has more than ${MAX_IMPORT_LIST_ITEMS} items`
+    if (path.length > 1) {
+      const itemIndex = String(path[1])
+      if (code === "invalid_type" || code === "invalid_value") return `${ctx} (list) 'items[${itemIndex}]' must be a string`
+      return `${ctx} (list) 'items[${itemIndex}]' exceeds ${MAX_IMPORT_LIST_ITEM_CHARS} characters`
     }
-    case "blockquote": {
-      const textRaw = asString(raw.text)
-      if (textRaw === null) {
-        return { ok: false, error: `${ctx} (blockquote) 'text' must be a string` }
-      }
-      const text = sanitizeImportText(textRaw)
-      if (text.length > MAX_IMPORT_BLOCKQUOTE_CHARS) {
-        return { ok: false, error: `${ctx} (blockquote) 'text' exceeds ${MAX_IMPORT_BLOCKQUOTE_CHARS} characters` }
-      }
-      return { ok: true, item: { ...base, kind, text } }
-    }
-    case "footnote": {
-      const textRaw = asString(raw.text)
-      if (textRaw === null) {
-        return { ok: false, error: `${ctx} (footnote) 'text' must be a string` }
-      }
-      const text = sanitizeImportText(textRaw)
-      if (text.length > MAX_IMPORT_BLOCKQUOTE_CHARS) {
-        return { ok: false, error: `${ctx} (footnote) 'text' exceeds ${MAX_IMPORT_BLOCKQUOTE_CHARS} characters` }
-      }
-      const labelRaw = raw.label === undefined ? undefined : asString(raw.label)
-      if (raw.label !== undefined && labelRaw === null) {
-        return { ok: false, error: `${ctx} (footnote) 'label' must be a string` }
-      }
-      return { ok: true, item: { ...base, kind, text, ...(labelRaw !== null && labelRaw !== undefined ? { label: sanitizeImportText(labelRaw, MAX_IMPORT_CAPTION_CHARS).trim() } : {}) } }
-    }
-    case "hr":
-      return { ok: true, item: { ...base, kind } }
-    case "pagebreak":
-      return { ok: true, item: { ...base, kind } }
-    default:
-      return { ok: false, error: `${ctx} has an invalid 'kind'` }
+    return `${ctx} (list) 'items' must be an array`
   }
+  if (kind === "code" && field === "code") return code === "invalid_type" || code === "invalid_value" ? `${ctx} (code) 'code' must be a string` : `${ctx} (code) 'code' exceeds ${MAX_IMPORT_CODE_CHARS} characters`
+  if (kind === "code" && field === "language") return code === "invalid_type" || code === "invalid_value" ? `${ctx} (code) 'language' must be a string` : `${ctx} (code) 'language' exceeds ${MAX_IMPORT_LANGUAGE_CHARS} characters`
+  if (kind === "math" && field === "expression") return code === "invalid_type" || code === "invalid_value" ? `${ctx} (math) 'expression' must be a string` : `${ctx} (math) 'expression' exceeds ${MAX_IMPORT_MATH_CHARS} characters`
+  if (kind === "math" && field === "display") return `${ctx} (math) 'display' must be a boolean`
+  if (kind === "image" && ["x", "y", "width", "height"].includes(String(field))) return `${ctx} (image) '${String(field)}' must be a non-negative number`
+  if (kind === "image" && field === "caption") return code === "invalid_type" || code === "invalid_value" ? `${ctx} (image) 'caption' must be a string` : `${ctx} (image) 'caption' exceeds ${MAX_IMPORT_CAPTION_CHARS} characters`
+  if ((kind === "paragraph" || kind === "heading" || kind === "blockquote" || kind === "footnote") && field === "text") {
+    const max = kind === "paragraph" ? MAX_IMPORT_PARAGRAPH_CHARS : kind === "heading" ? MAX_IMPORT_HEADING_CHARS : MAX_IMPORT_BLOCKQUOTE_CHARS
+    return code === "invalid_type" || code === "invalid_value" ? `${ctx} (${kind}) 'text' must be a string` : `${ctx} (${kind}) 'text' exceeds ${max} characters`
+  }
+  if (kind === "footnote" && field === "label") return `${ctx} (footnote) 'label' must be a string`
+  if (kind === "table" && field === "headers") {
+    if ((code === "invalid_type" || code === "invalid_value") && path.length === 1) return `${ctx} (table) 'headers' must be an array`
+    if (code === "too_big" && path.length === 1) return `${ctx} (table) has more than ${MAX_IMPORT_TABLE_COLS} header columns`
+    const at = String(path[1])
+    return code === "invalid_type" || code === "invalid_value" ? `${ctx} (table) 'headers[${at}]' must be a string` : `${ctx} (table) 'headers[${at}]' exceeds ${MAX_IMPORT_CELL_CHARS} characters`
+  }
+  if (kind === "table" && field === "rows") {
+    if ((code === "invalid_type" || code === "invalid_value") && path.length === 1) return `${ctx} (table) 'rows' must be an array`
+    if (code === "too_big" && path.length === 1) return `${ctx} (table) has more than ${MAX_IMPORT_TABLE_ROWS} rows`
+    const row = String(path[1])
+    if (code === "custom") return `${ctx} (table) 'rows[${row}]' ${issue.message}`
+    if (path.length === 2 && code === "too_big") {
+      const rowValue = Array.isArray(raw.rows) ? raw.rows[Number(path[1])] : undefined
+      return `${ctx} (table) 'rows[${row}]' has ${Array.isArray(rowValue) ? rowValue.length : 0} cells`
+        + `; maximum is ${MAX_IMPORT_TABLE_COLS}`
+    }
+    if (path.length === 2 && (code === "invalid_type" || code === "invalid_value")) return `${ctx} (table) 'rows[${row}]' must be an array`
+    if (path.length >= 3) {
+      const col = String(path[2])
+      if (code === "too_big") return `${ctx} (table) 'rows[${row}][${col}]' exceeds ${MAX_IMPORT_CELL_CHARS} characters`
+      return code === "invalid_type" || code === "invalid_value" ? `${ctx} (table) 'rows[${row}][${col}]' must be a string` : `${ctx} (table) 'rows[${row}][${col}]' exceeds ${MAX_IMPORT_CELL_CHARS} characters`
+    }
+  }
+  return `${ctx} (${kind}) ${issue.message}`
 }
 
 /**
@@ -549,9 +556,12 @@ export function parseImportItems(raw: unknown): ParseImportItemsResult {
 
   const items: ImportItem[] = []
   for (let i = 0; i < raw.length; i++) {
-    const parsed = parseItem(raw[i], i + 1)
-    if (!parsed.ok) return parsed
-    items.push(parsed.item)
+    if (!isRecord(raw[i])) return { ok: false, error: `item ${i + 1} must be an object` }
+    const parsed = IMPORT_ITEM_SCHEMA.safeParse(raw[i])
+    if (!parsed.success) {
+      return { ok: false, error: issueMessage(raw[i], i + 1, parsed.error.issues[0]) }
+    }
+    items.push(parsed.data as ImportItem)
   }
 
   if (JSON.stringify(items).length > MAX_IMPORT_SERIALIZED_CHARS) {
