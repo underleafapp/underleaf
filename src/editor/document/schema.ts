@@ -105,13 +105,45 @@ const PLATE_NODE_SCHEMA: z.ZodType<unknown> = z.lazy(() => z.union([
   }).passthrough(),
 ]))
 
+/** Structural limits keep hostile JSON from exhausting the recursive Zod and
+ * export walkers before document-level byte limits have a chance to run. */
+export const MAX_CONTENT_NODE_COUNT = 10_000
+export const MAX_CONTENT_DEPTH = 100
+
+function validateContentBounds(value: unknown, ctx: z.RefinementCtx): boolean {
+  if (!Array.isArray(value)) return true
+  const pending: Array<{ node: unknown; depth: number }> = value.map((node) => ({ node, depth: 0 }))
+  let count = 0
+  while (pending.length > 0) {
+    const current = pending.pop()!
+    count += 1
+    if (count > MAX_CONTENT_NODE_COUNT) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Content exceeds the maximum of ${MAX_CONTENT_NODE_COUNT} nodes` })
+      return false
+    }
+    if (current.depth > MAX_CONTENT_DEPTH) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Content exceeds the maximum nesting depth of ${MAX_CONTENT_DEPTH}` })
+      return false
+    }
+    if (!current.node || typeof current.node !== "object") continue
+    const children = (current.node as { children?: unknown }).children
+    if (!Array.isArray(children)) continue
+    for (const child of children) pending.push({ node: child, depth: current.depth + 1 })
+  }
+  return true
+}
+
 export const CONTENT_ELEMENT_SCHEMA = z.object({
   id: z.string().min(1),
   type: ELEMENT_TYPE_SCHEMA,
   children: z.array(PLATE_NODE_SCHEMA),
 }).passthrough()
 
-export const CONTENT_SCHEMA = z.array(CONTENT_ELEMENT_SCHEMA).superRefine((nodes, ctx) => {
+export const CONTENT_SCHEMA = z.preprocess(
+  (value, ctx) => {
+    return validateContentBounds(value, ctx) ? value : z.NEVER
+  },
+  z.array(CONTENT_ELEMENT_SCHEMA).superRefine((nodes, ctx) => {
   const ids = new Set<string>()
   const visit = (value: unknown, path: Array<string | number>) => {
     if (!value || typeof value !== "object") return
@@ -139,7 +171,8 @@ export const CONTENT_SCHEMA = z.array(CONTENT_ELEMENT_SCHEMA).superRefine((nodes
     }
   }
   nodes.forEach((node, index) => visit(node, [index]))
-})
+  }),
+)
 
 export type DocumentContent = z.infer<typeof CONTENT_SCHEMA>
 

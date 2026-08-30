@@ -92,4 +92,25 @@ describe("UNDERLEAF_DOCUMENT_SCHEMA", () => {
       content: empty,
     }).success).toBe(true)
   })
+
+  it("rejects deeply nested content before recursive parsing can overflow", () => {
+    let node: any = { id: "leaf", type: "p", children: [{ text: "x" }] }
+    for (let index = 0; index < 101; index++) {
+      node = { id: `wrapper-${index}`, type: "blockquote", children: [node] }
+    }
+    const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...validDocument, content: [node] })
+    expect(parsed.success).toBe(false)
+    expect(parsed.error?.issues.some((issue) => issue.message.includes("nesting depth"))).toBe(true)
+  })
+
+  it("rejects oversized node trees before descending through every branch", () => {
+    const root = {
+      id: "root",
+      type: "p",
+      children: Array.from({ length: 10_001 }, (_, index) => ({ text: String(index) })),
+    }
+    const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...validDocument, content: [root] })
+    expect(parsed.success).toBe(false)
+    expect(parsed.error?.issues.some((issue) => issue.message.includes("maximum of 10000"))).toBe(true)
+  })
 })

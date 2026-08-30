@@ -2,7 +2,6 @@ import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { isRateLimited } from "../utils/rate-limit"
 import { readJsonBody } from "../utils/limits"
-import { deleteDraftResource } from "../utils/drafts"
 import type { Logger } from "../utils/logger"
 
 interface Env {
@@ -115,6 +114,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 /** Recursively gathers all descendant folder IDs for cycle detection and cascade delete */
 async function getAllDescendantFolderIds(db: D1Database, userId: string, rootFolderId: string): Promise<Set<string>> {
   const descendants = new Set<string>()
+  const seen = new Set<string>([rootFolderId])
   const queue = [rootFolderId]
 
   while (queue.length > 0) {
@@ -124,7 +124,8 @@ async function getAllDescendantFolderIds(db: D1Database, userId: string, rootFol
     ).bind(userId, currentId).all<{ id: string }>()
 
     for (const child of children.results ?? []) {
-      if (!descendants.has(child.id)) {
+      if (!seen.has(child.id)) {
+        seen.add(child.id)
         descendants.add(child.id)
         queue.push(child.id)
       }
@@ -229,8 +230,16 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
         // 3. Max depth validation: target parent depth + subtree depth of moving folder <= MAX_FOLDER_DEPTH
         let parentAncestryDepth = 1
         let cur: string | null = targetParent.parent_id
+        const visitedAncestors = new Set<string>([targetParent.id])
         while (cur) {
+          if (visitedAncestors.has(cur)) {
+            return json({ error: "Folder hierarchy contains a cycle" }, 400, cors)
+          }
+          visitedAncestors.add(cur)
           parentAncestryDepth += 1
+          if (parentAncestryDepth > MAX_FOLDER_DEPTH) {
+            return json({ error: `Moving this folder exceeds maximum nesting depth of ${MAX_FOLDER_DEPTH} levels` }, 400, cors)
+          }
           const anc = await env.DB.prepare("SELECT parent_id FROM folders WHERE id = ?").bind(cur).first<{ parent_id: string | null }>()
           cur = anc?.parent_id ?? null
         }
@@ -268,6 +277,9 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     }, 200, cors)
   } catch (err) {
     logger.error("Failed to update folder", { error: err, folderId })
+    if (String(err).includes("folder_cycle") || String(err).includes("Folder hierarchy contains a cycle")) {
+      return json({ error: "Cannot move folder into one of its subfolders (cycle detected)" }, 400, cors)
+    }
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
@@ -301,37 +313,25 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     const action = url.searchParams.get("action") || "move_to_root"
 
     if (action === "move_to_trash") {
-      // Cascade delete: delete all drafts inside this folder and all subfolders
-      const allFolderIds = Array.from(await getAllDescendantFolderIds(env.DB, userId, folderId))
-      allFolderIds.push(folderId)
-
-      for (const fid of allFolderIds) {
-        const draftsInFolder = await env.DB.prepare(
-          "SELECT id FROM drafts WHERE user_id = ? AND document_version = 2 AND folder_id = ?"
-        ).bind(userId, fid).all<{ id: string }>()
-
-        for (const draft of draftsInFolder.results ?? []) {
-          await deleteDraftResource(env.DB, env.DATA_BUCKET, draft.id, userId, userId)
-        }
-
-        await env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(fid, userId).run()
-      }
+      // This action historically performed an irreversible cascade delete,
+      // despite its name. Folders have no trash state, so reject it rather
+      // than silently destroying documents that callers expect to recover.
+      return json({ error: "Folder trash is not supported; choose move_to_root or move_to_parent" }, 400, cors)
     } else {
       // Preserve documents by unlinking (root) or moving to parent folder
       const targetParentId = action === "move_to_parent" ? (folder.parent_id ?? null) : null
 
-      // Move immediate drafts to parent folder
-      await env.DB.prepare(
-        "UPDATE drafts SET folder_id = ? WHERE user_id = ? AND folder_id = ?"
-      ).bind(targetParentId, userId, folderId).run()
-
-      // Move immediate subfolders to parent folder
-      await env.DB.prepare(
-        "UPDATE folders SET parent_id = ? WHERE user_id = ? AND parent_id = ?"
-      ).bind(targetParentId, userId, folderId).run()
-
-      // Delete the folder itself
-      await env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(folderId, userId).run()
+      // Keep the folder removal and both reparent operations atomic. A
+      // failure must not strand only some drafts or child folders.
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE drafts SET folder_id = ? WHERE user_id = ? AND folder_id = ?",
+        ).bind(targetParentId, userId, folderId),
+        env.DB.prepare(
+          "UPDATE folders SET parent_id = ? WHERE user_id = ? AND parent_id = ?",
+        ).bind(targetParentId, userId, folderId),
+        env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(folderId, userId),
+      ])
     }
 
     return json({ success: true }, 200, cors)

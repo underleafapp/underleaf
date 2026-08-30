@@ -154,10 +154,19 @@ export function plateToTypst(
 
   const renderContext: TypstRenderContext = {
     options,
-    variables,
+    // Keep the built-ins ahead of user variables to match resolveVariables'
+    // precedence, while retaining the original user list for compatibility.
+    variables: [
+      { key: "currentDate", value: context.builtIn.currentDate },
+      { key: "currentYear", value: context.builtIn.currentYear },
+      { key: "currentMonth", value: context.builtIn.currentMonth },
+      { key: "currentDay", value: context.builtIn.currentDay },
+      ...variables,
+    ],
     diagnostics: [],
     footnotes: new Map(),
     assets: options.assets ?? new Map(),
+    variableContext: context,
   }
 
   const definitions = collectFootnoteNodes(value)

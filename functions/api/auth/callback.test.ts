@@ -4,6 +4,10 @@ import { onRequestGet } from "./callback"
 
 vi.mock("../utils/auth", () => ({
   createSession: vi.fn(),
+  parseCookies: (header: string | null) => Object.fromEntries((header ?? "").split(";").flatMap((part) => {
+    const index = part.indexOf("=")
+    return index < 0 ? [] : [[part.slice(0, index).trim(), part.slice(index + 1).trim()]]
+  })),
 }))
 
 vi.mock("../utils/rate-limit", () => ({
@@ -26,7 +30,9 @@ const kv = mockKv()
 function makeContext(overrides: Record<string, unknown> = {}) {
   const logger = mockLogger()
   return {
-    request: new Request("https://example.com/api/auth/callback?code=abc123&state=xyz789"),
+    request: new Request("https://example.com/api/auth/callback?code=abc123&state=xyz789", {
+      headers: { Cookie: "__oauth_state=browser-binding" },
+    }),
     env: {
       DB: { prepare: vi.fn() } as unknown as D1Database,
       AGENT_SESSIONS: kv,
@@ -51,7 +57,7 @@ describe("onRequestGet", () => {
       cookie: "__session=sess_123; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
     })
 
-    kv.get.mockResolvedValue("google")
+    kv.get.mockResolvedValue("browser-binding")
     kv.delete.mockResolvedValue(undefined)
 
     // Mock global fetch for token exchange and user info
@@ -109,6 +115,24 @@ describe("onRequestGet", () => {
     const location = response.headers.get("Location")
     expect(location).toContain("auth_error=invalid_state")
     expect(response.headers.get("Set-Cookie")).toBeNull()
+  })
+
+  it("rejects a callback whose state was not initiated by this browser", async () => {
+    kv.get.mockResolvedValue("different-browser")
+    const response = await onRequestGet(makeContext())
+    expect(response.status).toBe(302)
+    expect(new URL(response.headers.get("Location") ?? "").searchParams.get("auth_error")).toBe("invalid_state")
+    expect(auth.createSession).not.toHaveBeenCalled()
+  })
+
+  it("rejects a callback when the browser binding cookie is absent", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/auth/callback?code=abc123&state=xyz789"),
+    })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(302)
+    expect(new URL(response.headers.get("Location") ?? "").searchParams.get("auth_error")).toBe("invalid_state")
+    expect(kv.get).not.toHaveBeenCalled()
   })
 
   it("returns 500 when KV lookup fails", async () => {
@@ -201,7 +225,7 @@ describe("onRequestGet", () => {
     expect(setCookie).toContain("Max-Age=")
 
     expect(findDbCall(mockDb, "INSERT INTO users")).toBeDefined()
-    expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeDefined()
+    expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeUndefined()
     expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
   })
 
@@ -247,7 +271,9 @@ describe("onRequestGet", () => {
     const mockDb = makeMockDb({ id: "existing_u1", deleted_at: null })
     const ctx = makeContext({
       env: { ...makeContext().env, DB: mockDb },
-      request: new Request("http://localhost:8788/api/auth/callback?code=abc123&state=xyz789"),
+      request: new Request("http://localhost:8788/api/auth/callback?code=abc123&state=xyz789", {
+        headers: { Cookie: "__oauth_state=browser-binding" },
+      }),
     })
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(302)
@@ -256,7 +282,7 @@ describe("onRequestGet", () => {
     expect(location).not.toContain("session=")
     const setCookie = response.headers.get("Set-Cookie")
     expect(setCookie).not.toContain("Secure")
-    expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeDefined()
+    expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeUndefined()
   })
 
   it("restores soft-deleted user", async () => {

@@ -10,6 +10,7 @@ interface Env {
 
 interface SessionListItem {
   id: string
+  revision: number
   title: string
   updatedAt: number
   draftId?: string
@@ -39,11 +40,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const rows = await env.DB.prepare(
-      "SELECT id, title, updated_at, draft_id FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100"
+      "SELECT id, title, updated_at, draft_id, revision FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100"
     ).bind(userId).all<any>()
 
     const sessions: SessionListItem[] = rows.results.map(r => ({
       id: r.id,
+      revision: typeof r.revision === "number" ? r.revision : 1,
       title: r.title || "Untitled Session",
       updatedAt: r.updated_at * 1000,
       ...(r.draft_id ? { draftId: r.draft_id } : {}),

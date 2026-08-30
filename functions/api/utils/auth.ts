@@ -34,6 +34,32 @@ export interface User {
   onboarding_completed_at: number | null
 }
 
+export interface AdminAuthorizationEnv {
+  /** Comma-separated email addresses granted operator access by deployment config. */
+  ADMIN_EMAILS?: string
+  /** Comma-separated user IDs granted operator access by deployment config. */
+  ADMIN_USER_IDS?: string
+}
+
+function configuredValues(value: string | undefined): Set<string> {
+  return new Set((value ?? "")
+    .split(/[\s,]+/)
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean))
+}
+
+/**
+ * Operator access is an explicit deployment concern. `whitelisted` is a
+ * legacy waitlist field and must never be used as an authorization signal.
+ * Either an exact configured user ID or normalized email may be granted
+ * access. With no configuration, no account is an operator.
+ */
+export function isAdminUser(user: Pick<User, "id" | "email">, env: AdminAuthorizationEnv): boolean {
+  const ids = configuredValues(env.ADMIN_USER_IDS)
+  const emails = configuredValues(env.ADMIN_EMAILS)
+  return ids.has(user.id.toLowerCase()) || emails.has(user.email.trim().toLowerCase())
+}
+
 interface SessionRow {
   id: string
   user_id: string

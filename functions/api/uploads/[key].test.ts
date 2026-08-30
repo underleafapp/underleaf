@@ -48,6 +48,13 @@ function makeDb(insertChanges = 1, opts: { selectMissClientKeys?: string[] } = {
         }),
       }
     }
+    if (sql.startsWith("SELECT id FROM drafts WHERE id = ? AND user_id = ?")) {
+      return {
+        bind: vi.fn((draftId: string, userId: string) => ({
+          first: vi.fn().mockResolvedValue(draftId === "draft-1" && userId === "u1" ? { id: draftId } : null),
+        })),
+      }
+    }
     if (sql.startsWith("SELECT id, user_id, r2_key FROM uploads WHERE id = ?")) {
       return {
         bind: vi.fn((id: string) => {
@@ -131,6 +138,15 @@ describe("PUT /api/uploads/:key", () => {
     expect(response.status).toBe(401)
   })
 
+  it("does not accept x-user-id as an authentication fallback", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
+    const ctx = makeContext({
+      request: putRequest({ "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "chat-image" }),
+    })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(401)
+  })
+
   it("rejects a non-UUID client key", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
     const ctx = makeContext({
@@ -160,13 +176,22 @@ describe("PUT /api/uploads/:key", () => {
       request: putRequest({ "x-user-id": "u1", "Content-Type": "text/plain", "x-upload-type": "draft-image" }),
     })
     const response = await onRequestPut(ctx)
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(415)
   })
 
   it("rejects raw HEIC content type with 415 (backstop)", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
     const ctx = makeContext({
       request: putRequest({ "x-user-id": "u1", "Content-Type": "image/heic", "x-upload-type": "draft-image", "x-draft-id": "draft-1" }),
+    })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(415)
+  })
+
+  it("rejects SVG uploads because they are active browser documents", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    const ctx = makeContext({
+      request: putRequest({ "Content-Type": "image/svg+xml", "x-upload-type": "chat-image" }),
     })
     const response = await onRequestPut(ctx)
     expect(response.status).toBe(415)
@@ -190,6 +215,15 @@ describe("PUT /api/uploads/:key", () => {
     expect(response.status).toBe(400)
     const data = await response.json() as Record<string, unknown>
     expect(data.error).toContain("x-draft-id")
+  })
+
+  it("rejects a draft-image upload for a missing or foreign draft", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    const ctx = makeContext({
+      request: putRequest({ "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "foreign-draft" }),
+    })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(404)
   })
 
   it("accepts a valid upload and returns a server-generated key with no query params", async () => {
@@ -487,6 +521,26 @@ describe("GET /api/uploads/:key", () => {
     })
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(200)
+  })
+
+  it("downgrades legacy active MIME metadata to a non-executable download", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
+    const { db, rows } = makeDb()
+    seed(rows)
+    const bucket = mockBucket()
+    bucket.get = vi.fn().mockResolvedValue({
+      body: new Blob(["<svg><script>alert(1)</script></svg>"]),
+      httpMetadata: { contentType: "image/svg+xml", contentDisposition: 'inline; filename="legacy.svg"' },
+    })
+    const response = await onRequestGet(makeContext({
+      env: { DB: db, DATA_BUCKET: bucket },
+      params: { key: SEED_KEY },
+    }))
+    expect(response.status).toBe(200)
+    expect(response.headers.get("Content-Type")).toBe("application/octet-stream")
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff")
+    expect(response.headers.get("Content-Security-Policy")).toBe("default-src 'none'; sandbox")
+    expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="legacy.svg"')
   })
 
   it("returns 404 when the row exists but the object is missing", async () => {

@@ -142,6 +142,21 @@ describe("plateToMarkdown", () => {
     expect(markdown).not.toContain("```drawing")
     expect(decoded).toMatchObject(value)
   })
+
+  it("avoids a custom-node marker collision with literal user text", () => {
+    const uuid = vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue("collision")
+    try {
+      const value = [
+        { id: "text", type: "p", children: [{ text: "UNDERLEAFCUSTOMBLOCK00collision" }] },
+        { id: "drawing", type: "drawing", strokes: [], children: [{ text: "" }] },
+      ] as any
+      const markdown = plateToMarkdown(value)
+      expect(markdown).toContain("UNDERLEAFCUSTOMBLOCK00collision")
+      expect(markdown).toContain("<underleaf-drawing data-underleaf=")
+    } finally {
+      uuid.mockRestore()
+    }
+  })
 })
 
 describe("markdownToPlateValue", () => {

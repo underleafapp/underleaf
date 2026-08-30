@@ -1,9 +1,11 @@
-import { getContextSessionUser } from "../utils/auth"
+import { getContextSessionUser, isAdminUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 
 interface Env {
   DB: D1Database
   DATA_BUCKET: R2Bucket
+  ADMIN_EMAILS?: string
+  ADMIN_USER_IDS?: string
 }
 
 /** Operator endpoint suitable for a scheduled caller: removes orphaned
@@ -11,7 +13,7 @@ interface Env {
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const cors = getCorsHeaders(context.request.headers.get("Origin"))
   const session = await getContextSessionUser(context).catch(() => null)
-  if (!session || session.user.whitelisted !== 1) return json({ error: "Not found" }, 404, cors)
+  if (!session || !isAdminUser(session.user, context.env)) return json({ error: "Not found" }, 404, cors)
   const body = await context.request.json().catch(() => ({})) as { draftId?: unknown }
   if (typeof body.draftId !== "string" || !body.draftId) return json({ error: "draftId is required" }, 400, cors)
 

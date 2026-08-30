@@ -100,6 +100,33 @@ describe("resolvePlateMedia", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4)
   })
 
+  it("rejects excessive media before starting any remote fetch", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    const value = Array.from({ length: 101 }, (_, index) => ({
+      id: `too-many-${index}`,
+      type: "img",
+      url: `https://media-preflight.invalid/${index}.png`,
+      children: [{ text: "" }],
+    }))
+    const result = await resolvePlateMedia(value as any)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(result.images).toEqual([])
+    expect(result.assetManifest.diagnostics[0]?.message).toContain("more than 100")
+  })
+
+  it("rejects excessive nesting before recursive work", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    let node: any = { id: "leaf", type: "img", url: "https://media-preflight.invalid/deep.png", children: [{ text: "" }] }
+    for (let index = 0; index < 101; index++) {
+      node = { id: `wrapper-${index}`, type: "p", children: [node] }
+    }
+    const result = await resolvePlateMedia([node] as any)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(result.assetManifest.diagnostics[0]?.message).toContain("nesting depth")
+  })
+
   it("applies image crop and compression while keeping originals on failures", async () => {
     const original = new File(["a large original"], "original.png", { type: "image/png" })
     const cropped = new File(["cropped"], "cropped.png", { type: "image/png" })

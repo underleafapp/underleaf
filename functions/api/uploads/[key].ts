@@ -5,12 +5,26 @@ import type { Logger } from "../utils/logger"
 
 const UPLOAD_TYPES = ["draft-image", "chat-image"] as const
 type UploadType = (typeof UPLOAD_TYPES)[number]
+const SAFE_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  "image/bmp",
+  "image/tiff",
+])
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function isValidUploadType(val: string | null): val is UploadType {
   return UPLOAD_TYPES.includes(val as UploadType)
+}
+
+function safeContentType(raw: string | undefined): string {
+  const normalized = (raw ?? "").split(";", 1)[0].trim().toLowerCase()
+  return SAFE_IMAGE_TYPES.has(normalized) ? normalized : "application/octet-stream"
 }
 
 // Filenames are embedded into R2 contentDisposition metadata and later echoed
@@ -46,8 +60,8 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const ownerId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
-  if (!ownerId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const ownerId = sessionUser.user.id
 
   const rateKey = ownerId || request.headers.get("CF-Connecting-IP") || "unknown"
   const { limited } = await isRateLimited(env.DB, rateKey, 60, 60, "uploads")
@@ -64,9 +78,13 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     return json({ error: `Invalid upload type. Must be one of: ${UPLOAD_TYPES.join(", ")}` }, 400, cors)
   }
 
-  const contentType = request.headers.get("Content-Type") ?? "application/octet-stream"
-  if (!contentType.startsWith("image/")) {
-    return json({ error: "Content-Type must be an image type" }, 400, cors)
+  const requestedContentType = request.headers.get("Content-Type") ?? "application/octet-stream"
+  const contentType = requestedContentType.split(";", 1)[0].trim().toLowerCase()
+  // SVG is an active document type and must not be accepted into an app-origin
+  // capability URL. Keep the product's raster image formats explicit rather
+  // than trusting a client-controlled image/* prefix.
+  if (!SAFE_IMAGE_TYPES.has(contentType)) {
+    return json({ error: "Only JPEG, PNG, GIF, WebP, AVIF, BMP, and TIFF images are supported" }, 415, cors)
   }
   // Backstop for native HEIC support: the client transcodes decodable HEIC
   // to JPEG before uploading, so a raw HEIC here means the client couldn't
@@ -91,6 +109,11 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   if (uploadType === "draft-image") {
     draftId = request.headers.get("x-draft-id") ?? ""
     if (!draftId) return json({ error: "Missing x-draft-id header for draft-image upload" }, 400, cors)
+
+    const draft = await env.DB.prepare(
+      "SELECT id FROM drafts WHERE id = ? AND user_id = ?",
+    ).bind(draftId, ownerId).first<{ id: string }>()
+    if (!draft) return json({ error: "Draft not found" }, 404, cors)
   }
 
   try {
@@ -188,8 +211,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     if (!obj) return json({ error: "File not found" }, 404, cors)
 
     const headers = new Headers({
-      "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
+      // Do not reflect arbitrary R2 metadata into a browser-executable MIME
+      // type. Existing rows created before the SVG restriction are served as
+      // downloads until they are replaced with a safe raster upload.
+      "Content-Type": safeContentType(obj.httpMetadata?.contentType),
       "Cache-Control": "private, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
       ...cors,
     })
 
@@ -199,6 +227,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     )
 
     headers.set("x-filename", filename)
+    if (safeContentType(obj.httpMetadata?.contentType) === "application/octet-stream") {
+      headers.set("Content-Disposition", `attachment; filename="${filename}"`)
+    }
 
     return new Response(obj.body, { headers })
   } catch (err) {

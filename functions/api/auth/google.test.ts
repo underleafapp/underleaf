@@ -55,13 +55,14 @@ describe("auth/google onRequestGet", () => {
 
   it("stores the OAuth state in KV with a 10-minute TTL", async () => {
     const kvPut = vi.fn().mockResolvedValue(undefined)
-    await onRequestGet(makeContext({ env: { AGENT_SESSIONS: { put: kvPut } as any } }))
+    const res = await onRequestGet(makeContext({ env: { AGENT_SESSIONS: { put: kvPut } as any } }))
 
     expect(kvPut).toHaveBeenCalledTimes(1)
     const [key, value, options] = kvPut.mock.calls[0]
     expect(key).toMatch(/^auth_state:[0-9a-f-]{36}$/)
-    expect(value).toBe("google")
+    expect(value).toMatch(/^[0-9a-f-]{36}$/)
     expect(options).toEqual({ expirationTtl: 600 })
+    expect(res.headers.get("Set-Cookie")).toContain(`__oauth_state=${value}`)
   })
 
   it("returns 500 when the KV state store fails", async () => {

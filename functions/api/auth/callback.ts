@@ -1,4 +1,5 @@
 import { createSession } from "../utils/auth"
+import { parseCookies } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import type { Logger } from "../utils/logger"
 
@@ -9,9 +10,12 @@ interface Env {
   GOOGLE_CLIENT_SECRET: string
   GOOGLE_REDIRECT_URI: string
   FRONTEND_URL?: string
+  ADMIN_EMAILS?: string
+  ADMIN_USER_IDS?: string
 }
 
 const AUTH_STATE_PREFIX = "auth_state:"
+const OAUTH_STATE_COOKIE = "__oauth_state"
 
 function frontendUrl(env: Env, requestUrl: URL): string {
   return env.FRONTEND_URL || `${requestUrl.protocol}//${requestUrl.host}`
@@ -48,6 +52,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return errorRedirect(env, url, "invalid_state")
     }
 
+    const browserBinding = parseCookies(request.headers.get("Cookie"))[OAUTH_STATE_COOKIE]
+    if (!browserBinding) {
+      return errorRedirect(env, url, "invalid_state")
+    }
+
     let storedState: string | null
     try {
       storedState = await env.AGENT_SESSIONS.get(`${AUTH_STATE_PREFIX}${state}`)
@@ -55,7 +64,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       logger.error("OAuth state lookup failed", { error: err })
       return new Response("Internal server error", { status: 500 })
     }
-    if (!storedState) {
+    if (!storedState || storedState !== browserBinding) {
       return errorRedirect(env, url, "invalid_state")
     }
 
@@ -136,11 +145,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     // session ID never has to appear in the redirect URL.
     const { cookie } = await createSession(env.DB, dbUserId)
 
-    // Open access: whitelist unconditionally (idempotent for new/returning users)
-    await env.DB.prepare(
-      "UPDATE users SET whitelisted = 1 WHERE id = ?"
-    ).bind(dbUserId).run()
-
     const redirectUrl = new URL(frontendUrl(env, url))
     if (isNew) {
       redirectUrl.searchParams.set("is_new", "true")
@@ -151,6 +155,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const responseHeaders = new Headers()
     responseHeaders.set("Location", redirectUrl.toString())
     responseHeaders.append("Set-Cookie", sessionCookie)
+    // Clear the one-time browser binding after a successful callback.
+    responseHeaders.append(
+      "Set-Cookie",
+      `${OAUTH_STATE_COOKIE}=; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=0${url.protocol === "https:" ? "; Secure" : ""}`,
+    )
 
     return new Response(null, { status: 302, headers: responseHeaders })
   } catch (err) {

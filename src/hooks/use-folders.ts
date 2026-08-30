@@ -9,6 +9,7 @@ import {
 import type { Folder, CreateFolderInput, UpdateFolderInput } from "@/types/folder"
 import type { DraftMeta } from "@/editor/document/repository"
 import { toast } from "sonner"
+import { useDocumentStore } from "@/editor/document/store"
 
 export const FOLDERS_QUERY_KEY = ["folders"] as const
 
@@ -104,6 +105,9 @@ export function useMoveDraftsToFolder() {
 
       const previousDrafts = queryClient.getQueryData<DraftMeta[]>(["draft-metas"])
       const previousFolders = queryClient.getQueryData<Folder[]>(FOLDERS_QUERY_KEY)
+      const activeDocument = useDocumentStore.getState()
+      const activeDocumentWasMoved = draftIds.includes(activeDocument.id)
+      const previousActiveFolderId = activeDocument.folderId
 
       const draftIdSet = new Set(draftIds)
 
@@ -112,7 +116,14 @@ export function useMoveDraftsToFolder() {
         prev.map((d) => (draftIdSet.has(d.id) ? { ...d, folderId } : d))
       )
 
-      return { previousDrafts, previousFolders }
+      // Keep the open editor's metadata in sync with the optimistic move.
+      // Otherwise its next full-document autosave can write the stale folder
+      // id back and silently undo a successful move.
+      if (activeDocumentWasMoved && activeDocument.folderId !== folderId) {
+        useDocumentStore.getState().setFolderId(folderId)
+      }
+
+      return { previousDrafts, previousFolders, activeDocumentWasMoved, previousActiveFolderId }
     },
     onError: (err, _variables, context) => {
       if (context?.previousDrafts) {
@@ -120,6 +131,9 @@ export function useMoveDraftsToFolder() {
       }
       if (context?.previousFolders) {
         queryClient.setQueryData(FOLDERS_QUERY_KEY, context.previousFolders)
+      }
+      if (context?.activeDocumentWasMoved) {
+        useDocumentStore.getState().setFolderId(context.previousActiveFolderId)
       }
       toast.error(err instanceof Error ? err.message : "Failed to move document(s)")
     },

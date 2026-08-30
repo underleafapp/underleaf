@@ -4,14 +4,13 @@ import { json } from "../utils/cors"
 
 interface Env {
   DB: D1Database
-  AGENT_SESSIONS: KVNamespace
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited } = await isRateLimited(env.AGENT_SESSIONS, ip, 1, 60, "delete-account")
+  const { limited } = await isRateLimited(env.DB, ip, 1, 60, "delete-account")
   if (limited) {
     return json({ error: "Too many attempts" }, 429)
   }

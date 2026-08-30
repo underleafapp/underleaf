@@ -4,6 +4,7 @@ import { deserializeHtml } from "@platejs/core"
 import { createStaticEditor, serializeHtml } from "platejs/static"
 
 import { StaticEditorKit } from "@/editor/static-editor-kit"
+import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 
 function createHtmlEditor(value?: Value) {
   return createStaticEditor({ plugins: StaticEditorKit, ...(value ? { value } : {}) })
@@ -28,19 +29,27 @@ export interface PlateToHtmlDocumentOptions {
   fontFamily?: string
 }
 
+function escapeHtmlText(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[char]!)
+}
+
 /** Wraps a body HTML fragment into a complete standalone HTML document with typography & styling. */
 export function wrapHtmlDocument(bodyHtml: string, options: PlateToHtmlDocumentOptions = {}): string {
   const title = options.title || "Document"
-  const font = options.fontFamily || "Inter, system-ui, sans-serif"
+  // Persisted font values are untrusted document data. Only emit a family
+  // from the bundled catalog; never interpolate arbitrary CSS into <style>.
+  const font = resolveFontFamily(options.fontFamily) ?? DEFAULT_FONT_FAMILY
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</title>
+  <title>${escapeHtmlText(title)}</title>
   <style>
     body {
-      font-family: ${font};
+      font-family: "${escapeHtmlText(font)}";
       line-height: 1.6;
       color: #1e293b;
       max-width: 800px;

@@ -202,6 +202,16 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     const ownerId = indexed?.user_id ?? userId
     if (ownerId !== userId) return json({ error: "Draft not found" }, 404, cors)
 
+    const targetFolderId = document.folderId ?? null
+    if (targetFolderId !== null) {
+      const folder = await env.DB.prepare(
+        "SELECT id FROM folders WHERE id = ? AND user_id = ?",
+      ).bind(targetFolderId, userId).first<{ id: string }>()
+      if (!folder) {
+        return apiError(cors, 404, "FOLDER_NOT_FOUND", "The selected folder no longer exists.")
+      }
+    }
+
     const now = Date.now()
 
     const clientVersion = typeof body.clientVersion === "number" ? body.clientVersion : null
@@ -217,22 +227,32 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       httpMetadata: { contentType: "application/json" },
     })
 
-    const targetFolderId = document.folderId ?? null
-
-    const updated = await env.DB.prepare(
-      `INSERT INTO drafts (id, user_id, title, updated_at, created_at, version, folder_id, node_count, document_version, object_key)
-       VALUES (?, ?, ?, ?, ?, 1, ?, ?, 2, ?)
-       ON CONFLICT (id) DO UPDATE SET
-         title = excluded.title,
-         updated_at = excluded.updated_at,
-         folder_id = excluded.folder_id,
-         node_count = excluded.node_count,
-         document_version = 2,
-         object_key = excluded.object_key,
-         version = drafts.version + 1
-       WHERE drafts.user_id = excluded.user_id
-         AND drafts.version = ?
-       RETURNING version`
+    // A first save must be a strict INSERT. If two tabs race to create the
+    // same draft id, only one can win; the loser cleans up its immutable R2
+    // object and receives a conflict instead of overwriting version 1.
+    const updated = indexed
+      ? await env.DB.prepare(
+        `UPDATE drafts SET
+           title = ?, updated_at = ?, folder_id = ?, node_count = ?,
+           document_version = 2, object_key = ?, version = version + 1
+         WHERE id = ? AND user_id = ? AND document_version = 2 AND version = ?
+         RETURNING version`,
+      ).bind(
+        document.title,
+        now,
+        targetFolderId,
+        document.content.length,
+        objectKey,
+        draftId,
+        ownerId,
+        indexed.version,
+      ).first<{ version: number }>()
+      : await env.DB.prepare(
+        `INSERT INTO drafts
+         (id, user_id, title, updated_at, created_at, version, folder_id, node_count, document_version, object_key)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?, 2, ?)
+         ON CONFLICT (id) DO NOTHING
+         RETURNING version`,
       ).bind(
         draftId,
         ownerId,
@@ -242,7 +262,6 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
         targetFolderId,
         document.content.length,
         objectKey,
-        indexed?.version ?? 1,
       ).first<{ version: number }>()
 
     if (!updated) {

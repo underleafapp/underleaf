@@ -463,10 +463,10 @@ export function AppSidebar({
         })
         savedDraftId = saved.filePath ?? newId
       } else if (file.name.endsWith(".md") || file.name.endsWith(".markdown")) {
-        const { importMarkdownToPlateValue } = await import("@/editor/export/markdown")
+        const { importMarkdownToPlateValue, materializeMarkdownImages } = await import("@/editor/export/markdown")
         const text = await file.text()
-        const content = await importMarkdownToPlateValue(text, newId)
-        const saved = await saveDocumentV2({
+        const content = await importMarkdownToPlateValue(text, newId, undefined, { materialize: false })
+        const draft = {
           version: 2,
           schemaRevision: 2,
           id: newId,
@@ -476,7 +476,10 @@ export function AppSidebar({
           publishing: {},
           createdAt: now,
           updatedAt: now,
-        })
+        } as any
+        const saved = await saveDocumentV2(draft)
+        await materializeMarkdownImages(content, newId)
+        await saveDocumentV2({ ...draft, content: content as any, updatedAt: new Date().toISOString() }, { clientVersion: saved.version })
         savedDraftId = saved.filePath ?? newId
       } else if (file.name.endsWith(".html") || file.name.endsWith(".htm")) {
         const { htmlToPlateValue } = await import("@/editor/export/html")

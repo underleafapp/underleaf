@@ -71,7 +71,7 @@ function deserializeMarkdown(markdown: string): Value {
   return segments
 }
 
-function replaceCustomNodesForMarkdown(value: Value): { value: Value; tokens: Map<string, string> } {
+function replaceCustomNodesForMarkdown(value: Value, attempt = 0): { value: Value; tokens: Map<string, string> } {
   const tokens = new Map<string, string>()
   let index = 0
   return {
@@ -80,7 +80,10 @@ function replaceCustomNodesForMarkdown(value: Value): { value: Value; tokens: Ma
       const type = typeof record.type === "string" ? record.type : ""
       if (!DocumentNodeRegistry.some((entry) => entry.type === type)) return node
       // Letters/digits only: Markdown serializers do not escape this token.
-      const token = `UNDERLEAFCUSTOMBLOCK${index++}`
+      // Include an attempt nonce so literal user text cannot predictably
+      // collide with a replacement marker. plateToMarkdown also verifies the
+      // serialized marker count before accepting the candidate.
+      const token = `UNDERLEAFCUSTOMBLOCK${attempt}${index++}${crypto.randomUUID().replaceAll("-", "")}`
       tokens.set(token, encodeCustomNode(record))
       return { id: record.id, type: "p", children: [{ text: token }] }
     }),
@@ -91,9 +94,17 @@ function replaceCustomNodesForMarkdown(value: Value): { value: Value; tokens: Ma
 /** Plate value → Markdown. The serializer is driven by StaticEditorKit, so
  * every node with a markdown rule round trips without a custom bridge. */
 export function plateToMarkdown(value: Value): string {
-  const custom = replaceCustomNodesForMarkdown(value)
-  const editor = createMarkdownEditor(custom.value)
-  let markdown = editor.getApi(MarkdownPlugin).markdown.serialize()
+  let attempt = 0
+  let custom: { value: Value; tokens: Map<string, string> }
+  let markdown: string
+  while (true) {
+    custom = replaceCustomNodesForMarkdown(value, attempt++)
+    const editor = createMarkdownEditor(custom.value)
+    markdown = editor.getApi(MarkdownPlugin).markdown.serialize()
+    const collision = [...custom.tokens.keys()].some((token) =>
+      (markdown.match(new RegExp(token, "g")) ?? []).length > 1)
+    if (!collision || attempt >= 4) break
+  }
   for (const [token, serialized] of custom.tokens) markdown = markdown.replace(token, serialized)
   return markdown
 }
@@ -164,9 +175,19 @@ export function markdownPasteToPlateValue(markdown: string, existingIds: Iterabl
 }
 
 /** Shared Markdown file-import path used by every entry point. */
-export async function importMarkdownToPlateValue(markdown: string, draftId: string, signal?: AbortSignal): Promise<Value> {
+export interface MarkdownImportOptions {
+  /** Set false when the caller must persist the draft before uploading assets. */
+  materialize?: boolean
+}
+
+export async function importMarkdownToPlateValue(
+  markdown: string,
+  draftId: string,
+  signal?: AbortSignal,
+  options: MarkdownImportOptions = {},
+): Promise<Value> {
   const value = markdownToPlateValue(markdown)
-  await materializeMarkdownImages(value, draftId, signal)
+  if (options.materialize !== false) await materializeMarkdownImages(value, draftId, signal)
   return value
 }
 

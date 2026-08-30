@@ -108,7 +108,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     const now = Math.floor(Date.now() / 1000)
 
-    await env.DB.prepare(
+    const write = await env.DB.prepare(
       `INSERT INTO version_snapshots (id, user_id, draft_id, timestamp, title, node_count, type,
         agent_session_id, agent_turn_index, parent_snapshot_id, label, data, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -121,7 +121,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
          agent_turn_index = excluded.agent_turn_index,
          parent_snapshot_id = excluded.parent_snapshot_id,
          label = excluded.label,
-         data = excluded.data`
+         data = excluded.data
+       WHERE version_snapshots.draft_id = excluded.draft_id`
     ).bind(
       body.id,
       userId,
@@ -137,6 +138,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       JSON.stringify(snapshotValidation.data),
       now,
     ).run()
+    // The historical schema uses (user_id, id) as its primary key. The
+    // conflict predicate above makes a cross-draft reuse a no-op instead of
+    // mutating the other draft; surface that as a retryable client error.
+    const changes = (write as { meta?: { changes?: number } }).meta?.changes
+    if (changes === 0) {
+      return json({ error: "Snapshot id already belongs to another draft", code: "SNAPSHOT_ID_CONFLICT" }, 409, cors)
+    }
 
     // Prune old snapshots so a single draft can never accumulate unbounded rows
     await env.DB.prepare(

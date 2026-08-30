@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => {
       selectAll: ReturnType<typeof vi.fn>
       replaceMisspelling: ReturnType<typeof vi.fn>
       session: { addWordToSpellCheckerDictionary: ReturnType<typeof vi.fn> }
+      setWindowOpenHandler: ReturnType<typeof vi.fn>
     }
     isMinimized = vi.fn(() => false)
     isFocused = vi.fn(() => true)
@@ -66,6 +67,7 @@ const mocks = vi.hoisted(() => {
         paste: vi.fn(),
         selectAll: vi.fn(),
         replaceMisspelling: vi.fn(),
+        setWindowOpenHandler: vi.fn(),
         session: { addWordToSpellCheckerDictionary: vi.fn(() => Promise.resolve()) },
       }
     }

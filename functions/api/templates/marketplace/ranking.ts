@@ -20,6 +20,8 @@ export function topScoreExpression(): string {
 export interface MarketplaceCursor {
   id: string
   value: number | string
+  /** Leading featured key used by every marketplace ordering. */
+  featured?: number
 }
 
 export function decodeMarketplaceCursor(cursor: string): MarketplaceCursor | null {
@@ -29,9 +31,11 @@ export function decodeMarketplaceCursor(cursor: string): MarketplaceCursor | nul
       typeof decoded.id !== "string" ||
       (typeof decoded.value !== "number" && typeof decoded.value !== "string")
     ) {
-      return null
-    }
-    return { id: decoded.id, value: decoded.value }
+    return null
+  }
+    const featured = decoded.featured
+    if (featured !== undefined && (typeof featured !== "number" || !Number.isInteger(featured))) return null
+    return { id: decoded.id, value: decoded.value, ...(featured === undefined ? {} : { featured }) }
   } catch {
     return null
   }

@@ -55,6 +55,7 @@ async function findSession(
 
   return {
     id: row.id,
+    revision: typeof row.revision === "number" ? row.revision : 1,
     draftId: row.draft_id,
     messages: parseJsonArray(row.messages),
     content: state.data.content,
@@ -198,7 +199,18 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
-    const body = parsed.body as { title?: unknown; content?: unknown; publishing?: unknown; variables?: unknown; status?: unknown }
+    const body = parsed.body as { title?: unknown; content?: unknown; publishing?: unknown; variables?: unknown; status?: unknown; revision?: unknown }
+
+    const rawRevision = body.revision ?? request.headers.get("If-Match")?.replace(/^W\//, "").replace(/^\"|\"$/g, "")
+    const expectedRevision = typeof rawRevision === "number"
+      ? rawRevision
+      : typeof rawRevision === "string" && /^\d+$/.test(rawRevision) ? Number(rawRevision) : null
+    if (expectedRevision === null || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) {
+      return new Response(JSON.stringify({ error: "A valid session revision is required", code: "REVISION_REQUIRED" }), {
+        status: 428,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
 
     if (Array.isArray(body.content) && body.content.length > MAX_SESSION_NODES) {
       return new Response(JSON.stringify({ error: `Content array exceeds ${MAX_SESSION_NODES} item limit` }), {
@@ -236,15 +248,30 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     const documentDigest = computeAgentDocumentDigest(state.data)
     const status = typeof body.status === "string" && body.status ? body.status : row.status
 
-    await env.DB.prepare(
-      `UPDATE chat_sessions SET title = ?, content = ?, publishing = ?, variables = ?, document_digest = ?, status = ?, updated_at = ?
-       WHERE user_id = ? AND id = ?`
-    ).bind(state.data.title, content, publishing, variables, documentDigest, status, nowUnix, userId, id).run()
+    const update = await env.DB.prepare(
+      `UPDATE chat_sessions SET title = ?, content = ?, publishing = ?, variables = ?, document_digest = ?, status = ?, updated_at = ?, revision = revision + 1
+       WHERE user_id = ? AND id = ? AND revision = ?`
+    ).bind(state.data.title, content, publishing, variables, documentDigest, status, nowUnix, userId, id, expectedRevision).run()
+    const changes = (update as { meta?: { changes?: number } }).meta?.changes
+    if (changes === 0) {
+      const current = await env.DB.prepare(
+        "SELECT revision FROM chat_sessions WHERE user_id = ? AND id = ?",
+      ).bind(userId, id).first<{ revision: number }>()
+      return new Response(JSON.stringify({
+        error: "Session was modified by someone else",
+        code: "REVISION_CONFLICT",
+        currentRevision: current?.revision ?? null,
+      }), {
+        status: 409,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
 
     logger.info("Session updated", { sessionId: id, userId })
 
     const updated = {
       id: row.id,
+      revision: expectedRevision + 1,
       draftId: row.draft_id,
       title: state.data.title,
       content: state.data.content,

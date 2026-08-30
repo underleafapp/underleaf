@@ -6,6 +6,7 @@ import {
   deleteSession,
   cleanupExpiredSessions,
   expiredCookie,
+  isAdminUser,
 } from "./auth"
 
 function mockDb() {
@@ -46,6 +47,25 @@ describe("parseCookies", () => {
 
   it("skips malformed cookie parts without equals sign", () => {
     expect(parseCookies("token=abc; justtext")).toEqual({ token: "abc" })
+  })
+})
+
+describe("isAdminUser", () => {
+  it("uses explicit deployment configuration rather than the legacy waitlist flag", () => {
+    const user = { id: "user-1", email: "Admin@Example.com" }
+    expect(isAdminUser(user, { ADMIN_EMAILS: "admin@example.com" })).toBe(true)
+    expect(isAdminUser(user, { ADMIN_USER_IDS: "user-1" })).toBe(true)
+    expect(isAdminUser({ ...user, email: "other@example.com" }, { ADMIN_EMAILS: "admin@example.com" })).toBe(false)
+    expect(isAdminUser(user, {})).toBe(false)
+  })
+
+  it("accepts comma or whitespace-separated configured identities", () => {
+    expect(isAdminUser({ id: "user-2", email: "someone@example.com" }, {
+      ADMIN_USER_IDS: "user-1, user-2",
+    })).toBe(true)
+    expect(isAdminUser({ id: "user-3", email: "ADMIN@example.com" }, {
+      ADMIN_EMAILS: "other@example.com admin@example.com",
+    })).toBe(true)
   })
 })
 

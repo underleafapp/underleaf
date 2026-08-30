@@ -87,5 +87,20 @@ describe("V2 agent sessions", () => {
     expect(bind.mock.calls[0]?.[7]).toBe(JSON.stringify([{ key: "name", value: "Ada" }]))
     expect(bind.mock.calls[0]?.[8]).toBe(8)
     expect(bind.mock.calls[0]?.[10]).toBe("current-digest")
+    // Newly-created sessions are stored at revision 1; the final binding is
+    // the expected revision used by the optimistic upsert predicate.
+    expect(bind.mock.calls[0]?.[21]).toBe(1)
+    expect(bind.mock.calls[0]?.[22]).toBe(0)
+  })
+
+  it("rejects stale session saves when the optimistic revision no longer matches", async () => {
+    const bind = vi.fn(() => ({ run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }) }))
+    const db = { prepare: vi.fn(() => ({ bind })) } as unknown as D1Database
+    const session = createSession({
+      title: "Stale",
+      content: [{ id: "node-1", type: "p", children: [{ text: "Hello" }] }],
+    }, () => "Untitled")
+    session.revision = 3
+    expect(await saveSession(db, "user-1", session, { error: vi.fn() } as any)).toBe(false)
   })
 })

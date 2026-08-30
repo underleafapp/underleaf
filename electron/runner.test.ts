@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll } from "vitest"
 import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { sanitizeFileName, shellEscape, formatRunCommand } from "./runner.ts"
+import { sanitizeFileName, shellEscape, splitCommandArgs, formatRunCommand } from "./runner.ts"
 import { LANGUAGE_RUNNERS, getRunner } from "../src/lib/code-runners.ts"
 
 const tempDirs: string[] = []
@@ -80,6 +80,24 @@ describe("shellEscape", () => {
   })
 })
 
+describe("splitCommandArgs", () => {
+  it("splits flags and preserves quoted whitespace", () => {
+    expect(splitCommandArgs('--input "hello world" --verbose')).toEqual([
+      "--input", "hello world", "--verbose",
+    ])
+  })
+
+  it("preserves shell metacharacters as literal argument data", () => {
+    expect(splitCommandArgs("$(id) 'a;b' \\$HOME")).toEqual(["$(id)", "a;b", "$HOME"])
+  })
+
+  it("supports empty quoted arguments and rejects unterminated syntax", () => {
+    expect(splitCommandArgs("'' \"\" x")).toEqual(["", "", "x"])
+    expect(() => splitCommandArgs("'unfinished")).toThrow("Unterminated quote")
+    expect(() => splitCommandArgs("unfinished\\")).toThrow("Unterminated escape")
+  })
+})
+
 describe("formatRunCommand", () => {
   it("writes the code file at ${blockDir}/<fileName>.<ext> with the exact code", () => {
     const dir = makeTempDir()
@@ -125,16 +143,21 @@ describe("formatRunCommand", () => {
     }
   })
 
-  it("appends shell-escaped args to the run command", () => {
+  it("parses and independently escapes command arguments", () => {
     const dir = makeTempDir()
-    const { command } = formatRunCommand("python", "print(1)", "hello world", dir, "blk")
-    expect(command).toBe("python3 'blk.py' 'hello world'")
+    const { command } = formatRunCommand("python", "print(1)", "--message 'hello world'", dir, "blk")
+    expect(command).toBe("python3 'blk.py' '--message' 'hello world'")
   })
 
   it("escapes single quotes inside args", () => {
     const dir = makeTempDir()
-    const { command } = formatRunCommand("python", "print(1)", "it's", dir, "blk")
+    const { command } = formatRunCommand("python", "print(1)", "it\\'s", dir, "blk")
     expect(command).toBe("python3 'blk.py' 'it'\\''s'")
+  })
+
+  it("rejects malformed argument quoting before starting a process", () => {
+    const dir = makeTempDir()
+    expect(() => formatRunCommand("python", "print(1)", "'oops", dir, "blk")).toThrow("Unterminated quote")
   })
 
   it("leaves the command un-args-suffixed when args are empty or whitespace", () => {
@@ -146,7 +169,7 @@ describe("formatRunCommand", () => {
   it("chains compile + run with && for compiled languages", () => {
     const dir = makeTempDir()
     const { command } = formatRunCommand("cpp", "int main(){}", "run me", dir, "blk")
-    expect(command).toBe("g++ -o './blk' 'blk.cpp' && './blk' 'run me'")
+    expect(command).toBe("g++ -o './blk' 'blk.cpp' && './blk' 'run' 'me'")
   })
 
   it("escapes the file name into the command", () => {
@@ -181,7 +204,7 @@ describe("formatRunCommand", () => {
   it("escapes newlines and single quotes inside args", () => {
     const dir = makeTempDir()
     const { command } = formatRunCommand("python", "print(1)", "line1\nline2 'x'", dir, "blk")
-    expect(command).toBe("python3 'blk.py' 'line1\nline2 '\\''x'\\'''")
+    expect(command).toContain("python3 'blk.py' 'line1' 'line2' 'x'")
   })
 
   it("throws for unsupported languages", () => {

@@ -51,7 +51,6 @@ import * as templates from "./templates/index"
 import * as marketplaceTemplate from "./templates/marketplace/[id]/index"
 import * as marketplaceTemplates from "./templates/marketplace/index"
 import * as marketplaceUpvote from "./templates/marketplace/[id]/upvote"
-import * as testFetch from "./test_fetch"
 import * as title from "./title"
 import * as upload from "./uploads/[key]"
 import * as usageHistory from "./usage/history"
@@ -233,7 +232,6 @@ mount("/api/templates/marketplace/:id", marketplaceTemplate, ["GET", "PUT", "DEL
 mount("/api/templates/marketplace", marketplaceTemplates, ["GET", "POST", "OPTIONS"])
 mount("/api/templates/:id", template, ["DELETE", "OPTIONS"])
 mount("/api/templates", templates, ["GET", "POST", "OPTIONS"])
-mount("/api/test_fetch", testFetch)
 mount("/api/title", title)
 mount("/api/uploads/:key", upload, ["GET", "PUT", "OPTIONS"])
 mount("/api/usage/history", usageHistory, ["GET", "OPTIONS"])

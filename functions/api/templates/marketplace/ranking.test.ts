@@ -33,6 +33,11 @@ describe("marketplace cursors", () => {
     expect(decodeMarketplaceCursor(encoded)).toEqual({ id: "tmpl-1", value: "Lab Report" })
   })
 
+  it("round-trips the leading featured key", () => {
+    const encoded = encodeMarketplaceCursor({ id: "tmpl-1", value: "Alpha", featured: 1 })
+    expect(decodeMarketplaceCursor(encoded)).toEqual({ id: "tmpl-1", value: "Alpha", featured: 1 })
+  })
+
   it("rejects invalid base64", () => {
     expect(decodeMarketplaceCursor("not-valid-base64!")).toBeNull()
   })

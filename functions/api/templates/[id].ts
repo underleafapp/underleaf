@@ -22,8 +22,8 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   const templateId = params.id as string
   if (!templateId) return json({ error: "Missing template id" }, 400, cors)

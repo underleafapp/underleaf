@@ -21,6 +21,8 @@ const MEDIA_CACHE_BYTES = 32 * 1024 * 1024
 const REMOTE_CACHE_TTL_MS = 10 * 60 * 1000
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024
 const MAX_MEDIA_COUNT = 100
+const MAX_MEDIA_NODES = 10_000
+const MAX_MEDIA_DEPTH = 100
 let processedMediaBytes = 0
 const fileHashCache = new WeakMap<File, Promise<string>>()
 
@@ -151,6 +153,46 @@ export async function resolvePlateMedia(
   const images: Array<{ id: string; file: File }> = []
   const diagnostics: TypstDiagnostic[] = []
   const byNodeId = new Map<string, ResolvedAsset>()
+
+  // Validate the whole tree iteratively before starting any fetch, decode,
+  // Mermaid render, or recursive worker fan-out. This is deliberately a
+  // preflight rather than a counter inside processNode: once one branch has
+  // started, a hostile sibling tree can already have created thousands of
+  // requests/promises.
+  const pending: Array<{ node: unknown; depth: number; path: string }> = value.map((node, index) => ({
+    node,
+    depth: 0,
+    path: String(index),
+  }))
+  let nodeCount = 0
+  let mediaCount = 0
+  while (pending.length > 0) {
+    const current = pending.pop()!
+    nodeCount += 1
+    if (nodeCount > MAX_MEDIA_NODES) {
+      diagnostics.push({ severity: "error", phase: "assets", message: `The document contains more than ${MAX_MEDIA_NODES} nested nodes; media processing was stopped.` })
+      return { assetManifest: { byNodeId, diagnostics, transferables: [] }, images }
+    }
+    if (current.depth > MAX_MEDIA_DEPTH) {
+      diagnostics.push({ severity: "error", phase: "assets", message: `The document exceeds the maximum media nesting depth of ${MAX_MEDIA_DEPTH}.` })
+      return { assetManifest: { byNodeId, diagnostics, transferables: [] }, images }
+    }
+    if (current.node && typeof current.node === "object") {
+      const record = current.node as Record<string, unknown>
+      if (record.type === "img" || record.type === "mermaid" || record.type === "drawing") {
+        mediaCount += 1
+        if (mediaCount > MAX_MEDIA_COUNT) {
+          diagnostics.push({ severity: "error", phase: "assets", blockId: typeof record.id === "string" ? record.id : undefined, message: `The document contains more than ${MAX_MEDIA_COUNT} media assets.` })
+          return { assetManifest: { byNodeId, diagnostics, transferables: [] }, images }
+        }
+      }
+      if (Array.isArray(record.children)) {
+        for (let index = record.children.length - 1; index >= 0; index--) {
+          pending.push({ node: record.children[index], depth: current.depth + 1, path: `${current.path}.${index}` })
+        }
+      }
+    }
+  }
 
   const addAsset = (nodeId: string, id: string, file: File, ext: string) => {
     byNodeId.set(nodeId, { id, file, ext })

@@ -5,6 +5,55 @@ import { documentContentSchema, publishingSchema, variableSchema } from "../util
 import { validateAgentState } from "./document"
 import type { Logger } from "../utils/logger"
 
+const SESSION_WRITE_LEASE_MS = 4 * 60 * 1000
+
+export interface SessionWriteClaim {
+  exists: boolean
+  claimId: string | null
+}
+
+/**
+ * Claim an existing session before running a normal agent turn. D1 is the
+ * serialization point shared by all Workers; an in-memory mutex would allow
+ * two isolates to load and overwrite the same session concurrently.
+ */
+export async function claimSessionWrite(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+  nowMs = Date.now(),
+): Promise<SessionWriteClaim> {
+  const existing = await db.prepare(
+    "SELECT id FROM chat_sessions WHERE user_id = ? AND id = ?",
+  ).bind(userId, sessionId).first<{ id: string }>()
+  if (!existing) return { exists: false, claimId: null }
+
+  const claimId = crypto.randomUUID()
+  const now = Math.floor(nowMs / 1000)
+  const expires = Math.floor((nowMs + SESSION_WRITE_LEASE_MS) / 1000)
+  const claimed = await db.prepare(
+    `INSERT INTO chat_session_write_locks (user_id, session_id, claim_id, claimed_until)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT (user_id, session_id) DO UPDATE SET
+       claim_id = excluded.claim_id,
+       claimed_until = excluded.claimed_until
+     WHERE chat_session_write_locks.claimed_until <= ?
+     RETURNING claim_id`,
+  ).bind(userId, sessionId, claimId, expires, now).first<{ claim_id: string }>()
+  return { exists: true, claimId: claimed?.claim_id === claimId ? claimId : null }
+}
+
+export async function releaseSessionWrite(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+  claimId: string,
+): Promise<void> {
+  await db.prepare(
+    "DELETE FROM chat_session_write_locks WHERE user_id = ? AND session_id = ? AND claim_id = ?",
+  ).bind(userId, sessionId, claimId).run()
+}
+
 export async function loadSession(
   db: D1Database,
   userId: string,
@@ -53,6 +102,7 @@ export async function loadSession(
 
   const session: Session = {
     id: row.id,
+    revision: typeof row.revision === "number" ? row.revision : 1,
     draftId: row.draft_id ?? undefined,
     messages,
     content: savedContent,
@@ -109,6 +159,7 @@ export function createSession(
     : extractCleanTitle(content.length > 0 ? "Document" : "New Chat")
   return {
     id: crypto.randomUUID(),
+    revision: 0,
     draftId: body.draftId,
     messages: [],
     content,
@@ -176,9 +227,9 @@ export async function saveSession(
     const continuationExpiresAt = session.agentContinuationExpiresAt ? Math.floor(session.agentContinuationExpiresAt / 1000) : null
     const continuationClaimedUntil = session.agentContinuationClaimedUntil ? Math.floor(session.agentContinuationClaimedUntil / 1000) : null
 
-    await db.prepare(
-      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, content, publishing, variables, document_revision, document_cloud_version, document_digest, status, updated_at, turn_index, lessons, agent_continuation_token, agent_continuation_reason, agent_continuation_count, agent_continuation_expires_at, agent_continuation_claim_id, agent_continuation_claimed_until)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    const result = await db.prepare(
+      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, content, publishing, variables, document_revision, document_cloud_version, document_digest, status, updated_at, turn_index, lessons, agent_continuation_token, agent_continuation_reason, agent_continuation_count, agent_continuation_expires_at, agent_continuation_claim_id, agent_continuation_claimed_until, revision)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, id) DO UPDATE SET
          draft_id = COALESCE(excluded.draft_id, chat_sessions.draft_id),
          title = excluded.title,
@@ -198,7 +249,9 @@ export async function saveSession(
          agent_continuation_count = excluded.agent_continuation_count,
          agent_continuation_expires_at = excluded.agent_continuation_expires_at,
          agent_continuation_claim_id = excluded.agent_continuation_claim_id,
-         agent_continuation_claimed_until = excluded.agent_continuation_claimed_until`
+         agent_continuation_claimed_until = excluded.agent_continuation_claimed_until,
+         revision = chat_sessions.revision + 1
+       WHERE chat_sessions.revision = ?`
     ).bind(
       session.id, userId, draftId, session.title,
       serializedMessages, serializedContent, publishing, variables,
@@ -212,7 +265,12 @@ export async function saveSession(
       continuationExpiresAt,
       session.agentContinuationClaimId ?? null,
       continuationClaimedUntil,
+      Math.max(1, session.revision ?? 1),
+      session.revision ?? 0,
     ).run()
+    const changes = (result as { meta?: { changes?: number } }).meta?.changes
+    if (typeof changes === "number" && changes !== 1) return false
+    session.revision = Math.max(1, (session.revision ?? 0) + 1)
     return true
   } catch (err) {
     logger.error("Failed to save session", { sessionId: session.id, error: err })
@@ -269,8 +327,8 @@ export async function releaseContinuationClaim(
   const result = await db.prepare(
     `UPDATE chat_sessions
      SET agent_continuation_claim_id = NULL, agent_continuation_claimed_until = NULL, status = 'waiting', updated_at = ?
-     WHERE user_id = ? AND id = ? AND agent_continuation_claim_id = ? AND agent_continuation_count < ?`
-  ).bind(Math.floor(Date.now() / 1000), userId, sessionId, claimId, MAX_AUTO_CONTINUATIONS).run()
+     WHERE user_id = ? AND id = ? AND agent_continuation_claim_id = ?`
+  ).bind(Math.floor(Date.now() / 1000), userId, sessionId, claimId).run()
   return result.meta.changes === 1
 }
 

@@ -1,4 +1,4 @@
-import { getContextSessionUser } from "../utils/auth"
+import { getContextSessionUser, isAdminUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { draftVersionKey, r2Key } from "../utils/drafts"
 import { validateDocument } from "../utils/document-validation"
@@ -7,6 +7,8 @@ import { migrateDocumentToCurrent } from "../../../src/editor/document/migration
 interface Env {
   DB: D1Database
   DATA_BUCKET: R2Bucket
+  ADMIN_EMAILS?: string
+  ADMIN_USER_IDS?: string
 }
 
 const PAGE_SIZE = 50
@@ -19,7 +21,7 @@ const PAGE_SIZE = 50
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const cors = getCorsHeaders(context.request.headers.get("Origin"))
   const session = await getContextSessionUser(context).catch(() => null)
-  if (!session || session.user.whitelisted !== 1) return json({ error: "Not found" }, 404, cors)
+  if (!session || !isAdminUser(session.user, context.env)) return json({ error: "Not found" }, 404, cors)
 
   const body = await context.request.json().catch(() => ({})) as { cursor?: unknown }
   const cursor = typeof body.cursor === "string" ? body.cursor : ""

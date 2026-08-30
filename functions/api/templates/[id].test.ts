@@ -78,7 +78,9 @@ describe("onRequestDelete", () => {
 
   it("returns 401 when not authenticated", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue(null)
-    const response = await onRequestDelete(makeContext())
+    const response = await onRequestDelete(makeContext({
+      request: new Request("https://example.com/api/templates/t1", { headers: { "x-user-id": "u1" } }),
+    }))
     expect(response.status).toBe(401)
   })
 

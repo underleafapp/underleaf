@@ -362,11 +362,14 @@ function DocumentsPage() {
         try {
           const text = await file.text()
           const newId = genDraftId()
-          const { importMarkdownToPlateValue } = await import("@/editor/export/markdown")
-          const content = await importMarkdownToPlateValue(text, newId)
+          const { importMarkdownToPlateValue, materializeMarkdownImages } = await import("@/editor/export/markdown")
+          // Persist the draft with its original URLs before uploading remote
+          // assets. If the later upload/final save fails, no object is left
+          // under an ID that never existed in the drafts table.
+          const content = await importMarkdownToPlateValue(text, newId, undefined, { materialize: false })
           const title = file.name.replace(/\.(md|markdown)$/i, "")
           const now = toIsoTimestamp()
-          const saved = await saveDocumentV2({
+          const draft = {
             version: 2,
             schemaRevision: 2,
             id: newId,
@@ -377,7 +380,10 @@ function DocumentsPage() {
             publishing: {},
             createdAt: now,
             updatedAt: now,
-          })
+          } as any
+          const saved = await saveDocumentV2(draft)
+          await materializeMarkdownImages(content, newId)
+          await saveDocumentV2({ ...draft, content: content as any, updatedAt: toIsoTimestamp() }, { clientVersion: saved.version })
           Analytics.fileImported("markdown", content.length)
           toast.success(`Imported "${title}"`)
           await navigate({ to: "/new", search: { draft: saved.filePath ?? newId } })

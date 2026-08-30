@@ -6,7 +6,8 @@ import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel
 import { TOOL_DEFINITIONS, executeTool, type ToolResult } from "./tools"
 import { computeAgentDocumentDigest } from "./document"
 import { hydrateImageReferences } from "./media"
-import { saveSession, pruneSessions } from "./session"
+import { saveSession, pruneSessions, releaseContinuationClaim } from "./session"
+import { releaseBudget } from "../utils/budget"
 import { SYSTEM_PROMPT } from "./prompts"
 import { CONTINUATION_TOKEN_TTL_MS, MAX_AUTO_CONTINUATIONS, MAX_MESSAGES } from "./constants"
 
@@ -63,6 +64,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   let question: Record<string, unknown> | null = null
   let compileRequested = false
   let completed: Record<string, unknown> | null = null
+  let budgetSettled = false
 
   try {
     const lastUser = [...session.messages].reverse().find((message) => message.role === "user")
@@ -145,6 +147,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     if (budgetReservation) {
       const { settleBudget } = await import("../utils/budget")
       await settleBudget(env, userPlan, userId, 50_000, tokens, { skipTotal: skipTotalSettlement })
+      budgetSettled = true
     }
 
     const finalDigest = computeAgentDocumentDigest({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] })
@@ -173,6 +176,22 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     else if (compileRequested) await send({ type: "compile_request", content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [], baseDigest: initialDigest, documentDigest: finalDigest, documentRevision: session.documentRevision, documentCloudVersion: session.documentCloudVersion })
     else if (continuation) await send({ type: "continuation_available", ...continuation, content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [], baseDigest: initialDigest, documentDigest: finalDigest, documentRevision: session.documentRevision, documentCloudVersion: session.documentCloudVersion })
     await pruneSessions(env.DB, userId, userPlan)
+  } catch (error) {
+    // The reservation is made before the SSE stream starts. Client disconnect
+    // and provider aborts skip the normal settlement block, so explicitly
+    // release the reservation and clear any continuation lease before
+    // propagating the error to the stream wrapper.
+    if (budgetReservation && !budgetSettled) {
+      await releaseBudget(env, budgetReservation, userPlan, userId).catch((releaseError) => {
+        logger.warn("[agent] failed to release budget after aborted run", { error: releaseError, sessionId: session.id })
+      })
+    }
+    if (session.agentContinuationClaimId) {
+      await releaseContinuationClaim(env.DB, userId, session.id, session.agentContinuationClaimId).catch((releaseError) => {
+        logger.warn("[agent] failed to release continuation claim after aborted run", { error: releaseError, sessionId: session.id })
+      })
+    }
+    throw error
   } finally {
     clearTimeout(timeout)
     clientSignal?.removeEventListener("abort", abort)

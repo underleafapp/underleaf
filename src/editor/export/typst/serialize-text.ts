@@ -1,5 +1,6 @@
 import { escapeTypst, escapeTypstString, normalizeColor, normalizeTypstUrl, sanitizeTypstText } from "@/lib/templates/escape-typst"
 import { resolveFontFamily } from "@/lib/fonts"
+import { resolveVariables } from "@/lib/templates/variables"
 import type { TText, TypstRenderContext } from "./types"
 
 const VARIABLE_RE = /\{\{(\w+)\}\}/g
@@ -10,6 +11,10 @@ export function applyVariables(text: string, variables: TypstRenderContext["vari
     const found = variables.find((v) => v.key === key)
     return found ? found.value : match
   })
+}
+
+function applyContextVariables(text: string, ctx: TypstRenderContext): string {
+  return ctx.variableContext ? resolveVariables(text, ctx.variableContext) : applyVariables(text, ctx.variables)
 }
 
 function escapeRawBackticks(text: string): number {
@@ -93,7 +98,7 @@ function wrapTextStyle(inner: string, leaf: TText, ctx: TypstRenderContext): str
 }
 
 function renderLeaf(leaf: TText, ctx: TypstRenderContext): string {
-  const text = applyVariables(typeof leaf.text === "string" ? leaf.text : "", ctx.variables)
+  const text = applyContextVariables(typeof leaf.text === "string" ? leaf.text : "", ctx)
   const record = leaf as Record<string, unknown>
   const marks = MARK_ORDER.filter((m) => record[m] === true)
   let inner = leaf.code ? rawInline(text) : escapeTypst(text)

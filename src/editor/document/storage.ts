@@ -35,14 +35,15 @@ function apiHeaders(): Record<string, string> {
  * it already committed the request. */
 async function fetchDocumentSave(url: string, init: RequestInit): Promise<Response> {
   let lastError: unknown
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  const attempts = init.keepalive ? 1 : 3
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
       const response = await fetch(url, init)
-      if (response.status < 500 || attempt === 2) return response
+      if (response.status < 500 || attempt + 1 >= attempts) return response
       await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)))
     } catch (error) {
       lastError = error
-      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)))
+      if (attempt + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)))
     }
   }
   throw lastError instanceof Error ? lastError : new Error("Document save failed")

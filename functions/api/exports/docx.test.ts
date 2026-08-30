@@ -82,8 +82,8 @@ describe("onRequestPost", () => {
       user: { id: "u1", email: "t@t.com", name: "T", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
       session: { id: "sess_1" },
     } as any)
-    const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue({ count: 50 })
+    const { db, runMock } = chainableDb()
+    runMock.mockResolvedValue({ meta: { changes: 0 } })
     const ctx = makeContext({ env: { DB: db } })
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(200)
