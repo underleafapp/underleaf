@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react"
-import { Document, Page, pdfjs } from "react-pdf"
+import { Document, Page } from "react-pdf"
 import {
   ArrowClockwiseIcon,
   CheckIcon,
@@ -27,8 +27,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { importModelToPlateValue } from "@/lib/import-model-to-plate"
 import type { ImportItem, PdfImportResult } from "@/lib/import-model"
+import { ensurePdfjsWorker } from "@/lib/pdfjs-setup"
 
-pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"
+ensurePdfjsWorker()
 
 export interface PdfImportLimits {
   blockLimit?: number

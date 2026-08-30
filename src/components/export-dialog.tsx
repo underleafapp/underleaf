@@ -46,6 +46,7 @@ import type { UnderleafDocument } from '@/editor/document/schema';
 import { downloadBlob } from '@/lib/file-download';
 import { CompileError } from '@/lib/compile-errors';
 import { Analytics, trackEvent } from '@/lib/analytics';
+import { copyText } from '@/lib/clipboard';
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
 import { PdfViewer } from '@/components/pdf-viewer';
@@ -391,14 +392,15 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   };
 
   const copyToClipboard = async (text: string, format: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedFormat(format);
-      setTimeout(() => setCopiedFormat(null), 2000);
-      toast.success(`Copied ${format} to clipboard`);
-    } catch {
+    const ok = await copyText(text);
+    if (!ok) {
       toast.error('Failed to copy to clipboard');
+      return;
     }
+
+    setCopiedFormat(format);
+    setTimeout(() => setCopiedFormat(null), 2000);
+    toast.success(`Copied ${format} to clipboard`);
   };
 
   const handleExport = () => {

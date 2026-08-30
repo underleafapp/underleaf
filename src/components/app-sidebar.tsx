@@ -39,15 +39,11 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import {
   useFolders,
-  useCreateFolder,
-  useUpdateFolder,
-  useDeleteFolder,
   useMoveDraftsToFolder,
 } from "@/hooks/use-folders"
 import {
@@ -80,6 +76,7 @@ import { SidebarSection } from "./sidebar/sidebar-section"
 import { SidebarDocItem } from "./sidebar/sidebar-doc-item"
 import { SidebarTrash } from "./sidebar/sidebar-trash"
 import { FolderTreeItem } from "./folder/folder-tree-item"
+import { FolderCrudDialogs, useFolderCrud } from "./folder/folder-crud-dialogs"
 import { TemplatePicker } from "./template-picker"
 import type { ReactNode } from "react"
 import { useMemo, useState, useRef, useCallback, useEffect } from "react"
@@ -129,14 +126,6 @@ export function AppSidebar({
     () => new Set(getExpandedFolderIds())
   )
 
-  // Folder modal state
-  const [newFolderOpen, setNewFolderOpen] = useState(false)
-  const [newFolderParentId, setNewFolderParentId] = useState<string | null>(null)
-  const [newFolderName, setNewFolderName] = useState("")
-  const [renameFolderTarget, setRenameFolderTarget] = useState<{ id: string; name: string } | null>(null)
-  const [renameFolderName, setRenameFolderName] = useState("")
-  const [deleteFolderTarget, setDeleteFolderTarget] = useState<string | null>(null)
-
   // Refresh pinned, trashed and expanded on focus
   useEffect(() => {
     const handleFocus = () => {
@@ -150,11 +139,15 @@ export function AppSidebar({
 
   const { data: draftMetas = [] } = useDraftMetas()
   const { data: folders = [] } = useFolders()
-
-  const createFolderMutation = useCreateFolder()
-  const updateFolderMutation = useUpdateFolder()
-  const deleteFolderMutation = useDeleteFolder()
   const moveDraftsMutation = useMoveDraftsToFolder()
+
+  const folderCrud = useFolderCrud({
+    onCreated: (created, parentId) => {
+      setFolderExpanded(created.id, true)
+      if (parentId) setFolderExpanded(parentId, true)
+      setExpandedFolderIds((prev) => new Set([...prev, created.id, ...(parentId ? [parentId] : [])]))
+    },
+  })
 
   // Filter out trashed drafts from active list
   const trashedIdSet = useMemo(() => new Set(trashedList.map((t) => t.id)), [trashedList])
@@ -273,50 +266,6 @@ export function AppSidebar({
       }
       return next
     })
-  }
-
-  const handleCreateFolderSubmit = async (e?: React.FormEvent) => {
-    e?.preventDefault()
-    if (!newFolderName.trim()) return
-    try {
-      const created = await createFolderMutation.mutateAsync({
-        name: newFolderName.trim(),
-        parentId: newFolderParentId,
-      })
-      setFolderExpanded(created.id, true)
-      if (newFolderParentId) setFolderExpanded(newFolderParentId, true)
-      setExpandedFolderIds((prev) => new Set([...prev, created.id, ...(newFolderParentId ? [newFolderParentId] : [])]))
-      setNewFolderOpen(false)
-      setNewFolderName("")
-      setNewFolderParentId(null)
-    } catch {
-      // Toast handled by hook
-    }
-  }
-
-  const handleRenameFolderSubmit = async (e?: React.FormEvent) => {
-    e?.preventDefault()
-    if (!renameFolderTarget || !renameFolderName.trim()) return
-    try {
-      await updateFolderMutation.mutateAsync({
-        id: renameFolderTarget.id,
-        input: { name: renameFolderName.trim() },
-      })
-      setRenameFolderTarget(null)
-      setRenameFolderName("")
-    } catch {
-      // Toast handled by hook
-    }
-  }
-
-  const handleDeleteFolderConfirm = async () => {
-    if (!deleteFolderTarget) return
-    try {
-      await deleteFolderMutation.mutateAsync({ id: deleteFolderTarget, action: "move_to_root" })
-      setDeleteFolderTarget(null)
-    } catch {
-      // Toast handled by hook
-    }
   }
 
   const handleDropDraftToFolder = (draftId: string, targetFolderId: string) => {
@@ -743,9 +692,7 @@ export function AppSidebar({
                 <button
                   type="button"
                   onClick={() => {
-                    setNewFolderParentId(null)
-                    setNewFolderName("")
-                    setNewFolderOpen(true)
+                    folderCrud.openCreateFolder()
                   }}
                   title="Create new folder"
                   aria-label="Create new folder"
@@ -778,18 +725,15 @@ export function AppSidebar({
                     onDeleteDraft={handleMoveToTrash}
                     onCreateDraftInFolder={(fId) => handleCreateNewDraft(fId)}
                     onCreateSubfolder={(parentFId) => {
-                      setNewFolderParentId(parentFId)
-                      setNewFolderName("")
-                      setNewFolderOpen(true)
+                      folderCrud.openCreateFolder(parentFId)
                     }}
                     onRenameFolder={(fId, curName) => {
-                      setRenameFolderTarget({ id: fId, name: curName })
-                      setRenameFolderName(curName)
+                      folderCrud.openRenameFolder({ id: fId, name: curName })
                     }}
                     onChangeFolderColor={(fId, color) => {
-                      void updateFolderMutation.mutateAsync({ id: fId, input: { color } })
+                      void folderCrud.updateFolderMutation.mutateAsync({ id: fId, input: { color } })
                     }}
-                    onDeleteFolder={(fId) => setDeleteFolderTarget(fId)}
+                    onDeleteFolder={(fId) => folderCrud.openDeleteFolder(fId)}
                     onDropDraftToFolder={handleDropDraftToFolder}
                   />
                 ))
@@ -977,90 +921,7 @@ export function AppSidebar({
         </DialogContent>
       </Dialog>
 
-      {/* Create New Folder Dialog */}
-      <Dialog open={newFolderOpen} onOpenChange={setNewFolderOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{newFolderParentId ? "Create subfolder" : "Create new folder"}</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleCreateFolderSubmit} className="space-y-4 pt-2">
-            <Input
-              value={newFolderName}
-              onChange={(e) => setNewFolderName(e.target.value)}
-              placeholder="Folder name"
-              autoFocus
-              className="h-9 text-sm"
-            />
-            <DialogFooter className="gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setNewFolderOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!newFolderName.trim() || createFolderMutation.isPending}
-              >
-                {createFolderMutation.isPending ? "Creating…" : "Create folder"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Rename Folder Dialog */}
-      <Dialog open={renameFolderTarget !== null} onOpenChange={(open) => { if (!open) setRenameFolderTarget(null) }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Rename folder</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleRenameFolderSubmit} className="space-y-4 pt-2">
-            <Input
-              value={renameFolderName}
-              onChange={(e) => setRenameFolderName(e.target.value)}
-              placeholder="Folder name"
-              autoFocus
-              className="h-9 text-sm"
-            />
-            <DialogFooter className="gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setRenameFolderTarget(null)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!renameFolderName.trim() || updateFolderMutation.isPending}
-              >
-                {updateFolderMutation.isPending ? "Saving…" : "Save"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Folder Dialog */}
-      <Dialog open={deleteFolderTarget !== null} onOpenChange={(open) => { if (!open) setDeleteFolderTarget(null) }}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete folder</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete this folder? Any documents inside will be moved to the parent directory.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDeleteFolderTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={handleDeleteFolderConfirm}
-              disabled={deleteFolderMutation.isPending}
-            >
-              {deleteFolderMutation.isPending ? "Deleting…" : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <FolderCrudDialogs controller={folderCrud} />
 
       {/* Resizer Handle */}
       {onWidthChange && <SidebarResizer onWidthChange={onWidthChange} />}

@@ -29,6 +29,7 @@ import {
   setBlockType,
 } from '@/components/editor/transforms'
 import { requestInlineAi } from '@/editor/ai/transforms'
+import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
 import { EDITOR_ACTIONS } from '@/editor/action-registry'
 
@@ -239,7 +240,7 @@ export function BlockMenu() {
       onSelect: () => {
         const id = selectedIds[0]
         if (id && typeof navigator !== 'undefined' && navigator.clipboard) {
-          void navigator.clipboard.writeText(
+          void copyText(
             `${window.location.href.split('#')[0]}#block-${id}`,
           )
         }

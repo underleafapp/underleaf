@@ -1,11 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router"
-import { useEffect, useRef, useState } from "react"
-import { AnimatePresence, motion } from "motion/react"
-import { ListBulletsIcon } from "@phosphor-icons/react"
+import { createFileRoute } from "@tanstack/react-router"
 
-import { Button } from "@/components/ui/button"
-import { LineNav, type LineNavItem } from "@/components/line-nav"
-import { cn } from "@/lib/utils"
+import { LegalPageLayout } from "@/components/legal-page-layout"
+import { type LineNavItem } from "@/components/line-nav"
 
 export const Route = createFileRoute("/privacy")({
   component: PrivacyPage,
@@ -26,72 +22,12 @@ const TOC_ITEMS: LineNavItem[] = [
 ]
 
 function PrivacyPage() {
-  const [activeId, setActiveId] = useState("document-storage")
-  const [mobileTocOpen, setMobileTocOpen] = useState(false)
-  const scrollRef = useRef<HTMLDivElement>(null)
-
-  const handleScroll = () => {
-    const scrollPosition = 140
-    let current = TOC_ITEMS[0].href.replace("#", "")
-
-    for (const entry of TOC_ITEMS) {
-      const id = entry.href.replace("#", "")
-      const el = document.getElementById(id)
-      if (el && el.getBoundingClientRect().top <= scrollPosition) {
-        current = id
-      }
-    }
-    setActiveId(current)
-  }
-
-  useEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-    el.addEventListener("scroll", handleScroll, { passive: true })
-    return () => el.removeEventListener("scroll", handleScroll)
-  }, [handleScroll])
-
   return (
-    <div className="flex flex-col h-dvh bg-background">
-      <nav className="sticky top-0 z-10 flex items-center justify-between w-full max-w-6xl px-6 py-3 md:py-4 mx-auto bg-background/80 backdrop-blur-md">
-        <Link to="/" className="flex items-center gap-2">
-          <img src="/underleaf-icon.png" alt="Underleaf" className="h-5" />
-          <span className="text-sm font-medium tracking-tight">Underleaf</span>
-        </Link>
-        <div className="flex items-center gap-3">
-          <Link
-            to="/terms"
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Terms
-          </Link>
-        </div>
-      </nav>
-
-      <div className="flex-1 flex justify-center min-h-0">
-        <div className="flex w-full max-w-6xl px-4 md:px-6 gap-8 md:gap-12 lg:gap-16">
-          <aside className="hidden md:block shrink-0 w-48 pt-12">
-            <div className="space-y-4">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                On this page
-              </p>
-              <LineNav
-                items={TOC_ITEMS}
-                activeHref={activeId ? `#${activeId}` : undefined}
-                scrollActiveIntoView={false}
-                onItemClick={(item) => {
-                  const id = item.href.replace("#", "")
-                  const el = document.getElementById(id)
-                  if (el) {
-                    el.scrollIntoView({ behavior: "smooth", block: "start" })
-                  }
-                  setActiveId(id)
-                }}
-              />
-            </div>
-          </aside>
-
-          <div ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto scroll-fade">
+    <LegalPageLayout
+      alternatePage={{ label: "Terms", to: "/terms" }}
+      initialActiveId="document-storage"
+      items={TOC_ITEMS}
+    >
             <main className="pt-10 pb-20">
               <div className="mb-10">
                 <h1 className="text-2xl md:text-3xl font-semibold tracking-tight">Privacy Policy</h1>
@@ -222,83 +158,6 @@ function PrivacyPage() {
                 </p>
               </div>
             </main>
-
-            <footer className="w-full max-w-3xl px-6 py-8 mt-16 border-t border-border/40">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>&copy; {new Date().getFullYear()} Underleaf</span>
-                <div className="flex items-center gap-4">
-                  <Link to="/" className="hover:text-foreground transition-colors">Home</Link>
-                  <Link to="/terms" className="hover:text-foreground transition-colors">Terms</Link>
-                </div>
-              </div>
-            </footer>
-          </div>
-        </div>
-      </div>
-
-      <div className="md:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] right-4 z-20">
-        <Button
-          variant="outline"
-          size="sm"
-          className="rounded-full shadow-lg bg-background/80 backdrop-blur-md h-10 px-4 gap-2"
-          onClick={() => setMobileTocOpen((o) => !o)}
-        >
-          <ListBulletsIcon className="size-3.5" />
-          Sections
-        </Button>
-      </div>
-
-      <AnimatePresence>
-        {mobileTocOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="fixed inset-0 z-30 md:hidden"
-          >
-            <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" onClick={() => setMobileTocOpen(false)} />
-            <motion.div
-              initial={{ opacity: 0, y: 16, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 16, scale: 0.95 }}
-              transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="absolute bottom-20 right-4 left-4 rounded-xl border bg-card p-4 shadow-xl"
-            >
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
-                On this page
-              </p>
-              <nav className="space-y-1">
-                {TOC_ITEMS.map((entry) => {
-                  const isActive = activeId === entry.href.replace("#", "")
-                  return (
-                    <button type="button"
-                      key={entry.href}
-                      className={cn(
-                        "block w-full text-left text-sm px-3 py-1.5 rounded-lg transition-colors",
-                        isActive
-                          ? "bg-accent text-foreground font-medium"
-                          : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
-                      )}
-                      onClick={() => {
-                        const id = entry.href.replace("#", "")
-                        const el = document.getElementById(id)
-                        if (el) {
-                          el.scrollIntoView({ behavior: "smooth", block: "start" })
-                        }
-                        setActiveId(id)
-                        setMobileTocOpen(false)
-                      }}
-                    >
-                      {entry.title}
-                    </button>
-                  )
-                })}
-              </nav>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    </LegalPageLayout>
   )
 }
