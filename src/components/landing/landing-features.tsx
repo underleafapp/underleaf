@@ -1,26 +1,26 @@
-import { FileDocIcon, LightningIcon, RulerIcon, UploadSimpleIcon } from "@phosphor-icons/react"
+import { CloudArrowUpIcon, ClockCounterClockwiseIcon, FolderOpenIcon, PaletteIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 
 const FEATURES = [
   {
-    icon: FileDocIcon,
-    title: "DOCX Export",
-    description: "Download as a fully formatted Word document with headings, tables, headers, footers, and page numbers.",
+    icon: CloudArrowUpIcon,
+    title: "Cloud-saved drafts",
+    description: "Your work autosaves as you write, so you can pick up where you left off across sessions.",
   },
   {
-    icon: UploadSimpleIcon,
-    title: "Import .docx, PDF & Code",
-    description: "Convert Word documents and PDFs into editable blocks, with auto-detected code languages.",
+    icon: ClockCounterClockwiseIcon,
+    title: "History you can trust",
+    description: "Background snapshots and familiar undo/redo make experimentation safe, even in long documents.",
   },
   {
-    icon: LightningIcon,
-    title: "PDF Compression",
-    description: "Shrink your PDF file size with a quality slider, great for submitting to portals with size limits.",
+    icon: FolderOpenIcon,
+    title: "A home for every draft",
+    description: "Organize documents into folders, search your workspace, and keep multiple projects moving.",
   },
   {
-    icon: RulerIcon,
-    title: "Paper Size & Margins",
-    description: "A4, US Letter, Legal, and more, from compact to wide margins.",
+    icon: PaletteIcon,
+    title: "Templates that stay flexible",
+    description: "Begin with a strong visual system, then tune the paper size, margins, fonts, and details yourself.",
   },
 ]
 
@@ -28,8 +28,8 @@ export function LandingFeatures() {
   return (
     <section className="w-full max-w-4xl mx-auto">
       <SectionHeading
-        title="Bring work in, send it out"
-        description="Bring in existing work, export it your way, and let the editor handle the rest."
+        title="A workspace that keeps up with you"
+        description="The small details that make a writing tool feel dependable when the document gets serious."
       />
 
       <div className="mt-10 md:mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

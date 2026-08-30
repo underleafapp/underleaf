@@ -1,3 +1,4 @@
+import { SparkleIcon } from "@phosphor-icons/react"
 import { useTheme } from "@/lib/theme-provider"
 import { useEffect, type ReactNode } from "react"
 
@@ -37,16 +38,21 @@ export function LandingHero({ children }: LandingHeroProps) {
           draggable={false}
         />
 
+        <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-background/70 px-3.5 py-1.5 text-xs font-medium text-muted-foreground shadow-sm backdrop-blur">
+          <SparkleIcon className="size-3.5 text-primary" weight="fill" />
+          The visual workspace for academic writing
+        </div>
+
         <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-normal text-foreground text-balance">
-          Turn your work into
+          Write better documents.
           <br />
-          beautiful PDFs
+          Make them look finished.
         </h1>
 
         <p className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl leading-relaxed">
-          Drag in screenshots, code, and notes. Arrange blocks on a visual canvas.
+          Bring in rough notes, existing files, and research. Build on a visual canvas,
           <br className="hidden sm:block" />
-          Export a polished PDF instantly.
+          shape it with AI, and publish work you’re proud to submit.
         </p>
 
         {children && <div className="pt-2">{children}</div>}

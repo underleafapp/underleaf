@@ -54,6 +54,20 @@ function SvgPdf() {
   )
 }
 
+function SvgAi() {
+  return (
+    <svg viewBox="0 0 96 96" fill="none" className="w-40 h-40 sm:w-48 sm:h-48 text-foreground/70">
+      <rect x="8" y="14" width="56" height="52" rx="6" className="fill-foreground/8 stroke-border" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="18" y="25" width="34" height="4" rx="2" className="fill-foreground/45" />
+      <rect x="18" y="36" width="42" height="3" rx="1.5" className="fill-foreground/25" />
+      <rect x="18" y="44" width="30" height="3" rx="1.5" className="fill-foreground/25" />
+      <path d="M73 16l2.7 7.3L83 26l-7.3 2.7L73 36l-2.7-7.3L63 26l7.3-2.7L73 16Z" className="fill-primary/20 stroke-primary/60" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M78 48l1.6 4.4L84 54l-4.4 1.6L78 60l-1.6-4.4L72 54l4.4-1.6L78 48Z" className="fill-primary/15 stroke-primary/50" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M64 72h20" stroke="currentColor" strokeWidth="1.5" className="text-primary/50" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 const STEPS = [
   {
     svg: SvgDoc,
@@ -66,21 +80,26 @@ const STEPS = [
     description: "Drop in text, code, math, or charts, and reorder them freely.",
   },
   {
+    svg: SvgAi,
+    label: "Shape it with AI",
+    description: "Ask for a rewrite, a new section, or a formatting pass, then review the proposed changes.",
+  },
+  {
     svg: SvgPdf,
-    label: "Export",
-    description: "Compile to a polished PDF, with paper size and margins you control.",
+    label: "Preview & publish",
+    description: "See the finished page as you work, then export to PDF, DOCX, Markdown, or HTML.",
   },
 ]
 
 export function HowItWorks() {
   return (
-    <section className="w-full max-w-4xl mx-auto">
+    <section id="how-it-works" className="w-full max-w-5xl mx-auto">
       <SectionHeading
-        title="Write once, export anywhere"
-        description="Three steps from blank page to a finished, professional document."
+        title="From rough idea to finished work"
+        description="A focused workflow for the parts of academic writing that usually take the most time."
       />
 
-      <div className="mt-12 md:mt-16 grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-8">
+      <div className="mt-12 md:mt-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 md:gap-6">
         {STEPS.map((step, index) => (
           <div key={step.label} className="flex flex-col items-center gap-5 text-center">
             <div className="flex items-center justify-center text-foreground/60">

@@ -11,31 +11,31 @@ const FAQ_ITEMS = [
     value: "what-is",
     question: "What is Underleaf?",
     answer:
-      "Underleaf is an in-browser document editor for creating beautiful, polished PDFs. You compose documents using native Plate nodes (cover pages, sections, code, images, math, charts, tables, and more), arrange them on a visual canvas, and generate beautiful PDFs.",
+      "Underleaf is a visual document workspace for academic writing. Start from a template or import existing work, compose with structured blocks, ask the AI co-pilot to help, and publish a polished PDF, DOCX, Markdown, or HTML file.",
   },
   {
     value: "how-pdf",
     question: "How does PDF compilation work?",
     answer:
-      "PDF compilation happens entirely inside your browser. No files are sent to a remote server for rendering. Document generation is done locally on your machine for instant live previews and total privacy.",
+      "PDF compilation happens entirely inside your browser through a local typesetting engine. Your document does not need to be sent to a remote rendering server for the PDF to be generated. Cloud storage and AI features are separate parts of the app.",
   },
   {
     value: "export",
     question: "What formats can I export?",
     answer:
-      "Underleaf compiles your document into a crisp, high-resolution vector PDF with professional document typography. You can also export to fully formatted DOCX with headings, tables, headers, and page numbers. Adjust paper size (A4, US Letter, Legal, and more), margins, and compression before download. DOCX export is available on all plans, with weekly limits (50 on Free, 200 on Premium).",
+      "You can export to a high-resolution PDF, fully formatted DOCX, Markdown, HTML, and per-node PNG or SVG assets. Adjust paper size, margins, and image compression before download. DOCX exports have weekly plan limits; Markdown, HTML, and per-node exports are unlimited.",
   },
   {
     value: "import",
     question: "Can I import existing documents?",
     answer:
-      "Yes! You can import .docx files, extract text from PDFs, or drop in code files with auto-detected languages. Drag and drop files straight onto your dashboard to get started instantly.",
+      "Yes. Import DOCX files, extract editable structure from PDFs, or drop in Markdown, code, and images. Underleaf turns supported content into editable blocks so you can keep working instead of starting over.",
   },
   {
     value: "cost",
     question: "Is Underleaf free?",
     answer:
-      "Underleaf has a free plan with up to 50 nodes, 30 images per document, and 10 saved documents. Premium at \u20B9199/month unlocks unlimited nodes & images, an advanced reasoning model, higher DOCX export limits, and template marketplace publishing, with a 7-day free trial. Ultra (coming soon) will offer maximum AI limits and dedicated support.",
+      "Underleaf has a free plan with up to 50 blocks per document, 30 images per document, 10 saved documents, and access to basic AI models. Premium is $5/month with a 7-day free trial and adds unlimited blocks and images, advanced AI, higher limits, custom templates, and priority support. Ultra is coming soon.",
   },
 ]
 
