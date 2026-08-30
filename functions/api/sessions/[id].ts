@@ -2,7 +2,8 @@ import { isRateLimited } from "../utils/rate-limit"
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders } from "../utils/cors"
 import { readJsonBody, MAX_DRAFT_BODY, MAX_SESSION_NODES } from "../utils/limits"
-import { documentContentSchema, publishingSchema } from "../utils/document-validation"
+import { documentContentSchema, publishingSchema, variableSchema } from "../utils/document-validation"
+import { computeAgentDocumentDigest, validateAgentState } from "../agent/document"
 import type { Logger } from "../utils/logger"
 
 interface Env {
@@ -47,14 +48,22 @@ async function findSession(
   if (typeof row.content !== "string" || !documentContentSchema.safeParse(content).success) return null
   const publishing = parseJsonObject(row.publishing)
   if (typeof row.publishing !== "string" || !publishingSchema.safeParse(publishing).success) return null
+  const variables = parseJsonArray(row.variables)
+  if (typeof row.variables === "string" && !variableSchema.array().safeParse(variables).success) return null
+  const state = validateAgentState({ content, title: row.title, publishing, variables })
+  if (!state.success) return null
 
   return {
     id: row.id,
     draftId: row.draft_id,
     messages: parseJsonArray(row.messages),
-    content,
-    title: row.title,
-    publishing,
+    content: state.data.content,
+    title: state.data.title,
+    publishing: state.data.publishing,
+    variables: state.data.variables,
+    documentRevision: row.document_revision ?? undefined,
+    documentCloudVersion: row.document_cloud_version ?? undefined,
+    documentDigest: row.document_digest ?? undefined,
     status: row.status,
     updatedAt: row.updated_at * 1000,
     continuationAvailable: row.agent_continuation_count < 1
@@ -189,7 +198,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
-    const body = parsed.body as { title?: unknown; content?: unknown; publishing?: unknown; status?: unknown }
+    const body = parsed.body as { title?: unknown; content?: unknown; publishing?: unknown; variables?: unknown; status?: unknown }
 
     if (Array.isArray(body.content) && body.content.length > MAX_SESSION_NODES) {
       return new Response(JSON.stringify({ error: `Content array exceeds ${MAX_SESSION_NODES} item limit` }), {
@@ -217,23 +226,31 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       ? body.publishing as Record<string, unknown>
       : parseJsonObject(row.publishing)
     if (!publishingSchema.safeParse(publishingValues).success) return new Response(JSON.stringify({ error: "Invalid publishing settings" }), { status: 400, headers: { "Content-Type": "application/json", ...cors } })
-    const content = JSON.stringify(contentValues)
-    const publishing = JSON.stringify(publishingValues)
+    const variablesValues = body.variables !== undefined ? body.variables : parseJsonArray(row.variables)
+    if (!variableSchema.array().safeParse(variablesValues).success) return new Response(JSON.stringify({ error: "Invalid document variables" }), { status: 400, headers: { "Content-Type": "application/json", ...cors } })
+    const state = validateAgentState({ content: contentValues, title, publishing: publishingValues, variables: variablesValues })
+    if (!state.success) return new Response(JSON.stringify({ error: state.message }), { status: 400, headers: { "Content-Type": "application/json", ...cors } })
+    const content = JSON.stringify(state.data.content)
+    const publishing = JSON.stringify(state.data.publishing)
+    const variables = JSON.stringify(state.data.variables)
+    const documentDigest = computeAgentDocumentDigest(state.data)
     const status = typeof body.status === "string" && body.status ? body.status : row.status
 
     await env.DB.prepare(
-      `UPDATE chat_sessions SET title = ?, content = ?, publishing = ?, status = ?, updated_at = ?
+      `UPDATE chat_sessions SET title = ?, content = ?, publishing = ?, variables = ?, document_digest = ?, status = ?, updated_at = ?
        WHERE user_id = ? AND id = ?`
-    ).bind(title, content, publishing, status, nowUnix, userId, id).run()
+    ).bind(state.data.title, content, publishing, variables, documentDigest, status, nowUnix, userId, id).run()
 
     logger.info("Session updated", { sessionId: id, userId })
 
     const updated = {
       id: row.id,
       draftId: row.draft_id,
-      title,
-      content: contentValues,
-      publishing: publishingValues,
+      title: state.data.title,
+      content: state.data.content,
+      publishing: state.data.publishing,
+      variables: state.data.variables,
+      documentDigest,
       status,
       updatedAt: nowUnix * 1000,
     }

@@ -4,11 +4,12 @@ import type { PlateEditor } from "platejs/react"
 
 vi.mock("./storage", () => ({
   saveDocumentV2: vi.fn(async () => ({ version: 8 })),
+  patchDocumentV2: vi.fn(async () => ({ version: 8 })),
   saveDocumentSnapshot: vi.fn(async () => "snapshot-1"),
   loadDocumentV2: vi.fn(),
 }))
 
-import { saveDocumentV2 } from "./storage"
+import { patchDocumentV2, saveDocumentV2 } from "./storage"
 import { useDocumentAutosave } from "./use-document"
 import { resetDocumentStore, useDocumentStore } from "./store"
 
@@ -82,6 +83,29 @@ describe("useDocumentAutosave", () => {
       }),
       expect.any(Object),
     )
+    unmount()
+  })
+
+  it("does not delete a node represented by Plate as remove plus insert with the same id", async () => {
+    const replacement = { id: "node-1", type: "p", children: [{ text: "Replacement" }] }
+    const editor = {
+      children: [replacement],
+      operations: [
+        { type: "remove_node", node: { id: "node-1" }, path: [0] },
+        { type: "insert_node", node: replacement, path: [0] },
+      ],
+    } as unknown as PlateEditor
+    const { result, unmount } = renderHook(() => useDocumentAutosave(editor))
+
+    act(() => { result.current.onValueChange() })
+    await act(async () => { await result.current.saveNow() })
+
+    expect(patchDocumentV2).toHaveBeenCalledWith("doc-1", expect.objectContaining({
+      changedNodes: [{ id: "node-1", node: replacement }],
+      order: ["node-1"],
+    }))
+    expect(patchDocumentV2.mock.calls[0]?.[1]).not.toMatchObject({ changedNodes: expect.arrayContaining([{ id: "node-1", delete: true }]) })
+    expect(saveDocumentV2).not.toHaveBeenCalled()
     unmount()
   })
 })

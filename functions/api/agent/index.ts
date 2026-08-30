@@ -10,7 +10,8 @@ import { runAgentLoop } from "./run-agent"
 import { readJsonBody, MAX_AGENT_BODY } from "../utils/limits"
 import { claimContinuation, commitContinuationClaim, createSession, loadSession, releaseContinuationClaim, saveSession } from "./session"
 import { CONTINUATION_CLAIM_LEASE_MS, MAX_MESSAGES } from "./constants"
-import { documentContentSchema, publishingSchema } from "../utils/document-validation"
+import { publishingSchema, variableSchema } from "../utils/document-validation"
+import { computeAgentDocumentDigest, validateAgentContent, validateAgentState } from "./document"
 
 const corsHeaders = getCorsHeaders()
 
@@ -64,6 +65,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     content?: unknown[]
     title?: string
     publishing?: Record<string, unknown>
+    variables?: unknown
+    documentRevision?: number
+    documentCloudVersion?: number
+    documentDigest?: string
     modelPreference?: string
     reasoningEffort?: string
 
@@ -199,8 +204,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       body.message = body.message!.slice(0, MAX_ATTACHMENT_TEXT) + "\n\n[... remaining attachment text truncated to " + MAX_ATTACHMENT_TEXT.toLocaleString() + " characters ...]"
     }
 
-    if (!documentContentSchema.safeParse(body.content === undefined ? [] : body.content).success) {
-      return new Response(JSON.stringify({ error: "Invalid Plate document content" }), {
+    const contentValidation = validateAgentContent(body.content === undefined ? [] : body.content)
+    if (!contentValidation.success) {
+      return new Response(JSON.stringify({ error: contentValidation.message }), {
         status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
       })
     }
@@ -214,6 +220,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
       })
     }
+    if (body.variables !== undefined && !variableSchema.array().safeParse(body.variables).success) {
+      return new Response(JSON.stringify({ error: "Invalid document variables" }), {
+        status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+    if (body.documentRevision !== undefined && (!Number.isInteger(body.documentRevision) || body.documentRevision < 0)) {
+      return new Response(JSON.stringify({ error: "Invalid document revision" }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } })
+    }
+    if (body.documentCloudVersion !== undefined && (!Number.isInteger(body.documentCloudVersion) || body.documentCloudVersion < 1)) {
+      return new Response(JSON.stringify({ error: "Invalid document cloud version" }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } })
+    }
+    if (body.documentDigest !== undefined && (typeof body.documentDigest !== "string" || !/^[0-9a-f]{8}$/i.test(body.documentDigest))) {
+      return new Response(JSON.stringify({ error: "Invalid document digest" }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } })
+    }
 
     let session: Session
     if (isContinuationRequest) {
@@ -224,7 +244,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           status: 409, headers: { "Content-Type": "application/json", ...corsHeaders },
         })
       }
-      const loaded = await loadSession(env.DB, userId, body.sessionId!, { draftId: body.draftId }, extractCleanTitle)
+      const loaded = await loadSession(env.DB, userId, body.sessionId!, {
+        draftId: body.draftId,
+        continuationToken: body.continuationToken,
+        documentRevision: body.documentRevision,
+        documentCloudVersion: body.documentCloudVersion,
+        documentDigest: body.documentDigest,
+      }, extractCleanTitle)
       if (!loaded) {
         await releaseContinuationClaim(env.DB, userId, body.sessionId!, continuationClaimId)
         return new Response(JSON.stringify({ error: "Session not found" }), {
@@ -232,6 +258,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         })
       }
       session = loaded
+      const sessionDigest = session.documentDigest ?? computeAgentDocumentDigest({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] })
+      const revisionStale = session.documentRevision !== undefined
+        && body.documentRevision !== undefined
+        && session.documentRevision !== body.documentRevision
+      const cloudVersionStale = session.documentCloudVersion !== undefined
+        && body.documentCloudVersion !== undefined
+        && session.documentCloudVersion !== body.documentCloudVersion
+      if ((body.documentDigest && sessionDigest !== body.documentDigest) || revisionStale || cloudVersionStale) {
+        await releaseContinuationClaim(env.DB, userId, body.sessionId!, continuationClaimId)
+        return new Response(JSON.stringify({ error: "AGENT_DOCUMENT_STALE", message: "The document changed while the agent was paused. Start a new agent turn to review the latest content." }), {
+          status: 409, headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
       session.agentContinuationClaimId = continuationClaimId
       session.agentContinuationClaimedUntil = Date.now() + CONTINUATION_CLAIM_LEASE_MS
       session.status = "active"
@@ -255,6 +294,15 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     } else {
       session = createSession(body, extractCleanTitle)
     }
+
+    const state = validateAgentState({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] })
+    if (!state.success) {
+      return new Response(JSON.stringify({ error: state.message }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } })
+    }
+    session.content = state.data.content
+    session.title = state.data.title
+    session.publishing = state.data.publishing
+    session.variables = state.data.variables
 
     // Heal any tool-call ordering corruption that crept into the persisted
     // history — providers reject such histories outright and the corruption
