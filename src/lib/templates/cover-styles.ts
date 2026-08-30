@@ -1,5 +1,5 @@
 import { escapeTypst } from "./escape-typst"
-import type { CoverVariant } from "@/types/block"
+type CoverVariant = "centered" | "minimal" | "academic"
 
 function renderDefault(data: {
   title?: string

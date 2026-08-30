@@ -7,7 +7,7 @@
 ## 1. Overview
 
 Underleaf is a next-generation document editor for academic writing. Users compose
-documents from visual building blocks (sections, math, code, charts, tables, …) and get a
+documents from native Plate nodes (sections, math, code, charts, tables, …) and get a
 professionally typeset PDF — compiled entirely in the browser via Typst WASM, no rendering
 server required. An AI co-pilot with autonomous canvas control handles rewriting,
 restructuring, and formatting. Runs as a web app and as an Electron desktop app.
@@ -19,13 +19,13 @@ restructuring, and formatting. Runs as a web app and as an Electron desktop app.
 
 Students and early-career academics fall between two bad options: Word (easy, but produces
 ugly, inconsistent documents) and LaTeX (beautiful output, brutal learning curve and setup).
-Underleaf removes both pains: WYSIWYG block editing + automatic, professional typesetting,
+Underleaf removes both pains: WYSIWYG node editing + automatic, professional typesetting,
 with an AI assistant that does the grunt work of rewriting and mass-formatting.
 
 Primary audiences:
 - University students writing assignments, lab reports, problem sets, and theses.
 - Researchers/educators who want polished papers, resumes, or course materials without LaTeX.
-- Early-career professionals building resumes and portfolios (resume-specific blocks).
+- Early-career professionals building resumes and portfolios.
 
 ## 3. Goals & success metrics
 
@@ -41,20 +41,17 @@ before setting targets.
 
 ## 4. Scope (in)
 
-### 4.1 Editor (block composition)
-24 block types (`src/types/block.ts`): cover, section, code, image, problem, table, toc,
-appendix, hr, pagebreak, math, barchart, callout, blockquote, definition, contact,
-experience, education, project, shape, list, footnote, ref, bibliography. Blocks have
-variants (e.g. cover: centered/minimal/academic) and markdown-flavored rich text via the
-Plate-native editor. The Plate value is the persisted document model; Markdown is used
-for import/export and selected-block source editing.
-Per-block PNG/SVG export for most block types, rendered by a separate lazy Typst renderer
+### 4.1 Editor (Plate composition)
+The Plate/Slate value is the only persisted document model. Supported native nodes include
+paragraphs, headings, lists, links, code, images, tables, math, charts, Mermaid diagrams,
+callouts, quotes, dividers, and page breaks. Markdown is used only at import/export boundaries.
+Per-node PNG/SVG export for most node types, rendered by a separate lazy Typst renderer
 WASM loaded only on demand — never on page load.
 
 ### 4.2 AI co-pilot
 - Side-by-side chat, persisted per draft (`chat_sessions`).
-- SSE agent (`POST /api/agent`) with tool calling: setBlocks, addBlock, etc. — can rewrite,
-  reorder, restructure the whole document; asks clarifying questions when unsure.
+- SSE agent (`POST /api/agent`) with direct Plate operations — can insert, replace, remove,
+  move, and annotate native nodes; asks clarifying questions when unsure.
 - Smart templating: picks visual template + PDF settings from assignment type.
 - Action markers in chat so every canvas change is visible.
 - Model routing: DeepSeek is premium-only; free tier uses OpenAI/Groq keys.
@@ -62,9 +59,9 @@ WASM loaded only on demand — never on page load.
 ### 4.3 PDF pipeline
 - In-browser Typst WASM compile (`typst.ts`), warmed on page load.
 - Live split-view preview; sidebar status dots flag missing fields (red) and
-  un-compiled changes (amber). Compile diagnostics attribute errors to culprit blocks.
+  un-compiled changes (amber). Compile diagnostics point to the relevant nodes.
 - Page sizes A4/Letter/Legal/A3/A5/B5; margins compact/normal/wide/custom.
-- PDF preview exposes generated Typst source for inspection; selected blocks expose a
+- PDF preview exposes generated Typst source for inspection; selected nodes expose a
   Markdown source editor for scoped manual edits.
 
 ### 4.4 Drafts & history
@@ -75,7 +72,7 @@ WASM loaded only on demand — never on page load.
 ### 4.5 Exports
 - PDF download, DOCX export (weekly quota: 10 free / 200 premium), image compression on export.
 - Markdown and HTML export (free, unlimited) with downscaled embedded raster media.
-- Per-block PNG/SVG export (free, unlimited) via the lazy Typst renderer.
+- Per-node PNG/SVG export (free, unlimited) via the lazy Typst renderer.
 
 ### 4.6 Templates & marketplace
 - Built-in template registry (cover styles, PDF defaults, style defaults).
@@ -86,9 +83,9 @@ WASM loaded only on demand — never on page load.
 - Native menus, macOS sidebar, vibrancy, tray, deep links, notifications, file associations.
 - Integrated terminals via `node-pty` (PTY codec, xterm), code runners with
   captured stdout/stderr, timeout/kill controls, and PNG/JPEG artifact
-  insertion as output or figure blocks.
+  insertion as output or figure nodes.
 - Open-file handling (import DOCX via mammoth), filesystem draft storage adapter.
-- Structured PDF reverse-import: deterministic text-layer extraction into blocks (headings,
+- Structured PDF reverse-import: deterministic text-layer extraction into Plate nodes (headings,
   paragraphs, lists, tables, math, code, figures) with a review dialog; scanned/hybrid pages
   fall back to per-page AI vision reconstruction (authenticated users only, tiered OCR
   budget). Text-layer pages never leave the browser.
@@ -108,10 +105,10 @@ WASM loaded only on demand — never on page load.
 | Capability | Free | Premium |
 |---|---|---|
 | Max drafts | 10 | 50 |
-| Blocks / document | 50 | 500 |
+| Nodes / document | 50 | 500 |
 | Images / document | 30 | Unlimited |
 | DOCX exports / week | 10 | 200 |
-| Markdown/HTML & per-block exports | Unlimited | Unlimited |
+| Markdown/HTML & per-node exports | Unlimited | Unlimited |
 | Agent model | OpenAI/Groq (no DeepSeek) | DeepSeek + fallbacks |
 | Marketplace publishing | — | ✅ |
 | OCR | daily user + pool limits | daily user limit + paid fallback pool |
@@ -139,7 +136,7 @@ WASM loaded only on demand — never on page load.
 
 - TODO: actual pricing tiers/amounts for premium (billing terms unknown).
 - TODO: target metric values (see §3) from PostHog/D1 baselines.
-- TODO: roadmap priorities — what ships next (e.g. more block types, template marketplace
+- TODO: roadmap priorities — what ships next (e.g. more node types, template marketplace
   growth, mobile editing UX)?
-- TODO: portable exports (.md/.html) and per-block exports are currently free/unlimited,
+- TODO: portable exports (.md/.html) and per-node exports are currently free/unlimited,
   which bypasses the DOCX weekly quota — revisit monetization alignment.

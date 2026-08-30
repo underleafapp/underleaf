@@ -1,5 +1,3 @@
-import { ensureDraftIndexed } from "./permissions"
-
 export type DeleteDraftStatus = "ok" | "not-found" | "forbidden"
 
 export function r2Key(userId: string, draftId: string): string {
@@ -13,8 +11,9 @@ export async function deleteDraftResource(
   userId: string,
   xUserId: string
 ): Promise<DeleteDraftStatus> {
-  const ownerId = await ensureDraftIndexed(db, bucket, draftId, userId, xUserId)
-  if (!ownerId) return "not-found"
+  const draft = await db.prepare("SELECT user_id, document_version FROM drafts WHERE id = ?").bind(draftId).first<{ user_id: string; document_version?: number }>()
+  if (!draft || draft.document_version !== 2) return "not-found"
+  const ownerId = draft.user_id
   if (ownerId !== userId && ownerId !== xUserId) return "forbidden"
 
   const imagePrefix = `drafts/${ownerId}/${draftId}/images/`

@@ -138,20 +138,18 @@ Documents are automatically backed up to the cloud and available on any device. 
 
 Underleaf includes an optional AI assistant that can modify documents on your behalf. The agent communicates via streaming and uses **tool calling** to make precise, reversible edits to your document.
 
-Unlike autocomplete plugins or chat-based assistants, Underleaf's agent operates directly on the block model:
+Unlike autocomplete plugins or chat-based assistants, Underleaf's agent operates directly on the Plate value:
 
-- **addBlock**: Creates a new block of any type at a specified position
-- **updateBlock**: Edits the data of an existing block (rewrites sections, formats code, generates tables)
-- **removeBlock**: Deletes one or more blocks
-- **reorderBlocks**: Moves blocks within the sequence
-- **setBlocks**: Replaces the entire document (for major restructures)
-- **setTitle** / **setPdfOption**: Modifies document-level metadata
+- **insertNodes**: Adds complete Plate nodes at a stable-ID anchor
+- **replaceNode**: Replaces one top-level node while preserving its ID
+- **removeNodes** / **moveNodes**: Changes document structure by stable IDs
+- **setTitle** / **setPublishing**: Modifies document metadata and publishing settings
 
-The agent operates within the block model: every edit touches one block at a time, which keeps validation and undo simple.
+Every edit is validated as native Plate JSON, so marks, links, nested nodes, and plugin fields remain intact.
 
 ### Session Architecture
 
-When you start a chat, the agent loads the current document state into its context. Each subsequent message includes the latest block array and any tool results. Sessions are saved for continuity, but the document itself stays local; the agent receives a snapshot, not live access.`,
+When you start a chat, the agent loads the current Plate document state into its context. Each subsequent message includes the latest content and tool results. Sessions are saved for continuity, while the editor applies streamed native operations to the live value.`,
       },
       {
         type: "md",

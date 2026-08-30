@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import {
   FolderIcon,
   FolderOpenIcon,
@@ -20,7 +20,7 @@ import {
   DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu"
 import type { FolderTreeItem as FolderTreeItemType, FolderColor } from "@/types/folder"
-import type { DraftMeta } from "@/lib/draft-storage"
+import type { DraftMeta } from "@/editor/document/repository"
 import { SidebarDocItem } from "@/components/sidebar/sidebar-doc-item"
 import { cn } from "@/lib/utils"
 
@@ -87,6 +87,7 @@ export function FolderTreeItem({
   onDeleteFolder,
   onDropDraftToFolder,
 }: FolderTreeItemProps) {
+  const pinnedIdSet = useMemo(() => new Set(pinnedIds), [pinnedIds])
   const [isDragOver, setIsDragOver] = useState(false)
   const colorStyle = item.color && COLOR_CLASSES[item.color as FolderColor]
   const totalItems = (item.children?.length ?? 0) + (draftsInFolder?.length ?? 0)
@@ -284,7 +285,7 @@ export function FolderTreeItem({
               <SidebarDocItem
                 doc={doc}
                 isSelected={activeDraftId === doc.id}
-                isPinned={pinnedIds.includes(doc.id)}
+                isPinned={pinnedIdSet.has(doc.id)}
                 onSelect={() => onSelectDraft(doc.id)}
                 onTogglePin={(e) => onTogglePinDraft(doc.id, e)}
                 onRename={() => onRenameDraft(doc)}

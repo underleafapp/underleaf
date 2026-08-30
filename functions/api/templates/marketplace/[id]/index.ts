@@ -1,7 +1,8 @@
 import { getSessionUser } from "../../../utils/auth"
 import { getCorsHeaders, json } from "../../../utils/cors"
-import { truncate, serializedSize, MAX_MARKETPLACE_INITIAL_BLOCKS, MAX_MARKETPLACE_PREAMBLE, MAX_MARKETPLACE_TAGS, MAX_MARKETPLACE_TAG_LENGTH, MAX_MARKETPLACE_NAME, MAX_MARKETPLACE_DESCRIPTION } from "../../../utils/limits"
+import { truncate, serializedSize, MAX_MARKETPLACE_CONTENT, MAX_MARKETPLACE_PREAMBLE, MAX_MARKETPLACE_TAGS, MAX_MARKETPLACE_TAG_LENGTH, MAX_MARKETPLACE_NAME, MAX_MARKETPLACE_DESCRIPTION } from "../../../utils/limits"
 import type { Logger } from "../../../utils/logger"
+import { documentContentSchema } from "../../../utils/document-validation"
 
 interface Env {
   DB: D1Database
@@ -67,9 +68,11 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     const body = (await request.json()) as Record<string, unknown>
     const now = Math.floor(Date.now() / 1000)
 
-    const initialBlocks = Array.isArray(body.initialBlocks) ? JSON.stringify(body.initialBlocks) : "[]"
-    if (initialBlocks.length > MAX_MARKETPLACE_INITIAL_BLOCKS) {
-      return json({ error: `Template blocks exceed ${(MAX_MARKETPLACE_INITIAL_BLOCKS / 1024 / 1024).toFixed(1)} MB limit` }, 400, cors)
+    const contentValidation = documentContentSchema.safeParse(body.content)
+    if (!contentValidation.success) return json({ error: "A valid Plate content value is required" }, 400, cors)
+    const content = JSON.stringify(contentValidation.data)
+    if (content.length > MAX_MARKETPLACE_CONTENT) {
+      return json({ error: `Template content exceeds ${(MAX_MARKETPLACE_CONTENT / 1024 / 1024).toFixed(1)} MB limit` }, 400, cors)
     }
 
     const tags = Array.isArray(body.tags)
@@ -83,7 +86,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     await env.DB.prepare(
       `UPDATE marketplace_templates SET
         name = ?, description = ?, category = ?, icon = ?,
-        initial_blocks = ?, pdf_defaults = ?, style_defaults = ?,
+        content = ?, pdf_defaults = ?, style_defaults = ?,
         preamble = ?, tags = ?, updated_at = ?
        WHERE id = ?`
     ).bind(
@@ -91,7 +94,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       truncate(body.description, MAX_MARKETPLACE_DESCRIPTION),
       truncate(body.category, 50),
       truncate(body.icon, 200) || null,
-      initialBlocks,
+      content,
       body.pdfDefaults && serializedSize(body.pdfDefaults) <= 64 * 1024 ? JSON.stringify(body.pdfDefaults) : null,
       body.styleDefaults && serializedSize(body.styleDefaults) <= 64 * 1024 ? JSON.stringify(body.styleDefaults) : null,
       body.preamble ? truncate(body.preamble, MAX_MARKETPLACE_PREAMBLE) : null,

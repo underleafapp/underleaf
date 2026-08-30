@@ -1,4 +1,5 @@
 import { Logger } from "./utils/logger"
+import { getSessionUser } from "./utils/auth"
 import { generateTraceId, parseTraceparent, formatTraceparent } from "./utils/trace"
 
 export async function onRequest(context: {
@@ -46,6 +47,11 @@ export async function onRequest(context: {
 
   context.data.logger = logger
   context.data.traceId = traceId
+  // Authentication is shared by handlers through context.data. Avoid even
+  // starting the D1 query for anonymous/public requests with no session.
+  if (context.request.headers.get("Cookie")?.includes("__session=")) {
+    context.data.sessionUser = getSessionUser(context.request, { DB: context.env.DB as D1Database }).catch(() => null)
+  }
 
   logger.info("request started", {
     path: url.pathname,
@@ -78,6 +84,7 @@ export async function onRequest(context: {
   const newHeaders = new Headers(response.headers)
   newHeaders.set("x-trace-id", traceId)
   newHeaders.set("traceparent", formatTraceparent(traceId, rootSpan.spanId))
+  newHeaders.set("Server-Timing", `total;dur=${durationMs}`)
 
   return new Response(response.body, {
     status: response.status,

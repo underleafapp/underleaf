@@ -1,8 +1,8 @@
 import { getApiUrl } from "@/lib/api-url"
-import { apiHeaders, StorageError } from "@/lib/draft-storage"
+import { apiHeaders, DocumentRepositoryError as StorageError } from "@/editor/document/repository"
 import { logger } from "@/lib/client-logger"
 import type { Folder, CreateFolderInput, UpdateFolderInput } from "@/types/folder"
-import type { DraftMeta } from "@/lib/draft-storage"
+import type { DraftMeta } from "@/editor/document/repository"
 
 import { useAuthStore } from "@/lib/auth-store"
 

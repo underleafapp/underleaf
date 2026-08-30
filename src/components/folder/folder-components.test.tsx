@@ -143,7 +143,7 @@ describe("FolderTreeItem", () => {
     const handleToggleFolder = vi.fn()
     const expanded = new Set(["f1-sub"])
     const draftsMap = new Map([
-      ["f1-sub", [{ id: "nested-doc", title: "Nested Doc", updatedAt: Date.now(), blockCount: 1 }]],
+      ["f1-sub", [{ id: "nested-doc", title: "Nested Doc", updatedAt: Date.now(), nodeCount: 1 }]],
     ])
 
     renderWithClient(

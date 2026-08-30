@@ -10,21 +10,21 @@ vi.mock("@/lib/template-registry", () => ({
       name: "Blank Canvas",
       description: "Start from scratch",
       category: "blank",
-      initialBlocks: [{ type: "section" }],
+      content: [{ id: "one", type: "p", children: [{ text: "" }] }],
     },
     {
       id: "academic-thesis",
       name: "Thesis",
       description: "A thesis template",
       category: "academic",
-      initialBlocks: [{ type: "cover" }, { type: "toc" }],
+      content: [{ id: "cover", type: "cover", children: [{ text: "" }] }, { id: "toc", type: "toc", children: [{ text: "" }] }],
     },
     {
       id: "report-simple",
       name: "Simple Report",
       description: "A simple report",
       category: "report",
-      initialBlocks: [],
+      content: [],
     },
   ]),
 }))
@@ -34,7 +34,7 @@ const customTemplate: TemplateDefinition = {
   name: "My Template",
   description: "Mine",
   category: "custom",
-  initialBlocks: [],
+  content: [],
 }
 
 function renderPicker(overrides: Partial<Parameters<typeof TemplatePicker>[0]> = {}) {
@@ -73,7 +73,7 @@ describe("TemplatePicker", () => {
       name: "Shadow Blank",
       description: "dup",
       category: "custom",
-      initialBlocks: [],
+      content: [],
     }
     renderPicker({ customTemplates: [customTemplate, duplicate] })
     expect(screen.queryByText("Shadow Blank")).toBeNull()
@@ -147,15 +147,15 @@ describe("TemplatePicker", () => {
     expect(screen.queryAllByTitle("Delete template")).toHaveLength(0)
   })
 
-  it("renders the block count for templates with initial blocks", () => {
+  it("renders the node count for templates with content", () => {
     renderPicker()
-    expect(screen.getByText("2 blocks")).toBeDefined()
-    expect(screen.getByText("1 block")).toBeDefined()
+    expect(screen.getByText("2 nodes")).toBeDefined()
+    expect(screen.getByText("1 node")).toBeDefined()
   })
 
-  it("omits the block count for empty templates", () => {
+  it("omits the node count for empty templates", () => {
     renderPicker()
     const report = screen.getByText("Simple Report").closest("div")!
-    expect(report.textContent).not.toContain("0 blocks")
+    expect(report.textContent).not.toContain("0 nodes")
   })
 })

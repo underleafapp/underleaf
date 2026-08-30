@@ -130,7 +130,7 @@ describe("marketplace/[id] onRequestPut", () => {
   it("updates own template", async () => {
     const { db, firstMock } = chainableDb()
     firstMock.mockResolvedValue({ author_id: "u1" })
-    const res = await onRequestPut(makeContext({ method: "PUT", body: { name: "New", description: "d", category: "report" } }, db))
+    const res = await onRequestPut(makeContext({ method: "PUT", body: { name: "New", description: "d", category: "report", content: [] } }, db))
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.success).toBe(true)
@@ -140,7 +140,7 @@ describe("marketplace/[id] onRequestPut", () => {
     const { db, firstMock } = chainableDb()
     firstMock.mockResolvedValue({ author_id: "u1" })
     db.prepare().bind().run.mockRejectedValue(new Error("DB error"))
-    const res = await onRequestPut(makeContext({ method: "PUT", body: { name: "X" } }, db))
+    const res = await onRequestPut(makeContext({ method: "PUT", body: { name: "X", content: [] } }, db))
     expect(res.status).toBe(500)
   })
 })

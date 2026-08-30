@@ -19,12 +19,12 @@ describe('DocumentHealthV2', () => {
     useCompileStore.getState().resetCompile()
   })
 
-  it('reports a ready document and exposes its block count', () => {
+  it('reports a ready document and exposes its node count', () => {
     render(<DocumentHealthV2 editor={editor} onRetrySave={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Document health: Ready' }))
     expect(screen.getByText('No blocking document issues detected.')).toBeInTheDocument()
-    expect(screen.getByText('1 block is ready.')).toBeInTheDocument()
+    expect(screen.getByText('1 node is ready.')).toBeInTheDocument()
   })
 
   it('surfaces save errors with a retry action', () => {

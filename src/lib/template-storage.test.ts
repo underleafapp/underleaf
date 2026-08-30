@@ -13,7 +13,7 @@ function makeTemplate(id: string, overrides: Partial<TemplateDefinition> = {}): 
     description: `Description for ${id}`,
     icon: "📄",
     category: "custom",
-    initialBlocks: [{ type: "section", overrides: { heading: "Section", content: "" } }],
+    content: [{ id: `${id}-1`, type: "p", children: [{ text: "" }] }],
     ...overrides,
   }
 }
@@ -50,7 +50,7 @@ describe("template-storage", () => {
       const body = JSON.parse(req.body)
       expect(body.id).toBe("custom-1")
       expect(body.name).toBe("Template custom-1")
-      expect(body.initialBlocks).toEqual(t.initialBlocks)
+      expect(body.content).toEqual(t.content)
     })
 
     it("throws on server error", async () => {
@@ -63,7 +63,7 @@ describe("template-storage", () => {
     it("returns parsed templates", async () => {
       mockFetchOnce(200, {
         templates: [
-          { id: "a", name: "A", description: "Desc", icon: "📄", category: "custom", initialBlocks: [] },
+          { id: "a", name: "A", description: "Desc", icon: "📄", category: "custom", content: [] },
         ],
       })
       const loaded = await loadCustomTemplates()

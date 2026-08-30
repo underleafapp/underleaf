@@ -17,8 +17,8 @@ const mocks = vi.hoisted(() => ({
     plan: "free",
   },
   loadDraftMetas: vi.fn().mockResolvedValue([
-    { id: "d1", title: "Project Proposal", updatedAt: 100, blockCount: 2 },
-    { id: "d2", title: "Meeting Notes", updatedAt: 200, blockCount: 0 },
+    { id: "d1", title: "Project Proposal", updatedAt: 100, nodeCount: 2 },
+    { id: "d2", title: "Meeting Notes", updatedAt: 200, nodeCount: 0 },
   ]),
   userIsNull: false,
   checkoutUrl: "https://checkout.example.com",
@@ -45,19 +45,18 @@ vi.mock("@/lib/theme-provider", () => ({
   useTheme: () => ({ theme: "light", setTheme: mocks.setTheme }),
 }))
 
-vi.mock("@/lib/draft-storage", () => ({
+vi.mock("@/editor/document/repository", () => ({
   apiHeaders: () => ({}),
   loadDraftMetas: mocks.loadDraftMetas,
   deleteDrafts: vi.fn().mockResolvedValue(undefined),
   renameDraft: vi.fn().mockResolvedValue(undefined),
   duplicateDraft: vi.fn().mockResolvedValue("d-duplicate"),
-  saveDraft: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock("@/lib/help-content", () => ({
   guides: [
     { slug: "getting-started", title: "Getting Started", description: "Learn the basics" },
-    { slug: "block-types", title: "Block Types", description: "All available blocks" },
+    { slug: "node-types", title: "Node Types Guide", description: "All available Plate nodes and block types" },
   ],
 }))
 
@@ -176,7 +175,7 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Documents")).toBeDefined()
     fireEvent.change(input, { target: { value: "block" } })
     await waitFor(() => {
-      expect(screen.getByText("Block Types")).toBeDefined()
+      expect(screen.getByText("Node Types Guide")).toBeDefined()
     })
     expect(screen.getByText("Guides")).toBeDefined()
     expect(screen.queryByText("Project Proposal")).toBeNull()

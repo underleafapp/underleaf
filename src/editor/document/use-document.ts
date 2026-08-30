@@ -8,6 +8,7 @@ import { captureSentryExceptionDeferred } from "@/lib/report-error"
 import {
   createEmptyContent,
   toIsoTimestamp,
+  CONTENT_ELEMENT_SCHEMA,
   type DocumentContent,
   type PublishingSettings,
   type UnderleafDocument,
@@ -16,15 +17,20 @@ import { useDocumentStore, type DocumentActions, type DocumentState } from "./st
 import {
   loadDocumentV2,
   DocumentStorageError,
+  patchDocumentV2,
   saveDocumentSnapshot,
   saveDocumentV2,
 } from "./storage"
 import { markPerformance } from "@/lib/performance"
-import { getStartingTemplate, createDefaultBlocks } from "@/lib/template-registry"
-import { blocksToPlateNodes } from "./block-bridge"
+import { getStartingTemplate } from "@/lib/template-registry"
+import { templateToPlateValue } from "./template-content"
 
-const AUTOSAVE_DELAY_MS = 1500
-const SNAPSHOT_INTERVAL_MS = 60_000
+// Plate operations mark the document dirty immediately, while cloud sync waits
+// for an idle window. maxWait keeps a continuously edited document from
+// remaining local-only indefinitely.
+const CLOUD_SYNC_IDLE_MS = 5_000
+const MAX_CLOUD_SYNC_INTERVAL_MS = 30_000
+const SNAPSHOT_INTERVAL_MS = 5 * 60_000
 
 function getDraftIdFromUrl(): string | null {
   if (typeof window === "undefined") return null
@@ -127,8 +133,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     if (loaded.content === null) {
       const templateParam = searchParams?.get("template") || undefined
       const def = templateParam ? getStartingTemplate(templateParam) : null
-      const initialBlocks = def ? createDefaultBlocks(def) : []
-      const contentNodes = initialBlocks.length > 0 ? blocksToPlateNodes(initialBlocks) : createEmptyContent()
+      const contentNodes = def ? templateToPlateValue(def) : createEmptyContent()
 
       initialContentRef.current = contentNodes
       const now = toIsoTimestamp()
@@ -297,8 +302,8 @@ export interface UseDocumentAutosaveResult {
 /**
  * Attach persistence to a live Plate editor: bumps dirtiness on every
  * `editor.children` change and debounce-saves the current value directly into
- * the persisted UnderleafDocument. No Block[], no Markdown bridge, no
- * mirrored content state — snapshots store the Plate value as-is.
+ * the persisted UnderleafDocument. There is no mirrored content state;
+ * snapshots store the Plate value as-is.
  */
 export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveResult {
   const editorRef = useRef(editor)
@@ -311,13 +316,50 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
   const pendingSaveRef = useRef(false)
   const scheduleSaveRef = useRef<(() => void) | null>(null)
   const firstInputReportedRef = useRef(false)
+  const lastSnapshotHashRef = useRef<string | null>(null)
+  const dirtyNodeIdsRef = useRef(new Set<string>())
+  const deletedNodeIdsRef = useRef(new Set<string>())
+  const orderDirtyRef = useRef(false)
+  const patchCapableRef = useRef(false)
+
+  const collectDirtyNodes = useCallback(() => {
+    const state = editorRef.current as unknown as {
+      children: Array<{ id?: unknown }>
+      operations?: Array<Record<string, unknown>>
+    }
+    if (!Array.isArray(state.operations)) return
+    patchCapableRef.current = true
+    const idAtPath = (path: unknown): string | null => {
+      if (!Array.isArray(path) || typeof path[0] !== "number") return null
+      const id = state.children[path[0]]?.id
+      return typeof id === "string" ? id : null
+    }
+    for (const operation of state.operations) {
+      if (operation.type === "insert_node" || operation.type === "remove_node" || operation.type === "move_node") {
+        orderDirtyRef.current = true
+      }
+      const operationId = (operation.node as { id?: unknown } | undefined)?.id
+      if (typeof operationId === "string") {
+        if (operation.type === "remove_node") deletedNodeIdsRef.current.add(operationId)
+        else dirtyNodeIdsRef.current.add(operationId)
+      }
+      const id = idAtPath(operation.path)
+      if (id) dirtyNodeIdsRef.current.add(id)
+      const newId = idAtPath(operation.newPath)
+      if (newId) dirtyNodeIdsRef.current.add(newId)
+    }
+  }, [])
 
   const captureSnapshot = useCallback((type: "auto_save" | "manual_save") => {
     const s = useDocumentStore.getState()
     if (!s.id || s.id !== boundDocumentIdRef.current || s.saveStatus === "saving") return
+    const content = toDocumentContent(editorRef.current.children)
+    const snapshotHash = `${s.title}|${JSON.stringify(content)}|${JSON.stringify(s.publishing)}|${JSON.stringify(s.variables)}`
+    if (type === "auto_save" && snapshotHash === lastSnapshotHashRef.current) return
+    lastSnapshotHashRef.current = snapshotHash
     lastSnapshotTimeRef.current = Date.now()
     void saveDocumentSnapshot(s.id, {
-      content: toDocumentContent(editorRef.current.children),
+      content,
       title: s.title,
       publishing: s.publishing,
       variables: s.variables,
@@ -354,11 +396,34 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       updatedAt: now,
     }
     try {
-      const { version } = await saveDocumentV2(document, {
-        clientVersion: s.cloudVersion,
-      })
+      const changedNodes = [...dirtyNodeIdsRef.current]
+        .map((id) => document.content.find((node) => node.id === id))
+        .filter((node): node is DocumentContent[number] => Boolean(node))
+        .filter((node) => CONTENT_ELEMENT_SCHEMA.safeParse(node).success)
+        .map((node) => ({ id: node.id, node }))
+      const result = patchCapableRef.current && s.cloudVersion !== undefined
+        ? await patchDocumentV2(s.id, {
+          baseVersion: s.cloudVersion,
+          changedNodes: [
+            ...changedNodes,
+            ...[...deletedNodeIdsRef.current].map((id) => ({ id, delete: true as const })),
+          ],
+          ...(orderDirtyRef.current ? { order: document.content.map((node) => node.id) } : {}),
+          metadata: {
+            title: s.title,
+            folderId: s.folderId ?? null,
+            publishing: s.publishing,
+            variables: s.variables,
+          },
+          updatedAt: now,
+        })
+        : await saveDocumentV2(document, { clientVersion: s.cloudVersion })
+      const { version } = result
       s.setCloudVersion(version)
       lastSavedRevisionRef.current = revision
+      dirtyNodeIdsRef.current.clear()
+      deletedNodeIdsRef.current.clear()
+      orderDirtyRef.current = false
       s.markSaved(revision)
       if (useDocumentStore.getState().globalRevision === revision) {
         s.setSaveStatus("saved")
@@ -388,7 +453,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
 
   const debouncedSave = useDebouncedCallback(async () => {
     await saveNow()
-  }, AUTOSAVE_DELAY_MS)
+  }, CLOUD_SYNC_IDLE_MS, { maxWait: MAX_CLOUD_SYNC_INTERVAL_MS })
   scheduleSaveRef.current = () => {
     void debouncedSave()
   }
@@ -399,9 +464,10 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       firstInputReportedRef.current = true
       markPerformance("underleaf.first-input")
     }
+    collectDirtyNodes()
     useDocumentStore.getState().touchContent()
     void debouncedSave()
-  }, [debouncedSave])
+  }, [collectDirtyNodes, debouncedSave])
 
   // Metadata changes (title, publishing, variables) take the same debounced
   // save path — content is read from the editor at save time.

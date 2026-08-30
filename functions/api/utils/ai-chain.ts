@@ -1,5 +1,3 @@
-import OpenAI from "openai"
-import { GoogleGenAI } from "@google/genai"
 import type { Logger } from "./logger"
 
 export type AiProvider = "groq" | "gemini" | "openai"
@@ -57,6 +55,7 @@ function firstKey(single: string | undefined, list: string | undefined): string 
 }
 
 async function generateWithGroq(apiKey: string, opts: AiChainOptions): Promise<string> {
+  const { default: OpenAI } = await import("openai")
   const groq = new OpenAI({ baseURL: GROQ_BASE_URL, apiKey })
   const completion = await groq.chat.completions.create({
     model: AI_CHAIN_MODELS.groq,
@@ -71,6 +70,7 @@ async function generateWithGroq(apiKey: string, opts: AiChainOptions): Promise<s
 }
 
 async function generateWithGemini(apiKey: string, opts: AiChainOptions): Promise<string> {
+  const { GoogleGenAI } = await import("@google/genai")
   const ai = new GoogleGenAI({ apiKey })
   const response = await ai.models.generateContent({
     model: AI_CHAIN_MODELS.gemini,
@@ -85,6 +85,7 @@ async function generateWithGemini(apiKey: string, opts: AiChainOptions): Promise
 }
 
 async function generateWithOpenAI(apiKey: string, opts: AiChainOptions): Promise<string> {
+  const { default: OpenAI } = await import("openai")
   const openai = new OpenAI({ apiKey })
   const completion = await openai.chat.completions.create({
     model: AI_CHAIN_MODELS.openai,

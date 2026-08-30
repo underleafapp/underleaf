@@ -1,5 +1,3 @@
-import OpenAI from "openai"
-import { GoogleGenAI } from "@google/genai"
 import type { Provider, Env, StreamChunk } from "./types"
 import { DEFAULT_MODELS, OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST, DEEPSEEK_BASE_URL, PREMIUM_AGENT_MODEL } from "./types"
 import { stripImagesFromText } from "./messages"
@@ -42,7 +40,7 @@ const REASONING_MODELS_DEEPSEEK = new Set([
 // A provider request that produces no data (silence) for this long is treated
 // as a transient failure: rotate keys / fall back instead of hanging the turn.
 const STREAM_SILENCE_TIMEOUT_MS = 90_000
-// Background calls (planning, critic) get a shorter hard cap.
+// Auxiliary verification calls get a shorter hard cap.
 const AUX_CALL_TIMEOUT_MS = 45_000
 
 // Error surfaced when a per-call silence deadline fires while the overall
@@ -385,6 +383,7 @@ export async function streamOpenAI(
   const { provider = "openai", modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk, reasoningEffort } = params
 
   const isDeepSeek = provider === "deepseek"
+  const { default: OpenAI } = await import("openai")
   const openai = new OpenAI({ apiKey, ...(isDeepSeek ? { baseURL: DEEPSEEK_BASE_URL } : {}) })
 
   const openaiMessages = convertToOpenAIMessages(systemPrompt, messages, isDeepSeek)
@@ -525,6 +524,7 @@ export async function streamGemini(
 ): Promise<StreamResponseResult> {
   const { modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk, reasoningEffort } = params
 
+  const { GoogleGenAI } = await import("@google/genai")
   const ai = new GoogleGenAI({ apiKey })
 
   const { contents, systemInstruction } = convertToGeminiMessages(systemPrompt, messages)
@@ -623,56 +623,6 @@ export async function streamGemini(
   return result
 }
 
-export async function generatePlanningText(
-  provider: Provider,
-  modelName: string,
-  systemPrompt: string,
-  messages: any[],
-  apiKey: string,
-  signal?: AbortSignal,
-  onUsage?: (tokens: number) => void,
-): Promise<string> {
-  if (provider === "openai" || provider === "deepseek") {
-    const isDeepSeek = provider === "deepseek"
-    const openai = new OpenAI({ apiKey, ...(isDeepSeek ? { baseURL: DEEPSEEK_BASE_URL } : {}) })
-    const call = createCallSignal(signal, AUX_CALL_TIMEOUT_MS)
-    try {
-      const completion = await openai.chat.completions.create({
-        model: modelName,
-        messages: [
-          { role: "system", content: systemPrompt },
-          ...messages.map(m => ({
-            role: m.role === "assistant" ? "assistant" : m.role === "tool" ? "tool" : "user",
-            content: typeof m.content === "string" ? m.content : JSON.stringify(m.content),
-          })),
-        ],
-        temperature: 0.1,
-        // DeepSeek uses max_tokens and skips the CoT for this background call —
-        // it only needs the executable plan, faster and cheaper.
-        ...(isDeepSeek
-          ? { max_tokens: 1500, extra_body: { thinking: { type: "disabled" } } }
-          : { max_completion_tokens: 1500 }),
-      }, { signal: call.signal })
-      onUsage?.(completion.usage?.total_tokens ?? 0)
-      return completion.choices[0]?.message?.content || ""
-    } finally {
-      call.cleanup()
-    }
-  }
-
-  const ai = new GoogleGenAI({ apiKey })
-  const response = await withAuxTimeout(ai.models.generateContent({
-    model: modelName,
-    contents: messages.map(m => ({
-      role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: typeof m.content === "string" ? m.content : JSON.stringify(m.content) }],
-    })),
-    config: { systemInstruction: systemPrompt, maxOutputTokens: 1500 },
-  }), signal)
-  onUsage?.(response.usageMetadata?.totalTokenCount ?? 0)
-  return response.text || ""
-}
-
 export interface VerificationResult {
   ok: boolean
   issues: string[]
@@ -689,7 +639,7 @@ export async function verifyDocumentState(
   env: Env,
   userRequest: string,
   changesSummary: string,
-  blocksSummary: string,
+  contentSummary: string,
   apiKey: string,
   signal?: AbortSignal,
   onUsage?: (tokens: number) => void,
@@ -697,7 +647,7 @@ export async function verifyDocumentState(
   const modelName = getDefaultModel(provider, true, env)
 
   const prompt = [
-    "You are the final quality checker for a document-editing assistant. Documents are built from blocks that compile to a PDF.",
+    "You are the final quality checker for a Plate-native document-editing assistant. Documents are Slate/Plate JSON compiled to a PDF.",
     "",
     "USER REQUEST:",
     userRequest.slice(0, 2000),
@@ -705,8 +655,8 @@ export async function verifyDocumentState(
     "CHANGES MADE THIS TURN:",
     changesSummary.slice(0, 4000),
     "",
-    "FINAL DOCUMENT (block summaries):",
-    blocksSummary.slice(0, 8000),
+    "FINAL DOCUMENT (Plate node summaries):",
+    contentSummary.slice(0, 8000),
     "",
     "Check whether the changes fully satisfy the user's request. Flag ONLY concrete, verifiable problems:",
     "- Requested items that are entirely missing (user asked for a table, chart, section, edit, etc. that does not exist in the final document)",
@@ -729,6 +679,7 @@ export async function verifyDocumentState(
   try {
     if (provider === "openai" || provider === "deepseek") {
       const isDeepSeek = provider === "deepseek"
+      const { default: OpenAI } = await import("openai")
       const openai = new OpenAI({ apiKey, ...(isDeepSeek ? { baseURL: DEEPSEEK_BASE_URL } : {}) })
       const call = createCallSignal(signal, AUX_CALL_TIMEOUT_MS)
       try {
@@ -746,6 +697,7 @@ export async function verifyDocumentState(
         call.cleanup()
       }
     } else {
+      const { GoogleGenAI } = await import("@google/genai")
       const ai = new GoogleGenAI({ apiKey })
       const response = await withAuxTimeout(ai.models.generateContent({
         model: modelName,

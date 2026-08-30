@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/command"
 import { useTheme } from "@/lib/theme-provider"
 import { isDesktop } from "@/lib/desktop-env"
-import type { DraftMeta } from "@/lib/draft-storage"
+import type { DraftMeta } from "@/editor/document/repository"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import { useFolders } from "@/hooks/use-folders"
 import { useRelativeTime } from "@/lib/use-relative-time"
@@ -288,7 +288,7 @@ function CommandMenu({
       className="max-w-2xl overflow-hidden border border-border/80 shadow-2xl shadow-black/20"
     >
       <div className="border-b border-border/70 bg-muted/20 px-1">
-        <CommandInput ref={inputRef} onValueChange={setQuery} placeholder="Search actions, blocks, documents…" />
+        <CommandInput ref={inputRef} onValueChange={setQuery} placeholder="Search actions, content, documents…" />
       </div>
       <CommandList className="max-h-[min(540px,calc(100vh-12rem))] p-3">
         <CommandEmpty className="py-12">No results found.</CommandEmpty>

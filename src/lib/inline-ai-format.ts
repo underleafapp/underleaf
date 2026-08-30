@@ -1,4 +1,5 @@
-import type { TableBlockData, BarChartBlockData } from "@/types/block"
+type TableData = { headers: string[]; rows: string[][] }
+type ChartData = { title: string; labels: string[]; datasets: Array<{ label: string; data: number[] }> }
 
 /**
  * Pure serialization helpers for inline AI on structured blocks.
@@ -9,12 +10,12 @@ import type { TableBlockData, BarChartBlockData } from "@/types/block"
  * model.
  */
 
-export function serializeTableForAi(data: Pick<TableBlockData, "headers" | "rows">): string {
+export function serializeTableForAi(data: Pick<TableData, "headers" | "rows">): string {
   return JSON.stringify({ headers: data.headers, rows: data.rows })
 }
 
 export function serializeChartForAi(
-  data: Pick<BarChartBlockData, "title" | "labels" | "datasets">,
+  data: Pick<ChartData, "title" | "labels" | "datasets">,
 ): string {
   return JSON.stringify({ title: data.title, labels: data.labels, datasets: data.datasets })
 }
@@ -62,7 +63,7 @@ function escapeTableCell(value: string): string {
 }
 
 /** Render headers + rows as a GitHub-flavored markdown table for diff review. */
-export function displayTable(data: Pick<TableBlockData, "headers" | "rows">): string {
+export function displayTable(data: Pick<TableData, "headers" | "rows">): string {
   const headers = data.headers || []
   const rows = data.rows || []
   const colCount = Math.max(headers.length, rows[0]?.length ?? 0, 1)
@@ -78,7 +79,7 @@ export function displayTable(data: Pick<TableBlockData, "headers" | "rows">): st
 
 /** Render a compact, readable representation of chart data for diff review. */
 export function displayChart(
-  data: Pick<BarChartBlockData, "title" | "labels" | "datasets">,
+  data: Pick<ChartData, "title" | "labels" | "datasets">,
 ): string {
   const lines: string[] = []
   if (data.title) lines.push(`Title: ${data.title}`)

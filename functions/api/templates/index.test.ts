@@ -92,7 +92,7 @@ describe("onRequestGet", () => {
   })
 
   it("returns templates list from KV", async () => {
-    const templates = [{ id: "t1", name: "My Template", blocks: [] }]
+    const templates = [{ id: "t1", name: "My Template", content: [] }]
     const ctx = makeContext()
     ctx.env.AGENT_SESSIONS.get.mockResolvedValue(templates)
     const response = await onRequestGet(ctx)
@@ -148,7 +148,7 @@ describe("onRequestPost", () => {
   })
 
   it("creates a new template", async () => {
-    const ctx = makeContext({ request: makePostRequest({ id: "t1", name: "New Template", blocks: [] }) })
+    const ctx = makeContext({ request: makePostRequest({ id: "t1", name: "New Template", content: [] }) })
     ctx.env.AGENT_SESSIONS.get.mockResolvedValue(null)
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(200)
@@ -160,9 +160,9 @@ describe("onRequestPost", () => {
   })
 
   it("updates an existing template", async () => {
-    const existing = [{ id: "t1", name: "Old Name", blocks: [] }]
+    const existing = [{ id: "t1", name: "Old Name", content: [] }]
     const ctx = makeContext({
-      request: makePostRequest({ id: "t1", name: "Updated Name", blocks: [{ id: "b1" }] }),
+      request: makePostRequest({ id: "t1", name: "Updated Name", content: [{ id: "b1", type: "p", children: [{ text: "Updated" }] }] }),
     })
     ctx.env.AGENT_SESSIONS.get.mockResolvedValue(existing)
     const response = await onRequestPost(ctx)
@@ -172,7 +172,7 @@ describe("onRequestPost", () => {
   })
 
   it("returns 500 on error", async () => {
-    const ctx = makeContext({ request: makePostRequest({ id: "t1", name: "T" }) })
+    const ctx = makeContext({ request: makePostRequest({ id: "t1", name: "T", content: [] }) })
     ctx.env.AGENT_SESSIONS.get.mockRejectedValue(new Error("KV error"))
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(500)
@@ -180,7 +180,7 @@ describe("onRequestPost", () => {
 
   it("rejects new templates when the per-user count cap is reached", async () => {
     const existing = Array.from({ length: 100 }, (_, i) => ({ id: `t${i}`, name: `T${i}` }))
-    const ctx = makeContext({ request: makePostRequest({ id: "t-overflow", name: "Overflow" }) })
+    const ctx = makeContext({ request: makePostRequest({ id: "t-overflow", name: "Overflow", content: [] }) })
     ctx.env.AGENT_SESSIONS.get.mockResolvedValue(existing)
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(400)
@@ -192,7 +192,7 @@ describe("onRequestPost", () => {
   it("rejects a template that exceeds the size limit", async () => {
     // ~1.05 MB: under the request-body cap (~1.06 MB) but over the 1 MB template cap
     const ctx = makeContext({
-      request: makePostRequest({ id: "t-huge", name: "Huge", blocks: [{ data: "x".repeat(1_050_000) }] }),
+      request: makePostRequest({ id: "t-huge", name: "Huge", content: [{ id: "huge-node", type: "p", children: [{ text: "x".repeat(1_050_000) }] }] }),
     })
     ctx.env.AGENT_SESSIONS.get.mockResolvedValue(null)
     const response = await onRequestPost(ctx)

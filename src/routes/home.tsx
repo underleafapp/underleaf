@@ -47,12 +47,11 @@ import {
   renameDraft,
   duplicateDraft,
   type DraftMeta,
-} from "@/lib/draft-storage"
+} from "@/editor/document/repository"
 import { genDraftId, cn } from "@/lib/utils"
-import { importFromUnderleafFile } from "@/lib/storage-adapter"
 import { saveDocumentV2 } from "@/editor/document/storage"
-import { toIsoTimestamp } from "@/editor/document/schema"
-import { importModelToBlocks } from "@/lib/import-model-to-blocks"
+import { toIsoTimestamp, UNDERLEAF_DOCUMENT_SCHEMA } from "@/editor/document/schema"
+import { importModelToPlateValue, materializeImportedPlateImages } from "@/lib/import-model-to-plate"
 import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-model"
 import { DocumentImportReviewDialog } from "@/components/document-import-review-dialog"
 import { importDocument, mergeCloudOcrResult } from "@/lib/document-import"
@@ -106,15 +105,15 @@ export const Route = createFileRoute("/home")({
   component: DocumentsPage,
 })
 
-type SortOption = "updated-desc" | "updated-asc" | "title-asc" | "title-desc" | "blocks-desc" | "blocks-asc"
+type SortOption = "updated-desc" | "updated-asc" | "title-asc" | "title-desc" | "nodes-desc" | "nodes-asc"
 
 const SORT_OPTIONS: { value: SortOption; label: string; icon: typeof SortAscendingIcon }[] = [
   { value: "updated-desc", label: "Most Recent", icon: SortDescendingIcon },
   { value: "updated-asc", label: "Oldest First", icon: SortAscendingIcon },
   { value: "title-asc", label: "Name A\u2013Z", icon: SortAscendingIcon },
   { value: "title-desc", label: "Name Z\u2013A", icon: SortDescendingIcon },
-  { value: "blocks-desc", label: "Most Blocks", icon: SortDescendingIcon },
-  { value: "blocks-asc", label: "Fewest Blocks", icon: SortAscendingIcon },
+  { value: "nodes-desc", label: "Most Nodes", icon: SortDescendingIcon },
+  { value: "nodes-asc", label: "Fewest Nodes", icon: SortAscendingIcon },
 ]
 
 type HomeTab = "documents" | "templates"
@@ -185,7 +184,7 @@ function DocumentsPage() {
     if (typeof localStorage === "undefined") return "updated-desc"
     try {
       const stored = localStorage.getItem("underleaf:document-sort")
-      const options: SortOption[] = ["updated-desc", "updated-asc", "title-asc", "title-desc", "blocks-desc", "blocks-asc"]
+      const options: SortOption[] = ["updated-desc", "updated-asc", "title-asc", "title-desc", "nodes-desc", "nodes-asc"]
       return (options as string[]).includes(stored ?? "") ? (stored as SortOption) : "updated-desc"
     } catch {
       return "updated-desc"
@@ -373,56 +372,21 @@ function DocumentsPage() {
       if (file.name.endsWith(".underleaf")) {
         try {
           const text = await file.text()
-          const json = JSON.parse(text)
-          if (json && json.version === 2 && Array.isArray(json.content)) {
-            const newId = genDraftId()
-            const now = toIsoTimestamp()
-            await saveDocumentV2({
-              ...json,
-              id: newId,
-              title: json.title || file.name.replace(/\.underleaf$/, ""),
-              createdAt: json.createdAt || now,
-              updatedAt: now,
-            })
-            Analytics.fileImported("underleaf", json.content.length)
-            toast.success(`Imported "${json.title || file.name}"`)
-            await navigate({ to: "/new", search: { draft: newId } })
-            return
-          }
-        } catch {
-          // Fallback to legacy importer
-        }
-
-        const result = await importFromUnderleafFile(file)
-        if ("error" in result) {
-          toast.error(result.error)
+          const parsed = JSON.parse(text) as unknown
+          const validation = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(parsed)
+          if (!validation.success) throw new Error("unsupported legacy format")
+          const json = validation.data
+          const newId = genDraftId()
+          const now = toIsoTimestamp()
+          await saveDocumentV2({ ...json, id: newId, createdAt: json.createdAt || now, updatedAt: now })
+          Analytics.fileImported("underleaf", json.content.length)
+          toast.success(`Imported "${json.title || file.name}"`)
+          await navigate({ to: "/new", search: { draft: newId } })
+          return
+        } catch (error) {
+          toast.error(error instanceof Error && error.message === "unsupported legacy format" ? "Unsupported legacy format. This .underleaf file cannot be imported." : "Invalid .underleaf file")
           return
         }
-        const newId = genDraftId()
-        const { blocksToPlateNodes } = await import("@/editor/document/block-bridge")
-        const plateNodes = blocksToPlateNodes(result.blocks)
-        const now = toIsoTimestamp()
-        await saveDocumentV2({
-          version: 2,
-          id: newId,
-          title: result.title,
-          content: plateNodes as any,
-          folderId: currentFolderId ?? null,
-          variables: [],
-          publishing: result.pdfOptions ? {
-            margin: result.pdfOptions.margin,
-            paperSize: result.pdfOptions.paperSize,
-            pageNumbers: result.pdfOptions.pageNumbers,
-            header: result.pdfOptions.header,
-            footer: result.pdfOptions.footer,
-          } : {},
-          createdAt: now,
-          updatedAt: now,
-        })
-        Analytics.fileImported("underleaf", result.blocks.length)
-        toast.success(`Imported "${result.title}"`)
-        await navigate({ to: "/new", search: { draft: newId } })
-        return
       }
 
       if (file.name.endsWith(".md") || file.name.endsWith(".markdown")) {
@@ -717,8 +681,8 @@ function DocumentsPage() {
       case "updated-asc": return sorted.sort((a, b) => a.updatedAt - b.updatedAt)
       case "title-asc": return sorted.sort((a, b) => a.title.localeCompare(b.title))
       case "title-desc": return sorted.sort((a, b) => b.title.localeCompare(a.title))
-      case "blocks-desc": return sorted.sort((a, b) => b.blockCount - a.blockCount)
-      case "blocks-asc": return sorted.sort((a, b) => a.blockCount - b.blockCount)
+      case "nodes-desc": return sorted.sort((a, b) => b.nodeCount - a.nodeCount)
+      case "nodes-asc": return sorted.sort((a, b) => a.nodeCount - b.nodeCount)
     }
   })()
 
@@ -1557,20 +1521,19 @@ function DocumentsPage() {
         onNewDraft={async (items, options) => {
           const source = pdfImport
           if (!source) throw new Error("Import session expired. Please select the file again.")
-          const newBlocks = importModelToBlocks(items, options)
-          if (newBlocks.length === 0) throw new Error("The selected content could not be converted into editor blocks")
+          const content = importModelToPlateValue(items, options)
+          if (content.length === 0) throw new Error("The selected content could not be converted into Plate content")
           const keptPreviews = new Set(items.flatMap((item) => item.kind === "image" && item.preview ? [item.preview] : []))
           const newId = genDraftId()
           try {
-            const { blocksToPlateNodes } = await import("@/editor/document/block-bridge")
             const { saveDocumentV2 } = await import("@/editor/document/storage")
-            const plateNodes = blocksToPlateNodes(newBlocks)
+            await materializeImportedPlateImages(content, newId)
             const now = toIsoTimestamp()
             await saveDocumentV2({
               version: 2,
               id: newId,
               title: source.result.title,
-              content: plateNodes as any,
+              content: content as any,
               folderId: currentFolderId ?? null,
               variables: [],
               publishing: {},

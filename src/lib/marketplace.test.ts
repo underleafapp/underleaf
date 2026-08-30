@@ -57,7 +57,7 @@ describe("normalizeMarketplaceTemplate", () => {
       description: "A test",
       category: "report",
       icon: "file-text",
-      initial_blocks: "[]",
+      content: "[]",
       pdf_defaults: null,
       style_defaults: null,
       preamble: "// preamble",
@@ -89,7 +89,7 @@ describe("normalizeMarketplaceTemplate", () => {
     const result = normalizeMarketplaceTemplate(raw)
     expect(result.description).toBe("")
     expect(result.icon).toBeUndefined()
-    expect(result.initialBlocks).toEqual([])
+    expect(result.content).toEqual([])
     expect(result.tags).toEqual([])
     expect(result.featured).toBe(false)
     expect(result.upvotes).toBe(0)
@@ -172,7 +172,7 @@ describe("publishMarketplaceTemplate", () => {
     description: "Desc",
     category: "report" as const,
     icon: "icon",
-    initialBlocks: [],
+    content: [],
     pdfDefaults: undefined,
     styleDefaults: undefined,
     preamble: "",

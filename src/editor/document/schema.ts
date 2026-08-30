@@ -5,8 +5,7 @@ import type { Value } from "platejs"
  * UnderleafDocument V2 — canonical document format.
  *
  * `content` is literally the Plate editor value (`editor.children`). There is
- * no `Block[]`, no Markdown round trip, no serialization bridge. Plate owns
- * the document; Underleaf owns metadata, publishing and storage.
+ * Plate owns the document; Underleaf owns metadata, publishing and storage.
  *
  * Zod here validates the persistence boundary only: document shape, top-level
  * element identity (every block must carry a stable `id`), variables and
@@ -48,7 +47,7 @@ const PLATE_NODE_SCHEMA: z.ZodType<unknown> = z.lazy(() => z.union([
   z.object({ text: z.string() }).passthrough(),
   z.object({
     id: z.string().min(1).optional(),
-    type: z.string().min(1).optional(),
+    type: z.string().min(1),
     children: z.array(PLATE_NODE_SCHEMA),
   }).passthrough(),
 ]))
@@ -66,7 +65,7 @@ export const CONTENT_SCHEMA = z.array(CONTENT_ELEMENT_SCHEMA).superRefine((nodes
     const node = value as { id?: unknown; children?: unknown }
     if (typeof node.id === "string") {
       if (ids.has(node.id)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...path, "id"], message: "Duplicate block id" })
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...path, "id"], message: "Duplicate node id" })
       }
       ids.add(node.id)
     }

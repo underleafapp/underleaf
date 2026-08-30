@@ -1,17 +1,15 @@
 import { json } from "./cors"
 
-export const MAX_DOC_BLOCKS = 500
-export const MAX_BLOCK_DATA = 256_000
-export const MAX_PATCHES = 500
-export const MAX_PATCH_DATA = 128_000
+export const MAX_DOC_NODES = 500
+export const MAX_NODE_DATA = 256_000
 export const MAX_TITLE = 500
 export const MAX_DRAFT_BODY = 20 * 1024 * 1024
 export const MAX_SNAPSHOT_DATA = 2 * 1024 * 1024
 export const MAX_SNAPSHOTS_PER_DRAFT = 100
-export const MAX_SESSION_BLOCKS = 500
+export const MAX_SESSION_NODES = 500
 export const MAX_TEMPLATES = 100
 export const MAX_TEMPLATE_SIZE = 1024 * 1024
-export const MAX_MARKETPLACE_INITIAL_BLOCKS = 2 * 1024 * 1024
+export const MAX_MARKETPLACE_CONTENT = 2 * 1024 * 1024
 export const MAX_MARKETPLACE_PREAMBLE = 10_000
 export const MAX_MARKETPLACE_TAGS = 20
 export const MAX_MARKETPLACE_TAG_LENGTH = 50
@@ -22,8 +20,8 @@ export const MAX_LOG_MESSAGE = 8_000
 export const MAX_LOG_CONTEXT = 16_000
 export const MAX_LOG_BODY = 256 * 1024
 export const MAX_AI_TEXT = 32_768
-export const MAX_AI_BLOCKS = 200
-export const MAX_AI_BLOCK_DATA = 64_000
+export const MAX_AI_NODES = 200
+export const MAX_AI_NODE_DATA = 64_000
 export const MAX_ERROR_TEXT = 8_000
 export const MAX_AGENT_BODY = 10 * 1024 * 1024
 export const MAX_HELP_AGENT_BODY = 512 * 1024

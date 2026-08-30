@@ -184,10 +184,10 @@ describe("/new route", () => {
     expect(await screen.findByRole("status", { name: "Document status: Saved" })).toBeInTheDocument()
   })
 
-  it("shows the legacy-format notice for V1 documents", async () => {
+  it("shows the terminal unsupported-format notice for legacy documents", async () => {
     loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "legacy-format" })
     renderPage()
-    expect(await screen.findByText("Legacy document format")).toBeInTheDocument()
+    expect(await screen.findByText("Unsupported legacy format")).toBeInTheDocument()
     expect(screen.queryByLabelText("Document title")).not.toBeInTheDocument()
   })
 

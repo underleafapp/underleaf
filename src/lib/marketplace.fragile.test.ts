@@ -7,7 +7,7 @@ function raw(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     name: "Template",
     category: "report",
     author_id: "user-1",
-    initial_blocks: "[]",
+    content: "[]",
     pdf_defaults: null,
     style_defaults: null,
     tags: "[]",
@@ -18,11 +18,11 @@ function raw(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 describe("normalizeMarketplaceTemplate persisted JSON boundaries", () => {
   it("falls back when collection fields contain valid JSON of the wrong shape", () => {
     const template = normalizeMarketplaceTemplate(raw({
-      initial_blocks: JSON.stringify({ type: "section" }),
+    content: JSON.stringify({ type: "section" }),
       tags: JSON.stringify("not-an-array"),
     }))
 
-    expect(template.initialBlocks).toEqual([])
+    expect(template.content).toEqual([])
     expect(template.tags).toEqual([])
   })
 
@@ -46,13 +46,13 @@ describe("normalizeMarketplaceTemplate persisted JSON boundaries", () => {
 
   it("keeps valid decoded object and collection values", () => {
     const template = normalizeMarketplaceTemplate(raw({
-      initial_blocks: [{ type: "section", data: { heading: "Intro" } }],
+    content: [{ id: "intro", type: "p", children: [{ text: "Intro" }] }],
       pdf_defaults: { margin: "wide" },
       style_defaults: { section: { variant: "decorative" } },
       tags: ["report", "school"],
     }))
 
-    expect(template.initialBlocks).toEqual([{ type: "section", data: { heading: "Intro" } }])
+    expect(template.content).toEqual([{ id: "intro", type: "p", children: [{ text: "Intro" }] }])
     expect(template.pdfDefaults).toEqual({ margin: "wide" })
     expect(template.styleDefaults).toEqual({ section: { variant: "decorative" } })
     expect(template.tags).toEqual(["report", "school"])

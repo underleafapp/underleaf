@@ -2,10 +2,13 @@ import { $typst, TypstSnippet } from "@myriaddreamin/typst.ts/contrib/snippet"
 import { CompileFormatEnum } from "@myriaddreamin/typst.ts/compiler"
 import { convertLatexToTypstMath } from "./templates/markdown"
 import { logger } from "@/lib/client-logger"
-import type { SourceMapEntry } from "@/lib/templates/render"
+import type { SourceMapEntry } from "@/editor/export/typst/types"
 import { catalogFontUrlsForFamilies, FONT_CATALOG } from "@/lib/fonts"
 import { Analytics } from "@/lib/analytics"
 import { useCompileStore, type EngineStatus } from "@/lib/compile-store"
+import { CompileError, type TypstDiagnostic } from "./compile-errors"
+export { CompileError } from "./compile-errors"
+export type { CompileErrorKind, TypstDiagnostic } from "./compile-errors"
 
 // The compiler WASM (~28 MB uncompressed, ~9 MB brotli). The primary CDN plus
 // fallbacks serve the same versioned artifact; if one is down or slow the next
@@ -290,13 +293,6 @@ export function warmTypst(): void {
   })
 }
 
-export interface TypstDiagnostic {
-  severity: "error" | "warning" | "info"
-  message: string
-  range?: string
-  package?: string
-}
-
 export interface CompileResult {
   pdf: Uint8Array<ArrayBuffer>
   diagnostics: TypstDiagnostic[]
@@ -313,40 +309,6 @@ export interface CompileResult {
  * still downloading (network/infra, not content); the remaining kinds
  * indicate bugs on our side (also reported to Sentry).
  */
-export type CompileErrorKind = "typst" | "validation" | "timeout" | "no-output" | "internal" | "engine"
-
-export class CompileError extends Error {
-  public readonly kind: CompileErrorKind
-  public readonly diagnostics: TypstDiagnostic[]
-  public readonly elapsedMs: number
-  public readonly sourceMap?: SourceMapEntry[]
-  public readonly details?: string
-  public readonly initWaitMs?: number
-  public readonly engineWasReady?: boolean
-
-  constructor(
-    message: string,
-    opts?: {
-      details?: string
-      diagnostics?: TypstDiagnostic[]
-      elapsedMs?: number
-      sourceMap?: SourceMapEntry[]
-      kind?: CompileErrorKind
-      initWaitMs?: number
-      engineWasReady?: boolean
-    }
-  ) {
-    super(message)
-    this.name = "CompileError"
-    this.kind = opts?.kind ?? "internal"
-    this.details = opts?.details
-    this.diagnostics = opts?.diagnostics ?? []
-    this.elapsedMs = opts?.elapsedMs ?? 0
-    this.sourceMap = opts?.sourceMap
-    this.initWaitMs = opts?.initWaitMs
-    this.engineWasReady = opts?.engineWasReady
-  }
-}
 
 const COMPILE_TIMEOUT = 30_000
 
@@ -807,12 +769,15 @@ export function cleanTypstSvg(svg: string): string {
     const root = doc.documentElement
     if (!root || root.nodeName.toLowerCase() !== "svg") throw new Error("not an svg document")
     for (const node of Array.from(root.querySelectorAll("script"))) node.remove()
-    for (const attr of Array.from(root.attributes)) {
-      if (/^on/i.test(attr.name)) root.removeAttribute(attr.name)
+    const allElements = [root, ...Array.from(root.querySelectorAll("*"))]
+    for (const el of allElements) {
+      for (const attr of Array.from(el.attributes)) {
+        if (/^on/i.test(attr.name)) el.removeAttribute(attr.name)
+      }
     }
     return new XMLSerializer().serializeToString(root)
   } catch {
-    return svg.replace(/<script[\s\S]*?<\/script>/gi, "")
+    return svg.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son[a-z]+="[^"]*"/gi, "")
   }
 }
 

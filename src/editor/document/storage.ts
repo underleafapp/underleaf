@@ -29,12 +29,10 @@ function apiHeaders(): Record<string, string> {
 
 export type LoadDocumentV2Result =
   | { ok: true; document: UnderleafDocument; cloudVersion: number }
-  | { ok: false; reason: "not-found" | "legacy-format" | "invalid"; legacyPayload?: Record<string, unknown> }
+  | { ok: false; reason: "not-found" | "legacy-format" | "invalid" }
   | { ok: false; reason: "network"; message: string }
 
 export interface LoadDocumentV2Options {
-  /** Include the raw V1 payload for metadata-only migration operations. */
-  includeLegacyPayload?: boolean
   signal?: AbortSignal
 }
 
@@ -43,6 +41,23 @@ export interface SaveDocumentV2Options {
   clientVersion?: number
   /** Keep-alive fetch for page-hide saves; only works on small bodies. */
   keepalive?: boolean
+}
+
+export type DocumentNodePatch =
+  | { id: string; node: unknown }
+  | { id: string; delete: true }
+
+export interface PatchDocumentRequest {
+  baseVersion: number
+  changedNodes?: DocumentNodePatch[]
+  order?: string[]
+  metadata?: {
+    title?: string
+    folderId?: string | null
+    publishing?: UnderleafDocument["publishing"]
+    variables?: UnderleafDocument["variables"]
+  }
+  updatedAt: string
 }
 
 const MAX_DOCUMENT_BODY_BYTES = 60_000
@@ -88,6 +103,42 @@ export async function saveDocumentV2(
   return { version: data.version ?? 1 }
 }
 
+export async function patchDocumentV2(
+  id: string,
+  patch: PatchDocumentRequest,
+  options: { keepalive?: boolean } = {},
+): Promise<{ version: number }> {
+  if (!id || !Number.isInteger(patch.baseVersion) || patch.baseVersion < 1) {
+    throw new DocumentStorageError("Cannot save an invalid document patch")
+  }
+  const body = JSON.stringify(patch)
+  const bytes = new TextEncoder().encode(body).byteLength
+  markPerformance("underleaf.save-patch-start", { payloadBytes: bytes })
+  const started = typeof performance !== "undefined" ? performance.now() : 0
+  const res = await fetch(getApiUrl(`/api/drafts/${id}`), {
+    method: "PATCH",
+    headers: apiHeaders(),
+    credentials: "same-origin",
+    body,
+    ...(options.keepalive && bytes <= MAX_DOCUMENT_BODY_BYTES ? { keepalive: true } : {}),
+  })
+  if (!res.ok) {
+    if (res.status === 409) {
+      throw new DocumentStorageError(
+        "This document was modified by someone else. Choose how to recover your local changes.",
+        res,
+      )
+    }
+    const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
+    throw new DocumentStorageError((errorBody.error as string) || `Failed to patch document (${res.status})`, res)
+  }
+  const data = await res.json().catch(() => ({})) as { version?: number }
+  markPerformance("underleaf.save-patch-complete", {
+    durationMs: started > 0 ? Math.round(performance.now() - started) : null,
+  })
+  return { version: data.version ?? patch.baseVersion + 1 }
+}
+
 export async function loadDocumentV2(
   id: string,
   options: LoadDocumentV2Options = {},
@@ -112,19 +163,14 @@ export async function loadDocumentV2(
       if (res.status === 404) return { ok: false, reason: "not-found" }
       if (!res.ok) {
         const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
+        if (res.status === 415 || errorBody.code === "UNSUPPORTED_LEGACY_FORMAT") return { ok: false, reason: "legacy-format" }
         lastError = new DocumentStorageError((errorBody.error as string) || `Failed to load document (${res.status})`, res)
         continue
       }
 
       const body = await res.json() as Record<string, unknown>
 
-      if (body.version !== 2) {
-        // Hard format break: V1 drafts (Block[]) are not loaded by the V2
-        // document surface. Users see a "legacy format" notice instead.
-        return options.includeLegacyPayload
-          ? { ok: false, reason: "legacy-format", legacyPayload: body }
-          : { ok: false, reason: "legacy-format" }
-      }
+      if (body.version !== 2) return { ok: false, reason: "legacy-format" }
       if (!Array.isArray(body.content)) {
         return { ok: false, reason: "invalid" }
       }
@@ -166,7 +212,7 @@ export interface DocumentVersionSnapshot {
   draftId: string
   timestamp: number
   title: string
-  blockCount: number
+  nodeCount: number
   type: DocumentSnapshotType
   parentSnapshotId?: string
   label?: string
@@ -196,7 +242,7 @@ async function saveVersionSnapshotV2(
     draftId,
     timestamp: now,
     title: data.title,
-    blockCount: data.content.length,
+    nodeCount: data.content.length,
     type: options.type ?? "auto_save",
     label: options.label,
     data: parsedData.data,

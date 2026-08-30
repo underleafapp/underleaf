@@ -45,7 +45,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     provider: "openai",
     supportsReasoning: false,
     supportsVision: false,
-    description: "Ultra-fast model for quick block tweaks",
+    description: "Ultra-fast model for quick node tweaks",
   },
   "gpt-5.4": {
     id: "gpt-5.4",

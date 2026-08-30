@@ -371,6 +371,7 @@ describe("marketplace/index onRequestPost", () => {
           name: "My Template",
           description: "A great template",
           category: "report",
+          content: [],
           tags: ["academic", "report"],
         }),
       }),
@@ -384,7 +385,7 @@ describe("marketplace/index onRequestPost", () => {
     expect(response.status).toBe(201)
   })
 
-  it("rejects a publish whose initial blocks exceed the size limit", async () => {
+  it("rejects a publish whose content exceeds the size limit", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValueOnce({
       user: { id: "u1", email: "a@b.com", name: "Premium User", plan: "premium" },
     } as any)
@@ -395,7 +396,7 @@ describe("marketplace/index onRequestPost", () => {
         body: JSON.stringify({
           id: "huge",
           name: "Huge",
-          initialBlocks: [{ data: "x".repeat(2.5 * 1024 * 1024) }],
+          content: [{ id: "oversized", type: "p", children: [{ text: "x".repeat(2.5 * 1024 * 1024) }] }],
         }),
       }),
       env: { DB: { prepare: vi.fn() } as unknown as D1Database, AGENT_SESSIONS: {} as KVNamespace },

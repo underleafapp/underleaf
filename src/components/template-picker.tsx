@@ -136,9 +136,9 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
                             <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-medium">
                               {template.category}
                             </span>
-                            {template.initialBlocks.length > 0 && (
+                            {template.content.length > 0 && (
                               <span className="text-[10px] text-muted-foreground/40">
-                                {template.initialBlocks.length} block{template.initialBlocks.length !== 1 ? "s" : ""}
+                                {template.content.length} node{template.content.length !== 1 ? "s" : ""}
                               </span>
                             )}
                           </div>

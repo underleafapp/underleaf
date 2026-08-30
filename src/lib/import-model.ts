@@ -1,8 +1,8 @@
 /**
  * Intermediate document model shared by every reverse-import pipeline (PDF
  * text-layer extraction, PDF vision reconstruction, future DOCX/HTML).
- * Engines produce `ImportItem[]`; `import-model-to-blocks.ts` maps them to
- * editor blocks.
+ * Engines produce `ImportItem[]`; the Plate mapper turns them into native
+ * editor nodes without an intermediate persistence model.
  *
  * Every item carries the source `page` (1-based) and a `confidence` level so
  * the review UI can flag uncertain reconstructions. All text fields are
@@ -30,7 +30,7 @@ export interface ImportWarning {
 export interface ImportStats {
   itemCount: number
   pageCount: number
-  blockCount: number
+  nodeCount: number
   imageCount: number
   warningCount: number
   durationMs?: number

@@ -25,7 +25,7 @@ vi.mock("@/lib/desktop-env", () => ({
   isMacOS: vi.fn(() => false),
 }))
 
-vi.mock("@/lib/draft-storage", () => ({
+vi.mock("@/editor/document/repository", () => ({
   loadDraftMetas: vi.fn(),
   apiHeaders: vi.fn(() => ({ "Content-Type": "application/json" })),
   deleteDraft: vi.fn(),
@@ -49,13 +49,7 @@ vi.mock("@/editor/document/storage", () => ({
   loadDocumentV2: vi.fn(),
 }))
 
-vi.mock("@/lib/storage-adapter", () => ({
-  getStorage: vi.fn(() => ({ save: vi.fn() })),
-  importFromUnderleafFile: vi.fn(),
-}))
-
 vi.mock("@/lib/template-registry", () => ({
-  createDefaultBlocks: vi.fn(() => []),
   getTemplate: vi.fn(() => ({ name: "Blank", id: "blank", icon: "file-text", description: "", pdfDefaults: {} })),
   getBuiltInTemplates: vi.fn(),
   getStartingTemplate: vi.fn((preferred?: string | { id?: string }) =>
@@ -65,10 +59,6 @@ vi.mock("@/lib/template-registry", () => ({
         ? preferred
         : { name: "Blank", id: "blank", icon: "file-text", description: "", pdfDefaults: {} },
   ),
-}))
-
-vi.mock("@/lib/api", () => ({
-  defaultPdfOptions: {},
 }))
 
 vi.mock("@/lib/pdf-import", () => ({
@@ -243,7 +233,7 @@ vi.mock("@/components/template-detail-sheet", () => ({
 
 import { useAuth } from "@/lib/auth"
 import { isDesktop } from "@/lib/desktop-env"
-import { loadDraftMetas, deleteDrafts, renameDraft } from "@/lib/draft-storage"
+import { loadDraftMetas, deleteDrafts, renameDraft } from "@/editor/document/repository"
 import { loadDraftPreview } from "@/lib/draft-preview"
 import { getBuiltInTemplates } from "@/lib/template-registry"
 import { listMarketplaceTemplates } from "@/lib/marketplace"
@@ -275,7 +265,7 @@ beforeEach(() => {
   mockIsDesktop.mockReturnValue(false)
   mockUseAuth.mockReturnValue({ user: { id: "u1", email: "test@test.com", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", effectiveUserId: "u1" } as any)
   mockLoadDraftMetas.mockResolvedValue([])
-  mockLoadDraftPreview.mockResolvedValue({ blocks: [] })
+  mockLoadDraftPreview.mockResolvedValue({ items: [] })
   mockGetBuiltInTemplates.mockReturnValue([])
   mockListMarketplaceTemplates.mockResolvedValue({ templates: [], nextCursor: null })
 })
@@ -360,7 +350,7 @@ describe("DocumentsPage (home route)", () => {
 
   it("shows drafts list when drafts exist", async () => {
     mockLoadDraftMetas.mockResolvedValue([
-      { id: "d1", title: "Test Draft", updatedAt: Date.now(), blockCount: 3 },
+      { id: "d1", title: "Test Draft", updatedAt: Date.now(), nodeCount: 3 },
     ])
     await renderHome()
     await waitFor(() => {
@@ -371,8 +361,8 @@ describe("DocumentsPage (home route)", () => {
   it("filters documents by title without another metadata request", async () => {
     const user = userEvent.setup()
     mockLoadDraftMetas.mockResolvedValue([
-      { id: "d1", title: "Research notes", updatedAt: Date.now(), blockCount: 2 },
-      { id: "d2", title: "Launch plan", updatedAt: Date.now(), blockCount: 4 },
+      { id: "d1", title: "Research notes", updatedAt: Date.now(), nodeCount: 2 },
+      { id: "d2", title: "Launch plan", updatedAt: Date.now(), nodeCount: 4 },
     ])
     await renderHome()
     await waitFor(() => expect(screen.getByText("Research notes")).toBeInTheDocument())
@@ -387,7 +377,7 @@ describe("DocumentsPage (home route)", () => {
   it("persists the document view mode", async () => {
     const user = userEvent.setup()
     mockLoadDraftMetas.mockResolvedValue([
-      { id: "d1", title: "View mode doc", updatedAt: Date.now(), blockCount: 1 },
+      { id: "d1", title: "View mode doc", updatedAt: Date.now(), nodeCount: 1 },
     ])
     await renderHome()
     await waitFor(() => expect(screen.getByText("View mode doc")).toBeInTheDocument())
@@ -401,7 +391,7 @@ describe("DocumentsPage (home route)", () => {
 
   it("renders drafts with a corrupt updatedAt without crashing", async () => {
     mockLoadDraftMetas.mockResolvedValue([
-      { id: "d1", title: "Corrupt Date Doc", updatedAt: "garbage-date-string", blockCount: 1 } as any,
+      { id: "d1", title: "Corrupt Date Doc", updatedAt: "garbage-date-string", nodeCount: 1 } as any,
     ])
     await renderHome()
     await waitFor(() => {
@@ -428,7 +418,7 @@ describe("DocumentsPage (home route)", () => {
 
   it("shows drafts on mount", async () => {
     mockLoadDraftMetas.mockResolvedValue([
-      { id: "d1", title: "Delete Me", updatedAt: Date.now(), blockCount: 1 },
+      { id: "d1", title: "Delete Me", updatedAt: Date.now(), nodeCount: 1 },
     ])
     await renderHome()
     await waitFor(() => {
@@ -470,8 +460,8 @@ describe("DocumentsPage (home route)", () => {
   it("enters selection mode with checkboxes and selected count", async () => {
     const user = userEvent.setup()
     mockLoadDraftMetas.mockResolvedValue([
-      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), blockCount: 1 },
-      { id: "d2", title: "Beta Doc", updatedAt: Date.now(), blockCount: 2 },
+      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), nodeCount: 1 },
+      { id: "d2", title: "Beta Doc", updatedAt: Date.now(), nodeCount: 2 },
     ])
     await renderHome()
     await waitFor(() => {
@@ -490,8 +480,8 @@ describe("DocumentsPage (home route)", () => {
   it("select all marks every document and deselect all clears", async () => {
     const user = userEvent.setup()
     mockLoadDraftMetas.mockResolvedValue([
-      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), blockCount: 1 },
-      { id: "d2", title: "Beta Doc", updatedAt: Date.now(), blockCount: 2 },
+      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), nodeCount: 1 },
+      { id: "d2", title: "Beta Doc", updatedAt: Date.now(), nodeCount: 2 },
     ])
     await renderHome()
     await waitFor(() => {
@@ -512,7 +502,7 @@ describe("DocumentsPage (home route)", () => {
   it("done exits selection mode", async () => {
     const user = userEvent.setup()
     mockLoadDraftMetas.mockResolvedValue([
-      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), blockCount: 1 },
+      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), nodeCount: 1 },
     ])
     await renderHome()
     await waitFor(() => {
@@ -529,8 +519,8 @@ describe("DocumentsPage (home route)", () => {
   it("batch deletes selected documents after confirmation", async () => {
     const user = userEvent.setup()
     mockLoadDraftMetas.mockResolvedValue([
-      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), blockCount: 1 },
-      { id: "d2", title: "Beta Doc", updatedAt: Date.now(), blockCount: 2 },
+      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), nodeCount: 1 },
+      { id: "d2", title: "Beta Doc", updatedAt: Date.now(), nodeCount: 2 },
     ])
     mockDeleteDrafts.mockResolvedValue()
     await renderHome()
@@ -555,7 +545,7 @@ describe("DocumentsPage (home route)", () => {
   it("deletes a single document from the kebab menu", async () => {
     const user = userEvent.setup()
     mockLoadDraftMetas.mockResolvedValue([
-      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), blockCount: 1 },
+      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), nodeCount: 1 },
     ])
     mockDeleteDrafts.mockResolvedValue()
     await renderHome()
@@ -574,8 +564,8 @@ describe("DocumentsPage (home route)", () => {
 
   it("renames a document optimistically from the kebab menu", async () => {
     const user = userEvent.setup()
-    const original = { id: "d1", title: "Old Name", updatedAt: Date.now(), blockCount: 1 }
-    const renamed = { id: "d1", title: "New Name", updatedAt: Date.now(), blockCount: 1 }
+    const original = { id: "d1", title: "Old Name", updatedAt: Date.now(), nodeCount: 1 }
+    const renamed = { id: "d1", title: "New Name", updatedAt: Date.now(), nodeCount: 1 }
     mockLoadDraftMetas.mockResolvedValueOnce([original]).mockResolvedValue([renamed])
     vi.mocked(renameDraft).mockResolvedValue()
     await renderHome()

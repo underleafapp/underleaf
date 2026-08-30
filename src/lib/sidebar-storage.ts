@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react"
-import type { DraftMeta } from "@/lib/draft-storage"
+import type { DraftMeta } from "@/editor/document/repository"
 import { useAuthStore } from "@/lib/auth-store"
 
 const SIDEBAR_WIDTH_KEY = "underleaf:sidebar-width"
@@ -45,7 +45,7 @@ export interface TrashedDraftMeta {
   id: string
   title: string
   updatedAt: number
-  blockCount: number
+  nodeCount: number
   deletedAt: number
 }
 
@@ -145,7 +145,7 @@ export function moveToTrash(draft: DraftMeta): void {
     id: draft.id,
     title: draft.title || "Untitled",
     updatedAt: draft.updatedAt,
-    blockCount: draft.blockCount,
+    nodeCount: draft.nodeCount,
     deletedAt: Date.now(),
   })
   safeLocalStorageSet(SIDEBAR_TRASH_KEY, trashed)

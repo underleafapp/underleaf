@@ -1,7 +1,8 @@
 import { plateToTypst } from "../../src/editor/export/typst/serialize-document"
+import { CONTENT_SCHEMA } from "../../src/editor/document/schema"
 import type { Value } from "platejs"
 
-const SIZES = [10, 100, 500]
+const SIZES = [100, 500, 1_000]
 
 function makeDocument(blockCount: number): Value {
   const blocks: Array<Record<string, unknown>> = []
@@ -19,13 +20,25 @@ function makeDocument(blockCount: number): Value {
 }
 for (const size of SIZES) {
   const value = makeDocument(size)
+  const validationStarted = performance.now()
+  const validation = CONTENT_SCHEMA.safeParse(value)
+  const validationMs = performance.now() - validationStarted
+
+  const encodingStarted = performance.now()
+  const encoded = JSON.stringify(value)
+  const autosaveEncodingMs = performance.now() - encodingStarted
+
   const started = performance.now()
   const result = plateToTypst(value, { title: `${size}-block benchmark` })
-  const elapsedMs = performance.now() - started
+  const typstPreparationMs = performance.now() - started
   console.log(JSON.stringify({
     blocks: size,
+    valid: validation.success,
+    jsonBytes: new TextEncoder().encode(encoded).byteLength,
     sourceBytes: new TextEncoder().encode(result.source).byteLength,
     sourceMapEntries: result.sourceMap.length,
-    serializeMs: Number(elapsedMs.toFixed(2)),
+    validationMs: Number(validationMs.toFixed(2)),
+    autosaveEncodingMs: Number(autosaveEncodingMs.toFixed(2)),
+    typstPreparationMs: Number(typstPreparationMs.toFixed(2)),
   }))
 }

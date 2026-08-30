@@ -1,4 +1,4 @@
-import { CompileError, type CompileErrorKind } from "./typst"
+import { CompileError, type CompileErrorKind } from "./compile-errors"
 import { logger } from "./client-logger"
 import { captureSentryExceptionDeferred } from "./report-error"
 import { Analytics } from "./analytics"

@@ -23,7 +23,6 @@ import {
 import { useSidebarWidth } from '@/lib/sidebar-storage';
 import { cn } from '@/lib/utils';
 import { CurrentBlockSourceSheet } from '@/components/current-block-source-sheet';
-import { DocumentConflictDialog } from '@/components/document-conflict-dialog';
 import { useDocumentStore } from '@/editor/document/store';
 import { markPerformance } from '@/lib/performance';
 import { useOptionalCommandMenu, useRegisterCommands, type Command } from '@/components/command-menu-context';
@@ -33,6 +32,7 @@ import { moveSelectedBlocks } from '@/components/editor/transforms';
 import { DocumentRightSidebar } from '@/components/document-right-sidebar';
 import { useEditorUIStore } from '@/lib/editor-ui-store';
 const ExportDialog = lazy(() => import('@/components/export-dialog').then((module) => ({ default: module.ExportDialog })));
+const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
 
 /**
  * The primary Underleaf editing surface: a V2 UnderleafDocument hydrated into
@@ -58,11 +58,10 @@ export function DocumentEditorPage() {
   if (document.errorReason === 'legacy-format') {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-6 text-center">
-        <p className="text-base font-semibold text-foreground">Legacy document format</p>
+        <p className="text-base font-semibold text-foreground">Unsupported legacy format</p>
         <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
-          This document was created with an older Underleaf format. The new
-          Plate-native editor cannot load it; reopen it after the format
-          migration, or start a new document.
+          This document uses an unsupported legacy format. Underleaf does not
+          migrate old documents; start a new document to continue.
         </p>
         <Link to="/" className="mt-2">
           <Button variant="outline" size="sm">
@@ -140,7 +139,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
   }, [setRightSidebarTab]);
 
   useEffect(() => {
-    markPerformance('underleaf.editor-ready', { blockCount: editor.children.length });
+    markPerformance('underleaf.editor-ready', { nodeCount: editor.children.length });
   }, [editor]);
 
   useEffect(() => {
@@ -435,7 +434,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                           className="field-sizing-content min-h-0 w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30 transition-colors"
                         />
                       </div>
-                      <EditorContainer className="min-h-[500px]">
+                      <EditorContainer className="editor-surface min-h-[500px]">
                         <Editor
                           variant="default"
                           placeholder="Start writing, or type '/' for commands…"
@@ -531,17 +530,21 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
             </div>
           </SheetContent>
         </Sheet>
-        <DocumentConflictDialog
-          editor={editor}
-          documentId={document.id}
-          open={saveStatus === 'conflict'}
-          onOpenChange={(open) => {
-            if (!open && useDocumentStore.getState().saveStatus === 'conflict') {
-              useDocumentStore.getState().setSaveStatus('error');
-            }
-          }}
-          onReloadRemote={handleReloadRemote}
-        />
+        {saveStatus === 'conflict' && (
+          <Suspense fallback={null}>
+            <DocumentConflictDialog
+              editor={editor}
+              documentId={document.id}
+              open
+              onOpenChange={(open) => {
+                if (!open && useDocumentStore.getState().saveStatus === 'conflict') {
+                  useDocumentStore.getState().setSaveStatus('error');
+                }
+              }}
+              onReloadRemote={handleReloadRemote}
+            />
+          </Suspense>
+        )}
       </div>
     </TooltipProvider>
   );

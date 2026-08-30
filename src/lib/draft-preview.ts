@@ -1,20 +1,27 @@
 import { getApiUrl } from "@/lib/api-url"
-import { apiHeaders } from "@/lib/draft-storage"
+import { apiHeaders } from "@/editor/document/repository"
 
 export type DraftPreviewKind = "heading" | "body" | "code" | "table" | "media" | "divider" | "meta"
 
-export interface DraftPreviewBlock {
+export interface DraftPreviewItem {
   kind: DraftPreviewKind
   label: string
   text?: string
 }
 
 export interface DraftPreview {
-  blocks: DraftPreviewBlock[]
+  items: DraftPreviewItem[]
+}
+
+function textOf(node: unknown): string {
+  if (!node || typeof node !== "object") return ""
+  const value = node as { text?: unknown; children?: unknown }
+  if (typeof value.text === "string") return value.text
+  return Array.isArray(value.children) ? value.children.map(textOf).join("") : ""
 }
 
 export async function loadDraftPreview(id: string): Promise<DraftPreview | null> {
-  const response = await fetch(getApiUrl(`/api/drafts/${encodeURIComponent(id)}?preview=1`), {
+  const response = await fetch(getApiUrl(`/api/drafts/${encodeURIComponent(id)}`), {
     headers: apiHeaders(),
     credentials: "same-origin",
   })
@@ -22,14 +29,12 @@ export async function loadDraftPreview(id: string): Promise<DraftPreview | null>
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`Failed to load document preview (${response.status})`)
 
-  const data = await response.json() as { blocks?: unknown[] }
-  const blocks = Array.isArray(data.blocks)
-    ? data.blocks.filter((block): block is DraftPreviewBlock => {
-      if (!block || typeof block !== "object") return false
-      const candidate = block as Record<string, unknown>
-      return typeof candidate.kind === "string" && typeof candidate.label === "string"
-    })
-    : []
-
-  return { blocks }
+  const data = await response.json() as { content?: unknown[] }
+  const items = (data.content ?? []).filter((node): node is Record<string, unknown> => Boolean(node && typeof node === "object")).map((node) => {
+    const type = typeof node.type === "string" ? node.type : "p"
+    const text = textOf(node).trim()
+    const kind: DraftPreviewKind = type.startsWith("h") ? "heading" : type === "code_block" ? "code" : type === "table" ? "table" : type === "img" ? "media" : type === "hr" ? "divider" : "body"
+    return { kind, label: type, ...(text ? { text } : {}) }
+  })
+  return { items }
 }

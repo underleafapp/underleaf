@@ -62,60 +62,7 @@ function previewFromPlateNode(node: unknown): DraftPreviewBlock | null {
   return text ? preview("body", "Content", text) : null
 }
 
-function previewFromLegacyBlock(block: unknown): DraftPreviewBlock | null {
-  const record = asRecord(block)
-  if (!record || record.disabled === true) return null
-  const data = asRecord(record.data) ?? {}
-  const type = asString(record.type)
-
-  switch (type) {
-    case "heading":
-      return preview("heading", "Heading", asString(data.text))
-    case "paragraph":
-      return preview("body", "Paragraph", asString(data.content))
-    case "section":
-      return preview("body", asString(data.heading) || "Section", [asString(data.heading), asString(data.content)].filter(Boolean).join(" — "))
-    case "code":
-      return preview("code", asString(data.language) || "Code", asString(data.code))
-    case "table": {
-      const headers = Array.isArray(data.headers) ? data.headers.map(asString).filter(Boolean) : []
-      const firstRow = Array.isArray(data.rows) && Array.isArray(data.rows[0])
-        ? data.rows[0].map(asString).filter(Boolean)
-        : []
-      return preview("table", "Table", [...headers, ...firstRow].join(" · "))
-    }
-    case "image":
-      return preview("media", "Image", asString(data.caption) || asString(data.filename))
-    case "math":
-      return preview("meta", "Equation", asString(data.equation) || asString(data.content))
-    case "hr":
-    case "pagebreak":
-      return preview("divider", type === "hr" ? "Divider" : "Page break")
-    case "barchart":
-      return preview("meta", "Chart", asString(data.title) || asString(data.caption))
-    case "mermaid":
-      return preview("meta", "Diagram", asString(data.caption))
-    case "callout":
-      return preview("body", "Callout", asString(data.content))
-    case "blockquote":
-      return preview("body", "Quote", asString(data.quote))
-    case "definition":
-      return preview("body", asString(data.term) || "Definition", asString(data.definition))
-    case "appendix":
-      return preview("body", asString(data.title) || "Appendix", asString(data.content))
-    case "list":
-      return preview("body", "List", Array.isArray(data.items) ? data.items.map(asString).filter(Boolean).join(" · ") : "")
-    default:
-      return preview("meta", type || "Block", asString(record.name))
-  }
-}
-
 export function buildDraftPreview(data: Record<string, unknown>): DraftPreviewBlock[] {
-  const candidates = data.version === 2 && Array.isArray(data.content)
-    ? data.content.map(previewFromPlateNode)
-    : Array.isArray(data.blocks)
-      ? data.blocks.map(previewFromLegacyBlock)
-      : []
-
+  const candidates = data.version === 2 && Array.isArray(data.content) ? data.content.map(previewFromPlateNode) : []
   return candidates.filter((block): block is DraftPreviewBlock => block !== null).slice(0, MAX_PREVIEW_BLOCKS)
 }

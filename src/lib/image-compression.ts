@@ -1,5 +1,10 @@
 import imageCompression from "browser-image-compression"
-import type { CropRect } from "@/types/block"
+export interface CropRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 export interface CompressOptions {
   maxWidth?: number
@@ -119,9 +124,10 @@ function isUnsupportedCropType(type: string): boolean {
   return UNSUPPORTED_CROP_TYPES.includes(t)
 }
 
-export function isCropSupported(type: string | undefined, url: string | undefined): boolean {
-  if (type != null && type !== "") {
-    return !isUnsupportedCropType(type)
+export function isCropSupported(type: string | File | undefined, url: string | undefined): boolean {
+  const mimeType = typeof type === "string" ? type : type && typeof type === "object" && "type" in type ? (type as File).type : undefined
+  if (mimeType != null && mimeType !== "") {
+    return !isUnsupportedCropType(mimeType)
   }
   if (!url) return false
   const path = url.split(/[?#]/)[0]
@@ -146,10 +152,15 @@ export async function applyImageCrop(file: File, crop: CropRect): Promise<File> 
     return file
   }
 
-  const sx = Math.round(crop.x * img.naturalWidth)
-  const sy = Math.round(crop.y * img.naturalHeight)
-  const sw = Math.round(crop.width * img.naturalWidth)
-  const sh = Math.round(crop.height * img.naturalHeight)
+  const rawX = Math.max(0, Math.min(1, Number(crop.x) || 0))
+  const rawY = Math.max(0, Math.min(1, Number(crop.y) || 0))
+  const rawW = Math.max(0, Math.min(1 - rawX, Number(crop.width) || 0))
+  const rawH = Math.max(0, Math.min(1 - rawY, Number(crop.height) || 0))
+
+  const sx = Math.round(rawX * img.naturalWidth)
+  const sy = Math.round(rawY * img.naturalHeight)
+  const sw = Math.round(rawW * img.naturalWidth)
+  const sh = Math.round(rawH * img.naturalHeight)
 
   if (sw <= 0 || sh <= 0) return file
 

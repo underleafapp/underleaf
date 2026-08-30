@@ -1,1 +1,12 @@
-export type AgentMode = "plan" | "build"
+export type AgentOperation =
+  | "readDocument"
+  | "insertNodes"
+  | "replaceNode"
+  | "removeNodes"
+  | "moveNodes"
+  | "setTitle"
+  | "setPublishing"
+  | "compileDocument"
+  | "showChanges"
+  | "askUser"
+  | "complete"

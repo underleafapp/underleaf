@@ -1,9 +1,9 @@
 export interface Session {
   id: string
   messages: SessionMessage[]
-  blocks: unknown[]
+  content: unknown[]
   title: string
-  pdfOptions: Record<string, unknown>
+  publishing: Record<string, unknown>
   status: "active" | "waiting" | "complete"
   updatedAt: number
 }

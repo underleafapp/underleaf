@@ -16,7 +16,7 @@ export const Route = createFileRoute("/help/")({
 
 const guideIcons: Record<string, typeof BookIcon> = {
   "getting-started": BookIcon,
-  "block-types": FileTextIcon,
+  "node-types": FileTextIcon,
   "keyboard-shortcuts": KeyboardIcon,
   tips: LightbulbIcon,
   about: QuestionIcon,

@@ -3,6 +3,7 @@ import { getCorsHeaders, json } from "../utils/cors"
 import { isRateLimited } from "../utils/rate-limit"
 import { readJsonBody, serializedSize, MAX_TEMPLATES, MAX_TEMPLATE_SIZE } from "../utils/limits"
 import type { Logger } from "../utils/logger"
+import { documentContentSchema } from "../utils/document-validation"
 
 interface Env {
   DB: D1Database
@@ -57,8 +58,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!body.id || !body.name) {
       return json({ error: "Missing required fields: id, name" }, 400, cors)
     }
+    const content = documentContentSchema.safeParse(body.content)
+    if (!content.success) return json({ error: "A valid Plate content value is required" }, 400, cors)
 
-    const template = { ...body, category: "custom", updatedAt: Date.now() }
+    const template = { ...body, content: content.data, category: "custom", updatedAt: Date.now() }
     if (serializedSize(template) > MAX_TEMPLATE_SIZE) {
       return json({ error: `Template exceeds ${(MAX_TEMPLATE_SIZE / 1024 / 1024).toFixed(1)} MB limit` }, 400, cors)
     }

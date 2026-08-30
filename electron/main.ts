@@ -12,7 +12,7 @@ import {
   systemPreferences,
   Tray,
 } from "electron"
-import { mkdirSync, promises as fsp, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, promises as fsp, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { createCodeRunManager } from "./code-run.ts"
 import {
@@ -384,16 +384,6 @@ async function configureUpdater(): Promise<void> {
   autoUpdater.setFeedURL({ provider: "generic", url: FEED_URL })
 }
 
-// Legacy code-block workspace (userData/code-blocks) from before runs moved
-// to Documents/Underleaf/Runs — wipe it once at startup.
-function cleanupStaleCodeBlocks(): void {
-  try {
-    rmSync(path.join(app.getPath("userData"), "code-blocks"), { recursive: true, force: true })
-  } catch {
-    // nothing to wipe
-  }
-}
-
 // ── Tray ────────────────────────────────────────────────────
 
 function setupSystemTray(): void {
@@ -464,7 +454,6 @@ function createWindow(): void {
     // Optional native services are intentionally initialized after the first
     // window is visible. They must not delay the editor's first paint.
     void configureUpdater()
-    setImmediate(cleanupStaleCodeBlocks)
   })
   win.webContents.once("did-finish-load", () => {
     rendererReady = true

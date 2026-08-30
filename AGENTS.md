@@ -1,6 +1,6 @@
 # AGENTS.md — Underleaf / talex
 
-AI document editor using block composition (cover, section, code, image, math, chart, etc.) → PDF via in-browser Typst WASM. Product requirements live in `PRD.md` (living doc); `FEATURES.md` is the feature-complete pitch inventory.
+AI document editor powered by the Plate editor (rich text, code, image, math, tables, charts, etc.) → PDF via in-browser Typst WASM. The canonical persisted format is `UnderleafDocument` V2: a Plate value plus document metadata, publishing settings, and variables. Product requirements live in `PRD.md` (living doc); `FEATURES.md` is the feature-complete pitch inventory.
 
 ## Stack
 
@@ -23,15 +23,19 @@ AI document editor using block composition (cover, section, code, image, math, c
 | `bun run dev:frontend` | Vite only |
 | `bun run dev:api` | Wrangler only |
 | `bun run dev:desktop` | Vite+Wrangler up → builds `electron/` with esbuild → `electron .` (see `electron/dev-desktop.mjs`) |
-| `bun run build` | `bun install && vite build` |
+| `bun run build` | Vite production build (Node heap capped at 4 GB) |
+| `bun run build:budget` | Production build, then enforce bundle-size budget |
+| `bun run perf:documents` | Run document performance benchmark |
 | `bun run build:electron` | esbuild `electron/main.ts` + `electron/preload.ts` → `dist-electron/` |
 | `bun run dev:electron` | `electron .` (uses `dist-electron/`, needs `build:electron` first) |
 | `bun run dist:mac` | electron-builder → dmg + zip + `latest-mac.yml` |
 | `bun run preview` | `vite preview` |
 | `bun run typecheck` | `tsc --noEmit` (only `src/`) + `tsc -p electron/tsconfig.json` (only `electron/`) |
 | `bun run test` | Vitest (watch) |
-| `bun run test:run` | Vitest run once |
+| `bun run test:run` | Vitest run once (at most two workers) |
 | `bun run test:coverage` | Vitest run + V8 coverage |
+| `bun run test:pipeline` | Run the focused Markdown → Typst/PDF pipeline suite |
+| `bun run test:pipeline:coverage` | Run the pipeline suite with 100% coverage thresholds |
 
 **Verification order**: `typecheck` → `test:run` → `build`
 
@@ -43,14 +47,16 @@ No linter config exists; TS strict mode catches most issues.
 - **API proxy** (vite): `/api` → `http://127.0.0.1:8788`. SPA serves all non-API paths via `public/_redirects`: `/* /index.html 200`. Only `/api/*` and `/updates/*` are Cloudflare Pages function routes (`public/_routes.json`).
 - **API endpoints**: `functions/api/` (agent, auth, drafts, sessions, templates, payments, exports, etc.). CF middleware in `_middleware.ts` adds Axiom structured logging + trace IDs (`x-trace-id`, `traceparent`).
 - **Desktop**: Electron main/preload (`electron/main.ts`, `electron/preload.ts`). Pure IPC/command/menu logic lives in testable modules (`electron/commands.ts`, `electron/menu.ts`, `electron/runner.ts`); `main.ts` is a thin bootstrapper wiring Electron + `node-pty` into those ports. IPC whitelist is `COMMANDS` in `electron/commands.ts`; menu action ids are pinned via `src/lib/desktop-menu-actions.ts` and asserted against the renderer handler map in `electron/menu.test.ts`. `bun run rebuild` rebuilds native deps (`node-pty`) for Electron.
-- **PDF**: `@myriaddreamin/typst-ts-web-compiler` WASM, warmed on page load via `requestIdleCallback`. Source viewer exposes raw Typst.
-- **Fonts**: bundled catalog in `public/fonts/catalog/`, single source of truth `src/lib/fonts.ts` (ids, Typst family names, categories, files, licenses). Preloaded into the WASM via `catalogFontUrls()` in `src/lib/typst.ts`; doc-level font via `pdfOptions.fontFamily`, per-block via `WithTextFont.fontFamily` (13 text blocks) — both resolved through `resolveFontFamily` (accepts ids and legacy family names; unknown → document default, never a wrong font). Per-block overrides render as a scoped `#block[#set text(font: ...)]` wrapper (never leaks to the next block). Editor UI mirrors fonts via `src/fonts.css` @font-face declarations. Add/rebuild fonts via `scripts/fonts/` (see its README); the compiler supports TTF/OTF only — no WOFF2, no variable-font axes.
+- **Editor and document model**: PlateJS owns editable content. `src/editor/document/schema.ts` defines the V2 persistence boundary; every persisted top-level Plate element has a stable ID and recursive validation rejects duplicate IDs. `use-document.ts` owns document identity/metadata and hydrates Plate with its initial value; autosave persists `editor.children` directly—there is no legacy `Block[]` or Markdown round trip. The document store tracks server versions and save state.
+- **Document persistence**: `src/editor/document/storage.ts` and `repository.ts` use `/api/drafts`. V2 documents are Zod-validated client and server side, stored as R2 JSON, indexed in D1, and use optimistic concurrency (`clientVersion` / 409 conflicts). Loads retry briefly to tolerate stale replica reads; page-hide saves use `keepalive` only for small payloads. The server rejects legacy formats with 415. V2 schema changes are in migrations `026_v2_chat_sessions.sql` and `027_v2_drafts_index.sql`.
+- **PDF and exports**: `@myriaddreamin/typst-ts-web-compiler` WASM, warmed on page load via `requestIdleCallback`. Source viewer exposes raw Typst. Export serialization lives under `src/editor/export/`; use the dedicated pipeline tests when changing Markdown, Typst, media, or template escaping.
+- **Fonts**: bundled catalog in `public/fonts/catalog/`, single source of truth `src/lib/fonts.ts` (ids, Typst family names, categories, files, licenses). Preloaded into the WASM via `catalogFontUrls()` in `src/lib/typst.ts`; document-level `publishing.fontFamily` and node-level `fontFamily` are resolved through `resolveFontFamily` (accepts IDs and legacy family names; unknown → document default). Node overrides render as scoped Typst so they never leak to following content. Editor UI mirrors fonts via `src/fonts.css` `@font-face` declarations. Add/rebuild fonts via `scripts/fonts/` (see its README); the compiler supports TTF/OTF only—no WOFF2 or variable-font axes.
 - **Mermaid**: rendered in-browser via the `mermaid` package with `htmlLabels: false` so labels become native SVG `<text>` (Typst's SVG renderer drops `<foreignObject>` HTML). Diagrams whose labels still use `<foreignObject>` (e.g. venn) are detected via `containsForeignObject()` and rasterized to transparent PNGs at compile; the PNG is cached in `mermaidCompileCache` alongside the SVG. Editor + PDF previews scale via the shared `.svg-fit` CSS class.
-- **Inline AI**: `POST /api/inline-ai` for per-block rewrite/grammar/summarize/formal, math, table/chart (structured JSON), and mermaid (`context: "mermaid"`). Mermaid proposals are validated client-side: `MermaidInlineAi` renders the model output with `renderMermaid` before showing it and retries (max 2) with the rejected output + render error appended to the prompt.
-- **AI agent**: `POST /api/agent` SSE stream with tool calling (setBlocks, addBlock, etc.). Chat sessions stored in D1 (`chat_sessions`). KV is used for templates, rate limits, auth state, and download counters.
+- **Inline AI**: `POST /api/inline-ai` for per-node rewrite/grammar/summarize/formal, math, table/chart (structured JSON), and mermaid (`context: "mermaid"`). Mermaid proposals are validated client-side: `MermaidInlineAi` renders the model output with `renderMermaid` before showing it and retries (max 2) with the rejected output + render error appended to the prompt.
+- **AI agent**: `POST /api/agent` SSE stream with tool calling against V2 Plate content and publishing settings. Its modules live in `functions/api/agent/`; the client UI is split across `agent-chat.tsx`, `chat-input.tsx`, and `chat-sidebar.tsx`. V2 chat sessions are stored in D1 (`chat_sessions`) and support continuation state; KV is used for templates, rate limits, auth state, and download counters.
 - **Icons**: `@phosphor-icons/react` (duotone via `IconContext.Provider` in `main.tsx:62`). `lucide-react` also available.
-- **Draft storage**: REST API (`/api/drafts/`) — cloud-backed (R2 objects + D1 index). Electron desktop has an alternative filesystem backend via `storage-adapter.ts`. No IndexedDB usage remains.
-- **Client state**: Auto-save 1.5s debounce via `use-draft.ts`, version snapshots every 30s (max 100), undo/redo stack 50 states.
+- **Draft storage**: REST API (`/api/drafts/`) — cloud-backed R2 V2 document objects with a D1 metadata index. No IndexedDB usage or legacy filesystem adapter remains.
+- **Client state**: V2 document autosave debounces for 1.5 seconds; snapshots are throttled and generated every 60 seconds. Plate owns content/undo semantics; document metadata and persistence state live in the document store.
 - **External component registries**: `dither-kit.json` (chart components), `components.json` (shadcn/ui). `skills-lock.json` pins the "grill-me" agent skill.
 
 ## Conventions
@@ -59,6 +65,7 @@ No linter config exists; TS strict mode catches most issues.
 - No barrel exports — import directly.
 - `crypto.randomUUID()` for IDs (`nanoid` also available for short IDs via `genDraftId()`).
 - Zod v4 for validation.
+- Preserve the V2 persistence boundary: validate untrusted document payloads, maintain unique Plate node IDs, and do not reintroduce legacy block or Markdown storage bridges.
 - Phosphor icons use `className="size-4"`.
 - Dark mode via `.dark` class on `<html>`, `localStorage` key `"theme"`, default `"system"`.
 - Babel plugin `react-compiler` enabled in vite config (`target: "19"`).
@@ -73,5 +80,6 @@ No linter config exists; TS strict mode catches most issues.
 ## Testing
 
 - Vitest + jsdom + globals. Setup: `src/test/setup.ts` (mocks crypto, localStorage, matchMedia, ResizeObserver, IntersectionObserver, clipboard).
-- Test discovery: `src/**/*.test.{ts,tsx}`, `functions/**/*.test.{ts,tsx}`, and `electron/**/*.test.{ts,tsx}`.
-- **Memory constraint**: This repo is developed on an 8 GB M1 Mac. Avoid spawning multiple `bun run test:run` processes or highly parallel Vitest workers. Reuse existing test processes when possible. If out-of-memory errors occur, add `--maxWorkers=2` (or lower) to `vitest run` to limit concurrency.
+- Test discovery: `src/**/*.test.{ts,tsx}`, `functions/**/*.test.{ts,tsx}`, and `electron/**/*.test.{ts,tsx}`. Adversarial migration/regression tests live beside the document code and in `src/editor/adversarial/`.
+- **Memory constraint**: This repo is developed on an 8 GB M1 Mac. Avoid spawning multiple `bun run test:run` processes or highly parallel Vitest workers. The standard configuration and `test:run` already cap Vitest at two workers.
+- The focused pipeline configuration applies 100% thresholds to the Markdown → Typst serialization path. Run it for changes to `src/editor/export/` or Typst template/escaping code.

@@ -64,17 +64,19 @@ CREATE TABLE IF NOT EXISTS drafts (
   user_id TEXT NOT NULL,
   title TEXT NOT NULL,
   updated_at INTEGER NOT NULL,
-  block_count INTEGER NOT NULL,
-  selected_id TEXT,
-  pdf_options TEXT NOT NULL DEFAULT '{}',
-  template TEXT,
-  agent_session_id TEXT,
   created_at INTEGER NOT NULL,
-  version INTEGER NOT NULL DEFAULT 1
+  version INTEGER NOT NULL DEFAULT 1,
+  folder_id TEXT,
+  node_count INTEGER NOT NULL DEFAULT 0,
+  document_version INTEGER NOT NULL DEFAULT 2
 );
 
 CREATE INDEX IF NOT EXISTS idx_drafts_user_id ON drafts(user_id);
 CREATE INDEX IF NOT EXISTS idx_drafts_user_updated ON drafts(user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_updated_cursor
+  ON drafts(user_id, updated_at DESC, id DESC) WHERE document_version = 2;
+CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_folder_updated_cursor
+  ON drafts(user_id, folder_id, updated_at DESC, id DESC) WHERE document_version = 2;
 
 CREATE TABLE IF NOT EXISTS chat_sessions (
   id TEXT NOT NULL,
@@ -82,12 +84,19 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
   draft_id TEXT,
   title TEXT NOT NULL DEFAULT 'New Chat',
   messages TEXT NOT NULL DEFAULT '[]',
-  blocks TEXT NOT NULL DEFAULT '[]',
-  pdf_options TEXT NOT NULL DEFAULT '{}',
-  block_defaults TEXT,
+  content TEXT NOT NULL DEFAULT '[]',
+  publishing TEXT NOT NULL DEFAULT '{}',
   status TEXT NOT NULL DEFAULT 'active',
   created_at INTEGER NOT NULL DEFAULT (unixepoch()),
   updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  turn_index INTEGER NOT NULL DEFAULT 0,
+  lessons TEXT,
+  agent_continuation_token TEXT,
+  agent_continuation_reason TEXT,
+  agent_continuation_count INTEGER NOT NULL DEFAULT 0,
+  agent_continuation_expires_at INTEGER,
+  agent_continuation_claim_id TEXT,
+  agent_continuation_claimed_until INTEGER,
   PRIMARY KEY (user_id, id)
 );
 
@@ -118,7 +127,7 @@ CREATE TABLE IF NOT EXISTS marketplace_templates (
   description TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL DEFAULT 'custom',
   icon TEXT,
-  initial_blocks TEXT NOT NULL DEFAULT '[]',
+  content TEXT NOT NULL DEFAULT '[]',
   pdf_defaults TEXT,
   style_defaults TEXT,
   preamble TEXT,
@@ -164,7 +173,7 @@ CREATE TABLE IF NOT EXISTS version_snapshots (
   draft_id TEXT NOT NULL,
   timestamp INTEGER NOT NULL,
   title TEXT NOT NULL,
-  block_count INTEGER NOT NULL,
+  node_count INTEGER NOT NULL,
   type TEXT NOT NULL DEFAULT 'auto_save',
   agent_session_id TEXT,
   agent_turn_index INTEGER,
@@ -177,15 +186,6 @@ CREATE TABLE IF NOT EXISTS version_snapshots (
 
 CREATE INDEX IF NOT EXISTS idx_version_snapshots_draft ON version_snapshots(user_id, draft_id, timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_version_snapshots_agent ON version_snapshots(agent_session_id) WHERE agent_session_id IS NOT NULL;
-
-ALTER TABLE chat_sessions ADD COLUMN turn_index INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE chat_sessions ADD COLUMN lessons TEXT;
-ALTER TABLE chat_sessions ADD COLUMN agent_continuation_token TEXT;
-ALTER TABLE chat_sessions ADD COLUMN agent_continuation_reason TEXT;
-ALTER TABLE chat_sessions ADD COLUMN agent_continuation_count INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE chat_sessions ADD COLUMN agent_continuation_expires_at INTEGER;
-ALTER TABLE chat_sessions ADD COLUMN agent_continuation_claim_id TEXT;
-ALTER TABLE chat_sessions ADD COLUMN agent_continuation_claimed_until INTEGER;
 
 CREATE TABLE IF NOT EXISTS uploads (
   id TEXT PRIMARY KEY,

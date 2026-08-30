@@ -1,6 +1,6 @@
 import type { TElement } from "platejs"
 import { escapeTypst, escapeTypstString, sanitizeTypstText, typstStr } from "@/lib/templates/escape-typst"
-import { applyBlockFont } from "@/lib/templates/render"
+import { applyBlockFont } from "./settings"
 import { convertLatexMathSafely, serializeInline } from "./serialize-text"
 import type { TypstRenderContext, TypstRenderer } from "./types"
 

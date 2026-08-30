@@ -18,7 +18,6 @@ import { IndentKit } from "@/components/editor/plugins/indent-kit"
 import { LineHeightKit } from "@/components/editor/plugins/line-height-kit"
 import { LinkKit } from "@/components/editor/plugins/link-kit"
 import { ListKit } from "@/components/editor/plugins/list-kit"
-import { MarkdownKit } from "@/components/editor/plugins/markdown-kit"
 import { MathKit } from "@/components/editor/plugins/math-kit"
 import { MediaKit } from "@/components/editor/plugins/media-kit"
 import { SlashKit } from "@/components/editor/plugins/slash-kit"
@@ -82,8 +81,9 @@ export const EditorKit = [
   ...ExitBreakKit,
   TrailingBlockPlugin,
 
-  // Parsers
-  ...MarkdownKit,
+  // Import/export parsers are registered by the static kit on demand. Keeping
+  // Markdown out of the live editor avoids loading its parser and full static
+  // Slate bridge for ordinary editing.
   ...FootnoteKit,
 
   // UI

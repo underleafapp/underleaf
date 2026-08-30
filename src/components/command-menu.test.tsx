@@ -14,12 +14,12 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn()
 })
 
-vi.mock("@/lib/draft-storage", () => ({
+vi.mock("@/editor/document/repository", () => ({
+  apiHeaders: vi.fn(() => ({})),
   loadDraftMetas: vi.fn().mockResolvedValue([
-    { id: "d1", title: "Draft One", updatedAt: 100, blockCount: 2 },
-    { id: "d2", title: "Draft Two", updatedAt: 200, blockCount: 0 },
+    { id: "d1", title: "Draft One", updatedAt: 100, nodeCount: 2 },
+    { id: "d2", title: "Draft Two", updatedAt: 200, nodeCount: 0 },
   ]),
-  getMaxDrafts: vi.fn().mockReturnValue(5),
 }))
 
 vi.mock("@/lib/theme-provider", () => ({
