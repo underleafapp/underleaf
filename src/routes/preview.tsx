@@ -68,10 +68,9 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
   const pdfBytesRef = useRef<Uint8Array<ArrayBuffer> | null>(null)
 
   useEffect(() => {
-    // Warm the Typst WASM compiler only when the preview page is actually
-    // mounted — never at module scope, so a plain visit to the app does not
-    // trigger a multi-megabyte CDN fetch.
-    void import("@/lib/typst").then(({ warmTypst }) => warmTypst())
+    // The dedicated worker owns Typst WASM. Warming it here avoids loading a
+    // second, unusable main-thread compiler instance.
+    void import("@/editor/export/typst/worker-client").then(({ warmTypstWorker }) => warmTypstWorker()).catch(() => undefined)
   }, [])
 
   useEffect(() => {

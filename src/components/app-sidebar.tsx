@@ -424,6 +424,7 @@ export function AppSidebar({
         await materializeImportedPlateImages(plateNodes, newId)
         const saved = await saveDocumentV2({
           version: 2,
+          schemaRevision: 2,
           id: newId,
           title,
           content: (plateNodes.length > 0 ? plateNodes : [{ id: crypto.randomUUID(), type: "p", children: [{ text: `Imported ${file.name}` }] }]) as any,
@@ -439,6 +440,7 @@ export function AppSidebar({
         const content = await importMarkdownToPlateValue(text, newId)
         const saved = await saveDocumentV2({
           version: 2,
+          schemaRevision: 2,
           id: newId,
           title,
           content: content as any,
@@ -454,6 +456,7 @@ export function AppSidebar({
         const content = htmlToPlateValue(text)
         const saved = await saveDocumentV2({
           version: 2,
+          schemaRevision: 2,
           id: newId,
           title,
           content: content as any,
@@ -467,6 +470,7 @@ export function AppSidebar({
         const text = await file.text()
         const saved = await saveDocumentV2({
           version: 2,
+          schemaRevision: 2,
           id: newId,
           title,
           content: [{ id: crypto.randomUUID(), type: "p", children: [{ text }] }],

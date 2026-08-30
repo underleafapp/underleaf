@@ -388,25 +388,23 @@ function renderFigureImage(path: string, width: string, caption: string, align: 
 }
 
 function renderImage(node: TElement, ctx: TypstRenderContext): string {
-  const explicitImageId = typeof node._imageId === "string" ? node._imageId : ""
-  const ext = typeof node._ext === "string" ? node._ext : "png"
   const url = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : ""
   const safeUrl = normalizeTypstUrl(url)
   if (url.trim() && !safeUrl) addDiagnostic(ctx, "Unsafe image URL was replaced with a visible fallback.")
-  const fallbackId = typeof node.id === "string" ? node.id : ""
-  const imageId = explicitImageId || (!url.trim() ? fallbackId : "")
-  const path = imageId ? `/images/${imageId}.${ext}` : safeUrl
+  const nodeId = typeof node.id === "string" ? node.id : ""
+  const asset = nodeId ? ctx.assets?.get(nodeId) : undefined
+  const path = asset ? `/images/${asset.id}.${asset.ext}` : safeUrl
   if (!path) return visibleFallback(node, ctx, "Image unavailable")
   if (hasConfiguredValue(node.width) && safeWidth(node.width) === "100%") addDiagnostic(ctx, "Invalid image width was ignored.")
   return renderFigureImage(path, safeWidth(node.width), captionText(node.caption, ctx), node.align)
 }
 
 function renderPreparedImage(node: TElement, ctx: TypstRenderContext, kind: string): string {
-  const imageId = typeof node._imageId === "string" ? node._imageId : ""
-  const ext = typeof node._ext === "string" ? node._ext : "svg"
-  if (imageId) {
+  const nodeId = typeof node.id === "string" ? node.id : ""
+  const asset = nodeId ? ctx.assets?.get(nodeId) : undefined
+  if (asset) {
     if (hasConfiguredValue(node.width) && safeWidth(node.width) === "100%") addDiagnostic(ctx, `Invalid ${kind.toLowerCase()} width was ignored.`)
-    return renderFigureImage(`/images/${imageId}.${ext}`, safeWidth(node.width), captionText(node.caption, ctx), node.align)
+    return renderFigureImage(`/images/${asset.id}.${asset.ext}`, safeWidth(node.width), captionText(node.caption, ctx), node.align)
   }
   const source = typeof node.source === "string" ? node.source.trim() : ""
   if (kind === "Mermaid" && source) {
@@ -516,37 +514,6 @@ function renderBarChart(node: TElement, ctx: TypstRenderContext): string {
   const chart = lines.join("\n")
   const caption = captionText(node.caption, ctx)
   return caption ? `#figure(\n  [${chart.replace(/\n/g, "\n  ")}],\n  caption: [${caption}],\n  supplement: [Figure],\n)` : chart
-}
-
-function renderProblem(node: TElement, ctx: TypstRenderContext): string {
-  const numberStr = typeof node.number === "string" ? node.number : ""
-  const title = numberStr ? `Problem ${numberStr}` : "Problem"
-  const inner = serializeBlockChildren(node, ctx) || `#text(fill: luma(115))[Empty problem]`
-  return `#block(
-  fill: rgb("#fefce8"),
-  stroke: (left: 3pt + rgb("#eab308"), rest: 0.5pt + rgb("#fef08c")),
-  inset: 10pt,
-  radius: (right: 4pt),
-)[
-  #text(weight: "bold", fill: rgb("#a16207"))[${escapeTypst(title)}]
-  #v(4pt)
-  ${inner.replace(/\n/g, "\n  ")}
-]`
-}
-
-function renderDefinition(node: TElement, ctx: TypstRenderContext): string {
-  const title = typeof node.title === "string" ? node.title : typeof node.term === "string" ? node.term : "Definition"
-  const inner = serializeBlockChildren(node, ctx) || (typeof node.definition === "string" ? escapeTypst(node.definition) : `#text(fill: luma(115))[Empty definition]`)
-  return `#block(
-  fill: rgb("#f0fdf4"),
-  stroke: (left: 3pt + rgb("#22c55e"), rest: 0.5pt + rgb("#bbf7d0")),
-  inset: 10pt,
-  radius: (right: 4pt),
-)[
-  #text(weight: "bold", fill: rgb("#15803d"))[${escapeTypst(title)}]
-  #v(4pt)
-  ${inner.replace(/\n/g, "\n  ")}
-]`
 }
 
 function renderToggle(node: TElement, ctx: TypstRenderContext): string {
@@ -746,7 +713,6 @@ export function serializeListRun(nodes: TElement[], ctx: TypstRenderContext): st
 
 const nodeRenderers: Record<string, TypstRenderer> = {
   p: renderParagraph,
-  paragraph: renderParagraph,
   h1: renderHeading,
   h2: renderHeading,
   h3: renderHeading,
@@ -771,9 +737,7 @@ const nodeRenderers: Record<string, TypstRenderer> = {
   callout: renderCallout,
   toc: renderToc,
   pagebreak: renderPageBreak,
-  page_break: renderPageBreak,
   img: renderImage,
-  image: renderImage,
   video: (node, ctx) => mediaLinkCard(node, "Video", ctx),
   audio: (node, ctx) => mediaLinkCard(node, "Audio", ctx),
   file: (node, ctx) => mediaLinkCard(node, "File", ctx),
@@ -782,18 +746,10 @@ const nodeRenderers: Record<string, TypstRenderer> = {
   mermaid: renderMermaid,
   drawing: renderDrawing,
   barchart: renderBarChart,
-  chart: renderBarChart,
-  problem: renderProblem,
-  problem_question: (node, ctx) => serializeBlockChildren(node, ctx),
-  problem_solution: (node, ctx) => `#v(4pt)\n#text(weight: "medium", fill: rgb("#713f12"))[Solution:]\n#v(2pt)\n${serializeBlockChildren(node, ctx)}`,
-  definition: renderDefinition,
-  definition_title: (node, ctx) => serializeBlockChildren(node, ctx),
-  definition_content: (node, ctx) => serializeBlockChildren(node, ctx),
   toggle: renderToggle,
   column_group: renderColumnGroup,
   column: (node, ctx) => serializeBlockChildren(node, ctx),
   footnoteDefinition: renderFootnoteDefinition,
-  footnote_definition: renderFootnoteDefinition,
   footnoteInput: (node, ctx) => visibleFallback(node, ctx, "Footnote input unavailable in PDF"),
 }
 

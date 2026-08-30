@@ -4,12 +4,11 @@ import type { PlateEditor } from "platejs/react"
 
 vi.mock("./storage", () => ({
   saveDocumentV2: vi.fn(async () => ({ version: 8 })),
-  patchDocumentV2: vi.fn(async () => ({ version: 8 })),
   saveDocumentSnapshot: vi.fn(async () => "snapshot-1"),
   loadDocumentV2: vi.fn(),
 }))
 
-import { patchDocumentV2, saveDocumentV2 } from "./storage"
+import { saveDocumentV2 } from "./storage"
 import { useDocumentAutosave } from "./use-document"
 import { resetDocumentStore, useDocumentStore } from "./store"
 
@@ -86,7 +85,7 @@ describe("useDocumentAutosave", () => {
     unmount()
   })
 
-  it("does not delete a node represented by Plate as remove plus insert with the same id", async () => {
+  it("persists a replacement node as the next full document", async () => {
     useDocumentStore.setState({ globalRevision: 1, savedRevision: 1 })
     const original = { id: "node-1", type: "p", children: [{ text: "Original" }] }
     const replacement = { id: "node-1", type: "p", children: [{ text: "Replacement" }] }
@@ -99,23 +98,20 @@ describe("useDocumentAutosave", () => {
     act(() => { result.current.onValueChange() })
     await act(async () => { await result.current.saveNow() })
 
-    expect(patchDocumentV2).toHaveBeenCalledWith("doc-1", expect.objectContaining({
-      changedNodes: [{ id: "node-1", node: replacement }],
-      mutationId: expect.any(String),
-    }))
-    expect(patchDocumentV2.mock.calls[0]?.[1]).not.toMatchObject({ changedNodes: expect.arrayContaining([{ id: "node-1", delete: true }]) })
-    expect(saveDocumentV2).not.toHaveBeenCalled()
+    expect(saveDocumentV2).toHaveBeenCalledWith(expect.objectContaining({
+      content: [replacement],
+    }), expect.objectContaining({ clientVersion: 7, mutationId: expect.any(String) }))
     unmount()
   })
 
-  it("keeps edits made during an in-flight save for the next patch", async () => {
+  it("keeps edits made during an in-flight save for the next full save", async () => {
     useDocumentStore.setState({ globalRevision: 1, savedRevision: 1 })
     const original = { id: "node-1", type: "p", children: [{ text: "Original" }] }
     const first = { id: "node-1", type: "p", children: [{ text: "First" }] }
     const second = { id: "node-1", type: "p", children: [{ text: "Second" }] }
     const editor = { children: [original] } as unknown as PlateEditor
     let resolveFirst: ((value: { version: number }) => void) | undefined
-    vi.mocked(patchDocumentV2)
+    vi.mocked(saveDocumentV2)
       .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
       .mockResolvedValueOnce({ version: 9 })
     const { result, unmount } = renderHook(() => useDocumentAutosave(editor))
@@ -129,11 +125,9 @@ describe("useDocumentAutosave", () => {
     await act(async () => { await inFlight })
     await act(async () => { await result.current.saveNow() })
 
-    expect(patchDocumentV2).toHaveBeenCalledTimes(2)
-    expect(patchDocumentV2.mock.calls[1]?.[1]).toMatchObject({
-      baseVersion: 8,
-      changedNodes: [{ id: "node-1", node: second }],
-    })
+    expect(saveDocumentV2).toHaveBeenCalledTimes(2)
+    expect(saveDocumentV2.mock.calls[1]?.[0]).toMatchObject({ content: [second] })
+    expect(saveDocumentV2.mock.calls[1]?.[1]).toMatchObject({ clientVersion: 8 })
     unmount()
   })
 })

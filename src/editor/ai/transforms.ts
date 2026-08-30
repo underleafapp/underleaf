@@ -1,7 +1,7 @@
 import type { PlateEditor } from 'platejs/react';
 import { getApiUrl } from '@/lib/api-url';
 import { useAuthStore } from '@/lib/auth-store';
-import { markdownToPlateValue } from '@/editor/export/markdown';
+import { PlateMarkdownCodec } from '@/editor/export/markdown';
 
 export type AiAction = 'rewrite' | 'grammar' | 'summarize' | 'formal' | 'custom';
 
@@ -59,7 +59,7 @@ export async function executeAiTransform(
 
   if (result.includes('\n')) {
     try {
-      const nodes = markdownToPlateValue(result);
+      const nodes = PlateMarkdownCodec.deserialize(result);
       if (nodes && nodes.length > 0) {
         editor.tf.withoutNormalizing(() => {
           editor.tf.insertNodes(
@@ -93,7 +93,7 @@ export async function executeAiGenerateBelow(
   if (!result) return;
 
   try {
-    const nodes = markdownToPlateValue(result);
+    const nodes = PlateMarkdownCodec.deserialize(result);
     if (nodes && nodes.length > 0) {
       editor.tf.withoutNormalizing(() => {
         editor.tf.insertNodes(

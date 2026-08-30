@@ -373,6 +373,7 @@ function DocumentsPage() {
           const now = toIsoTimestamp()
           const saved = await saveDocumentV2({
             version: 2,
+            schemaRevision: 2,
             id: newId,
             title,
             content: content as any,
@@ -407,6 +408,7 @@ function DocumentsPage() {
           const now = toIsoTimestamp()
           const saved = await saveDocumentV2({
             version: 2,
+            schemaRevision: 2,
             id: newId,
             title,
             content: content as any,
@@ -505,6 +507,7 @@ function DocumentsPage() {
         ]
         const saved = await saveDocumentV2({
           version: 2,
+          schemaRevision: 2,
           id: newId,
           title,
           content: content as any,
@@ -555,6 +558,7 @@ function DocumentsPage() {
           ]
           const saved = await saveDocumentV2({
             version: 2,
+            schemaRevision: 2,
             id: newId,
             title,
             content: content as any,
@@ -1505,6 +1509,7 @@ function DocumentsPage() {
             const now = toIsoTimestamp()
             const saved = await saveDocumentV2({
               version: 2,
+              schemaRevision: 2,
               id: newId,
               title: source.result.title,
               content: content as any,

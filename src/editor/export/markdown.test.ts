@@ -82,6 +82,23 @@ describe("plateToMarkdown", () => {
     const second = plateToMarkdown(markdownToPlateValue(first))
     expect(second).toBe(first)
   })
+
+  it("keeps editable drawing, Mermaid, and chart data in explicit custom blocks", () => {
+    const value = [
+      { id: "drawing", type: "drawing", caption: "Sketch", strokes: [{ id: 1, pen: "pen", color: "#000", size: 2, opacity: 1, points: [[0, 0, 1]] }], children: [{ text: "" }] },
+      { id: "mermaid", type: "mermaid", source: "flowchart LR\nA-->B", theme: "dark", children: [{ text: "" }] },
+      { id: "chart", type: "barchart", title: "Results", labels: ["A"], datasets: [{ label: "Series", data: [2] }], children: [{ text: "" }] },
+    ] as any
+
+    const markdown = plateToMarkdown(value)
+    const decoded = markdownToPlateValue(markdown) as Array<Record<string, unknown>>
+
+    expect(markdown).toContain("<underleaf-drawing data-underleaf=")
+    expect(markdown).toContain("<underleaf-mermaid data-underleaf=")
+    expect(markdown).toContain("<underleaf-barchart data-underleaf=")
+    expect(markdown).not.toContain("```drawing")
+    expect(decoded).toMatchObject(value)
+  })
 })
 
 describe("markdownToPlateValue", () => {

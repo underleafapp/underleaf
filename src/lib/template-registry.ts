@@ -79,7 +79,7 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
       { type: "section", name: "API Reference", overrides: { heading: "API Reference", content: "Describe the API endpoints.", level: 1 } },
       { type: "code", overrides: { language: "typescript", code: "// example code\n", variant: "terminal" } },
       { type: "callout", overrides: { content: "**Note:** Remember to configure your environment variables.", variant: "note" } },
-      { type: "definition", overrides: { term: "Term", definition: "Definition goes here.", variant: "card" } },
+      { type: "callout", overrides: { content: "**Term**\n\nDefinition goes here.", variant: "info" } },
     ]),
     pdfDefaults: {
       margin: "normal",
@@ -90,7 +90,6 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
     styleDefaults: {
       code: "terminal",
       callout: "note",
-      definition: "card",
     },
   },
   {

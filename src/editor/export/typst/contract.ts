@@ -2,27 +2,26 @@
  * The persisted/editor block vocabulary that the Typst exporter understands.
  *
  * This is intentionally kept separate from the renderer table so coverage
- * tests can assert that every editor-facing type has an explicit export
- * contract, including aliases and edit-only nodes.
+ * tests can assert that every canonical editor-facing type has an explicit
+ * export contract, including edit-only nodes.
  */
 export const TYPST_BLOCK_CONTRACT = {
-  paragraph: ["p", "paragraph"],
+  paragraph: ["p"],
   headings: ["h1", "h2", "h3", "h4", "h5", "h6"],
   quote: ["blockquote"],
   divider: ["hr"],
-  pageBreak: ["pagebreak", "page_break"],
+  pageBreak: ["pagebreak"],
   code: ["code_block", "code_line", "code_syntax"],
   table: ["table", "tr", "table_row", "td", "th", "table_cell", "table_header_cell"],
   math: ["equation", "inline_equation"],
   callout: ["callout"],
   toc: ["toc"],
-  media: ["img", "image", "video", "audio", "file", "media_embed", "placeholder"],
+  media: ["img", "video", "audio", "file", "media_embed", "placeholder"],
   diagrams: ["mermaid", "drawing"],
-  chart: ["barchart", "chart"],
+  chart: ["barchart"],
   toggle: ["toggle"],
   columns: ["column_group", "column"],
-  academic: ["problem", "problem_question", "problem_solution", "definition", "definition_title", "definition_content"],
-  footnotes: ["footnoteDefinition", "footnote_definition", "footnoteReference", "footnoteInput", "footnote", "footnote_reference"],
+  footnotes: ["footnoteDefinition", "footnoteReference", "footnoteInput", "footnote"],
   list: ["li", "lic"],
 } as const
 
@@ -34,7 +33,7 @@ export const TYPST_INLINE_CONTRACT = {
   links: ["a"],
   date: ["date"],
   math: ["inline_equation"],
-  footnotes: ["footnote", "footnote_reference", "footnoteReference", "footnoteInput"],
+  footnotes: ["footnote", "footnoteReference", "footnoteInput"],
 } as const
 
 export const TYPST_INLINE_TYPES = Object.values(TYPST_INLINE_CONTRACT).flat()

@@ -4,7 +4,6 @@ import * as React from 'react';
 import type { PlateEditor, PlateElementProps } from 'platejs/react';
 import {
   BarChart3,
-  BookOpen,
   CalendarIcon,
   CheckSquare,
   ChevronRightIcon,
@@ -14,7 +13,6 @@ import {
   Heading1Icon,
   Heading2Icon,
   Heading3Icon,
-  HelpCircle,
   ImageIcon,
   LightbulbIcon,
   ListIcon,
@@ -210,20 +208,6 @@ const groups: Group[] = [
         label: 'Math Equation',
         description: 'Display block math equation (LaTeX).',
         value: KEYS.equation,
-      },
-      {
-        icon: <BookOpen className="size-4" />,
-        keywords: ['theorem', 'definition', 'lemma', 'axiom', 'proof', 'academic'],
-        label: 'Theorem / Definition',
-        description: 'Formal academic theorem or definition.',
-        value: 'definition',
-      },
-      {
-        icon: <HelpCircle className="size-4" />,
-        keywords: ['problem', 'exercise', 'question', 'homework', 'solution'],
-        label: 'Problem & Solution',
-        description: 'Academic exercise problem card.',
-        value: 'problem',
       },
       {
         icon: <TableOfContentsIcon className="size-4" />,

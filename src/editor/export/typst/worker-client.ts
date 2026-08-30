@@ -1,36 +1,68 @@
-import type { SourceMapEntry } from "./types"
 import type { CompileResult } from "@/lib/typst"
 import { CompileError } from "@/lib/compile-errors"
+import type { SourceMapEntry } from "./types"
 
 interface PreparedImage {
   id: string
   file: File
 }
 
-interface WorkerResult {
+interface WorkerImage {
+  id: string
+  name: string
+  type: string
+  buffer: ArrayBuffer
+}
+
+type WorkerRequest =
+  | { type: "warm"; id: number }
+  | { type: "compile"; id: number; source: string; images: WorkerImage[]; sourceMap?: SourceMapEntry[] }
+  | { type: "equation"; id: number; equation: string; isBlock: boolean }
+  | { type: "cancel"; id: number }
+
+interface WorkerResponse {
   id: number
   ok: boolean
-  result?: CompileResult
+  result?: CompileResult | { pdf: Uint8Array<ArrayBuffer> }
   error?: { name: string; message: string; kind?: string; details?: string; diagnostics?: CompileResult["diagnostics"] }
 }
 
 let worker: Worker | null = null
 let nextId = 0
+const pending = new Map<number, {
+  resolve: (value: WorkerResponse["result"]) => void
+  reject: (reason: unknown) => void
+}>()
+
+function failPending(error: Error): void {
+  for (const request of pending.values()) request.reject(error)
+  pending.clear()
+}
 
 function getWorker(): Worker {
+  if (typeof Worker === "undefined") throw new Error("Worker unavailable")
   if (worker) return worker
   worker = new Worker(new URL("./compile-worker.ts", import.meta.url), { type: "module" })
+  worker.addEventListener("message", (event: MessageEvent<WorkerResponse>) => {
+    const message = event.data
+    const request = pending.get(message?.id)
+    if (!request) return
+    pending.delete(message.id)
+    if (message.ok) request.resolve(message.result)
+    else request.reject(errorFromWorker(message.error ?? { name: "Error", message: "Typst worker failed" }))
+  })
   worker.addEventListener("error", () => {
+    failPending(new Error("Typst worker failed"))
     worker?.terminate()
     worker = null
   })
   return worker
 }
 
-function errorFromWorker(error: NonNullable<WorkerResult["error"]>): Error {
+function errorFromWorker(error: NonNullable<WorkerResponse["error"]>): Error {
   if (error.name === "CompileError") {
     return new CompileError(error.message, {
-      kind: error.kind as any,
+      kind: error.kind as CompileError["kind"],
       details: error.details,
       diagnostics: error.diagnostics,
     })
@@ -40,61 +72,75 @@ function errorFromWorker(error: NonNullable<WorkerResult["error"]>): Error {
   return result
 }
 
-export function compileInWorker(
+function request<T>(message: WorkerRequest, transfer: Transferable[] = [], signal?: AbortSignal): Promise<T> {
+  let instance: Worker
+  try {
+    instance = getWorker()
+  } catch (error) {
+    return Promise.reject(error)
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      if (!pending.delete(message.id)) return
+      instance.postMessage({ type: "cancel", id: message.id } satisfies WorkerRequest)
+      reject(new DOMException("Compilation aborted", "AbortError"))
+    }
+    pending.set(message.id, {
+      resolve: (result) => {
+        signal?.removeEventListener("abort", onAbort)
+        resolve(result as T)
+      },
+      reject: (error) => {
+        signal?.removeEventListener("abort", onAbort)
+        reject(error)
+      },
+    })
+    signal?.addEventListener("abort", onAbort, { once: true })
+    if (signal?.aborted) return onAbort()
+    instance.postMessage(message, transfer)
+  })
+}
+
+export function warmTypstWorker(): Promise<void> {
+  return request<void>({ type: "warm", id: ++nextId })
+}
+
+export async function compileInWorker(
   source: string,
   images: PreparedImage[] = [],
   sourceMap?: SourceMapEntry[],
   signal?: AbortSignal,
 ): Promise<CompileResult> {
-  if (typeof Worker === "undefined") {
-    return Promise.reject(new Error("Worker unavailable"))
-  }
-  const instance = getWorker()
-  const id = ++nextId
-  return new Promise<CompileResult>((resolve, reject) => {
-    let settled = false
-    const cleanup = () => {
-      instance.removeEventListener("message", onMessage)
-      instance.removeEventListener("error", onError)
-      signal?.removeEventListener("abort", onAbort)
-    }
-    const onError = () => {
-      if (settled) return
-      settled = true
-      cleanup()
-      reject(new Error("Typst worker failed"))
-    }
-    const onAbort = () => {
-      if (settled) return
-      settled = true
-      cleanup()
-      reject(new DOMException("Compilation aborted", "AbortError"))
-    }
-    const onMessage = (event: MessageEvent<WorkerResult>) => {
-      if (event.data?.id !== id || settled) return
-      settled = true
-      cleanup()
-      if (event.data.ok && event.data.result) resolve(event.data.result)
-      else reject(errorFromWorker(event.data.error ?? { name: "Error", message: "Worker compilation failed" }))
-    }
-    instance.addEventListener("message", onMessage)
-    instance.addEventListener("error", onError)
-    signal?.addEventListener("abort", onAbort, { once: true })
-    if (signal?.aborted) return onAbort()
-    Promise.all(images.map((image) => image.file.arrayBuffer())).then((fileBuffers) => {
-      if (settled) return
-      const transfer: Transferable[] = fileBuffers
-      instance.postMessage({
-        id,
-        source,
-        sourceMap,
-        images: images.map((image, index) => ({ id: image.id, name: image.file.name, type: image.file.type, buffer: fileBuffers[index] })),
-      }, transfer)
-    }).catch((error) => {
-      if (settled) return
-      settled = true
-      cleanup()
-      reject(error)
-    })
-  })
+  const buffers = await Promise.all(images.map((image) => image.file.arrayBuffer()))
+  if (signal?.aborted) throw new DOMException("Compilation aborted", "AbortError")
+  const requestId = ++nextId
+  return request<CompileResult>({
+    type: "compile",
+    id: requestId,
+    source,
+    sourceMap,
+    images: images.map((image, index) => ({
+      id: image.id,
+      name: image.file.name,
+      type: image.file.type,
+      buffer: buffers[index],
+    })),
+  }, buffers, signal)
+}
+
+export async function compileEquationInWorker(equation: string, isBlock: boolean, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  const result = await request<{ pdf: Uint8Array<ArrayBuffer> }>({
+    type: "equation",
+    id: ++nextId,
+    equation,
+    isBlock,
+  }, [], signal)
+  return result.pdf
+}
+
+/** Recreate the isolated compiler after an explicit hard failure. */
+export function resetTypstWorker(): void {
+  failPending(new Error("Typst worker reset"))
+  worker?.terminate()
+  worker = null
 }

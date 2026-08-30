@@ -3,6 +3,10 @@ import type { SourceMapEntry } from "@/editor/export/typst/types"
 export interface TypstDiagnostic {
   severity: "error" | "warning" | "info"
   message: string
+  /** Pipeline stage that produced this diagnostic. */
+  phase?: "validation" | "assets" | "serialization" | "compile"
+  /** Canonical top-level Plate id when the problem can be focused in-editor. */
+  blockId?: string
   range?: string
   package?: string
 }

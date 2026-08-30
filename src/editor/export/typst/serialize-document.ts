@@ -127,7 +127,7 @@ function collectFootnoteNodes(value: unknown): Array<TElement> {
       return
     }
     const record = node as Record<string, unknown>
-    if (record.type === "footnoteDefinition" || record.type === "footnote_definition") definitions.push(record as TElement)
+    if (record.type === "footnoteDefinition") definitions.push(record as TElement)
     if (Array.isArray(record.children)) record.children.forEach(visit)
   }
   visit(value)
@@ -157,6 +157,7 @@ export function plateToTypst(
     variables,
     diagnostics: [],
     footnotes: new Map(),
+    assets: options.assets ?? new Map(),
   }
 
   const definitions = collectFootnoteNodes(value)
@@ -204,7 +205,7 @@ export function plateToTypst(
       continue
     }
     const el = node as TElement
-    if (el.type === "footnoteDefinition" || el.type === "footnote_definition") {
+    if (el.type === "footnoteDefinition") {
       index += 1
       continue
     }
@@ -231,18 +232,27 @@ export function plateToTypst(
     }
   }
 
-  const source = parts.join("\n\n")
-
-  // Compute Source Map
+  // Emit source and map blocks in one pass. Searching for a rendered string
+  // is ambiguous when two blocks render identical text and becomes expensive
+  // for long documents.
+  let source = ""
   const sourceMap: SourceMapEntry[] = []
-  let cursor = parts[0].length
-
-  for (const { blockIds, output } of blockOutputs) {
-    const idx = source.indexOf(output, cursor)
-    const startLine = source.slice(0, idx).split("\n").length
-    const endLine = startLine + output.split("\n").length - 1
-    for (const blockId of blockIds) sourceMap.push({ blockId, startLine, endLine })
-    cursor = idx + output.length
+  let line = 1
+  for (let index = 0; index < parts.length; index += 1) {
+    if (index > 0) {
+      source += "\n\n"
+      line += 2
+    }
+    const part = parts[index]
+    const block = index > 0 ? blockOutputs[index - 1] : undefined
+    const startLine = line
+    source += part
+    line += part.split("\n").length - 1
+    if (block) {
+      for (const blockId of block.blockIds) {
+        sourceMap.push({ blockId, startLine, endLine: line })
+      }
+    }
   }
 
   return { source, sourceMap, diagnostics: renderContext.diagnostics }

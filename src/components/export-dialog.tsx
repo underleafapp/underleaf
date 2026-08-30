@@ -37,8 +37,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { fontStyle } from '@/components/font-family-picker';
 import { VariantPicker } from '@/components/variant-picker';
-import { compilePlateToPdf } from '@/editor/export/typst/compile';
-import { plateToTypst } from '@/editor/export/typst/serialize-document';
+import { buildDocumentArtifact, compilePlateToPdf } from '@/editor/export/typst/compile';
 import { plateToDocxBlob } from '@/editor/export/docx';
 import { plateToMarkdown } from '@/editor/export/markdown';
 import { plateToHtml, wrapHtmlDocument } from '@/editor/export/html';
@@ -232,17 +231,20 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   // Generate text formats when their tabs open
   React.useEffect(() => {
     if (!open) return;
+    const controller = new AbortController();
+    let cancelled = false;
     if (format === 'typst') {
-      try {
-        const res = plateToTypst(editor.children as Value, {
+      void buildDocumentArtifact(editor.children as Value, {
           title,
           publishing,
           variables,
+        }, controller.signal)
+        .then((artifact) => {
+          if (!cancelled) setTypstText(artifact.source);
+        })
+        .catch(() => {
+          if (!cancelled) setTypstText('// Failed to generate Typst source');
         });
-        setTypstText(res.source);
-      } catch {
-        setTypstText('// Failed to generate Typst source');
-      }
     } else if (format === 'markdown') {
       try {
         const md = plateToMarkdown(editor.children as Value);
@@ -260,6 +262,10 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
         }
       })();
     }
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [open, format, editor, title, publishing, variables]);
 
   const cover = (publishing.coverPage as Record<string, any>) || {
@@ -366,6 +372,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const handleDownloadUnderleaf = () => {
     const doc: UnderleafDocument = {
       version: 2,
+      schemaRevision: 2,
       id: id || crypto.randomUUID(),
       title,
       content: editor.children as any,

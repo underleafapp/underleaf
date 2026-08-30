@@ -25,7 +25,7 @@ const BLOCK_TYPES_SHOWCASE = [
   { id: "image", icon: ImageIcon, title: "Image Attachments", description: "Drag-and-drop image uploads with custom sizing, AI captions, and figure styling." },
   { id: "callout", icon: WarningCircleIcon, title: "Callouts", description: "Info, warning, tip, note, success, and error banners that highlight what matters." },
   { id: "blockquote", icon: QuotesIcon, title: "Blockquotes", description: "Pull quotes with citations and custom accent colors." },
-  { id: "definition", icon: BookBookmarkIcon, title: "Definition Lists", description: "Term/definition pairs for glossaries, in inline or card format." },
+  { id: "callout", icon: BookBookmarkIcon, title: "Callouts", description: "Highlighted notes, definitions, warnings, and key takeaways." },
   { id: "lists", icon: ListNumbersIcon, title: "Lists", description: "Full bullet and numbered lists with custom start numbers." },
   { id: "footnotes", icon: NotePencilIcon, title: "Footnotes", description: "Add numbered footnotes anywhere in your document." },
   { id: "mermaid", icon: NetworkIcon, title: "Mermaid Diagrams", description: "Turn diagram code into clean, publication-ready visuals." },

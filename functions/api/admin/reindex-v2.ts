@@ -2,6 +2,7 @@ import { getContextSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { validateDocument } from "../utils/document-validation"
 import { r2Key } from "../utils/drafts"
+import { migrateDocumentToCurrent } from "../../../src/editor/document/migration"
 
 interface Env {
   DB: D1Database
@@ -35,7 +36,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const [, userId, draftId] = match
     const body = await context.env.DATA_BUCKET.get(object.key)
     if (!body) { skipped++; continue }
-    const parsed = validateDocument(await body.json())
+    const parsed = validateDocument(migrateDocumentToCurrent(await body.json()))
     if (!parsed.success || parsed.data.id !== draftId) { skipped++; continue }
     const existing = await context.env.DB.prepare("SELECT id FROM drafts WHERE id = ?").bind(draftId).first()
     if (existing) continue

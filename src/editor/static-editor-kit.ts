@@ -17,11 +17,8 @@ import { BaseTableKit } from "@/components/editor/plugins/table-base-kit"
 import { BaseTocKit } from "@/components/editor/plugins/toc-base-kit"
 import { BaseToggleKit } from "@/components/editor/plugins/toggle-base-kit"
 
-import { BaseAcademicKit } from "@/components/editor/plugins/academic-base-kit"
-import { BaseChartKit } from "@/components/editor/plugins/chart-base-kit"
-import { BaseDrawingKit } from "@/components/editor/plugins/drawing-base-kit"
-import { BaseMermaidKit } from "@/components/editor/plugins/mermaid-base-kit"
 import { BasePageBreakKit } from "@/components/editor/plugins/page-break-base-kit"
+import { CustomStaticKit } from "./document/node-registry"
 
 /**
  * Static plugin composition for non-interactive surfaces: Markdown/HTML/DOCX
@@ -43,10 +40,7 @@ export const StaticEditorKit = [
   ...BaseDateKit,
   ...BaseLinkKit,
   ...BasePageBreakKit,
-  ...BaseMermaidKit,
-  ...BaseDrawingKit,
-  ...BaseChartKit,
-  ...BaseAcademicKit,
+  ...CustomStaticKit,
 
   ...BaseBasicMarksKit,
   ...BaseFontKit,
