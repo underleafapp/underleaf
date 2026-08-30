@@ -68,6 +68,25 @@ export interface SaveDocumentV2Options {
 
 const MAX_DOCUMENT_BODY_BYTES = 60_000
 
+/**
+ * A draft can be mutated by more than one surface (the editor autosave,
+ * rename flows, or desktop commands). Keep writes for one document ordered so
+ * two PUTs never race with the same optimistic-concurrency version. This is
+ * deliberately per-document: unrelated drafts must still save in parallel.
+ */
+const documentSaveTails = new Map<string, Promise<void>>()
+
+function serializeDocumentSave<T>(documentId: string, operation: () => Promise<T>): Promise<T> {
+  const previous = documentSaveTails.get(documentId) ?? Promise.resolve()
+  const result = previous.catch(() => undefined).then(operation)
+  const tail = result.then(() => undefined, () => undefined)
+  documentSaveTails.set(documentId, tail)
+  void tail.finally(() => {
+    if (documentSaveTails.get(documentId) === tail) documentSaveTails.delete(documentId)
+  })
+  return result
+}
+
 /** Native desktop document identifiers are absolute paths ending in .underleaf. */
 export function isLocalDocumentPath(id: string | null | undefined): id is string {
   return isDesktop() && typeof id === "string" && id.toLowerCase().endsWith(".underleaf")
@@ -149,32 +168,35 @@ export async function saveLocalDocumentV2(
   document: UnderleafDocument,
   options: { filePath?: string } = {},
 ): Promise<{ version: number; filePath: string }> {
+  // Parse before entering the write queue. Zod returns a detached value, so a
+  // later Plate edit cannot mutate a queued local-save snapshot.
   const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(document)
   if (!parsed.success) {
     throw new DocumentStorageError("Cannot save an invalid V2 document")
   }
-
-  let filePath = options.filePath ?? (isLocalDocumentPath(document.id) ? document.id : undefined)
-  if (!filePath) {
-    const directory = await invoke<string>("get_documents_dir")
-    if (typeof directory !== "string" || directory.trim() === "") {
-      throw new DocumentStorageError("Could not determine the desktop documents directory")
+  return serializeDocumentSave(options.filePath ?? document.id, async () => {
+    let filePath = options.filePath ?? (isLocalDocumentPath(document.id) ? document.id : undefined)
+    if (!filePath) {
+      const directory = await invoke<string>("get_documents_dir")
+      if (typeof directory !== "string" || directory.trim() === "") {
+        throw new DocumentStorageError("Could not determine the desktop documents directory")
+      }
+      filePath = localPathInDirectory(directory, document.title)
     }
-    filePath = localPathInDirectory(directory, document.title)
-  }
 
-  try {
-    await invoke("write_underleaf_file", {
-      path: filePath,
-      data: JSON.stringify(parsed.data, null, 2),
-    })
-  } catch (err) {
-    throw new DocumentStorageError(
-      `Failed to save local document: ${err instanceof Error ? err.message : String(err)}`,
-      err,
-    )
-  }
-  return { version: 1, filePath }
+    try {
+      await invoke("write_underleaf_file", {
+        path: filePath,
+        data: JSON.stringify(parsed.data, null, 2),
+      })
+    } catch (err) {
+      throw new DocumentStorageError(
+        `Failed to save local document: ${err instanceof Error ? err.message : String(err)}`,
+        err,
+      )
+    }
+    return { version: 1, filePath }
+  })
 }
 
 export async function deleteLocalDocumentV2(filePath: string): Promise<void> {
@@ -192,18 +214,27 @@ export async function loadLocalDocumentMetas(): Promise<import("./repository").D
   try {
     const directory = await invoke<string>("get_documents_dir")
     const files = await invoke<string[]>("list_directory", { path: directory })
-    const metas: import("./repository").DraftMeta[] = []
-    for (const filePath of files) {
-      const result = await loadLocalDocumentV2(filePath)
-      if (!result.ok) continue
-      metas.push({
-        id: filePath,
+    // Bounded parallelism avoids a slow serial IPC roundtrip for every local
+    // document while respecting the memory limits of desktop machines.
+    const concurrency = 4
+    const results: Array<LoadDocumentV2Result | undefined> = new Array(files.length)
+    let cursor = 0
+    await Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, async () => {
+      while (cursor < files.length) {
+        const index = cursor++
+        results[index] = await loadLocalDocumentV2(files[index])
+      }
+    }))
+    const metas = results.flatMap((result, index): import("./repository").DraftMeta[] => {
+      if (!result?.ok) return []
+      return [{
+        id: files[index],
         title: result.document.title,
         updatedAt: Date.parse(result.document.updatedAt) || 0,
         nodeCount: result.document.content.length,
         version: result.cloudVersion,
-      })
-    }
+      }]
+    })
     return metas.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
   } catch (err) {
     logger.warn(`[document/storage] local document listing failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -223,44 +254,55 @@ export async function saveDocumentV2(
     return result
   }
 
+  const validationStarted = typeof performance !== "undefined" ? performance.now() : 0
   const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(document)
+  const validationMs = validationStarted > 0 ? Math.round(performance.now() - validationStarted) : null
   if (!parsed.success) {
     throw new DocumentStorageError("Cannot save an invalid V2 document")
   }
 
+  // Capture the entire JSON body before waiting for another write to this
+  // draft. A queued network request must persist the exact idle snapshot,
+  // never a live object that Plate may mutate while it waits.
+  const serializationStarted = typeof performance !== "undefined" ? performance.now() : 0
   const mutationId = options.mutationId ?? crypto.randomUUID()
   const body = JSON.stringify({ ...parsed.data, clientVersion: options.clientVersion, mutationId })
-  markPerformance("underleaf.save-start", { payloadBytes: new TextEncoder().encode(body).byteLength })
-  const saveStarted = typeof performance !== "undefined" ? performance.now() : 0
+  const serializationMs = serializationStarted > 0 ? Math.round(performance.now() - serializationStarted) : null
+  const payloadBytes = new TextEncoder().encode(body).byteLength
+  markPerformance("underleaf.save-start", { payloadBytes, validationMs, serializationMs, nodeCount: document.content.length })
 
-  const res = await fetchDocumentSave(getApiUrl(`/api/drafts/${document.id}`), {
-    method: "PUT",
-    headers: apiHeaders(),
-    credentials: "same-origin",
-    body,
-    ...(options.keepalive && new Blob([body]).size <= MAX_DOCUMENT_BODY_BYTES
-      ? { keepalive: true }
-      : {}),
-  })
+  return serializeDocumentSave(document.id, async () => {
+    const saveStarted = typeof performance !== "undefined" ? performance.now() : 0
 
-  if (!res.ok) {
-    const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
-    const code = typeof errorBody.code === "string" ? errorBody.code : undefined
-    if (res.status === 409) {
-      throw new DocumentStorageError(
-        "This document was modified by someone else. Choose how to recover your local changes.",
-        res,
-        code,
-      )
+    const res = await fetchDocumentSave(getApiUrl(`/api/drafts/${document.id}`), {
+      method: "PUT",
+      headers: apiHeaders(),
+      credentials: "same-origin",
+      body,
+      ...(options.keepalive && new Blob([body]).size <= MAX_DOCUMENT_BODY_BYTES
+        ? { keepalive: true }
+        : {}),
+    })
+
+    if (!res.ok) {
+      const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
+      const code = typeof errorBody.code === "string" ? errorBody.code : undefined
+      if (res.status === 409) {
+        throw new DocumentStorageError(
+          "This document was modified by someone else. Choose how to recover your local changes.",
+          res,
+          code,
+        )
+      }
+      throw new DocumentStorageError((errorBody.error as string) || `Failed to save document (${res.status})`, res, code)
     }
-    throw new DocumentStorageError((errorBody.error as string) || `Failed to save document (${res.status})`, res, code)
-  }
 
-  const data = await res.json().catch(() => ({})) as { version?: number }
-  const durationMs = saveStarted > 0 ? Math.round(performance.now() - saveStarted) : null
-  markPerformance("underleaf.save-complete", { durationMs })
-  measurePerformance("underleaf.save-duration", "underleaf.save-start", "underleaf.save-complete")
-  return { version: data.version ?? 1 }
+    const data = await res.json().catch(() => ({})) as { version?: number }
+    const durationMs = saveStarted > 0 ? Math.round(performance.now() - saveStarted) : null
+    markPerformance("underleaf.save-complete", { durationMs, payloadBytes, validationMs, serializationMs, nodeCount: document.content.length })
+    measurePerformance("underleaf.save-duration", "underleaf.save-start", "underleaf.save-complete")
+    return { version: data.version ?? 1 }
+  })
 }
 
 export async function loadDocumentV2(

@@ -1,5 +1,7 @@
 import type { CompileResult } from "@/lib/typst"
 import { CompileError } from "@/lib/compile-errors"
+import type { Value, TypstSerializeOptions } from "./types"
+import type { SerializeDocumentResult } from "./serialize-document"
 import type { SourceMapEntry } from "./types"
 
 interface PreparedImage {
@@ -14,16 +16,25 @@ interface WorkerImage {
   buffer: ArrayBuffer
 }
 
+export interface WorkerAsset {
+  nodeId: string
+  id: string
+  ext: string
+}
+
+type WorkerPrepareOptions = Pick<TypstSerializeOptions, "title" | "publishing" | "variables">
+
 type WorkerRequest =
   | { type: "warm"; id: number }
   | { type: "compile"; id: number; source: string; images: WorkerImage[]; sourceMap?: SourceMapEntry[] }
+  | { type: "prepare"; id: number; value: Value; options: WorkerPrepareOptions; assets: WorkerAsset[] }
   | { type: "equation"; id: number; equation: string; isBlock: boolean }
   | { type: "cancel"; id: number }
 
 interface WorkerResponse {
   id: number
   ok: boolean
-  result?: CompileResult | { pdf: Uint8Array<ArrayBuffer> }
+  result?: CompileResult | SerializeDocumentResult | { pdf: Uint8Array<ArrayBuffer> }
   error?: { name: string; message: string; kind?: string; details?: string; diagnostics?: CompileResult["diagnostics"] }
 }
 
@@ -67,6 +78,7 @@ function errorFromWorker(error: NonNullable<WorkerResponse["error"]>): Error {
       diagnostics: error.diagnostics,
     })
   }
+  if (error.name === "AbortError") return new DOMException(error.message, "AbortError")
   const result = new Error(error.message)
   result.name = error.name
   return result
@@ -97,12 +109,64 @@ function request<T>(message: WorkerRequest, transfer: Transferable[] = [], signa
     })
     signal?.addEventListener("abort", onAbort, { once: true })
     if (signal?.aborted) return onAbort()
-    instance.postMessage(message, transfer)
+    try {
+      instance.postMessage(message, transfer)
+    } catch (error) {
+      pending.delete(message.id)
+      signal?.removeEventListener("abort", onAbort)
+      reject(error)
+    }
   })
 }
 
 export function warmTypstWorker(): Promise<void> {
   return request<void>({ type: "warm", id: ++nextId })
+}
+
+function isBinaryFile(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false
+  if (typeof Blob !== "undefined" && value instanceof Blob) return true
+  return typeof (value as { arrayBuffer?: unknown }).arrayBuffer === "function"
+}
+
+/**
+ * Remove transient File/Blob handles before handing the editor value to a
+ * worker. The media pass has already resolved those handles into its asset
+ * manifest; cloning them here would copy the image bytes on the main thread
+ * for no serialization benefit.
+ */
+function copyValueForWorker(value: unknown): unknown {
+  if (isBinaryFile(value)) return undefined
+  if (Array.isArray(value)) return value.map(copyValueForWorker)
+  if (!value || typeof value !== "object") return value
+  const copy: Record<string, unknown> = {}
+  for (const [key, child] of Object.entries(value)) {
+    if (key === "file" && isBinaryFile(child)) continue
+    const next = copyValueForWorker(child)
+    if (next !== undefined) copy[key] = next
+  }
+  return copy
+}
+
+/** Serialize and validate a Plate value in the isolated worker. */
+export function prepareDocumentInWorker(
+  value: Value,
+  options: TypstSerializeOptions,
+  assets: WorkerAsset[] = [],
+  signal?: AbortSignal,
+): Promise<SerializeDocumentResult> {
+  const requestId = ++nextId
+  return request<SerializeDocumentResult>({
+    type: "prepare",
+    id: requestId,
+    value: copyValueForWorker(value) as Value,
+    options: {
+      title: options.title,
+      publishing: options.publishing,
+      variables: options.variables,
+    },
+    assets,
+  }, [], signal)
 }
 
 export async function compileInWorker(

@@ -2,9 +2,11 @@
 
 import * as React from 'react';
 import { PlateElement, useEditorRef } from 'platejs/react';
-import { Draw, type Stroke } from 'drawesome';
+import type { Stroke } from 'drawesome';
 import { advanceStrokeIdCounter, DRAWING_BOARD, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
+
+const DrawCanvas = React.lazy(() => import('drawesome').then((module) => ({ default: module.Draw })));
 
 export function DrawingElement({
   attributes,
@@ -19,6 +21,24 @@ export function DrawingElement({
   const rawStrokes = element.strokes;
   const strokes = React.useMemo(() => sanitizeStrokes(rawStrokes), [rawStrokes]);
   const caption = typeof element.caption === 'string' ? element.caption : '';
+  const canvasRef = React.useRef<HTMLDivElement>(null);
+  const [shouldMountCanvas, setShouldMountCanvas] = React.useState(false);
+
+  React.useEffect(() => {
+    const target = canvasRef.current;
+    if (!target) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setShouldMountCanvas(true);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      setShouldMountCanvas(true);
+      observer.disconnect();
+    }, { rootMargin: '480px 0px' });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
 
   React.useEffect(() => {
     advanceStrokeIdCounter(strokes);
@@ -55,14 +75,20 @@ export function DrawingElement({
           <span className="text-xs font-semibold tracking-wide text-foreground">Drawing Canvas</span>
         </div>
 
-        <div className="relative h-[340px] w-full bg-background/50 overflow-hidden">
-          <Draw
-            board={DRAWING_BOARD}
-            initialStrokes={strokes}
-            onChange={handleChange}
-            className="size-full"
-            placement="bottom"
-          />
+        <div ref={canvasRef} className="relative h-[340px] w-full bg-background/50 overflow-hidden">
+          {shouldMountCanvas ? (
+            <React.Suspense fallback={<div className="flex size-full items-center justify-center text-xs text-muted-foreground">Loading drawing canvas…</div>}>
+              <DrawCanvas
+                board={DRAWING_BOARD}
+                initialStrokes={strokes}
+                onChange={handleChange}
+                className="size-full"
+                placement="bottom"
+              />
+            </React.Suspense>
+          ) : (
+            <div className="flex size-full items-center justify-center text-xs text-muted-foreground">Drawing canvas ready when visible</div>
+          )}
         </div>
 
         <div className="border-t border-border/40 px-3.5 py-1.5 bg-muted/20">

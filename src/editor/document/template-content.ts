@@ -1,11 +1,84 @@
 import type { Value } from "platejs"
 import type { TemplateDefinition } from "@/types/template"
-import { PlateMarkdownCodec } from "@/editor/export/markdown"
 
 export interface TemplateNodeSeed {
   type: string
   name?: string
   overrides?: Record<string, unknown>
+}
+
+type TemplateInlineNode = Record<string, unknown>
+
+/**
+ * Template callouts only need a small, deterministic Markdown subset. Keeping
+ * this parser local is intentional: the full Markdown codec owns imports,
+ * paste, and export and pulls the complete static Plate kit into the editor's
+ * startup graph. Template declarations must stay cheap to construct because
+ * they are also used by the document creation path.
+ */
+function parseTemplateInlineMarkdown(markdown: string): TemplateInlineNode[] {
+  const nodes: TemplateInlineNode[] = []
+  const tokenPattern = /(\*\*|__)(.+?)\1|(~~)(.+?)\3|(\*|_)(.+?)\5|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
+  let cursor = 0
+
+  const pushText = (text: string, marks?: Record<string, boolean>) => {
+    if (!text) return
+    const previous = nodes[nodes.length - 1]
+    const previousMarks = previous
+      ? Object.keys(previous).filter((key) => key !== "text").sort()
+      : []
+    const nextMarks = Object.keys(marks ?? {}).sort()
+    if (
+      previous &&
+      typeof previous.text === "string" &&
+      !previous.type &&
+      previousMarks.length === nextMarks.length &&
+      previousMarks.every((key, index) => key === nextMarks[index])
+    ) {
+      previous.text += text
+      return
+    }
+    nodes.push({ text, ...(marks ?? {}) })
+  }
+
+  const applyMark = (text: string, marks: Record<string, boolean>) => {
+    // Inline marks in built-in templates are plain text. Parsing recursively
+    // still preserves nested emphasis if a custom template uses it.
+    const nested = parseTemplateInlineMarkdown(text)
+    for (const node of nested) {
+      if (typeof node.text === "string") Object.assign(node, marks)
+      nodes.push(node)
+    }
+  }
+
+  let match: RegExpExecArray | null
+  while ((match = tokenPattern.exec(markdown))) {
+    pushText(markdown.slice(cursor, match.index))
+    if (match[1]) applyMark(match[2], { bold: true })
+    else if (match[3]) applyMark(match[4], { strikethrough: true })
+    else if (match[5]) applyMark(match[6], { italic: true })
+    else if (match[7]) pushText(match[7], { code: true })
+    else if (match[8]) {
+      nodes.push({
+        type: "a",
+        url: match[9],
+        target: "_blank",
+        children: parseTemplateInlineMarkdown(match[8]),
+      })
+    }
+    cursor = match.index + match[0].length
+  }
+  pushText(markdown.slice(cursor))
+  return nodes.length > 0 ? nodes : [{ text: "" }]
+}
+
+function parseTemplateMarkdown(markdown: string): TemplateInlineNode[] {
+  return markdown
+    .split(/\n{2,}/)
+    .map((paragraph) => ({
+      type: "p",
+      children: parseTemplateInlineMarkdown(paragraph),
+    }))
 }
 
 export function createTemplateContent(templateId: string, seeds: TemplateNodeSeed[]): Value {
@@ -30,7 +103,7 @@ export function createTemplateContent(templateId: string, seeds: TemplateNodeSee
       ], ...(typeof data.caption === "string" ? { caption: data.caption } : {}), ...(typeof data.variant === "string" ? { variant: data.variant } : {}) }
       case "blockquote": return { id, type: "blockquote", ...label, children: [{ type: "p", children: [{ text: String(data.quote ?? "") }] }] }
       case "callout": {
-        const parsed = PlateMarkdownCodec.deserialize(String(data.content ?? "")) as Array<Record<string, unknown>>
+        const parsed = parseTemplateMarkdown(String(data.content ?? ""))
         return { id, type: "callout", ...label, variant: data.variant, ...(typeof data.icon === "string" ? { icon: data.icon } : {}), children: parsed.length ? parsed : [{ type: "p", children: [{ text: "" }] }] }
       }
       case "list": {

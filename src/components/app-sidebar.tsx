@@ -78,9 +78,13 @@ import { SidebarDocItem } from "./sidebar/sidebar-doc-item"
 import { SidebarTrash } from "./sidebar/sidebar-trash"
 import { FolderTreeItem } from "./folder/folder-tree-item"
 import { FolderCrudDialogs, useFolderCrud } from "./folder/folder-crud-dialogs"
-import { TemplatePicker } from "./template-picker"
 import type { ReactNode } from "react"
-import { useMemo, useState, useRef, useCallback, useEffect } from "react"
+import { lazy, Suspense, useMemo, useState, useRef, useCallback, useEffect } from "react"
+
+// The picker and its template data are only needed after an explicit user
+// action. Keeping this import lazy prevents template UI from contributing to
+// every editor's startup path while retaining the complete picker behavior.
+const TemplatePicker = lazy(() => import("./template-picker").then((module) => ({ default: module.TemplatePicker })))
 
 export interface AppSidebarProps {
   children?: ReactNode
@@ -956,19 +960,23 @@ export function AppSidebar({
 
       <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" description="Sign in to sync your drafts and unlock more features." />
 
-      {/* Template Picker Dialog */}
-      <TemplatePicker
-        open={templatePickerOpen}
-        onOpenChange={setTemplatePickerOpen}
-        onSelect={(template) => {
-          setTemplatePickerOpen(false)
-          onClose?.()
-          navigate({
-            to: "/new",
-            search: { draft: genDraftId(), template: template.id },
-          })
-        }}
-      />
+      {/* Template Picker Dialog. Do not mount or load it until requested. */}
+      {templatePickerOpen && (
+        <Suspense fallback={null}>
+          <TemplatePicker
+            open
+            onOpenChange={setTemplatePickerOpen}
+            onSelect={(template) => {
+              setTemplatePickerOpen(false)
+              onClose?.()
+              navigate({
+                to: "/new",
+                search: { draft: genDraftId(), template: template.id },
+              })
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Rename Document Dialog */}
       <Dialog open={renameTarget !== null} onOpenChange={(open) => { if (!open) setRenameTarget(null) }}>

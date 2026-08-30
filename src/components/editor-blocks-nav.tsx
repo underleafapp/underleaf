@@ -17,6 +17,34 @@ function getNodeText(node: unknown): string {
   return ""
 }
 
+const HEADING_TYPES = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "heading"])
+
+function getNodeId(node: unknown, index: number): string {
+  if (node && typeof node === "object") {
+    const id = (node as Record<string, unknown>).id
+    if (typeof id === "string" && id.trim().length > 0) return id
+  }
+  return `block-${index}`
+}
+
+/**
+ * Returns only real heading ids. The navigator still contains every block,
+ * but active-heading observation should not attach an IntersectionObserver to
+ * thousands of paragraphs, tables, or embeds.
+ */
+export function extractHeadingIds(nodes: unknown): string[] {
+  if (!Array.isArray(nodes)) return []
+
+  const ids: string[] = []
+  for (const [index, node] of nodes.entries()) {
+    if (!node || typeof node !== "object") continue
+    const type = (node as Record<string, unknown>).type
+    if (!HEADING_TYPES.has(typeof type === "string" ? type : "")) continue
+    ids.push(getNodeId(node, index))
+  }
+  return ids
+}
+
 /**
  * Extracts a list of navigational items from Plate editor top-level children blocks.
  */
@@ -26,11 +54,7 @@ export function extractBlockNavItems(nodes: unknown): TOCItemType[] {
 
   nodes.forEach((node, index) => {
     if (!node || typeof node !== "object") return
-    const id =
-      typeof (node as Record<string, unknown>).id === "string" &&
-      ((node as Record<string, unknown>).id as string).trim().length > 0
-        ? ((node as Record<string, unknown>).id as string)
-        : `block-${index}`
+    const id = getNodeId(node, index)
     const type = typeof (node as Record<string, unknown>).type === "string" ? ((node as Record<string, unknown>).type as string) : "p"
     const text = getNodeText(node).trim()
 
@@ -204,22 +228,28 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
   minItems = 1,
 }: EditorBlocksNavProps) {
   const itemCacheRef = useRef(new Map<string, { node: unknown; item: TOCItemType | null }>())
+  const previousItemsRef = useRef<TOCItemType[]>([])
+  const previousHeadingIdsRef = useRef<string[]>([])
   const items = useMemo(() => {
     try {
       const nodes = (suppliedNodes ?? editor.children) as Value
       const activeIds = new Set<string>()
       const result: TOCItemType[] = []
-      for (const node of nodes) {
-        const id = typeof (node as { id?: unknown }).id === "string"
-          ? (node as unknown as { id: string }).id
-          : null
-        if (!id) continue
+      for (const [index, node] of nodes.entries()) {
+        const id = getNodeId(node, index)
+        const cacheKey = id
         activeIds.add(id)
-        const cached = itemCacheRef.current.get(id)
-        const item = cached?.node === node
+        const cached = itemCacheRef.current.get(cacheKey)
+        let item = cached?.node === node
           ? cached.item
           : extractBlockNavItems([node])[0] ?? null
-        itemCacheRef.current.set(id, { node, item })
+        if (!cached || cached.node !== node) {
+          // `extractBlockNavItems([node])` has no knowledge of the original
+          // index for id-less legacy nodes. Keep their historical block-N URL
+          // stable while V2 documents continue to use their persisted ids.
+          if (item && item.url !== `#${id}`) item = { ...item, url: `#${id}` }
+        }
+        itemCacheRef.current.set(cacheKey, { node, item })
         if (item) result.push(item)
       }
       for (const id of itemCacheRef.current.keys()) {
@@ -229,34 +259,59 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
         const first = nodes[0] as { id?: unknown }
         result.push({ title: "Document start", url: `#${typeof first.id === "string" ? first.id : "block-0"}`, depth: 2 })
       }
+
+      // Keep the array identity when only unrelated editor state changed. In
+      // particular, this prevents the TOC effects from rebuilding their DOM
+      // and observers for every text insertion in an unchanged block.
+      const previous = previousItemsRef.current
+      if (previous.length === result.length && result.every((item, index) => item === previous[index])) {
+        return previous
+      }
+      previousItemsRef.current = result
       return result
     } catch {
       return []
     }
   }, [editor.children, suppliedNodes])
 
+  const headingIds = useMemo(() => {
+    const nodes = (suppliedNodes ?? editor.children) as Value
+    const next = extractHeadingIds(nodes)
+    const previous = previousHeadingIdsRef.current
+    if (previous.length === next.length && next.every((id, index) => id === previous[index])) {
+      return previous
+    }
+    previousHeadingIdsRef.current = next
+    return next
+  }, [editor.children, suppliedNodes])
+
+  const itemKey = useMemo(
+    () => items.map((item) => item.url).join("\u0000"),
+    [items]
+  )
+
   const [activeHref, setActiveHref] = useState<string | undefined>(() => items[0]?.url)
   const isUserClickRef = useRef(false)
   const clickTimeoutRef = useRef<number | null>(null)
 
+  // Observe headings only. Paragraph and embed activity is tracked by the
+  // single scroll listener below, avoiding one observer target per block.
   useEffect(() => {
     const container = scrollContainerRef?.current
-    if (!container) return
-    const activeIndex = Math.max(0, items.findIndex((item) => item.url === activeHref))
-    const visibleItems = items.slice(Math.max(0, activeIndex - 16), activeIndex + 17)
+    if (!container || headingIds.length === 0) return
     const targets = new Map<Element, string>()
-    for (const item of visibleItems) {
-      const rawId = item.url.replace(/^#/, "")
+    for (const id of headingIds) {
+      const rawId = id.replace(/^#/, "")
       const target = document.getElementById(rawId)
         || document.getElementById(`block-${rawId}`)
         || document.getElementById(`heading-${rawId}`)
         || document.querySelector(`[data-block-id="${rawId}"]`)
-      if (target) targets.set(target, item.url)
+      if (target) targets.set(target, `#${rawId}`)
     }
     if (targets.size === 0) return
 
     if (typeof IntersectionObserver === "undefined") {
-      setActiveHref(items[0]?.url)
+      setActiveHref((current) => current ?? items[0]?.url)
       return
     }
 
@@ -266,11 +321,71 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
         .filter((entry) => entry.isIntersecting)
         .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
       const url = visible[0] && targets.get(visible[0].target)
-      if (url) setActiveHref(url)
+      if (url) setActiveHref((current) => current === url ? current : url)
     }, { root: container, rootMargin: "-160px 0px -55% 0px", threshold: [0, 1] })
     for (const target of targets.keys()) observer.observe(target)
     return () => observer.disconnect()
-  }, [activeHref, items, scrollContainerRef])
+  }, [headingIds, scrollContainerRef])
+
+  const blockTargetsRef = useRef<Array<{ element: Element; url: string }>>([])
+
+  // Build a stable ordered target list only when block ids change. The
+  // scroll handler below uses binary search over this list, so a 10k-block
+  // document performs O(log n) geometry reads per frame instead of scanning
+  // every block or registering an observer for every block.
+  useEffect(() => {
+    blockTargetsRef.current = items.flatMap((item) => {
+      const rawId = item.url.replace(/^#/, "")
+      const element = document.getElementById(rawId)
+        || document.getElementById(`block-${rawId}`)
+        || document.getElementById(`heading-${rawId}`)
+        || document.querySelector(`[data-block-id="${rawId}"]`)
+      return element ? [{ element, url: item.url }] : []
+    })
+  }, [itemKey])
+
+  useEffect(() => {
+    const container = scrollContainerRef?.current
+    if (!container || typeof window === "undefined") return
+
+    let frame: number | null = null
+    const updateActiveBlock = () => {
+      frame = null
+      if (isUserClickRef.current) return
+      const targets = blockTargetsRef.current
+      if (targets.length === 0) return
+
+      const containerTop = container.getBoundingClientRect().top
+      const threshold = containerTop + 160
+      let low = 0
+      let high = targets.length
+      while (low < high) {
+        const middle = low + Math.floor((high - low) / 2)
+        if (targets[middle].element.getBoundingClientRect().top <= threshold) low = middle + 1
+        else high = middle
+      }
+      const current = targets[Math.max(0, low - 1)]
+      if (current) setActiveHref((previous) => previous === current.url ? previous : current.url)
+    }
+    const scheduleUpdate = () => {
+      if (frame !== null) return
+      if (typeof window.requestAnimationFrame === "function") {
+        frame = window.requestAnimationFrame(updateActiveBlock)
+      } else {
+        frame = window.setTimeout(updateActiveBlock, 0)
+      }
+    }
+
+    container.addEventListener("scroll", scheduleUpdate, { passive: true })
+    scheduleUpdate()
+    return () => {
+      container.removeEventListener("scroll", scheduleUpdate)
+      if (frame !== null) {
+        if (typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(frame)
+        else window.clearTimeout(frame)
+      }
+    }
+  }, [itemKey, scrollContainerRef])
 
   // Sync default active item if current is invalid
   useEffect(() => {
@@ -310,6 +425,7 @@ const EditorBlocksNavStatic = memo(function EditorBlocksNavStatic({
       <TOCMinimap
         items={items}
         activeHeading={activeHref}
+        activeHeadingIds={headingIds}
         scrollContainerRef={scrollContainerRef}
         onItemClick={handleItemClick}
       />

@@ -87,4 +87,29 @@ describe("TOCMinimap", () => {
     )
     expect(container.firstElementChild?.className).toContain("custom-minimap-class")
   })
+
+  it("virtualizes large TOCs while keeping the complete scroll range", async () => {
+    const largeItems = Array.from({ length: 500 }, (_, index) => ({
+      title: `Block ${index + 1}`,
+      url: `#block-${index + 1}`,
+      depth: index % 4 === 0 ? 2 : 3,
+    }))
+    render(<TOCMinimap items={largeItems} />)
+    const trigger = screen.getByTestId("toc-minimap-trigger")
+
+    act(() => {
+      fireEvent.pointerEnter(trigger)
+      fireEvent.mouseEnter(trigger)
+    })
+
+    const virtualList = await screen.findByTestId("toc-virtual-list")
+    expect(virtualList).toHaveAttribute("data-item-count", "500")
+    expect(virtualList.querySelectorAll("a").length).toBeLessThan(500)
+
+    const viewport = screen.getByTestId("toc-list-viewport")
+    Object.defineProperty(viewport, "scrollTop", { configurable: true, value: 19_500, writable: true })
+    fireEvent.scroll(viewport)
+
+    expect(await screen.findByText("Block 500")).toBeDefined()
+  })
 })

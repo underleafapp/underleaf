@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useCallback } from "react"
+import { useCallback, useEffect } from "react"
 
 import { DocumentEditorPage } from "@/components/document-editor-page"
 
@@ -18,6 +18,16 @@ export const Route = createFileRoute("/compose")({
 function ComposePage() {
   const navigate = useNavigate()
   const search = Route.useSearch()
+
+  useEffect(() => {
+    // Start loading the isolated Typst engine while the document and editor
+    // are hydrating. The worker owns the compiler, so this does not create a
+    // competing main-thread WASM instance and makes the first preview fast.
+    void import("@/editor/export/typst/worker-client")
+      .then(({ warmTypstWorker }) => warmTypstWorker())
+      .catch(() => undefined)
+  }, [])
+
   const handleDraftIdChange = useCallback(
     (draftId: string) => {
       void navigate({

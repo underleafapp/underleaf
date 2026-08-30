@@ -67,6 +67,25 @@ describe("saveDocumentV2", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(fetchMock.mock.calls[1]?.[1]?.body)
   })
+
+  it("orders concurrent saves for the same document", async () => {
+    let resolveFirst: ((response: Response) => void) | undefined
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveFirst = resolve }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, version: 5 }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    const first = saveDocumentV2(document, { clientVersion: 3, mutationId: "ordered-first" })
+    const second = saveDocumentV2(document, { clientVersion: 4, mutationId: "ordered-second" })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    resolveFirst?.(jsonResponse({ success: true, version: 4 }))
+    await expect(first).resolves.toEqual({ version: 4 })
+    await expect(second).resolves.toEqual({ version: 5 })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe("loadDocumentV2", () => {

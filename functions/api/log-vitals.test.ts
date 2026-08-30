@@ -51,7 +51,7 @@ describe("log-vitals onRequest", () => {
   it("logs the web vital with metadata", async () => {
     const logger = makeLogger()
     const ctx = makeContext(logger)
-    ctx.request = post({ name: "LCP", value: 2500, rating: "good", delta: 10, id: "v1", url: "/home", userAgent: "ua" })
+    ctx.request = post({ name: "LCP", value: 2500, rating: "good", delta: 10, id: "v1", route: "editor", url: "/home", userAgent: "ua" })
     const res = await onRequest(ctx)
     expect(res.status).toBe(200)
     expect(logger.info).toHaveBeenCalledWith("web-vital", expect.objectContaining({
@@ -59,6 +59,7 @@ describe("log-vitals onRequest", () => {
       vitalValue: 2500,
       vitalRating: "good",
       vitalId: "v1",
+      vitalRoute: "editor",
       url: "/home",
     }))
   })

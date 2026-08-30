@@ -29,8 +29,8 @@ import { templateToPlateValue } from "./template-content"
 // Plate operations mark the document dirty immediately, while cloud sync waits
 // for an idle window. maxWait keeps a continuously edited document from
 // remaining local-only indefinitely.
-const CLOUD_SYNC_IDLE_MS = 1_500
-const MAX_CLOUD_SYNC_INTERVAL_MS = 30_000
+const CLOUD_SYNC_IDLE_MS = 3_000
+const MAX_CLOUD_SYNC_INTERVAL_MS = 60_000
 const SNAPSHOT_INTERVAL_MS = 5 * 60_000
 
 /**
@@ -308,8 +308,8 @@ export interface UseDocumentAutosaveResult {
 /**
  * Attach persistence to a live Plate editor. Plate owns the live value; a
  * save captures one validated full-document snapshot. R2 stores full document
- * objects, so maintaining a second client-side node-diff protocol added cost
- * without producing a storage delta.
+ * objects, so persistence is deliberately scheduled after a meaningful idle
+ * window and never runs in the keystroke handler.
  */
 export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveResult {
   const editorRef = useRef(editor)
@@ -328,7 +328,11 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     const s = useDocumentStore.getState()
     if (!s.id || s.id !== boundDocumentIdRef.current) return null
     const now = toIsoTimestamp()
-    return structuredClone({
+    // The storage adapters validate and serialize synchronously before their
+    // first await, so retaining Plate's value here is safe and avoids cloning a
+    // large document on every idle save. The V2 storage boundary remains the
+    // owner of the immutable serialized payload.
+    return {
       version: 2,
       schemaRevision: CURRENT_DOCUMENT_SCHEMA_REVISION,
       id: s.id,
@@ -339,7 +343,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       publishing: s.publishing,
       createdAt: s.createdAt ?? now,
       updatedAt: now,
-    })
+    }
   }, [])
 
   const captureSnapshot = useCallback((document: UnderleafDocument, type: "auto_save" | "manual_save") => {
@@ -379,11 +383,18 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
 
     inFlightRef.current = true
     s.setSaveStatus("saving")
+    const captureStarted = typeof performance !== "undefined" ? performance.now() : 0
     const document = currentDocument()
+    const captureMs = captureStarted > 0 ? Math.round(performance.now() - captureStarted) : null
     if (!document) {
       inFlightRef.current = false
       return
     }
+    markPerformance("underleaf.save-snapshot-captured", {
+      captureMs,
+      nodeCount: document.content.length,
+      revision,
+    })
     try {
       const result: { version: number; filePath?: string } = s.filePath
         ? await saveLocalDocumentV2(document, { filePath: s.filePath })

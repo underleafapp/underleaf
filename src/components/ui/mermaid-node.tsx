@@ -28,45 +28,94 @@ export function MermaidElement({
   const [svgHtml, setSvgHtml] = React.useState<string | null>(null);
   const [renderError, setRenderError] = React.useState<string | null>(null);
   const [isRendering, setIsRendering] = React.useState(false);
+  const renderRequestRef = React.useRef(0);
+  const renderTimerRef = React.useRef<number | null>(null);
+  const localSourceRef = React.useRef(source);
+  const persistedSourceRef = React.useRef(source);
+  const lastRenderedInputRef = React.useRef<string | null>(null);
+
+  const persistSource = React.useCallback((nextSource: string) => {
+    if (nextSource === persistedSourceRef.current) return;
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) {
+      editorRef.tf.setNodes({ source: nextSource }, { at: currentPath });
+      persistedSourceRef.current = nextSource;
+    }
+  }, [editorRef, element]);
 
   const renderDiagram = React.useCallback(async (src: string, th: MermaidTheme) => {
+    const requestId = ++renderRequestRef.current;
+    lastRenderedInputRef.current = `${src}\u0000${th}`;
     if (!src.trim()) {
       setSvgHtml(null);
       setRenderError('Empty diagram source');
+      setIsRendering(false);
       return;
     }
     setIsRendering(true);
     setRenderError(null);
     try {
       const res = await renderMermaid(src, th);
-      setSvgHtml(res.svg);
+      if (requestId === renderRequestRef.current) setSvgHtml(res.svg);
     } catch (err: unknown) {
-      setRenderError(err instanceof Error ? err.message : 'Invalid Mermaid syntax');
+      if (requestId === renderRequestRef.current) {
+        setRenderError(err instanceof Error ? err.message : 'Invalid Mermaid syntax');
+      }
     } finally {
-      setIsRendering(false);
+      if (requestId === renderRequestRef.current) setIsRendering(false);
     }
   }, []);
 
+  const scheduleRender = React.useCallback((nextSource: string, nextTheme: MermaidTheme, delayMs: number) => {
+    if (renderTimerRef.current !== null) window.clearTimeout(renderTimerRef.current);
+    renderTimerRef.current = window.setTimeout(() => {
+      renderTimerRef.current = null;
+      void renderDiagram(nextSource, nextTheme);
+    }, delayMs);
+  }, [renderDiagram]);
+
   React.useEffect(() => {
-    setLocalSource(source);
-    void renderDiagram(source, theme);
+    // Ignore the echo produced by our debounced setNodes call. A genuinely
+    // external update (AI, undo, collaboration) replaces the local buffer.
+    if (source !== persistedSourceRef.current) {
+      persistedSourceRef.current = source;
+      localSourceRef.current = source;
+      setLocalSource(source);
+    }
+    const sourceToRender = localSourceRef.current;
+    const renderKey = `${sourceToRender}\u0000${theme}`;
+    if (lastRenderedInputRef.current !== renderKey) {
+      lastRenderedInputRef.current = renderKey;
+      void renderDiagram(sourceToRender, theme);
+    }
   }, [source, theme, renderDiagram]);
+
+  React.useEffect(() => () => {
+    if (renderTimerRef.current !== null) window.clearTimeout(renderTimerRef.current);
+    // Navigation immediately after typing must not discard diagram source.
+    persistSource(localSourceRef.current);
+  }, [persistSource]);
 
   const updateSource = (newSource: string) => {
     setLocalSource(newSource);
-    const currentPath = editorRef.api.findPath(element);
-    if (currentPath) {
-      editorRef.tf.setNodes({ source: newSource }, { at: currentPath });
-    }
-    void renderDiagram(newSource, theme);
+    localSourceRef.current = newSource;
+    // Mermaid serializes its render queue globally. Coalescing keystrokes is
+    // essential for a responsive code editor and still persists the final
+    // source shortly after the user pauses.
+    scheduleRender(newSource, theme, 350);
   };
+
+  React.useEffect(() => {
+    if (localSource === persistedSourceRef.current) return;
+    const timer = window.setTimeout(() => persistSource(localSource), 500);
+    return () => window.clearTimeout(timer);
+  }, [localSource, persistSource]);
 
   const updateTheme = (newTheme: MermaidTheme) => {
     const currentPath = editorRef.api.findPath(element);
     if (currentPath) {
       editorRef.tf.setNodes({ theme: newTheme }, { at: currentPath });
     }
-    void renderDiagram(localSource, newTheme);
   };
 
   const updateCaption = (newCaption: string) => {
@@ -126,6 +175,7 @@ export function MermaidElement({
             <textarea
               value={localSource}
               onChange={(e) => updateSource(e.target.value)}
+              onBlur={() => persistSource(localSourceRef.current)}
               placeholder="graph TD&#10;  A --> B"
               rows={4}
               className="w-full resize-y rounded-md border border-border bg-background font-mono text-xs p-2.5 text-foreground outline-none focus:ring-1 focus:ring-primary"

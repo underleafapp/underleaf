@@ -374,11 +374,13 @@ describe("AppSidebar", () => {
     })
   })
 
-  it("opens the template picker when Templates is clicked", () => {
+  it("opens the template picker when Templates is clicked", async () => {
     renderSidebar()
     const templatesBtn = screen.getByRole("button", { name: /Templates/i })
     fireEvent.click(templatesBtn)
-    expect(screen.getByText("New from Template")).toBeDefined()
+    await waitFor(() => {
+      expect(screen.getByText("New from Template")).toBeDefined()
+    })
   })
 
   it("moves a document to trash and restores it", async () => {

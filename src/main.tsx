@@ -67,13 +67,21 @@ if (!isAnalyticsOptedOut()) {
 }
 installGlobalErrorHandlers()
 const startLongTaskObserver = () => {
-  void import("@/lib/performance").then(({ observeLongTasks }) => {
+  void import("@/lib/performance").then(({ observeLongTasks, observePerformanceMeasures, reportPerformanceMetric }) => {
+    // Keep field measurements inexpensive and free of document content. A
+    // session-level sample also prevents a pathological document from turning
+    // into a telemetry flood.
+    const sampled = Math.random() < 0.1
     observeLongTasks((durationMs) => {
       try {
         performance.mark("underleaf.long-task", { detail: { durationMs: Math.round(durationMs) } })
       } catch {
         // Startup instrumentation must never affect the product path.
       }
+      if (sampled) reportPerformanceMetric("underleaf.long-task", durationMs)
+    })
+    observePerformanceMeasures((name, durationMs) => {
+      if (sampled) reportPerformanceMetric(name, durationMs)
     })
   })
 }
