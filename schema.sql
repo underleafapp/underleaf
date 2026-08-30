@@ -69,7 +69,9 @@ CREATE TABLE IF NOT EXISTS drafts (
   folder_id TEXT,
   node_count INTEGER NOT NULL DEFAULT 0,
   document_version INTEGER NOT NULL DEFAULT 2,
-  object_key TEXT
+  object_key TEXT,
+  starred_at INTEGER,
+  trashed_at INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_drafts_user_id ON drafts(user_id);
@@ -78,6 +80,12 @@ CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_updated_cursor
   ON drafts(user_id, updated_at DESC, id DESC) WHERE document_version = 2;
 CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_folder_updated_cursor
   ON drafts(user_id, folder_id, updated_at DESC, id DESC) WHERE document_version = 2;
+CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_starred
+  ON drafts(user_id, starred_at DESC, updated_at DESC, id DESC)
+  WHERE document_version = 2 AND starred_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_trashed
+  ON drafts(user_id, trashed_at DESC, updated_at DESC, id DESC)
+  WHERE document_version = 2 AND trashed_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS folders (
   id TEXT PRIMARY KEY,

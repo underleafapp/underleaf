@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
     { id: "d1", title: "Project Proposal", updatedAt: 100, nodeCount: 2 },
     { id: "d2", title: "Meeting Notes", updatedAt: 200, nodeCount: 0 },
   ]),
+  updateDraftMetadata: vi.fn().mockResolvedValue(undefined),
   userIsNull: false,
   checkoutUrl: "https://checkout.example.com",
   locationHref: "",
@@ -51,6 +52,7 @@ vi.mock("@/editor/document/repository", () => ({
   deleteDrafts: vi.fn().mockResolvedValue(undefined),
   renameDraft: vi.fn().mockResolvedValue(undefined),
   duplicateDraft: vi.fn().mockResolvedValue("d-duplicate"),
+  updateDraftMetadata: mocks.updateDraftMetadata,
 }))
 
 vi.mock("@/lib/help-content", () => ({
@@ -354,6 +356,9 @@ describe("AppSidebar", () => {
 
     const pinBtn = screen.getByRole("button", { name: /Pin Project Proposal/i })
     fireEvent.click(pinBtn)
+    await waitFor(() => {
+      expect(mocks.updateDraftMetadata).toHaveBeenCalledWith({ ids: ["d1"], starred: true })
+    })
 
     // Should now show the Starred section
     await waitFor(() => {
@@ -388,6 +393,9 @@ describe("AppSidebar", () => {
 
     const trashMenuItem = screen.getByRole("menuitem", { name: /Move to Trash/i })
     fireEvent.click(trashMenuItem)
+    await waitFor(() => {
+      expect(mocks.updateDraftMetadata).toHaveBeenCalledWith({ ids: ["d2"], starred: false, trashed: true })
+    })
 
     // Should appear in Trash section
     await waitFor(() => {
@@ -400,11 +408,8 @@ describe("AppSidebar", () => {
     fireEvent.click(trashSectionBtn)
 
     // Find restore button
-    await waitFor(() => {
-      const restoreBtn = screen.getByRole("button", { name: /Restore Meeting Notes/i })
-      expect(restoreBtn).toBeDefined()
-      fireEvent.click(restoreBtn)
-    })
+    const restoreBtn = await screen.findByRole("button", { name: /Restore Meeting Notes/i })
+    fireEvent.click(restoreBtn)
 
     // Meeting Notes should be back in recent documents
     await waitFor(() => {

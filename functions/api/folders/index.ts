@@ -45,7 +45,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     // Get document counts per folder for this user
     const countRows = await env.DB.prepare(
-      "SELECT folder_id, COUNT(*) as doc_count FROM drafts WHERE user_id = ? AND document_version = 2 AND folder_id IS NOT NULL GROUP BY folder_id"
+      "SELECT folder_id, COUNT(*) as doc_count FROM drafts WHERE user_id = ? AND document_version = 2 AND trashed_at IS NULL AND folder_id IS NOT NULL GROUP BY folder_id"
     ).bind(userId).all<{ folder_id: string; doc_count: number }>()
 
     const docCountMap = new Map<string, number>()

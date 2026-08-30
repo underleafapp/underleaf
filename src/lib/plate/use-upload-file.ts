@@ -2,6 +2,7 @@ import * as React from 'react';
 
 import { uploadWithRetry } from '@/lib/upload-service';
 import { useUploadStore } from '@/lib/upload-store';
+import { useDocumentStore } from '@/editor/document/store';
 import { toast } from 'sonner';
 
 export interface UploadedFile {
@@ -64,9 +65,9 @@ export function useUploadFile(uploadKey?: string): UseUploadFileResult {
     setProgress(0)
     setError(undefined)
 
-    const draftId = typeof window === 'undefined'
-      ? ''
-      : new URLSearchParams(window.location.search).get('draft') ?? ''
+    // Document identity is owned by the editor store. Reading the route here
+    // made uploads race navigation and kept a second draft-selection path.
+    const draftId = useDocumentStore.getState().id
 
     void uploadWithRetry(uploadId, file, {
       type: 'draft-image',
