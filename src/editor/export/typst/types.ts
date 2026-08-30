@@ -1,4 +1,5 @@
 import type { TElement, TText, Value } from "platejs"
+import type { TypstDiagnostic } from "@/lib/compile-errors"
 
 export type { TElement, TText, Value }
 
@@ -29,12 +30,14 @@ export interface TypstSerializeOptions {
 export interface TypstRenderContext {
   options: TypstSerializeOptions
   variables: Array<{ key: string; value: string }>
+  diagnostics: TypstDiagnostic[]
+  footnotes: Map<string, string>
 }
 
 /**
  * A node-type-driven Typst renderer (plan §21): one function per Plate node
- * type instead of a monolithic switch. Unknown types fall back to rendering
- * their children inline.
+ * type instead of a monolithic switch. Unknown types render a visible
+ * placeholder and emit a serializer diagnostic.
  */
 export type TypstRenderer = (node: TElement, ctx: TypstRenderContext) => string
 

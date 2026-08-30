@@ -188,7 +188,7 @@ const groups: Group[] = [
       },
       {
         icon: <PenTool className="size-4" />,
-        keywords: ['drawing', 'canvas', 'sketch', 'paint', 'excalidraw'],
+        keywords: ['drawing', 'canvas', 'sketch', 'paint'],
         label: 'Drawing Canvas',
         description: 'Freehand sketch and draw canvas.',
         value: 'drawing',

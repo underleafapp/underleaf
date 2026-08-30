@@ -260,10 +260,16 @@ function initRenderer(): Promise<void> {
   return rendererInitializing
 }
 
-const isIdle = (cb: () => void) =>
-  "requestIdleCallback" in window
-    ? requestIdleCallback(cb, { timeout: 2000 })
+const isIdle = (cb: () => void) => {
+  // This module is also imported by compile-worker.ts. Dedicated workers do
+  // not expose `window`, even though they do expose the shared global object.
+  const idleCallback = (globalThis as typeof globalThis & {
+    requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
+  }).requestIdleCallback
+  return typeof idleCallback === "function"
+    ? idleCallback(cb, { timeout: 2000 })
     : setTimeout(cb, 1000)
+}
 
 // First interaction of any kind starts the warm-up: hovering/touching the
 // page, but also pressing a key or the mouse — a keyboard-first user can type
@@ -283,6 +289,9 @@ const isInteraction = (cb: () => void) => {
 }
 
 export function warmTypst(): void {
+  // Warm-up is a browser-page concern; the compile worker only needs the
+  // compiler and must be able to import this module without a DOM.
+  if (typeof document === "undefined") return
   if (ready) return
   if (!warmStartedAt) warmStartedAt = performance.now()
   isIdle(() => {

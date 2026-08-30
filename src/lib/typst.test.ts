@@ -854,6 +854,18 @@ describe("compileEquationPreview edge cases", () => {
 })
 
 describe("warmTypst", () => {
+  it("can be imported in a worker without window or document", async () => {
+    vi.stubGlobal("window", undefined)
+    vi.stubGlobal("document", undefined)
+    vi.resetModules()
+
+    try {
+      await expect(import("./typst")).resolves.toBeDefined()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("schedules init via setTimeout fallback when requestIdleCallback unavailable", async () => {
     vi.useFakeTimers()
 

@@ -5,20 +5,12 @@ import {
   ChartBarHorizontalIcon,
   TableIcon,
   ImageIcon,
-  BriefcaseIcon,
-  GraduationCapIcon,
-  GitForkIcon,
-  UserIcon,
-  StackSimpleIcon,
   WarningCircleIcon,
   QuotesIcon,
   BookBookmarkIcon,
   ListNumbersIcon,
   NotePencilIcon,
-  ArrowSquareOutIcon,
-  BooksIcon,
   MinusIcon,
-  ShapesIcon,
 } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 
@@ -28,21 +20,14 @@ const BLOCK_TYPES_SHOWCASE = [
   { id: "math", icon: CalculatorIcon, title: "Math & Equations", description: "Inline and block equations rendered with publication-grade precision." },
   { id: "chart", icon: ChartBarHorizontalIcon, title: "Charts & Visuals", description: "Native bar charts built into your canvas, with customizable colors and labels." },
   { id: "table", icon: TableIcon, title: "Data Tables", description: "Structured data tables with custom headers, cell alignment, and captions." },
-  { id: "contact", icon: UserIcon, title: "Contact Header", description: "Professional header block with name, title, and linked profiles for your resume." },
-  { id: "experience", icon: BriefcaseIcon, title: "Work Experience", description: "Timeline entries with bullet points, descriptions, and technology tags." },
-  { id: "education", icon: GraduationCapIcon, title: "Education", description: "Degree entries with institution, GPA, honors, and relevant coursework." },
-  { id: "project", icon: GitForkIcon, title: "Projects", description: "Portfolio project cards with descriptions, tech stacks, and links." },
-  { id: "structure", icon: StackSimpleIcon, title: "TOC & Appendix", description: "Auto-generated Table of Contents and formatted Appendix sections." },
+  { id: "toc", icon: ListNumbersIcon, title: "Table of Contents", description: "Auto-generated outline based on your document headings." },
   { id: "image", icon: ImageIcon, title: "Image Attachments", description: "Drag-and-drop image uploads with custom sizing, AI captions, and figure styling." },
-  { id: "callout", icon: WarningCircleIcon, title: "Callouts", description: "Info, warning, tip, danger, and note banners that highlight what matters." },
+  { id: "callout", icon: WarningCircleIcon, title: "Callouts", description: "Info, warning, tip, note, success, and error banners that highlight what matters." },
   { id: "blockquote", icon: QuotesIcon, title: "Blockquotes", description: "Pull quotes with citations and custom accent colors." },
   { id: "definition", icon: BookBookmarkIcon, title: "Definition Lists", description: "Term/definition pairs for glossaries, in inline or card format." },
   { id: "lists", icon: ListNumbersIcon, title: "Lists", description: "Full bullet and numbered lists with custom start numbers." },
   { id: "footnotes", icon: NotePencilIcon, title: "Footnotes", description: "Add numbered footnotes anywhere in your document." },
-  { id: "cross-refs", icon: ArrowSquareOutIcon, title: "Cross-References", description: "Link to figures, tables, or sections with automatic numbering." },
-  { id: "bibliography", icon: BooksIcon, title: "Bibliography", description: "Full citations with author, title, DOI, and URL, auto-formatted." },
   { id: "dividers", icon: MinusIcon, title: "Dividers & Page Breaks", description: "Control document flow with spacers, dividers, and explicit page breaks." },
-  { id: "shapes", icon: ShapesIcon, title: "Shapes", description: "Rectangles, circles, and lines to decorate or annotate." },
 ]
 
 export function BlockLibrary() {
@@ -50,7 +35,7 @@ export function BlockLibrary() {
     <section className="w-full max-w-5xl mx-auto">
       <SectionHeading
         title="Every block you need"
-        description="Compose documents, resumes, and reports using 23 specialized, composable block types."
+        description="Compose documents, reports, and papers from active, composable editor blocks."
       />
 
       <div className="mt-10 md:mt-14 flex flex-wrap justify-center gap-2.5">

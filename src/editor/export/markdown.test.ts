@@ -156,6 +156,14 @@ describe("markdownToPlateValue", () => {
     expect(value.some((node) => node.type === "img")).toBe(true)
     expect(value.every((node) => typeof node.id === "string" && node.id.length > 0)).toBe(true)
   })
+
+  it("deserializes block callouts with rich nested Markdown content", () => {
+    const value = markdownToPlateValue('<callout variant="tip">\n\n**Tip:** formatted\n\n- one\n- two\n\n</callout>') as Array<Record<string, any>>
+    const callout = value.find((node) => node.type === "callout")
+    expect(callout).toMatchObject({ type: "callout", variant: "tip" })
+    expect(callout?.children.some((child: any) => child.type === "p" && child.children.some((leaf: any) => leaf.bold))).toBe(true)
+    expect(callout?.children.some((child: any) => child.listStyleType === "disc")).toBe(true)
+  })
 })
 
 describe("ensureContentIds", () => {

@@ -1,4 +1,5 @@
-import { escapeTypst, escapeTypstString, sanitizeTypstText } from "@/lib/templates/escape-typst"
+import { escapeTypst, escapeTypstString, normalizeColor, normalizeTypstUrl, sanitizeTypstText } from "@/lib/templates/escape-typst"
+import { resolveFontFamily } from "@/lib/fonts"
 import type { TText, TypstRenderContext } from "./types"
 
 const VARIABLE_RE = /\{\{(\w+)\}\}/g
@@ -31,7 +32,7 @@ function rawInline(text: string): string {
   return `${ticks}${text}${ticks}`
 }
 
-type Marks = Partial<Record<"bold" | "italic" | "underline" | "strikethrough" | "highlight", boolean>>
+type Marks = Partial<Record<"bold" | "italic" | "underline" | "strikethrough" | "highlight" | "subscript" | "superscript" | "kbd", boolean>>
 
 function wrapMark(mark: keyof Marks, inner: string): string {
   switch (mark) {
@@ -45,19 +46,61 @@ function wrapMark(mark: keyof Marks, inner: string): string {
       return `#strike[${inner}]`
     case "highlight":
       return `#highlight[${inner}]`
+    case "subscript":
+      return `#sub[${inner}]`
+    case "superscript":
+      return `#super[${inner}]`
+    case "kbd":
+      return `#box(stroke: 0.5pt + luma(170), radius: 2pt, inset: (x: 2pt, y: 0.5pt))[${inner}]`
   }
 }
 
-const MARK_ORDER = ["bold", "italic", "underline", "strikethrough", "highlight"] as const
+const MARK_ORDER = ["bold", "italic", "underline", "strikethrough", "highlight", "subscript", "superscript", "kbd"] as const
+
+function safeTextSize(value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 200) return `${value}pt`
+  if (typeof value !== "string") return undefined
+  const size = value.trim()
+  const match = size.match(/^(\d+(?:\.\d+)?)(pt|px|em|mm|cm|in|%)$/)
+  if (!match) return undefined
+  if (match[2] === "px") return `${(Number(match[1]) * 0.75).toFixed(2).replace(/\.00$/, "")}pt`
+  return size
+}
+
+function wrapTextStyle(inner: string, leaf: TText, ctx: TypstRenderContext): string {
+  const record = leaf as Record<string, unknown>
+  const color = normalizeColor(typeof record.color === "string" ? record.color : undefined)
+  const backgroundColor = normalizeColor(typeof record.backgroundColor === "string" ? record.backgroundColor : undefined)
+  const fontSize = safeTextSize(record.fontSize)
+  const fontFamily = typeof record.fontFamily === "string" ? resolveFontFamily(record.fontFamily) : undefined
+  if (typeof record.color === "string" && !color) ctx.diagnostics.push({ severity: "warning", message: "Invalid text color was ignored." })
+  if (typeof record.backgroundColor === "string" && !backgroundColor) ctx.diagnostics.push({ severity: "warning", message: "Invalid text background color was ignored." })
+  if (record.fontSize !== undefined && record.fontSize !== null && record.fontSize !== "" && !fontSize) {
+    ctx.diagnostics.push({ severity: "warning", message: "Invalid text font size was ignored." })
+  }
+  if (typeof record.fontFamily === "string" && record.fontFamily.trim() && !fontFamily) {
+    ctx.diagnostics.push({ severity: "warning", message: "Unknown text font family was ignored." })
+  }
+
+  if (color) inner = `#text(fill: rgb("${color}"))[${inner}]`
+  if (backgroundColor) inner = `#highlight(fill: rgb("${backgroundColor}"))[${inner}]`
+  if (fontSize) inner = `#text(size: ${fontSize})[${inner}]`
+  if (fontFamily) inner = `#text(font: "${escapeTypstString(fontFamily)}")[${inner}]`
+  if (record.fontWeight === "bold" || record.fontWeight === 600 || record.fontWeight === 700) {
+    inner = `#strong[${inner}]`
+  }
+  return inner
+}
 
 function renderLeaf(leaf: TText, ctx: TypstRenderContext): string {
   const text = applyVariables(typeof leaf.text === "string" ? leaf.text : "", ctx.variables)
-  const marks = MARK_ORDER.filter((m) => (leaf as Record<string, unknown>)[m] === true)
+  const record = leaf as Record<string, unknown>
+  const marks = MARK_ORDER.filter((m) => record[m] === true)
   let inner = leaf.code ? rawInline(text) : escapeTypst(text)
   for (let i = marks.length - 1; i >= 0; i--) {
     inner = wrapMark(marks[i], inner)
   }
-  return inner
+  return wrapTextStyle(inner, leaf, ctx)
 }
 
 /**
@@ -75,8 +118,13 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
     }
     switch (node.type) {
       case "a": {
-        const url = typeof node.url === "string" ? node.url : ""
-        out += `#link("${escapeTypstString(url)}")[${serializeInline(node.children as unknown[], ctx)}]`
+        const rawUrl = typeof node.url === "string" ? node.url : ""
+        const url = normalizeTypstUrl(rawUrl)
+        if (rawUrl.trim() && !url) {
+          ctx.diagnostics.push({ severity: "warning", message: "Unsafe link URL was rendered as plain text." })
+        }
+        const label = serializeInline(node.children as unknown[], ctx)
+        out += url || !rawUrl.trim() ? `#link("${escapeTypstString(url ?? "")}")[${label}]` : label
         break
       }
       case "inline_equation": {
@@ -94,15 +142,46 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
       }
       case "footnote":
       case "footnote_reference": {
-        const inner = serializeInline((node.children ?? []) as unknown[], ctx) || (typeof node.identifier === "string" ? node.identifier : "")
-        out += `#footnote[${inner}]`
+        const identifier = typeof node.identifier === "string" ? node.identifier : ""
+        const definition = identifier ? ctx.footnotes.get(identifier) : undefined
+        const inner = definition ?? serializeInline((node.children ?? []) as unknown[], ctx)
+        if (!identifier) {
+          ctx.diagnostics.push({ severity: "warning", message: "Footnote reference without an identifier was rendered with its fallback content." })
+        } else if (definition === undefined) {
+          ctx.diagnostics.push({ severity: "warning", message: `Footnote reference ${identifier} has no definition.` })
+        }
+        out += `#footnote[${inner || escapeTypst(identifier) || "Missing footnote"}]`
+        break
+      }
+      case "footnoteReference": {
+        const identifier = typeof node.identifier === "string" ? node.identifier : ""
+        const definition = identifier ? ctx.footnotes.get(identifier) : undefined
+        if (!identifier) {
+          ctx.diagnostics.push({ severity: "warning", message: "Footnote reference without an identifier was rendered with a visible fallback." })
+        } else if (definition === undefined) {
+          ctx.diagnostics.push({ severity: "warning", message: `Footnote reference ${identifier} has no definition.` })
+        }
+        out += `#footnote[${definition || escapeTypst(identifier) || "Missing footnote"}]`
+        break
+      }
+      case "footnoteInput": {
+        ctx.diagnostics.push({ severity: "warning", message: "An editor-only footnote input was found during PDF export." })
+        out += `#text(fill: luma(120))[${typstLabel("Footnote input")}]`
         break
       }
       default:
+        if (typeof node.type === "string") {
+          ctx.diagnostics.push({ severity: "warning", message: `Inline node type ${node.type} has no Typst mapping; its children were preserved.` })
+          out += `#text(fill: luma(115), size: 8pt)[${escapeTypst(`Unsupported inline ${node.type}`)}]`
+        }
         out += serializeInline((node.children ?? []) as unknown[], ctx)
     }
   }
   return out
+}
+
+function typstLabel(label: string): string {
+  return escapeTypst(label)
 }
 
 // Re-exported here so every renderer shares one conversion entry point.

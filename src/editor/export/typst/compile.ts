@@ -10,6 +10,7 @@ import { compileInWorker } from "./worker-client"
 export interface PreparedPlateDocument {
   source: string
   sourceMap: ReturnType<typeof plateToTypst>["sourceMap"]
+  diagnostics: ReturnType<typeof plateToTypst>["diagnostics"]
   images: Array<{ id: string; file: File }>
 }
 
@@ -37,8 +38,15 @@ export async function preparePlateDocument(
       details: diagnostics.map((diagnostic) => diagnostic.message).join("\n"),
     })
   }
-  const { source, sourceMap } = plateToTypst(processedValue, options)
-  return { source, sourceMap, images }
+  const { source, sourceMap, diagnostics: serializerDiagnostics } = plateToTypst(processedValue, options)
+  return { source, sourceMap, diagnostics: serializerDiagnostics, images }
+}
+
+function mergeSerializerDiagnostics<T extends { diagnostics: import("@/lib/compile-errors").TypstDiagnostic[] }>(
+  result: T,
+  diagnostics: T["diagnostics"],
+): T {
+  return diagnostics.length > 0 ? { ...result, diagnostics: [...diagnostics, ...result.diagnostics] } : result
 }
 
 export async function compilePreparedPlateToPdf(
@@ -46,12 +54,14 @@ export async function compilePreparedPlateToPdf(
   signal?: AbortSignal,
 ): Promise<CompileResult> {
   try {
-    return await compileInWorker(prepared.source, prepared.images, prepared.sourceMap, signal)
+    const result = await compileInWorker(prepared.source, prepared.images, prepared.sourceMap, signal)
+    return mergeSerializerDiagnostics(result, prepared.diagnostics)
   } catch (error) {
     // Keep the main-thread compiler as a one-release recovery path for
     // browsers that cannot create module workers or after a worker crash.
     if (error instanceof Error && (error.message === "Worker unavailable" || error.message === "Typst worker failed")) {
-      return compileToPdf(prepared.source, prepared.images, signal, prepared.sourceMap)
+      const result = await compileToPdf(prepared.source, prepared.images, signal, prepared.sourceMap)
+      return mergeSerializerDiagnostics(result, prepared.diagnostics)
     }
     throw error
   }

@@ -8,7 +8,7 @@ const AGENT_POINTS = [
   {
     icon: CursorIcon,
     title: "Describe in English",
-    description: "\u201cMake this a two-column layout\u201d or \u201cAdd a bibliography\u201d. The AI understands.",
+    description: "\u201cMake this a two-column layout\u201d or \u201cAdd a definition\u201d. The AI understands.",
   },
   {
     icon: EyeIcon,
