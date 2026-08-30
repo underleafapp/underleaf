@@ -3,26 +3,17 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { ReactNode } from "react"
-import { redirect } from "@tanstack/react-router"
 
 const mockNavigate = vi.fn()
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: any) => ({ options }),
   useNavigate: () => mockNavigate,
-  redirect: vi.fn(),
   Link: ({ children, ...props }: any) => <a {...props}>{children}</a>,
   lazyRouteComponent: (fn: any) => fn,
 }))
 
-const mockRedirect = vi.mocked(redirect)
-
 vi.mock("@/lib/auth", () => ({
   useAuth: vi.fn(),
-}))
-
-vi.mock("@/lib/desktop-env", () => ({
-  isDesktop: vi.fn(),
-  isMacOS: vi.fn(() => false),
 }))
 
 vi.mock("@/editor/document/repository", () => ({
@@ -232,7 +223,6 @@ vi.mock("@/components/template-detail-sheet", () => ({
 }))
 
 import { useAuth } from "@/lib/auth"
-import { isDesktop } from "@/lib/desktop-env"
 import { loadDraftMetas, deleteDrafts, renameDraft } from "@/editor/document/repository"
 import { loadDraftPreview } from "@/lib/draft-preview"
 import { getBuiltInTemplates } from "@/lib/template-registry"
@@ -244,7 +234,6 @@ import type { DocumentImportResult } from "@/lib/import-model"
 const mockImportDocument = vi.mocked(importDocument)
 
 const mockUseAuth = vi.mocked(useAuth)
-const mockIsDesktop = vi.mocked(isDesktop)
 const mockLoadDraftMetas = vi.mocked(loadDraftMetas)
 const mockLoadDraftPreview = vi.mocked(loadDraftPreview)
 const mockDeleteDrafts = vi.mocked(deleteDrafts)
@@ -262,7 +251,6 @@ const Wrapper = ({ children }: { children: ReactNode }) => (
 beforeEach(() => {
   vi.clearAllMocks()
   queryClient.clear()
-  mockIsDesktop.mockReturnValue(false)
   mockUseAuth.mockReturnValue({ user: { id: "u1", email: "test@test.com", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", effectiveUserId: "u1" } as any)
   mockLoadDraftMetas.mockResolvedValue([])
   mockLoadDraftPreview.mockResolvedValue({ items: [] })
@@ -271,24 +259,9 @@ beforeEach(() => {
 })
 
 describe("DocumentsPage (home route)", () => {
-  describe("beforeLoad", () => {
-    it("redirects desktop users straight to the editor", async () => {
-      mockIsDesktop.mockReturnValue(true)
-      const mod = await import("./home")
-      const beforeLoad = mod.Route.options.beforeLoad as () => Promise<void>
-
-      await expect(beforeLoad()).rejects.toBeUndefined()
-      expect(mockRedirect).toHaveBeenCalledWith({ to: "/new", search: { draft: undefined } })
-    })
-
-    it("does not redirect web users", async () => {
-      mockIsDesktop.mockReturnValue(false)
-      const mod = await import("./home")
-      const beforeLoad = mod.Route.options.beforeLoad as () => Promise<void>
-
-      await expect(beforeLoad()).resolves.toBeUndefined()
-      expect(mockRedirect).not.toHaveBeenCalled()
-    })
+  it("keeps the documents route available on desktop", async () => {
+    const mod = await import("./home")
+    expect(mod.Route.options.beforeLoad).toBeUndefined()
   })
 
   async function renderHome() {

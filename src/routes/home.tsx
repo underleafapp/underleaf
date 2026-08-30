@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState, useEffect, useRef, useMemo } from "react"
 import { logger } from "@/lib/client-logger"
@@ -73,7 +73,6 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 
-import { isDesktop } from "@/lib/desktop-env"
 import { isImageFile, validateImageFile } from "@/lib/validation"
 import { uploadWithRetry } from "@/lib/upload-service"
 import { assertImageDecodable } from "@/lib/image-compression"
@@ -94,11 +93,6 @@ export const Route = createFileRoute("/home")({
     const result: { folder?: string } = {}
     if (typeof search.folder === "string") result.folder = search.folder
     return result
-  },
-  beforeLoad: async () => {
-    if (isDesktop()) {
-      throw redirect({ to: "/new", search: { draft: undefined } })
-    }
   },
   component: DocumentsPage,
 })
@@ -358,10 +352,10 @@ function DocumentsPage() {
           const json = validation.data
           const newId = genDraftId()
           const now = toIsoTimestamp()
-          await saveDocumentV2({ ...json, id: newId, createdAt: json.createdAt || now, updatedAt: now })
+          const saved = await saveDocumentV2({ ...json, id: newId, createdAt: json.createdAt || now, updatedAt: now })
           Analytics.fileImported("underleaf", json.content.length)
           toast.success(`Imported "${json.title || file.name}"`)
-          await navigate({ to: "/new", search: { draft: newId } })
+          await navigate({ to: "/new", search: { draft: saved.filePath ?? newId } })
           return
         } catch (error) {
           toast.error(error instanceof Error && error.message === "unsupported legacy format" ? "Unsupported legacy format. This .underleaf file cannot be imported." : "Invalid .underleaf file")
@@ -378,7 +372,7 @@ function DocumentsPage() {
           await materializeMarkdownImages(content, newId)
           const title = file.name.replace(/\.(md|markdown)$/i, "")
           const now = toIsoTimestamp()
-          await saveDocumentV2({
+          const saved = await saveDocumentV2({
             version: 2,
             id: newId,
             title,
@@ -391,7 +385,7 @@ function DocumentsPage() {
           })
           Analytics.fileImported("markdown", content.length)
           toast.success(`Imported "${title}"`)
-          await navigate({ to: "/new", search: { draft: newId } })
+          await navigate({ to: "/new", search: { draft: saved.filePath ?? newId } })
           return
         } catch (e) {
           if (e instanceof Error && e.name === "MarkdownAssetError") {
@@ -412,7 +406,7 @@ function DocumentsPage() {
           const newId = genDraftId()
           const title = file.name.replace(/\.(html|htm)$/i, "")
           const now = toIsoTimestamp()
-          await saveDocumentV2({
+          const saved = await saveDocumentV2({
             version: 2,
             id: newId,
             title,
@@ -425,7 +419,7 @@ function DocumentsPage() {
           })
           Analytics.fileImported("html", content.length)
           toast.success(`Imported "${title}"`)
-          await navigate({ to: "/new", search: { draft: newId } })
+          await navigate({ to: "/new", search: { draft: saved.filePath ?? newId } })
           return
         } catch (e) {
           toast.error("Failed to import HTML file")
@@ -510,7 +504,7 @@ function DocumentsPage() {
             })),
           },
         ]
-        await saveDocumentV2({
+        const saved = await saveDocumentV2({
           version: 2,
           id: newId,
           title,
@@ -523,7 +517,7 @@ function DocumentsPage() {
         })
         Analytics.fileImported("code", 1)
         toast.success(`Imported code from "${file.name}"`)
-        navigate({ to: "/new", search: { draft: newId } })
+        navigate({ to: "/new", search: { draft: saved.filePath ?? newId } })
         return
       }
 
@@ -560,7 +554,7 @@ function DocumentsPage() {
               children: [{ text: "" }],
             },
           ]
-          await saveDocumentV2({
+          const saved = await saveDocumentV2({
             version: 2,
             id: newId,
             title,
@@ -573,7 +567,7 @@ function DocumentsPage() {
           })
           Analytics.fileImported("image", 1)
           toast.success(`Imported image "${file.name}"`)
-          navigate({ to: "/new", search: { draft: newId } })
+          navigate({ to: "/new", search: { draft: saved.filePath ?? newId } })
         } catch (err) {
           toast.dismiss(loadingToast)
           toast.error(err instanceof Error ? err.message : "Failed to upload image")
@@ -1505,11 +1499,12 @@ function DocumentsPage() {
           if (content.length === 0) throw new Error("The selected content could not be converted into Plate content")
           const keptPreviews = new Set(items.flatMap((item) => item.kind === "image" && item.preview ? [item.preview] : []))
           const newId = genDraftId()
+          let savedDraftId = newId
           try {
             const { saveDocumentV2 } = await import("@/editor/document/storage")
             await materializeImportedPlateImages(content, newId)
             const now = toIsoTimestamp()
-            await saveDocumentV2({
+            const saved = await saveDocumentV2({
               version: 2,
               id: newId,
               title: source.result.title,
@@ -1520,6 +1515,7 @@ function DocumentsPage() {
               createdAt: now,
               updatedAt: now,
             })
+            savedDraftId = saved.filePath ?? newId
           } catch (err) {
             captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
             throw err
@@ -1527,12 +1523,12 @@ function DocumentsPage() {
           releaseImportPreviews(source.result.items, keptPreviews)
           setPdfImport(null)
           try {
-            await navigate({ to: "/new", search: { draft: newId } })
+            await navigate({ to: "/new", search: { draft: savedDraftId } })
             toast.success(`Imported "${source.result.title}"`)
           } catch (err) {
-            // The draft is saved server-side; only opening it failed.
+            // The document is saved; only opening it failed.
             captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
-            toast.error("The draft was created, but opening it failed. Find it in your drafts list.")
+            toast.error("The document was created, but opening it failed. Find it in your documents list.")
           }
         }}
       />

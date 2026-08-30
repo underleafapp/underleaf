@@ -1,7 +1,7 @@
 'use client';
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 
 import { Plate, useEditorSelector } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
@@ -43,6 +43,7 @@ const DocumentConflictDialog = lazy(() => import('@/components/document-conflict
  */
 export function DocumentEditorPage() {
   const document = useDocument();
+  const navigate = useNavigate();
 
   if (!document.isLoaded) {
     return (
@@ -63,11 +64,9 @@ export function DocumentEditorPage() {
           This document uses an unsupported legacy format. Underleaf does not
           migrate old documents; start a new document to continue.
         </p>
-        <Link to="/" className="mt-2">
-          <Button variant="outline" size="sm">
-            Back to Documents
-          </Button>
-        </Link>
+        <Button variant="outline" size="sm" className="mt-2" onClick={() => navigate({ to: "/home" })}>
+          Back to Documents
+        </Button>
       </div>
     );
   }
@@ -80,11 +79,9 @@ export function DocumentEditorPage() {
           The document could not be loaded because its saved format is invalid
           or the network request failed.
         </p>
-        <Link to="/" className="mt-2">
-          <Button variant="outline" size="sm">
-            Back to Documents
-          </Button>
-        </Link>
+        <Button variant="outline" size="sm" className="mt-2" onClick={() => navigate({ to: "/home" })}>
+          Back to Documents
+        </Button>
       </div>
     );
   }

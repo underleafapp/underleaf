@@ -1,4 +1,6 @@
 import { getApiUrl } from "@/lib/api-url"
+import { isDesktop } from "@/lib/desktop-env"
+import { invoke } from "@/lib/desktop-bridge"
 import { logger } from "@/lib/client-logger"
 import {
   DOCUMENT_SNAPSHOT_DATA_SCHEMA,
@@ -26,7 +28,7 @@ function apiHeaders(): Record<string, string> {
 }
 
 export type LoadDocumentV2Result =
-  | { ok: true; document: UnderleafDocument; cloudVersion: number }
+  | { ok: true; document: UnderleafDocument; cloudVersion: number; filePath?: string }
   | { ok: false; reason: "not-found" | "legacy-format" | "invalid" }
   | { ok: false; reason: "network"; message: string }
 
@@ -60,10 +62,143 @@ export interface PatchDocumentRequest {
 
 const MAX_DOCUMENT_BODY_BYTES = 60_000
 
+/** Native desktop document identifiers are absolute paths ending in .underleaf. */
+export function isLocalDocumentPath(id: string | null | undefined): id is string {
+  return isDesktop() && typeof id === "string" && id.toLowerCase().endsWith(".underleaf")
+}
+
+function localDocumentName(title: string): string {
+  const base = title
+    .replace(/\.underleaf$/i, "")
+    .trim()
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_")
+    .replace(/[. ]+$/g, "")
+    .slice(0, 120)
+  return `${base || "Untitled"}.underleaf`
+}
+
+function localPathInDirectory(directory: string, title: string): string {
+  return `${directory.replace(/[\\/]+$/, "")}/${localDocumentName(title)}`
+}
+
+function parseLocalDocument(raw: string, id: string): LoadDocumentV2Result {
+  let body: unknown
+  try {
+    body = JSON.parse(raw)
+  } catch {
+    return { ok: false, reason: "invalid" }
+  }
+
+  if (!body || typeof body !== "object" || (body as Record<string, unknown>).version !== 2) {
+    return { ok: false, reason: "legacy-format" }
+  }
+
+  const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(body)
+  if (!parsed.success) {
+    logger.warn(`[document/storage] invalid local V2 document payload for ${id}`, {
+      issues: parsed.error.issues.slice(0, 5),
+    })
+    return { ok: false, reason: "invalid" }
+  }
+
+  return { ok: true, document: parsed.data, cloudVersion: 1, filePath: id }
+}
+
+export async function loadLocalDocumentV2(
+  filePath: string,
+  options: LoadDocumentV2Options = {},
+): Promise<LoadDocumentV2Result> {
+  if (options.signal?.aborted) throw new DOMException("Document load aborted", "AbortError")
+  try {
+    const raw = await invoke<string>("read_underleaf_file", { path: filePath })
+    if (options.signal?.aborted) throw new DOMException("Document load aborted", "AbortError")
+    return parseLocalDocument(raw, filePath)
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err
+    const message = err instanceof Error ? err.message : String(err)
+    if (/ENOENT|not found|no such file/i.test(message)) return { ok: false, reason: "not-found" }
+    return { ok: false, reason: "network", message }
+  }
+}
+
+export async function saveLocalDocumentV2(
+  document: UnderleafDocument,
+  options: { filePath?: string } = {},
+): Promise<{ version: number; filePath: string }> {
+  const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(document)
+  if (!parsed.success) {
+    throw new DocumentStorageError("Cannot save an invalid V2 document")
+  }
+
+  let filePath = options.filePath ?? (isLocalDocumentPath(document.id) ? document.id : undefined)
+  if (!filePath) {
+    const directory = await invoke<string>("get_documents_dir")
+    if (typeof directory !== "string" || directory.trim() === "") {
+      throw new DocumentStorageError("Could not determine the desktop documents directory")
+    }
+    filePath = localPathInDirectory(directory, document.title)
+  }
+
+  try {
+    await invoke("write_underleaf_file", {
+      path: filePath,
+      data: JSON.stringify(parsed.data, null, 2),
+    })
+  } catch (err) {
+    throw new DocumentStorageError(
+      `Failed to save local document: ${err instanceof Error ? err.message : String(err)}`,
+      err,
+    )
+  }
+  return { version: 1, filePath }
+}
+
+export async function deleteLocalDocumentV2(filePath: string): Promise<void> {
+  try {
+    await invoke("delete_file", { path: filePath })
+  } catch (err) {
+    throw new DocumentStorageError(
+      `Failed to delete local document: ${err instanceof Error ? err.message : String(err)}`,
+      err,
+    )
+  }
+}
+
+export async function loadLocalDocumentMetas(): Promise<import("./repository").DraftMeta[]> {
+  try {
+    const directory = await invoke<string>("get_documents_dir")
+    const files = await invoke<string[]>("list_directory", { path: directory })
+    const metas: import("./repository").DraftMeta[] = []
+    for (const filePath of files) {
+      const result = await loadLocalDocumentV2(filePath)
+      if (!result.ok) continue
+      metas.push({
+        id: filePath,
+        title: result.document.title,
+        updatedAt: Date.parse(result.document.updatedAt) || 0,
+        nodeCount: result.document.content.length,
+        version: result.cloudVersion,
+      })
+    }
+    return metas.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
+  } catch (err) {
+    logger.warn(`[document/storage] local document listing failed: ${err instanceof Error ? err.message : String(err)}`)
+    return []
+  }
+}
+
 export async function saveDocumentV2(
   document: UnderleafDocument,
   options: SaveDocumentV2Options = {},
-): Promise<{ version: number }> {
+): Promise<{ version: number; filePath?: string }> {
+  if (isDesktop()) {
+    const result = await saveLocalDocumentV2(
+      document,
+      isLocalDocumentPath(document.id) ? { filePath: document.id } : {},
+    )
+    return result
+  }
+
   const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(document)
   if (!parsed.success) {
     throw new DocumentStorageError("Cannot save an invalid V2 document")
@@ -141,6 +276,8 @@ export async function loadDocumentV2(
   id: string,
   options: LoadDocumentV2Options = {},
 ): Promise<LoadDocumentV2Result> {
+  if (isLocalDocumentPath(id)) return loadLocalDocumentV2(id, options)
+
   let lastError: unknown
 
   // Mirrors loadDraft: right after a save, a stale replica read can surface as
@@ -218,6 +355,33 @@ export interface DocumentVersionSnapshot {
 }
 
 const snapshotThrottle = new Map<string, number>()
+const MAX_LOCAL_SNAPSHOTS = 50
+
+function localSnapshotPath(filePath: string): string {
+  return filePath.replace(/\.underleaf$/i, "") + ".underleaf.versions"
+}
+
+function isStoredSnapshot(value: unknown): value is DocumentVersionSnapshot {
+  if (!value || typeof value !== "object") return false
+  const candidate = value as Record<string, unknown>
+  return typeof candidate.id === "string"
+    && typeof candidate.draftId === "string"
+    && typeof candidate.timestamp === "number"
+    && typeof candidate.title === "string"
+    && typeof candidate.nodeCount === "number"
+    && (candidate.type === "manual_save" || candidate.type === "auto_save")
+    && DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(candidate.data).success
+}
+
+async function readLocalSnapshots(filePath: string): Promise<DocumentVersionSnapshot[]> {
+  try {
+    const raw = await invoke<string>("read_underleaf_file", { path: localSnapshotPath(filePath) })
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter(isStoredSnapshot) : []
+  } catch {
+    return []
+  }
+}
 
 async function saveVersionSnapshotV2(
   draftId: string,
@@ -246,6 +410,23 @@ async function saveVersionSnapshotV2(
     data: parsedData.data,
   }
 
+  if (isLocalDocumentPath(draftId)) {
+    try {
+      const existing = await readLocalSnapshots(draftId)
+      const snapshots = [snapshot, ...existing]
+        .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
+        .slice(0, MAX_LOCAL_SNAPSHOTS)
+      await invoke("write_underleaf_file", {
+        path: localSnapshotPath(draftId),
+        data: JSON.stringify(snapshots, null, 2),
+      })
+      return snapshot.id
+    } catch (err) {
+      logger.warn(`[document/storage] local version snapshot failed: ${err instanceof Error ? err.message : String(err)}`)
+      return ""
+    }
+  }
+
   try {
     const res = await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots`), {
       method: "POST",
@@ -269,6 +450,11 @@ export async function saveDocumentSnapshot(
 }
 
 export async function loadDocumentSnapshots(draftId: string): Promise<DocumentVersionSnapshot[]> {
+  if (isLocalDocumentPath(draftId)) {
+    return (await readLocalSnapshots(draftId))
+      .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
+  }
+
   try {
     const res = await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots`), {
       headers: apiHeaders(),

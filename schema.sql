@@ -79,6 +79,20 @@ CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_updated_cursor
 CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_folder_updated_cursor
   ON drafts(user_id, folder_id, updated_at DESC, id DESC) WHERE document_version = 2;
 
+CREATE TABLE IF NOT EXISTS folders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  parent_id TEXT,
+  color TEXT,
+  icon TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_folders_user_id ON folders(user_id);
+CREATE INDEX IF NOT EXISTS idx_folders_user_parent ON folders(user_id, parent_id);
+
 CREATE TABLE IF NOT EXISTS chat_sessions (
   id TEXT NOT NULL,
   user_id TEXT NOT NULL,

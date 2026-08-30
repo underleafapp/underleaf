@@ -91,7 +91,7 @@ describe("CommandMenu", () => {
     })
   })
 
-  it("hides the Dashboard command on desktop", async () => {
+  it("shows the Dashboard command on desktop", async () => {
     mockDesktop.isDesktop = true
     render(
       <TestWrapper>
@@ -99,7 +99,7 @@ describe("CommandMenu", () => {
       </TestWrapper>,
     )
     await openMenu()
-    expect(screen.queryByText("Dashboard")).toBeNull()
+    expect(screen.getByText("Dashboard")).toBeDefined()
     expect(screen.getByText("New Draft")).toBeDefined()
     expect(screen.getByText("Help")).toBeDefined()
   })
