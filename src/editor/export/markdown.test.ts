@@ -21,12 +21,55 @@ vi.mock("@/lib/upload-service", () => ({
   uploadWithRetry: vi.fn(),
 }))
 
-import { goldenDocumentValue } from "./golden-document"
 import { ensureContentIds, importMarkdownToPlateValue, markdownPasteToPlateValue, markdownToPlateValue, materializeMarkdownImages, MarkdownAssetError, plateToMarkdown } from "./markdown"
 import { uploadWithRetry } from "@/lib/upload-service"
 
+const testDocumentValue = [
+  { id: "test-h1", type: "h1", children: [{ text: "Golden document" }] },
+  {
+    id: "test-marks",
+    type: "p",
+    children: [
+      { text: "Plain " },
+      { text: "bold", bold: true },
+      { text: ", " },
+      { text: "italic", italic: true },
+      { text: ", " },
+      { text: "inline-code", code: true },
+      { text: ", plus a " },
+      { type: "a", url: "https://underleaf.dev", target: "_blank", children: [{ text: "link" }] },
+    ],
+  },
+  { id: "test-h2-lists", type: "h2", children: [{ text: "Lists" }] },
+  { id: "test-ul-1", type: "p", indent: 1, listStyleType: "disc", children: [{ text: "Bullet one" }] },
+  { id: "test-ul-2", type: "p", indent: 2, listStyleType: "disc", children: [{ text: "Nested bullet" }] },
+  { id: "test-ul-3", type: "p", indent: 1, listStyleType: "disc", children: [{ text: "Bullet two" }] },
+  { id: "test-ol", type: "p", indent: 1, listStyleType: "decimal", children: [{ text: "Numbered step" }] },
+  { id: "test-todo-1", type: "p", indent: 1, listStyleType: "todo", checked: true, children: [{ text: "Shipped task" }] },
+  { id: "test-todo-2", type: "p", indent: 1, listStyleType: "todo", checked: false, children: [{ text: "Open task" }] },
+  { id: "test-quote", type: "blockquote", children: [{ type: "p", children: [{ text: "A quoted line." }] }] },
+  { id: "test-callout", type: "callout", icon: "💡", backgroundColor: "#f6f8fa", children: [{ type: "p", children: [{ text: "A callout." }] }] },
+  { id: "test-hr", type: "hr", children: [{ text: "" }] },
+  { id: "test-image", type: "img", url: "https://underleaf.dev/assets/figure.png", children: [{ text: "" }] },
+  { id: "test-code", type: "code_block", lang: "ts", children: [{ type: "code_line", children: [{ text: "const doc = editor.children" }] }, { type: "code_line", children: [{ text: "save(doc)" }] }] },
+  {
+    id: "test-table",
+    type: "table",
+    children: [{
+      id: "test-row-1",
+      type: "tr",
+      children: [
+        { id: "test-th-1", type: "th", children: [{ type: "p", children: [{ text: "Format" }] }] },
+        { id: "test-th-2", type: "th", children: [{ type: "p", children: [{ text: "Round trip" }] }] },
+      ],
+    }],
+  },
+  { id: "test-equation", type: "equation", texExpression: "E = mc^2", children: [{ text: "" }] },
+  { id: "test-inline-equation", type: "p", children: [{ text: "Math " }, { type: "inline_equation", texExpression: "a^2 + b^2 = c^2", children: [{ text: "" }] }] },
+] as any
+
 describe("plateToMarkdown", () => {
-  const md = plateToMarkdown(goldenDocumentValue)
+  const md = plateToMarkdown(testDocumentValue)
 
   it("serializes headings, marks, links and inline code", () => {
     expect(md).toContain("# Golden document")
@@ -62,21 +105,21 @@ describe("plateToMarkdown", () => {
   })
 
   it("is idempotent on the core markdown-mappable subset", () => {
-    const byId = new Map(goldenDocumentValue.map((node) => [node.id, node]))
+    const byId = new Map(testDocumentValue.map((node: any) => [node.id, node]))
     const core = [
-      "golden-h1",
-      "golden-p-marks",
-      "golden-ul-1",
-      "golden-ul-2",
-      "golden-ul-3",
-      "golden-ol-1",
-      "golden-todo-1",
-      "golden-todo-2",
-      "golden-quote",
-      "golden-hr",
-      "golden-image",
-      "golden-code",
-      "golden-table",
+      "test-h1",
+      "test-marks",
+      "test-ul-1",
+      "test-ul-2",
+      "test-ul-3",
+      "test-ol",
+      "test-todo-1",
+      "test-todo-2",
+      "test-quote",
+      "test-hr",
+      "test-image",
+      "test-code",
+      "test-table",
     ].map((id) => byId.get(id)!)
     const first = plateToMarkdown(core)
     const second = plateToMarkdown(markdownToPlateValue(first))

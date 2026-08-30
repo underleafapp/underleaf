@@ -47,8 +47,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return json({ error: "Folder not found" }, 404, cors)
     }
 
+    const includeTrash = ["1", "true", "yes"].includes(new URL(request.url).searchParams.get("include_trash") ?? new URL(request.url).searchParams.get("includeTrash") ?? "")
     const drafts = await env.DB.prepare(
-      "SELECT id, title, updated_at, node_count, version, folder_id FROM drafts WHERE user_id = ? AND document_version = 2 AND folder_id = ? ORDER BY updated_at DESC"
+      `SELECT id, title, updated_at, node_count, version, folder_id, starred_at, trashed_at FROM drafts WHERE user_id = ? AND document_version = 2 AND folder_id = ?${includeTrash ? "" : " AND trashed_at IS NULL"} ORDER BY updated_at DESC`
     ).bind(userId, folderId).all<{
       id: string
       title: string
@@ -56,6 +57,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       node_count: number
       version: number
       folder_id: string | null
+      starred_at: number | null
+      trashed_at: number | null
     }>()
 
     const subfolders = await env.DB.prepare(
@@ -88,6 +91,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         nodeCount: r.node_count,
         version: r.version ?? 1,
         folderId: r.folder_id,
+        starred: Boolean(r.starred_at),
+        trashed: Boolean(r.trashed_at),
+        starredAt: r.starred_at ?? null,
+        trashedAt: r.trashed_at ?? null,
       })),
       subfolders: (subfolders.results ?? []).map(r => ({
         id: r.id,

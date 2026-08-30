@@ -50,13 +50,14 @@ import {
   deleteDrafts,
   renameDraft,
   duplicateDraft,
+  updateDraftMetadata,
   type DraftMeta,
 } from "@/editor/document/repository"
-import { useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import { guides } from "@/lib/help-content"
 import { logger } from "@/lib/client-logger"
-import { isMacOS } from "@/lib/desktop-env"
+import { isDesktop, isMacOS } from "@/lib/desktop-env"
 import {
   getPinnedDraftIds,
   toggleDraftPinned,
@@ -119,25 +120,31 @@ export function AppSidebar({
   const [upgrading, setUpgrading] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
 
-  // Local storage state for pinned favorites, trashed docs, and expanded folders
-  const [pinnedIds, setPinnedIds] = useState<string[]>(() => getPinnedDraftIds())
-  const [trashedList, setTrashedList] = useState<TrashedDraftMeta[]>(() => getTrashedDrafts())
+  // Native desktop documents do not have a server metadata endpoint. Keep the
+  // old local metadata store as a narrowly scoped fallback for that surface;
+  // web state below comes exclusively from the draft metadata query.
+  const desktop = isDesktop()
+  const [desktopPinnedIds, setDesktopPinnedIds] = useState<string[]>(() => desktop ? getPinnedDraftIds() : [])
+  const [desktopTrashedList, setDesktopTrashedList] = useState<TrashedDraftMeta[]>(() => desktop ? getTrashedDrafts() : [])
   const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(
     () => new Set(getExpandedFolderIds())
   )
 
-  // Refresh pinned, trashed and expanded on focus
+  // Refresh desktop-only metadata and expanded folders on focus.
   useEffect(() => {
     const handleFocus = () => {
-      setPinnedIds(getPinnedDraftIds())
-      setTrashedList(getTrashedDrafts())
+      if (desktop) {
+        setDesktopPinnedIds(getPinnedDraftIds())
+        setDesktopTrashedList(getTrashedDrafts())
+      }
       setExpandedFolderIds(new Set(getExpandedFolderIds()))
     }
     window.addEventListener("focus", handleFocus)
     return () => window.removeEventListener("focus", handleFocus)
-  }, [])
+  }, [desktop])
 
   const { data: draftMetas = [] } = useDraftMetas()
+  const { data: trashedDraftMetas = [] } = useDraftMetas({ trashedOnly: true, enabled: !desktop })
   const { data: folders = [] } = useFolders()
   const moveDraftsMutation = useMoveDraftsToFolder()
 
@@ -149,13 +156,32 @@ export function AppSidebar({
     },
   })
 
-  // Filter out trashed drafts from active list
+  const trashedList = useMemo<TrashedDraftMeta[]>(() => {
+    if (desktop) return desktopTrashedList
+    return trashedDraftMetas
+      .filter((draft) => draft.trashed === true || draft.isTrashed === true)
+      .map((draft) => ({
+        id: draft.id,
+        title: draft.title || "Untitled",
+        updatedAt: draft.updatedAt,
+        nodeCount: draft.nodeCount,
+        deletedAt: draft.deletedAt ?? draft.trashedAt ?? draft.updatedAt,
+      }))
+  }, [desktop, desktopTrashedList, trashedDraftMetas])
+
+  // The ordinary web list excludes trashed rows server-side. Keep this guard
+  // so the sidebar remains correct while an optimistic metadata update is in
+  // flight and for older desktop listing responses.
   const trashedIdSet = useMemo(() => new Set(trashedList.map((t) => t.id)), [trashedList])
   const activeDrafts = useMemo(
-    () => draftMetas.filter((d) => !trashedIdSet.has(d.id)),
+    () => draftMetas.filter((d) => !trashedIdSet.has(d.id) && d.trashed !== true && d.isTrashed !== true),
     [draftMetas, trashedIdSet]
   )
-  const pinnedIdSet = useMemo(() => new Set(pinnedIds), [pinnedIds])
+  const pinnedIdSet = useMemo(() => desktop
+    ? new Set(desktopPinnedIds)
+    : new Set(activeDrafts.filter((draft) => draft.starred === true || draft.isPinned === true).map((draft) => draft.id)),
+    [activeDrafts, desktop, desktopPinnedIds])
+  const pinnedIds = useMemo(() => [...pinnedIdSet], [pinnedIdSet])
 
   // Group drafts by folder
   const draftsByFolderId = useMemo(() => {
@@ -195,12 +221,9 @@ export function AppSidebar({
   const [renameTitle, setRenameTitle] = useState("")
   const [renaming, setRenaming] = useState(false)
 
-  // Current active draft from prop or URL
-  const currentDraftId = useMemo(() => {
-    if (activeDraftId) return activeDraftId
-    const searchParams = new URLSearchParams(location.search as unknown as string)
-    return searchParams.get("draft")
-  }, [activeDraftId, location.search])
+  // The editor route owns typed draft selection and passes it down explicitly.
+  // Home/sidebar instances without an editor simply have no selected draft.
+  const currentDraftId = activeDraftId ?? null
 
   // Auto-expand folder containing active draft
   useEffect(() => {
@@ -216,6 +239,42 @@ export function AppSidebar({
     if (to === "/help") return location.pathname.startsWith("/help")
     return location.pathname === to
   }
+
+  const metadataMutation = useMutation({
+    mutationFn: async (patch: { ids: string[]; starred?: boolean; trashed?: boolean }) => {
+      await updateDraftMetadata(patch)
+    },
+    onMutate: async (patch) => {
+      await queryClient.cancelQueries({ queryKey: ["draft-metas"] })
+      const previous = queryClient.getQueriesData<DraftMeta[]>({ queryKey: ["draft-metas"] })
+      for (const [key, current] of previous) {
+        if (!current) continue
+        const trashedOnly = (key[1] as { trashedOnly?: boolean } | undefined)?.trashedOnly === true
+        queryClient.setQueryData<DraftMeta[]>(key, current
+          .map((draft) => {
+            if (!patch.ids.includes(draft.id)) return draft
+            return {
+              ...draft,
+              ...(patch.starred === undefined ? {} : { starred: patch.starred, isPinned: patch.starred }),
+              ...(patch.trashed === undefined ? {} : {
+                trashed: patch.trashed,
+                isTrashed: patch.trashed,
+                deletedAt: patch.trashed ? (draft.deletedAt ?? draft.trashedAt ?? Date.now()) : undefined,
+                trashedAt: patch.trashed ? (draft.trashedAt ?? draft.deletedAt ?? Date.now()) : null,
+              }),
+            }
+          })
+          .filter((draft) => trashedOnly
+            ? draft.trashed === true || draft.isTrashed === true
+            : draft.trashed !== true && draft.isTrashed !== true))
+      }
+      return { previous }
+    },
+    onError: (error, _patch, context) => {
+      context?.previous.forEach(([key, value]) => queryClient.setQueryData(key, value))
+      toast.error(error instanceof Error ? error.message : "Failed to update document")
+    },
+  })
 
   const q = searchQuery.toLowerCase().trim()
   const hasQuery = q.length > 0
@@ -251,8 +310,14 @@ export function AppSidebar({
 
   const handleTogglePin = (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    toggleDraftPinned(id)
-    setPinnedIds(getPinnedDraftIds())
+    if (desktop) {
+      toggleDraftPinned(id)
+      setDesktopPinnedIds(getPinnedDraftIds())
+      return
+    }
+    const draft = draftMetas.find((item) => item.id === id)
+    const starred = !(draft?.starred === true || draft?.isPinned === true)
+    metadataMutation.mutate({ ids: [id], starred })
   }
 
   const handleToggleFolderExpanded = (folderId: string) => {
@@ -306,27 +371,37 @@ export function AppSidebar({
   }
 
   const handleMoveToTrash = (d: DraftMeta) => {
-    moveToTrashStorage(d)
-    setPinnedIds(getPinnedDraftIds())
-    setTrashedList(getTrashedDrafts())
-    toast.success("Document moved to trash")
+    if (desktop) {
+      moveToTrashStorage(d)
+      setDesktopPinnedIds(getPinnedDraftIds())
+      setDesktopTrashedList(getTrashedDrafts())
+      toast.success("Document moved to trash")
+    } else {
+      metadataMutation.mutate({ ids: [d.id], starred: false, trashed: true })
+      toast.success("Document moved to trash")
+    }
     if (currentDraftId === d.id) {
       navigate({ to: "/home" })
     }
   }
 
   const handleRestoreFromTrash = (id: string) => {
-    const restored = restoreFromTrashStorage(id)
-    setTrashedList(getTrashedDrafts())
-    if (restored) {
-      toast.success("Document restored")
+    if (desktop) {
+      const restored = restoreFromTrashStorage(id)
+      setDesktopTrashedList(getTrashedDrafts())
+      if (restored) toast.success("Document restored")
+      return
     }
+    metadataMutation.mutate({ ids: [id], trashed: false })
+    toast.success("Document restored")
   }
 
   const handlePermanentDelete = async (id: string) => {
     try {
-      removeFromTrashStorage(id)
-      setTrashedList(getTrashedDrafts())
+      if (desktop) {
+        removeFromTrashStorage(id)
+        setDesktopTrashedList(getTrashedDrafts())
+      }
       await deleteDrafts([id])
       queryClient.setQueryData<DraftMeta[]>(["draft-metas"], (prev) =>
         prev?.filter((item) => item.id !== id) ?? prev
@@ -339,8 +414,8 @@ export function AppSidebar({
   }
 
   const handleEmptyTrash = async () => {
-    const ids = emptyTrashStorage()
-    setTrashedList([])
+    const ids = desktop ? emptyTrashStorage() : trashedList.map((draft) => draft.id)
+    if (desktop) setDesktopTrashedList([])
     if (ids.length === 0) return
     try {
       await deleteDrafts(ids)

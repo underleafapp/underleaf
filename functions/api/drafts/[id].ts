@@ -106,8 +106,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const draftRow = await env.DB.prepare(
-      "SELECT version, user_id, folder_id, document_version, object_key FROM drafts WHERE id = ?"
-    ).bind(draftId).first<{ version: number; user_id: string; folder_id: string | null; document_version: number; object_key: string | null }>()
+      "SELECT version, user_id, folder_id, document_version, object_key, starred_at, trashed_at FROM drafts WHERE id = ?"
+    ).bind(draftId).first<{ version: number; user_id: string; folder_id: string | null; document_version: number; object_key: string | null; starred_at?: number | null; trashed_at?: number | null }>()
 
     if (draftRow && draftRow.document_version !== 2) {
       return json({ error: "unsupported legacy format", code: "UNSUPPORTED_LEGACY_FORMAT" }, 415, cors)
@@ -133,7 +133,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     if (!validation.success) {
       return json({ error: "unsupported legacy format", code: "UNSUPPORTED_LEGACY_FORMAT" }, 415, cors)
     }
-    const response = json({ ...validation.data, _version: version, folderId }, 200, cors)
+    const response = json({
+      ...validation.data,
+      _version: version,
+      folderId,
+      starred: Boolean(draftRow.starred_at),
+      trashed: Boolean(draftRow.trashed_at),
+      starredAt: draftRow.starred_at ?? null,
+      trashedAt: draftRow.trashed_at ?? null,
+    }, 200, cors)
     response.headers.set("ETag", `\"draft-${version}\"`)
     return response
   } catch (err) {

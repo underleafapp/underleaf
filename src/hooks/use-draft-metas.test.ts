@@ -44,4 +44,13 @@ describe("useDraftMetas", () => {
     expect(result.current.isSuccess).toBe(false)
     expect(mockLoadDraftMetas).not.toHaveBeenCalled()
   })
+
+  it("requests only trashed metadata for the trash list", async () => {
+    mockLoadDraftMetas.mockResolvedValue([])
+
+    const { result } = renderHook(() => useDraftMetas({ trashedOnly: true }), { wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(mockLoadDraftMetas).toHaveBeenCalledWith({ includeTrashed: false, trashedOnly: true })
+  })
 })

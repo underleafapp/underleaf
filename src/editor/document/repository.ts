@@ -23,9 +23,26 @@ export interface DraftMeta {
   nodeCount: number
   version?: number
   folderId?: string | null
+  /** Server-backed sidebar metadata. */
+  starred?: boolean
+  trashed?: boolean
+  starredAt?: number | null
+  trashedAt?: number | null
+  /** Legacy/local aliases retained for native desktop metadata. */
   isPinned?: boolean
   isTrashed?: boolean
   deletedAt?: number
+}
+
+export interface DraftMetaListOptions {
+  includeTrashed?: boolean
+  trashedOnly?: boolean
+}
+
+export interface DraftMetadataPatch {
+  ids: string[]
+  starred?: boolean
+  trashed?: boolean
 }
 
 export function apiHeaders(): Record<string, string> {
@@ -34,13 +51,38 @@ export function apiHeaders(): Record<string, string> {
   }
 }
 
-export async function loadDraftMetas(): Promise<DraftMeta[]> {
+export async function loadDraftMetas(options: DraftMetaListOptions = {}): Promise<DraftMeta[]> {
   if (isDesktop()) return loadLocalDocumentMetas()
 
-  const response = await fetch(getApiUrl("/api/drafts"), { headers: apiHeaders(), credentials: "same-origin" })
+  const url = new URL(getApiUrl("/api/drafts"), typeof window !== "undefined" ? window.location.origin : undefined)
+  // The API accepts both snake_case and camelCase filters; use its concise
+  // public query name while keeping the client option explicit.
+  if (options.includeTrashed) url.searchParams.set("includeTrash", "true")
+  if (options.trashedOnly) url.searchParams.set("trash", "only")
+  const response = await fetch(url.toString(), { headers: apiHeaders(), credentials: "same-origin" })
   if (!response.ok) return []
   const data = await response.json() as { drafts?: DraftMeta[] }
   return (data.drafts ?? []).sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** Update sidebar metadata without sending a full document payload. */
+export async function updateDraftMetadata({ ids, starred, trashed }: DraftMetadataPatch): Promise<void> {
+  const uniqueIds = [...new Set(ids.filter((id) => typeof id === "string" && id.length > 0))]
+  if (uniqueIds.length === 0 || (starred === undefined && trashed === undefined)) return
+
+  if (isDesktop()) return
+  const response = await fetch(getApiUrl("/api/drafts/metadata"), {
+    method: "PATCH",
+    headers: apiHeaders(),
+    credentials: "same-origin",
+    body: JSON.stringify({ ids: uniqueIds, starred, trashed }),
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as Record<string, unknown>
+    throw new DocumentRepositoryError(
+      typeof body.error === "string" ? body.error : `Failed to update document metadata (${response.status})`,
+    )
+  }
 }
 
 async function loadForMutation(id: string) {

@@ -1,11 +1,55 @@
 import { describe, expect, it } from "vitest"
-import { goldenDocumentValue } from "../golden-document"
 import { plateToTypst } from "./serialize-document"
 import { renderNode, typstNodeRenderers } from "./serialize-node"
 import { applyVariables, convertLatexMathSafely, serializeInline } from "./serialize-text"
 import { CALLOUT_VARIANTS, TYPST_BLOCK_TYPES, normalizeCalloutVariant } from "./contract"
 
 const ctx = { options: {}, variables: [], diagnostics: [], footnotes: new Map<string, string>(), assets: new Map() }
+
+const testDocumentValue = [
+  { id: "test-h1", type: "h1", children: [{ text: "Golden document" }] },
+  {
+    id: "test-marks",
+    type: "p",
+    children: [
+      { text: "Plain " },
+      { text: "bold", bold: true },
+      { text: ", " },
+      { text: "italic", italic: true },
+      { text: ", " },
+      { text: "underline", underline: true },
+      { text: ", " },
+      { text: "strikethrough", strikethrough: true },
+      { text: ", " },
+      { text: "highlight", highlight: true },
+      { text: ", " },
+      { text: "inline-code", code: true },
+      { text: ", plus a " },
+      { type: "a", url: "https://underleaf.dev", target: "_blank", children: [{ text: "link" }] },
+    ],
+  },
+  { id: "test-h2", type: "h2", children: [{ text: "Lists" }] },
+  { id: "test-ul", type: "p", indent: 1, listStyleType: "disc", children: [{ text: "Bullet one" }] },
+  { id: "test-todo-1", type: "p", indent: 1, listStyleType: "todo", checked: true, children: [{ text: "Shipped task" }] },
+  { id: "test-todo-2", type: "p", indent: 1, listStyleType: "todo", checked: false, children: [{ text: "Open task" }] },
+  { id: "test-ol", type: "p", indent: 1, listStyleType: "decimal", children: [{ text: "Numbered step" }] },
+  { id: "test-quote", type: "blockquote", children: [{ type: "p", children: [{ text: "A quoted line." }] }] },
+  { id: "test-code", type: "code_block", lang: "ts", children: [{ type: "code_line", children: [{ text: "const doc = editor.children" }] }, { type: "code_line", children: [{ text: "save(doc)" }] }] },
+  {
+    id: "test-table",
+    type: "table",
+    children: [{
+      id: "test-row",
+      type: "tr",
+      children: [
+        { id: "test-th-1", type: "th", children: [{ type: "p", children: [{ text: "Format" }] }] },
+        { id: "test-th-2", type: "th", children: [{ type: "p", children: [{ text: "Round trip" }] }] },
+      ],
+    }],
+  },
+  { id: "test-equation", type: "equation", texExpression: "E = mc^2", children: [{ text: "" }] },
+  { id: "test-inline-equation", type: "p", children: [{ text: "Inline math " }, { type: "inline_equation", texExpression: "a^2 + b^2 = c^2", children: [{ text: "" }] }] },
+] as any
 
 describe("plateToTypst", () => {
   it("leaves headings unnumbered by default", () => {
@@ -23,7 +67,7 @@ describe("plateToTypst", () => {
   })
 
   it("serializes page setup, headings, text marks and links", () => {
-    const { source, sourceMap } = plateToTypst(goldenDocumentValue, {
+    const { source, sourceMap } = plateToTypst(testDocumentValue, {
       title: "Golden Doc",
       publishing: {
         paperSize: "a4",
@@ -47,11 +91,11 @@ describe("plateToTypst", () => {
     expect(source).toContain("`inline-code`")
     expect(source).toContain('#link("https://underleaf.dev")[link]')
     expect(sourceMap.length).toBeGreaterThan(0)
-    expect(sourceMap.some((entry) => entry.blockId === "golden-h1")).toBe(true)
+    expect(sourceMap.some((entry) => entry.blockId === "test-h1")).toBe(true)
   })
 
   it("serializes lists and todos with indent structure", () => {
-    const { source } = plateToTypst(goldenDocumentValue)
+    const { source } = plateToTypst(testDocumentValue)
     expect(source).toContain("#list(")
     expect(source).toContain("marker: [•]")
     expect(source).toContain("☑ Shipped task")
@@ -60,7 +104,7 @@ describe("plateToTypst", () => {
   })
 
   it("serializes quotes, code blocks, tables and math", () => {
-    const { source } = plateToTypst(goldenDocumentValue)
+    const { source } = plateToTypst(testDocumentValue)
     expect(source).toContain("#block(")
     expect(source).toContain("A quoted line.")
     expect(source).toContain("```ts")
@@ -88,7 +132,7 @@ describe("plateToTypst", () => {
   })
 
   it("serializes cover page when enabled in publishing", () => {
-    const { source, sourceMap } = plateToTypst(goldenDocumentValue, {
+    const { source, sourceMap } = plateToTypst(testDocumentValue, {
       title: "Cover Title",
       publishing: {
         coverPage: {

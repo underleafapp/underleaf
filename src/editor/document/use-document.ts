@@ -33,11 +33,6 @@ const CLOUD_SYNC_IDLE_MS = 1_500
 const MAX_CLOUD_SYNC_INTERVAL_MS = 30_000
 const SNAPSHOT_INTERVAL_MS = 5 * 60_000
 
-function getDraftIdFromUrl(): string | null {
-  if (typeof window === "undefined") return null
-  return new URLSearchParams(window.location.search).get("draft")
-}
-
 /**
  * Persisted content is the live editor value (`editor.children`). The Zod
  * boundary only requires id/type on top-level nodes — the same contract the
@@ -47,21 +42,12 @@ function toDocumentContent(children: unknown): DocumentContent {
   return children as DocumentContent
 }
 
-function syncDraftUrl(draftId: string): void {
-  if (typeof window === "undefined") return
-  const url = new URL(window.location.href)
-  url.searchParams.set("draft", draftId)
-  // These parameters describe how the document was created, not how it
-  // should be opened. Leaving them in the URL makes every later hydration
-  // treat the persisted draft as a fresh document again.
-  url.searchParams.delete("isNew")
-  url.searchParams.delete("new")
-  url.searchParams.delete("template")
-  window.history.replaceState(window.history.state, "", url)
-}
-
 export interface UseDocumentOptions {
   selectedDraftId?: string
+  templateId?: string
+  folderId?: string
+  isNew?: boolean
+  onDraftIdChange?: (draftId: string) => void
 }
 
 export interface UseDocumentResult {
@@ -87,7 +73,11 @@ export interface UseDocumentResult {
  * and `useDocumentAutosave(editor)` persists `editor.children` directly.
  */
 export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult {
-  const requestedId = options.selectedDraftId ?? getDraftIdFromUrl()
+  const requestedId = options.selectedDraftId
+  const templateId = options.templateId
+  const folderId = options.folderId ?? null
+  const creationRequested = options.isNew === true
+  const onDraftIdChange = options.onDraftIdChange
 
   const isLoaded = useDocumentStore((s) => s.isLoaded)
   const errorReason = useDocumentStore((s) => s.errorReason)
@@ -112,9 +102,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     cloudVersion?: number
   }, isCurrent: () => boolean = () => true) => {
     if (!isCurrent()) return
-    // Read creation metadata before syncDraftUrl removes its one-shot query
-    // parameters from the address bar.
-    const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
     initialContentRef.current = loaded.content
     useDocumentStore.getState().setDocumentIdentity(loaded.id, loaded.createdAt)
     useDocumentStore.getState().setFilePath(loaded.filePath ?? null)
@@ -130,18 +117,15 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       useDocumentStore.getState().setVariables(loaded.variables)
     }
     useDocumentStore.getState().setErrorReason(null)
-    syncDraftUrl(loaded.filePath ?? loaded.id)
     // A fresh document is immediately persisted so a later reload with
     // ?draft=... finds it instead of regenerating under a new key.
     if (loaded.content === null) {
-      const templateParam = searchParams?.get("template") || undefined
-      const def = templateParam ? getStartingTemplate(templateParam) : null
+      const def = templateId ? getStartingTemplate(templateId) : null
       const contentNodes = def ? templateToPlateValue(def) : createEmptyContent()
 
       initialContentRef.current = contentNodes
       const now = toIsoTimestamp()
-      const urlFolderId = searchParams?.get("folder") || null
-      const docFolderId = loaded.folderId !== undefined ? loaded.folderId : urlFolderId
+      const docFolderId = loaded.folderId !== undefined ? loaded.folderId : folderId
 
       const docPublishing: PublishingSettings = loaded.publishing ?? (def?.pdfDefaults ? {
         margin: def.pdfDefaults.margin as PublishingSettings["margin"],
@@ -181,12 +165,16 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
         const result: { version: number; filePath?: string } = isDesktop()
           ? await saveLocalDocumentV2(doc)
           : await saveDocumentV2(doc)
+        if (!isCurrent()) return
         if (result.filePath) {
           useDocumentStore.getState().setFilePath(result.filePath)
-          syncDraftUrl(result.filePath)
+          onDraftIdChange?.(result.filePath)
+        } else {
+          // A route without a concrete id (for example a desktop menu action)
+          // still needs to become reloadable once its first web save commits.
+          onDraftIdChange?.(loaded.id)
         }
         const { version } = result
-        if (!isCurrent()) return
         useDocumentStore.getState().setCloudVersion(version)
         useDocumentStore.getState().markSaved()
         useDocumentStore.getState().setSaveStatus("saved")
@@ -197,6 +185,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
         captureSentryExceptionDeferred(err instanceof Error ? err : new Error(String(err)), { context: "initialDocumentSave" })
       }
     } else {
+      onDraftIdChange?.(loaded.filePath ?? loaded.id)
       // Hydration itself is not an edit. The metadata setters above advance
       // the local revision, so acknowledge that revision before the editor
       // mounts and starts reporting real changes.
@@ -204,7 +193,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       useDocumentStore.getState().setSaveStatus("saved")
     }
     if (isCurrent()) useDocumentStore.getState().setIsLoaded(true)
-  }, [])
+  }, [folderId, onDraftIdChange, templateId])
 
   useEffect(() => {
     const state = useDocumentStore.getState()
@@ -218,10 +207,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     const isCurrent = () => generation === loadGenerationRef.current && !controller.signal.aborted
 
     ;(async () => {
-      const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
-      const urlFolderId = searchParams?.get("folder") || null
-      const creationRequested = searchParams?.get("isNew") === "true" || searchParams?.get("isNew") === "1"
-
       // Creation flags are one-shot hints. A concrete draft id wins for cloud
       // documents so a stale URL cannot overwrite an existing document with a
       // new template. Desktop creation flows use a temporary UUID before the
@@ -231,7 +216,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
           id: requestedId || crypto.randomUUID(),
           title: "Untitled document",
           content: null,
-          folderId: urlFolderId,
+          folderId,
           createdAt: null,
         }, isCurrent)
         if (!isCurrent()) return
@@ -262,6 +247,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
             id: requestedId || crypto.randomUUID(),
             title: "Untitled document",
             content: null,
+            folderId,
             createdAt: null,
           }, isCurrent)
           break
@@ -296,7 +282,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       }
     })
     return () => controller.abort()
-  }, [requestedId, hydrate])
+  }, [creationRequested, folderId, hydrate, requestedId])
 
   return {
     isLoaded,

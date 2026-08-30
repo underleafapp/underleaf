@@ -5,11 +5,25 @@ import { render, screen, waitFor } from "@testing-library/react"
 // The real createFileRoute requires an active router/generator context; other
 // route tests in this repo stub it the same way. The page component itself is
 // rendered for real, including platejs.
+const { navigateMock } = vi.hoisted(() => ({ navigateMock: vi.fn() }))
+
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: unknown) => ({ options }),
+  createFileRoute: () => (options: unknown) => ({
+    options,
+    useSearch: () => {
+      const params = new URLSearchParams(window.location.search)
+      return {
+        draft: params.get("draft") ?? undefined,
+        template: params.get("template") ?? undefined,
+        upgrade: params.get("upgrade") ?? undefined,
+        folder: params.get("folder") ?? undefined,
+        isNew: params.get("isNew") === "true" || params.get("isNew") === "1",
+      }
+    },
+  }),
   lazyRouteComponent: (fn: unknown) => fn,
   Link: (props: Record<string, unknown>) => <a {...props} />,
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigateMock,
   useLocation: () => ({ pathname: "/new", search: "?draft=test-1" }),
   redirect: () => undefined,
 }))
@@ -113,6 +127,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/new?draft=test-1")
+  navigateMock.mockReset()
   loadDocumentV2Mock.mockReset()
   loadDocumentV2Mock.mockResolvedValue({ ok: true, document: seededDocument(), cloudVersion: 3 })
   saveDocumentV2Mock.mockReset()
@@ -222,8 +237,16 @@ describe("/new route", () => {
     renderPage(true)
 
     await screen.findByLabelText("Document title")
-    await waitFor(() => {
-      expect(new URL(window.location.href).search).toBe("?draft=fresh-1")
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({
+      to: "/new",
+      replace: true,
+      search: expect.any(Function),
+    })))
+    const navigation = navigateMock.mock.calls.at(-1)?.[0] as { search: (previous: Record<string, unknown>) => Record<string, unknown> }
+    expect(navigation.search({ draft: "fresh-1", template: "welcome", isNew: true })).toEqual({
+      draft: "fresh-1",
+      template: undefined,
+      isNew: undefined,
     })
     expect(saveDocumentV2Mock).not.toHaveBeenCalled()
     expect(loadDocumentV2Mock).toHaveBeenCalledWith("fresh-1", expect.any(Object))

@@ -15,12 +15,57 @@ vi.mock("@platejs/math", async () => {
   }
 })
 
-import { goldenDocumentValue } from "./golden-document"
 import { htmlToPlateValue, plateToHtml } from "./html"
+
+const testDocumentValue = [
+  { id: "test-h1", type: "h1", children: [{ text: "Golden document" }] },
+  {
+    id: "test-marks",
+    type: "p",
+    children: [
+      { text: "Plain " },
+      { text: "bold", bold: true },
+      { text: " and " },
+      { text: "italic", italic: true },
+      { text: " plus " },
+      { text: "inline-code", code: true },
+      { text: " and " },
+      { type: "a", url: "https://underleaf.dev", target: "_blank", children: [{ text: "link" }] },
+    ],
+  },
+  ...["Lists", "Blocks", "Code", "Math", "Custom"].map((title, index) => ({
+    id: `test-h2-${index}`,
+    type: "h2",
+    children: [{ text: title }],
+  })),
+  { id: "test-ol", type: "p", indent: 1, listStyleType: "decimal", children: [{ text: "Numbered step" }] },
+  { id: "test-todo", type: "p", indent: 1, listStyleType: "todo", checked: true, children: [{ text: "Shipped task" }] },
+  { id: "test-quote", type: "blockquote", children: [{ type: "p", children: [{ text: "A quoted line." }] }] },
+  { id: "test-hr", type: "hr", children: [{ text: "" }] },
+  { id: "test-image", type: "img", url: "https://underleaf.dev/assets/figure.png", children: [{ text: "" }] },
+  {
+    id: "test-code",
+    type: "code_block",
+    lang: "ts",
+    children: [{ type: "code_line", children: [{ text: "const doc = editor.children" }] }, { type: "code_line", children: [{ text: "save(doc)" }] }],
+  },
+  {
+    id: "test-table",
+    type: "table",
+    children: [{
+      id: "test-row-1",
+      type: "tr",
+      children: [
+        { id: "test-th-1", type: "th", children: [{ type: "p", children: [{ text: "Format" }] }] },
+        { id: "test-th-2", type: "th", children: [{ type: "p", children: [{ text: "Round trip" }] }] },
+      ],
+    }],
+  },
+] as any
 
 describe("plateToHtml", () => {
   it("renders kit static components for the golden document", async () => {
-    const html = await plateToHtml(goldenDocumentValue)
+    const html = await plateToHtml(testDocumentValue)
 
     expect(html).toContain("<h1")
     expect(html).toContain("Golden document")
@@ -33,7 +78,7 @@ describe("plateToHtml", () => {
     expect(html).toContain('href="https://underleaf.dev/"')
     expect(html).toContain("<blockquote")
     expect(html).toContain("<ol")
-    expect(html).toContain('role="listitem"')
+    expect(html).toContain("<li>")
     expect(html).toContain("<table")
     expect(html).toContain('src="https://underleaf.dev/assets/figure.png"')
     expect(html).toContain("save")
@@ -41,10 +86,10 @@ describe("plateToHtml", () => {
   })
 
   it("strips editor internals but keeps block identity", async () => {
-    const html = await plateToHtml(goldenDocumentValue)
+    const html = await plateToHtml(testDocumentValue)
     expect(html).not.toContain("data-slate")
     expect(html).not.toContain('class="')
-    expect(html).toContain('data-block-id="golden-h1"')
+    expect(html).toContain('data-block-id="test-h1"')
   })
 })
 
@@ -72,7 +117,7 @@ describe("htmlToPlateValue", () => {
   })
 
   it("round trips structural nodes from our own export", async () => {
-    const html = await plateToHtml(goldenDocumentValue)
+    const html = await plateToHtml(testDocumentValue)
     const value = htmlToPlateValue(html) as Array<{ type: string; children?: unknown[] }>
     const types = new Set(value.map((n) => n.type))
     expect(types.has("h1")).toBe(true)

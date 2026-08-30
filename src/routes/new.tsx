@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { useCallback } from "react"
 
 import { DocumentEditorPage } from "@/components/document-editor-page"
 import { ErrorBoundary } from "@/components/error-boundary"
@@ -23,7 +24,33 @@ export const Route = createFileRoute("/new")({
  * export, AI and publishing operate on the live Plate value.
  */
 function NewAssignment() {
-  return <DocumentEditorPage />
+  const navigate = useNavigate()
+  const search = Route.useSearch()
+  const handleDraftIdChange = useCallback(
+    (draftId: string) => {
+      void navigate({
+        to: "/new",
+        search: (previous) => ({
+          ...previous,
+          draft: draftId,
+          isNew: undefined,
+          template: undefined,
+        }),
+        replace: true,
+      })
+    },
+    [navigate],
+  )
+
+  return (
+    <DocumentEditorPage
+      selectedDraftId={search.draft}
+      templateId={search.template}
+      folderId={search.folder}
+      isNew={search.isNew}
+      onDraftIdChange={handleDraftIdChange}
+    />
+  )
 }
 
 function NewAssignmentWrapper() {

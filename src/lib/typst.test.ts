@@ -60,7 +60,6 @@ function okResponse(bodyBytes: Uint8Array = new Uint8Array([1, 2, 3, 4])) {
 let compileToPdf: typeof import("./typst")["compileToPdf"]
 let compileEquationPreview: typeof import("./typst")["compileEquationPreview"]
 let CompileErrorCls: typeof import("./typst")["CompileError"]
-let warmTypst: typeof import("./typst")["warmTypst"]
 let WASM_URLS: typeof import("./typst")["WASM_URLS"]
 let WASM_CACHE_NAME: typeof import("./typst")["WASM_CACHE_NAME"]
 let setTimeoutSpy: { mockRestore: () => void } | null = null
@@ -78,7 +77,6 @@ beforeEach(async () => {
   compileToPdf = mod.compileToPdf
   compileEquationPreview = mod.compileEquationPreview
   CompileErrorCls = mod.CompileError
-  warmTypst = mod.warmTypst
   WASM_URLS = mod.WASM_URLS
   WASM_CACHE_NAME = mod.WASM_CACHE_NAME
 })
@@ -850,97 +848,5 @@ describe("compileEquationPreview edge cases", () => {
     const longEq = "x + ".repeat(100) + "y"
     const result = await compileEquationPreview(longEq, true)
     expect(result).toBeInstanceOf(Uint8Array)
-  })
-})
-
-describe("warmTypst", () => {
-  it("can be imported in a worker without window or document", async () => {
-    vi.stubGlobal("window", undefined)
-    vi.stubGlobal("document", undefined)
-    vi.resetModules()
-
-    try {
-      await expect(import("./typst")).resolves.toBeDefined()
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it("schedules init via setTimeout fallback when requestIdleCallback unavailable", async () => {
-    vi.useFakeTimers()
-
-    warmTypst()
-
-    expect(mockTypst.setCompilerInitOptions).not.toHaveBeenCalled()
-
-    await vi.advanceTimersByTimeAsync(1000)
-
-    expect(mockTypst.setCompilerInitOptions).toHaveBeenCalled()
-  })
-
-  it("triggers init on pointerover interaction", async () => {
-    warmTypst()
-
-    document.dispatchEvent(new Event("pointerover"))
-
-    await vi.waitFor(() => {
-      expect(mockTypst.setCompilerInitOptions).toHaveBeenCalled()
-    })
-  })
-
-  it("triggers init on touchstart interaction", async () => {
-    warmTypst()
-
-    document.dispatchEvent(new Event("touchstart"))
-
-    await vi.waitFor(() => {
-      expect(mockTypst.setCompilerInitOptions).toHaveBeenCalled()
-    })
-  })
-
-  it("triggers init on keydown interaction", async () => {
-    warmTypst()
-
-    document.dispatchEvent(new Event("keydown"))
-
-    await vi.waitFor(() => {
-      expect(mockTypst.setCompilerInitOptions).toHaveBeenCalled()
-    })
-  })
-
-  it("triggers init on mousedown interaction", async () => {
-    warmTypst()
-
-    document.dispatchEvent(new Event("mousedown"))
-
-    await vi.waitFor(() => {
-      expect(mockTypst.setCompilerInitOptions).toHaveBeenCalled()
-    })
-  })
-
-  it("removes interaction listeners after first trigger", async () => {
-    warmTypst()
-
-    document.dispatchEvent(new Event("pointerover"))
-
-    await vi.waitFor(() => {
-      expect(mockTypst.setCompilerInitOptions).toHaveBeenCalledTimes(1)
-    })
-
-    const callCount = mockTypst.setCompilerInitOptions.mock.calls.length
-
-    document.dispatchEvent(new Event("pointerover"))
-
-    expect(mockTypst.setCompilerInitOptions).toHaveBeenCalledTimes(callCount)
-  })
-
-  it("does not re-initialize if already ready", async () => {
-    await compileToPdf("#test")
-
-    mockTypst.setCompilerInitOptions.mockClear()
-
-    warmTypst()
-
-    expect(mockTypst.setCompilerInitOptions).not.toHaveBeenCalled()
   })
 })

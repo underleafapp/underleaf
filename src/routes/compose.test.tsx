@@ -6,7 +6,18 @@ import userEvent from "@testing-library/user-event"
 // route tests in this repo stub it the same way. The page component itself is
 // rendered for real, including platejs.
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: unknown) => ({ options }),
+  createFileRoute: () => (options: unknown) => ({
+    options,
+    useSearch: () => {
+      const params = new URLSearchParams(window.location.search)
+      return {
+        draft: params.get("draft") ?? undefined,
+        template: params.get("template") ?? undefined,
+        folder: params.get("folder") ?? undefined,
+        isNew: params.get("isNew") === "true" || params.get("isNew") === "1",
+      }
+    },
+  }),
   lazyRouteComponent: (fn: unknown) => fn,
   Link: (props: Record<string, unknown>) => <a {...props} />,
   useNavigate: () => vi.fn(),
@@ -54,7 +65,9 @@ vi.mock("react-tweet", () => ({
 // hitting a network. Persistence itself is covered by the storage tests.
 vi.mock("@/editor/document/storage", async () => {
   const actual = await vi.importActual<typeof import("@/editor/document/storage")>("@/editor/document/storage")
-  const { sampleDocumentValue } = await import("@/editor/document/sample")
+  const sampleDocumentValue = [
+    { id: "sample-p", type: "p", children: [{ text: "Sample document" }] },
+  ]
   const sample = {
     version: 2,
     id: "test-1",
@@ -138,17 +151,17 @@ describe("ComposePage", () => {
     expect(title).toHaveValue("Untitled document")
   })
 
-  it("renders the sample heading content", async () => {
+  it("renders the local fixture content", async () => {
     renderPage()
-    // The heading text also appears in the TOC block's generated list.
     await waitFor(() => {
-      expect(screen.getAllByText("Welcome to Underleaf").length).toBeGreaterThanOrEqual(1)
+      expect(screen.getAllByText("Sample document").length).toBeGreaterThanOrEqual(1)
     })
   })
 
-  it("renders the callout block", async () => {
+  it("renders only the local fixture rather than a shared sample document", async () => {
     renderPage()
-    expect(await screen.findByText("A callout — click the icon to change it.")).toBeInTheDocument()
+    expect(await screen.findByText("Sample document")).toBeInTheDocument()
+    expect(screen.queryByText("Welcome to Underleaf")).not.toBeInTheDocument()
   })
 
   it("renders a Slate editable surface", async () => {

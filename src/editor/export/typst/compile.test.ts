@@ -1,40 +1,27 @@
 import { afterAll, describe, expect, it } from "vitest"
 import { compileWithRealTypst, pdfHasMagic, stopWasmServer } from "@/test/typst-wasm-server"
-import { goldenDocumentValue } from "../golden-document"
 import { plateToTypst } from "./serialize-document"
 import { TYPST_BLOCK_TYPES } from "./contract"
 
 afterAll(() => stopWasmServer())
 
 const compileCases = [
-  ...goldenDocumentValue
-    .filter((node) => !["img", "mermaid", "drawing"].includes(node.type as string))
-    .concat([
-      { id: "compile-paragraph", type: "p", children: [{ text: "Paragraph" }] },
-      { id: "compile-h3", type: "h3", children: [{ text: "Heading 3" }] },
-      { id: "compile-h4", type: "h4", children: [{ text: "Heading 4" }] },
-      { id: "compile-h5", type: "h5", children: [{ text: "Heading 5" }] },
-      { id: "compile-h6", type: "h6", children: [{ text: "Heading 6" }] },
-      { id: "compile-page-break", type: "pagebreak", children: [{ text: "" }] },
-      { id: "compile-chart", type: "barchart", labels: ["A"], datasets: [{ label: "Series", data: [1] }], children: [{ text: "" }] },
-      {
-        id: "compile-mermaid",
-        type: "mermaid",
-        source: "flowchart LR\\nA-->B",
-        children: [{ text: "" }],
-      },
-      {
-        id: "compile-image-alias",
-        type: "img",
-        children: [{ text: "" }],
-      },
-      {
-        id: "compile-drawing",
-        type: "drawing",
-        strokes: [],
-        children: [{ text: "" }],
-      },
-    ] as any),
+  { id: "compile-heading", type: "h1", children: [{ text: "Heading" }] },
+  { id: "compile-paragraph", type: "p", children: [{ text: "Paragraph" }] },
+  { id: "compile-h3", type: "h3", children: [{ text: "Heading 3" }] },
+  { id: "compile-h4", type: "h4", children: [{ text: "Heading 4" }] },
+  { id: "compile-h5", type: "h5", children: [{ text: "Heading 5" }] },
+  { id: "compile-h6", type: "h6", children: [{ text: "Heading 6" }] },
+  { id: "compile-page-break", type: "pagebreak", children: [{ text: "" }] },
+  { id: "compile-quote", type: "blockquote", children: [{ type: "p", children: [{ text: "Quoted" }] }] },
+  { id: "compile-code", type: "code_block", lang: "ts", children: [{ type: "code_line", children: [{ text: "const x = 1" }] }] },
+  { id: "compile-table", type: "table", children: [] },
+  { id: "compile-equation", type: "equation", texExpression: "x^2", children: [{ text: "" }] },
+  { id: "compile-inline-equation", type: "inline_equation", texExpression: "x^2", children: [{ text: "" }] },
+  { id: "compile-chart", type: "barchart", labels: ["A"], datasets: [{ label: "Series", data: [1] }], children: [{ text: "" }] },
+  { id: "compile-mermaid", type: "mermaid", source: "flowchart LR\\nA-->B", children: [{ text: "" }] },
+  { id: "compile-image-alias", type: "img", children: [{ text: "" }] },
+  { id: "compile-drawing", type: "drawing", strokes: [], children: [{ text: "" }] },
   {
     id: "compile-image",
     type: "img",

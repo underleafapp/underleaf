@@ -42,8 +42,21 @@ const DocumentConflictDialog = lazy(() => import('@/components/document-conflict
  * Provides distraction-free document composition, an optional right-side
  * workspace for PDF preview and AI assistance, and real-time formatting.
  */
-export function DocumentEditorPage() {
-  const document = useDocument();
+export interface DocumentEditorPageProps {
+  /** Draft id supplied by the route's typed search params. */
+  selectedDraftId?: string;
+  /** One-shot template id supplied when creating a draft. */
+  templateId?: string;
+  /** Folder to assign when creating a draft. */
+  folderId?: string;
+  /** One-shot creation hint used by desktop's temporary draft ids. */
+  isNew?: boolean;
+  /** Called when persistence resolves a temporary/native draft id. */
+  onDraftIdChange?: (draftId: string) => void;
+}
+
+export function DocumentEditorPage(props: DocumentEditorPageProps = {}) {
+  const document = useDocument(props);
   const navigate = useNavigate();
 
   if (!document.isLoaded) {
