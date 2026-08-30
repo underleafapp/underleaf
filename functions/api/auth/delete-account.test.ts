@@ -57,6 +57,7 @@ describe("delete-account onRequestPost", () => {
     vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 10 })
     const response = await onRequestPost(makeContext())
     expect(response.status).toBe(429)
+    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.any(Object), "unknown", 1, 60, "delete-account")
   })
 
   it("returns 401 when not authenticated", async () => {

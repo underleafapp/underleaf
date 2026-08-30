@@ -1,15 +1,39 @@
-import { getContextSessionUser } from "../utils/auth"
+import { getContextSessionUser, isAdminUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { validateDocument } from "../utils/document-validation"
-import { r2Key } from "../utils/drafts"
 import { migrateDocumentToCurrent } from "../../../src/editor/document/migration"
 
 interface Env {
   DB: D1Database
   DATA_BUCKET: R2Bucket
+  ADMIN_EMAILS?: string
+  ADMIN_USER_IDS?: string
 }
 
 const PAGE_SIZE = 100
+
+const CANONICAL_OBJECT = /^drafts\/([^/]+)\/([^/]+)\/(draft\.json|versions\/[^/]+\.json)$/
+
+async function latestCanonicalObject(
+  bucket: R2Bucket,
+  userId: string,
+  draftId: string,
+): Promise<R2Object | null> {
+  let cursor: string | undefined
+  let latest: R2Object | null = null
+  do {
+    const page = await bucket.list({ prefix: `drafts/${userId}/${draftId}/`, cursor, limit: 1000 })
+    for (const candidate of page.objects) {
+      if (!CANONICAL_OBJECT.test(candidate.key)) continue
+      if (!latest || candidate.uploaded.getTime() > latest.uploaded.getTime()
+        || (candidate.uploaded.getTime() === latest.uploaded.getTime() && candidate.key > latest.key)) {
+        latest = candidate
+      }
+    }
+    cursor = page.truncated ? page.cursor : undefined
+  } while (cursor)
+  return latest
+}
 
 /**
  * Repairs missing V2 D1 index rows without ever touching V1 objects. This is
@@ -19,7 +43,7 @@ const PAGE_SIZE = 100
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const cors = getCorsHeaders(context.request.headers.get("Origin"))
   const session = await getContextSessionUser(context).catch(() => null)
-  if (!session || session.user.whitelisted !== 1) return json({ error: "Not found" }, 404, cors)
+  if (!session || !isAdminUser(session.user, context.env)) return json({ error: "Not found" }, 404, cors)
 
   let cursor: string | undefined
   try {
@@ -31,20 +55,25 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   let indexed = 0
   let skipped = 0
   for (const object of listed.objects) {
-    const match = /^drafts\/([^/]+)\/([^/]+)\/draft\.json$/.exec(object.key)
+    // Current saves are immutable version objects. Keep accepting the
+    // pre-versioned draft.json layout so this repair can restore either
+    // generation after an index loss.
+    const match = CANONICAL_OBJECT.exec(object.key)
     if (!match) continue
     const [, userId, draftId] = match
-    const body = await context.env.DATA_BUCKET.get(object.key)
+    const latest = await latestCanonicalObject(context.env.DATA_BUCKET, userId, draftId)
+    if (!latest || latest.key !== object.key) continue
+    const body = await context.env.DATA_BUCKET.get(latest.key)
     if (!body) { skipped++; continue }
     const parsed = validateDocument(migrateDocumentToCurrent(await body.json()))
     if (!parsed.success || parsed.data.id !== draftId) { skipped++; continue }
     const existing = await context.env.DB.prepare("SELECT id FROM drafts WHERE id = ?").bind(draftId).first()
     if (existing) continue
-    const updatedAt = Number.isFinite(Date.parse(parsed.data.updatedAt)) ? Date.parse(parsed.data.updatedAt) : object.uploaded.getTime()
+    const updatedAt = Number.isFinite(Date.parse(parsed.data.updatedAt)) ? Date.parse(parsed.data.updatedAt) : latest.uploaded.getTime()
     const createdAt = Number.isFinite(Date.parse(parsed.data.createdAt)) ? Date.parse(parsed.data.createdAt) : updatedAt
     await context.env.DB.prepare(
       "INSERT INTO drafts (id, user_id, title, updated_at, created_at, version, folder_id, node_count, document_version, object_key) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 2, ?)",
-    ).bind(draftId, userId, parsed.data.title, updatedAt, createdAt, parsed.data.folderId ?? null, parsed.data.content.length, r2Key(userId, draftId)).run()
+    ).bind(draftId, userId, parsed.data.title, updatedAt, createdAt, parsed.data.folderId ?? null, parsed.data.content.length, latest.key).run()
     indexed++
   }
   return json({ indexed, skipped, cursor: listed.truncated ? listed.cursor : null, done: !listed.truncated }, 200, cors)

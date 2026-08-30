@@ -7,6 +7,14 @@ interface Env {
   GOOGLE_REDIRECT_URI: string
 }
 
+export const OAUTH_STATE_COOKIE = "__oauth_state"
+
+function serializeStateCookie(value: string, request: Request): string {
+  const parts = [`${OAUTH_STATE_COOKIE}=${value}`, "Path=/api/auth", "HttpOnly", "SameSite=Lax", "Max-Age=600"]
+  if (new URL(request.url).protocol === "https:") parts.push("Secure")
+  return parts.join("; ")
+}
+
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env, request } = context
 
@@ -22,8 +30,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   const state = crypto.randomUUID()
+  // Bind the provider callback to the browser that initiated this flow. KV
+  // alone is not sufficient: an attacker can otherwise start a flow for their
+  // own Google account and send the callback URL to a victim.
+  const browserBinding = crypto.randomUUID()
   try {
-    await env.AGENT_SESSIONS.put(`auth_state:${state}`, "google", { expirationTtl: 600 })
+    await env.AGENT_SESSIONS.put(`auth_state:${state}`, browserBinding, { expirationTtl: 600 })
   } catch (err) {
     console.error("[auth/google] failed to store OAuth state:", err)
     return new Response("Internal server error", { status: 500 })
@@ -43,6 +55,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   return new Response(null, {
     status: 302,
-    headers: { Location: url },
+    headers: {
+      Location: url,
+      "Set-Cookie": serializeStateCookie(browserBinding, request),
+    },
   })
 }

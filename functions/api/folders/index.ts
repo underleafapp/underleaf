@@ -110,8 +110,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (parentId) {
       let currentParentId: string | null = parentId
       let depth = 1
+      const visited = new Set<string>()
 
       while (currentParentId) {
+        if (visited.has(currentParentId)) {
+          return json({ error: "Folder hierarchy contains a cycle" }, 400, cors)
+        }
+        visited.add(currentParentId)
         const parentRow = await env.DB.prepare(
           "SELECT id, parent_id, user_id FROM folders WHERE id = ?"
         ).bind(currentParentId).first<{ id: string; parent_id: string | null; user_id: string }>()
@@ -120,11 +125,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           return json({ error: "Parent folder not found" }, 404, cors)
         }
 
-        depth += 1
-        if (depth > MAX_FOLDER_DEPTH) {
+        if (depth >= MAX_FOLDER_DEPTH) {
           return json({ error: `Maximum folder nesting depth of ${MAX_FOLDER_DEPTH} levels reached` }, 400, cors)
         }
 
+        depth += 1
         currentParentId = parentRow.parent_id
       }
     }

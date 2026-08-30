@@ -47,26 +47,29 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const week = getCurrentWeek()
   const now = Date.now()
 
-  const row = await env.DB.prepare(
-    "SELECT count FROM docx_exports WHERE user_id = ? AND week = ?"
-  ).bind(user.id, week).first<{ count: number }>()
+  // Reserve the slot atomically. A read followed by an increment lets
+  // concurrent tabs exceed the weekly limit.
+  const reservation = await env.DB.prepare(
+    `INSERT INTO docx_exports (user_id, week, count, updated_at)
+     VALUES (?, ?, 1, ?)
+     ON CONFLICT(user_id, week) DO UPDATE SET
+       count = count + 1,
+       updated_at = ?
+     WHERE count < ?`
+  ).bind(user.id, week, now, now, limit).run()
 
-  const currentCount = row?.count ?? 0
-  if (currentCount >= limit) {
+  if ((reservation.meta?.changes ?? 0) === 0) {
     return new Response(JSON.stringify({ allowed: false, remaining: 0 }), {
       headers: { "Content-Type": "application/json", ...corsHeaders },
     })
   }
 
-  await env.DB.prepare(
-    `INSERT INTO docx_exports (user_id, week, count, updated_at)
-     VALUES (?, ?, 1, ?)
-     ON CONFLICT(user_id, week) DO UPDATE SET
-       count = count + 1,
-       updated_at = ?`
-  ).bind(user.id, week, now, now).run()
+  const row = await env.DB.prepare(
+    "SELECT count FROM docx_exports WHERE user_id = ? AND week = ?"
+  ).bind(user.id, week).first<{ count: number }>()
+  const currentCount = row?.count ?? 1
 
-  return new Response(JSON.stringify({ allowed: true, remaining: limit - currentCount - 1 }), {
+  return new Response(JSON.stringify({ allowed: true, remaining: limit - currentCount }), {
     headers: { "Content-Type": "application/json", ...corsHeaders },
   })
 }

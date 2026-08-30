@@ -45,9 +45,12 @@ const DATE_FNS_MAP: Record<string, string> = {
 }
 
 function applyDateFormat(formatStr: string, date: Date): string {
+  // Keep malformed user-authored formats from aborting the entire export.
+  // date-fns intentionally throws for protected/unknown tokens.
+  if (formatStr.length > 64) throw new RangeError("Date format is too long")
   let converted = formatStr
   for (const [our, dfns] of Object.entries(DATE_FNS_MAP)) {
-    converted = converted.replace(our, dfns)
+    converted = converted.replaceAll(our, dfns)
   }
   return format(date, converted)
 }
@@ -80,7 +83,11 @@ const VARIABLE_RE = /\{\{(\w+)(?::([^}]+))?\}\}/g
 
 function resolveSingleVariable(name: string, formatArg: string | undefined, context: VariableContext): string | null {
   if (name === "currentDate" && formatArg) {
-    return applyDateFormat(formatArg, new Date())
+    try {
+      return applyDateFormat(formatArg, new Date())
+    } catch {
+      return null
+    }
   }
   if (name === "currentDate") return context.builtIn.currentDate
   if (name === "currentYear") return context.builtIn.currentYear

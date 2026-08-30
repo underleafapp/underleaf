@@ -15,7 +15,7 @@ vi.mock("@platejs/math", async () => {
   }
 })
 
-import { htmlToPlateValue, plateToHtml } from "./html"
+import { htmlToPlateValue, plateToHtml, wrapHtmlDocument } from "./html"
 
 const testDocumentValue = [
   { id: "test-h1", type: "h1", children: [{ text: "Golden document" }] },
@@ -128,5 +128,17 @@ describe("htmlToPlateValue", () => {
     expect(types.has("code_block")).toBe(true)
     expect(types.has("table")).toBe(true)
     expect(value.filter((n) => n.type === "h2").length).toBe(5)
+  })
+})
+
+describe("wrapHtmlDocument", () => {
+  it("does not interpolate arbitrary font CSS or unsafe title markup", () => {
+    const html = wrapHtmlDocument("<p>Body</p>", {
+      title: "A & <B>",
+      fontFamily: 'x"; color:red; } body { display:none } /*',
+    })
+    expect(html).toContain("A &amp; &lt;B&gt;")
+    expect(html).not.toContain("color:red")
+    expect(html).toContain('font-family: "Latin Modern Roman";')
   })
 })

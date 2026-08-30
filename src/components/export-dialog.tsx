@@ -44,6 +44,7 @@ import { plateToHtml, wrapHtmlDocument } from '@/editor/export/html';
 import { useDocumentStore } from '@/editor/document/store';
 import type { UnderleafDocument } from '@/editor/document/schema';
 import { downloadBlob } from '@/lib/file-download';
+import { checkDocxExport } from '@/lib/payments';
 import { CompileError } from '@/lib/compile-errors';
 import { Analytics, trackEvent } from '@/lib/analytics';
 import { copyText } from '@/lib/clipboard';
@@ -320,6 +321,11 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const handleDownloadDocx = async () => {
     setIsExportingDocx(true);
     try {
+      const quota = await checkDocxExport();
+      if (!quota.allowed) {
+        toast.error('Your weekly DOCX export limit has been reached, or DOCX export requires an account.');
+        return;
+      }
       const blob = await plateToDocxBlob(editor.children as Value, {
         title,
         orientation: docxOrientation,

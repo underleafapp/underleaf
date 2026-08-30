@@ -24,8 +24,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   try {
     const raw = await env.AGENT_SESSIONS.get(`templates:${userId}`, "json")
@@ -47,8 +47,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   try {
     const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_TEMPLATE_SIZE + 64 * 1024)

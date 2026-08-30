@@ -88,7 +88,7 @@ describe("onRequestPost", () => {
     const env = context.env as any
     env.DB.prepare = vi.fn().mockReturnValue({
       bind: vi.fn().mockReturnValue({
-        first: vi.fn().mockResolvedValue({ key: "wh_123" }),
+        first: vi.fn().mockResolvedValue({ status: "processed", updated_at: Date.now() }),
         run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }),
       }),
     })
@@ -390,7 +390,7 @@ describe("onRequestPost", () => {
     expect(webhookUtils.activateSubscription).toHaveBeenCalled()
   })
 
-  it("tolerates idempotency insert failure via .catch(() => {})", async () => {
+  it("returns a retryable error when the idempotency store is unavailable", async () => {
     vi.mocked(webhookUtils.verifyWebhook).mockResolvedValue(true)
     vi.mocked(webhookUtils.activateSubscription).mockResolvedValue(undefined)
     const context = makeContext()
@@ -401,7 +401,7 @@ describe("onRequestPost", () => {
       bind: vi.fn().mockReturnValue({ first: firstMock, run: runMock }),
     })
     const response = await onRequestPost(context)
-    expect(response.status).toBe(200)
-    expect(webhookUtils.activateSubscription).toHaveBeenCalled()
+    expect(response.status).toBe(503)
+    expect(webhookUtils.activateSubscription).not.toHaveBeenCalled()
   })
 })

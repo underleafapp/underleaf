@@ -4,6 +4,7 @@ import { exportToDocx, importDocx } from "@platejs/docx-io"
 import { createStaticEditor } from "platejs/static"
 
 import { StaticEditorKit } from "@/editor/static-editor-kit"
+import { ensureContentIds } from "./markdown"
 
 export interface UnderleafDocxExportOptions {
   title?: string
@@ -57,5 +58,8 @@ export async function plateToDocxBlob(
 export async function docxToPlateValue(arrayBuffer: ArrayBuffer): Promise<Value> {
   const editor = createStaticEditor({ plugins: StaticEditorKit })
   const result = await importDocx(editor, arrayBuffer)
-  return result.nodes as Value
+  // Mammoth/Plate import nodes do not guarantee the V2 identity invariant.
+  // Normalize at the DOCX boundary so a direct save cannot be rejected or
+  // produce source-map collisions later.
+  return ensureContentIds(result.nodes as Value)
 }

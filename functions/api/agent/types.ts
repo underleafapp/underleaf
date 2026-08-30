@@ -47,6 +47,8 @@ export interface SessionMessagePart {
 
 export interface Session {
   id: string
+  /** Monotonic persistence revision used for optimistic concurrency. */
+  revision?: number
   draftId?: string
   messages: Array<{ role: "user" | "assistant" | "tool"; content: string | SessionMessagePart[] }>
   content: DocumentContent

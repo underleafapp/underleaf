@@ -14,6 +14,7 @@ import {
 } from "electron"
 import { mkdirSync, promises as fsp, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { pathToFileURL } from "node:url"
 import { createCodeRunManager } from "./code-run.ts"
 import {
   PathAuthorizer,
@@ -39,6 +40,7 @@ import { setupTray as wireTray, type TrayLike } from "./tray.ts"
 import { OPEN_FILE_CHANNEL, openFilePath } from "./open-file.ts"
 import { DEEP_LINK_PROTOCOL, parseDeepLink } from "./url-scheme.ts"
 import { buildContextMenuTemplate } from "./context-menu.ts"
+import { externalHttpUrl, isTrustedRendererNavigation } from "./navigation.ts"
 
 // Name the app properly for the About panel / macOS menu (affects userData
 // path: ~/Library/Application Support/Underleaf). Must run before ready.
@@ -100,6 +102,7 @@ function saveRecents(recents: string[]): void {
 const fsPort: FileSystemPort = {
   readFileText: (filePath) => fsp.readFile(filePath, "utf8"),
   writeFileText: (filePath, data) => fsp.writeFile(filePath, data, "utf8"),
+  writeFileTextExclusive: (filePath, data) => fsp.writeFile(filePath, data, { encoding: "utf8", flag: "wx" }),
   listFileNames: async (dir) => {
     const entries = await fsp.readdir(dir, { withFileTypes: true })
     return entries.filter((entry) => entry.isFile()).map((entry) => entry.name)
@@ -423,6 +426,9 @@ function initializeNativeChrome(): void {
 // ── Window ──────────────────────────────────────────────────
 
 function createWindow(): void {
+  const packagedRendererPath = path.join(__dirname, "..", "dist", "index.html")
+  const rendererUrl = process.env.ELECTRON_RENDERER_URL ?? "http://127.0.0.1:5173"
+  const trustedRendererUrl = app.isPackaged ? pathToFileURL(packagedRendererPath).href : rendererUrl
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -447,6 +453,29 @@ function createWindow(): void {
   })
   mainWindow = win
   rendererReady = false
+
+  // Never let an untrusted page replace the renderer that owns the native
+  // preload bridge.  A top-level document link still opens in the user's
+  // browser, preserving the expected external-link behaviour without giving
+  // the external page access to desktop IPC.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (!isTrustedRendererNavigation(url, trustedRendererUrl)) {
+      const external = externalHttpUrl(url)
+      if (external) void shell.openExternal(external)
+    }
+    return { action: "deny" }
+  })
+  const blockUntrustedNavigation = (event: Electron.Event, url: string) => {
+    if (isTrustedRendererNavigation(url, trustedRendererUrl)) return
+    event.preventDefault()
+    const external = externalHttpUrl(url)
+    if (external) void shell.openExternal(external)
+  }
+  win.webContents.on("will-navigate", blockUntrustedNavigation)
+  // A trusted same-origin endpoint may issue a 30x to an external provider
+  // (OAuth is the common case). `will-navigate` only covers the initial URL,
+  // so redirects require the same gate before they can replace the renderer.
+  win.webContents.on("will-redirect", blockUntrustedNavigation)
   win.once("ready-to-show", () => {
     win.show()
     console.info(`[main] ready-to-show ${Math.round(performance.now() - appStartTime)}ms`)
@@ -495,9 +524,9 @@ function createWindow(): void {
   })
 
   if (app.isPackaged) {
-    void win.loadFile(path.join(__dirname, "..", "dist", "index.html"))
+    void win.loadFile(packagedRendererPath)
   } else {
-    void win.loadURL(process.env.ELECTRON_RENDERER_URL ?? "http://127.0.0.1:5173")
+    void win.loadURL(rendererUrl)
   }
 }
 

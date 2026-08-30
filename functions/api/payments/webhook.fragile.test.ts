@@ -52,12 +52,12 @@ describe("webhook idempotency recovery", () => {
       prepare: vi.fn((sql: string) => {
         statements.push(sql)
         if (sql.startsWith("SELECT key")) {
-          return { bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue(null) })) }
+          return { bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue({ status: "processing", updated_at: Date.now() }) })) }
         }
         if (sql.startsWith("INSERT OR IGNORE")) {
           return { bind: vi.fn(() => ({ run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }) })) }
         }
-        if (sql.startsWith("DELETE FROM idempotency_keys")) {
+        if (sql.startsWith("UPDATE idempotency_keys SET status = 'failed'")) {
           return { bind: vi.fn(() => ({ run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }) })) }
         }
         throw new Error(`Unexpected SQL: ${sql}`)
@@ -69,16 +69,19 @@ describe("webhook idempotency recovery", () => {
     const response = await onRequestPost(makeContext(db))
 
     expect(response.status).toBe(500)
-    expect(statements.some((sql) => sql.startsWith("DELETE FROM idempotency_keys"))).toBe(true)
+    expect(statements.some((sql) => sql.startsWith("UPDATE idempotency_keys SET status = 'failed'"))).toBe(true)
   })
 
   it("does not process when another delivery wins the atomic idempotency claim", async () => {
     const db = {
       prepare: vi.fn((sql: string) => {
-        if (sql.startsWith("SELECT key")) {
-          return { bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue(null) })) }
+        if (sql.startsWith("SELECT status")) {
+          return { bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue({ status: "processing", updated_at: Date.now() }) })) }
         }
         if (sql.startsWith("INSERT OR IGNORE")) {
+          return { bind: vi.fn(() => ({ run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }) })) }
+        }
+        if (sql.startsWith("UPDATE idempotency_keys SET status = 'processing'")) {
           return { bind: vi.fn(() => ({ run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }) })) }
         }
         throw new Error(`Unexpected SQL: ${sql}`)
@@ -87,12 +90,11 @@ describe("webhook idempotency recovery", () => {
 
     const response = await onRequestPost(makeContext(db))
 
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ received: true })
+    expect(response.status).toBe(409)
     expect(webhookUtils.activateSubscription).not.toHaveBeenCalled()
   })
 
-  it("keeps processing when the idempotency store itself is unavailable", async () => {
+  it("returns a retryable error when the idempotency store itself is unavailable", async () => {
     const db = {
       prepare: vi.fn((sql: string) => {
         if (sql.startsWith("SELECT key")) {
@@ -109,7 +111,7 @@ describe("webhook idempotency recovery", () => {
 
     const response = await onRequestPost(makeContext(db))
 
-    expect(response.status).toBe(200)
-    expect(webhookUtils.activateSubscription).toHaveBeenCalledTimes(1)
+    expect(response.status).toBe(503)
+    expect(webhookUtils.activateSubscription).not.toHaveBeenCalled()
   })
 })

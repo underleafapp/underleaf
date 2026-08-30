@@ -8,38 +8,69 @@ export function draftVersionKey(userId: string, draftId: string, versionId: stri
   return `drafts/${userId}/${draftId}/versions/${versionId}.json`
 }
 
+export async function deleteDraftResources(
+  db: D1Database,
+  bucket: R2Bucket,
+  draftIds: string[],
+  userId: string,
+  xUserId: string
+): Promise<DeleteDraftStatus> {
+  const uniqueIds = [...new Set(draftIds.filter(Boolean))]
+  if (uniqueIds.length === 0) return "not-found"
+  const placeholders = uniqueIds.map(() => "?").join(",")
+  const rows = await db.prepare(
+    `SELECT id, user_id, document_version FROM drafts WHERE id IN (${placeholders})`,
+  ).bind(...uniqueIds).all<{ id: string; user_id: string; document_version?: number }>()
+  const drafts = (rows.results ?? []).filter((row) => row.document_version === 2)
+  if (drafts.length !== uniqueIds.length) return "not-found"
+  if (drafts.some((draft) => draft.user_id !== userId && draft.user_id !== xUserId)) return "forbidden"
+
+  // Enumerate all object keys before mutating D1. If listing fails, the
+  // database remains untouched and a retry can safely resume cleanup.
+  const objectKeys: string[] = []
+  for (const draft of drafts) {
+    const draftPrefix = `drafts/${draft.user_id}/${draft.id}/`
+    let cursor: string | undefined
+    do {
+      const listed = await bucket.list({ prefix: draftPrefix, cursor, limit: 1000 })
+      objectKeys.push(...listed.objects.map((object) => object.key))
+      cursor = listed.cursor
+    } while (cursor)
+  }
+
+  const uploadRows = await db.prepare(
+    `SELECT r2_key FROM uploads WHERE draft_id IN (${placeholders})`,
+  ).bind(...uniqueIds).all<{ r2_key: string }>()
+  objectKeys.push(...(uploadRows.results ?? []).map((row) => row.r2_key))
+  const uniqueObjectKeys = [...new Set(objectKeys)]
+  if (uniqueObjectKeys.length > 0) {
+    // R2 accepts a batch of keys, but keep batches bounded for large cleanup
+    // requests and provider-specific request-size limits.
+    for (let offset = 0; offset < uniqueObjectKeys.length; offset += 1000) {
+      await bucket.delete(uniqueObjectKeys.slice(offset, offset + 1000))
+    }
+  }
+
+  // D1 batches are atomic. R2 cleanup is intentionally completed first, so a
+  // failed database batch leaves rows available for a retry rather than
+  // leaving a partially purged set of documents.
+  const userIds = [...new Set(drafts.map((draft) => draft.user_id))]
+  if (userIds.length !== 1 || userIds[0] !== userId) return "forbidden"
+  await db.batch([
+    db.prepare(`DELETE FROM uploads WHERE draft_id IN (${placeholders})`).bind(...uniqueIds),
+    db.prepare(`DELETE FROM version_snapshots WHERE user_id = ? AND draft_id IN (${placeholders})`).bind(userId, ...uniqueIds),
+    db.prepare(`DELETE FROM drafts WHERE user_id = ? AND id IN (${placeholders})`).bind(userId, ...uniqueIds),
+  ])
+
+  return "ok"
+}
+
 export async function deleteDraftResource(
   db: D1Database,
   bucket: R2Bucket,
   draftId: string,
   userId: string,
-  xUserId: string
+  xUserId: string,
 ): Promise<DeleteDraftStatus> {
-  const draft = await db.prepare("SELECT user_id, document_version FROM drafts WHERE id = ?").bind(draftId).first<{ user_id: string; document_version?: number }>()
-  if (!draft || draft.document_version !== 2) return "not-found"
-  const ownerId = draft.user_id
-  if (ownerId !== userId && ownerId !== xUserId) return "forbidden"
-
-  const draftPrefix = `drafts/${ownerId}/${draftId}/`
-  let cursor: string | undefined
-  do {
-    const listed = await bucket.list({ prefix: draftPrefix, cursor, limit: 1000 })
-    if (listed.objects.length > 0) {
-      await bucket.delete(listed.objects.map(o => o.key))
-    }
-    cursor = listed.cursor
-  } while (cursor)
-
-  // Also clean up any upload rows registered for this draft (covers both
-  // draft-created and chat-created images associated with it).
-  const uploadRows = await db.prepare(
-    "SELECT r2_key FROM uploads WHERE draft_id = ?"
-  ).bind(draftId).all<{ r2_key: string }>()
-  if (uploadRows.results && uploadRows.results.length > 0) {
-    await bucket.delete(uploadRows.results.map(r => r.r2_key))
-  }
-  await db.prepare("DELETE FROM uploads WHERE draft_id = ?").bind(draftId).run()
-  await db.prepare("DELETE FROM drafts WHERE id = ? AND user_id = ?").bind(draftId, ownerId).run()
-
-  return "ok"
+  return deleteDraftResources(db, bucket, [draftId], userId, xUserId)
 }

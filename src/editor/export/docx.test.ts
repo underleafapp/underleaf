@@ -86,5 +86,6 @@ describe("plateToDocxBlob", () => {
     const serialized = JSON.stringify(value)
     expect(serialized).toContain("Imported heading")
     expect(serialized).toContain("Imported paragraph")
+    expect(value.every((node: any) => typeof node.id === "string" && node.id.length > 0)).toBe(true)
   })
 })

@@ -1,5 +1,6 @@
 import type { TElement, TText, Value } from "platejs"
 import type { TypstDiagnostic } from "@/lib/compile-errors"
+import type { VariableContext } from "@/lib/templates/variables"
 
 export type { TElement, TText, Value }
 
@@ -53,6 +54,8 @@ export interface TypstRenderContext {
   diagnostics: TypstDiagnostic[]
   footnotes: Map<string, string>
   assets: ReadonlyMap<string, SerializedAsset>
+  /** Full context enables built-in and formatted variables in body leaves. */
+  variableContext?: VariableContext
 }
 
 /**

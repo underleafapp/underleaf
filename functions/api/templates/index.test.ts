@@ -78,7 +78,9 @@ describe("onRequestGet", () => {
 
   it("returns 401 when not authenticated", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue(null)
-    const response = await onRequestGet(makeContext())
+    const response = await onRequestGet(makeContext({
+      request: new Request("https://example.com/api/templates", { headers: { "x-user-id": "u1" } }),
+    }))
     expect(response.status).toBe(401)
   })
 
@@ -136,7 +138,12 @@ describe("onRequestPost", () => {
 
   it("returns 401 when not authenticated", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue(null)
-    const response = await onRequestPost(makeContext({ request: makePostRequest({ id: "t1", name: "T" }) }))
+    const request = new Request("https://example.com/api/templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-user-id": "u1" },
+      body: JSON.stringify({ id: "t1", name: "T" }),
+    })
+    const response = await onRequestPost(makeContext({ request }))
     expect(response.status).toBe(401)
   })
 

@@ -218,6 +218,48 @@ describe("marketplace/index onRequestGet", () => {
     expect(bindMock.mock.calls[0].slice(0, 3)).toEqual([1.75, 1.75, "tmpl-5"])
   })
 
+  it("includes featured state in new cursors and compares it first", async () => {
+    const { db, allMock, prepareMock, bindMock } = chainableDb()
+    allMock.mockResolvedValue({
+      results: [
+        { id: "tmpl-1", name: "Alpha", featured: 1 },
+        { id: "tmpl-2", name: "Beta", featured: 0 },
+      ],
+    })
+    const first = await onRequestGet({
+      request: new Request("https://example.com/api/templates/marketplace?sort=name&limit=1"),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() }, params: {}, waitUntil: vi.fn(),
+    } as any)
+    const firstBody = await first.json() as { nextCursor: string }
+    expect(JSON.parse(atob(firstBody.nextCursor))).toMatchObject({ id: "tmpl-1", value: "Alpha", featured: 1 })
+
+    prepareMock.mockClear()
+    bindMock.mockClear()
+    await onRequestGet({
+      request: new Request(`https://example.com/api/templates/marketplace?sort=name&cursor=${encodeURIComponent(firstBody.nextCursor)}`),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() }, params: {}, waitUntil: vi.fn(),
+    } as any)
+    const sql = prepareMock.mock.calls[0][0] as string
+    expect(sql).toContain("featured < ?")
+    expect(sql).toContain("name > ?")
+    expect(bindMock.mock.calls[0].slice(0, 5)).toEqual([1, 1, "Alpha", "Alpha", "tmpl-1"])
+  })
+
+  it("uses an ascending value comparator for legacy name cursors", async () => {
+    const { db, allMock, prepareMock, bindMock } = chainableDb()
+    allMock.mockResolvedValue({ results: [] })
+    const cursor = btoa(JSON.stringify({ id: "tmpl-5", value: "Alpha" }))
+    await onRequestGet({
+      request: new Request(`https://example.com/api/templates/marketplace?sort=name&cursor=${cursor}`),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() }, params: {}, waitUntil: vi.fn(),
+    } as any)
+    expect(prepareMock.mock.calls[0][0]).toContain("name > ?")
+    expect(bindMock.mock.calls[0].slice(0, 3)).toEqual(["Alpha", "Alpha", "tmpl-5"])
+  })
+
   it("returns a score cursor for the top sort when more results exist", async () => {
     const { db, allMock } = chainableDb()
     allMock.mockResolvedValue({
@@ -240,7 +282,7 @@ describe("marketplace/index onRequestGet", () => {
     expect(body.templates).toHaveLength(1)
     expect(body.nextCursor).not.toBeNull()
     const decoded = JSON.parse(atob(body.nextCursor)) as { id: string; value: number }
-    expect(decoded).toEqual({ id: "tmpl-1", value: 5.5 })
+    expect(decoded).toEqual({ id: "tmpl-1", value: 5.5, featured: 0 })
   })
 
   it("attaches hasUpvoted for the signed-in user", async () => {

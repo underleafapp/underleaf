@@ -301,7 +301,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
 
 export interface UseDocumentAutosaveResult {
   onValueChange: () => void
-  saveNow: () => Promise<void>
+  saveNow: (options?: { keepalive?: boolean }) => Promise<void>
   discardPendingChanges: () => void
 }
 
@@ -319,7 +319,8 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
   const inFlightRef = useRef(false)
   const lastSnapshotTimeRef = useRef(0)
   const pendingSaveRef = useRef(false)
-  const scheduleSaveRef = useRef<(() => void) | null>(null)
+  const pendingKeepaliveRef = useRef(false)
+  const scheduleSaveRef = useRef<((options?: { keepalive?: boolean }) => void) | null>(null)
   const firstInputReportedRef = useRef(false)
   const lastSnapshotHashRef = useRef<string | null>(null)
   const lastToastAtRef = useRef(0)
@@ -346,6 +347,16 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     }
   }, [])
 
+  const canUseKeepalive = useCallback((): boolean => {
+    const document = currentDocument()
+    if (!document) return false
+    // Mirror storage.ts' body cap, including the small mutation-id overhead.
+    // Browsers reject oversized keepalive requests rather than reliably
+    // completing them after the page starts unloading.
+    const body = JSON.stringify({ ...document, clientVersion: useDocumentStore.getState().cloudVersion, mutationId: "m".repeat(36) })
+    return new Blob([body]).size <= 60_000
+  }, [currentDocument])
+
   const captureSnapshot = useCallback((document: UnderleafDocument, type: "auto_save" | "manual_save") => {
     const snapshotHash = `${document.title}|${JSON.stringify(document.content)}|${JSON.stringify(document.publishing)}|${JSON.stringify(document.variables)}`
     if (type === "auto_save" && snapshotHash === lastSnapshotHashRef.current) return
@@ -368,7 +379,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     })
   }, [])
 
-  const saveNow = useCallback(async (): Promise<void> => {
+  const saveNow = useCallback(async (options: { keepalive?: boolean } = {}): Promise<void> => {
     const s = useDocumentStore.getState()
     if (!s.id || s.id !== boundDocumentIdRef.current) return
     const revision = s.globalRevision
@@ -378,6 +389,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     }
     if (inFlightRef.current) {
       pendingSaveRef.current = true
+      pendingKeepaliveRef.current ||= options.keepalive === true
       return
     }
 
@@ -398,7 +410,11 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     try {
       const result: { version: number; filePath?: string } = s.filePath
         ? await saveLocalDocumentV2(document, { filePath: s.filePath })
-        : await saveDocumentV2(document, { clientVersion: s.cloudVersion, mutationId: crypto.randomUUID() })
+        : await saveDocumentV2(document, {
+          clientVersion: s.cloudVersion,
+          mutationId: crypto.randomUUID(),
+          keepalive: options.keepalive === true,
+        })
       const { version } = result
       if (result.filePath) s.setFilePath(result.filePath)
       s.setCloudVersion(version)
@@ -432,8 +448,10 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     } finally {
       inFlightRef.current = false
       if (pendingSaveRef.current || useDocumentStore.getState().globalRevision !== revision) {
+        const keepalive = pendingKeepaliveRef.current
         pendingSaveRef.current = false
-        scheduleSaveRef.current?.()
+        pendingKeepaliveRef.current = false
+        scheduleSaveRef.current?.({ keepalive })
       }
     }
   }, [captureSnapshot, currentDocument])
@@ -441,8 +459,13 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
   const debouncedSave = useDebouncedCallback(async () => {
     await saveNow()
   }, CLOUD_SYNC_IDLE_MS, { maxWait: MAX_CLOUD_SYNC_INTERVAL_MS })
-  scheduleSaveRef.current = () => {
-    void debouncedSave()
+  scheduleSaveRef.current = (options = {}) => {
+    if (options.keepalive) {
+      debouncedSave.cancel()
+      void saveNow(options)
+    } else {
+      void debouncedSave()
+    }
   }
 
   const onValueChange = useCallback(() => {
@@ -488,13 +511,14 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
 
   useEffect(() => {
     const flush = () => {
-      void debouncedSave.flush()
+      debouncedSave.cancel()
+      void saveNow({ keepalive: true })
     }
     return () => {
       flush()
       debouncedSave.cancel()
     }
-  }, [debouncedSave])
+  }, [debouncedSave, saveNow])
 
   // Page-hide + beforeunload best-effort saves. The editor keeps its own undo
   // history across saves, so a queued save always persists latest children.
@@ -503,33 +527,35 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       if (!document.hidden) return
       const s = useDocumentStore.getState()
       if (s.globalRevision === s.savedRevision) return
-      // Visibility saves use the same debounced queue as autosaves. This
-      // prevents two PUTs from sharing one cloud version and makes an
-      // in-flight autosave's pending revision win deterministically.
-      void debouncedSave.flush()
+      debouncedSave.cancel()
+      void saveNow({ keepalive: true })
     }
 
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       const s = useDocumentStore.getState()
       if (s.globalRevision === s.savedRevision) return
-      if (inFlightRef.current) {
-        pendingSaveRef.current = true
+      const keepalive = canUseKeepalive()
+      // A small payload can use a keepalive request without delaying
+      // navigation. Preserve the browser prompt fallback for oversized
+      // payloads and an already-running non-keepalive save, both of which
+      // cannot be made reliable after unload.
+      if (!keepalive || inFlightRef.current) {
         event.preventDefault()
         event.returnValue = ""
-        return
       }
-      event.preventDefault()
-      event.returnValue = ""
-      void debouncedSave.flush()
+      debouncedSave.cancel()
+      void saveNow({ keepalive })
     }
 
     document.addEventListener("visibilitychange", handleVisibility)
     window.addEventListener("beforeunload", handleBeforeUnload)
+    window.addEventListener("pagehide", handleVisibility)
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility)
       window.removeEventListener("beforeunload", handleBeforeUnload)
+      window.removeEventListener("pagehide", handleVisibility)
     }
-  }, [])
+  }, [canUseKeepalive, debouncedSave, saveNow])
 
   return { onValueChange, saveNow, discardPendingChanges }
 }

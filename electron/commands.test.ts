@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest"
 import path from "node:path"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, rmSync, mkdirSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import {
   COMMANDS,
@@ -13,6 +13,7 @@ import {
   writeUnderleafFile,
   getDocumentsDir,
   listDirectory,
+  moveFile,
   deleteFile,
   openExternal,
   writeTerminal,
@@ -38,6 +39,7 @@ function makeCtx(
   fs: {
     readFileText: Mock
     writeFileText: Mock
+    writeFileTextExclusive: Mock
     listFileNames: Mock
     unlink: Mock
     rm: Mock
@@ -60,6 +62,7 @@ function makeCtx(
   const fs = {
     readFileText: vi.fn(),
     writeFileText: vi.fn(),
+    writeFileTextExclusive: vi.fn(),
     listFileNames: vi.fn(),
     unlink: vi.fn(),
     rm: vi.fn(),
@@ -248,6 +251,22 @@ describe("PathAuthorizer edge cases", () => {
     const auth = new PathAuthorizer(docs, userData)
     expect(auth.isAuthorized(`${docs}\0evil`)).toBe(false)
   })
+
+  it("does not authorize a path through a symlink escaping the document root", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "authorizer-"))
+    const docs = path.join(root, "Documents", "Underleaf")
+    const outside = path.join(root, "outside")
+    mkdirSync(docs, { recursive: true })
+    mkdirSync(outside, { recursive: true })
+    const link = path.join(docs, "linked")
+    symlinkSync(outside, link, "dir")
+    try {
+      const auth = new PathAuthorizer(docs, path.join(root, "userdata"))
+      expect(auth.isAuthorized(path.join(link, "secret.underleaf"))).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
 
 describe("openFileDialog", () => {
@@ -348,6 +367,50 @@ describe("read/write/delete/image commands", () => {
     await expect(deleteFile(ctx, { path: "/etc/passwd" })).rejects.toThrow("Access denied")
     expect(ctx.fs.readFileText).not.toHaveBeenCalled()
     expect(ctx.fs.writeFileText).not.toHaveBeenCalled()
+    expect(ctx.fs.unlink).not.toHaveBeenCalled()
+  })
+})
+
+describe("moveFile", () => {
+  it("refuses to overwrite an existing destination", async () => {
+    const ctx = makeCtx()
+    ctx.fs.stat.mockImplementation(async (filePath: string) =>
+      filePath.endsWith("destination.underleaf") ? { isFile: true } : null)
+    await expect(moveFile(ctx, {
+      source: "/Documents/Underleaf/source.underleaf",
+      destination: "/Documents/Underleaf/destination.underleaf",
+    })).rejects.toThrow("destination already exists")
+    expect(ctx.fs.readFileText).not.toHaveBeenCalled()
+    expect(ctx.fs.writeFileText).not.toHaveBeenCalled()
+  })
+
+  it("uses an exclusive writer when the filesystem port provides one", async () => {
+    const ctx = makeCtx()
+    ctx.fs.readFileText.mockResolvedValue("source")
+    ctx.fs.stat.mockResolvedValue(null)
+    await moveFile(ctx, {
+      source: "/Documents/Underleaf/source.underleaf",
+      destination: "/Documents/Underleaf/destination.underleaf",
+    })
+    expect(ctx.fs.writeFileTextExclusive).toHaveBeenCalledWith(
+      "/Documents/Underleaf/destination.underleaf", "source",
+    )
+    expect(ctx.fs.unlink).toHaveBeenCalledWith("/Documents/Underleaf/source.underleaf")
+  })
+
+  it("checks sidecar collisions before moving the primary file", async () => {
+    const ctx = makeCtx()
+    ctx.fs.stat.mockImplementation(async (filePath: string) => {
+      if (filePath.endsWith("source.underleaf.versions")) return { isFile: true }
+      if (filePath.endsWith("destination.underleaf.versions")) return { isFile: true }
+      return null
+    })
+    await expect(moveFile(ctx, {
+      source: "/Documents/Underleaf/source.underleaf",
+      destination: "/Documents/Underleaf/destination.underleaf",
+    })).rejects.toThrow("destination version sidecar already exists")
+    expect(ctx.fs.readFileText).not.toHaveBeenCalled()
+    expect(ctx.fs.writeFileTextExclusive).not.toHaveBeenCalled()
     expect(ctx.fs.unlink).not.toHaveBeenCalled()
   })
 })
@@ -487,6 +550,20 @@ describe("runCodeBlock", () => {
     const request = ctx.runs.start.mock.calls[0][0]
     expect(request.cwd).toBe(path.join(ctx.runsDir, "untitled", "b2"))
     expect(request.command).toBe("python3 'b2.py'")
+  })
+
+  it("uses immutable draft and block ids when supplied", () => {
+    const ctx = makeBlockCtx()
+    runCodeBlock(ctx, {
+      draftId: "draft-a",
+      draftTitle: "Same title",
+      blockName: "Same name",
+      blockId: "block-a",
+      code: "x",
+      language: "python",
+      args: "",
+    })
+    expect(ctx.runs.start.mock.calls[0][0].cwd).toBe(path.join(ctx.runsDir, "draft-a", "block-a"))
   })
 
   it("streams output and results to the renderer via the send port", () => {

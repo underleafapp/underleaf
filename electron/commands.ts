@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { realpathSync } from "node:fs"
 import path from "node:path"
 import { formatRunCommand, sanitizeFileName } from "./runner.ts"
 import { slugifyFileName } from "../src/lib/code-runners.ts"
@@ -11,6 +12,8 @@ function errorMessage(err: unknown): string {
 export interface FileSystemPort {
   readFileText(filePath: string): Promise<string>
   writeFileText(filePath: string, data: string): Promise<void>
+  /** Creates a new file and fails if it already exists. */
+  writeFileTextExclusive?: (filePath: string, data: string) => Promise<void>
   /** Returns the names of regular files in the directory (no subdirectories). */
   listFileNames(dir: string): Promise<string[]>
   unlink(filePath: string): Promise<void>
@@ -91,12 +94,14 @@ export class PathAuthorizer {
 
   isAuthorized(target: string): boolean {
     const resolved = path.resolve(target)
-    if (this.authorized.has(resolved)) return true
-    return isInside(this.documentsDir, resolved) || isInside(this.userDataDir, resolved)
+    const canonical = resolveExistingPath(resolved)
+    if (this.authorized.has(canonical)) return true
+    return isInside(resolveExistingPath(this.documentsDir), canonical)
+      || isInside(resolveExistingPath(this.userDataDir), canonical)
   }
 
   authorize(target: string): void {
-    this.authorized.add(path.resolve(target))
+    this.authorized.add(resolveExistingPath(target))
   }
 
   require(args: Record<string, unknown> | undefined, key: string): string {
@@ -108,6 +113,23 @@ export class PathAuthorizer {
       throw new Error("Access denied: path is not inside Documents/Underleaf or user data")
     }
     return raw
+  }
+}
+
+/** Resolve symlinks in the existing portion of a path, preserving a suffix
+ * for new files that have not been created yet. */
+function resolveExistingPath(target: string): string {
+  const resolved = path.resolve(target)
+  let current = resolved
+  while (true) {
+    try {
+      const real = realpathSync.native(current)
+      return path.join(real, path.relative(current, resolved))
+    } catch {
+      const parent = path.dirname(current)
+      if (parent === current) return resolved
+      current = parent
+    }
   }
 }
 
@@ -256,18 +278,37 @@ export async function moveFile(
 ): Promise<void> {
   const sourcePath = ctx.authorizer.require(args, "source")
   const destPath = ctx.authorizer.require(args, "destination")
+  const sourceVersions = sourcePath.replace(/\.underleaf$/, "") + ".underleaf.versions"
+  const destVersions = destPath.replace(/\.underleaf$/, "") + ".underleaf.versions"
   try {
+    if (await ctx.fs.stat(destPath)) {
+      throw new Error("destination already exists")
+    }
+    // Check both destinations before touching either source. Otherwise a
+    // sidecar collision could leave the primary file moved while its version
+    // history remains at the old path.
+    const sourceVersionsStat = await ctx.fs.stat(sourceVersions)
+    if (sourceVersionsStat && sourceVersionsStat.isFile && await ctx.fs.stat(destVersions)) {
+      throw new Error("destination version sidecar already exists")
+    }
     const data = await ctx.fs.readFileText(sourcePath)
-    await ctx.fs.writeFileText(destPath, data)
+    if (ctx.fs.writeFileTextExclusive) {
+      await ctx.fs.writeFileTextExclusive(destPath, data)
+    } else {
+      // Test/fallback ports may not expose an exclusive primitive. Production
+      // uses writeFileTextExclusive, which closes the check/write race.
+      await ctx.fs.writeFileText(destPath, data)
+    }
     await ctx.fs.unlink(sourcePath)
 
     // Also move version sidecar if exists
-    const sourceVersions = sourcePath.replace(/\.underleaf$/, "") + ".underleaf.versions"
-    const destVersions = destPath.replace(/\.underleaf$/, "") + ".underleaf.versions"
-    const versionsStat = await ctx.fs.stat(sourceVersions)
-    if (versionsStat && versionsStat.isFile) {
+    if (sourceVersionsStat && sourceVersionsStat.isFile) {
       const vData = await ctx.fs.readFileText(sourceVersions)
-      await ctx.fs.writeFileText(destVersions, vData)
+      if (ctx.fs.writeFileTextExclusive) {
+        await ctx.fs.writeFileTextExclusive(destVersions, vData)
+      } else {
+        await ctx.fs.writeFileText(destVersions, vData)
+      }
       await ctx.fs.unlink(sourceVersions)
     }
   } catch (err) {
@@ -452,12 +493,21 @@ export interface RunCodeBlockOutcome {
 
 function runWorkspaceFor(
   ctx: CommandContext,
+  draftId: unknown,
   draftTitle: unknown,
   blockName: unknown,
   blockId: string,
 ): { dir: string; name: string } {
-  const draftSlug = slugifyFileName(typeof draftTitle === "string" && draftTitle.trim() !== "" ? draftTitle.trim() : "untitled")
-  const rawName = typeof blockName === "string" && blockName.trim() !== "" ? blockName.trim() : blockId
+  // New callers provide the immutable draft id. Keep the legacy fallback for
+  // older renderer builds, but never let mutable labels collide when the
+  // stable identity is available.
+  const hasDraftId = typeof draftId === "string" && draftId.trim() !== ""
+  const draftSlug = slugifyFileName(hasDraftId
+    ? (draftId as string).trim()
+    : typeof draftTitle === "string" && draftTitle.trim() !== "" ? draftTitle.trim() : "untitled")
+  const rawName = hasDraftId
+    ? blockId
+    : typeof blockName === "string" && blockName.trim() !== "" ? blockName.trim() : blockId
   const name = slugifyFileName(rawName)
   return { dir: path.join(ctx.runsDir, draftSlug, name), name }
 }
@@ -476,7 +526,7 @@ export function runCodeBlock(
     throw new Error('Missing or invalid "code"/"language"/"args" arguments')
   }
 
-  const workspace = runWorkspaceFor(ctx, args?.draftTitle, args?.blockName, blockId)
+  const workspace = runWorkspaceFor(ctx, args?.draftId, args?.draftTitle, args?.blockName, blockId)
   const { filePath, command } = formatRunCommand(language, code, argString, workspace.dir, workspace.name)
   const runId = randomUUID()
   ctx.runs.start({
@@ -506,7 +556,7 @@ export async function cleanupCodeBlock(
   const blockId = sanitizeFileName(
     typeof args?.blockId === "string" && args.blockId !== "" ? args.blockId : "block",
   )
-  const blockDir = runWorkspaceFor(ctx, args?.draftTitle, args?.blockName, blockId).dir
+  const blockDir = runWorkspaceFor(ctx, args?.draftId, args?.draftTitle, args?.blockName, blockId).dir
   try {
     await ctx.fs.rm(blockDir, { recursive: true, force: true })
   } catch (err) {

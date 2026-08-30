@@ -1,6 +1,6 @@
 import { getContextSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
-import { deleteDraftResource } from "../utils/drafts"
+import { deleteDraftResources } from "../utils/drafts"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
 import type { Logger } from "../utils/logger"
 
@@ -166,10 +166,8 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     if ((owned.results?.length ?? 0) !== ids.length) {
       return json({ error: "One or more documents were not found" }, 404, cors)
     }
-    for (const id of ids) {
-      const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, id, userId, userId)
-      if (status !== "ok") throw new Error(`Failed to delete ${id}`)
-    }
+    const status = await deleteDraftResources(env.DB, env.DATA_BUCKET, ids, userId, userId)
+    if (status !== "ok") throw new Error("Failed to delete one or more drafts")
     return json({ success: true, deleted: ids.length }, 200, cors)
   } catch (err) {
     logger.error("Failed to delete drafts", { error: err })

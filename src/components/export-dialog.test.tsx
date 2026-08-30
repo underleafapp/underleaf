@@ -13,6 +13,7 @@ const { buildDocumentArtifact, compilePlateToPdf, plateToDocxBlob, plateToMarkdo
   plateToHtml: vi.fn(async () => '<h1>Report</h1>'),
   downloadBlob: vi.fn(),
 }))
+const { checkDocxExport } = vi.hoisted(() => ({ checkDocxExport: vi.fn() }))
 
 vi.mock('@/editor/export/typst/compile', () => ({
   compilePlateToPdf,
@@ -22,6 +23,7 @@ vi.mock('@/editor/export/docx', () => ({ plateToDocxBlob }))
 vi.mock('@/editor/export/markdown', () => ({ plateToMarkdown }))
 vi.mock('@/editor/export/html', () => ({ plateToHtml, wrapHtmlDocument: (html: string) => html }))
 vi.mock('@/lib/file-download', () => ({ downloadBlob }))
+vi.mock('@/lib/payments', () => ({ checkDocxExport }))
 vi.mock('@/components/pdf-viewer', () => ({
   PdfViewer: () => <div data-testid="pdf-viewer" />,
 }))
@@ -51,6 +53,8 @@ describe('ExportDialog', () => {
     })
     compilePlateToPdf.mockResolvedValue({ pdf: new Uint8Array([1, 2, 3]) })
     plateToDocxBlob.mockResolvedValue(new Blob(['docx']))
+    checkDocxExport.mockResolvedValue({ allowed: true, remaining: 49 })
+    checkDocxExport.mockClear()
     downloadBlob.mockClear()
     vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
   })
@@ -99,11 +103,22 @@ describe('ExportDialog', () => {
     await user.click(screen.getByRole('button', { name: /Landscape.*Wide layouts/i }))
     expect(screen.getByRole('button', { name: /Landscape.*Wide layouts/i })).toHaveAttribute('aria-pressed', 'true')
     await user.click(screen.getByRole('button', { name: /Export Word/i }))
+    expect(checkDocxExport).toHaveBeenCalledOnce()
     expect(plateToDocxBlob).toHaveBeenCalledWith(
       editor.children,
       expect.objectContaining({ orientation: 'landscape' })
     )
     expect(screen.queryByText('Paper size')).not.toBeInTheDocument()
+  })
+
+  it('does not generate or download DOCX when the weekly quota denies export', async () => {
+    checkDocxExport.mockResolvedValueOnce({ allowed: false, remaining: 0 })
+    const user = userEvent.setup()
+    renderDialog()
+    await user.click(screen.getByRole('button', { name: /Word.*Editable document/i }))
+    await user.click(screen.getByRole('button', { name: /Export Word/i }))
+    expect(plateToDocxBlob).not.toHaveBeenCalled()
+    expect(downloadBlob).not.toHaveBeenCalled()
   })
 
   it('keeps source download and copy actions behind More formats', async () => {

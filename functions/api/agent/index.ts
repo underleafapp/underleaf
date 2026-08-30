@@ -8,7 +8,7 @@ import { getBudgetRetryAfter, releaseBudget, reserveBudget } from "../utils/budg
 import { extractCleanTitle, repairToolCallOrdering } from "./messages"
 import { runAgentLoop } from "./run-agent"
 import { readJsonBody, MAX_AGENT_BODY } from "../utils/limits"
-import { claimContinuation, commitContinuationClaim, createSession, loadSession, releaseContinuationClaim, saveSession } from "./session"
+import { claimContinuation, claimSessionWrite, commitContinuationClaim, createSession, loadSession, releaseContinuationClaim, releaseSessionWrite, saveSession } from "./session"
 import { CONTINUATION_CLAIM_LEASE_MS, MAX_MESSAGES } from "./constants"
 import { publishingSchema, variableSchema } from "../utils/document-validation"
 import { computeAgentDocumentDigest, validateAgentContent, validateAgentState } from "./document"
@@ -87,6 +87,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   let skipTotalSettlement = false
   let continuationClaimId: string | null = null
   let continuationSessionId: string | undefined
+  let sessionWriteClaimId: string | null = null
 
   const geminiApiKeys = typeof env.GEMINI_API_KEYS === "string"
     ? env.GEMINI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
@@ -276,6 +277,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       session.status = "active"
       logger.info("[CONTINUATION CLAIMED]", { sessionId: body.sessionId, claimId: continuationClaimId })
     } else if (body.sessionId) {
+      const writeClaim = await claimSessionWrite(env.DB, userId, body.sessionId)
+      if (writeClaim.exists && !writeClaim.claimId) {
+        return new Response(JSON.stringify({ error: "SESSION_BUSY", message: "Another agent turn is already updating this session." }), {
+          status: 409, headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+      sessionWriteClaimId = writeClaim.claimId
       const loaded = await loadSession(env.DB, userId, body.sessionId, body, extractCleanTitle)
       if (loaded) {
         session = loaded
@@ -297,6 +305,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     const state = validateAgentState({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] })
     if (!state.success) {
+      if (sessionWriteClaimId) await releaseSessionWrite(env.DB, userId, session.id, sessionWriteClaimId)
       return new Response(JSON.stringify({ error: state.message }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } })
     }
     session.content = state.data.content
@@ -475,6 +484,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         session.status = "waiting"
         session.updatedAt = Date.now()
         await saveSession(env.DB, userId, session, logger)
+        if (sessionWriteClaimId) await releaseSessionWrite(env.DB, userId, session.id, sessionWriteClaimId)
         return new Response(JSON.stringify({
           status: "fix_limit_reached",
           message: "Maximum auto-fix attempts reached. You can continue editing manually and re-run compilation.",
@@ -492,6 +502,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       session.status = "waiting"
       session.updatedAt = Date.now()
       await saveSession(env.DB, userId, session, logger)
+      if (sessionWriteClaimId) await releaseSessionWrite(env.DB, userId, session.id, sessionWriteClaimId)
       return new Response(JSON.stringify({ status: "ok" }), {
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
@@ -508,6 +519,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         skipTotalSettlement = true
       } else {
         await releaseBudget(env, budgetReservation, userPlan, userId)
+        if (sessionWriteClaimId) await releaseSessionWrite(env.DB, userId, session.id, sessionWriteClaimId)
         if (continuationClaimId) {
           await releaseContinuationClaim(env.DB, userId, body.sessionId!, continuationClaimId)
         }
@@ -633,6 +645,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }).finally(() => {
         streamOpen = false
         clearInterval(heartbeatId)
+        if (sessionWriteClaimId) {
+          void releaseSessionWrite(env.DB, userId, session.id, sessionWriteClaimId).catch((releaseError) => {
+            logger.warn("[agent] failed to release session write claim", { error: releaseError, sessionId: session.id })
+          })
+        }
       })
     )
 
@@ -655,6 +672,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (budgetReservation) {
       await releaseBudget(env, budgetReservation, userPlan, userId).catch(() => {
         logger.warn("[agent] failed to release budget after request setup error")
+      })
+    }
+    if (sessionWriteClaimId && continuationSessionId === undefined) {
+      await releaseSessionWrite(env.DB, userId, body.sessionId ?? "", sessionWriteClaimId).catch(() => {
+        logger.warn("[agent] failed to release session write claim after request setup error")
       })
     }
     return new Response(JSON.stringify({ error: "Invalid request" }), {

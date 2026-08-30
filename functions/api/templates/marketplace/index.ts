@@ -47,37 +47,44 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     let orderClause: string
     let orderCol: string
+    let valueDirection: "ASC" | "DESC"
     let cursorCol: "score" | "created_at" | "name" | "usage_count" | "upvotes"
     switch (sort) {
       case "top":
         orderClause = `${topScore} DESC, id DESC`
         orderCol = topScore
         cursorCol = "score"
+        valueDirection = "DESC"
         break
       case "newest":
         orderClause = "created_at DESC, id DESC"
         orderCol = "created_at"
         cursorCol = "created_at"
+        valueDirection = "DESC"
         break
       case "name":
         orderClause = "name ASC, id DESC"
         orderCol = "name"
         cursorCol = "name"
+        valueDirection = "ASC"
         break
       case "usage":
         orderClause = "usage_count DESC, id DESC"
         orderCol = "usage_count"
         cursorCol = "usage_count"
+        valueDirection = "DESC"
         break
       case "upvotes":
         orderClause = "upvotes DESC, id DESC"
         orderCol = "upvotes"
         cursorCol = "upvotes"
+        valueDirection = "DESC"
         break
       default:
         orderClause = `${topScore} DESC, id DESC`
         orderCol = topScore
         cursorCol = "score"
+        valueDirection = "DESC"
         break
     }
 
@@ -87,12 +94,24 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     if (cursor) {
       const decoded = decodeMarketplaceCursor(cursor)
       if (!decoded) return json({ error: "Invalid cursor" }, 400, cors)
+      const valueComparator = valueDirection === "ASC" ? ">" : "<"
+      const cursorPredicate = `(${orderCol} ${valueComparator} ? OR (${orderCol} = ? AND id < ?))`
+      // Cursors produced by current versions include featured.  Accepting a
+      // legacy cursor without it keeps old links usable, while new cursors
+      // never skip/duplicate rows at the featured/non-featured boundary.
+      const featuredPredicate = decoded.featured === undefined
+        ? cursorPredicate
+        : `(featured < ? OR (featured = ? AND ${cursorPredicate}))`
       sql = sql.replace(
         "WHERE 1=1",
-        `WHERE 1=1 AND (${orderCol} < ? OR (${orderCol} = ? AND id < ?))`
+        `WHERE 1=1 AND ${featuredPredicate}`
       )
-      params.unshift(decoded.value, decoded.value, decoded.id)
-      logger.info("marketplace cursor pagination", { sort, cursorValue: decoded.value, cursorId: decoded.id })
+      if (decoded.featured === undefined) {
+        params.unshift(decoded.value, decoded.value, decoded.id)
+      } else {
+        params.unshift(decoded.featured, decoded.featured, decoded.value, decoded.value, decoded.id)
+      }
+      logger.info("marketplace cursor pagination", { sort, cursorValue: decoded.value, cursorId: decoded.id, featured: decoded.featured })
     }
 
     logger.info("marketplace SQL", { sql: sql.slice(0, 300), paramCount: params.length })
@@ -108,7 +127,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     let nextCursor: string | null = null
     if (hasMore && templates.length > 0) {
       const last = templates[templates.length - 1]
-      nextCursor = encodeMarketplaceCursor({ id: String(last.id), value: last[cursorCol] as number | string })
+      nextCursor = encodeMarketplaceCursor({
+        id: String(last.id),
+        value: last[cursorCol] as number | string,
+        featured: Number(last.featured ?? 0),
+      })
     }
 
     // Attach the caller's upvote state so cards render correctly on reload.

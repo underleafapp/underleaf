@@ -9,6 +9,8 @@ export interface WebhookPayload {
   business_id?: string
   type: string
   timestamp?: string
+  /** Set by the verified webhook adapter; absent in direct unit calls. */
+  webhook_id?: string
   data: {
     subscription_id?: string
     product_id?: string
@@ -41,6 +43,8 @@ interface SubscriptionState {
   paid_through: number | null
   current_period_end: number | null
   grace_ends_at: number | null
+  last_event_at: number | null
+  last_event_id: string | null
 }
 
 function toEpochSeconds(dateStr: string | undefined, fallback: number): number {
@@ -53,9 +57,17 @@ function getSubscriptionId(event: WebhookPayload): string | null {
   return event.data.subscription_id ?? null
 }
 
+function eventTimeMillis(event: WebhookPayload, fallback: number): number {
+  if (!event.timestamp) return fallback
+  const numeric = Number(event.timestamp)
+  if (Number.isFinite(numeric)) return numeric < 1_000_000_000_000 ? numeric * 1000 : numeric
+  const parsed = Date.parse(event.timestamp)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
 async function findSubscription(env: Env, dodoSubId: string): Promise<SubscriptionState | null> {
   return env.DB.prepare(
-    "SELECT user_id, paid_through, current_period_end, grace_ends_at FROM subscriptions WHERE dodo_subscription_id = ? AND deleted_at IS NULL"
+    "SELECT user_id, paid_through, current_period_end, grace_ends_at, last_event_at, last_event_id FROM subscriptions WHERE dodo_subscription_id = ? AND deleted_at IS NULL"
   ).bind(dodoSubId).first<SubscriptionState>()
 }
 
@@ -155,9 +167,11 @@ export async function activateSubscription(env: Env, event: WebhookPayload, logg
   const previousBilling = toEpochSeconds(data.previous_billing_date, nowSeconds)
   const nextBilling = toEpochSeconds(data.next_billing_date, nowSeconds + 2592000)
 
-  await env.DB.prepare(
-    `INSERT INTO subscriptions (id, user_id, dodo_subscription_id, dodo_customer_id, provider_product_id, currency, amount_minor, status, plan, current_period_start, current_period_end, paid_through, grace_ends_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'premium', ?, ?, ?, NULL, ?, ?)
+  const eventAt = eventTimeMillis(event, now)
+  const eventId = event.webhook_id ?? null
+  const write = await env.DB.prepare(
+    `INSERT INTO subscriptions (id, user_id, dodo_subscription_id, dodo_customer_id, provider_product_id, currency, amount_minor, status, plan, current_period_start, current_period_end, paid_through, grace_ends_at, last_event_at, last_event_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'premium', ?, ?, ?, NULL, ?, ?, ?, ?)
      ON CONFLICT(dodo_subscription_id) DO UPDATE SET
        status = 'active',
        dodo_customer_id = COALESCE(excluded.dodo_customer_id, subscriptions.dodo_customer_id),
@@ -168,13 +182,24 @@ export async function activateSubscription(env: Env, event: WebhookPayload, logg
        current_period_end = ?,
        paid_through = ?,
        grace_ends_at = NULL,
-       updated_at = ?`
+       last_event_at = excluded.last_event_at,
+       last_event_id = excluded.last_event_id,
+       updated_at = ?
+     WHERE excluded.last_event_at > COALESCE(subscriptions.last_event_at, -1)
+        OR (excluded.last_event_at = subscriptions.last_event_at
+          AND excluded.last_event_id IS NOT NULL
+          AND excluded.last_event_id = subscriptions.last_event_id)`
   ).bind(
     crypto.randomUUID(), userId, dodoSubId, dodoCustomerIdOrNull,
     data.product_id ?? null, data.currency ?? null, data.recurring_pre_tax_amount ?? null,
-    previousBilling, nextBilling, nextBilling, now, now,
+    previousBilling, nextBilling, nextBilling, eventAt, eventId, now, now,
     previousBilling, nextBilling, nextBilling, now,
   ).run()
+
+  if ((write.meta.changes ?? 0) === 0) {
+    logger.info("Ignoring stale subscription activation", { subscriptionId: dodoSubId, eventAt })
+    return
+  }
 
   await env.DB.prepare(
     "UPDATE users SET plan = 'premium', dodo_customer_id = COALESCE(?, dodo_customer_id), updated_at = ? WHERE id = ? AND deleted_at IS NULL"
@@ -198,9 +223,14 @@ export async function deactivateSubscription(env: Env, event: WebhookPayload, su
   if (sub) {
     const accessUntil = Math.max(sub.paid_through ?? 0, sub.current_period_end ?? 0, sub.grace_ends_at ?? 0)
     const stillEntitled = accessUntil > nowSeconds
-    await env.DB.prepare(
-      "UPDATE subscriptions SET status = ?, grace_ends_at = ?, updated_at = ? WHERE dodo_subscription_id = ?"
-    ).bind(subStatus, stillEntitled ? accessUntil : null, now, dodoSubId).run()
+    const eventAt = eventTimeMillis(event, now)
+    const write = await env.DB.prepare(
+      "UPDATE subscriptions SET status = ?, grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ? WHERE dodo_subscription_id = ? AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND last_event_id = ?))"
+    ).bind(subStatus, stillEntitled ? accessUntil : null, eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt, eventAt, event.webhook_id ?? null).run()
+    if ((write.meta.changes ?? 0) === 0) {
+      logger.info("Ignoring stale subscription deactivation", { subscriptionId: dodoSubId, eventAt })
+      return
+    }
 
     await setUserPlan(env, sub.user_id, stillEntitled ? "premium" : "free", now)
 
@@ -228,9 +258,14 @@ export async function handleSubscriptionFailed(env: Env, event: WebhookPayload, 
   const sub = await findSubscription(env, dodoSubId)
 
   if (sub) {
-    await env.DB.prepare(
-      "UPDATE subscriptions SET status = 'failed', grace_ends_at = NULL, updated_at = ? WHERE dodo_subscription_id = ?"
-    ).bind(now, dodoSubId).run()
+    const eventAt = eventTimeMillis(event, now)
+    const write = await env.DB.prepare(
+      "UPDATE subscriptions SET status = 'failed', grace_ends_at = NULL, last_event_at = ?, last_event_id = ?, updated_at = ? WHERE dodo_subscription_id = ? AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND last_event_id = ?))"
+    ).bind(eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt, eventAt, event.webhook_id ?? null).run()
+    if ((write.meta.changes ?? 0) === 0) {
+      logger.info("Ignoring stale subscription failure", { subscriptionId: dodoSubId, eventAt })
+      return
+    }
 
     await setUserPlan(env, sub.user_id, "free", now)
 
@@ -260,9 +295,14 @@ export async function handleSubscriptionOnHold(env: Env, event: WebhookPayload, 
 
   if (sub) {
     const graceEndsAt = Math.max(sub.paid_through ?? 0, sub.current_period_end ?? 0, nowSeconds) + GRACE_PERIOD_SECONDS
-    await env.DB.prepare(
-      "UPDATE subscriptions SET status = 'on_hold', grace_ends_at = ?, updated_at = ? WHERE dodo_subscription_id = ?"
-    ).bind(graceEndsAt, now, dodoSubId).run()
+    const eventAt = eventTimeMillis(event, now)
+    const write = await env.DB.prepare(
+      "UPDATE subscriptions SET status = 'on_hold', grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ? WHERE dodo_subscription_id = ? AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND last_event_id = ?))"
+    ).bind(graceEndsAt, eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt, eventAt, event.webhook_id ?? null).run()
+    if ((write.meta.changes ?? 0) === 0) {
+      logger.info("Ignoring stale subscription hold", { subscriptionId: dodoSubId, eventAt })
+      return
+    }
 
     await setUserPlan(env, sub.user_id, graceEndsAt > nowSeconds ? "premium" : "free", now)
     logger.info("Subscription on hold — dunning applies, premium retained", { userId: sub.user_id, subscriptionId: dodoSubId })
@@ -287,9 +327,14 @@ export async function handlePaymentSucceeded(env: Env, event: WebhookPayload, lo
     return
   }
 
-  await env.DB.prepare(
-    "UPDATE subscriptions SET status = 'active', grace_ends_at = NULL, updated_at = ? WHERE dodo_subscription_id = ?"
-  ).bind(now, dodoSubId).run()
+  const eventAt = eventTimeMillis(event, now)
+  const write = await env.DB.prepare(
+    "UPDATE subscriptions SET status = 'active', grace_ends_at = NULL, last_event_at = ?, last_event_id = ?, updated_at = ? WHERE dodo_subscription_id = ? AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND last_event_id = ?))"
+  ).bind(eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt, eventAt, event.webhook_id ?? null).run()
+  if ((write.meta.changes ?? 0) === 0) {
+    logger.info("Ignoring stale payment success", { subscriptionId: dodoSubId, eventAt })
+    return
+  }
   await setUserPlan(env, sub.user_id, "premium", now)
   logger.info("Subscription payment succeeded", {
     userId: sub.user_id,
@@ -317,9 +362,14 @@ export async function handlePaymentFailed(env: Env, event: WebhookPayload, logge
   }
 
   const graceEndsAt = Math.max(sub.paid_through ?? 0, sub.current_period_end ?? 0, nowSeconds) + GRACE_PERIOD_SECONDS
-  await env.DB.prepare(
-    "UPDATE subscriptions SET status = 'past_due', grace_ends_at = ?, updated_at = ? WHERE dodo_subscription_id = ?"
-  ).bind(graceEndsAt, now, dodoSubId).run()
+  const eventAt = eventTimeMillis(event, now)
+  const write = await env.DB.prepare(
+    "UPDATE subscriptions SET status = 'past_due', grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ? WHERE dodo_subscription_id = ? AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND last_event_id = ?))"
+  ).bind(graceEndsAt, eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt, eventAt, event.webhook_id ?? null).run()
+  if ((write.meta.changes ?? 0) === 0) {
+    logger.info("Ignoring stale payment failure", { subscriptionId: dodoSubId, eventAt })
+    return
+  }
   await setUserPlan(env, sub.user_id, graceEndsAt > nowSeconds ? "premium" : "free", now)
   logger.info("Subscription payment failed — grace period started", {
     userId: sub.user_id,
@@ -353,10 +403,15 @@ export async function handleSubscriptionUpdated(env: Env, event: WebhookPayload,
       }
       const sub = await findSubscription(env, dodoSubId)
       if (sub) {
-        await env.DB.prepare(
-          "UPDATE subscriptions SET status = 'pending', updated_at = ? WHERE dodo_subscription_id = ?"
-        ).bind(Date.now(), dodoSubId).run()
-        logger.info("Subscription marked pending", { userId: sub.user_id, subscriptionId: dodoSubId })
+        const eventAt = eventTimeMillis(event, Date.now())
+        const write = await env.DB.prepare(
+          "UPDATE subscriptions SET status = 'pending', last_event_at = ?, last_event_id = ?, updated_at = ? WHERE dodo_subscription_id = ? AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND last_event_id = ?))"
+        ).bind(eventAt, event.webhook_id ?? null, Date.now(), dodoSubId, eventAt, eventAt, event.webhook_id ?? null).run()
+        if ((write.meta.changes ?? 0) > 0) {
+          logger.info("Subscription marked pending", { userId: sub.user_id, subscriptionId: dodoSubId })
+        } else {
+          logger.info("Ignoring stale pending subscription event", { subscriptionId: dodoSubId, eventAt })
+        }
       } else {
         logger.info("Subscription pending but no row found", { subscriptionId: dodoSubId })
       }

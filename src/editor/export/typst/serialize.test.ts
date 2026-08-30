@@ -52,6 +52,15 @@ const testDocumentValue = [
 ] as any
 
 describe("plateToTypst", () => {
+  it("resolves built-in variables in body text as well as titles", () => {
+    const { source } = plateToTypst([
+      { id: "p", type: "p", children: [{ text: "Year {{currentYear}}" }] },
+    ] as any, { title: "{{currentYear}}" })
+    const year = String(new Date().getFullYear())
+    expect(source).toContain(`Year ${year}`)
+    expect(source).toContain(`header: none`)
+  })
+
   it("leaves headings unnumbered by default", () => {
     const { source } = plateToTypst([
       { id: "h1", type: "h1", children: [{ text: "Introduction" }] },
