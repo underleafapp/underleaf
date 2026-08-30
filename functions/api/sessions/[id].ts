@@ -94,18 +94,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const id = params.id as string
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  let userId: string
-  if (sessionUser) {
-    userId = sessionUser.user.id
-  } else {
-    userId = request.headers.get("x-user-id") ?? ""
-    if (!userId) {
-      return new Response(JSON.stringify({ error: "Missing x-user-id header" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json", ...cors },
-      })
-    }
-  }
+  if (!sessionUser) return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401, headers: { "Content-Type": "application/json", ...cors } })
+  const userId = sessionUser.user.id
 
   try {
     const found = await findSession(env, userId, id)
@@ -144,18 +134,8 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   const id = params.id as string
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  let userId: string
-  if (sessionUser) {
-    userId = sessionUser.user.id
-  } else {
-    userId = request.headers.get("x-user-id") ?? ""
-    if (!userId) {
-      return new Response(JSON.stringify({ error: "Missing x-user-id header" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json", ...cors },
-      })
-    }
-  }
+  if (!sessionUser) return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401, headers: { "Content-Type": "application/json", ...cors } })
+  const userId = sessionUser.user.id
 
   try {
     const found = await findSession(env, userId, id)
@@ -197,18 +177,8 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   const id = params.id as string
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  let userId: string
-  if (sessionUser) {
-    userId = sessionUser.user.id
-  } else {
-    userId = request.headers.get("x-user-id") ?? ""
-    if (!userId) {
-      return new Response(JSON.stringify({ error: "Missing x-user-id header" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json", ...cors },
-      })
-    }
-  }
+  if (!sessionUser) return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401, headers: { "Content-Type": "application/json", ...cors } })
+  const userId = sessionUser.user.id
 
   try {
     const parsed = await readJsonBody<unknown>(request, MAX_DRAFT_BODY)

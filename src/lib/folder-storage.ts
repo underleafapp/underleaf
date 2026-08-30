@@ -1,6 +1,5 @@
 import { getApiUrl } from "@/lib/api-url"
 import { apiHeaders, DocumentRepositoryError as StorageError } from "@/editor/document/repository"
-import { logger } from "@/lib/client-logger"
 import type { Folder, CreateFolderInput, UpdateFolderInput } from "@/types/folder"
 import type { DraftMeta } from "@/editor/document/repository"
 
@@ -55,8 +54,9 @@ export async function loadFolders(): Promise<Folder[]> {
     const folders = data.folders ?? []
     saveLocalFolders(folders)
     return folders
-  } catch (err) {
-    logger.warn(`[folder-storage] loadFolders network fallback: ${err instanceof Error ? err.message : String(err)}`)
+  } catch {
+    // Folder navigation can render from the last known local cache while the
+    // authenticated API is temporarily unavailable.
     return getLocalFolders()
   }
 }
@@ -79,8 +79,7 @@ export async function loadFolder(id: string): Promise<{ folder: Folder; drafts: 
       subfolders: Folder[]
     }
     return data
-  } catch (err) {
-    logger.warn(`[folder-storage] loadFolder failed: ${err instanceof Error ? err.message : String(err)}`)
+  } catch {
     const local = getLocalFolders().find((f) => f.id === id)
     if (local) {
       const subfolders = getLocalFolders().filter((f) => f.parentId === id)
@@ -119,22 +118,7 @@ export async function createFolder(input: CreateFolderInput): Promise<Folder> {
     saveLocalFolders([...current, data.folder])
     return data.folder
   } catch (err) {
-    if (err instanceof StorageError) throw err
-    // Local offline creation fallback
-    const now = Date.now()
-    const folder: Folder = {
-      id: crypto.randomUUID(),
-      name: trimmedName,
-      parentId: input.parentId ?? null,
-      color: input.color ?? null,
-      icon: input.icon ?? null,
-      createdAt: now,
-      updatedAt: now,
-      docCount: 0,
-    }
-    const current = getLocalFolders()
-    saveLocalFolders([...current, folder])
-    return folder
+    throw err instanceof StorageError ? err : new StorageError("Could not create folder while offline", err)
   }
 }
 
@@ -157,27 +141,7 @@ export async function updateFolder(id: string, input: UpdateFolderInput): Promis
     saveLocalFolders(current.map((f) => (f.id === id ? { ...f, ...data.folder } : f)))
     return data.folder
   } catch (err) {
-    if (err instanceof StorageError) throw err
-    // Local offline update fallback
-    const current = getLocalFolders()
-    let updatedFolder: Folder | null = null
-    const updated = current.map((f) => {
-      if (f.id === id) {
-        updatedFolder = {
-          ...f,
-          name: input.name !== undefined ? input.name.trim() : f.name,
-          parentId: input.parentId !== undefined ? input.parentId : f.parentId,
-          color: input.color !== undefined ? input.color : f.color,
-          icon: input.icon !== undefined ? input.icon : f.icon,
-          updatedAt: Date.now(),
-        }
-        return updatedFolder
-      }
-      return f
-    })
-    saveLocalFolders(updated)
-    if (!updatedFolder) throw new StorageError("Folder not found")
-    return updatedFolder
+    throw err instanceof StorageError ? err : new StorageError("Could not update folder while offline", err)
   }
 }
 
@@ -197,9 +161,7 @@ export async function deleteFolder(id: string, action: "move_to_root" | "move_to
     const current = getLocalFolders()
     saveLocalFolders(current.filter((f) => f.id !== id))
   } catch (err) {
-    if (err instanceof StorageError) throw err
-    const current = getLocalFolders()
-    saveLocalFolders(current.filter((f) => f.id !== id))
+    throw err instanceof StorageError ? err : new StorageError("Could not delete folder while offline", err)
   }
 }
 
@@ -222,7 +184,6 @@ export async function moveDraftsToFolder(draftIds: string[], folderId: string | 
       throw new StorageError((errorBody.error as string) || `Failed to move documents (${res.status})`, res)
     }
   } catch (err) {
-    logger.warn(`[folder-storage] moveDraftsToFolder failed: ${err instanceof Error ? err.message : String(err)}`)
     if (err instanceof StorageError) throw err
     throw new StorageError("Failed to move documents to folder", err)
   }

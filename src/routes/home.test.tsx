@@ -193,7 +193,7 @@ vi.mock("@/components/ui/tabs", () => ({
 vi.mock("@/components/ui/sheet", () => ({
   Sheet: ({ children }: any) => <div>{children}</div>,
   SheetTrigger: ({ children }: any) => <div>{children}</div>,
-  SheetContent: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+  SheetContent: ({ children, showCloseButton: _showCloseButton, ...props }: any) => <div {...props}>{children}</div>,
 }))
 
 vi.mock("@/components/ui/dialog", () => ({

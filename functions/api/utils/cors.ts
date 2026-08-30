@@ -3,7 +3,7 @@ const ALLOWED_METHODS = "GET, POST, OPTIONS, DELETE, PUT, PATCH"
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": ALLOWED_METHODS,
-  "Access-Control-Allow-Headers": "Content-Type, x-user-id, x-user-plan, x-permission, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
 }
 
 export function getCorsHeaders(requestOrigin?: string | null): Record<string, string> {
@@ -11,7 +11,7 @@ export function getCorsHeaders(requestOrigin?: string | null): Record<string, st
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": ALLOWED_METHODS,
-    "Access-Control-Allow-Headers": "Content-Type, x-user-id, x-user-plan, x-permission, Authorization",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
   }
 }
 

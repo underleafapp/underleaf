@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS drafts (
   version INTEGER NOT NULL DEFAULT 1,
   folder_id TEXT,
   node_count INTEGER NOT NULL DEFAULT 0,
-  document_version INTEGER NOT NULL DEFAULT 2
+  document_version INTEGER NOT NULL DEFAULT 2,
+  object_key TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_drafts_user_id ON drafts(user_id);

@@ -83,4 +83,10 @@ describe("V2 draft endpoint", () => {
     expect(response.status).toBe(415)
     expect((await response.json()).code).toBe("UNSUPPORTED_LEGACY_FORMAT")
   })
+
+  it("does not trust a caller-supplied user id when no session exists", async () => {
+    vi.mocked(auth.getContextSessionUser).mockResolvedValue(null)
+    const request = new Request("https://example.com/api/drafts/draft-1", { headers: { "x-user-id": "user-1" } })
+    expect((await onRequestGet(makeContext({ request }))).status).toBe(401)
+  })
 })

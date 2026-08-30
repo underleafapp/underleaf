@@ -1,5 +1,4 @@
 import { getApiUrl } from "@/lib/api-url"
-import { useAuthStore } from "@/lib/auth-store"
 import { loadDocumentV2, saveDocumentV2 } from "./storage"
 
 export class DocumentRepositoryError extends Error {
@@ -24,7 +23,6 @@ export interface DraftMeta {
 export function apiHeaders(): Record<string, string> {
   return {
     "Content-Type": "application/json",
-    "x-user-id": useAuthStore.getState().effectiveUserId,
   }
 }
 

@@ -27,8 +27,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   try {
     const folderRows = await env.DB.prepare(
@@ -45,7 +45,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     // Get document counts per folder for this user
     const countRows = await env.DB.prepare(
-      "SELECT folder_id, COUNT(*) as doc_count FROM drafts WHERE user_id = ? AND folder_id IS NOT NULL GROUP BY folder_id"
+      "SELECT folder_id, COUNT(*) as doc_count FROM drafts WHERE user_id = ? AND document_version = 2 AND folder_id IS NOT NULL GROUP BY folder_id"
     ).bind(userId).all<{ folder_id: string; doc_count: number }>()
 
     const docCountMap = new Map<string, number>()
@@ -83,8 +83,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   try {
     const parsed = await readJsonBody<Record<string, unknown>>(request, 10_000)

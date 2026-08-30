@@ -1,5 +1,4 @@
 import { getApiUrl } from "@/lib/api-url"
-import { useAuthStore } from "@/lib/auth-store"
 import { logger } from "@/lib/client-logger"
 import {
   DOCUMENT_SNAPSHOT_DATA_SCHEMA,
@@ -23,7 +22,6 @@ type DocumentSnapshotType = "manual_save" | "auto_save"
 function apiHeaders(): Record<string, string> {
   return {
     "Content-Type": "application/json",
-    "x-user-id": useAuthStore.getState().effectiveUserId,
   }
 }
 

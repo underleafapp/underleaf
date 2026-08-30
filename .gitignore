@@ -18,5 +18,15 @@ package-lock.json
 # Coverage reports
 coverage/
 
+# One-off document rendering and review artifacts
+latex_pdf_qa*/
+review1_docx_qa*/
+output/pdf/
+screenshots/
+tmp/pdf-qa/
+tmp/light-captures/
+SentinelDSL_*
+build_review1_*.py
+
 # Font acquisition working directory (scripts/fonts/)
 .fonts-work/

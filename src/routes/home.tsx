@@ -79,8 +79,6 @@ import { uploadWithRetry } from "@/lib/upload-service"
 import { assertImageDecodable } from "@/lib/image-compression"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { Analytics } from "@/lib/analytics"
-import { getApiUrl } from "@/lib/api-url"
-import { getUserId } from "@/lib/utils"
 import { useAuth } from "@/lib/auth"
 import { getPdfImportLimits } from "@/lib/plan-limits"
 import type { TemplateDefinition } from "@/types/template"
@@ -221,24 +219,6 @@ function DocumentsPage() {
     captureSentryException(error instanceof Error ? error : new Error(String(error)), { context: "homeLoadDrafts" })
     toast.error("Failed to load documents")
   }, [isError, error])
-
-  useEffect(() => {
-    if (!user) return
-    ;(async () => {
-      try {
-        const res = await fetch(getApiUrl("/api/drafts"), {
-          headers: { "Content-Type": "application/json", "x-user-id": getUserId() },
-          credentials: "same-origin",
-        })
-        if (res.ok) {
-          await res.json()
-        }
-      } catch (err) {
-        logger.warn(`[home] auth drafts fetch failed: ${err instanceof Error ? err.message : String(err)}`)
-        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeAuthDraftsFetch" })
-      }
-    })()
-  }, [user])
 
   useEffect(() => {
     try {

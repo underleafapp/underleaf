@@ -44,8 +44,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getContextSessionUser(context).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   try {
     const url = new URL(request.url)
@@ -108,9 +108,8 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getContextSessionUser(context).catch(() => null)
-  const xUserId = request.headers.get("x-user-id") ?? ""
-  const userId = sessionUser ? sessionUser.user.id : xUserId
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
+  const userId = sessionUser.user.id
 
   let body: { ids?: unknown }
   try {
@@ -129,18 +128,18 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    let deleted = 0
-    let cursor = 0
-    const worker = async () => {
-      for (;;) {
-        const index = cursor++
-        if (index >= ids.length) return
-        const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, ids[index], userId, xUserId)
-        if (status === "ok") deleted += 1
-      }
+    const placeholders = ids.map(() => "?").join(",")
+    const owned = await env.DB.prepare(
+      `SELECT id FROM drafts WHERE user_id = ? AND document_version = 2 AND id IN (${placeholders})`,
+    ).bind(userId, ...ids).all<{ id: string }>()
+    if ((owned.results?.length ?? 0) !== ids.length) {
+      return json({ error: "One or more documents were not found" }, 404, cors)
     }
-    await Promise.all(Array.from({ length: Math.min(8, ids.length) }, worker))
-    return json({ success: true, deleted }, 200, cors)
+    for (const id of ids) {
+      const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, id, userId, userId)
+      if (status !== "ok") throw new Error(`Failed to delete ${id}`)
+    }
+    return json({ success: true, deleted: ids.length }, 200, cors)
   } catch (err) {
     logger.error("Failed to delete drafts", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
