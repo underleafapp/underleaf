@@ -452,12 +452,14 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
                           className="field-sizing-content min-h-0 w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight font-heading text-foreground outline-none placeholder:text-muted-foreground/30 transition-colors"
                         />
                       </div>
-                      <EditorContainer className="editor-surface min-h-[500px]">
+                      <EditorContainer
+                        className="editor-surface min-h-[500px]"
+                        onPasteCapture={handleEditorPaste}
+                      >
                         <Editor
                           variant="default"
                           placeholder="Start writing, or type '/' for commands…"
                           spellCheck
-                          onPaste={handleEditorPaste}
                         />
                       </EditorContainer>
                     </main>
