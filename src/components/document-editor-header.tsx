@@ -79,7 +79,10 @@ export function DocumentEditorHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-30 relative flex h-13 items-center justify-between border-b border-border/60 bg-background px-2.5 sm:px-3.5 shrink-0">
+      <header
+        data-translucent="true"
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between border-b border-border/50 bg-background/80 backdrop-blur-md px-2.5 sm:px-3.5 shrink-0 transition-[background-color,border-color] duration-150"
+      >
         <div role="status" aria-label={`Document status: ${statusLabel}`} className="sr-only">
           {statusLabel}
         </div>

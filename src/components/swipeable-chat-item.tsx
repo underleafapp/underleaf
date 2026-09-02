@@ -1,8 +1,18 @@
 import { type ReactNode } from "react"
 import { useDrag } from "@use-gesture/react"
-import { motion, useMotionValue, useSpring } from "motion/react"
+import { animate, motion, useMotionValue } from "motion/react"
 import { PencilIcon, TrashIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+
+// Apple Design §6: Exponential-decay momentum projection
+function project(initialVelocity: number, decelerationRate = 0.998): number {
+  return (initialVelocity / 1000) * decelerationRate / (1 - decelerationRate)
+}
+
+// Apple Design §9: Progressive rubber-band resistance
+function rubberband(overshoot: number, dimension = 120, constant = 0.55): number {
+  return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot))
+}
 
 function ActionButton({
   onClick,
@@ -17,7 +27,7 @@ function ActionButton({
     <button type="button"
       onClick={(e) => { e.stopPropagation(); onClick() }}
       className={cn(
-        "flex items-center justify-center size-9 rounded-lg transition-colors",
+        "flex items-center justify-center size-9 rounded-lg transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.97]",
         destructive
           ? "bg-red-500/10 text-red-500 hover:bg-red-500/20 active:bg-red-500/30"
           : "bg-muted/80 text-muted-foreground hover:text-foreground hover:bg-muted active:bg-muted/60",
@@ -38,33 +48,45 @@ export function SwipeableChatItem({
   onDelete: () => void
 }) {
   const x = useMotionValue(0)
-  const springX = useSpring(x, { stiffness: 300, damping: 30 })
 
   const bind = useDrag(
-    ({ active, offset: [ox] }) => {
+    ({ active, offset: [ox], velocity: [vx], direction: [dx] }) => {
       if (active) {
-        x.set(Math.max(-120, Math.min(0, ox)))
-      } else {
-        if (ox < -60) {
-          x.set(-120)
-          try { navigator.vibrate?.(15) } catch {}
+        if (ox > 0) {
+          x.set(rubberband(ox, 60))
+        } else if (ox < -120) {
+          x.set(-120 + rubberband(ox + 120, 60))
         } else {
-          x.set(0)
+          x.set(ox)
         }
+      } else {
+        const velPxPerSec = vx * dx * 1000
+        const projected = ox + project(velPxPerSec)
+        const target = projected < -60 ? -120 : 0
+        const hasMomentum = Math.abs(velPxPerSec) > 200
+
+        if (target === -120) {
+          try { navigator.vibrate?.(10) } catch {}
+        }
+
+        animate(x, target, {
+          type: "spring",
+          bounce: hasMomentum ? 0.18 : 0,
+          duration: 0.35,
+          velocity: velPxPerSec,
+        })
       }
     },
     {
       axis: "x",
-      rubberband: 0.15,
       from: () => [x.get(), 0],
-      bounds: { left: -120, right: 0 },
-      threshold: 10,
+      threshold: 8,
     },
   )
 
   const handleAction = (action: () => void) => {
     action()
-    x.set(0)
+    animate(x, 0, { type: "spring", bounce: 0, duration: 0.3 })
   }
 
   return (
@@ -78,7 +100,7 @@ export function SwipeableChatItem({
         </ActionButton>
       </div>
       <div className="relative z-10 touch-pan-y" {...bind()}>
-        <motion.div style={{ x: springX }}>
+        <motion.div style={{ x }}>
           {children}
         </motion.div>
       </div>
