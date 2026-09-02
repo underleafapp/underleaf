@@ -26,8 +26,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
-  const draftId = params.id as string
-  if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
+  const rawDraftId = params.id as string
+  if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
+  const draftId = decodeURIComponent(rawDraftId)
 
   try {
     const rows = await env.DB.prepare(
@@ -82,8 +83,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
-    const draftId = params.id as string
-  if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
+    const rawDraftId = params.id as string
+    if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
+    const draftId = decodeURIComponent(rawDraftId)
 
     try {
     const draft = await env.DB.prepare(
@@ -140,9 +142,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     ).run()
     // The historical schema uses (user_id, id) as its primary key. The
     // conflict predicate above makes a cross-draft reuse a no-op instead of
-    // mutating the other draft; surface that as a retryable client error.
+    // mutating the other draft; check whether it belongs to the current draft
+    // to allow idempotent retries without returning a false 409 conflict.
     const changes = (write as { meta?: { changes?: number } }).meta?.changes
     if (changes === 0) {
+      const existing = await env.DB.prepare(
+        "SELECT draft_id FROM version_snapshots WHERE user_id = ? AND id = ?",
+      ).bind(userId, body.id).first<{ draft_id: string }>()
+      if (existing && existing.draft_id === draftId) {
+        return json({ success: true, id: body.id, replayed: true }, 200, cors)
+      }
       return json({ error: "Snapshot id already belongs to another draft", code: "SNAPSHOT_ID_CONFLICT" }, 409, cors)
     }
 
@@ -181,8 +190,9 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
-  const draftId = params.id as string
-  if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
+  const rawDraftId = params.id as string
+  if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
+  const draftId = decodeURIComponent(rawDraftId)
 
   try {
     const body = await request.json() as Record<string, unknown>

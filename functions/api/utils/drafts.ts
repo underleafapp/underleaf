@@ -59,6 +59,7 @@ export async function deleteDraftResources(
   await db.batch([
     db.prepare(`DELETE FROM uploads WHERE draft_id IN (${placeholders})`).bind(...uniqueIds),
     db.prepare(`DELETE FROM version_snapshots WHERE user_id = ? AND draft_id IN (${placeholders})`).bind(userId, ...uniqueIds),
+    db.prepare(`DELETE FROM draft_save_receipts WHERE user_id = ? AND draft_id IN (${placeholders})`).bind(userId, ...uniqueIds),
     db.prepare(`DELETE FROM drafts WHERE user_id = ? AND id IN (${placeholders})`).bind(userId, ...uniqueIds),
   ])
 

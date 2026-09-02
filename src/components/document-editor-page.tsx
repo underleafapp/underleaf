@@ -574,7 +574,7 @@ function DocumentEditor({ document }: { document: UseDocumentResult }) {
               open
               onOpenChange={(open) => {
                 if (!open && useDocumentStore.getState().saveStatus === 'conflict') {
-                  useDocumentStore.getState().setSaveStatus('error');
+                  useDocumentStore.getState().setSaveStatus('idle');
                 }
               }}
               onReloadRemote={handleReloadRemote}

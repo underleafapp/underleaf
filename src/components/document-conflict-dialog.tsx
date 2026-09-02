@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { loadDocumentV2 } from '@/editor/document/storage'
+import { useDocumentStore } from '@/editor/document/store'
 import { plateToMarkdown } from '@/editor/export/markdown'
 import type { UnderleafDocument } from '@/editor/document/schema'
 import { copyText } from '@/lib/clipboard'
@@ -57,6 +58,21 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
     }
   }
 
+  const keepEditingLocally = async () => {
+    setLoading(true)
+    try {
+      const result = await loadDocumentV2(documentId)
+      if (result.ok) {
+        useDocumentStore.getState().setCloudVersion(result.cloudVersion)
+      }
+      onOpenChange(false)
+    } catch {
+      onOpenChange(false)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
@@ -69,7 +85,7 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
           <Button variant="outline" onClick={downloadLocal} className="justify-start gap-2"><DownloadSimpleIcon className="size-4" />Download local copy</Button>
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Keep editing locally</Button>
+          <Button variant="ghost" onClick={keepEditingLocally} disabled={loading}>Keep editing locally</Button>
           <Button onClick={reloadRemote} disabled={loading} className="gap-2"><ArrowClockwiseIcon className="size-4" />{loading ? 'Loading…' : 'Use remote version'}</Button>
         </DialogFooter>
       </DialogContent>

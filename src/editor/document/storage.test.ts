@@ -119,6 +119,19 @@ describe("loadDocumentV2", () => {
     expect(await loadDocumentV2("missing")).toEqual({ ok: false, reason: "not-found" })
   })
 
+  it("retries transient 404s when requested", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(jsonResponse({ ...document, _version: 4 }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await expect(loadDocumentV2("doc-1", { retryNotFound: true })).resolves.toMatchObject({
+      ok: true,
+      cloudVersion: 4,
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
   it("rejects bodies that fail the schema", async () => {
     vi.stubGlobal("fetch", vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
       jsonResponse({ ...document, content: [{ type: "p", children: [{ text: "no id" }] }] }),

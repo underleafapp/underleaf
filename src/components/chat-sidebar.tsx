@@ -104,14 +104,19 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
     const currentDigest = computeDocumentDigest({ content: editor.children as Value, title: useDocumentStore.getState().title, publishing: useDocumentStore.getState().publishing, variables: useDocumentStore.getState().variables })
     const nextDigest = computeDocumentDigest(snapshot)
     if (currentDigest === nextDigest) return
-    editor.tf.withoutNormalizing(() => {
-      for (let index = editor.children.length - 1; index >= 0; index -= 1) editor.tf.removeNodes({ at: [index] })
-      if (snapshot.content.length) editor.tf.insertNodes(snapshot.content, { at: [0], select: false })
-    })
-    setTitle(snapshot.title)
-    setPublishing(snapshot.publishing)
-    setVariables(snapshot.variables)
-    useDocumentStore.getState().touchContent()
+    useDocumentStore.setState({ isApplyingRemote: true })
+    try {
+      editor.tf.withoutNormalizing(() => {
+        for (let index = editor.children.length - 1; index >= 0; index -= 1) editor.tf.removeNodes({ at: [index] })
+        if (snapshot.content.length) editor.tf.insertNodes(snapshot.content, { at: [0], select: false })
+      })
+      setTitle(snapshot.title)
+      setPublishing(snapshot.publishing)
+      setVariables(snapshot.variables)
+      useDocumentStore.getState().touchContent()
+    } finally {
+      queueMicrotask(() => useDocumentStore.setState({ isApplyingRemote: false }))
+    }
   }, [editor, setPublishing, setTitle, setVariables])
 
   const compile = React.useCallback(async (nextTitle: string, nextPublishing: PublishingSettings) => {

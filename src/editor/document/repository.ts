@@ -101,9 +101,17 @@ function cloneWithFreshIds(value: unknown): unknown {
 }
 
 export async function renameDraft(id: string, title: string): Promise<void> {
+  const cleanTitle = title.slice(0, 500)
+  const activeStore = (await import("./store")).useDocumentStore
+  const activeState = activeStore.getState()
+  if (activeState.id === id) {
+    activeState.setTitle(cleanTitle)
+    return
+  }
+
   const current = await loadForMutation(id)
   try {
-    const next = { ...current.document, title: title.slice(0, 500), updatedAt: new Date().toISOString() }
+    const next = { ...current.document, title: cleanTitle, updatedAt: new Date().toISOString() }
     if (isLocalDocumentPath(id)) {
       await saveLocalDocumentV2(next, { filePath: id })
     } else {

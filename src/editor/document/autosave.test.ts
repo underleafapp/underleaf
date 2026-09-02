@@ -6,9 +6,17 @@ vi.mock("./storage", () => ({
   saveDocumentV2: vi.fn(async () => ({ version: 8 })),
   saveDocumentSnapshot: vi.fn(async () => "snapshot-1"),
   loadDocumentV2: vi.fn(),
+  DocumentStorageError: class DocumentStorageError extends Error {
+    status?: number
+    constructor(message: string, cause?: unknown) {
+      super(message)
+      this.name = "DocumentStorageError"
+      this.status = cause instanceof Response ? cause.status : undefined
+    }
+  },
 }))
 
-import { saveDocumentV2 } from "./storage"
+import { DocumentStorageError, loadDocumentV2, saveDocumentV2 } from "./storage"
 import { useDocumentAutosave } from "./use-document"
 import { resetDocumentStore, useDocumentStore } from "./store"
 
@@ -25,6 +33,8 @@ describe("useDocumentAutosave", () => {
       globalRevision: 1,
       savedRevision: 0,
     })
+    vi.mocked(saveDocumentV2).mockReset().mockResolvedValue({ version: 8 })
+    vi.mocked(loadDocumentV2).mockReset()
   })
 
   it("saves the live Plate children without a content mirror", async () => {
@@ -128,6 +138,37 @@ describe("useDocumentAutosave", () => {
     expect(saveDocumentV2).toHaveBeenCalledTimes(2)
     expect(saveDocumentV2.mock.calls[1]?.[0]).toMatchObject({ content: [second] })
     expect(saveDocumentV2.mock.calls[1]?.[1]).toMatchObject({ clientVersion: 8 })
+    unmount()
+  })
+
+  it("reconciles a stale save when the remote document is identical", async () => {
+    const children = [{ id: "node-1", type: "p", children: [{ text: "Same content" }] }]
+    const editor = { children } as unknown as PlateEditor
+    const remote = {
+      version: 2 as const,
+      schemaRevision: 2 as const,
+      id: "doc-1",
+      title: "Document",
+      content: children,
+      variables: [],
+      publishing: {},
+      createdAt: "2026-08-25T10:00:00.000Z",
+      updatedAt: "2026-08-25T10:01:00.000Z",
+    }
+    vi.mocked(saveDocumentV2)
+      .mockRejectedValueOnce(new DocumentStorageError("conflict", new Response(null, { status: 409 })))
+      .mockResolvedValueOnce({ version: 9 })
+    vi.mocked(loadDocumentV2).mockResolvedValue({ ok: true, document: remote, cloudVersion: 8 })
+    const { result, unmount } = renderHook(() => useDocumentAutosave(editor))
+
+    act(() => { result.current.onValueChange() })
+    await act(async () => { await result.current.saveNow() })
+
+    expect(loadDocumentV2).toHaveBeenCalledWith("doc-1", { retryNotFound: true })
+    expect(saveDocumentV2).toHaveBeenCalledTimes(2)
+    expect(saveDocumentV2.mock.calls[1]?.[1]).toMatchObject({ clientVersion: 8 })
+    expect(useDocumentStore.getState().cloudVersion).toBe(9)
+    expect(useDocumentStore.getState().saveStatus).toBe("saved")
     unmount()
   })
 })

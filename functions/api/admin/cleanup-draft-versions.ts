@@ -27,7 +27,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   let deleted = 0
   do {
     const page = await context.env.DATA_BUCKET.list({ prefix, cursor, limit: 1000 })
-    const stale = page.objects.filter((object) => object.key !== draft.object_key).map((object) => object.key)
+    const now = Date.now()
+    const GRACE_PERIOD_MS = 15 * 60 * 1000
+    const stale = page.objects
+      .filter((object) => object.key !== draft.object_key && (now - object.uploaded.getTime() > GRACE_PERIOD_MS))
+      .map((object) => object.key)
     if (stale.length) {
       await context.env.DATA_BUCKET.delete(stale)
       deleted += stale.length

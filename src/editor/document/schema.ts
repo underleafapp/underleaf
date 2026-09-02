@@ -200,8 +200,8 @@ export type UnderleafDocument = z.infer<typeof UNDERLEAF_DOCUMENT_SCHEMA>
 
 /** Fresh empty Plate value for new documents. Id is assigned here so the
  * first save already satisfies the id contract before the editor mounts. */
-export function createEmptyContent(): Value {
-  return [{ id: crypto.randomUUID(), type: "p", children: [{ text: "" }] }]
+export function createEmptyContent(initialId = "initial-p"): Value {
+  return [{ id: initialId, type: "p", children: [{ text: "" }] }]
 }
 
 export function toIsoTimestamp(): string {

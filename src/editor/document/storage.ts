@@ -56,11 +56,15 @@ export type LoadDocumentV2Result =
 
 export interface LoadDocumentV2Options {
   signal?: AbortSignal
+  /** Retry transient 404s while a just-committed draft becomes readable. */
+  retryNotFound?: boolean
 }
 
 export interface SaveDocumentV2Options {
   /** Last known server-side draft version; a mismatch surfaces a 409 conflict. */
   clientVersion?: number
+  /** Lazy version resolver evaluated when the save is dequeued. */
+  getClientVersion?: () => number | undefined
   /** Keep-alive fetch for page-hide saves; only works on small bodies. */
   keepalive?: boolean
   /** A stable operation id makes network retries safe and replayable. */
@@ -175,19 +179,20 @@ export async function saveLocalDocumentV2(
   if (!parsed.success) {
     throw new DocumentStorageError("Cannot save an invalid V2 document")
   }
-  return serializeDocumentSave(options.filePath ?? document.id, async () => {
-    let filePath = options.filePath ?? (isLocalDocumentPath(document.id) ? document.id : undefined)
-    if (!filePath) {
-      const directory = await invoke<string>("get_documents_dir")
-      if (typeof directory !== "string" || directory.trim() === "") {
-        throw new DocumentStorageError("Could not determine the desktop documents directory")
-      }
-      filePath = localPathInDirectory(directory, document.title)
+  let filePath = options.filePath ?? (isLocalDocumentPath(document.id) ? document.id : undefined)
+  if (!filePath) {
+    const directory = await invoke<string>("get_documents_dir")
+    if (typeof directory !== "string" || directory.trim() === "") {
+      throw new DocumentStorageError("Could not determine the desktop documents directory")
     }
+    filePath = localPathInDirectory(directory, document.title)
+  }
 
+  const targetPath = filePath
+  return serializeDocumentSave(targetPath, async () => {
     try {
       await invoke("write_underleaf_file", {
-        path: filePath,
+        path: targetPath,
         data: JSON.stringify(parsed.data, null, 2),
       })
     } catch (err) {
@@ -196,7 +201,7 @@ export async function saveLocalDocumentV2(
         err,
       )
     }
-    return { version: 1, filePath }
+    return { version: 1, filePath: targetPath }
   })
 }
 
@@ -262,17 +267,22 @@ export async function saveDocumentV2(
     throw new DocumentStorageError("Cannot save an invalid V2 document")
   }
 
-  // Capture the entire JSON body before waiting for another write to this
-  // draft. A queued network request must persist the exact idle snapshot,
+  // Capture the detached document snapshot before waiting for another write.
+  // A queued network request must persist the exact idle snapshot,
   // never a live object that Plate may mutate while it waits.
-  const serializationStarted = typeof performance !== "undefined" ? performance.now() : 0
+  const snapshotData = parsed.data
   const mutationId = options.mutationId ?? crypto.randomUUID()
-  const body = JSON.stringify({ ...parsed.data, clientVersion: options.clientVersion, mutationId })
-  const serializationMs = serializationStarted > 0 ? Math.round(performance.now() - serializationStarted) : null
-  const payloadBytes = new TextEncoder().encode(body).byteLength
-  markPerformance("underleaf.save-start", { payloadBytes, validationMs, serializationMs, nodeCount: document.content.length })
 
   return serializeDocumentSave(document.id, async () => {
+    const serializationStarted = typeof performance !== "undefined" ? performance.now() : 0
+    const effectiveClientVersion = options.getClientVersion
+      ? options.getClientVersion()
+      : options.clientVersion
+    const body = JSON.stringify({ ...snapshotData, clientVersion: effectiveClientVersion, mutationId })
+    const serializationMs = serializationStarted > 0 ? Math.round(performance.now() - serializationStarted) : null
+    const payloadBytes = new TextEncoder().encode(body).byteLength
+    markPerformance("underleaf.save-start", { payloadBytes, validationMs, serializationMs, nodeCount: document.content.length })
+
     const saveStarted = typeof performance !== "undefined" ? performance.now() : 0
 
     const res = await fetchDocumentSave(getApiUrl(`/api/drafts/${document.id}`), {
@@ -299,10 +309,13 @@ export async function saveDocumentV2(
     }
 
     const data = await res.json().catch(() => ({})) as { version?: number }
+    if (typeof data.version !== "number") {
+      throw new DocumentStorageError("Server save succeeded but response was missing valid version", res)
+    }
     const durationMs = saveStarted > 0 ? Math.round(performance.now() - saveStarted) : null
     markPerformance("underleaf.save-complete", { durationMs, payloadBytes, validationMs, serializationMs, nodeCount: document.content.length })
     measurePerformance("underleaf.save-duration", "underleaf.save-start", "underleaf.save-complete")
-    return { version: data.version ?? 1 }
+    return { version: data.version }
   })
 }
 
@@ -329,7 +342,13 @@ export async function loadDocumentV2(
         signal: options.signal,
       })
 
-      if (res.status === 404) return { ok: false, reason: "not-found" }
+      if (res.status === 404) {
+        if (options.retryNotFound && attempt < 2) {
+          lastError = new DocumentStorageError("Document is not readable yet", res)
+          continue
+        }
+        return { ok: false, reason: "not-found" }
+      }
       if (!res.ok) {
         const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
         if (res.status === 415 || errorBody.code === "UNSUPPORTED_LEGACY_FORMAT") return { ok: false, reason: "legacy-format" }
@@ -429,9 +448,11 @@ async function saveVersionSnapshotV2(
   }
 
   const now = Date.now()
-  const lastCall = snapshotThrottle.get(draftId)
-  if (lastCall && now - lastCall < 2000) return ""
-  snapshotThrottle.set(draftId, now)
+  if (options.type !== "manual_save") {
+    const lastCall = snapshotThrottle.get(draftId)
+    if (lastCall && now - lastCall < 2000) return ""
+    snapshotThrottle.set(draftId, now)
+  }
 
   const snapshot: DocumentVersionSnapshot = {
     id: crypto.randomUUID(),
