@@ -697,7 +697,7 @@ export function ChatInput({
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={disabled}
-                    className="flex items-center justify-center size-7 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                    className="flex items-center justify-center size-7 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.97]"
                   >
                     <PaperclipIcon className="size-3.5" />
                   </button>
@@ -729,7 +729,7 @@ export function ChatInput({
                             : "Voice dictation"
                       }
                       className={cn(
-                        "flex items-center justify-center size-7 rounded-full transition-colors",
+                        "flex items-center justify-center size-7 rounded-full transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.97]",
                         isRecording
                           ? "text-red-500 hover:text-red-600"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted",
@@ -757,7 +757,7 @@ export function ChatInput({
               <button
                 type="button"
                 onClick={onAbort}
-                className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground transition-colors rounded-full"
+                className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.97] rounded-full"
                 title="Stop"
               >
                 <SquareIcon className="size-3.5 fill-current" />

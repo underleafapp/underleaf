@@ -49,7 +49,7 @@ export function SidebarDocItem({
         }
       }}
       className={cn(
-        "group relative flex items-center gap-2 pl-2.5 pr-4 py-2 rounded-lg text-[13px] transition-colors cursor-pointer mac-sb-row select-none",
+        "group relative flex items-center gap-2 pl-2.5 pr-4 py-2 rounded-lg text-[13px] transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.98] cursor-pointer mac-sb-row select-none",
         isSelected
           ? "bg-neutral-200/80 dark:bg-neutral-800/80 text-foreground dark:text-white mac-sb-row-active"
           : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-foreground/80"

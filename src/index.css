@@ -25,11 +25,11 @@
     --font-geist-mono: 'Geist Mono Variable', monospace;
     --font-pixel: 'Geist Pixel Circle', monospace;
     --breakpoint-wide: 75rem;
-    --animate-accordion-down: accordion-down 300ms ease-out;
-    --animate-accordion-up: accordion-up 300ms ease-in;
-    --animate-fade-in-up: fade-in-up 0.5s ease-out forwards;
-    --animate-fade-in: fade-in 0.5s ease-out forwards;
-    --animate-scale-in: scale-in 0.5s ease-out forwards;
+    --animate-accordion-down: accordion-down 320ms cubic-bezier(0.16, 1, 0.3, 1);
+    --animate-accordion-up: accordion-up 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    --animate-fade-in-up: fade-in-up 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    --animate-fade-in: fade-in 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    --animate-scale-in: scale-in 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
     --color-brand: var(--brand);
     --color-brand-foreground: var(--brand-foreground);
     --max-width-container: 80rem;
@@ -194,6 +194,9 @@
   html {
     @apply font-sans;
     interactive-widget: resizes-content;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     }
   
   /* Custom scrollbar styling for premium UI look */
@@ -500,3 +503,52 @@ span[data-dynamic-variable] {
     height: 24px;
   }
 }
+
+/* Apple Design — Accessible System Signals & Fallbacks */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .backdrop-blur-xs,
+  .backdrop-blur-sm,
+  .backdrop-blur-md,
+  .backdrop-blur-lg,
+  .backdrop-blur-xl,
+  .backdrop-blur-2xl,
+  .backdrop-blur-3xl {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  header[data-translucent],
+  [data-slot="sheet-content"],
+  [data-slot="dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="command"] {
+    background-color: var(--background) !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border: oklch(0 0 0 / 25%);
+  }
+  .dark {
+    --border: oklch(1 0 0 / 30%);
+  }
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid currentColor !important;
+  }
+}
+
