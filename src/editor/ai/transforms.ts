@@ -40,6 +40,22 @@ export async function requestInlineAi(
   return data.result || '';
 }
 
+function ensureElementIds(node: unknown): unknown {
+  if (!node || typeof node !== 'object') return node;
+  if (Array.isArray(node)) {
+    return node.map(ensureElementIds);
+  }
+  const record = node as Record<string, unknown>;
+  const result: Record<string, unknown> = { ...record };
+  if (typeof result.type === 'string' && (!result.id || typeof result.id !== 'string')) {
+    result.id = crypto.randomUUID();
+  }
+  if (Array.isArray(result.children)) {
+    result.children = result.children.map(ensureElementIds);
+  }
+  return result;
+}
+
 /**
  * Plate-native AI transform: rewrites the selected text or block directly in
  * the Plate editor tree.
@@ -61,14 +77,10 @@ export async function executeAiTransform(
     try {
       const nodes = PlateMarkdownCodec.deserialize(result);
       if (nodes && nodes.length > 0) {
+        const withIds = nodes.map(ensureElementIds) as any;
         editor.tf.withoutNormalizing(() => {
-          editor.tf.insertNodes(
-            nodes.map((node) => ({
-              ...(node as Record<string, unknown>),
-              id: crypto.randomUUID(),
-            })) as any,
-            { at: selection, select: true }
-          );
+          editor.tf.deleteFragment();
+          editor.tf.insertNodes(withIds, { select: true });
         });
         return;
       }
@@ -78,7 +90,8 @@ export async function executeAiTransform(
   }
 
   editor.tf.withoutNormalizing(() => {
-    editor.tf.insertText(result, { at: selection });
+    editor.tf.deleteFragment();
+    editor.tf.insertText(result);
   });
 }
 
@@ -95,14 +108,9 @@ export async function executeAiGenerateBelow(
   try {
     const nodes = PlateMarkdownCodec.deserialize(result);
     if (nodes && nodes.length > 0) {
+      const withIds = nodes.map(ensureElementIds) as any;
       editor.tf.withoutNormalizing(() => {
-        editor.tf.insertNodes(
-          nodes.map((node) => ({
-            ...(node as Record<string, unknown>),
-            id: crypto.randomUUID(),
-          })) as any,
-          { select: true }
-        );
+        editor.tf.insertNodes(withIds, { select: true });
       });
       return;
     }

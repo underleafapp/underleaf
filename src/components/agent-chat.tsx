@@ -165,7 +165,14 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
         if (attachment.contentType.startsWith("image/") && attachment.preview) uploaded.push({ filename: attachment.filename, url: attachment.preview, contentType: attachment.contentType, text: attachment.text })
       }
       const body = { sessionId: sessionRef.current ?? undefined, draftId, message: continuationToken ? undefined : (text || "Please apply the attached context."), continuationToken, content: contentRef.current, title: titleRef.current, publishing: publishingRef.current, variables: variablesRef.current, documentRevision, documentCloudVersion, documentDigest: turnBaseDigest, attachments: uploaded, modelPreference: "auto" }
-      const response = await fetch(getApiUrl("/api/agent"), { method: "POST", headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId }, body: JSON.stringify(body), signal: controller.signal })
+      let response = await fetch(getApiUrl("/api/agent"), { method: "POST", headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId }, body: JSON.stringify(body), signal: controller.signal })
+      if (response.status === 409) {
+        const errorData = await response.clone().json().catch(() => ({})) as { error?: string }
+        if (errorData.error === "SESSION_BUSY") {
+          await new Promise((resolve) => setTimeout(resolve, 600))
+          response = await fetch(getApiUrl("/api/agent"), { method: "POST", headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId }, body: JSON.stringify(body), signal: controller.signal })
+        }
+      }
       if (!response.ok) { const data = await response.json().catch(() => ({})) as { error?: string }; throw new Error(data.error || `Agent request failed (${response.status})`) }
       const reader = response.body?.getReader(); if (!reader) throw new Error("Agent stream was unavailable")
       const decoder = new TextDecoder(); let buffer = ""; let assistant = ""

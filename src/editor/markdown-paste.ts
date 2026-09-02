@@ -87,6 +87,7 @@ export async function handleMarkdownPaste(
   // ownership of an unambiguous Markdown paste, prevent Plate's later native
   // paste plugins from consuming the same clipboard event first.
   event.stopPropagation()
+  const targetSelection = editor.selection
   let nodes: Value | null = null
   try {
     const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
@@ -108,7 +109,8 @@ export async function handleMarkdownPaste(
 
   try {
     editor.tf.withoutNormalizing(() => {
-      if (editor.selection) editor.tf.insertNodes(nodes as Value, { at: editor.selection, select: true })
+      const at = targetSelection ?? editor.selection
+      if (at) editor.tf.insertNodes(nodes as Value, { at, select: true })
       else editor.tf.insertNodes(nodes as Value, { select: true })
     })
     return true

@@ -33,8 +33,21 @@ function validMutationId(value: unknown): value is string {
   return typeof value === "string" && value.length >= 8 && value.length <= 128
 }
 
+function canonicalStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value)
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalStringify).join(",")}]`
+  }
+  const record = value as Record<string, unknown>
+  const keys = Object.keys(record).sort()
+  const entries = keys.map((key) => `${JSON.stringify(key)}:${canonicalStringify(record[key])}`)
+  return `{${entries.join(",")}}`
+}
+
 async function requestHash(value: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify(value))
+  const bytes = new TextEncoder().encode(canonicalStringify(value))
   const digest = await crypto.subtle.digest("SHA-256", bytes)
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
@@ -101,8 +114,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
-  const draftId = params.id as string
-  if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
+  const rawDraftId = params.id as string
+  if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
+  const draftId = decodeURIComponent(rawDraftId)
 
   try {
     const draftRow = await env.DB.prepare(
@@ -163,8 +177,9 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
-  const draftId = params.id as string
-  if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
+  const rawDraftId = params.id as string
+  if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
+  const draftId = decodeURIComponent(rawDraftId)
 
   try {
     const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_DRAFT_BODY)
@@ -195,20 +210,25 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       return apiError(cors, 400, "DOCUMENT_LIMIT_EXCEEDED", `Title exceeds ${MAX_TITLE} character limit`)
     }
 
-    const indexed = await env.DB.prepare("SELECT user_id, document_version, version FROM drafts WHERE id = ?").bind(draftId).first<{ user_id: string; document_version: number; version: number }>()
+    const indexed = await env.DB.prepare(
+      "SELECT user_id, document_version, version, trashed_at FROM drafts WHERE id = ?"
+    ).bind(draftId).first<{ user_id: string; document_version: number; version: number; trashed_at?: number | null }>()
+    if (indexed && indexed.trashed_at) {
+      return apiError(cors, 400, "DRAFT_TRASHED", "Cannot save to a trashed draft.")
+    }
     if (indexed && indexed.document_version !== 2) {
       return json({ error: "unsupported legacy format", code: "UNSUPPORTED_LEGACY_FORMAT" }, 415, cors)
     }
     const ownerId = indexed?.user_id ?? userId
     if (ownerId !== userId) return json({ error: "Draft not found" }, 404, cors)
 
-    const targetFolderId = document.folderId ?? null
+    let targetFolderId = document.folderId ?? null
     if (targetFolderId !== null) {
       const folder = await env.DB.prepare(
         "SELECT id FROM folders WHERE id = ? AND user_id = ?",
       ).bind(targetFolderId, userId).first<{ id: string }>()
       if (!folder) {
-        return apiError(cors, 404, "FOLDER_NOT_FOUND", "The selected folder no longer exists.")
+        targetFolderId = null
       }
     }
 
@@ -298,8 +318,9 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
-  const draftId = params.id as string
-  if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
+  const rawDraftId = params.id as string
+  if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
+  const draftId = decodeURIComponent(rawDraftId)
 
   try {
     const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, draftId, userId, userId)

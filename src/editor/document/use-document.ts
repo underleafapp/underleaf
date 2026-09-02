@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react"
 import { useDebouncedCallback } from "use-debounce"
+import deepEqual from "fast-deep-equal"
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 import { toast } from "sonner"
@@ -14,7 +15,7 @@ import {
   type PublishingSettings,
   type UnderleafDocument,
 } from "./schema"
-import { useDocumentStore, type DocumentActions, type DocumentState } from "./store"
+import { useDocumentStore, resetDocumentStore, type DocumentActions, type DocumentState } from "./store"
 import {
   loadDocumentV2,
   DocumentStorageError,
@@ -40,6 +41,30 @@ const SNAPSHOT_INTERVAL_MS = 5 * 60_000
  */
 function toDocumentContent(children: unknown): DocumentContent {
   return children as DocumentContent
+}
+
+function cleanPublishing(p: Record<string, unknown> = {}): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined))
+}
+
+function isSingleEmptyParagraph(content: unknown): boolean {
+  if (!Array.isArray(content) || content.length !== 1) return false
+  const first = content[0] as { type?: unknown; children?: unknown[] }
+  return first?.type === "p" && Array.isArray(first?.children) && first.children.length === 1 && (first.children[0] as { text?: unknown })?.text === ""
+}
+
+/** Compare only fields persisted in the draft object. Timestamps are local
+ * capture metadata and must not turn a duplicate create/save into a conflict. */
+function samePersistedDocument(a: UnderleafDocument, b: UnderleafDocument): boolean {
+  if (a.id !== b.id || a.title !== b.title) return false
+  if ((a.folderId ?? null) !== (b.folderId ?? null)) return false
+  if (!deepEqual(a.content, b.content) && (!isSingleEmptyParagraph(a.content) || !isSingleEmptyParagraph(b.content))) {
+    return false
+  }
+  if (!deepEqual(cleanPublishing(a.publishing as Record<string, unknown>), cleanPublishing(b.publishing as Record<string, unknown>))) {
+    return false
+  }
+  return deepEqual(a.variables ?? [], b.variables ?? [])
 }
 
 export interface UseDocumentOptions {
@@ -164,7 +189,10 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       try {
         const result: { version: number; filePath?: string } = isDesktop()
           ? await saveLocalDocumentV2(doc)
-          : await saveDocumentV2(doc)
+          : await saveDocumentV2(doc, {
+            clientVersion: loaded.cloudVersion,
+            getClientVersion: () => useDocumentStore.getState().cloudVersion,
+          })
         if (!isCurrent()) return
         if (result.filePath) {
           useDocumentStore.getState().setFilePath(result.filePath)
@@ -180,6 +208,31 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
         useDocumentStore.getState().setSaveStatus("saved")
       } catch (err) {
         if (!isCurrent()) return
+        if (err instanceof DocumentStorageError && err.status === 409) {
+          // A Vite/dev reload (or another tab) may have won the first create
+          // for this client-generated id. If the committed document is the
+          // same payload, adopt its server version instead of leaving this
+          // page permanently unable to save.
+          const remote = await loadDocumentV2(loaded.id, { retryNotFound: true })
+          if (isCurrent() && remote.ok && samePersistedDocument(doc, remote.document)) {
+            initialContentRef.current = remote.document.content as unknown as Value
+            useDocumentStore.setState((state) => ({
+              ...state,
+              id: remote.document.id,
+              title: remote.document.title,
+              folderId: remote.document.folderId ?? null,
+              publishing: remote.document.publishing,
+              variables: remote.document.variables,
+              createdAt: remote.document.createdAt,
+              cloudVersion: remote.cloudVersion,
+              savedRevision: state.globalRevision,
+              saveStatus: "saved",
+              errorReason: null,
+            }))
+            onDraftIdChange?.(remote.document.id)
+            return
+          }
+        }
         useDocumentStore.getState().setSaveStatus("error")
         logger.warn(`[document] initial save failed: ${err instanceof Error ? err.message : String(err)}`)
         captureSentryExceptionDeferred(err instanceof Error ? err : new Error(String(err)), { context: "initialDocumentSave" })
@@ -200,6 +253,9 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     if (state.id && state.id === requestedId && initialContentRef.current !== null) {
       useDocumentStore.getState().setIsLoaded(true)
       return
+    }
+    if (state.id && requestedId && state.id !== requestedId) {
+      resetDocumentStore()
     }
 
     const controller = new AbortController()
@@ -223,7 +279,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
         return
       }
 
-      const result = await loadDocumentV2(requestedId, { signal: controller.signal })
+      const result = await loadDocumentV2(requestedId, { signal: controller.signal, retryNotFound: true })
       if (!isCurrent()) return
       if (result.ok) {
         await hydrate({
@@ -317,6 +373,9 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
   const boundDocumentIdRef = useRef(useDocumentStore.getState().id)
 
   const inFlightRef = useRef(false)
+  const saveGenerationRef = useRef(0)
+  const currentMutationIdRef = useRef<string>(crypto.randomUUID())
+  const lastDirtyRevisionRef = useRef<number>(0)
   const lastSnapshotTimeRef = useRef(0)
   const pendingSaveRef = useRef(false)
   const pendingKeepaliveRef = useRef(false)
@@ -393,6 +452,13 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       return
     }
 
+    const currentGeneration = ++saveGenerationRef.current
+    if (lastDirtyRevisionRef.current !== revision) {
+      lastDirtyRevisionRef.current = revision
+      currentMutationIdRef.current = crypto.randomUUID()
+    }
+    const mutationId = currentMutationIdRef.current
+
     inFlightRef.current = true
     s.setSaveStatus("saving")
     const captureStarted = typeof performance !== "undefined" ? performance.now() : 0
@@ -407,14 +473,40 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       nodeCount: document.content.length,
       revision,
     })
+    let reconciledConflict = false
+    let result: { version: number; filePath?: string }
     try {
-      const result: { version: number; filePath?: string } = s.filePath
-        ? await saveLocalDocumentV2(document, { filePath: s.filePath })
-        : await saveDocumentV2(document, {
-          clientVersion: s.cloudVersion,
-          mutationId: crypto.randomUUID(),
+      try {
+        result = s.filePath
+          ? await saveLocalDocumentV2(document, { filePath: s.filePath })
+          : await saveDocumentV2(document, {
+            clientVersion: s.cloudVersion,
+            getClientVersion: () => useDocumentStore.getState().cloudVersion,
+            mutationId,
+            keepalive: options.keepalive === true,
+          })
+      } catch (err) {
+        if (!(err instanceof DocumentStorageError && err.status === 409)) throw err
+
+        // Reloads can make a clean document look dirty in the new editor while
+        // the old page's save is committing. If the remote payload is
+        // equivalent in all persisted fields, adopt its server version instead
+        // of doing an unnecessary re-save or falsely failing.
+        const remote = await loadDocumentV2(document.id, { retryNotFound: true })
+        if (!remote.ok || !samePersistedDocument(document, remote.document)) throw err
+
+        result = await saveDocumentV2(document, {
+          clientVersion: remote.cloudVersion,
+          getClientVersion: () => remote.cloudVersion,
+          mutationId,
           keepalive: options.keepalive === true,
         })
+        reconciledConflict = true
+      }
+
+      if (saveGenerationRef.current !== currentGeneration) return
+      if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
+
       const { version } = result
       if (result.filePath) s.setFilePath(result.filePath)
       s.setCloudVersion(version)
@@ -425,12 +517,15 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         mode: s.filePath ? "local" : "put",
         version,
         changedNodeCount: document.content.length,
+        reconciledConflict,
       })
 
       if (Date.now() - lastSnapshotTimeRef.current > SNAPSHOT_INTERVAL_MS) {
         captureSnapshot(document, "auto_save")
       }
     } catch (err) {
+      if (saveGenerationRef.current !== currentGeneration) return
+      if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
       useDocumentStore.getState().setSaveStatus(
         err instanceof DocumentStorageError && err.status === 409 ? "conflict" : "error",
       )
@@ -447,11 +542,13 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       }
     } finally {
       inFlightRef.current = false
-      if (pendingSaveRef.current || useDocumentStore.getState().globalRevision !== revision) {
-        const keepalive = pendingKeepaliveRef.current
-        pendingSaveRef.current = false
-        pendingKeepaliveRef.current = false
-        scheduleSaveRef.current?.({ keepalive })
+      if (saveGenerationRef.current === currentGeneration && useDocumentStore.getState().id === boundDocumentIdRef.current) {
+        if (pendingSaveRef.current || useDocumentStore.getState().globalRevision !== revision) {
+          const keepalive = pendingKeepaliveRef.current
+          pendingSaveRef.current = false
+          pendingKeepaliveRef.current = false
+          scheduleSaveRef.current?.({ keepalive })
+        }
       }
     }
   }, [captureSnapshot, currentDocument])
@@ -482,6 +579,7 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
   const discardPendingChanges = useCallback(() => {
     debouncedSave.cancel()
     pendingSaveRef.current = false
+    saveGenerationRef.current += 1
     // Conflict recovery replaces Plate's value immediately after this call.
     // Mark the replacement revision acknowledged on the next microtask.
     queueMicrotask(() => {
@@ -527,8 +625,9 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       if (!document.hidden) return
       const s = useDocumentStore.getState()
       if (s.globalRevision === s.savedRevision) return
+      const keepalive = canUseKeepalive()
       debouncedSave.cancel()
-      void saveNow({ keepalive: true })
+      void saveNow({ keepalive })
     }
 
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {

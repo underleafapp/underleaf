@@ -39,8 +39,9 @@ if (isDesktop()) {
 // and a session guard to prevent infinite refresh loops.
 window.addEventListener("vite:preloadError", () => {
   if (staleReloadGuard()) {
-    window.location.href =
-      window.location.pathname + window.location.search + "?_t=" + Date.now()
+    const url = new URL(window.location.href)
+    url.searchParams.set("_t", String(Date.now()))
+    window.location.href = url.toString()
   }
 })
 
