@@ -286,7 +286,7 @@ describe("plateToTypst", () => {
     expect(serializeInline([{ type: "footnoteReference", identifier: "1" }], ctx)).toContain("[1]")
     expect(serializeInline([{ type: "unknown", children: [{ text: "nested" }] }], ctx)).toContain("Unsupported inline unknown")
     expect(serializeInline([{ type: "footnoteInput", children: [{ text: "edit-only" }] }], ctx)).toContain("Footnote input")
-    expect(serializeInline([{ text: "`` inside", code: true }], ctx)).toContain("``` inside```")
+    expect(serializeInline([{ text: "`` inside", code: true }], ctx)).toBe("``` `` inside```")
   })
 
   it("covers canonical layout node renderers", () => {
@@ -307,7 +307,7 @@ describe("plateToTypst", () => {
     expect(applyVariables("plain", [])).toBe("plain")
     expect(applyVariables("Hello {{name}} {{missing}}", [{ key: "name", value: "Ada" }])).toBe("Hello Ada {{missing}}")
     expect(serializeInline([{ text: 42 } as any], ctx)).toBe("")
-    expect(serializeInline([{ type: "a", children: [{ text: "label" }] }], ctx)).toContain('#link("")[label]')
+    expect(serializeInline([{ type: "a", children: [{ text: "label" }] }], ctx)).toBe("label")
     expect(serializeInline([{ type: "inline_equation", texExpression: 42 } as any], ctx)).toBe("")
     expect(convertLatexMathSafely("x +")).toBe("")
     expect(convertLatexMathSafely("\\frac{x}{y}")).toContain("frac")

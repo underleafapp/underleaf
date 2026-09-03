@@ -266,9 +266,23 @@ describe("DocumentsPage (home route)", () => {
 
   async function renderHome() {
     const mod = await import("./home")
-    const lazyComp = mod.Route.options.component as any
-    const resolved = await lazyComp()
-    const Component = resolved.component
+    const raw = mod.Route.options.component as any
+    let Component: any
+    if (typeof raw === "function") {
+      try {
+        const res = raw()
+        if (res && typeof res.then === "function") {
+          const resolved = await res
+          Component = resolved?.component || resolved?.default || resolved || raw
+        } else {
+          Component = raw
+        }
+      } catch {
+        Component = raw
+      }
+    } else {
+      Component = raw
+    }
     const utils = render(<Wrapper><Component /></Wrapper>)
     return utils
   }

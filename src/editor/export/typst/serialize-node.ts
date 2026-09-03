@@ -52,7 +52,7 @@ function nodeLabel(node: TElement): string {
 function visibleFallback(node: TElement, ctx: TypstRenderContext, detail?: string): string {
   const label = detail || `Unsupported ${nodeLabel(node)} block`
   addDiagnostic(ctx, `${label} was rendered as a visible fallback.`)
-  const content = serializeBlockChildren(node, ctx)
+  const content = serializeBlockChildren(node, { ...ctx, inContainer: true })
   const caption = captionText((node as Record<string, unknown>).caption, ctx)
   return `#block(
   fill: luma(245),
@@ -171,7 +171,7 @@ function alignContent(content: string, align?: unknown): string {
 }
 
 function applyBlockStyles(output: string, node: TElement, ctx: TypstRenderContext): string {
-  if (!output.trim()) return output
+  if (!output.trim() || node.type === "pagebreak") return output
   const record = node as Record<string, unknown>
   const color = normalizeColor(typeof record.color === "string" ? record.color : undefined)
   const backgroundColor = normalizeColor(typeof record.backgroundColor === "string" ? record.backgroundColor : undefined)
@@ -214,7 +214,7 @@ function renderHeading(node: TElement, ctx: TypstRenderContext): string {
 }
 
 function renderBlockquote(node: TElement, ctx: TypstRenderContext): string {
-  const inner = serializeBlockChildren(node, ctx) || `#text(fill: luma(115))[Empty quote]`
+  const inner = serializeBlockChildren(node, { ...ctx, inContainer: true }) || `#text(fill: luma(115))[Empty quote]`
   return `#block(
   fill: luma(248),
   inset: (x: 12pt, y: 8pt),
@@ -314,9 +314,12 @@ function renderTable(node: TElement, ctx: TypstRenderContext): string {
   }
 
   const variant = node.variant === "minimal" ? "minimal" : "default"
+  const accentColor = typeof ctx.options.publishing?.accentColor === "string" ? normalizeColor(ctx.options.publishing.accentColor) : undefined
+  const headerStroke = accentColor ? `bottom: 1.5pt + rgb("${accentColor}")` : `bottom: 1.5pt + rgb("#1e293b")`
+  const bodyStroke = accentColor ? `0.5pt + rgb("${accentColor}")` : `0.5pt + luma(210)`
   const stroke = variant === "minimal"
     ? `stroke: (x, y) => if y == 0 { (bottom: 1pt + luma(170)) } else { none },`
-    : `stroke: (x, y) => if y == 0 { (bottom: 1.5pt + rgb("#1e293b")) } else { 0.5pt + luma(210) },`
+    : `stroke: (x, y) => if y == 0 { (${headerStroke}) } else { ${bodyStroke} },`
   const table = `#table(
   columns: (${tableColumns(node, Math.max(1, colCount))}),
   inset: 7pt,
@@ -340,7 +343,7 @@ function renderEquation(node: TElement, ctx: TypstRenderContext): string {
     return escapeTypst(tex)
   }
   const caption = captionText(node.caption, ctx)
-  const equation = `$ ${converted} $`
+  const equation = converted.includes("//") ? `$ ${converted}\n$` : `$ ${converted} $`
   if (caption) return `#figure(\n  ${equation},\n  caption: [${caption}],\n  supplement: [Equation],\n)`
   return equation
 }
@@ -354,7 +357,7 @@ function renderCallout(node: TElement, ctx: TypstRenderContext): string {
   const fill = customBackground ?? palette.fill
   if (node.backgroundColor && !customBackground) addDiagnostic(ctx, "Invalid callout background color was ignored.")
   const icon = typeof node.icon === "string" ? node.icon : "💡"
-  const inner = serializeBlockChildren(node, ctx) || `#text(fill: luma(115))[Empty callout]`
+  const inner = serializeBlockChildren(node, { ...ctx, inContainer: true }) || `#text(fill: luma(115))[Empty callout]`
   return `#block(
   fill: rgb("${fill}"),
   stroke: (left: 3pt + rgb("${palette.accent}"), rest: 0.5pt + rgb("${palette.fill}")),
@@ -375,7 +378,12 @@ function renderToc(node: TElement): string {
   return `#outline(title: [${escapeTypst(title)}])`
 }
 
-function renderPageBreak(): string {
+function renderPageBreak(_node: TElement, ctx: TypstRenderContext): string {
+  if (ctx.inColumns) return "#colbreak()"
+  if (ctx.inContainer) {
+    addDiagnostic(ctx, "Page breaks are not allowed inside containers; ignored.")
+    return ""
+  }
   return `#pagebreak()`
 }
 
@@ -470,7 +478,7 @@ function renderBarChart(node: TElement, ctx: TypstRenderContext): string {
   const radius = rawRadius === 0 ? 0 : Math.max(0, Math.min(safePositiveNumber(rawRadius, 1), 20))
 
   const lines: string[] = []
-  lines.push(`stack(dir: ttb, spacing: 0pt)[`)
+  lines.push(`#stack(dir: ttb, spacing: 0pt)[`)
   if (title) {
     lines.push(`  #text(size: 11pt, weight: "bold", fill: rgb("#1F2937"))${typstStr(title)}`)
     lines.push(`  #v(0.2cm)`)
@@ -495,7 +503,7 @@ function renderBarChart(node: TElement, ctx: TypstRenderContext): string {
       const y = value >= 0 ? baseline - barHeight : baseline
       lines.push(`    #place(top + left, dx: ${x.toFixed(2)}cm, dy: ${y.toFixed(2)}cm)[`)
       lines.push(`      #rect(fill: ${datasets[j].color}, width: ${(barW * 0.85).toFixed(2)}cm, height: ${barHeight.toFixed(2)}cm, stroke: none, radius: ${radius.toFixed(2)}pt)`)
-      if (showValues) lines.push(`      #place(top + left, dx: 0pt, dy: ${value >= 0 ? "-10pt" : `${(barHeight * 10 + 2).toFixed(1)}pt`})[#text(size: 6pt)[${value}]]`)
+      if (showValues) lines.push(`      #place(top + left, dx: 0pt, dy: ${value >= 0 ? "-10pt" : `${(barHeight * 28.3465 + 2).toFixed(1)}pt`})[#text(size: 6pt)[${value}]]`)
       lines.push(`    ]`)
     }
     const labelX = 2.5 + i * groupW + groupW * 0.5
@@ -517,7 +525,7 @@ function renderBarChart(node: TElement, ctx: TypstRenderContext): string {
 }
 
 function renderToggle(node: TElement, ctx: TypstRenderContext): string {
-  const inner = serializeBlockChildren(node, ctx) || `#text(fill: luma(115))[Empty toggle]`
+  const inner = serializeBlockChildren(node, { ...ctx, inContainer: true }) || `#text(fill: luma(115))[Empty toggle]`
   return `#block(
   fill: rgb("#f8fafc"),
   stroke: (left: 2.5pt + rgb("#94a3b8"), rest: 0.5pt + rgb("#e2e8f0")),
@@ -545,7 +553,7 @@ function renderColumnGroup(node: TElement, ctx: TypstRenderContext): string {
   const widths = cols.map((column) => columnWidth(column.width))
   const total = widths.reduce((sum, value) => sum + Number(value), 0)
   const columns = widths.map((value) => `${((Number(value) / total) * cols.length).toFixed(4)}fr`).join(", ")
-  const bodies = cols.map((column) => `[#block[${serializeBlockChildren(column, ctx).replace(/\n/g, "\n  ")}]]`)
+  const bodies = cols.map((column) => `[#block[${serializeBlockChildren(column, { ...ctx, inContainer: true, inColumns: true }).replace(/\n/g, "\n  ")}]]`)
   return `#grid(\n  columns: (${columns}),\n  gutter: 12pt,\n  ${bodies.join(",\n  ")}\n)`
 }
 
@@ -591,7 +599,7 @@ export function isSameListRun(first: TElement, next: TElement): boolean {
   return isListNode(next)
     && Number(first.indent ?? 0) === Number(next.indent ?? 0)
     && String(first.listStyleType ?? "disc") === String(next.listStyleType ?? "disc")
-    && Boolean(first.listRestart) === Boolean(next.listRestart)
+    && !next.listRestart
     && (first.listStart === undefined || next.listStart === undefined || Number(first.listStart) === Number(next.listStart))
 }
 
@@ -644,14 +652,15 @@ function renderListGroup(nodes: TElement[], ctx: TypstRenderContext, contents: s
   const indent = Math.max(0, Number(first.indent) || 0)
   const options = [`indent: ${Math.max(1, 1.2 + indent * 1.2)}em`]
   const isUnordered = UNORDERED_LIST_STYLES.has(style) || style === "todo" || style === "bullet"
+  const items = nodes.map((node, index) => `[${contents[index] ?? listItemContent(node, ctx)}]`)
   if (isUnordered) {
     options.push(`marker: ${style === "todo" || style === "none" ? "none" : `[${listMarker(style)}]`}`)
-    return `#list(${options.join(", ")})${nodes.map((node, index) => `[${contents[index] ?? listItemContent(node, ctx)}]`).join("\n")}`
+    return `#list(${[...options, ...items].join(", ")})`
   }
   options.push(`numbering: "${escapeTypstString(listNumbering(style))}"`)
   const start = Number(first.listStart)
   if (Number.isInteger(start) && start > 0) options.push(`start: ${start}`)
-  return `#enum(${options.join(", ")})${nodes.map((node, index) => `[${contents[index] ?? listItemContent(node, ctx)}]`).join("\n")}`
+  return `#enum(${[...options, ...items].join(", ")})`
 }
 
 type ListClusterResult = { output: string; count: number }

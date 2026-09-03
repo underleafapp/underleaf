@@ -1,5 +1,5 @@
 import type { Value, TElement } from "platejs"
-import { escapeTypst, normalizeColor } from "@/lib/templates/escape-typst"
+import { escapeTypst, escapeTypstString, normalizeColor } from "@/lib/templates/escape-typst"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 import { renderCover } from "@/lib/templates/cover-styles"
 import { applyBlockFont } from "./settings"
@@ -47,19 +47,19 @@ function headingNumberingValue(value?: TypstHeadingNumbering): string {
     "1": '"1"', "1.1": '"1.1"', "1.1.1": '"1.1.1"',
     I: '"I"', "I.1": '"I.1"', a: '"a"', "a.1": '"a.1"',
   }
-  return value ? valid[value] : "none"
+  return (value && valid[value]) || "none"
 }
 
 function renderPageSetup(title: string, options: TypstSerializeOptions): string {
   const pub = options.publishing || {}
   const pageNumbers = pub.pageNumbers !== false
-  const pageNumberStart = typeof pub.pageNumberStart === "number" ? pub.pageNumberStart : 1
-  const pageNumberOffset = typeof pub.pageNumberOffset === "number" ? pub.pageNumberOffset : 0
+  const pageNumberStart = typeof pub.pageNumberStart === "number" && Number.isFinite(pub.pageNumberStart) ? pub.pageNumberStart : 1
+  const pageNumberOffset = typeof pub.pageNumberOffset === "number" && Number.isFinite(pub.pageNumberOffset) ? pub.pageNumberOffset : 0
   const header = pub.header === true
   const footer = pub.footer !== false
   const fontFamily = resolveFontFamily(pub.fontFamily) ?? DEFAULT_FONT_FAMILY
-  const fontSize = typeof pub.fontSize === "number" && pub.fontSize > 0 ? pub.fontSize : 11
-  const lineSpacing = typeof pub.lineSpacing === "number" && pub.lineSpacing > 0 ? pub.lineSpacing : 0.65
+  const fontSize = typeof pub.fontSize === "number" && Number.isFinite(pub.fontSize) && pub.fontSize > 0 ? pub.fontSize : 11
+  const lineSpacing = typeof pub.lineSpacing === "number" && Number.isFinite(pub.lineSpacing) && pub.lineSpacing > 0 ? pub.lineSpacing : 0.65
   const accentColor = typeof pub.accentColor === "string" ? normalizeColor(pub.accentColor) : null
 
   const settings: string[] = [
@@ -88,7 +88,7 @@ function renderPageSetup(title: string, options: TypstSerializeOptions): string 
   }
   settings.push(`)`)
 
-  settings.push(`#set text(font: "${escapeTypst(fontFamily)}", size: ${fontSize}pt)`)
+  settings.push(`#set text(font: "${escapeTypstString(fontFamily)}", size: ${fontSize}pt)`)
   settings.push(`#show math.equation: set text(font: ("New Computer Modern Math", "Latin Modern Math"))`)
   settings.push(`#set par(leading: ${lineSpacing}em)`)
   if (pub.justify === true) settings.push(`#set par(justify: true)`)

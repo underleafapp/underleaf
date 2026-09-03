@@ -238,7 +238,8 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
   }, [docLoaded, renderReady, loadFailed, markRenderReady])
 
   useEffect(() => {
-    const el = containerRef.current!
+    const el = containerRef.current
+    if (!el) return
     function onWheel(this: HTMLElement, e: WheelEvent) {
       if (!pinchEnabledRef.current) return
       if (!e.ctrlKey && !e.metaKey) return

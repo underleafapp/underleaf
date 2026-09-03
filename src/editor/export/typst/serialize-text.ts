@@ -34,7 +34,9 @@ function escapeRawBackticks(text: string): number {
 function rawInline(text: string): string {
   text = sanitizeTypstText(text)
   const ticks = "`".repeat(escapeRawBackticks(text))
-  return `${ticks}${text}${ticks}`
+  const leadPad = text.startsWith("`") ? " " : ""
+  const trailPad = text.endsWith("`") ? " " : ""
+  return `${ticks}${leadPad}${text}${trailPad}${ticks}`
 }
 
 type Marks = Partial<Record<"bold" | "italic" | "underline" | "strikethrough" | "highlight" | "subscript" | "superscript" | "kbd", boolean>>
@@ -129,14 +131,18 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
           ctx.diagnostics.push({ severity: "warning", message: "Unsafe link URL was rendered as plain text." })
         }
         const label = serializeInline(node.children as unknown[], ctx)
-        out += url || !rawUrl.trim() ? `#link("${escapeTypstString(url ?? "")}")[${label}]` : label
+        out += url ? `#link("${escapeTypstString(url)}")[${label}]` : label
         break
       }
       case "inline_equation": {
         const tex = typeof node.texExpression === "string" ? node.texExpression : ""
         if (tex.trim()) {
           const converted = convertLatexMathSafely(tex)
-          out += converted ? `$${converted}$` : escapeTypst(tex)
+          if (converted) {
+            out += converted.includes("//") ? `$ ${converted.replace(/\/\/[^\n]*/g, "").trim()} $` : `$${converted}$`
+          } else {
+            out += escapeTypst(tex)
+          }
         }
         break
       }
@@ -192,15 +198,21 @@ function typstLabel(label: string): string {
 import { convertLatexToTypstMath } from "@/lib/templates/markdown"
 export function convertLatexMathSafely(tex: string): string {
   const converted = convertLatexToTypstMath(tex).trim()
-  if (!converted || /[`#\uFFFD]/.test(converted)) return ""
+  if (!converted || /[`\uFFFD]/.test(converted) || /#(?!(?:none|center)\b)/.test(converted)) return ""
 
   const stack: string[] = []
   const pairs: Record<string, string> = { ")": "(", "]": "[", "}": "{" }
   for (const char of converted) {
     if (char === "(" || char === "[" || char === "{") stack.push(char)
-    if (char in pairs && stack.pop() !== pairs[char]) return ""
+    if (char in pairs) {
+      const popped = stack.pop()
+      if (!popped) return ""
+      if (char === "}" && popped !== "{") return ""
+      // Allow mathematical half-open intervals such as (0, 1] or [0, 1)
+      if ((char === ")" || char === "]") && popped !== "(" && popped !== "[") return ""
+    }
   }
   if (stack.length > 0) return ""
-  if (/[+*/=<>^_,|:]\s*$/.test(converted)) return ""
+  if (/[+*/=^:]\s*$/.test(converted)) return ""
   return converted
 }

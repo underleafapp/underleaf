@@ -52,7 +52,9 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false }: Pd
           const result = await compilePreparedPlateToPdf(prepared, controller.signal)
           if (!active || controller.signal.aborted || requestSequence !== requestSequenceRef.current) return
           setPdfUrl((previous) => {
-            if (previous) URL.revokeObjectURL(previous)
+            if (previous) {
+              window.setTimeout(() => URL.revokeObjectURL(previous), 10_000)
+            }
             return makePdfUrl(result.pdf)
           })
           markPerformance("underleaf.preview-ready", { durationMs: result.elapsedMs })
@@ -70,7 +72,9 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false }: Pd
   }, [editor, globalRevision, title, publishing, variables, isUploadingImages, refreshToken])
 
   React.useEffect(() => () => {
-    if (pdfUrl) URL.revokeObjectURL(pdfUrl)
+    if (pdfUrl) {
+      window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 10_000)
+    }
   }, [pdfUrl])
 
   return (

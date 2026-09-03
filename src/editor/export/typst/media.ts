@@ -67,6 +67,12 @@ function rememberMedia(key: string, value: { file: File; ext: string }): void {
   }
 }
 
+export function resetProcessedMediaCache(): void {
+  remoteFileCache.clear()
+  processedMediaCache.clear()
+  processedMediaBytes = 0
+}
+
 async function fingerprintFile(file: File): Promise<string> {
   const cached = fileHashCache.get(file)
   if (cached) return cached
@@ -207,7 +213,9 @@ export async function resolvePlateMedia(
 
     if (el.type === "img") {
       let file = await resolveImageFile(el, signal)
-      const hasReference = (typeof el.file === "object" && el.file !== null) || typeof el.url === "string" || typeof el.imageUrl === "string"
+      const hasReference = (typeof el.file === "object" && el.file !== null) ||
+        (typeof el.url === "string" && el.url.trim().length > 0) ||
+        (typeof el.imageUrl === "string" && el.imageUrl.trim().length > 0)
       if (!file && hasReference) {
         diagnostics.push({ severity: "error", phase: "assets", blockId: nodeKey, message: `Image block ${nodeKey} could not be loaded. Check that the file is still available and try again.` })
       }
