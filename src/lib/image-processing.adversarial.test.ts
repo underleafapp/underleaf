@@ -38,12 +38,18 @@ const { mockImage, triggerImageLoad, triggerImageError } = vi.hoisted(() => {
 })
 
 beforeAll(() => {
-  vi.stubGlobal("Image", vi.fn(() => {
+  const imageMock = vi.fn(() => {
     mockImage.onload = null
     mockImage.onerror = null
     mockImage.src = ""
     return mockImage
-  }))
+  })
+  vi.stubGlobal("Image", imageMock)
+  if (typeof window !== "undefined") {
+    window.Image = imageMock as any
+    (window as any).createImageBitmap = undefined
+  }
+  (globalThis as any).createImageBitmap = undefined
   URL.createObjectURL = vi.fn(() => "blob:mock-url")
   URL.revokeObjectURL = vi.fn()
 })

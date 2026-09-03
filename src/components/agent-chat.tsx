@@ -4,6 +4,7 @@ import { CONTENT_SCHEMA, VARIABLE_SCHEMA, type PublishingSettings, type Variable
 import { computeDocumentDigest } from "@/lib/document-digest"
 import { Button } from "@/components/ui/button"
 import { ChatInput, type InputAttachment } from "@/components/chat-input"
+import { ChatMessage } from "@/components/chat-message"
 import { SpinnerGapIcon, CursorIcon } from "@phosphor-icons/react"
 import { getApiUrl } from "@/lib/api-url"
 import { useAuth } from "@/lib/auth"
@@ -269,7 +270,7 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
   }, [applyOperation, documentCloudVersion, documentRevision, draftId, effectiveUserId, onComplete, onSessionIdChange, onStateSnapshot, setAgentStatus])
 
   const panel = <div className="flex min-h-0 flex-1 flex-col">
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">{messages.length === 0 && <p className="text-sm text-muted-foreground">Ask the agent to edit this document.</p>}{messages.map((message, index) => <div key={`${index}-${message.role}`} className={message.role === "user" ? "ml-6 rounded-lg bg-primary/10 p-2.5 text-sm" : "mr-3 rounded-lg bg-background p-2.5 text-sm whitespace-pre-wrap"}>{message.text}</div>)}{status === "thinking" && <div className="flex items-center gap-2 text-xs text-muted-foreground"><SpinnerGapIcon className="size-3 animate-spin" />Working on the document…</div>}{continuation && status === "waiting" && <Button variant="outline" size="sm" onClick={() => { const next = continuation; setContinuation(null); void sendMessage("", undefined, next.token) }}>Continue agent work</Button>}{error && <p className="text-xs text-destructive">{error}</p>}</div>
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">{messages.length === 0 && <p className="text-sm text-muted-foreground">Ask the agent to edit this document.</p>}{messages.map((message, index) => <ChatMessage key={`${index}-${message.role}`} role={message.role} content={message.text} />)}{status === "thinking" && <div className="flex items-center gap-2 text-xs text-muted-foreground"><SpinnerGapIcon className="size-3 animate-spin" />Working on the document…</div>}{continuation && status === "waiting" && <Button variant="outline" size="sm" onClick={() => { const next = continuation; setContinuation(null); void sendMessage("", undefined, next.token) }}>Continue agent work</Button>}{error && <p className="text-xs text-destructive">{error}</p>}</div>
     <ChatInput onSend={sendMessage} onAbort={() => abortRef.current?.abort()} onUploadImage={(file, attachmentId, onProgress) => uploadWithRetry(attachmentId, file, { type: "chat-image", compress: true, onProgress }).then((result) => result.url)} blockSend={status === "thinking" || status === "compiling"} placeholder="Ask for document edits…" userPlan={user?.plan ?? "anonymous"} />
   </div>
   if (embedded) return panel

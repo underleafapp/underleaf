@@ -135,6 +135,7 @@ describe("Document Concurrency & Race Condition Adversarial Tests", () => {
   })
 
   it("Test 3: Network failure retries with stable mutationId", async () => {
+    vi.useFakeTimers()
     let uuidCount = 0
     vi.spyOn(crypto, "randomUUID").mockImplementation(() => `mutation-${++uuidCount}`)
 
@@ -170,7 +171,10 @@ describe("Document Concurrency & Race Condition Adversarial Tests", () => {
     const { result, unmount } = renderHook(() => useDocumentAutosave(editor))
 
     // First attempt fails (503 x 3)
-    await result.current.saveNow()
+    const savePromise1 = result.current.saveNow()
+    await vi.advanceTimersByTimeAsync(200)
+    await vi.advanceTimersByTimeAsync(400)
+    await savePromise1
     expect(useDocumentStore.getState().saveStatus).toBe("error")
 
     // Retry for the same revision
@@ -184,6 +188,7 @@ describe("Document Concurrency & Race Condition Adversarial Tests", () => {
     expect(sentMutationIds[0]).toBeTruthy()
     expect(sentMutationIds[0]).toBe(sentMutationIds[1])
     unmount()
+    vi.useRealTimers()
   })
 
   it("Test 4: Deterministic empty content passes schema and has stable initial structure", () => {

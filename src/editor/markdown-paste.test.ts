@@ -95,4 +95,41 @@ describe("handleMarkdownPaste", () => {
       expect.objectContaining({ select: true }),
     )
   })
+
+  it("handles nested code blocks by detecting source context via editor.api.above", async () => {
+    const editor = makeEditor("p")
+    editor.api = {
+      above: vi.fn().mockReturnValue([{ type: "code_line" }]),
+      hasPath: vi.fn().mockReturnValue(true),
+    } as any
+    const event = pasteEvent("# Heading\n\n- one\n- two")
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(false)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it("permits structured markdown with single-hyphen tables, single-line math, and underleaf tags", async () => {
+    const { isClearlyStructuredMarkdown, hasUnsafeMarkdownPasteSyntax } = await import("./markdown-paste-heuristics")
+
+    // Single-hyphen table
+    expect(isClearlyStructuredMarkdown("| Col A | Col B |\n| - | - |\n| 1 | 2 |")).toBe(true)
+
+    // Single-line display math
+    expect(isClearlyStructuredMarkdown("Some text\n$$E = mc^2$$")).toBe(true)
+
+    // Underleaf custom tags allowed in paste heuristics
+    expect(isClearlyStructuredMarkdown("<underleaf-mermaid data-underleaf=\"abc\" />\n")).toBe(true)
+    expect(hasUnsafeMarkdownPasteSyntax("<underleaf-mermaid data-underleaf=\"abc\" />")).toBe(false)
+    expect(hasUnsafeMarkdownPasteSyntax("<underleaf-drawing data-underleaf=\"abc\" />")).toBe(false)
+
+    // Normal English line starting with 'import' or 'export' is NOT unsafe MDX
+    expect(hasUnsafeMarkdownPasteSyntax("import raw materials from overseas\nand produce goods.")).toBe(false)
+    expect(hasUnsafeMarkdownPasteSyntax("export agricultural goods to europe\nevery summer.")).toBe(false)
+
+    // Real MDX import/export is unsafe
+    expect(hasUnsafeMarkdownPasteSyntax("import React from 'react'")).toBe(true)
+    expect(hasUnsafeMarkdownPasteSyntax("export const foo = 1")).toBe(true)
+
+    // Inline unsafe HTML script tag is detected
+    expect(hasUnsafeMarkdownPasteSyntax("Text with inline <script>alert(1)</script> here")).toBe(true)
+  })
 })

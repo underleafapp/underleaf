@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest"
 // rules stub keeps that chunk out of the graph; these tests do not exercise
 // math rendering beyond serialization metadata.
 vi.mock("@platejs/math", async () => {
-  const { createSlatePlugin } = await import("platejs")
+  const { createSlatePlugin } = await import("@platejs/core")
   const stub = (key: string) => createSlatePlugin({ key })
   return {
     BaseEquationPlugin: stub("equation"),
@@ -296,5 +296,66 @@ describe("ensureContentIds", () => {
   it("preserves valid identity and child content", () => {
     const value = ensureContentIds([{ id: "stable", type: "h1", children: [{ text: "Title" }] }] as any)
     expect(value).toEqual([{ id: "stable", type: "h1", children: [{ text: "Title" }] }])
+  })
+
+  it("preserves template variables and MDX expressions as literal text", () => {
+    const value = markdownToPlateValue("Hello {{author}}, your score is {score + 10} today.")
+    const text = (value[0] as any)?.children?.map((c: any) => c.text).join("")
+    expect(text).toContain("{{author}}")
+    expect(text).toContain("{score + 10}")
+  })
+
+  it("does not deserialize @mentions into unsupported mention nodes", () => {
+    const value = markdownToPlateValue("Contact @octocat for more details.")
+    expect(value.some((node: any) => node.type === "mention")).toBe(false)
+    const text = (value[0] as any)?.children?.map((c: any) => c.text).join("")
+    expect(text).toContain("@octocat")
+  })
+
+  it("round-trips toggle and pagebreak nodes through Markdown serialization", () => {
+    const original = [
+      { id: "toggle-1", type: "toggle", children: [{ type: "p", children: [{ text: "Hidden details" }] }] },
+      { id: "pagebreak-1", type: "pagebreak", children: [{ text: "" }] },
+    ]
+    const md = plateToMarkdown(original as any)
+    expect(md).toContain("<underleaf-toggle")
+    expect(md).toContain("<underleaf-pagebreak")
+
+    const roundTripped = markdownToPlateValue(md)
+    expect(roundTripped.some((n: any) => n.type === "toggle")).toBe(true)
+    expect(roundTripped.some((n: any) => n.type === "pagebreak")).toBe(true)
+  })
+
+  it("round-trips custom nodes nested inside callouts", () => {
+    const nested = [
+      {
+        id: "callout-1",
+        type: "callout",
+        icon: "💡",
+        backgroundColor: "#f6f8fa",
+        children: [
+          { id: "toggle-nested", type: "toggle", children: [{ type: "p", children: [{ text: "Nested toggle" }] }] },
+        ],
+      },
+    ]
+    const md = plateToMarkdown(nested as any)
+    expect(md).toContain("<underleaf-toggle")
+    const deserialized = markdownToPlateValue(md)
+    const callout = deserialized.find((n: any) => n.type === "callout")
+    expect(callout?.children.some((c: any) => c.type === "toggle")).toBe(true)
+  })
+
+  it("handles corrupted or invalid custom node payloads safely", () => {
+    // Corrupted base64
+    const mdCorrupted = '<underleaf-mermaid data-underleaf="!not-base64!" />'
+    expect(() => markdownToPlateValue(mdCorrupted)).not.toThrow()
+
+    // Invalid JSON schema
+    const invalidJson = btoa(JSON.stringify({ type: "mermaid", source: 12345 }))
+    const mdInvalidSchema = `<underleaf-mermaid data-underleaf="${invalidJson}" />`
+    expect(() => markdownToPlateValue(mdInvalidSchema)).not.toThrow()
+
+    // Unknown node type error in serialization
+    expect(() => plateToMarkdown([{ type: "unknown_custom", children: [{ text: "" }] }] as any)).not.toThrow()
   })
 })

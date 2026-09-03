@@ -15,6 +15,7 @@ import {
   H6Plugin,
   HorizontalRulePlugin,
 } from '@platejs/basic-nodes/react';
+import { KEYS } from 'platejs';
 import { ParagraphPlugin } from 'platejs/react';
 
 import { BlockquoteElement } from '@/components/ui/blockquote-node';
@@ -100,6 +101,16 @@ export const BasicBlocksKit = [
     inputRules: [
       HorizontalRuleRules.markdown({ variant: '-' }),
       HorizontalRuleRules.markdown({ variant: '_' }),
+      {
+        type: 'blockStart',
+        match: '***',
+        trigger: ' ',
+        apply: ({ editor }: any, match: any) => {
+          editor.tf.delete({ at: match.range });
+          editor.tf.setNodes({ type: editor.getType(KEYS.hr), children: [{ text: '' }] });
+          return true;
+        },
+      } as any,
     ],
     node: {
       component: HrElement,

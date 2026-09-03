@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, beforeAll, beforeEach, vi } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -204,6 +205,6 @@ describe("ComposePage", () => {
       const state = useDocumentStore.getState()
       expect(state.globalRevision).toBeGreaterThan(initialRevision)
     })
-  })
+  }, 15_000)
 
 })

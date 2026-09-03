@@ -123,4 +123,25 @@ describe("ChatMessage", () => {
     render(<ChatMessage role="user" content="Check this" attachments={attachments} />)
     expect(screen.getByText("test.pdf")).toBeInTheDocument()
   })
+
+  it("preserves genuine markdown checklists in assistant messages", () => {
+    const content = "- [ ] First task\n- [x] Completed task"
+    render(<ChatMessage role="assistant" content={content} />)
+    expect(screen.getByText("First task")).toBeInTheDocument()
+    expect(screen.getByText("Completed task")).toBeInTheDocument()
+  })
+
+  it("renders links with target=_blank and rel=noopener", () => {
+    render(<ChatMessage role="assistant" content="[Underleaf](https://underleaf.dev)" />)
+    const link = screen.getByRole("link", { name: "Underleaf" })
+    expect(link).toHaveAttribute("target", "_blank")
+    expect(link).toHaveAttribute("rel", "noopener noreferrer")
+  })
+
+  it("does not inject chat-token span into code blocks", () => {
+    const { container } = render(<ChatMessage role="assistant" content="```sql\nSELECT * FROM table;\n```" />)
+    const code = container.querySelector("code")
+    expect(code).toBeInTheDocument()
+    expect(code?.querySelector(".chat-token")).toBeNull()
+  })
 })

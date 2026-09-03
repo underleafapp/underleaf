@@ -5,13 +5,15 @@ import type { SlateEditor } from 'platejs';
 import {
   createSlatePlugin,
   createTextSubstitutionInputRule,
-  KEYS,
 } from 'platejs';
 
 const isTextSubstitutionBlocked = (editor: SlateEditor) =>
   editor.api.some({
-    match: {
-      type: [editor.getType(KEYS.codeBlock)],
+    match: (node: any) => {
+      const type = typeof node?.type === 'string' ? node.type : '';
+      if (/(?:code|equation|math|mermaid|drawing|source)/i.test(type)) return true;
+      if (node?.code === true) return true;
+      return false;
     },
   });
 

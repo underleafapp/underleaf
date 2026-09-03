@@ -120,16 +120,21 @@ describe("loadDocumentV2", () => {
   })
 
   it("retries transient 404s when requested", async () => {
+    vi.useFakeTimers()
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(jsonResponse({ ...document, _version: 4 }))
     vi.stubGlobal("fetch", fetchMock)
 
-    await expect(loadDocumentV2("doc-1", { retryNotFound: true })).resolves.toMatchObject({
+    const promise = loadDocumentV2("doc-1", { retryNotFound: true })
+    await vi.advanceTimersByTimeAsync(500)
+
+    await expect(promise).resolves.toMatchObject({
       ok: true,
       cloudVersion: 4,
     })
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
   })
 
   it("rejects bodies that fail the schema", async () => {
