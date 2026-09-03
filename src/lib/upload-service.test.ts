@@ -34,6 +34,7 @@ describe("uploadWithRetry", () => {
   })
 
   it("retries on failure up to maxRetries", async () => {
+    vi.useFakeTimers()
     const mockFetch = vi.fn()
       .mockRejectedValueOnce(new Error("Network error"))
       .mockRejectedValueOnce(new Error("Network error"))
@@ -45,24 +46,34 @@ describe("uploadWithRetry", () => {
 
     const { uploadWithRetry } = await import("./upload-service")
     const file = new File(["data"], "test.png", { type: "image/png" })
-    const result = await uploadWithRetry("key2", file, { type: "draft-image" }, 2)
+    const promise = uploadWithRetry("key2", file, { type: "draft-image" }, 2)
+
+    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(2000)
+
+    const result = await promise
 
     expect(result.url).toBe("/api/uploads/key2")
     expect(mockFetch).toHaveBeenCalledTimes(3)
+    vi.useRealTimers()
   })
 
   it("throws after exhausting all retries", async () => {
+    vi.useFakeTimers()
     const mockFetch = vi.fn().mockRejectedValue(new Error("Persistent error"))
     vi.stubGlobal("fetch", mockFetch)
 
     const { uploadWithRetry, UploadError } = await import("./upload-service")
     const file = new File(["data"], "test.png", { type: "image/png" })
 
-    await expect(
-      uploadWithRetry("key3", file, { type: "draft-image" }, 1),
-    ).rejects.toThrow(UploadError)
+    const promise = uploadWithRetry("key3", file, { type: "draft-image" }, 1)
+    const assertion = expect(promise).rejects.toThrow(UploadError)
 
+    await vi.advanceTimersByTimeAsync(1000)
+
+    await assertion
     expect(mockFetch).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
   })
 
   it("does not retry on AbortError", async () => {

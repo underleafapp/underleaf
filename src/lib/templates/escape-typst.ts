@@ -12,7 +12,7 @@ export function escapeTypst(text: string): string {
   for (let i = 0; i < sanitized.length; i++) {
     const char = sanitized[i]
     if (char === "\\") {
-      const next = text[i + 1]
+      const next = sanitized[i + 1]
       // An escaped special ("\\#") is already legal Typst: escape only the
       // backslash and keep the following character literal so it is not
       // double-escaped.

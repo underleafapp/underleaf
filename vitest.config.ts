@@ -1,38 +1,15 @@
 import { defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
-import { TanStackRouterVite } from "@tanstack/router-plugin/vite"
-import tailwindcss from "@tailwindcss/vite"
 import path from "path"
 
+const alias = {
+  "@": path.resolve(__dirname, "./src"),
+}
+
 export default defineConfig({
-  plugins: [
-    TanStackRouterVite({
-      target: "react",
-      autoCodeSplitting: true,
-      routeFileIgnorePattern: ".*\\.test\\..*",
-    }),
-    react(),
-    tailwindcss(),
-  ],
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
-  },
   test: {
-    environment: "jsdom",
-    globals: true,
-    setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}", "functions/**/*.test.{ts,tsx}", "electron/**/*.test.{ts,tsx}"],
     maxWorkers: 2,
-    // @platejs/docx-io's ESM dist deep-imports legacy CJS packages
-    // (virtual-dom et al.) that have no exports map, which native Node
-    // resolution rejects. Bundling it through Vite keeps the DOCX suite green.
-    server: {
-      deps: {
-        inline: [/@platejs\/docx-io/, /@platejs\/math/, /virtual-dom/, /html-to-vdom/],
-      },
-    },
+    globals: true,
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
@@ -51,5 +28,41 @@ export default defineConfig({
         "functions/api/test_fetch.ts",
       ],
     },
+    projects: [
+      {
+        resolve: { alias },
+        test: {
+          name: "functions",
+          include: ["functions/**/*.test.{ts,tsx}"],
+          environment: "node",
+          globals: true,
+        },
+      },
+      {
+        resolve: { alias },
+        test: {
+          name: "electron",
+          include: ["electron/**/*.test.{ts,tsx}"],
+          environment: "node",
+          globals: true,
+        },
+      },
+      {
+        resolve: { alias },
+        plugins: [react()],
+        test: {
+          name: "frontend",
+          include: ["src/**/*.test.{ts,tsx}"],
+          environment: "jsdom",
+          globals: true,
+          setupFiles: ["./src/test/setup.ts"],
+          server: {
+            deps: {
+              inline: [/@platejs\/docx-io/, /@platejs\/math/, /virtual-dom/, /html-to-vdom/],
+            },
+          },
+        },
+      },
+    ],
   },
 })

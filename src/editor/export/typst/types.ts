@@ -56,6 +56,8 @@ export interface TypstRenderContext {
   assets: ReadonlyMap<string, SerializedAsset>
   /** Full context enables built-in and formatted variables in body leaves. */
   variableContext?: VariableContext
+  inContainer?: boolean
+  inColumns?: boolean
 }
 
 /**

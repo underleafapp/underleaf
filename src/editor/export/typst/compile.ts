@@ -5,6 +5,7 @@ import { plateToTypst } from "./serialize-document"
 import { resolvePlateMedia } from "./media"
 import type { TypstSerializeOptions } from "./types"
 import { hasUploadingImages, useUploadStore } from "@/lib/upload-store"
+import { useCompileStore } from "@/lib/compile-store"
 import { compileInWorker, prepareDocumentInWorker, type WorkerAsset } from "./worker-client"
 import type { AssetManifest } from "./types"
 import { CONTENT_SCHEMA } from "@/editor/document/schema"
@@ -97,8 +98,26 @@ export async function compilePreparedPlateToPdf(
   prepared: PreparedPlateDocument,
   signal?: AbortSignal,
 ): Promise<CompileResult> {
-  const result = await compileInWorker(prepared.source, prepared.images, prepared.sourceMap, signal)
-  return mergeSerializerDiagnostics(result, prepared.diagnostics)
+  const store = useCompileStore.getState()
+  store.setIsCompiling(true)
+  try {
+    const result = await compileInWorker(prepared.source, prepared.images, prepared.sourceMap, signal)
+    const merged = mergeSerializerDiagnostics(result, prepared.diagnostics)
+    store.setError(null)
+    store.setCompileDiagnostics(merged.diagnostics)
+    store.setCompileElapsedMs(merged.elapsedMs)
+    return merged
+  } catch (error) {
+    if ((error as Error)?.name !== "AbortError") {
+      store.setError(error instanceof Error ? error.message : String(error))
+      if (error instanceof CompileError) {
+        store.setCompileDiagnostics(error.diagnostics)
+      }
+    }
+    throw error
+  } finally {
+    store.setIsCompiling(false)
+  }
 }
 
 export async function compilePlateToPdf(

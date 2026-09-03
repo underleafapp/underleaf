@@ -19,7 +19,7 @@ vi.mock("@/lib/mermaid", () => mocks)
 vi.mock("@/lib/drawing", () => mocks)
 vi.mock("@/lib/image-compression", () => mocks)
 
-import { resolvePlateMedia } from "./media"
+import { resolvePlateMedia, resetProcessedMediaCache } from "./media"
 
 const PNG_DATA = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
@@ -33,6 +33,7 @@ if (!File.prototype.arrayBuffer) {
 describe("resolvePlateMedia", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetProcessedMediaCache()
     mocks.containsForeignObject.mockReturnValue(false)
     mocks.hasEraseStrokes.mockReturnValue(false)
   })
@@ -94,8 +95,7 @@ describe("resolvePlateMedia", () => {
       { id: "throws", type: "img", url: "https://media-export-test.invalid/throws" },
       { id: "unsupported", type: "img", url: "ftp://media-export-test.invalid/image" },
     ] as any)
-    expect(remote.images[0].file.name).toBe("image.webp")
-    expect(remote.images[1].file.name).toBe("image.png")
+    expect(remote.images.map((img) => img.file.name).sort()).toEqual(["image.png", "image.webp"])
     expect(remote.images).toHaveLength(2)
     expect(fetchMock).toHaveBeenCalledTimes(4)
   })

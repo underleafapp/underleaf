@@ -90,7 +90,11 @@ async function loadCachedWasm(url: string): Promise<Uint8Array | null> {
     const cached = await cache.match(url)
     if (!cached) return null
     const bytes = new Uint8Array(await cached.arrayBuffer())
-    return bytes.byteLength > 0 ? bytes : null
+    if (bytes.byteLength > 0) {
+      return bytes
+    }
+    void cache.delete(url).catch(() => undefined)
+    return null
   } catch (e) {
     logger.warn("Failed to read cached Typst engine", {
       error: e instanceof Error ? e.message : String(e),
@@ -226,6 +230,9 @@ function init(): Promise<void> {
       initializing = null
       setEngineProgress(null)
       setEngineStatus("idle")
+      if (typeof caches !== "undefined") {
+        void caches.delete(WASM_CACHE_NAME).catch(() => undefined)
+      }
       throw e
     }
   })()
@@ -455,7 +462,7 @@ async function compileCore(
     await compiler.reset()
     throwIfAborted(signal)
 
-    const destFile = `/tmp/${crypto.randomUUID()}.typ`
+    const destFile = "/tmp/main.typ"
     await compiler.addSource(destFile, typstSource)
 
     if (images) {
@@ -607,7 +614,13 @@ export async function compileToPdf(
 export async function compileEquationPreview(equation: string, isBlock: boolean): Promise<Uint8Array<ArrayBuffer>> {
   if (!equation.trim()) throw new Error("Empty equation")
   const converted = convertLatexToTypstMath(equation)
-  const source = `#set page(width: 400pt, height: 120pt, margin: 12pt)\n${isBlock ? `$ ${converted} $` : `$${converted}$`}`
+  const eq = converted.includes("//") ? `$ ${converted}\n$` : isBlock ? `$ ${converted} $` : `$${converted}$`
+  const source = [
+    `#set page(width: 400pt, height: 120pt, margin: 12pt)`,
+    `#set text(font: "Latin Modern Roman")`,
+    `#show math.equation: set text(font: ("New Computer Modern Math", "Latin Modern Math"))`,
+    eq,
+  ].join("\n")
   const result = await compileToPdf(source)
   return result.pdf
 }

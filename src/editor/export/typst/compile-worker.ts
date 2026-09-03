@@ -50,7 +50,11 @@ const scope = self as unknown as {
 }
 
 let running = false
-let pending: CompileMessage | EquationMessage | PrepareMessage | null = null
+let activeMessage: WorkerMessage | null = null
+let activeController: AbortController | null = null
+let pendingCompile: CompileMessage | null = null
+let pendingPrepare: PrepareMessage | null = null
+let pendingEquation: EquationMessage | null = null
 const cancelled = new Set<number>()
 
 function send(response: CompileResponse, transfer: Transferable[] = []): void {
@@ -81,6 +85,9 @@ function invalidContentError(value: Value, issue: { path?: PropertyKey[]; messag
 
 async function process(message: CompileMessage | EquationMessage | PrepareMessage): Promise<void> {
   running = true
+  activeMessage = message
+  activeController = new AbortController()
+  const signal = activeController.signal
   try {
     if (message.type === "equation") {
       const pdf = await compileEquationPreview(message.equation, message.isBlock)
@@ -109,16 +116,22 @@ async function process(message: CompileMessage | EquationMessage | PrepareMessag
       type: image.type,
       buffer: image.buffer,
     }))
-    const result = await compileToPdf(message.source, images, undefined, message.sourceMap)
+    const result = await compileToPdf(message.source, images, signal, message.sourceMap)
     send({ id: message.id, ok: true, result }, [result.pdf.buffer])
   } catch (error) {
     send({ id: message.id, ok: false, error: serializeError(error) })
   } finally {
     cancelled.delete(message.id)
     running = false
-    const next = pending
-    pending = null
-    if (next) void process(next)
+    activeMessage = null
+    activeController = null
+    const next = pendingCompile ?? pendingPrepare ?? pendingEquation
+    if (next) {
+      if (next.type === "compile") pendingCompile = null
+      else if (next.type === "prepare") pendingPrepare = null
+      else pendingEquation = null
+      void process(next)
+    }
   }
 }
 
@@ -127,7 +140,12 @@ scope.onmessage = (event: MessageEvent<WorkerMessage>) => {
   if (!message || typeof message.id !== "number") return
   if (message.type === "cancel") {
     cancelled.add(message.id)
-    if (pending?.id === message.id) pending = null
+    if (activeMessage?.id === message.id) {
+      activeController?.abort()
+    }
+    if (pendingCompile?.id === message.id) pendingCompile = null
+    if (pendingPrepare?.id === message.id) pendingPrepare = null
+    if (pendingEquation?.id === message.id) pendingEquation = null
     return
   }
   if (message.type === "warm") {
@@ -138,11 +156,30 @@ scope.onmessage = (event: MessageEvent<WorkerMessage>) => {
     return
   }
   if (running) {
-    if (pending) {
-      send({ id: pending.id, ok: false, error: { name: "AbortError", message: "Compilation superseded" } })
+    if (message.type === "compile") {
+      if (pendingCompile) {
+        send({ id: pendingCompile.id, ok: false, error: { name: "AbortError", message: "Compilation superseded" } })
+      }
+      pendingCompile = message
+      if (activeMessage?.type === "compile") {
+        activeController?.abort()
+      }
+      return
     }
-    pending = message
-    return
+    if (message.type === "prepare") {
+      if (pendingPrepare) {
+        send({ id: pendingPrepare.id, ok: false, error: { name: "AbortError", message: "Compilation superseded" } })
+      }
+      pendingPrepare = message
+      return
+    }
+    if (message.type === "equation") {
+      if (pendingEquation) {
+        send({ id: pendingEquation.id, ok: false, error: { name: "AbortError", message: "Compilation superseded" } })
+      }
+      pendingEquation = message
+      return
+    }
   }
   void process(message)
 }

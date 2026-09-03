@@ -176,9 +176,22 @@ function renderPage() {
 }
 
 beforeAll(async () => {
-  const lazyComp = (Route.options as any).component
-  const resolved = await lazyComp()
-  _SettingsComponent = resolved.component
+  const raw = (Route.options as any).component
+  if (typeof raw === "function") {
+    try {
+      const res = raw()
+      if (res && typeof res.then === "function") {
+        const resolved = await res
+        _SettingsComponent = resolved?.component || resolved?.default || resolved || raw
+      } else {
+        _SettingsComponent = raw
+      }
+    } catch {
+      _SettingsComponent = raw
+    }
+  } else {
+    _SettingsComponent = raw
+  }
 })
 
 function getSectionNavButtons() {
