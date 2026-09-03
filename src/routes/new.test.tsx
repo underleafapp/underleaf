@@ -81,6 +81,7 @@ vi.mock("@/editor/document/storage", async () => {
 })
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { toast } from "sonner"
 import { TooltipProvider } from "@/components/ui/plate/tooltip"
 import { useDocumentStore } from "@/editor/document/store"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
@@ -128,6 +129,7 @@ beforeAll(async () => {
 beforeEach(() => {
   window.history.replaceState({}, "", "/new?draft=test-1")
   navigateMock.mockReset()
+  vi.spyOn(toast, "error").mockImplementation(() => "" as any)
   loadDocumentV2Mock.mockReset()
   loadDocumentV2Mock.mockResolvedValue({ ok: true, document: seededDocument(), cloudVersion: 3 })
   saveDocumentV2Mock.mockReset()
@@ -224,6 +226,24 @@ describe("/new route", () => {
     expect(saved.version).toBe(2)
     expect(saved.content[0]).toMatchObject({ type: "p" })
     expect(typeof saved.id).toBe("string")
+    expect(loadDocumentV2Mock).toHaveBeenCalledWith("test-1", expect.objectContaining({ retryNotFound: true }))
+    expect(toast.error).toHaveBeenCalledWith("Document not found — opening a new document")
+  })
+
+  it("creates and persists a fresh document without error toast when isNew is true", async () => {
+    window.history.replaceState({}, "", "/new?draft=fresh-1&isNew=true")
+    loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "not-found" })
+    renderPage()
+    const title = await screen.findByLabelText("Document title")
+    expect(title).toBeInTheDocument()
+    await waitFor(() => {
+      expect(saveDocumentV2Mock).toHaveBeenCalledTimes(1)
+    })
+    const saved = saveDocumentV2Mock.mock.calls[0][0] as UnderleafDocument
+    expect(saved.version).toBe(2)
+    expect(saved.id).toBe("fresh-1")
+    expect(loadDocumentV2Mock).toHaveBeenCalledWith("fresh-1", expect.objectContaining({ retryNotFound: false }))
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it("treats a concrete draft id as authoritative over stale creation flags", async () => {

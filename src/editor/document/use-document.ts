@@ -279,7 +279,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
         return
       }
 
-      const result = await loadDocumentV2(requestedId, { signal: controller.signal, retryNotFound: true })
+      const result = await loadDocumentV2(requestedId, { signal: controller.signal, retryNotFound: !creationRequested })
       if (!isCurrent()) return
       if (result.ok) {
         await hydrate({
@@ -298,7 +298,9 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       }
       switch (result.reason) {
         case "not-found":
-          toast.error("Document not found — opening a new document")
+          if (!creationRequested) {
+            toast.error("Document not found — opening a new document")
+          }
           await hydrate({
             id: requestedId || crypto.randomUUID(),
             title: "Untitled document",
