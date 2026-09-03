@@ -1,5 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest"
 import { redirect } from "@tanstack/react-router"
+
+vi.mock("@/components/landing/landing-nav", () => ({ LandingNav: () => null }))
+vi.mock("@/components/landing/landing-hero", () => ({ LandingHero: () => null }))
+vi.mock("@/components/landing/start-cta", () => ({ StartCta: () => null }))
 
 const mockNavigate = vi.fn()
 vi.mock("@tanstack/react-router", () => ({
@@ -27,20 +31,21 @@ vi.mock("@/lib/auth", () => ({
 const mockRedirect = vi.mocked(redirect)
 
 describe("landing route beforeLoad", () => {
+  let load: () => Promise<void>
+
+  beforeAll(async () => {
+    const mod = await import("./index")
+    load = mod.Route.options.beforeLoad as () => Promise<void>
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     mockIsDesktop.mockReturnValue(false)
     mockGetInitialAuthCheck.mockResolvedValue(null)
   })
 
-  async function beforeLoad() {
-    const mod = await import("./index")
-    return mod.Route.options.beforeLoad as () => Promise<void>
-  }
-
   it("redirects desktop users to the documents page", async () => {
     mockIsDesktop.mockReturnValue(true)
-    const load = await beforeLoad()
 
     await expect(load()).rejects.toBeUndefined()
     expect(mockRedirect).toHaveBeenCalledWith({ to: "/home" })
@@ -49,15 +54,12 @@ describe("landing route beforeLoad", () => {
 
   it("redirects authenticated users to the documents page", async () => {
     mockGetInitialAuthCheck.mockResolvedValue({ id: "u1" } as any)
-    const load = await beforeLoad()
 
     await expect(load()).rejects.toBeUndefined()
     expect(mockRedirect).toHaveBeenCalledWith({ to: "/home" })
   })
 
   it("lets anonymous visitors view the landing page", async () => {
-    const load = await beforeLoad()
-
     await expect(load()).resolves.toBeUndefined()
     expect(mockRedirect).not.toHaveBeenCalled()
   })

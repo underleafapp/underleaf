@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it, vi } from "vitest"
 
 vi.mock("@platejs/math", async () => {
-  const { createSlatePlugin } = await import("platejs")
+  const { createSlatePlugin } = await import("@platejs/core")
   const stub = (key: string) => createSlatePlugin({ key })
   return {
     BaseEquationPlugin: stub("equation"),

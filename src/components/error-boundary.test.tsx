@@ -2,6 +2,10 @@ import { describe, it, expect, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import { ErrorBoundary } from "./error-boundary"
 
+vi.mock("@/lib/report-error", () => ({
+  reportError: vi.fn(),
+}))
+
 const GoodChild = () => <div>All good</div>
 const BadChild = () => { throw new Error("Boom!") }
 

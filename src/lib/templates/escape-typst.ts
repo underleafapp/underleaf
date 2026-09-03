@@ -13,11 +13,10 @@ export function escapeTypst(text: string): string {
     const char = sanitized[i]
     if (char === "\\") {
       const next = sanitized[i + 1]
-      // An escaped special ("\\#") is already legal Typst: escape only the
-      // backslash and keep the following character literal so it is not
-      // double-escaped.
+      // An escaped special in source text (e.g. "\\$" or "\\#") should remain
+      // a valid Typst escaped special ("\\$" or "\\#"), rather than a line break ("\\\\").
       if (next !== undefined && SPECIAL_CHARS.has(next)) {
-        out += "\\\\" + next
+        out += "\\" + next
         i++
         continue
       }

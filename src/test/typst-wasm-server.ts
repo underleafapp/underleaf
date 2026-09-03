@@ -24,7 +24,7 @@ const LM_FILES = [
 let initialized = false
 
 export function stopWasmServer(): void {
-  initialized = false
+  // Retain compiler initialization in worker process to prevent re-initializing $typst singleton
 }
 
 export interface RealTypstDiagnostic {

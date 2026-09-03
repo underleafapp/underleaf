@@ -64,23 +64,38 @@ export async function executeAiTransform(
   editor: PlateEditor,
   options: RunAiOptions
 ): Promise<void> {
-  const selection = editor.selection;
-  if (!selection) return;
+  const targetSelection = editor.selection;
+  if (!targetSelection) return;
 
-  const selectedText = editor.api.string(selection);
+  const selectedText = editor.api.string(targetSelection);
   if (!selectedText && options.action !== 'custom') return;
 
   const result = await requestInlineAi(selectedText, options);
   if (!result) return;
 
-  if (result.includes('\n')) {
+  const isSelectionValid = (sel: typeof editor.selection) => {
+    if (!sel) return false;
+    if (typeof editor.api?.hasPath !== 'function') return true;
+    try {
+      return editor.api.hasPath(sel.anchor.path) && editor.api.hasPath(sel.focus.path);
+    } catch {
+      return false;
+    }
+  };
+
+  const at = isSelectionValid(targetSelection) ? targetSelection : editor.selection;
+  if (!at) return;
+
+  const hasMarkdownFormatting = /[*_`~[\]$#|>-]/.test(result) || result.includes('\n');
+  if (hasMarkdownFormatting) {
     try {
       const nodes = PlateMarkdownCodec.deserialize(result);
       if (nodes && nodes.length > 0) {
         const withIds = nodes.map(ensureElementIds) as any;
         editor.tf.withoutNormalizing(() => {
+          editor.tf.select(at);
           editor.tf.deleteFragment();
-          editor.tf.insertNodes(withIds, { select: true });
+          editor.tf.insertNodes(withIds, { at, select: true });
         });
         return;
       }
@@ -90,8 +105,9 @@ export async function executeAiTransform(
   }
 
   editor.tf.withoutNormalizing(() => {
+    editor.tf.select(at);
     editor.tf.deleteFragment();
-    editor.tf.insertText(result);
+    editor.tf.insertText(result, { at });
   });
 }
 

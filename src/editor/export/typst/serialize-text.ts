@@ -213,6 +213,6 @@ export function convertLatexMathSafely(tex: string): string {
     }
   }
   if (stack.length > 0) return ""
-  if (/[+*/=^:]\s*$/.test(converted)) return ""
+  if (/(?<!\^)[+*/=^:]\s*$/.test(converted)) return ""
   return converted
 }

@@ -50,11 +50,7 @@ function stubSendBeacon() {
 }
 
 function removeSendBeacon() {
-  try {
-    delete (navigator as { sendBeacon?: unknown }).sendBeacon
-  } catch {
-    Object.defineProperty(navigator, "sendBeacon", { value: undefined, configurable: true })
-  }
+  Object.defineProperty(navigator, "sendBeacon", { value: undefined, configurable: true, writable: true })
 }
 
 function lastBeaconPayload(name: string) {

@@ -95,12 +95,15 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
   if (typeof File !== "undefined" && node.file instanceof File) return node.file
   const url = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : ""
   if (!url) return null
-  const cached = remoteFileCache.get(url)
-  if (cached && Date.now() - cached.touchedAt < REMOTE_CACHE_TTL_MS) {
-    cached.touchedAt = Date.now()
-    return cached.promise
+  const isBlob = url.startsWith("blob:")
+  if (!isBlob) {
+    const cached = remoteFileCache.get(url)
+    if (cached && Date.now() - cached.touchedAt < REMOTE_CACHE_TTL_MS) {
+      cached.touchedAt = Date.now()
+      return cached.promise
+    }
+    if (cached) remoteFileCache.delete(url)
   }
-  if (cached) remoteFileCache.delete(url)
   const load = (async () => {
     if (url.startsWith("data:")) {
       const comma = url.indexOf(",")
@@ -136,10 +139,10 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
     }
     return null
   })()
-  const entry: RemoteCacheEntry = { promise: load, touchedAt: Date.now(), bytes: 0 }
-  remoteFileCache.set(url, entry)
+  const entry: RemoteCacheEntry | undefined = !isBlob ? { promise: load, touchedAt: Date.now(), bytes: 0 } : undefined
+  if (entry) remoteFileCache.set(url, entry)
   const file = await load
-  if (file) {
+  if (file && entry) {
     entry.bytes = file.size
     while (remoteFileCache.size > 32 || [...remoteFileCache.values()].reduce((total, item) => total + item.bytes, 0) > MEDIA_CACHE_BYTES) {
       const oldest = remoteFileCache.keys().next().value
@@ -147,7 +150,7 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
       remoteFileCache.delete(oldest)
     }
   }
-  if (!file) remoteFileCache.delete(url)
+  if (!file && !isBlob) remoteFileCache.delete(url)
   return file
 }
 
@@ -209,7 +212,8 @@ export async function resolvePlateMedia(
     throwIfAborted(signal)
     if (!node || typeof node !== "object") return node
     const el = node as Record<string, unknown>
-    const nodeKey = typeof el.id === "string" && el.id.trim() ? el.id.trim() : path
+    if (!el.id || typeof el.id !== "string" || !el.id.trim()) el.id = crypto.randomUUID()
+    const nodeKey = el.id as string
 
     if (el.type === "img") {
       let file = await resolveImageFile(el, signal)

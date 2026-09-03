@@ -86,22 +86,37 @@ export interface OpenFilePort {
 
 export class PathAuthorizer {
   private readonly authorized = new Set<string>()
+  private readonly canonicalDocumentsDir: string
+  private readonly canonicalUserDataDir: string
+  private readonly pathCache = new Map<string, string>()
 
   constructor(
-    private readonly documentsDir: string,
-    private readonly userDataDir: string,
-  ) {}
+    documentsDir: string,
+    userDataDir: string,
+  ) {
+    this.canonicalDocumentsDir = resolveExistingPath(documentsDir)
+    this.canonicalUserDataDir = resolveExistingPath(userDataDir)
+  }
+
+  private resolve(target: string): string {
+    const resolved = path.resolve(target)
+    let cached = this.pathCache.get(resolved)
+    if (cached === undefined) {
+      cached = resolveExistingPath(resolved)
+      this.pathCache.set(resolved, cached)
+    }
+    return cached
+  }
 
   isAuthorized(target: string): boolean {
-    const resolved = path.resolve(target)
-    const canonical = resolveExistingPath(resolved)
+    const canonical = this.resolve(target)
     if (this.authorized.has(canonical)) return true
-    return isInside(resolveExistingPath(this.documentsDir), canonical)
-      || isInside(resolveExistingPath(this.userDataDir), canonical)
+    return isInside(this.canonicalDocumentsDir, canonical)
+      || isInside(this.canonicalUserDataDir, canonical)
   }
 
   authorize(target: string): void {
-    this.authorized.add(resolveExistingPath(target))
+    this.authorized.add(this.resolve(target))
   }
 
   require(args: Record<string, unknown> | undefined, key: string): string {

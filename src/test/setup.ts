@@ -104,12 +104,11 @@ if (typeof window !== "undefined") {
   Object.defineProperty(window, "IntersectionObserver", { value: IntersectionObserverMock, writable: true, configurable: true })
 
   // Clipboard mock for user-event compatibility
-  if (!("clipboard" in navigator)) {
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: vi.fn().mockResolvedValue(undefined) },
-      configurable: true,
-    })
-  }
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    configurable: true,
+    writable: true,
+  })
 
   // Keep telemetry from consuming request mocks used by individual tests.
   if (!("sendBeacon" in navigator)) {

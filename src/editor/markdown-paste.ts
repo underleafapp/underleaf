@@ -32,7 +32,17 @@ function hasPreservableRichHtml(html: string): boolean {
 }
 
 function isSourceContext(editor: PlateEditor): boolean {
-  const topLevelIndex = editor.selection?.anchor.path[0]
+  if (!editor.selection) return false
+  if (typeof editor.api?.above === "function") {
+    const entry = editor.api.above({
+      match: (node) => {
+        const type = typeof (node as { type?: unknown }).type === "string" ? (node as { type: string }).type : ""
+        return /(?:code|equation|math|mermaid|drawing|source)/i.test(type)
+      },
+    })
+    if (entry) return true
+  }
+  const topLevelIndex = editor.selection.anchor.path[0]
   if (typeof topLevelIndex !== "number") return false
   const node = editor.children[topLevelIndex] as { type?: unknown } | undefined
   const type = typeof node?.type === "string" ? node.type : ""
@@ -52,9 +62,28 @@ function editorIds(editor: PlateEditor): Set<string> {
 }
 
 function insertLiteral(editor: PlateEditor, text: string): void {
+  const normalized = text.replace(/\r\n?/g, "\n")
+  if (!normalized.includes("\n")) {
+    editor.tf.withoutNormalizing(() => {
+      if (editor.selection) editor.tf.insertText(normalized, { at: editor.selection })
+      else editor.tf.insertText(normalized)
+    })
+    return
+  }
+  const lines = normalized.split("\n")
+  const fragment = lines.map((line) => ({
+    id: crypto.randomUUID(),
+    type: "p",
+    children: [{ text: line }],
+  }))
   editor.tf.withoutNormalizing(() => {
-    if (editor.selection) editor.tf.insertText(text, { at: editor.selection })
-    else editor.tf.insertText(text)
+    if (typeof editor.tf.insertFragment === "function") {
+      if (editor.selection) editor.tf.insertFragment(fragment, { at: editor.selection })
+      else editor.tf.insertFragment(fragment)
+    } else {
+      if (editor.selection) editor.tf.insertText(normalized, { at: editor.selection })
+      else editor.tf.insertText(normalized)
+    }
   })
 }
 
@@ -109,7 +138,17 @@ export async function handleMarkdownPaste(
 
   try {
     editor.tf.withoutNormalizing(() => {
-      const at = targetSelection ?? editor.selection
+      const isRangeValid = (sel: typeof editor.selection) => {
+        if (!sel) return false
+        if (typeof editor.api?.hasPath !== "function") return true
+        try {
+          return editor.api.hasPath(sel.anchor.path) && editor.api.hasPath(sel.focus.path)
+        } catch {
+          return false
+        }
+      }
+      const at = (isRangeValid(editor.selection) ? editor.selection : undefined) ??
+        (isRangeValid(targetSelection) ? targetSelection : undefined)
       if (at) editor.tf.insertNodes(nodes as Value, { at, select: true })
       else editor.tf.insertNodes(nodes as Value, { select: true })
     })

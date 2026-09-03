@@ -18,10 +18,24 @@ export const ListKit = [
     inputRules: [
       BulletedListRules.markdown({ variant: '-' }),
       BulletedListRules.markdown({ variant: '*' }),
+      (BulletedListRules.markdown as any)({ variant: '+' }),
       OrderedListRules.markdown({ variant: '.' }),
       OrderedListRules.markdown({ variant: ')' }),
       TaskListRules.markdown({ checked: false }),
       TaskListRules.markdown({ checked: true }),
+      {
+        type: 'blockStart',
+        trigger: ' ',
+        match: '[ ]',
+        apply: ({ editor }: any, match: any) => {
+          editor.tf.delete({ at: match.range });
+          editor.tf.setNodes({
+            checked: false,
+            listStyleType: KEYS.listTodo,
+          });
+          return true;
+        },
+      } as any,
     ],
     inject: {
       nodeProps: {

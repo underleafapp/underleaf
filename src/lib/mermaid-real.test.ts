@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from "vitest"
 
 // jsdom's SVG implementation lacks the text measurement APIs mermaid relies

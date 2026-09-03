@@ -13,10 +13,9 @@ describe("escapeTypst", () => {
     expect(escapeTypst("back\\slash")).toBe("back\\\\slash")
   })
 
-  it("escapes backslash first to avoid double-escaping", () => {
-    // An escaped special stays literal; only the backslash is escaped
-    expect(escapeTypst("\\#")).toBe("\\\\#")
-    expect(escapeTypst("\\$")).toBe("\\\\$")
+  it("escapes backslash and preserves escaped specials as legal Typst escapes", () => {
+    expect(escapeTypst("\\#")).toBe("\\#")
+    expect(escapeTypst("\\$")).toBe("\\$")
   })
 
   it("leaves plain text unchanged", () => {
@@ -169,8 +168,7 @@ describe("normalizeColor", () => {
 
 describe("escapeTypst — order-sensitivity & unicode", () => {
   it("does not double-escape an already-escaped backslash", () => {
-    // Backslash is escaped first to "\\", then "#" stays a literal # here
-    expect(escapeTypst("\\#")).toBe("\\\\#")
+    expect(escapeTypst("\\#")).toBe("\\#")
     // The "\" inserted by escaping "#" must not be re-escaped later
     expect(escapeTypst("#")).toBe("\\#")
   })

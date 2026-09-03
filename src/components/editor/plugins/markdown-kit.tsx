@@ -2,7 +2,7 @@ import {
   BaseFootnoteDefinitionPlugin,
   BaseFootnoteReferencePlugin,
 } from '@platejs/footnote';
-import { convertChildrenDeserialize, MarkdownPlugin, parseAttributes, remarkMdx, remarkMention } from '@platejs/markdown';
+import { convertChildrenDeserialize, MarkdownPlugin, parseAttributes, remarkMdx } from '@platejs/markdown';
 import { KEYS } from 'platejs';
 import remarkEmoji from 'remark-emoji';
 import remarkGfm from 'remark-gfm';
@@ -19,9 +19,14 @@ export const MarkdownKit = [
         remarkGfm,
         remarkEmoji as any,
         remarkMdx,
-        remarkMention,
       ],
       rules: {
+        mdxTextExpression: {
+          deserialize: (node: any) => ({ text: `{${node.value ?? ''}}` }),
+        },
+        mdxFlowExpression: {
+          deserialize: (node: any) => ({ type: 'p', children: [{ text: `{${node.value ?? ''}}` }] }),
+        },
         callout: {
           deserialize: (node: any, deco: any, options: any) => ({
             type: 'callout',

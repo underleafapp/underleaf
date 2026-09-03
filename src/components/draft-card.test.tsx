@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest"
-import { render, screen, waitFor, fireEvent } from "@testing-library/react"
+import { render, screen, waitFor, fireEvent, createEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { ReactNode } from "react"
@@ -97,7 +97,9 @@ describe("DraftCard", () => {
     expect(card).not.toBeNull()
     const dataTransfer = { setData: vi.fn(), effectAllowed: "" }
 
-    fireEvent.dragStart(card!, { dataTransfer })
+    const event = createEvent.dragStart(card!)
+    Object.defineProperty(event, "dataTransfer", { value: dataTransfer })
+    fireEvent(card!, event)
 
     expect(dataTransfer.setData).toHaveBeenCalledWith("application/x-underleaf-draft-id", "draft-1")
     expect(dataTransfer.effectAllowed).toBe("move")

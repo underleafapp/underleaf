@@ -66,7 +66,7 @@ function escapeTableCell(value: string): string {
 export function displayTable(data: Pick<TableData, "headers" | "rows">): string {
   const headers = data.headers || []
   const rows = data.rows || []
-  const colCount = Math.max(headers.length, rows[0]?.length ?? 0, 1)
+  const colCount = Math.max(headers.length, ...rows.map((r) => r?.length ?? 0), 1)
   if (colCount === 1 && headers.length === 0 && rows.length === 0) return ""
 
   const cells = (row: string[]) =>

@@ -220,9 +220,6 @@ export function stripAgentScaffolding(text: string): string {
     ""
   )
 
-  // Remove any loose checkbox lines (with optional -, *, + list markers)
-  result = result.replace(/^\s*(?:[-*+]\s+)?\[[\sxX/]\][^\n]*\n?/gm, "")
-
   // Remove leftover header lines if standalone
   result = result.replace(/^\s*(?:User Request|Required actions):[^\n]*\n?/gm, "")
 
@@ -231,13 +228,18 @@ export function stripAgentScaffolding(text: string): string {
   return result.trim()
 }
 
-// Color any all-caps word or identifier without maintaining a keyword list.
-// The two-character minimum avoids turning the normal pronoun "I" into a token.
-const chatTokenPattern = /\b[A-Z][A-Z0-9_]*[A-Z0-9]\b/g
+// Color all-caps identifiers (3+ chars or with underscores) in prose.
+// Skips common two-letter English words like DO, IF, OR, IT, WE, OK.
+const chatTokenPattern = /\b(?:[A-Z][A-Z0-9_]{2,}|[A-Z]+_[A-Z0-9_]*)\b/g
 
 function rehypeHighlightChatTokens() {
   return (tree: Root) => {
     const visit = (parent: Root | Element) => {
+      // Do not highlight inside code blocks or hyperlinks
+      if ("tagName" in parent && (parent.tagName === "pre" || parent.tagName === "code" || parent.tagName === "a")) {
+        return
+      }
+
       const nextChildren: Array<ElementContent | Root["children"][number]> = []
 
       for (const child of parent.children) {
@@ -286,7 +288,15 @@ function MarkdownContent({ content, isStreaming }: { content: string; isStreamin
 
   return (
     <div className="inline">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlightChatTokens]}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeHighlightChatTokens]}
+        components={{
+          a: ({ node, ...props }) => (
+            <a {...props} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2 hover:opacity-80" />
+          ),
+        }}
+      >
         {cleaned}
       </ReactMarkdown>
     </div>

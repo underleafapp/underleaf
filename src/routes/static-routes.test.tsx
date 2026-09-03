@@ -16,13 +16,7 @@ vi.mock("@/components/app-sidebar", () => ({
   AppSidebar: () => <aside data-testid="sidebar" />,
 }))
 
-async function renderRoute(path: string) {
-  const mod = await import(path)
-  const lazyComp = mod.Route.options.component as any
-  const resolved = await lazyComp()
-  const Component = resolved.component
-  return render(<Component />)
-}
+const components = new Map<string, any>()
 
 const routePaths = [
   "./blog.index",
@@ -37,10 +31,31 @@ const routePaths = [
 beforeAll(async () => {
   for (const path of routePaths) {
     const mod = await import(path)
-    const lazyComp = mod.Route.options.component as any
-    await lazyComp()
+    const raw = mod.Route.options.component as any
+    let Component: any
+    if (typeof raw === "function") {
+      try {
+        const res = raw()
+        if (res && typeof res.then === "function") {
+          const resolved = await res
+          Component = resolved?.component || resolved?.default || resolved || raw
+        } else {
+          Component = raw
+        }
+      } catch {
+        Component = raw
+      }
+    } else {
+      Component = raw
+    }
+    components.set(path, Component)
   }
 }, 30_000)
+
+function renderRoute(path: string) {
+  const Component = components.get(path)
+  return render(<Component />)
+}
 
 describe("static routes", () => {
   it("blog index lists blog posts", async () => {
