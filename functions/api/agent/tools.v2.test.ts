@@ -62,5 +62,10 @@ describe("native Plate agent operations", () => {
     expect(result.success).toBe(true)
     expect(empty.content.length).toBeGreaterThan(0)
     expect(new Set(empty.content.map((item) => item.id)).size).toBe(empty.content.length)
+
+    const defaultEmptyDoc = { ...session(), content: [node("p1", "")] }
+    const defaultResult = executeTool("selectTemplate", { templateId: "academic-report" }, defaultEmptyDoc, "[]")
+    expect(defaultResult.success).toBe(true)
+    expect(defaultEmptyDoc.content.length).toBeGreaterThan(0)
   })
 })

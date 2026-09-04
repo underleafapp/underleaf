@@ -46,6 +46,19 @@ function topLevelIds(content: DocumentContent): Set<string> {
   return new Set(content.map((node) => node.id))
 }
 
+function isDocumentEmpty(content: DocumentContent): boolean {
+  if (!Array.isArray(content) || content.length === 0) return true
+  if (content.length === 1) {
+    const first = content[0] as { type?: string; children?: Array<{ text?: string }> }
+    if (first && (first.type === "p" || first.type === "paragraph")) {
+      const children = first.children
+      if (!Array.isArray(children) || children.length === 0) return true
+      if (children.length === 1 && children[0]?.text === "") return true
+    }
+  }
+  return false
+}
+
 function validateNode(node: unknown): string | null {
   const error = validateAgentContent([node])
   return error.success ? null : error.message
@@ -198,7 +211,7 @@ export function executeTool(name: string, args: Record<string, unknown> | null |
       }
       case "selectTemplate": {
         const templateId = typeof input.templateId === "string" ? input.templateId : ""
-        if (session.content.length > 0) return { toolName: name, success: false, error: "Templates can only be applied to an empty document" }
+        if (!isDocumentEmpty(session.content)) return { toolName: name, success: false, error: "Templates can only be applied to an empty document" }
         const template = createAgentTemplate(templateId)
         if (!template) return { toolName: name, success: false, error: "Unknown native template" }
         const error = commitState(session, { content: template.content, publishing: template.publishing })

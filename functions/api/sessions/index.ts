@@ -39,9 +39,19 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const userId = sessionUser.user.id
 
   try {
-    const rows = await env.DB.prepare(
-      "SELECT id, title, updated_at, draft_id, revision FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100"
-    ).bind(userId).all<any>()
+    const url = new URL(request.url)
+    const limitParam = parseInt(url.searchParams.get("limit") || "100", 10)
+    const offsetParam = parseInt(url.searchParams.get("offset") || "0", 10)
+    const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 100, 1), 500)
+    const offset = Math.max(Number.isFinite(offsetParam) ? offsetParam : 0, 0)
+    const draftId = url.searchParams.get("draftId")
+
+    const query = draftId
+      ? "SELECT id, title, updated_at, draft_id, revision FROM chat_sessions WHERE user_id = ? AND draft_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
+      : "SELECT id, title, updated_at, draft_id, revision FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
+    const bindings = draftId ? [userId, draftId, limit, offset] : [userId, limit, offset]
+
+    const rows = await env.DB.prepare(query).bind(...bindings).all<any>()
 
     const sessions: SessionListItem[] = rows.results.map(r => ({
       id: r.id,

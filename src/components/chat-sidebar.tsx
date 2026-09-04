@@ -36,6 +36,7 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
   const contentRevision = useDocumentStore((state) => state.globalRevision)
   const cloudVersion = useDocumentStore((state) => state.cloudVersion)
   const [status, setStatus] = React.useState<"idle" | "thinking" | "waiting" | "compiling">("idle")
+  const [sessionId, setSessionId] = React.useState<string | null>(null)
 
   const applyOperation = React.useCallback((operation: PlateAgentOperation) => {
     const topLevel = editor.children as Value
@@ -48,9 +49,10 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
       switch (operation.type) {
         case "insertNodes": {
           const nodes = Array.isArray(operation.nodes) ? operation.nodes : []
-          const target = indexOf(operation.beforeId ?? operation.afterId)
-          const index = target < 0 ? topLevel.length : target + (operation.afterId ? 1 : 0)
-          if (nodes.length) editor.tf.insertNodes(nodes, { at: [index], select: false })
+          const target = operation.beforeId ?? operation.afterId
+          const targetIndex = indexOf(target)
+          const insertAt = targetIndex < 0 ? topLevel.length : targetIndex + (operation.afterId ? 1 : 0)
+          if (nodes.length) editor.tf.insertNodes(nodes as Value, { at: [insertAt], select: false })
           break
         }
         case "replaceNode": {
@@ -79,9 +81,20 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
           break
         }
         case "selectTemplate": {
-          if (topLevel.length > 0) break
+          const isEmpty = topLevel.length === 0 || (
+            topLevel.length === 1 &&
+            (topLevel[0].type === "p" || topLevel[0].type === "paragraph") &&
+            Array.isArray(topLevel[0].children) &&
+            (topLevel[0].children.length === 0 || (topLevel[0].children.length === 1 && (topLevel[0].children[0] as { text?: unknown })?.text === ""))
+          )
+          if (!isEmpty) break
           const nodes = Array.isArray(operation.nodes) ? operation.nodes : []
-          if (nodes.length) editor.tf.insertNodes(nodes as Value, { at: [0], select: false })
+          if (nodes.length) {
+            if (topLevel.length > 0) {
+              editor.tf.removeNodes({ at: [0] })
+            }
+            editor.tf.insertNodes(nodes as Value, { at: [0], select: false })
+          }
           if (operation.publishing) setPublishing(operation.publishing)
           break
         }
@@ -132,6 +145,8 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
     <div className={cn("flex h-full min-h-0 flex-col overflow-hidden", contentOnly ? "bg-muted dark:bg-card" : "bg-background")}>
       {!contentOnly && <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2.5"><div className="flex items-center gap-2"><CursorIcon weight="fill" className="size-4 text-primary" /><span className="text-xs font-semibold">AI Agent</span><span className="text-[10px] text-muted-foreground">{status === "thinking" ? "Thinking…" : status === "compiling" ? "Compiling…" : ""}</span></div><Button variant="ghost" size="icon-xs" onClick={() => isMobile ? onMobileOpenChange?.(false) : onOpenChange(false)} aria-label="Close AI agent"><XIcon className="size-3.5" /></Button></div>}
       <AgentChat
+        sessionId={sessionId}
+        onSessionIdChange={setSessionId}
         content={editor.children as Value}
         title={title}
         publishing={publishing}

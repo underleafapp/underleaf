@@ -44,9 +44,27 @@ export function validateAgentState(state: {
   return { success: true, data: { content: content.data, title: state.title, publishing: publishing.data, variables: variables.data } }
 }
 
+function canonicalStringify(val: unknown): string {
+  if (val === null || typeof val !== "object") {
+    return JSON.stringify(val)
+  }
+  if (Array.isArray(val)) {
+    return `[${val.map(canonicalStringify).join(",")}]`
+  }
+  const keys = Object.keys(val as Record<string, unknown>).sort()
+  const entries: string[] = []
+  for (const k of keys) {
+    const v = (val as Record<string, unknown>)[k]
+    if (v !== undefined) {
+      entries.push(`${JSON.stringify(k)}:${canonicalStringify(v)}`)
+    }
+  }
+  return `{${entries.join(",")}}`
+}
+
 /** Deterministic, non-cryptographic digest used to detect stale client turns. */
 export function computeAgentDocumentDigest(state: AgentDocumentState): string {
-  const serialized = JSON.stringify(state)
+  const serialized = canonicalStringify(state)
   let hash = 2166136261
   for (let index = 0; index < serialized.length; index++) {
     hash ^= serialized.charCodeAt(index)
@@ -54,3 +72,4 @@ export function computeAgentDocumentDigest(state: AgentDocumentState): string {
   }
   return (hash >>> 0).toString(16).padStart(8, "0")
 }
+
