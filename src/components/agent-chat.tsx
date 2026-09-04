@@ -58,6 +58,11 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
 
   const setAgentStatus = useCallback((next: typeof status) => { statusRef.current = next; setStatus(next); onStatusChange?.(next) }, [onStatusChange])
   useEffect(() => { if (suppliedSessionId !== undefined) { setSessionId(suppliedSessionId); sessionRef.current = suppliedSessionId } }, [suppliedSessionId])
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+    }
+  }, [])
 
   const applyOperation = useCallback((operation: PlateAgentOperation) => {
     const current = [...contentRef.current]
@@ -96,8 +101,14 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
         break
       }
       case "selectTemplate": {
+        const isEmpty = current.length === 0 || (
+          current.length === 1 &&
+          ((current[0] as { type?: unknown })?.type === "p" || (current[0] as { type?: unknown })?.type === "paragraph") &&
+          Array.isArray((current[0] as { children?: unknown })?.children) &&
+          (((current[0] as { children?: unknown[] })?.children?.length === 0) || ((current[0] as { children?: Array<{ text?: unknown }> })?.children?.length === 1 && (current[0] as { children?: Array<{ text?: unknown }> })?.children?.[0]?.text === ""))
+        )
+        if (!isEmpty) break
         const nodes = Array.isArray(operation.nodes) ? operation.nodes : []
-        if (current.length > 0) break
         next = nodes as Value
         if (operation.publishing) {
           publishingRef.current = operation.publishing
@@ -138,14 +149,36 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
   const loadSession = useCallback(async (id: string) => {
     const response = await fetch(getApiUrl(`/api/sessions/${id}`), { headers: { "x-user-id": effectiveUserId } })
     if (!response.ok) return
-    const data = await response.json() as { messages?: Array<{ role?: string; content?: unknown }>; status?: string }
+    const data = await response.json() as {
+      messages?: Array<{ role?: string; content?: unknown }>
+      status?: string
+      agentContinuationToken?: string | null
+      agentContinuationReason?: string | null
+    }
     const loaded: Message[] = []
     for (const message of data.messages ?? []) {
-      const text = typeof message.content === "string" ? message.content : Array.isArray(message.content) ? message.content.filter((part): part is { type: string; text: string } => typeof part === "object" && part !== null && (part as { type?: unknown }).type === "text" && typeof (part as { text?: unknown }).text === "string").map((part) => part.text).join("") : ""
+      let text = ""
+      if (typeof message.content === "string") {
+        text = message.content
+      } else if (Array.isArray(message.content)) {
+        const textParts = message.content
+          .filter((part): part is { type: string; text: string } => typeof part === "object" && part !== null && (part as { type?: unknown }).type === "text" && typeof (part as { text?: unknown }).text === "string")
+          .map((part) => part.text)
+        text = textParts.join("")
+        if (!text) {
+          const askPart = message.content.find((part) => typeof part === "object" && part !== null && (part as { type?: unknown }).type === "tool-call" && (part as { toolName?: unknown }).toolName === "askUser") as { input?: { question?: string }; args?: { question?: string } } | undefined
+          if (askPart) {
+            text = askPart.input?.question || askPart.args?.question || ""
+          }
+        }
+      }
       if (text && !text.startsWith("SYSTEM")) loaded.push({ role: message.role === "user" ? "user" : "assistant", text })
     }
     setMessages(loaded)
     if (data.status === "waiting") setAgentStatus("waiting")
+    if (data.agentContinuationToken) {
+      setContinuation({ token: data.agentContinuationToken, reason: data.agentContinuationReason || "continue" })
+    }
   }, [effectiveUserId, setAgentStatus])
   useEffect(() => { if (sessionId && active) void loadSession(sessionId) }, [active, loadSession, sessionId])
 
@@ -159,7 +192,9 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
     const turnBaseCloudVersion = documentCloudVersion
     let expectedDigest = turnBaseDigest
     let staleTurn = false
-    setMessages((previous) => [...previous, { role: "user", text }])
+    if (text.trim()) {
+      setMessages((previous) => [...previous, { role: "user", text }])
+    }
     const uploaded = []
     try {
       for (const attachment of attachments ?? []) {
@@ -183,7 +218,12 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
         const lines = buffer.split("\n\n"); buffer = lines.pop() ?? ""
         for (const line of lines) {
           const raw = line.split("\n").find((part) => part.startsWith("data: "))?.slice(6); if (!raw) continue
-          const event = JSON.parse(raw) as { type?: string; sessionId?: string; content?: string | Value; operation?: PlateAgentOperation; message?: string; title?: string; publishing?: PublishingSettings; variables?: VariableDefinition[]; token?: string; reason?: string; baseDigest?: string; documentDigest?: string; documentRevision?: number; documentCloudVersion?: number }
+          let event: { type?: string; sessionId?: string; content?: string | Value; operation?: PlateAgentOperation; message?: string; title?: string; publishing?: PublishingSettings; variables?: VariableDefinition[]; token?: string; reason?: string; baseDigest?: string; documentDigest?: string; documentRevision?: number; documentCloudVersion?: number }
+          try {
+            event = JSON.parse(raw)
+          } catch {
+            continue
+          }
           if (event.sessionId && event.sessionId !== sessionRef.current) { sessionRef.current = event.sessionId; setSessionId(event.sessionId); onSessionIdChange?.(event.sessionId) }
           if (event.type === "text" && typeof event.content === "string" && event.content) { const textContent = event.content; assistant += textContent; setMessages((previous) => { const last = previous[previous.length - 1]; return last?.role === "assistant" ? [...previous.slice(0, -1), { role: "assistant", text: last.text + textContent }] : [...previous, { role: "assistant", text: textContent }] }) }
           if (event.type === "operation" && event.operation) {
@@ -263,9 +303,9 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
         }
       }
       if (assistant) setMessages((previous) => previous)
-      if (statusRef.current === "thinking") setAgentStatus("idle")
+      if (abortRef.current === controller && statusRef.current === "thinking") setAgentStatus("idle")
     } catch (caught) {
-      if ((caught as Error).name !== "AbortError") { setError(caught instanceof Error ? caught.message : "The agent request failed"); setAgentStatus("idle") }
+      if (abortRef.current === controller && (caught as Error).name !== "AbortError") { setError(caught instanceof Error ? caught.message : "The agent request failed"); setAgentStatus("idle") }
     }
   }, [applyOperation, documentCloudVersion, documentRevision, draftId, effectiveUserId, onComplete, onSessionIdChange, onStateSnapshot, setAgentStatus])
 

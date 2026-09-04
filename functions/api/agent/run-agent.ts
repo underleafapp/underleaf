@@ -82,6 +82,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     await send({ type: "model_info", model: modelName, provider, complexity: classifyTask(userText, session.content.length, session.messages), max_steps: MAX_STEPS })
 
     let currentMessages = [...session.messages]
+    const imageCache = new Map<string, string>()
     while (step < MAX_STEPS && session.status === "active") {
       if (controller.signal.aborted) {
         if (clientSignal?.aborted) throw new Error("AGENT_ABORTED")
@@ -89,15 +90,34 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         break
       }
       step++
-      const systemPrompt = `${SYSTEM_PROMPT}\n\nCURRENT DOCUMENT STATE (Plate JSON):\n${JSON.stringify(session.content)}\n\nTITLE: ${session.title}\nPUBLISHING: ${JSON.stringify(session.publishing)}\nVARIABLES: ${JSON.stringify(session.variables ?? [])}\n\nUse only the native Plate operations in the tool catalog. Read before editing. Preserve untouched node fields exactly. There is no plan/build mode.`
-      const providerMessages = await hydrateImageReferences(env.DB, env.DATA_BUCKET, userId, currentMessages)
+      const lessonsText = Array.isArray(session.lessons) && session.lessons.length > 0 ? `\n\nUSER PREFERENCES & PAST LESSONS:\n${session.lessons.join("\n")}` : ""
+      const systemPrompt = `${SYSTEM_PROMPT}${lessonsText}\n\nCURRENT DOCUMENT STATE (Plate JSON):\n${JSON.stringify(session.content)}\n\nTITLE: ${session.title}\nPUBLISHING: ${JSON.stringify(session.publishing)}\nVARIABLES: ${JSON.stringify(session.variables ?? [])}\n\nUse only the native Plate operations in the tool catalog. Read before editing. Preserve untouched node fields exactly. There is no plan/build mode.`
+      const providerMessages = await hydrateImageReferences(env.DB, env.DATA_BUCKET, userId, currentMessages, imageCache)
       const prepared = sanitizeMessages(providerMessages)
       const onChunk = async (chunk: StreamChunk) => {
         if (chunk.type === "text" || chunk.type === "reasoning") await send({ type: chunk.type, content: chunk.content })
       }
-      const response = provider === "gemini"
-        ? await streamGemini({ provider, modelName, systemPrompt, messages: prepared, tools: TOOL_DEFINITIONS, apiKey: keys[0], signal: controller.signal, logger, onChunk, reasoningEffort })
-        : await streamOpenAI({ provider, modelName, systemPrompt, messages: prepared, tools: TOOL_DEFINITIONS, apiKey: keys[0], signal: controller.signal, logger, onChunk, reasoningEffort, forceToolChoice: false })
+      let response: Awaited<ReturnType<typeof streamGemini>> | null = null
+      let lastProviderError: unknown = null
+      for (let keyIndex = 0; keyIndex < keys.length; keyIndex++) {
+        const apiKey = keys[keyIndex]
+        try {
+          response = provider === "gemini"
+            ? await streamGemini({ provider, modelName, systemPrompt, messages: prepared, tools: TOOL_DEFINITIONS, apiKey, signal: controller.signal, logger, onChunk, reasoningEffort })
+            : await streamOpenAI({ provider, modelName, systemPrompt, messages: prepared, tools: TOOL_DEFINITIONS, apiKey, signal: controller.signal, logger, onChunk, reasoningEffort, forceToolChoice: false })
+          break
+        } catch (err) {
+          lastProviderError = err
+          const errMsg = err instanceof Error ? err.message : String(err)
+          const isRateLimitOrTimeout = errMsg.includes("429") || errMsg.includes("quota") || errMsg.includes("rate limit") || errMsg.includes("RATE_LIMIT")
+          if (isRateLimitOrTimeout && keyIndex < keys.length - 1) {
+            logger.warn(`[agent] API key ${keyIndex} rate limited, trying next key`)
+            continue
+          }
+          throw err
+        }
+      }
+      if (!response) throw lastProviderError || new Error("No provider response")
       tokens += response.usage.totalTokens
 
       const assistantParts = [
@@ -154,7 +174,6 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     const changed = finalDigest !== initialDigest || JSON.stringify(session.content) !== initialContent || session.title !== initialTitle || JSON.stringify(session.publishing) !== initialPublishing || JSON.stringify(session.variables ?? []) !== initialVariables
     let continuation: { token: string; reason: "timeout" | "step_limit" } | null = null
     if (session.status === "active" && stopReason) {
-      session.status = "waiting"
       if (changed && (stopReason === "timeout" || stopReason === "step_limit") && (session.agentContinuationCount ?? 0) < MAX_AUTO_CONTINUATIONS) {
         const token = crypto.randomUUID()
         session.agentContinuationToken = token
@@ -162,6 +181,13 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         session.agentContinuationExpiresAt = Date.now() + CONTINUATION_TOKEN_TTL_MS
         continuation = { token, reason: stopReason }
       }
+    }
+    if (question || continuation) {
+      session.status = "waiting"
+    } else if (completed) {
+      session.status = "complete"
+    } else {
+      session.status = "active"
     }
     // The persisted digest represents the latest state that a continuation is
     // allowed to resume from. The original turn base is sent separately in
@@ -175,6 +201,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     else if (question) await send({ type: "question", ...question })
     else if (compileRequested) await send({ type: "compile_request", content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [], baseDigest: initialDigest, documentDigest: finalDigest, documentRevision: session.documentRevision, documentCloudVersion: session.documentCloudVersion })
     else if (continuation) await send({ type: "continuation_available", ...continuation, content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [], baseDigest: initialDigest, documentDigest: finalDigest, documentRevision: session.documentRevision, documentCloudVersion: session.documentCloudVersion })
+    else await send({ type: "complete", message: "Done.", content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [], baseDigest: initialDigest, documentDigest: finalDigest, documentRevision: session.documentRevision, documentCloudVersion: session.documentCloudVersion })
     await pruneSessions(env.DB, userId, userPlan)
   } catch (error) {
     // The reservation is made before the SSE stream starts. Client disconnect

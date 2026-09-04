@@ -335,20 +335,24 @@ export function convertToGeminiMessages(systemPrompt: string, messages: any[]): 
       }
     } else if (msg.role === "tool") {
       const parts = Array.isArray(msg.content) ? msg.content : []
+      const functionParts: any[] = []
       for (const part of parts) {
         if (!part || typeof part !== "object") continue
         if (part.type === "tool-result") {
           const output = part.output?.value ?? part.result ?? {}
-          contents.push({
-            role: "function",
-            parts: [{
-              functionResponse: {
-                name: part.toolName || "unknown",
-                response: typeof output === "object" ? output : { result: output },
-              },
-            }],
+          functionParts.push({
+            functionResponse: {
+              name: part.toolName || "unknown",
+              response: typeof output === "object" && output !== null ? output : { result: output },
+            },
           })
         }
+      }
+      if (functionParts.length > 0) {
+        contents.push({
+          role: "user",
+          parts: functionParts,
+        })
       }
     }
   }

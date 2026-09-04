@@ -28,7 +28,7 @@ export function sanitizeMessages(messages: any[]): any[] {
         for (const part of msg.content) {
           if (!part || typeof part !== "object") continue
           if (part.type === "text" && typeof part.text === "string") {
-            textParts.push(part.text)
+            textParts.push(stripImagesFromText(part.text))
           } else if (part.type === "image" || part.type === "file") {
             textParts.push("[attachment]")
           } else if (part.type === "image_ref" || part.type === "image_data") {

@@ -336,16 +336,17 @@ export async function pruneSessions(db: D1Database, userId: string, userPlan: st
   const maxSessions = userPlan === "premium" ? 500 : 30
 
   const rows = await db.prepare(
-    "SELECT id FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?"
-  ).bind(userId, maxSessions + 1).all<any>()
+    "SELECT id FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT -1 OFFSET ?"
+  ).bind(userId, maxSessions).all<{ id: string }>()
 
-  if (rows.results.length <= maxSessions) return
+  if (!rows.results?.length) return
 
-  const toDelete = rows.results.slice(maxSessions).map(r => r.id)
-  if (toDelete.length > 0) {
-    const placeholders = toDelete.map(() => "?").join(",")
+  const toDelete = rows.results.map(r => r.id)
+  for (let i = 0; i < toDelete.length; i += 50) {
+    const batch = toDelete.slice(i, i + 50)
+    const placeholders = batch.map(() => "?").join(",")
     await db.prepare(
       `DELETE FROM chat_sessions WHERE user_id = ? AND id IN (${placeholders})`
-    ).bind(userId, ...toDelete).run()
+    ).bind(userId, ...batch).run()
   }
 }

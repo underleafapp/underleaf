@@ -4,10 +4,16 @@ const UPLOAD_URL_RE = /\/api\/uploads\/([0-9a-f-]{36})(?:[/?#]|$)/i
 const MAX_PROVIDER_IMAGE_BYTES = 8 * 1024 * 1024
 
 function toBase64(bytes: Uint8Array): string {
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(bytes).toString("base64")
+  }
   let binary = ""
   const chunkSize = 0x8000
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)))
+    const chunk = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length))
+    for (let i = 0; i < chunk.length; i++) {
+      binary += String.fromCharCode(chunk[i])
+    }
   }
   return btoa(binary)
 }
@@ -18,6 +24,7 @@ export async function hydrateImageReferences(
   bucket: R2Bucket | undefined,
   userId: string,
   messages: any[],
+  cache?: Map<string, { data: string; contentType: string }>,
 ): Promise<any[]> {
   if (!bucket) return messages
   const keys = new Set<string>()
@@ -31,8 +38,9 @@ export async function hydrateImageReferences(
   }
   if (keys.size === 0) return messages
 
-  const resolved = new Map<string, { data: string; contentType: string }>()
+  const resolved = cache ?? new Map<string, { data: string; contentType: string }>()
   for (const key of keys) {
+    if (resolved.has(key)) continue
     const row = await db.prepare("SELECT r2_key FROM uploads WHERE id = ? AND user_id = ?").bind(key, userId).first<{ r2_key: string }>()
     if (!row) continue
     const object = await bucket.get(row.r2_key)

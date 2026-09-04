@@ -5,7 +5,7 @@ import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import { getBudgetRetryAfter, releaseBudget, reserveBudget } from "../utils/budget"
-import { extractCleanTitle, repairToolCallOrdering } from "./messages"
+import { compactPastDocument, extractCleanTitle, repairToolCallOrdering } from "./messages"
 import { runAgentLoop } from "./run-agent"
 import { readJsonBody, MAX_AGENT_BODY } from "../utils/limits"
 import { claimContinuation, claimSessionWrite, commitContinuationClaim, createSession, loadSession, releaseContinuationClaim, releaseSessionWrite, saveSession } from "./session"
@@ -183,15 +183,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     let rawMessage = body.message
     if (typeof rawMessage === "string") {
       // Strip inline base64 images
-      const base64Stripped = rawMessage.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image description/OCR provided in node data]")
-      // Strip long base64-like strings that aren't caught by the above (e.g. from attachments)
-      const cleaned = base64Stripped.replace(/[a-zA-Z0-9+/=]{200,}/g, (match) => {
-        if (/^[a-zA-Z0-9+/=]+$/.test(match) && match.length % 4 === 0) {
-          return "[base64 data stripped]"
-        }
-        return match
-      })
-      body.message = cleaned
+      body.message = rawMessage.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image description/OCR provided in node data]")
     }
 
     if ((body.message?.length ?? 0) > MAX_MESSAGE_LENGTH) {
@@ -229,7 +221,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (body.documentRevision !== undefined && (!Number.isInteger(body.documentRevision) || body.documentRevision < 0)) {
       return new Response(JSON.stringify({ error: "Invalid document revision" }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } })
     }
-    if (body.documentCloudVersion !== undefined && (!Number.isInteger(body.documentCloudVersion) || body.documentCloudVersion < 1)) {
+    if (body.documentCloudVersion !== undefined && (!Number.isInteger(body.documentCloudVersion) || body.documentCloudVersion < 0)) {
       return new Response(JSON.stringify({ error: "Invalid document cloud version" }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } })
     }
     if (body.documentDigest !== undefined && (typeof body.documentDigest !== "string" || !/^[0-9a-f]{8}$/i.test(body.documentDigest))) {
@@ -350,7 +342,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
         const isAskUserResult = (p: any, tcId: string, qId?: string): boolean =>
           p && typeof p === "object" && p.type === "tool-result" &&
-          ((p.toolCallId || p.id) === tcId || (qId && p.output?.value?.questionId === qId))
+          ((p.toolCallId || p.id) === tcId || (qId && (p.output?.value?.questionId === qId || p.output?.value?.operation?.questionId === qId)))
 
         // Find the first askUser tool-call in that message that is not already
         // answered (answered = a later tool-result with a matching id/question
@@ -441,35 +433,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     // Trim messages — use compaction to preserve meaning instead of blind splice
     if (session.messages.length > MAX_MESSAGES) {
-      session.messages = session.messages.slice(-MAX_MESSAGES)
-      session.messages.push({
-        role: "user",
-        content: "SYSTEM: Messages were compacted to stay within the " + MAX_MESSAGES + "-message limit.",
-      })
-      // If still over limit after compaction, force trim oldest non-essential messages
+      session.messages = compactPastDocument(session.messages, session.content)
+      // If still over limit after compaction, preserve first context message and keep the most recent turns
       if (session.messages.length > MAX_MESSAGES) {
-        const excess = session.messages.length - MAX_MESSAGES
-        const userMsgCount = session.messages.filter(m => m.role === "user" && typeof m.content === "string" && !m.content.startsWith("SYSTEM")).length
-        const trimTarget = Math.min(excess, Math.max(0, userMsgCount - 2))
-        let trimmed = 0
-        for (let i = session.messages.length - 1; i >= 0 && trimmed < trimTarget; i--) {
-          const m = session.messages[i]
-          if (m.role === "user" && typeof m.content === "string" && !m.content.startsWith("SYSTEM")) {
-            session.messages.splice(i, 1)
-            trimmed++
-          }
-        }
-        session.messages.push({
-          role: "user",
-          content: "SYSTEM: " + trimmed + " old user messages were trimmed to stay within message limit.",
-        })
+        const first = session.messages[0]
+        const recent = session.messages.slice(-(MAX_MESSAGES - 1))
+        session.messages = first ? [first, ...recent] : recent
       }
-    }
-
-    // Hard safety net: even if compaction/trimming can't bring the array back
-    // under the cap (e.g. a tool-message-heavy tail), never let it grow unbounded.
-    if (session.messages.length > MAX_MESSAGES + 5) {
-      session.messages = session.messages.slice(-MAX_MESSAGES)
     }
     // The slice above can cut into the middle of a tool-call group, leaving a
     // leading tool message (or an assistant stripped of its results) that
@@ -485,11 +455,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         session.updatedAt = Date.now()
         await saveSession(env.DB, userId, session, logger)
         if (sessionWriteClaimId) await releaseSessionWrite(env.DB, userId, session.id, sessionWriteClaimId)
-        return new Response(JSON.stringify({
-          status: "fix_limit_reached",
-          message: "Maximum auto-fix attempts reached. You can continue editing manually and re-run compilation.",
-        }), {
-          headers: { "Content-Type": "application/json", ...corsHeaders },
+        const msg = "Maximum auto-fix attempts reached. You can continue editing manually and re-run compilation."
+        return new Response(`data: ${JSON.stringify({ type: "error", message: msg })}\n\n`, {
+          headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", ...corsHeaders },
         })
       }
     } else if (!isContinuationRequest && !body.message?.startsWith("SYSTEM")) {
@@ -503,8 +471,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       session.updatedAt = Date.now()
       await saveSession(env.DB, userId, session, logger)
       if (sessionWriteClaimId) await releaseSessionWrite(env.DB, userId, session.id, sessionWriteClaimId)
-      return new Response(JSON.stringify({ status: "ok" }), {
-        headers: { "Content-Type": "application/json", ...corsHeaders },
+      return new Response(`data: ${JSON.stringify({ type: "complete", message: "System note recorded." })}\n\n`, {
+        headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", ...corsHeaders },
       })
     }
 
@@ -642,11 +610,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           await send({ type: "error", message: errMsg, retryAfter }).catch(() => { logger.warn("[agent] failed to send error to client") })
         } catch {}
         try { if (!writer.locked) await writer.close() } catch {}
-      }).finally(() => {
+      }).finally(async () => {
         streamOpen = false
         clearInterval(heartbeatId)
         if (sessionWriteClaimId) {
-          void releaseSessionWrite(env.DB, userId, session.id, sessionWriteClaimId).catch((releaseError) => {
+          await releaseSessionWrite(env.DB, userId, session.id, sessionWriteClaimId).catch((releaseError) => {
             logger.warn("[agent] failed to release session write claim", { error: releaseError, sessionId: session.id })
           })
         }
