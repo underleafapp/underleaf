@@ -29,7 +29,12 @@ function getNodePreviewLabel(type: string, count: number): string {
 function renderNodePreview(content: TemplateDefinition["content"]): ReactNode {
   const counts = new Map<string, number>()
   for (const node of content) {
-    counts.set(String(node.type), (counts.get(String(node.type)) || 0) + 1)
+    const rawType = typeof (node as Record<string, unknown>)?.type === "string"
+      ? (node as Record<string, unknown>).type as string
+      : (node as Record<string, unknown>)?.text !== undefined
+        ? "text"
+        : "block"
+    counts.set(rawType, (counts.get(rawType) || 0) + 1)
   }
   const items = Array.from(counts.entries())
 
@@ -70,9 +75,10 @@ interface TemplateCardProps {
   onPreview: (template: TemplateDefinition) => void
   onUpvote?: (template: TemplateDefinition) => void
   showUpvote?: boolean
+  isUpvoting?: boolean
 }
 
-export function TemplateCard({ template, onUse, onPreview, onUpvote, showUpvote }: TemplateCardProps) {
+export function TemplateCard({ template, onUse, onPreview, onUpvote, showUpvote, isUpvoting }: TemplateCardProps) {
   const Icon = categoryIcons[template.category] || BookIcon
 
   return (
@@ -130,6 +136,7 @@ export function TemplateCard({ template, onUse, onPreview, onUpvote, showUpvote 
             variant="outline"
             className="size-7 rounded-lg"
             data-active={template.hasUpvoted ? true : undefined}
+            disabled={isUpvoting}
             onClick={(e) => {
               e.stopPropagation()
               onUpvote(template)

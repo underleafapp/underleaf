@@ -216,7 +216,7 @@ export function FolderCrudDialogs({ controller }: { controller: FolderCrudContro
           <DialogHeader>
             <DialogTitle>Delete folder</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete this folder? Any documents inside will be moved to the parent directory.
+              Are you sure you want to delete this folder? Any documents inside will be moved to root.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">

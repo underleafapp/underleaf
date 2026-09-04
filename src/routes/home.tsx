@@ -44,11 +44,13 @@ import {
   deleteDrafts,
   renameDraft,
   duplicateDraft,
+  cloneWithFreshIds,
   type DraftMeta,
 } from "@/editor/document/repository"
 import { genDraftId, cn } from "@/lib/utils"
-import { saveDocumentV2 } from "@/editor/document/storage"
-import { toIsoTimestamp, UNDERLEAF_DOCUMENT_SCHEMA } from "@/editor/document/schema"
+import { saveDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
+import { toIsoTimestamp, UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "@/editor/document/schema"
+import { isDesktop } from "@/lib/desktop-env"
 import { importModelToPlateValue, materializeImportedPlateImages } from "@/lib/import-model-to-plate"
 import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-model"
 import { DocumentImportReviewDialog } from "@/components/document-import-review-dialog"
@@ -94,6 +96,8 @@ export const Route = createFileRoute("/home")({
   },
   component: DocumentsPage,
 })
+
+const DEFAULT_ACCEPT = ".underleaf,.pdf,.docx,.ts,.tsx,.js,.jsx,.py,.rs,.go,.java,.c,.cpp,.h,.hpp,.css,.html,.json,.md,.txt,.sh,.bash,.rb,.php,.swift,.kt,.scala,.sql,.r,.yaml,.yml,.toml,.xml,.svelte,.vue,.astro,image/*"
 
 type SortOption = "updated-desc" | "updated-asc" | "title-asc" | "title-desc" | "nodes-desc" | "nodes-asc"
 
@@ -200,8 +204,28 @@ function DocumentsPage() {
   const [detailOpen, setDetailOpen] = useState(false)
   const [pdfImport, setPdfImport] = useState<{ file: File; result: DocumentImportResult } | null>(null)
 
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [upvotingIds, setUpvotingIds] = useState<Set<string>>(new Set())
+
   useEffect(() => {
-    if (!isError || loadErrorReportedRef.current) return
+    setSelectionMode(false)
+    setSelected(new Set())
+  }, [currentFolderId])
+
+  useEffect(() => {
+    return () => {
+      if (pdfImport) {
+        releaseImportPreviews(pdfImport.result.items)
+      }
+    }
+  }, [pdfImport])
+
+  useEffect(() => {
+    if (!isError) {
+      loadErrorReportedRef.current = false
+      return
+    }
+    if (loadErrorReportedRef.current) return
     loadErrorReportedRef.current = true
     const msg = error instanceof Error ? error.message : String(error)
     logger.warn(`[home] failed to load documents: ${msg}`)
@@ -233,8 +257,38 @@ function DocumentsPage() {
     }
   }, [renameTarget])
 
+  const handleUseTemplate = async (template: TemplateDefinition) => {
+    setDetailOpen(false)
+    setSelectedTemplate(null)
+    try {
+      const draftId = genDraftId()
+      const now = new Date().toISOString()
+      const doc: UnderleafDocument = {
+        version: 2,
+        schemaRevision: 2,
+        id: draftId,
+        title: template.name || "Untitled",
+        content: cloneWithFreshIds(template.content) as any,
+        publishing: template.pdfDefaults ? { ...template.pdfDefaults } : {},
+        folderId: currentFolderId ?? null,
+        variables: [],
+        createdAt: now,
+        updatedAt: now,
+      }
+      const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
+      void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
+      void navigate({ to: "/new", search: { draft: saved.filePath ?? draftId } })
+    } catch {
+      handleNewDraft(template.id)
+    }
+  }
+
   const handleNewDraft = 
     (template?: string | TemplateDefinition) => {
+      if (typeof template === "object" && template !== null) {
+        void handleUseTemplate(template)
+        return
+      }
       const def = getStartingTemplate(template)
       const tid = def.id
       const newId = genDraftId()
@@ -287,6 +341,7 @@ function DocumentsPage() {
         setDeleteTargets(null)
         return
       }
+      setIsDeleting(true)
       try {
         await deleteDrafts(ids)
         for (let i = 0; i < ids.length; i++) Analytics.draftDeleted()
@@ -304,6 +359,7 @@ function DocumentsPage() {
         captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeDeleteDrafts" })
         toast.error(ids.length === 1 ? "Failed to delete document" : "Failed to delete documents")
       } finally {
+        setIsDeleting(false)
         setDeleteTargets(null)
       }
     }
@@ -347,9 +403,11 @@ function DocumentsPage() {
           const json = validation.data
           const newId = genDraftId()
           const now = toIsoTimestamp()
-          const saved = await saveDocumentV2({ ...json, id: newId, createdAt: json.createdAt || now, updatedAt: now })
+          const doc: UnderleafDocument = { ...json, id: newId, createdAt: json.createdAt || now, updatedAt: now }
+          const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
           Analytics.fileImported("underleaf", json.content.length)
           toast.success(`Imported "${json.title || file.name}"`)
+          void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
           await navigate({ to: "/new", search: { draft: saved.filePath ?? newId } })
           return
         } catch (error) {
@@ -359,9 +417,9 @@ function DocumentsPage() {
       }
 
       if (file.name.endsWith(".md") || file.name.endsWith(".markdown")) {
+        const newId = genDraftId()
         try {
           const text = await file.text()
-          const newId = genDraftId()
           const { importMarkdownToPlateValue, materializeMarkdownImages } = await import("@/editor/export/markdown")
           // Persist the draft with its original URLs before uploading remote
           // assets. If the later upload/final save fails, no object is left
@@ -369,7 +427,7 @@ function DocumentsPage() {
           const content = await importMarkdownToPlateValue(text, newId, undefined, { materialize: false })
           const title = file.name.replace(/\.(md|markdown)$/i, "")
           const now = toIsoTimestamp()
-          const draft = {
+          const draft: UnderleafDocument = {
             version: 2,
             schemaRevision: 2,
             id: newId,
@@ -380,12 +438,24 @@ function DocumentsPage() {
             publishing: {},
             createdAt: now,
             updatedAt: now,
-          } as any
-          const saved = await saveDocumentV2(draft)
-          await materializeMarkdownImages(content, newId)
-          await saveDocumentV2({ ...draft, content: content as any, updatedAt: toIsoTimestamp() }, { clientVersion: saved.version })
+          }
+          const saved = isDesktop() ? await saveLocalDocumentV2(draft) : await saveDocumentV2(draft)
+          try {
+            await materializeMarkdownImages(content, newId)
+            if (isDesktop()) {
+              await saveLocalDocumentV2({ ...draft, content: content as any, updatedAt: toIsoTimestamp() })
+            } else {
+              await saveDocumentV2({ ...draft, content: content as any, updatedAt: toIsoTimestamp() }, { clientVersion: saved.version })
+            }
+          } catch (materializeErr) {
+            try {
+              await deleteDrafts([newId])
+            } catch {}
+            throw materializeErr
+          }
           Analytics.fileImported("markdown", content.length)
           toast.success(`Imported "${title}"`)
+          void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
           await navigate({ to: "/new", search: { draft: saved.filePath ?? newId } })
           return
         } catch (e) {
@@ -407,7 +477,7 @@ function DocumentsPage() {
           const newId = genDraftId()
           const title = file.name.replace(/\.(html|htm)$/i, "")
           const now = toIsoTimestamp()
-          const saved = await saveDocumentV2({
+          const doc: UnderleafDocument = {
             version: 2,
             schemaRevision: 2,
             id: newId,
@@ -418,9 +488,11 @@ function DocumentsPage() {
             publishing: {},
             createdAt: now,
             updatedAt: now,
-          })
+          }
+          const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
           Analytics.fileImported("html", content.length)
           toast.success(`Imported "${title}"`)
+          void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
           await navigate({ to: "/new", search: { draft: saved.filePath ?? newId } })
           return
         } catch (e) {
@@ -506,7 +578,7 @@ function DocumentsPage() {
             })),
           },
         ]
-        const saved = await saveDocumentV2({
+        const doc: UnderleafDocument = {
           version: 2,
           schemaRevision: 2,
           id: newId,
@@ -517,9 +589,11 @@ function DocumentsPage() {
           publishing: {},
           createdAt: now,
           updatedAt: now,
-        })
+        }
+        const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
         Analytics.fileImported("code", 1)
         toast.success(`Imported code from "${file.name}"`)
+        void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
         navigate({ to: "/new", search: { draft: saved.filePath ?? newId } })
         return
       }
@@ -557,7 +631,7 @@ function DocumentsPage() {
               children: [{ text: "" }],
             },
           ]
-          const saved = await saveDocumentV2({
+          const doc: UnderleafDocument = {
             version: 2,
             schemaRevision: 2,
             id: newId,
@@ -568,9 +642,11 @@ function DocumentsPage() {
             publishing: {},
             createdAt: now,
             updatedAt: now,
-          })
+          }
+          const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
           Analytics.fileImported("image", 1)
           toast.success(`Imported image "${file.name}"`)
+          void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
           navigate({ to: "/new", search: { draft: saved.filePath ?? newId } })
         } catch (err) {
           toast.dismiss(loadingToast)
@@ -585,7 +661,9 @@ function DocumentsPage() {
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    if (!user) return
+    if (!user && !isDesktop()) return
+    const types = e.dataTransfer?.types ? Array.from(e.dataTransfer.types) : []
+    if (types.length > 0 && !types.includes("Files")) return
     dragCounterRef.current++
     if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
       setDragOver(true)
@@ -595,7 +673,9 @@ function DocumentsPage() {
   const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    dragCounterRef.current--
+    if (dragCounterRef.current > 0) {
+      dragCounterRef.current--
+    }
     if (dragCounterRef.current === 0) {
       setDragOver(false)
     }
@@ -613,9 +693,9 @@ function DocumentsPage() {
       setDragOver(false)
       dragCounterRef.current = 0
 
-      if (!user) return
+      if (!user && !isDesktop()) return
 
-      const files = Array.from(e.dataTransfer.files)
+      const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : []
       if (files.length === 0) return
 
       if (files.length > 1) {
@@ -629,8 +709,9 @@ function DocumentsPage() {
   const handleFileSelect = 
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const files = e.target.files
+      if (fileInputRef.current) fileInputRef.current.accept = DEFAULT_ACCEPT
       if (!files || files.length === 0) return
-      if (!user) return
+      if (!user && !isDesktop()) return
       await handleFileImport(files[0])
       e.target.value = ""
     }
@@ -652,17 +733,25 @@ function DocumentsPage() {
     return drafts.filter((d) => !d.folderId)
   }, [drafts, currentFolderId])
 
-  const sortedDrafts = (() => {
+  const sortedDrafts = useMemo(() => {
+    const toTime = (val: unknown): number => {
+      if (typeof val === "number") return Number.isFinite(val) ? val : 0
+      if (typeof val === "string") {
+        const t = Date.parse(val)
+        return Number.isFinite(t) ? t : 0
+      }
+      return 0
+    }
     const sorted = [...filteredDrafts]
     switch (sortBy) {
-      case "updated-desc": return sorted.sort((a, b) => b.updatedAt - a.updatedAt)
-      case "updated-asc": return sorted.sort((a, b) => a.updatedAt - b.updatedAt)
+      case "updated-desc": return sorted.sort((a, b) => toTime(b.updatedAt) - toTime(a.updatedAt))
+      case "updated-asc": return sorted.sort((a, b) => toTime(a.updatedAt) - toTime(b.updatedAt))
       case "title-asc": return sorted.sort((a, b) => a.title.localeCompare(b.title))
       case "title-desc": return sorted.sort((a, b) => b.title.localeCompare(a.title))
-      case "nodes-desc": return sorted.sort((a, b) => b.nodeCount - a.nodeCount)
-      case "nodes-asc": return sorted.sort((a, b) => a.nodeCount - b.nodeCount)
+      case "nodes-desc": return sorted.sort((a, b) => (b.nodeCount || 0) - (a.nodeCount || 0))
+      case "nodes-asc": return sorted.sort((a, b) => (a.nodeCount || 0) - (b.nodeCount || 0))
     }
-  })()
+  }, [filteredDrafts, sortBy])
 
   const visibleDrafts = useMemo(() => {
     const query = documentSearch.trim().toLocaleLowerCase()
@@ -671,14 +760,15 @@ function DocumentsPage() {
   }, [sortedDrafts, documentSearch])
 
   // Marketplace data fetching
-  const fetchMarketTemplates = async (append = false) => {
+  const fetchMarketTemplates = async (append = false, overrideSearch?: string) => {
     setMarketLoading(true)
     setMarketError(null)
+    const activeSearch = overrideSearch !== undefined ? overrideSearch : marketSearch
     try {
       const result = await listMarketplaceTemplates({
         category: marketCategory === "all" ? undefined : marketCategory,
         sort: marketSort,
-        search: marketSearch || undefined,
+        search: activeSearch || undefined,
         cursor: append ? marketCursor ?? undefined : undefined,
       })
       if (append) {
@@ -718,12 +808,6 @@ function DocumentsPage() {
     fetchMarketTemplates(false)
   }
 
-  const handleUseTemplate = (template: TemplateDefinition) => {
-    setDetailOpen(false)
-    setSelectedTemplate(null)
-    handleNewDraft(template)
-  }
-
   const handlePreviewTemplate = (template: TemplateDefinition) => {
     setSelectedTemplate(template)
     setDetailOpen(true)
@@ -732,13 +816,12 @@ function DocumentsPage() {
   const handleClearSearch = () => {
     setMarketSearch("")
     setMarketCursor(null)
-    // Use setTimeout(0) to let React flush state updates first, then read fresh state via the ref
-    setTimeout(() => {
-      fetchTemplatesRef.current(false)
-    }, 0)
+    void fetchMarketTemplates(false, "")
   }
 
   const handleUpvote = async (template: TemplateDefinition) => {
+    if (upvotingIds.has(template.id)) return
+    setUpvotingIds((prev) => new Set(prev).add(template.id))
     try {
       const result = await toggleUpvote(template.id)
       Analytics.templateUpvoted(template.id)
@@ -754,10 +837,16 @@ function DocumentsPage() {
           prev ? { ...prev, upvotes: result.upvotes, hasUpvoted: result.upvoted } : prev
         )
       }
-      } catch (err) {
-        logger.warn(`[home] toggleUpvote failed: ${err instanceof Error ? err.message : String(err)}`)
-        toast.error(err instanceof Error && err.message !== "Failed to toggle upvote" ? err.message : "Failed to toggle upvote")
-      }
+    } catch (err) {
+      logger.warn(`[home] toggleUpvote failed: ${err instanceof Error ? err.message : String(err)}`)
+      toast.error(err instanceof Error && err.message !== "Failed to toggle upvote" ? err.message : "Failed to toggle upvote")
+    } finally {
+      setUpvotingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(template.id)
+        return next
+      })
+    }
   }
 
   const categoryFilters = ["all", "academic", "technical", "report", "blank", "custom"]
@@ -825,7 +914,17 @@ function DocumentsPage() {
               hoveredSidebar && !showSidebar && "fixed inset-y-0 left-0 z-50 shadow-xl",
             )}
           >
-            {(showSidebar || hoveredSidebar) && <AppSidebar onClose={() => setSheetOpen(false)} onToggleCollapse={() => setShowSidebar(false)} />}
+            {(showSidebar || hoveredSidebar) && (
+              <AppSidebar
+                onClose={() => setSheetOpen(false)}
+                onToggleCollapse={() => {
+                  setShowSidebar(false)
+                  try {
+                    localStorage.setItem("underleaf:show-home-sidebar", "false")
+                  } catch {}
+                }}
+              />
+            )}
           </aside>
 
           <SheetContent side="left" className="w-80 p-0" showCloseButton={false}>
@@ -838,7 +937,12 @@ function DocumentsPage() {
               {!showSidebar && (
                 <button
                   type="button"
-                  onClick={() => setShowSidebar((visible) => { const next = !visible; localStorage.setItem("underleaf:show-home-sidebar", String(next)); return next })}
+                  onClick={() => {
+                    setShowSidebar(true)
+                    try {
+                      localStorage.setItem("underleaf:show-home-sidebar", "true")
+                    } catch {}
+                  }}
                   aria-label="Show sidebar"
                   title="Show sidebar"
                   className="hidden md:flex size-8 items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 shrink-0"
@@ -893,7 +997,7 @@ function DocumentsPage() {
                       onClick={() => {
                         const input = fileInputRef.current
                         if (input) {
-                          input.accept = ".underleaf,.pdf,.docx,.txt,.md"
+                          input.accept = DEFAULT_ACCEPT
                           input.click()
                         }
                       }}
@@ -907,7 +1011,7 @@ function DocumentsPage() {
               </div>
 
               <div className="hidden md:flex items-center gap-2">
-                {user && (
+                {(user || isDesktop()) && (
                   <DropdownMenu>
                     <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 bg-secondary text-secondary-foreground hover:bg-accent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 data-open:bg-accent">
                       Import
@@ -922,6 +1026,9 @@ function DocumentsPage() {
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>
                         Word document
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = DEFAULT_ACCEPT; input.click() } }}>
+                        All supported files…
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -1006,11 +1113,11 @@ function DocumentsPage() {
                               folderCrud.openRenameFolder(folder)
                             }}
                             onChangeColor={(color) => {
-                              void folderCrud.updateFolderMutation.mutateAsync({ id: folder.id, input: { color } })
+                              folderCrud.updateFolderMutation.mutate({ id: folder.id, input: { color } })
                             }}
                             onDelete={() => folderCrud.openDeleteFolder(folder.id)}
                             onDropDraft={(draftId, targetFolderId) => {
-                              void moveDraftsMutation.mutateAsync({
+                              moveDraftsMutation.mutate({
                                 draftIds: [draftId],
                                 folderId: targetFolderId,
                               })
@@ -1039,7 +1146,7 @@ function DocumentsPage() {
                           size="sm"
                           className="text-xs"
                           onClick={handleSelectAll}
-                          disabled={selected.size === visibleDrafts.length}
+                          disabled={visibleDrafts.length === 0 || visibleDrafts.every((d) => selected.has(d.id))}
                         >
                           Select all
                         </Button>
@@ -1214,7 +1321,7 @@ function DocumentsPage() {
               </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {templates.map((template) => {
-                    const TplIcon = TEMPLATE_ICONS[template.icon ?? "file-text"]
+                    const TplIcon = (template.icon && TEMPLATE_ICONS[template.icon]) || FileTextIcon
                     return (
                       <button type="button"
                         key={template.id}
@@ -1339,6 +1446,7 @@ function DocumentsPage() {
                           onPreview={handlePreviewTemplate}
                           onUpvote={handleUpvote}
                           showUpvote
+                          isUpvoting={upvotingIds.has(t.id)}
                         />
                       ))}
                     </div>
@@ -1393,7 +1501,7 @@ function DocumentsPage() {
               onClick={() => {
                 const input = fileInputRef.current
                 if (input) {
-                  input.accept = ".underleaf,.pdf,.docx,.txt,.md"
+                  input.accept = DEFAULT_ACCEPT
                   input.click()
                 }
               }}
@@ -1413,6 +1521,7 @@ function DocumentsPage() {
         onUse={handleUseTemplate}
         onUpvote={handleUpvote}
         hasUpvoted={selectedTemplate?.hasUpvoted}
+        isUpvoting={selectedTemplate ? upvotingIds.has(selectedTemplate.id) : false}
       />
 
       <Dialog open={!!deleteTargets} onOpenChange={(open) => { if (!open) setDeleteTargets(null) }}>
@@ -1433,10 +1542,11 @@ function DocumentsPage() {
             </Button>
             <Button
               variant="destructive"
+              disabled={isDeleting}
               onClick={() => deleteTargets && handleDeleteDrafts(deleteTargets)}
             >
               <TrashIcon data-icon="inline-start" />
-              {deleteTargets?.length === 1 ? "Delete" : `Delete (${deleteTargets?.length})`}
+              {isDeleting ? "Deleting…" : deleteTargets?.length === 1 ? "Delete" : `Delete (${deleteTargets?.length})`}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1488,20 +1598,18 @@ function DocumentsPage() {
           setPdfImport(null)
         }}
         cloudOcrPages={pdfImport?.result.source === "pdf" ? pdfImport.result.pages.filter((page) => page.engine === "failed").map((page) => page.number) : []}
-        onCloudOcr={user?.plan !== "anonymous" ? requestCloudOcr : undefined}
+        onCloudOcr={Boolean(user && user.plan !== "anonymous") ? requestCloudOcr : undefined}
         onNewDraft={async (items, options) => {
           const source = pdfImport
           if (!source) throw new Error("Import session expired. Please select the file again.")
           const content = importModelToPlateValue(items, options)
           if (content.length === 0) throw new Error("The selected content could not be converted into Plate content")
-          const keptPreviews = new Set(items.flatMap((item) => item.kind === "image" && item.preview ? [item.preview] : []))
           const newId = genDraftId()
           let savedDraftId = newId
           try {
-            const { saveDocumentV2 } = await import("@/editor/document/storage")
             await materializeImportedPlateImages(content, newId)
             const now = toIsoTimestamp()
-            const saved = await saveDocumentV2({
+            const doc: UnderleafDocument = {
               version: 2,
               schemaRevision: 2,
               id: newId,
@@ -1512,13 +1620,15 @@ function DocumentsPage() {
               publishing: {},
               createdAt: now,
               updatedAt: now,
-            })
+            }
+            const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
             savedDraftId = saved.filePath ?? newId
+            void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
           } catch (err) {
             captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
             throw err
           }
-          releaseImportPreviews(source.result.items, keptPreviews)
+          releaseImportPreviews(source.result.items)
           setPdfImport(null)
           try {
             await navigate({ to: "/new", search: { draft: savedDraftId } })
@@ -1534,9 +1644,24 @@ function DocumentsPage() {
       {/* Move To Folder Dialog */}
       <MoveToFolderDialog
         open={moveToFolderDraftIds !== null}
-        onOpenChange={(open) => { if (!open) setMoveToFolderDraftIds(null) }}
+        onOpenChange={(open) => {
+          if (!open) {
+            setMoveToFolderDraftIds(null)
+            setSelected(new Set())
+            setSelectionMode(false)
+          }
+        }}
         draftIds={moveToFolderDraftIds ?? []}
-        currentFolderId={currentFolderId}
+        currentFolderId={
+          moveToFolderDraftIds?.length === 1
+            ? drafts.find((d) => d.id === moveToFolderDraftIds[0])?.folderId ?? currentFolderId
+            : currentFolderId
+        }
+        documentTitle={
+          moveToFolderDraftIds?.length === 1
+            ? drafts.find((d) => d.id === moveToFolderDraftIds[0])?.title
+            : undefined
+        }
       />
 
       <FolderCrudDialogs controller={folderCrud} />

@@ -104,4 +104,15 @@ describe("DraftCard", () => {
     expect(dataTransfer.setData).toHaveBeenCalledWith("application/x-underleaf-draft-id", "draft-1")
     expect(dataTransfer.effectAllowed).toBe("move")
   })
+
+  it("does not trigger onOpen when keyboard events bubble from child buttons", () => {
+    const { props, container } = renderCard()
+    const renameButton = screen.getByRole("button", { name: "Rename" })
+    fireEvent.keyDown(renameButton, { key: "Enter" })
+    expect(props.onOpen).not.toHaveBeenCalled()
+
+    const card = container.querySelector('[role="button"]')!
+    fireEvent.keyDown(card, { key: "Enter" })
+    expect(props.onOpen).toHaveBeenCalledTimes(1)
+  })
 })

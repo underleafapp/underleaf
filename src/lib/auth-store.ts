@@ -4,6 +4,7 @@ import { getUserId } from "@/lib/utils"
 import { applyUserOnboardingState } from "@/lib/onboarding"
 import { logger } from "@/lib/client-logger"
 import { captureSentryExceptionDeferred } from "@/lib/report-error"
+import { queryClient } from "@/lib/query-client"
 
 export interface User {
   id: string
@@ -64,6 +65,10 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
     applyUserOnboardingState(null)
     set({ user: null, effectiveUserId: getUserId() })
+    void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
+    void queryClient.invalidateQueries({ queryKey: ["folders"] })
+    queryClient.removeQueries({ queryKey: ["draft-metas"] })
+    queryClient.removeQueries({ queryKey: ["folders"] })
   },
 
   refreshUser: async () => {

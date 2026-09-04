@@ -87,6 +87,29 @@ describe("FolderCard", () => {
     fireEvent.click(screen.getByText("Research & Development"))
     expect(handleOpen).toHaveBeenCalledTimes(1)
   })
+
+  it("does not call onOpen when keyboard events bubble from child options button", () => {
+    const handleOpen = vi.fn()
+    const { container } = renderWithClient(
+      <FolderCard
+        folder={sampleFolder}
+        subfolderCount={0}
+        docCount={1}
+        onOpen={handleOpen}
+        onRename={vi.fn()}
+        onChangeColor={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    )
+
+    const trigger = screen.getByRole("button", { name: /Options for Research & Development/i })
+    fireEvent.keyDown(trigger, { key: "Enter" })
+    expect(handleOpen).not.toHaveBeenCalled()
+
+    const card = container.querySelector('[role="button"]')!
+    fireEvent.keyDown(card, { key: "Enter" })
+    expect(handleOpen).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("FolderTreeItem", () => {

@@ -663,4 +663,14 @@ describe("DocumentsPage (home route)", () => {
       expect(mockNavigate).not.toHaveBeenCalled()
     })
   })
+
+  it("renders template cards with unknown icon values without crashing", async () => {
+    mockGetBuiltInTemplates.mockReturnValue([
+      { id: "t-custom", name: "Custom Template", description: "Unknown icon template", icon: "custom-unknown-icon" } as any,
+    ])
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Custom Template")).toBeInTheDocument()
+    })
+  })
 })

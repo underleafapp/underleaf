@@ -93,7 +93,7 @@ async function loadForMutation(id: string) {
   throw new DocumentRepositoryError("Failed to load document")
 }
 
-function cloneWithFreshIds(value: unknown): unknown {
+export function cloneWithFreshIds(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(cloneWithFreshIds)
   if (!value || typeof value !== "object") return value
   const record = value as Record<string, unknown>
@@ -106,7 +106,6 @@ export async function renameDraft(id: string, title: string): Promise<void> {
   const activeState = activeStore.getState()
   if (activeState.id === id) {
     activeState.setTitle(cleanTitle)
-    return
   }
 
   const current = await loadForMutation(id)

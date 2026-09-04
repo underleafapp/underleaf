@@ -57,4 +57,14 @@ describe("Folder Tree Utilities", () => {
     expect(descendants.has("root-2")).toBe(false)
     expect(descendants.size).toBe(2)
   })
+
+  it("buildFolderTree safely terminates without stack overflow on cyclic structures", () => {
+    const cyclicFolders: Folder[] = [
+      { id: "cycle-1", name: "A", parentId: "cycle-2", color: "blue", icon: null, createdAt: 1, updatedAt: 1 },
+      { id: "cycle-2", name: "B", parentId: "cycle-1", color: "blue", icon: null, createdAt: 1, updatedAt: 1 },
+    ]
+    expect(() => buildFolderTree(cyclicFolders)).not.toThrow()
+    const tree = buildFolderTree(cyclicFolders)
+    expect(Array.isArray(tree)).toBe(true)
+  })
 })

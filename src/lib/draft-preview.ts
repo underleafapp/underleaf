@@ -1,5 +1,7 @@
 import { getApiUrl } from "@/lib/api-url"
 import { apiHeaders } from "@/editor/document/repository"
+import { isDesktop } from "@/lib/desktop-env"
+import { isLocalDocumentPath, loadLocalDocumentV2 } from "@/editor/document/storage"
 
 export type DraftPreviewKind = "heading" | "body" | "code" | "table" | "media" | "divider" | "meta"
 
@@ -21,6 +23,23 @@ function textOf(node: unknown): string {
 }
 
 export async function loadDraftPreview(id: string): Promise<DraftPreview | null> {
+  if (isDesktop() && isLocalDocumentPath(id)) {
+    try {
+      const local = await loadLocalDocumentV2(id)
+      if (!local.ok) return null
+      const items = (local.document.content ?? []).map((n) => {
+        const node = n as Record<string, unknown>
+        const type = typeof node.type === "string" ? node.type : "p"
+        const text = textOf(node).trim()
+        const kind: DraftPreviewKind = type.startsWith("h") ? "heading" : type === "code_block" ? "code" : type === "table" ? "table" : type === "img" ? "media" : type === "hr" ? "divider" : "body"
+        return { kind, label: type, ...(text ? { text } : {}) }
+      })
+      return { items }
+    } catch {
+      return null
+    }
+  }
+
   const response = await fetch(getApiUrl(`/api/drafts/${encodeURIComponent(id)}`), {
     headers: apiHeaders(),
     credentials: "same-origin",
