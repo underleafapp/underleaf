@@ -1,4 +1,4 @@
-import { escapeTypst, normalizeColor } from "@/lib/templates/escape-typst"
+import { escapeTypstString, normalizeColor } from "@/lib/templates/escape-typst"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 
 export type PublishingMargin = "compact" | "normal" | "wide"
@@ -39,7 +39,7 @@ export function getContentArea(options?: {
 export function applyBlockFont(output: string, fontFamily?: string): string {
   const family = resolveFontFamily(fontFamily)
   return family
-    ? `#block[\n  #set text(font: "${escapeTypst(family)}")\n  ${output.replace(/\n/g, "\n  ")}\n]`
+    ? `#block[\n  #set text(font: "${escapeTypstString(family)}")\n  ${output.replace(/\n/g, "\n  ")}\n]`
     : output
 }
 

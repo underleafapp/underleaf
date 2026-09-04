@@ -157,6 +157,19 @@ describe("plateToMarkdown", () => {
       uuid.mockRestore()
     }
   })
+
+  it("substitutes variables in markdown export", () => {
+    const value = [
+      { id: "text-1", type: "p", children: [{ text: "Hello, {{user.name}}! Document version: {{doc-ver}}." }] },
+    ] as any
+    const md = plateToMarkdown(value, {
+      variables: [
+        { key: "user.name", value: "Antigravity" },
+        { key: "doc-ver", value: "3.0" },
+      ],
+    })
+    expect(md).toContain("Hello, Antigravity! Document version: 3.0.")
+  })
 })
 
 describe("markdownToPlateValue", () => {

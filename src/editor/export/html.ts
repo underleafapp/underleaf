@@ -5,15 +5,22 @@ import { createStaticEditor, serializeHtml } from "platejs/static"
 
 import { StaticEditorKit } from "@/editor/static-editor-kit"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
+import { applyVariablesToValue } from "@/lib/templates/variables"
 
 function createHtmlEditor(value?: Value) {
   return createStaticEditor({ plugins: StaticEditorKit, ...(value ? { value } : {}) })
 }
+
+export interface PlateToHtmlOptions {
+  variables?: Array<{ key: string; value: string }>
+}
+
 /** Plate value → HTML via the static renderer for the kit's plugins.
  * Slate-internal attributes are stripped (including highlighter metadata);
  * `data-block-id` is kept so exported HTML preserves Underleaf node identity. */
-export async function plateToHtml(value: Value): Promise<string> {
-  const editor = createHtmlEditor(value)
+export async function plateToHtml(value: Value, options?: PlateToHtmlOptions): Promise<string> {
+  const transformedValue = options?.variables ? applyVariablesToValue(value, options.variables) : value
+  const editor = createHtmlEditor(transformedValue)
   const html = await serializeHtml(editor, {
     stripClassNames: true,
     preserveClassNames: [],

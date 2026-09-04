@@ -115,12 +115,14 @@ export async function rasterizeRegion(
     crop.height = outHeight
     const cropCtx = crop.getContext("2d")
     if (!cropCtx) throw new Error("Canvas 2D context unavailable")
+    const canvasScaleX = base.width > 0 ? pageCanvas.width / base.width : 1
+    const canvasScaleY = base.height > 0 ? pageCanvas.height / base.height : 1
     cropCtx.drawImage(
       pageCanvas,
-      region.x * scale,
-      region.y * scale,
-      region.width * scale,
-      region.height * scale,
+      region.x * canvasScaleX,
+      region.y * canvasScaleY,
+      region.width * canvasScaleX,
+      region.height * canvasScaleY,
       0,
       0,
       outWidth,

@@ -3,7 +3,7 @@ import { resolveFontFamily } from "@/lib/fonts"
 import { resolveVariables } from "@/lib/templates/variables"
 import type { TText, TypstRenderContext } from "./types"
 
-const VARIABLE_RE = /\{\{(\w+)\}\}/g
+const VARIABLE_RE = /\{\{([a-zA-Z0-9_.-]+)\}\}/g
 
 export function applyVariables(text: string, variables: TypstRenderContext["variables"]): string {
   if (!text.includes("{{")) return text

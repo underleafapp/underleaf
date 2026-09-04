@@ -249,7 +249,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
         });
     } else if (format === 'markdown') {
       try {
-        const md = plateToMarkdown(editor.children as Value);
+        const md = plateToMarkdown(editor.children as Value, { variables });
         setMarkdownText(md);
       } catch {
         setMarkdownText('Failed to generate markdown');
@@ -257,7 +257,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     } else if (format === 'html') {
       void (async () => {
         try {
-          const html = await plateToHtml(editor.children as Value);
+          const html = await plateToHtml(editor.children as Value, { variables });
           setHtmlText(html);
         } catch {
           setHtmlText('Failed to generate HTML');

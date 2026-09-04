@@ -129,6 +129,19 @@ describe("htmlToPlateValue", () => {
     expect(types.has("table")).toBe(true)
     expect(value.filter((n) => n.type === "h2").length).toBe(5)
   })
+
+  it("substitutes variables when options.variables is provided", async () => {
+    const value = [
+      { id: "text-1", type: "p", children: [{ text: "Welcome, {{user.name}}! Team: {{team-id}}." }] },
+    ]
+    const html = await plateToHtml(value, {
+      variables: [
+        { key: "user.name", value: "Antigravity" },
+        { key: "team-id", value: "core-dev" },
+      ],
+    })
+    expect(html).toContain("Welcome, Antigravity! Team: core-dev.")
+  })
 })
 
 describe("wrapHtmlDocument", () => {

@@ -54,7 +54,19 @@ export function withImportItemText(item: ImportItem, value: string): ImportItem 
     case "math": return { ...item, expression: value }
     case "table": {
       const rows = value.split(/\r?\n/).filter((line) => line.trim() !== "").map((line) => line.split("\t"))
-      return { ...item, headers: item.headers.length > 0 ? (rows.shift() ?? []) : [], rows }
+      if (rows.length === 0) {
+        return { ...item, headers: [], rows: [] }
+      }
+      if (item.headers.length > 0) {
+        if (rows.length > 1) {
+          return { ...item, headers: rows.shift() ?? [], rows }
+        }
+        if (item.rows.length > 0) {
+          return { ...item, headers: [], rows }
+        }
+        return { ...item, headers: rows[0], rows: [] }
+      }
+      return { ...item, headers: [], rows }
     }
     case "image": return { ...item, caption: value.trim() || undefined }
     case "blockquote": return { ...item, text: value }

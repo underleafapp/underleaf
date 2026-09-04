@@ -12,6 +12,7 @@ export function getCorsHeaders(requestOrigin?: string | null): Record<string, st
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": ALLOWED_METHODS,
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    ...(origin !== "*" ? { "Access-Control-Allow-Credentials": "true" } : {}),
   }
 }
 

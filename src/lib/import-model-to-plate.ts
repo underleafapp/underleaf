@@ -67,11 +67,7 @@ function normalizeImportTable(rawHeaders: string[], rawRows: string[][]): Normal
     .filter((row) => row.some(Boolean))
     .slice(0, MAX_IMPORT_TABLE_ROWS)
 
-  let headers = headersSource
-  if (headers.length === 0 && rows.length === 1) {
-    headers = rows[0]
-    rows = []
-  }
+  const headers = headersSource
   const columns = headers.length || rows[0]?.length || 0
   if (columns === 0) return null
   rows = rows.map((row) => row.length < columns

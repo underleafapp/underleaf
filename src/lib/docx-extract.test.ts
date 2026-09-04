@@ -108,4 +108,53 @@ it("handles docx with no headings", async () => {
       expect.objectContaining({ kind: "heading", level: 2, text: "B" }),
     ]))
   })
+
+  it("handles nested tables without flattening child rows into outer table", async () => {
+    const html = `
+      <table>
+        <tr><th>Col 1</th><th>Col 2</th></tr>
+        <tr>
+          <td>Outer Cell</td>
+          <td>
+            <table>
+              <tr><td>Inner 1</td><td>Inner 2</td></tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    `
+    mockConvertToHtml.mockResolvedValue({ value: html, warnings: [] })
+    mockTurndown.mockImplementation((s: string) => s.replace(/<[^>]+>/g, "").trim())
+
+    const file = new File(["fake"], "nested.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
+    const result = await extractDocx(file)
+
+    const tables = result.items.filter((item) => item.kind === "table")
+    expect(tables.length).toBeGreaterThan(0)
+    // Outer table should only have 1 data row (not flattened)
+    const outer = tables[0] as any
+    expect(outer.headers).toEqual(["Col 1", "Col 2"])
+    expect(outer.rows.length).toBe(1)
+  })
+
+  it("extracts images inside table cells as image items", async () => {
+    const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    const html = `
+      <table>
+        <tr>
+          <td><img src="data:image/png;base64,${pngBase64}" alt="Cell Graph" /></td>
+          <td>Description</td>
+        </tr>
+      </table>
+    `
+    mockConvertToHtml.mockResolvedValue({ value: html, warnings: [] })
+    mockTurndown.mockImplementation((s: string) => s)
+
+    const file = new File(["fake"], "table-img.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
+    const result = await extractDocx(file)
+
+    const images = result.items.filter((item) => item.kind === "image")
+    expect(images.length).toBe(1)
+    expect((images[0] as any).caption).toBe("Cell Graph")
+  })
 })

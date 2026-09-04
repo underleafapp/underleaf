@@ -121,4 +121,21 @@ describe("onRequestPost", () => {
     expect(body.allowed).toBe(true)
     expect(body.remaining).toBe(199)
   })
+
+  it("uses valid ISO 8601 week format in database query", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "t@t.com", name: "T", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
+      session: { id: "sess_1" },
+    } as any)
+    const { db, bindMock } = chainableDb()
+    const ctx = makeContext({ env: { DB: db } })
+    await onRequestPost(ctx)
+    expect(bindMock).toHaveBeenCalledWith(
+      "u1",
+      expect.stringMatching(/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/),
+      expect.any(Number),
+      expect.any(Number),
+      50,
+    )
+  })
 })

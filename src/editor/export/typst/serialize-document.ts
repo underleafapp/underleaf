@@ -191,20 +191,35 @@ export function plateToTypst(
     }
   }
 
-  const parts: string[] = []
-  parts.push(renderPageSetup(resolvedTitle, options))
+function renderCoverPageSetup(options: TypstSerializeOptions): string {
+  const pub = options.publishing || {}
+  return [
+    `#set page(`,
+    `  paper: ${paperSizeValue(pub.paperSize)},`,
+    `  margin: ${pageMarginStr(pub.margin)},`,
+    `  header: none,`,
+    `  footer: none,`,
+    `  numbering: none,`,
+    `)`,
+  ].join("\n")
+}
 
+  const parts: string[] = []
   const blockOutputs: Array<{ blockIds: string[]; output: string }> = []
 
   // Document Cover Page if enabled
   if (coverConfig?.enabled) {
     const resolvedCover = resolveBlockData(coverConfig as unknown as Record<string, unknown>, context) as unknown as CoverPageConfig
-    const coverOut = applyBlockFont(renderCover(resolvedCover, resolvedCover.variant), resolvedCover.fontFamily)
-    if (coverOut) {
+    const rawCover = renderCover(resolvedCover, resolvedCover.variant)
+    if (rawCover) {
+      const coverSetup = renderCoverPageSetup(options)
+      const coverOut = `${coverSetup}\n${applyBlockFont(rawCover, resolvedCover.fontFamily)}\n#counter(page).update(1)`
       blockOutputs.push({ blockIds: [COVER_SOURCE_ID], output: coverOut })
       parts.push(coverOut)
     }
   }
+
+  parts.push(renderPageSetup(resolvedTitle, options))
 
   // Top-level Plate nodes
   for (let index = 0; index < value.length;) {
