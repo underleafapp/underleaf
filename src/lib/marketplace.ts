@@ -1,5 +1,6 @@
 import type { TemplateDefinition } from "@/types/template"
 import { getApiUrl } from "@/lib/api-url"
+import { useAuthStore } from "@/lib/auth-store"
 import { getUserId } from "@/lib/utils"
 
 export interface MarketplaceListParams {
@@ -16,9 +17,15 @@ export interface MarketplaceListResult {
 }
 
 function apiHeaders(): Record<string, string> {
+  let userId: string
+  try {
+    userId = useAuthStore.getState().effectiveUserId || getUserId()
+  } catch {
+    userId = getUserId()
+  }
   return {
     "Content-Type": "application/json",
-    "x-user-id": getUserId(),
+    "x-user-id": userId,
   }
 }
 

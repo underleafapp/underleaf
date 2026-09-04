@@ -4,6 +4,13 @@ import type { Folder, CreateFolderInput, UpdateFolderInput } from "@/types/folde
 import type { DraftMeta } from "@/editor/document/repository"
 
 import { useAuthStore } from "@/lib/auth-store"
+import { isDesktop } from "@/lib/desktop-env"
+import {
+  isLocalDocumentPath,
+  loadLocalDocumentMetas,
+  loadLocalDocumentV2,
+  saveLocalDocumentV2,
+} from "@/editor/document/storage"
 
 const LOCAL_FOLDERS_KEY = "underleaf:local-folders"
 
@@ -39,6 +46,10 @@ function saveLocalFolders(folders: Folder[]): void {
 }
 
 export async function loadFolders(): Promise<Folder[]> {
+  if (isDesktop()) {
+    return getLocalFolders()
+  }
+
   try {
     const res = await fetch(getApiUrl("/api/folders"), {
       headers: apiHeaders(),
@@ -62,6 +73,17 @@ export async function loadFolders(): Promise<Folder[]> {
 }
 
 export async function loadFolder(id: string): Promise<{ folder: Folder; drafts: DraftMeta[]; subfolders: Folder[] } | null> {
+  if (isDesktop()) {
+    const local = getLocalFolders().find((f) => f.id === id)
+    if (local) {
+      const subfolders = getLocalFolders().filter((f) => f.parentId === id)
+      const metas = await loadLocalDocumentMetas().catch(() => [])
+      const drafts = metas.filter((m) => m.folderId === id)
+      return { folder: local, drafts, subfolders }
+    }
+    return null
+  }
+
   try {
     const res = await fetch(getApiUrl(`/api/folders/${id}`), {
       headers: apiHeaders(),
@@ -95,6 +117,22 @@ export async function createFolder(input: CreateFolderInput): Promise<Folder> {
     throw new StorageError("Folder name cannot be empty")
   }
 
+  if (isDesktop()) {
+    const now = Date.now()
+    const newFolder: Folder = {
+      id: crypto.randomUUID(),
+      name: trimmedName,
+      parentId: input.parentId ?? null,
+      color: input.color ?? null,
+      icon: input.icon ?? null,
+      createdAt: now,
+      updatedAt: now,
+    }
+    const current = getLocalFolders()
+    saveLocalFolders([...current, newFolder])
+    return newFolder
+  }
+
   try {
     const res = await fetch(getApiUrl("/api/folders"), {
       method: "POST",
@@ -123,6 +161,26 @@ export async function createFolder(input: CreateFolderInput): Promise<Folder> {
 }
 
 export async function updateFolder(id: string, input: UpdateFolderInput): Promise<Folder> {
+  if (isDesktop()) {
+    const current = getLocalFolders()
+    const index = current.findIndex((f) => f.id === id)
+    if (index === -1) {
+      throw new StorageError("Folder not found")
+    }
+    const updated: Folder = {
+      ...current[index],
+      ...(input.name !== undefined ? { name: input.name.trim() || current[index].name } : {}),
+      ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
+      ...(input.color !== undefined ? { color: input.color } : {}),
+      ...(input.icon !== undefined ? { icon: input.icon } : {}),
+      updatedAt: Date.now(),
+    }
+    const next = [...current]
+    next[index] = updated
+    saveLocalFolders(next)
+    return updated
+  }
+
   try {
     const res = await fetch(getApiUrl(`/api/folders/${id}`), {
       method: "PUT",
@@ -146,6 +204,31 @@ export async function updateFolder(id: string, input: UpdateFolderInput): Promis
 }
 
 export async function deleteFolder(id: string, action: "move_to_root" | "move_to_trash" = "move_to_root"): Promise<void> {
+  if (isDesktop()) {
+    const current = getLocalFolders()
+    saveLocalFolders(current.filter((f) => f.id !== id))
+    if (action === "move_to_root") {
+      const metas = await loadLocalDocumentMetas().catch(() => [])
+      const draftsInFolder = metas.filter((m) => m.folderId === id)
+      for (const draft of draftsInFolder) {
+        if (isLocalDocumentPath(draft.id)) {
+          try {
+            const doc = await loadLocalDocumentV2(draft.id)
+            if (doc.ok && doc.document.folderId === id) {
+              await saveLocalDocumentV2({
+                ...doc.document,
+                folderId: null,
+              })
+            }
+          } catch {
+            // best-effort
+          }
+        }
+      }
+    }
+    return
+  }
+
   try {
     const res = await fetch(getApiUrl(`/api/folders/${id}?action=${action}`), {
       method: "DELETE",
@@ -167,6 +250,25 @@ export async function deleteFolder(id: string, action: "move_to_root" | "move_to
 
 export async function moveDraftsToFolder(draftIds: string[], folderId: string | null): Promise<void> {
   if (draftIds.length === 0) return
+
+  if (isDesktop()) {
+    for (const id of draftIds) {
+      if (isLocalDocumentPath(id)) {
+        try {
+          const doc = await loadLocalDocumentV2(id)
+          if (doc.ok) {
+            await saveLocalDocumentV2({
+              ...doc.document,
+              folderId: folderId ?? null,
+            })
+          }
+        } catch {
+          // ignore or throw
+        }
+      }
+    }
+    return
+  }
 
   try {
     const res = await fetch(getApiUrl("/api/drafts/move"), {

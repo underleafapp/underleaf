@@ -105,11 +105,15 @@ export function MoveToFolderDialog({
       onOpenChange(false)
       return
     }
-    await moveDraftsMutation.mutateAsync({
-      draftIds,
-      folderId: selectedFolderId,
-    })
-    onOpenChange(false)
+    try {
+      await moveDraftsMutation.mutateAsync({
+        draftIds,
+        folderId: selectedFolderId,
+      })
+      onOpenChange(false)
+    } catch {
+      // Error handled by mutation toast
+    }
   }
 
   const isSameFolder = selectedFolderId === currentFolderId

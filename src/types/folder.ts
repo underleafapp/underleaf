@@ -49,15 +49,21 @@ export function buildFolderTree(folders: Folder[]): FolderTreeItem[] {
     byParent.set(pId, list)
   }
 
+  const visited = new Set<string>()
+
   function getChildren(parentId: string | null, depth: number): FolderTreeItem[] {
     const items = byParent.get(parentId) ?? []
     // Sort alphabetically by name
     items.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
-    return items.map((f) => ({
-      ...f,
-      depth,
-      children: getChildren(f.id, depth + 1),
-    }))
+    return items.flatMap((f) => {
+      if (visited.has(f.id)) return []
+      visited.add(f.id)
+      return [{
+        ...f,
+        depth,
+        children: getChildren(f.id, depth + 1),
+      }]
+    })
   }
 
   return getChildren(null, 0)

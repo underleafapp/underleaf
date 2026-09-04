@@ -138,6 +138,7 @@ export function DraftCard({
       }}
       onClick={() => selectionMode ? onToggleSelect() : onOpen()}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault()
           selectionMode ? onToggleSelect() : onOpen()

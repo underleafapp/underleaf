@@ -28,17 +28,20 @@ interface TemplateDetailSheetProps {
   onUse: (template: TemplateDefinition) => void
   onUpvote?: (template: TemplateDefinition) => void
   hasUpvoted?: boolean
+  isUpvoting?: boolean
 }
 
 function renderNodeIcon(): ReactNode {
   return <FileTextIcon className="size-3.5 text-muted-foreground" />
 }
 
-type TemplateElement = { type: string; id?: string; label?: unknown; variant?: unknown }
+type TemplateElement = { type?: string; id?: string; label?: unknown; variant?: unknown; text?: unknown }
 
 function getNodeName(node: TemplateElement): string {
   const label = (node as Record<string, unknown>).label
-  return typeof label === "string" ? label : node.type.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter: string) => letter.toUpperCase())
+  if (typeof label === "string") return label
+  const rawType = typeof node?.type === "string" ? node.type : (node as Record<string, unknown>)?.text !== undefined ? "text" : "block"
+  return rawType.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter: string) => letter.toUpperCase())
 }
 
 function getNodeVariant(node: TemplateElement): string | undefined {
@@ -53,6 +56,7 @@ export function TemplateDetailSheet({
   onUse,
   onUpvote,
   hasUpvoted,
+  isUpvoting,
 }: TemplateDetailSheetProps) {
   if (!template) return null
 
@@ -150,6 +154,7 @@ export function TemplateDetailSheet({
                 size="sm"
                 className="gap-1.5"
                 data-active={hasUpvoted ? true : undefined}
+                disabled={isUpvoting}
                 onClick={() => onUpvote(template)}
               >
                 <CaretUpIcon className="size-3.5" weight={hasUpvoted ? "fill" : "regular"} />
