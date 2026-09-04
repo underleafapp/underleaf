@@ -154,16 +154,21 @@ export function findImageRegions(
   }
 
   // Drop near-duplicates (the same image drawn multiple times, e.g. tiled
-  // or watermarked) by intersecting bboxes.
+  // or watermarked) by checking for substantial overlap (>80% of either region).
   const deduped: ImageRegion[] = []
   for (const region of regions) {
-    const overlap = deduped.some((r) =>
-      r.x < region.x + region.width
-      && region.x < r.x + r.width
-      && r.y < region.y + region.height
-      && region.y < r.y + r.height
-    )
-    if (!overlap) deduped.push(region)
+    const isDuplicate = deduped.some((r) => {
+      const interX1 = Math.max(r.x, region.x)
+      const interY1 = Math.max(r.y, region.y)
+      const interX2 = Math.min(r.x + r.width, region.x + region.width)
+      const interY2 = Math.min(r.y + r.height, region.y + region.height)
+      const interW = Math.max(0, interX2 - interX1)
+      const interH = Math.max(0, interY2 - interY1)
+      const interArea = interW * interH
+      const minArea = Math.min(r.width * r.height, region.width * region.height)
+      return minArea > 0 && interArea / minArea > 0.8
+    })
+    if (!isDuplicate) deduped.push(region)
   }
   return deduped
 }

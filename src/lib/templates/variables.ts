@@ -79,7 +79,7 @@ export function buildVariableContext(
   }
 }
 
-const VARIABLE_RE = /\{\{(\w+)(?::([^}]+))?\}\}/g
+const VARIABLE_RE = /\{\{([a-zA-Z0-9_.-]+)(?::([^}]+))?\}\}/g
 
 function resolveSingleVariable(name: string, formatArg: string | undefined, context: VariableContext): string | null {
   if (name === "currentDate" && formatArg) {
@@ -142,4 +142,35 @@ function resolveValue(value: unknown, context: VariableContext): unknown {
     return resolved
   }
   return value
+}
+
+export function applyVariablesToValue<T>(value: T, variables?: Array<{ key: string; value: string }>): T {
+  if (!variables || variables.length === 0) return value
+  const variablesMap = new Map(variables.map((v) => [v.key, v.value]))
+
+  const visit = (node: unknown): unknown => {
+    if (typeof node === "string") {
+      if (!node.includes("{{")) return node
+      return node.replace(/\{\{([a-zA-Z0-9_.-]+)\}\}/g, (match, k) => {
+        return variablesMap.get(k) ?? match
+      })
+    }
+    if (node === null || typeof node !== "object") return node
+    if (Array.isArray(node)) return node.map(visit)
+    if (
+      (typeof Blob !== "undefined" && node instanceof Blob) ||
+      (typeof File !== "undefined" && node instanceof File) ||
+      node instanceof Date ||
+      node instanceof RegExp
+    ) {
+      return node
+    }
+    const copy: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(node)) {
+      copy[k] = visit(v)
+    }
+    return copy
+  }
+
+  return visit(value) as T
 }

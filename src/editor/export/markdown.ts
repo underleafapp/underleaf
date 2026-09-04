@@ -8,6 +8,7 @@ import { uploadWithRetry } from "@/lib/upload-service"
 import { CONTENT_SCHEMA } from "@/editor/document/schema"
 import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
 import { DocumentNodeRegistry } from "@/editor/document/node-registry"
+import { applyVariablesToValue } from "@/lib/templates/variables"
 
 export { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
 
@@ -132,14 +133,19 @@ function replaceCustomNodesForMarkdown(value: Value, attempt = 0): { value: Valu
   }
 }
 
+export interface PlateToMarkdownOptions {
+  variables?: Array<{ key: string; value: string }>
+}
+
 /** Plate value → Markdown. The serializer is driven by StaticEditorKit, so
  * every node with a markdown rule round trips without a custom bridge. */
-export function plateToMarkdown(value: Value): string {
+export function plateToMarkdown(value: Value, options?: PlateToMarkdownOptions): string {
+  const transformedValue = options?.variables ? applyVariablesToValue(value, options.variables) : value
   let attempt = 0
   let custom: { value: Value; tokens: Map<string, string> }
   let markdown: string
   while (true) {
-    custom = replaceCustomNodesForMarkdown(value, attempt++)
+    custom = replaceCustomNodesForMarkdown(transformedValue, attempt++)
     const editor = createMarkdownEditor(custom.value)
     markdown = editor.getApi(MarkdownPlugin).markdown.serialize()
     const collision = [...custom.tokens.keys()].some((token) =>

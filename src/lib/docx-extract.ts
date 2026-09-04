@@ -258,13 +258,36 @@ export async function extractDocx(
       return
     }
     if (tag === "table") {
-      const rows = Array.from(node.querySelectorAll("tr")).map((row) =>
-        Array.from(row.children).map((cell) => cleanText(markdownFor(cell), 500)),
-      ).filter((row) => row.some(Boolean))
+      const directRows = Array.from(node.querySelectorAll("tr")).filter((tr) => tr.closest("table") === node)
+      const rows: string[][] = []
+      for (const row of directRows) {
+        const rowCells: string[] = []
+        for (const cell of Array.from(row.children)) {
+          for (const img of Array.from(cell.querySelectorAll("img"))) {
+            await emitImage(img)
+          }
+          const cellClone = cell.cloneNode(true) as Element
+          for (const img of Array.from(cellClone.querySelectorAll("img"))) {
+            const alt = img.getAttribute("alt")?.trim()
+            img.replaceWith(document.createTextNode(alt ? `[${alt}]` : ""))
+          }
+          rowCells.push(cleanText(markdownFor(cellClone), 500))
+        }
+        if (rowCells.some(Boolean)) {
+          rows.push(rowCells)
+        }
+      }
       if (rows.length > 0) {
-        const firstCells = Array.from(node.querySelector("tr")?.children ?? [])
+        const firstCells = Array.from(directRows[0]?.children ?? [])
         const hasHeader = firstCells.some((cell) => cell.tagName.toLowerCase() === "th")
-        emit({ kind: "table", page: 1, confidence: hasHeader ? "high" : "medium", engine: "docx", headers: hasHeader ? rows[0] : [], rows: hasHeader ? rows.slice(1) : rows })
+        emit({
+          kind: "table",
+          page: 1,
+          confidence: hasHeader ? "high" : "medium",
+          engine: "docx",
+          headers: hasHeader ? rows[0] : [],
+          rows: hasHeader ? rows.slice(1) : rows,
+        })
       }
       return
     }

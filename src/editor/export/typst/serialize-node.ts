@@ -511,9 +511,13 @@ function renderBarChart(node: TElement, ctx: TypstRenderContext): string {
   }
 
   if (datasets.length > 1) {
+    const itemsPerRow = 3
     for (let index = 0; index < datasets.length; index++) {
-      const x = 2.5 + index * 4
-      lines.push(`    #place(top + left, dx: ${x.toFixed(1)}cm, dy: 0.1cm)[#rect(fill: ${datasets[index].color}, width: 0.3cm, height: 0.3cm, stroke: none, radius: 0.5pt) #text(size: 7pt, fill: luma(120))${typstStr(datasets[index].label)}]`)
+      const col = index % itemsPerRow
+      const row = Math.floor(index / itemsPerRow)
+      const x = 2.5 + col * 3.8
+      const y = 0.1 + row * 0.4
+      lines.push(`    #place(top + left, dx: ${x.toFixed(1)}cm, dy: ${y.toFixed(2)}cm)[#box(baseline: 20%)[#rect(fill: ${datasets[index].color}, width: 0.25cm, height: 0.25cm, stroke: none, radius: 0.5pt)] #text(size: 7pt, fill: luma(120))${typstStr(datasets[index].label)}]`)
     }
   }
   lines.push(`  ]`)
@@ -615,13 +619,15 @@ function listMarker(style: string): string {
   }
 }
 
-function listNumbering(style: string): string {
+function listNumbering(style: string, ctx?: TypstRenderContext): string {
   switch (style) {
     case "lower-alpha": return "a."
     case "upper-alpha": return "A."
     case "lower-roman": return "i."
     case "upper-roman": return "I."
-    case "lower-greek": return "α."
+    case "lower-greek":
+      if (ctx) addDiagnostic(ctx, "Greek list numbering is not supported in Typst numbering patterns; falling back to decimal numbering.", "info")
+      return "1."
     case "decimal-leading-zero": return "01."
     default: return "1."
   }
@@ -657,7 +663,7 @@ function renderListGroup(nodes: TElement[], ctx: TypstRenderContext, contents: s
     options.push(`marker: ${style === "todo" || style === "none" ? "none" : `[${listMarker(style)}]`}`)
     return `#list(${[...options, ...items].join(", ")})`
   }
-  options.push(`numbering: "${escapeTypstString(listNumbering(style))}"`)
+  options.push(`numbering: "${escapeTypstString(listNumbering(style, ctx))}"`)
   const start = Number(first.listStart)
   if (Number.isInteger(start) && start > 0) options.push(`start: ${start}`)
   return `#enum(${[...options, ...items].join(", ")})`

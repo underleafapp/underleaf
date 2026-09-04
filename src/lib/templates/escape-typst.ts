@@ -15,12 +15,21 @@ export function escapeTypst(text: string): string {
       const next = sanitized[i + 1]
       // An escaped special in source text (e.g. "\\$" or "\\#") should remain
       // a valid Typst escaped special ("\\$" or "\\#"), rather than a line break ("\\\\").
-      if (next !== undefined && SPECIAL_CHARS.has(next)) {
+      if (next !== undefined && (SPECIAL_CHARS.has(next) || next === "/" || next === "=")) {
         out += "\\" + next
         i++
         continue
       }
       out += "\\\\"
+      continue
+    }
+    if (char === "/" && sanitized[i + 1] === "/") {
+      out += "\\/\\/"
+      i++
+      continue
+    }
+    if (char === "=" && (i === 0 || sanitized[i - 1] === "\n")) {
+      out += "\\="
       continue
     }
     out += SPECIAL_CHARS.has(char) ? "\\" + char : char

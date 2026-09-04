@@ -1606,29 +1606,38 @@ function DocumentsPage() {
           if (content.length === 0) throw new Error("The selected content could not be converted into Plate content")
           const newId = genDraftId()
           let savedDraftId = newId
+          const now = toIsoTimestamp()
+          const doc: UnderleafDocument = {
+            version: 2,
+            schemaRevision: 2,
+            id: newId,
+            title: source.result.title,
+            content: content as any,
+            folderId: currentFolderId ?? null,
+            variables: [],
+            publishing: {},
+            createdAt: now,
+            updatedAt: now,
+          }
+          const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
+          savedDraftId = saved.filePath ?? newId
           try {
             await materializeImportedPlateImages(content, newId)
-            const now = toIsoTimestamp()
-            const doc: UnderleafDocument = {
-              version: 2,
-              schemaRevision: 2,
-              id: newId,
-              title: source.result.title,
-              content: content as any,
-              folderId: currentFolderId ?? null,
-              variables: [],
-              publishing: {},
-              createdAt: now,
-              updatedAt: now,
+            if (isDesktop()) {
+              await saveLocalDocumentV2({ ...doc, content: content as any, updatedAt: toIsoTimestamp() })
+            } else {
+              await saveDocumentV2({ ...doc, content: content as any, updatedAt: toIsoTimestamp() }, { clientVersion: saved.version })
             }
-            const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
-            savedDraftId = saved.filePath ?? newId
             void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
           } catch (err) {
             captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
+            if (!isDesktop()) {
+              await deleteDrafts([newId]).catch(() => {})
+            }
             throw err
+          } finally {
+            releaseImportPreviews(source.result.items)
           }
-          releaseImportPreviews(source.result.items)
           setPdfImport(null)
           try {
             await navigate({ to: "/new", search: { draft: savedDraftId } })

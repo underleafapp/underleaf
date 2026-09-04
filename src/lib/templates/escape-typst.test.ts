@@ -47,6 +47,17 @@ describe("escapeTypst", () => {
   it("escapes backslashes and quotes in Typst strings", () => {
     expect(escapeTypstString(`a\\b\"c`)).toBe(`a\\\\b\\\"c`)
   })
+
+  it("escapes // to avoid commenting out following markup", () => {
+    expect(escapeTypst("hello // world")).toBe("hello \\/\\/ world")
+    expect(escapeTypst("// comment")).toBe("\\/\\/ comment")
+  })
+
+  it("escapes leading = to avoid heading interpretation", () => {
+    expect(escapeTypst("= Heading")).toBe("\\= Heading")
+    expect(escapeTypst("line 1\n= heading 2")).toBe("line 1\n\\= heading 2")
+    expect(escapeTypst("a = b")).toBe("a = b")
+  })
 })
 
 describe("esc", () => {

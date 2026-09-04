@@ -18,6 +18,7 @@ export async function createCheckoutSession(plan: "monthly"): Promise<string> {
   const res = await fetch(getApiUrl("/api/payments/create-checkout"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ plan }),
   })
   const body = await res.json().catch(() => ({}))
@@ -30,6 +31,7 @@ export async function createCheckoutSession(plan: "monthly"): Promise<string> {
 export async function createPortalSession(): Promise<string> {
   const res = await fetch(getApiUrl("/api/payments/portal"), {
     method: "POST",
+    credentials: "include",
   })
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
@@ -41,6 +43,7 @@ export async function createPortalSession(): Promise<string> {
 export async function checkDocxExport(): Promise<DocxExportResponse> {
   const res = await fetch(getApiUrl("/api/exports/docx"), {
     method: "POST",
+    credentials: "include",
   })
   if (!res.ok) return { allowed: false, remaining: 0 }
   return res.json().catch(() => ({ allowed: false, remaining: 0 })) as Promise<DocxExportResponse>

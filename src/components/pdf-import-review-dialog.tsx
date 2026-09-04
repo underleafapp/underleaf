@@ -202,6 +202,7 @@ export function PdfImportReviewDialog({
   useEffect(() => {
     setEditedItems(new Map())
     setEditingIndex(null)
+    setExcluded(new Set())
   }, [result?.items])
 
   const displayItems = useMemo<DisplayItem[]>(

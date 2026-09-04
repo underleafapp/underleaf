@@ -441,34 +441,65 @@ export function AppSidebar({
       let savedDraftId = newId
       const title = file.name.replace(/\.[^.]+$/, "")
 
-      const { saveDocumentV2 } = await import("@/editor/document/storage")
+      const { saveDocumentV2, saveLocalDocumentV2 } = await import("@/editor/document/storage")
+      const { deleteDrafts } = await import("@/editor/document/repository")
       const now = new Date().toISOString()
 
-      if (file.name.endsWith(".docx") || file.name.endsWith(".pdf")) {
+      if (file.name.endsWith(".underleaf")) {
+        const text = await file.text()
+        const parsed = JSON.parse(text) as unknown
+        const { UNDERLEAF_DOCUMENT_SCHEMA } = await import("@/editor/document/schema")
+        const validation = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(parsed)
+        if (!validation.success) throw new Error("unsupported legacy format")
+        const json = validation.data
+        const doc = { ...json, id: newId, createdAt: json.createdAt || now, updatedAt: now }
+        const saved = desktop ? await saveLocalDocumentV2(doc as any) : await saveDocumentV2(doc as any)
+        savedDraftId = saved.filePath ?? newId
+      } else if (file.name.endsWith(".docx") || file.name.endsWith(".pdf")) {
         const { importDocument } = await import("@/lib/document-import")
         const { importModelToPlateValue, materializeImportedPlateImages } = await import("@/lib/import-model-to-plate")
+        const { releaseImportPreviews } = await import("@/lib/import-model")
         const result = await importDocument(file, { localOcr: false })
-        const plateNodes = importModelToPlateValue(result.items, { insertPageBreaks: file.name.endsWith(".pdf") })
-        await materializeImportedPlateImages(plateNodes, newId)
-        const saved = await saveDocumentV2({
-          version: 2,
-          schemaRevision: 2,
-          id: newId,
-          title,
-          content: (plateNodes.length > 0 ? plateNodes : [{ id: crypto.randomUUID(), type: "p", children: [{ text: `Imported ${file.name}` }] }]) as any,
-          variables: [],
-          publishing: {},
-          createdAt: now,
-          updatedAt: now,
-        })
-        savedDraftId = saved.filePath ?? newId
+        try {
+          const plateNodes = importModelToPlateValue(result.items, { insertPageBreaks: file.name.endsWith(".pdf") })
+          const content = plateNodes.length > 0 ? plateNodes : [{ id: crypto.randomUUID(), type: "p", children: [{ text: `Imported ${file.name}` }] }]
+          const doc = {
+            version: 2 as const,
+            schemaRevision: 2 as const,
+            id: newId,
+            title,
+            content: content as any,
+            variables: [],
+            publishing: {},
+            createdAt: now,
+            updatedAt: now,
+          }
+          if (desktop) {
+            const saved = await saveLocalDocumentV2(doc as any)
+            savedDraftId = saved.filePath ?? newId
+            await materializeImportedPlateImages(plateNodes, newId)
+            await saveLocalDocumentV2({ ...doc, content: plateNodes as any, updatedAt: new Date().toISOString() } as any)
+          } else {
+            const saved = await saveDocumentV2(doc as any)
+            savedDraftId = saved.filePath ?? newId
+            try {
+              await materializeImportedPlateImages(plateNodes, newId)
+              await saveDocumentV2({ ...doc, content: plateNodes as any, updatedAt: new Date().toISOString() } as any, { clientVersion: saved.version })
+            } catch (matErr) {
+              await deleteDrafts([newId]).catch(() => {})
+              throw matErr
+            }
+          }
+        } finally {
+          releaseImportPreviews(result.items)
+        }
       } else if (file.name.endsWith(".md") || file.name.endsWith(".markdown")) {
         const { importMarkdownToPlateValue, materializeMarkdownImages } = await import("@/editor/export/markdown")
         const text = await file.text()
         const content = await importMarkdownToPlateValue(text, newId, undefined, { materialize: false })
         const draft = {
-          version: 2,
-          schemaRevision: 2,
+          version: 2 as const,
+          schemaRevision: 2 as const,
           id: newId,
           title,
           content: content as any,
@@ -476,18 +507,30 @@ export function AppSidebar({
           publishing: {},
           createdAt: now,
           updatedAt: now,
-        } as any
-        const saved = await saveDocumentV2(draft)
-        await materializeMarkdownImages(content, newId)
-        await saveDocumentV2({ ...draft, content: content as any, updatedAt: new Date().toISOString() }, { clientVersion: saved.version })
-        savedDraftId = saved.filePath ?? newId
+        }
+        if (desktop) {
+          const saved = await saveLocalDocumentV2(draft as any)
+          savedDraftId = saved.filePath ?? newId
+          await materializeMarkdownImages(content, newId)
+          await saveLocalDocumentV2({ ...draft, content: content as any, updatedAt: new Date().toISOString() } as any)
+        } else {
+          const saved = await saveDocumentV2(draft as any)
+          savedDraftId = saved.filePath ?? newId
+          try {
+            await materializeMarkdownImages(content, newId)
+            await saveDocumentV2({ ...draft, content: content as any, updatedAt: new Date().toISOString() } as any, { clientVersion: saved.version })
+          } catch (matErr) {
+            await deleteDrafts([newId]).catch(() => {})
+            throw matErr
+          }
+        }
       } else if (file.name.endsWith(".html") || file.name.endsWith(".htm")) {
         const { htmlToPlateValue } = await import("@/editor/export/html")
         const text = await file.text()
         const content = htmlToPlateValue(text)
-        const saved = await saveDocumentV2({
-          version: 2,
-          schemaRevision: 2,
+        const doc = {
+          version: 2 as const,
+          schemaRevision: 2 as const,
           id: newId,
           title,
           content: content as any,
@@ -495,13 +538,14 @@ export function AppSidebar({
           publishing: {},
           createdAt: now,
           updatedAt: now,
-        })
+        }
+        const saved = desktop ? await saveLocalDocumentV2(doc as any) : await saveDocumentV2(doc as any)
         savedDraftId = saved.filePath ?? newId
       } else {
         const text = await file.text()
-        const saved = await saveDocumentV2({
-          version: 2,
-          schemaRevision: 2,
+        const doc = {
+          version: 2 as const,
+          schemaRevision: 2 as const,
           id: newId,
           title,
           content: [{ id: crypto.randomUUID(), type: "p", children: [{ text }] }],
@@ -509,7 +553,8 @@ export function AppSidebar({
           publishing: {},
           createdAt: now,
           updatedAt: now,
-        })
+        }
+        const saved = desktop ? await saveLocalDocumentV2(doc as any) : await saveDocumentV2(doc as any)
         savedDraftId = saved.filePath ?? newId
       }
 

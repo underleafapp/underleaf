@@ -312,7 +312,7 @@ export async function extractPdfStructure(
           })
         } else if (blank.has(p)) {
           pageEngines.push({ number: p, engine: "blank", warnings: ["The page contains no visible content."] })
-        } else if (!failed.has(p)) {
+        } else if (failed.has(p)) {
           pageEngines.push({ number: p, engine: "failed" })
         }
       }

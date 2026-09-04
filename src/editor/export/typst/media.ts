@@ -131,7 +131,7 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
         const res = await fetch(url)
         if (!res.ok) return null
         const blob = await res.blob()
-        const ext = blob.type.split("/")[1] || "png"
+        const ext = blob.type.split("/")[1]?.split("+")[0] || "png"
         return new File([blob], `image.${ext}`, { type: blob.type })
       } catch {
         return null

@@ -4,7 +4,10 @@ import { exportToDocx, importDocx } from "@platejs/docx-io"
 import { createStaticEditor } from "platejs/static"
 
 import { StaticEditorKit } from "@/editor/static-editor-kit"
+import { applyVariablesToValue } from "@/lib/templates/variables"
 import { ensureContentIds } from "./markdown"
+
+export { applyVariablesToValue }
 
 export interface UnderleafDocxExportOptions {
   title?: string
@@ -14,21 +17,6 @@ export interface UnderleafDocxExportOptions {
   variables?: Array<{ key: string; value: string }>
   /** Twips (1 inch = 1440). */
   margins?: { top: number; bottom: number; left?: number; right?: number }
-}
-
-function applyVariablesToValue(value: Value, variables?: Array<{ key: string; value: string }>): Value {
-  if (!variables || variables.length === 0) return value
-  return JSON.parse(
-    JSON.stringify(value, (_key, val) => {
-      if (typeof val === "string" && val.includes("{{")) {
-        return val.replace(/\{\{(\w+)\}\}/g, (match, k) => {
-          const found = variables.find((v) => v.key === k)
-          return found ? found.value : match
-        })
-      }
-      return val
-    })
-  )
 }
 
 /** Plate value → DOCX blob. HTML serialization runs through
