@@ -13,6 +13,20 @@ const FLUSH_INTERVAL_MS = 10_000
 const FLUSH_THRESHOLD = 20
 const ENV = import.meta.env.VITE_APP_ENV || "development"
 
+/** A document window can send page telemetry; workers deliberately cannot. */
+function isPageContext(): boolean {
+  return typeof window !== "undefined" && typeof window.addEventListener === "function"
+}
+
+function runtimeMetadata(): Pick<LogEvent, "url" | "userAgent"> {
+  const runtimeLocation = typeof location === "undefined" ? undefined : location
+  const runtimeNavigator = typeof navigator === "undefined" ? undefined : navigator
+  return {
+    url: runtimeLocation?.href ?? "",
+    userAgent: runtimeNavigator?.userAgent ?? "",
+  }
+}
+
 class ClientLogger {
   private buffer: LogEvent[] = []
   private timer: ReturnType<typeof setInterval> | null = null
@@ -32,8 +46,7 @@ class ClientLogger {
       timestamp: Date.now(),
       level,
       message,
-      url: window.location.href,
-      userAgent: navigator.userAgent,
+      ...runtimeMetadata(),
       context,
     }
 
@@ -52,6 +65,11 @@ class ClientLogger {
       }
     }
 
+    // The Typst compiler runs in a dedicated Worker. Keep its development
+    // console output, but do not retain a worker forever with a page-only
+    // telemetry interval or attempt to send logs through the document API.
+    if (!isPageContext()) return
+
     this.buffer.push(event)
     if (this.buffer.length >= FLUSH_THRESHOLD) {
       this.flush()
@@ -65,12 +83,12 @@ class ClientLogger {
   }
 
   private async flush() {
-    if (this.buffer.length === 0) return
+    if (!isPageContext() || this.buffer.length === 0) return
     const batch = this.buffer.splice(0)
     const body = JSON.stringify({ events: batch, traceId: this.traceId, environment: ENV })
 
     try {
-      if (navigator.sendBeacon) {
+      if (typeof navigator.sendBeacon === "function") {
         navigator.sendBeacon("/api/log", body)
       } else {
         fetch("/api/log", {
@@ -88,7 +106,7 @@ class ClientLogger {
   }
 
   private flushSync() {
-    if (this.buffer.length === 0) return
+    if (!isPageContext() || this.buffer.length === 0 || typeof navigator.sendBeacon !== "function") return
     const batch = this.buffer.splice(0)
     const body = JSON.stringify({ events: batch, traceId: this.traceId, environment: ENV })
     try {
