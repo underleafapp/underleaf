@@ -183,6 +183,19 @@ export function repairToolCallOrdering(messages: any[]): any[] {
   return out
 }
 
+export function extractTextFromContent(content: string | SessionMessagePart[] | unknown): string {
+  if (typeof content === "string") return content
+  if (Array.isArray(content)) {
+    return content
+      .filter((part): part is { type: string; text: string } =>
+        typeof part === "object" && part !== null && (part as any).type === "text" && typeof (part as any).text === "string",
+      )
+      .map((part) => part.text)
+      .join("")
+  }
+  return ""
+}
+
 export function compactPastDocument(messages: any[], content?: unknown[]): any[] {
   if (!Array.isArray(messages) || messages.length <= 6) return messages
 
@@ -209,9 +222,9 @@ export function compactPastDocument(messages: any[], content?: unknown[]): any[]
   const toolOutcomes: string[] = []
 
   for (const msg of middleMessages) {
-    if (msg.role === "user" && typeof msg.content === "string" && !msg.content.startsWith("SYSTEM")) {
-      const text = msg.content.trim()
-      if (text) {
+    if (msg.role === "user") {
+      const text = extractTextFromContent(msg.content).trim()
+      if (text && !text.startsWith("SYSTEM")) {
         userPrompts.push(text.length > 200 ? text.slice(0, 200) + "..." : text)
       }
     }
@@ -274,7 +287,7 @@ export function extractCleanTitle(userMessage?: string): string {
   if (!userMessage?.trim()) return "Untitled Chat"
 
   let text = userMessage.trim()
-  text = text.replace(/--- From:[^-\n]+---/gi, "").trim()
+  text = text.replace(/--- From:[^\n]*?---/gi, "").trim()
   text = text.replace(IMAGE_REFERENCE_LINE_RE, "").trim()
   text = text.replace(/```[\s\S]*?```/g, "").trim()
   text = text.replace(/^(do all of these|please|create a|write a|make a|generate a|build a|help with|can you|i want to|add a|add)\s+/i, "").trim()
@@ -350,9 +363,14 @@ export function generateAccomplishmentSummary(session: { messages?: any[]; title
     return `${actions[0]}, ${actions[1].toLowerCase()} & ${actions.length - 2} more`
   }
 
-  const lastUserMsg = [...(session.messages || [])].reverse().find(m => m.role === "user" && typeof m.content === "string" && !m.content.startsWith("SYSTEM"))
-  if (lastUserMsg && typeof lastUserMsg.content === "string") {
-    return extractCleanTitle(lastUserMsg.content)
+  const lastUserMsg = [...(session.messages || [])].reverse().find(m => {
+    if (m?.role !== "user") return false
+    const text = extractTextFromContent(m.content)
+    return Boolean(text) && !text.startsWith("SYSTEM")
+  })
+  if (lastUserMsg) {
+    const text = extractTextFromContent(lastUserMsg.content)
+    if (text) return extractCleanTitle(text)
   }
 
   return session.title || "Untitled Chat"

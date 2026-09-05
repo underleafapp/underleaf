@@ -36,7 +36,8 @@ export interface OcrRequestOptions {
 /** Returns null for a rejected request, malformed JSON, or a non-2xx response. */
 export async function postOcr<T>(file: Blob, options: OcrRequestOptions = {}): Promise<T | null> {
   const body = new FormData()
-  body.append("file", file, "page.png")
+  const filename = file instanceof File && file.name ? file.name : "page.png"
+  body.append("file", file, filename)
   if (options.mode) body.append("mode", options.mode)
 
   try {

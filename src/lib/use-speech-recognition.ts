@@ -148,6 +148,16 @@ export function useSpeechRecognition() {
   }, [])
 
   const beginSession = useCallback((lang?: string) => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.onresult = null
+        recognitionRef.current.onerror = null
+        recognitionRef.current.onend = null
+        recognitionRef.current.abort()
+      } catch {}
+      recognitionRef.current = null
+    }
+
     const rec = getSpeechRecognition()
     if (!rec) {
       isListeningRef.current = false
@@ -256,14 +266,15 @@ export function useSpeechRecognition() {
     rec.onend = () => {
       if (recognitionRef.current !== rec) return
       activeRef.current = false
-      clearScheduledRestart()
       if (isListeningRef.current && !fatalRef.current) {
         if (Date.now() - lastUtteranceAtRef.current >= NO_SPEECH_SILENCE_MS) {
+          clearScheduledRestart()
           fail("no-speech")
-        } else {
+        } else if (restartTimerRef.current === null) {
           scheduleRestart(rec)
         }
       } else {
+        clearScheduledRestart()
         setIsRecording(false)
       }
     }
@@ -310,6 +321,7 @@ export function useSpeechRecognition() {
     }
     if (isListeningRef.current) return
     clearScheduledRestart()
+    fatalRef.current = false
     forcedEnRef.current = false
     transientRetriesRef.current = 0
     lastUtteranceAtRef.current = Date.now()

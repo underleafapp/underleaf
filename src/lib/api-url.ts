@@ -10,6 +10,8 @@ export function getApiUrl(path: string): string {
     return `${baseUrl.replace(/\/$/, "")}${normalizedPath}`
   }
 
-  const origin = typeof window !== "undefined" ? window.location.origin : DEFAULT_API_BASE
+  const origin = (typeof window !== "undefined" && window.location?.origin && window.location.origin !== "null")
+    ? window.location.origin
+    : DEFAULT_API_BASE
   return `${origin}${normalizedPath}`
 }

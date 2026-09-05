@@ -44,7 +44,7 @@ export const VideoElement = withHOC(
       isEditorMounted && !isUpload && !isYoutube && isVideo;
     const shouldRenderFileVideo = isEditorMounted && (isUpload || !isVideo);
 
-    const isTweet = true;
+    const isTweet = Boolean(embed?.provider === 'twitter' || (unsafeUrl && parseTwitterUrl(unsafeUrl)));
 
     const { isDragging, handleRef } = useDraggable({
       element: props.element,

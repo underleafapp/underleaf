@@ -165,6 +165,15 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
           .filter((part): part is { type: string; text: string } => typeof part === "object" && part !== null && (part as { type?: unknown }).type === "text" && typeof (part as { text?: unknown }).text === "string")
           .map((part) => part.text)
         text = textParts.join("")
+        for (const part of message.content) {
+          if (part && typeof part === "object" && (part as any).type === "image_ref" && typeof (part as any).url === "string") {
+            const url = (part as any).url
+            if (!text.includes(url)) {
+              const filename = (part as any).filename || "image"
+              text += (text ? "\n\n" : "") + `--- From: ${filename} ---\n--- Image: ${url} ---`
+            }
+          }
+        }
         if (!text) {
           const askPart = message.content.find((part) => typeof part === "object" && part !== null && (part as { type?: unknown }).type === "tool-call" && (part as { toolName?: unknown }).toolName === "askUser") as { input?: { question?: string }; args?: { question?: string } } | undefined
           if (askPart) {

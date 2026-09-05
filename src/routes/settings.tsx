@@ -40,6 +40,9 @@ import { useTheme } from "@/lib/theme-provider"
 
 import { useAnalyticsConsent } from "@/hooks/use-analytics-consent"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
+import { isDesktop } from "@/lib/desktop-env"
+import { openExternal } from "@/lib/desktop-bridge"
+import { getApiUrl } from "@/lib/api-url"
 import { AppSidebar } from "@/components/app-sidebar"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { Analytics } from "@/lib/analytics"
@@ -144,7 +147,12 @@ function AccountSection() {
     setLoading(plan)
     try {
       const url = await createCheckoutSession(plan)
-      window.location.href = url
+      if (isDesktop()) {
+        await openExternal(url)
+        setLoading(null)
+      } else {
+        window.location.href = url
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to start checkout")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "settingsAccountUpgrade" })
@@ -156,7 +164,12 @@ function AccountSection() {
     setLoading("portal")
     try {
       const url = await createPortalSession()
-      window.location.href = url
+      if (isDesktop()) {
+        await openExternal(url)
+        setLoading(null)
+      } else {
+        window.location.href = url
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to open subscription management")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "settingsAccountPortal" })
@@ -167,9 +180,10 @@ function AccountSection() {
   const handleDeleteAccount = async () => {
     setDeleting(true)
     try {
-      const res = await fetch("/api/auth/delete-account", {
+      const deleteUrl = isDesktop() ? getApiUrl("/api/auth/delete-account") : "/api/auth/delete-account"
+      const res = await fetch(deleteUrl, {
         method: "POST",
-        credentials: "same-origin",
+        credentials: isDesktop() ? "include" : "same-origin",
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({ error: "Unknown error" }))
@@ -480,7 +494,12 @@ function BillingSection() {
     setLoading(plan)
     try {
       const url = await createCheckoutSession(plan)
-      window.location.href = url
+      if (isDesktop()) {
+        await openExternal(url)
+        setLoading(null)
+      } else {
+        window.location.href = url
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to start checkout")
       setLoading(null)
@@ -491,7 +510,12 @@ function BillingSection() {
     setLoading("portal")
     try {
       const url = await createPortalSession()
-      window.location.href = url
+      if (isDesktop()) {
+        await openExternal(url)
+        setLoading(null)
+      } else {
+        window.location.href = url
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to open subscription management")
       setLoading(null)
@@ -501,13 +525,17 @@ function BillingSection() {
   const statusBadge = (status: string) => {
     const styles: Record<string, string> = {
       active: "bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400",
+      trialing: "bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400",
+      on_hold: "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400",
       past_due: "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400",
       cancelled: "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400",
       failed: "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400",
+      expired: "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400",
     }
+    const label = status === "past_due" ? "Past due" : status === "on_hold" ? "On hold" : status
     return (
       <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${styles[status] ?? "bg-muted text-muted-foreground"}`}>
-        {status === "past_due" ? "Past due" : status}
+        {label}
       </span>
     )
   }
@@ -523,7 +551,9 @@ function BillingSection() {
                 {isPremium ? "You have access to all Premium features" : "You are on the free plan"}
               </p>
             </div>
-            {isPremium && sub ? statusBadge(sub.status) : (
+            {isPremium && sub ? statusBadge(sub.status) : isPremium ? (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">Premium</span>
+            ) : (
               <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">Free</span>
             )}
           </div>

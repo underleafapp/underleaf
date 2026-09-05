@@ -1,7 +1,7 @@
 import type { Session, Env, Provider, StreamChunk } from "./types"
 import type { BudgetReservation } from "../utils/budget"
 import type { Logger } from "../utils/logger"
-import { sanitizeMessages, classifyTask, repairToolCallOrdering } from "./messages"
+import { sanitizeMessages, classifyTask, repairToolCallOrdering, extractTextFromContent } from "./messages"
 import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel } from "./model"
 import { TOOL_DEFINITIONS, executeTool, type ToolResult } from "./tools"
 import { computeAgentDocumentDigest } from "./document"
@@ -68,7 +68,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
   try {
     const lastUser = [...session.messages].reverse().find((message) => message.role === "user")
-    const userText = typeof lastUser?.content === "string" ? lastUser.content : ""
+    const userText = lastUser ? extractTextFromContent(lastUser.content) : ""
     const selected = selectProvider(modelPreference, {
       hasOpenAI: Boolean(env.OPENAI_API_KEY || env.OPENAI_API_KEYS),
       hasGemini: Boolean(env.GEMINI_API_KEY || env.GEMINI_API_KEYS),

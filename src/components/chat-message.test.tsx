@@ -28,6 +28,30 @@ describe("parseUserMessage", () => {
     expect(result.attachments[0]).toEqual({ filename: "a.txt", text: "Text A" })
     expect(result.attachments[1]).toEqual({ filename: "b.pdf", text: "Text B" })
   })
+
+  it("preserves OCR text and extracts image preview when image marker is present", () => {
+    const content = "Analyze this diagram\n\n--- From: diagram.png ---\nExtracted text from OCR\n--- Image: https://storage.talex.app/api/uploads/123 ---"
+    const result = parseUserMessage(content)
+    expect(result.promptText).toBe("Analyze this diagram")
+    expect(result.attachments).toHaveLength(1)
+    expect(result.attachments[0]).toEqual({
+      filename: "diagram.png",
+      text: "Extracted text from OCR",
+      preview: "https://storage.talex.app/api/uploads/123",
+    })
+  })
+
+  it("handles image attachments where OCR extracted no text", () => {
+    const content = "--- From: photo.jpg ---\n--- Image: /api/uploads/photo-key ---"
+    const result = parseUserMessage(content)
+    expect(result.promptText).toBe("")
+    expect(result.attachments).toHaveLength(1)
+    expect(result.attachments[0]).toEqual({
+      filename: "photo.jpg",
+      text: "",
+      preview: "/api/uploads/photo-key",
+    })
+  })
 })
 
 describe("ChatMessage", () => {

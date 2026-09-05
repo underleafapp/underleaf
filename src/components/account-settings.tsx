@@ -15,6 +15,9 @@ import { createCheckoutSession, createPortalSession } from "@/lib/payments"
 import { SignOutIcon, SpinnerGapIcon, TrashIcon, CreditCardIcon, RocketIcon } from "@phosphor-icons/react"
 import { captureSentryException } from "@/lib/sentry"
 import { toast } from "sonner"
+import { isDesktop } from "@/lib/desktop-env"
+import { openExternal } from "@/lib/desktop-bridge"
+import { getApiUrl } from "@/lib/api-url"
 
 export function AccountSettings({ children, defaultOpen }: { children: React.ReactNode; defaultOpen?: boolean }) {
   const { user, signOut } = useAuth()
@@ -30,7 +33,12 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
     setLoading(plan)
     try {
       const url = await createCheckoutSession(plan)
-      window.location.href = url
+      if (isDesktop()) {
+        await openExternal(url)
+        setLoading(null)
+      } else {
+        window.location.href = url
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to start checkout")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "upgradeCheckout" })
@@ -42,7 +50,12 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
     setLoading("portal")
     try {
       const url = await createPortalSession()
-      window.location.href = url
+      if (isDesktop()) {
+        await openExternal(url)
+        setLoading(null)
+      } else {
+        window.location.href = url
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to open subscription management")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "portalSession" })
@@ -55,9 +68,10 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
   const handleDeleteAccount = async () => {
     setDeleting(true)
     try {
-      const res = await fetch("/api/auth/delete-account", {
+      const deleteUrl = isDesktop() ? getApiUrl("/api/auth/delete-account") : "/api/auth/delete-account"
+      const res = await fetch(deleteUrl, {
         method: "POST",
-        credentials: "same-origin",
+        credentials: isDesktop() ? "include" : "same-origin",
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({ error: "Unknown error" }))

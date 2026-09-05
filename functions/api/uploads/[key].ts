@@ -103,7 +103,12 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     return json({ error: "File too large (max 20MB)" }, 413, cors)
   }
 
-  const filename = sanitizeFilename(request.headers.get("x-filename"))
+  const rawFilename = request.headers.get("x-filename")
+  let decodedFilename = rawFilename ?? ""
+  try {
+    decodedFilename = decodeURIComponent(decodedFilename)
+  } catch {}
+  const filename = sanitizeFilename(decodedFilename)
 
   let draftId = ""
   if (uploadType === "draft-image") {
@@ -226,7 +231,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       disposition ? (disposition.split("filename=")[1]?.replace(/"/g, "") ?? null) : null,
     )
 
-    headers.set("x-filename", filename)
+    try {
+      headers.set("x-filename", filename)
+    } catch {
+      headers.set("x-filename", encodeURIComponent(filename))
+    }
     if (safeContentType(obj.httpMetadata?.contentType) === "application/octet-stream") {
       headers.set("Content-Disposition", `attachment; filename="${filename}"`)
     }

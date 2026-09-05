@@ -141,6 +141,10 @@ async function ocrPdfPage(page: unknown, scale = 2): Promise<string> {
   try {
     const ctx = canvas.getContext("2d")
     if (!ctx) throw new Error("Canvas 2D context unavailable")
+    if (typeof ctx.fillRect === "function") {
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
     await pdfPage.render({ canvasContext: ctx, viewport }).promise
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((value) => value ? resolve(value) : reject(new Error("Canvas toBlob failed")), "image/png")

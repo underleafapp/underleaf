@@ -345,7 +345,7 @@ describe("SettingsPage", () => {
       vi.mocked(useAuth).mockReturnValue({ user: { ...defaultUser, plan: "premium" }, signOut: defaultSignOut } as any)
       renderPage()
       fireEvent.click(getSectionNavButtons()[3])
-      expect(screen.getByText("Premium")).toBeInTheDocument()
+      expect(screen.getAllByText("Premium").length).toBeGreaterThanOrEqual(1)
       expect(screen.getByText("You have access to all Premium features")).toBeInTheDocument()
     })
 

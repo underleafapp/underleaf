@@ -62,8 +62,11 @@ async function compressBeforeUpload(file: File, opts: UploadOptions): Promise<Fi
       return await compressImage(file, { ...compressOpts, format: "image/jpeg", strict: true, keepWhenLarger: true })
     }
     return await compressImage(file, compressOpts)
-  } catch {
-    throw new UploadError(HEIC_UNSUPPORTED_MESSAGE, 415)
+  } catch (err) {
+    if (isHeicFile(file)) {
+      throw new UploadError(HEIC_UNSUPPORTED_MESSAGE, 415)
+    }
+    throw err
   }
 }
 
@@ -72,7 +75,7 @@ function buildHeaders(type: UploadType, file: File, draftId?: string): Record<st
     "Content-Type": file.type || "application/octet-stream",
     "x-user-id": useAuthStore.getState().effectiveUserId,
     "x-upload-type": type,
-    "x-filename": file.name,
+    "x-filename": encodeURIComponent(file.name),
   }
   if (type === "draft-image" && draftId) {
     headers["x-draft-id"] = draftId
@@ -160,7 +163,7 @@ async function putWithProgress(
 
     if (signal) {
       if (signal.aborted) {
-        xhr.abort()
+        reject(new DOMException("Upload aborted", "AbortError"))
         return
       }
       signal.addEventListener("abort", () => xhr.abort(), { once: true })
@@ -237,11 +240,20 @@ export async function uploadWithRetry(
       lastError = err
       if (attempt < maxRetries) {
         await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(resolve, (attempt + 1) * 1000)
-          options.signal?.addEventListener("abort", () => {
+          if (options.signal?.aborted) {
+            reject(new DOMException("Upload aborted", "AbortError"))
+            return
+          }
+          let timer: ReturnType<typeof setTimeout>
+          const onAbort = () => {
             clearTimeout(timer)
             reject(new DOMException("Upload aborted", "AbortError"))
-          }, { once: true })
+          }
+          timer = setTimeout(() => {
+            options.signal?.removeEventListener("abort", onAbort)
+            resolve()
+          }, (attempt + 1) * 1000)
+          options.signal?.addEventListener("abort", onAbort, { once: true })
         })
       }
     }

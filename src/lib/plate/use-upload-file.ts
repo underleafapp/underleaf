@@ -68,10 +68,11 @@ export function useUploadFile(uploadKey?: string): UseUploadFileResult {
     // Document identity is owned by the editor store. Reading the route here
     // made uploads race navigation and kept a second draft-selection path.
     const draftId = useDocumentStore.getState().id
+    const uploadType = draftId ? 'draft-image' : 'chat-image'
 
     void uploadWithRetry(uploadId, file, {
-      type: 'draft-image',
-      draftId,
+      type: uploadType,
+      draftId: draftId || undefined,
       signal: controller.signal,
       compress: true,
       onProgress: (pct) => { setUploadProgress(uploadId, pct); setProgress(pct) },

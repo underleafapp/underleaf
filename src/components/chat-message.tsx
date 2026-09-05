@@ -62,7 +62,7 @@ export function parseUserMessage(content: string): ParsedUserMessage {
   const firstIndex = matches[0].index ?? 0
   const promptText = content.slice(0, firstIndex).trim()
 
-  const imageUrlRegex = /^--- Image: (.*?) ---\n?/m
+  const imageUrlRegex = /--- Image: (.*?) ---\n?/
 
   const attachments: ParsedAttachment[] = []
   for (let i = 0; i < matches.length; i++) {
@@ -75,7 +75,7 @@ export function parseUserMessage(content: string): ParsedUserMessage {
     const imageUrlMatch = text.match(imageUrlRegex)
     const preview = imageUrlMatch ? imageUrlMatch[1].trim() : undefined
     if (imageUrlMatch) {
-      text = text.slice(imageUrlMatch[0].length).trim()
+      text = text.replace(imageUrlRegex, "").trim()
     }
 
     attachments.push({ filename, text, preview })

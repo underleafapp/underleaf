@@ -22,7 +22,7 @@ export function validatePublishingSettings(value: unknown): Record<string, strin
   return Object.fromEntries(result.error.issues.map((issue) => [issue.path.join(".") || "publishing", issue.message]))
 }
 
-const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "svg", "heic", "heif"])
+const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "svg", "avif", "bmp", "tiff", "tif", "heic", "heif"])
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg",
   "image/jpg",
@@ -30,6 +30,9 @@ const ALLOWED_IMAGE_TYPES = new Set([
   "image/gif",
   "image/webp",
   "image/svg+xml",
+  "image/avif",
+  "image/bmp",
+  "image/tiff",
   "image/heic",
   "image/heif",
 ])

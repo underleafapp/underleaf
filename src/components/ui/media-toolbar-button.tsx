@@ -91,9 +91,22 @@ export function MediaToolbarButton({
     accept: currentConfig.accept,
     multiple: true,
     onFilesSelected: (data: { plainFiles?: File[] }) => {
-      editor
-        .getTransforms(PlaceholderPlugin)
-        .insert.media((data.plainFiles ?? []) as unknown as FileList);
+      const files = data.plainFiles ?? [];
+      if (files.length === 0) return;
+      try {
+        const dt = new DataTransfer();
+        for (const file of files) dt.items.add(file);
+        editor.getTransforms(PlaceholderPlugin).insert.media(dt.files);
+      } catch {
+        for (const _file of files) {
+          editor.tf.insertNodes({
+            id: crypto.randomUUID(),
+            type: KEYS.placeholder,
+            mediaType: nodeType,
+            children: [{ text: '' }],
+          });
+        }
+      }
     },
   });
 

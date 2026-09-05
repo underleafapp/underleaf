@@ -11,7 +11,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const whTimestamp = request.headers.get("webhook-timestamp")
   const whSignature = request.headers.get("webhook-signature")
 
-  const isValid = await verifyWebhook(rawBody, whId, whTimestamp, whSignature, env.DODO_WEBHOOK_SECRET)
+  if (!env.DODO_WEBHOOK_SECRET) {
+    logger.error("DODO_WEBHOOK_SECRET not configured")
+    return new Response("Webhook secret not configured", { status: 500 })
+  }
+
+  let isValid = false
+  try {
+    isValid = await verifyWebhook(rawBody, whId, whTimestamp, whSignature, env.DODO_WEBHOOK_SECRET)
+  } catch (err) {
+    logger.error("Webhook verification error", { error: err })
+    return new Response("Invalid signature", { status: 401 })
+  }
+
   if (!isValid) {
     logger.error("Webhook verification failed")
     return new Response("Invalid signature", { status: 401 })
@@ -78,8 +90,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         await activateSubscription(env, event, logger)
         break
       case "subscription.cancelled":
-      case "subscription.expired":
         await deactivateSubscription(env, event, "cancelled", logger)
+        break
+      case "subscription.expired":
+        await deactivateSubscription(env, event, "expired", logger)
         break
       case "subscription.failed":
         await handleSubscriptionFailed(env, event, logger)
@@ -103,7 +117,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   } catch (err) {
     if (whId && claimedIdempotencyKey) {
       await env.DB.prepare(
-        "UPDATE idempotency_keys SET status = 'failed', updated_at = ? WHERE key = ?"
+        "UPDATE idempotency_keys SET status = 'failed', updated_at = ? WHERE key = ? AND status = 'processing'"
       ).bind(Date.now(), whId).run().catch((releaseErr) => {
         logger.error("[webhook] idempotency release failed", { error: releaseErr })
       })
@@ -115,11 +129,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (whId && claimedIdempotencyKey) {
     try {
       const completion = await env.DB.prepare(
-        "UPDATE idempotency_keys SET status = 'processed', updated_at = ? WHERE key = ?"
+        "UPDATE idempotency_keys SET status = 'processed', updated_at = ? WHERE key = ? AND status = 'processing'"
       ).bind(Date.now(), whId).run()
       if ((completion.meta.changes ?? 0) === 0) {
-        logger.error("[webhook] idempotency completion did not update a row")
-        return new Response("Retry later", { status: 503 })
+        logger.warn("[webhook] idempotency completion updated 0 rows (concurrent worker processed)")
       }
     } catch (err) {
       logger.error("[webhook] idempotency completion failed", { error: err })

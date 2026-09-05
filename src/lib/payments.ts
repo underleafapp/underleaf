@@ -25,7 +25,11 @@ export async function createCheckoutSession(plan: "monthly"): Promise<string> {
   if (!res.ok) {
     throw new Error(body.error || "Failed to create checkout session")
   }
-  return (body as CheckoutResponse).checkout_url
+  const checkoutUrl = (body as CheckoutResponse).checkout_url
+  if (!checkoutUrl || typeof checkoutUrl !== "string") {
+    throw new Error("Invalid checkout response from server")
+  }
+  return checkoutUrl
 }
 
 export async function createPortalSession(): Promise<string> {
@@ -37,7 +41,11 @@ export async function createPortalSession(): Promise<string> {
   if (!res.ok) {
     throw new Error(body.error || "Failed to create portal session")
   }
-  return (body as PortalResponse).portal_url
+  const portalUrl = (body as PortalResponse).portal_url
+  if (!portalUrl || typeof portalUrl !== "string") {
+    throw new Error("Invalid portal response from server")
+  }
+  return portalUrl
 }
 
 export async function checkDocxExport(): Promise<DocxExportResponse> {

@@ -61,8 +61,11 @@ export async function createImagePreview(file: File): Promise<ImagePreviewResult
     if (!ctx) return fallbackPreview(file)
 
     ctx.drawImage(bitmap, 0, 0, canvasWidth, canvasHeight)
+    const mimeType = file.type === "image/png" || file.type === "image/webp" || file.type === "image/gif"
+      ? "image/webp"
+      : "image/jpeg"
     const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, "image/jpeg", PREVIEW_QUALITY)
+      canvas.toBlob(resolve, mimeType, PREVIEW_QUALITY)
     })
     if (!blob) return fallbackPreview(file)
 
