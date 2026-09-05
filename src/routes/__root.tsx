@@ -10,6 +10,7 @@ import { bind } from "cuelume"
 import { toast } from "sonner"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { DesktopIpcHandler } from "@/components/desktop-ipc-handler"
+import { queryClient } from "@/lib/query-client"
 
 const COMMAND_MENU_OPEN_EVENT = "underleaf:command-menu-open"
 
@@ -52,8 +53,7 @@ function DeferredCommandMenuProvider({ children }: { children: ReactNode }) {
         if (!active) return
         setProvider(() => module.CommandMenuProvider)
         if (pendingOpen) {
-          globalThis.setTimeout(() => window.dispatchEvent(new Event(COMMAND_MENU_OPEN_EVENT)), 0)
-          pendingOpen = false
+          window.dispatchEvent(new CustomEvent(COMMAND_MENU_OPEN_EVENT))
         }
       })
     }
@@ -83,6 +83,7 @@ function CheckoutHandler() {
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
+    let active = true
     const params = new URLSearchParams(window.location.search)
     const status = params.get("checkout")
 
@@ -93,21 +94,26 @@ function CheckoutHandler() {
       let attempts = 0
       const maxAttempts = 15
       const poll = () => {
+        if (!active) return
         attempts++
         refreshUser().then((u) => {
+          if (!active) return
           if (u?.plan === "premium") {
+            void queryClient.invalidateQueries({ queryKey: ["subscription"] })
             const url = new URL(window.location.href)
             url.searchParams.delete("checkout")
             window.history.replaceState({}, "", url.toString())
           } else if (attempts < maxAttempts) {
             pollTimerRef.current = setTimeout(poll, 2000)
           } else {
+            void queryClient.invalidateQueries({ queryKey: ["subscription"] })
             const url = new URL(window.location.href)
             url.searchParams.delete("checkout")
             window.history.replaceState({}, "", url.toString())
             toast.info("Plan update is processing. Your account will be upgraded shortly.")
           }
         }).catch(() => {
+          if (!active) return
           const url = new URL(window.location.href)
           url.searchParams.delete("checkout")
           window.history.replaceState({}, "", url.toString())
@@ -122,6 +128,7 @@ function CheckoutHandler() {
     }
 
     return () => {
+      active = false
       if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
     }
   }, [refreshUser])

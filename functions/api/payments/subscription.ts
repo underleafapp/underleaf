@@ -35,20 +35,47 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (!sessionUser) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
-      headers: { "Content-Type": "application/json", ...cors },
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "private, no-store, no-cache, must-revalidate",
+        ...cors,
+      },
     })
   }
 
   const userId = sessionUser.user.id
 
   const sub = await env.DB.prepare(
-    "SELECT id, user_id, dodo_subscription_id, dodo_customer_id, provider_product_id, currency, amount_minor, status, plan, current_period_start, current_period_end, paid_through, grace_ends_at, created_at, updated_at FROM subscriptions WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1"
-  ).bind(userId).first<SubscriptionRow>()
+    `SELECT id, user_id, dodo_subscription_id, dodo_customer_id, provider_product_id, currency, amount_minor, status, plan, current_period_start, current_period_end, paid_through, grace_ends_at, created_at, updated_at
+     FROM subscriptions
+     WHERE user_id = ? AND deleted_at IS NULL
+     ORDER BY CASE WHEN status = 'active' THEN 0 WHEN status = 'past_due' OR status = 'on_hold' THEN 1 ELSE 2 END, created_at DESC
+     LIMIT 1`
+  ).bind(userId).first<SubscriptionRow>().catch(() => null)
 
   if (!sub) {
     return new Response(JSON.stringify({ subscription: null }), {
-      headers: { "Content-Type": "application/json", ...cors },
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "private, no-store, no-cache, must-revalidate",
+        ...cors,
+      },
     })
+  }
+
+  // Lazy entitlement reconciliation: demote user if period has lapsed, or heal if active
+  const now = Date.now()
+  const nowSeconds = Math.floor(now / 1000)
+  const accessUntil = Math.max(sub.paid_through ?? 0, sub.current_period_end ?? 0, sub.grace_ends_at ?? 0)
+
+  if ((sub.status === "cancelled" || sub.status === "expired" || sub.status === "failed") && accessUntil <= nowSeconds) {
+    if (sessionUser.user.plan === "premium") {
+      await env.DB.prepare("UPDATE users SET plan = 'free', updated_at = ? WHERE id = ?").bind(now, userId).run().catch(() => null)
+    }
+  } else if (sub.status === "active" && accessUntil > nowSeconds) {
+    if (sessionUser.user.plan !== "premium") {
+      await env.DB.prepare("UPDATE users SET plan = 'premium', updated_at = ? WHERE id = ?").bind(now, userId).run().catch(() => null)
+    }
   }
 
   return new Response(JSON.stringify({
@@ -67,6 +94,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       createdAt: sub.created_at,
     },
   }), {
-    headers: { "Content-Type": "application/json", ...cors },
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "private, no-store, no-cache, must-revalidate",
+      ...cors,
+    },
   })
 }

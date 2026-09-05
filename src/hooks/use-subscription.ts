@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
+import { getApiUrl } from "@/lib/api-url"
+import { useAuthStore } from "@/lib/auth-store"
 
 export type SubscriptionInfo = {
   id: string
@@ -29,7 +31,9 @@ export class SubscriptionError extends Error {
 }
 
 async function fetchSubscription(): Promise<SubscriptionResponse> {
-  const res = await fetch("/api/payments/subscription")
+  const res = await fetch(getApiUrl("/api/payments/subscription"), {
+    credentials: "include",
+  })
   if (!res.ok) {
     if (res.status === 401) throw new SubscriptionError("Authentication required", 401)
     if (res.status === 404) return { subscription: null }
@@ -39,9 +43,11 @@ async function fetchSubscription(): Promise<SubscriptionResponse> {
 }
 
 export function useSubscription() {
+  const userId = useAuthStore((s) => s.user?.id)
   return useQuery({
-    queryKey: ["subscription"],
+    queryKey: ["subscription", userId ?? "current"],
     queryFn: fetchSubscription,
     staleTime: 30_000,
   })
 }
+

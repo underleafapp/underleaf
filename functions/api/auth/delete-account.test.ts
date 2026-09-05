@@ -12,6 +12,11 @@ vi.mock("../utils/rate-limit", () => ({
 }))
 
 vi.mock("../utils/cors", () => ({
+  getCorsHeaders: vi.fn((origin?: string) => ({
+    "Access-Control-Allow-Origin": origin ?? "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS, DELETE, PUT, PATCH",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  })),
   json: vi.fn((data: unknown, status = 200, headers?: Record<string, string>) => {
     return new Response(JSON.stringify(data), {
       status,
@@ -23,15 +28,22 @@ vi.mock("../utils/cors", () => ({
 import { getSessionUser } from "../utils/auth"
 import * as rateLimit from "../utils/rate-limit"
 
-function mockChainableDb(overrides?: { existingUser?: { id: string; deleted_at: number | null } | null }) {
-  const { existingUser = { id: "u1", deleted_at: null } } = overrides || {}
-  const firstMock = vi.fn().mockResolvedValue(existingUser)
+function mockChainableDb(overrides?: {
+  existingUser?: { id: string; deleted_at: number | null } | null
+  activeSub?: { id: string; dodo_subscription_id: string; status: string } | null
+}) {
+  const { existingUser = { id: "u1", deleted_at: null }, activeSub = null } = overrides || {}
+  const firstMock = vi.fn()
+    .mockResolvedValueOnce(existingUser)
+    .mockResolvedValueOnce(activeSub)
+    .mockResolvedValue(null)
   const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+  const batchMock = vi.fn().mockResolvedValue([])
   const bindMock = vi.fn().mockReturnValue({ first: firstMock, run: runMock })
   const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
   return {
-    db: { prepare: prepareMock } as unknown as D1Database,
-    firstMock, runMock, bindMock, prepareMock,
+    db: { prepare: prepareMock, batch: batchMock } as unknown as D1Database,
+    firstMock, runMock, batchMock, bindMock, prepareMock,
   }
 }
 
@@ -71,13 +83,99 @@ describe("delete-account onRequestPost", () => {
       user: { id: "u1", email: "a@b.com", name: "User", plan: "premium" },
     } as any)
 
-    const { db, runMock } = mockChainableDb()
+    const { db, batchMock } = mockChainableDb()
     const ctx = makeContext({ env: { DB: db, AGENT_SESSIONS: {} as KVNamespace } })
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(200)
     const body = await response.json()
     expect(body.ok).toBe(true)
-    expect(runMock).toHaveBeenCalledTimes(2)
+    expect(batchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("cancels active subscription with Dodo on account deletion", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "User", plan: "premium" },
+    } as any)
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ status: "cancelled" }), { status: 200 })
+    )
+
+    const { db, batchMock } = mockChainableDb({
+      activeSub: { id: "sub_1", dodo_subscription_id: "dodo_sub_1", status: "active" },
+    })
+    const ctx = makeContext({
+      env: {
+        DB: db,
+        DODO_API_KEY: "dodo_key",
+        DODO_ENVIRONMENT: "test_mode",
+        AGENT_SESSIONS: {} as KVNamespace,
+      },
+    })
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "https://test.dodopayments.com/subscriptions/dodo_sub_1",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ status: "cancelled" }),
+      })
+    )
+    expect(batchMock).toHaveBeenCalledTimes(1)
+    fetchSpy.mockRestore()
+  })
+
+  it("returns 502 when Dodo cancellation fails to prevent orphaned charges", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "User", plan: "premium" },
+    } as any)
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("Payment provider error", { status: 500 })
+    )
+
+    const { db, batchMock } = mockChainableDb({
+      activeSub: { id: "sub_1", dodo_subscription_id: "dodo_sub_1", status: "active" },
+    })
+    const ctx = makeContext({
+      env: {
+        DB: db,
+        DODO_API_KEY: "dodo_key",
+        AGENT_SESSIONS: {} as KVNamespace,
+      },
+    })
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(502)
+    expect(batchMock).not.toHaveBeenCalled()
+    fetchSpy.mockRestore()
+  })
+
+  it("tolerates 404 from Dodo if subscription was already cancelled", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "User", plan: "premium" },
+    } as any)
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("Not Found", { status: 404 })
+    )
+
+    const { db, batchMock } = mockChainableDb({
+      activeSub: { id: "sub_1", dodo_subscription_id: "dodo_sub_1", status: "active" },
+    })
+    const ctx = makeContext({
+      env: {
+        DB: db,
+        DODO_API_KEY: "dodo_key",
+        AGENT_SESSIONS: {} as KVNamespace,
+      },
+    })
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    expect(batchMock).toHaveBeenCalledTimes(1)
+    fetchSpy.mockRestore()
   })
 
   it("returns 409 when account already deactivated", async () => {
@@ -104,7 +202,7 @@ describe("delete-account onRequestPost", () => {
   })
 
   it("answers OPTIONS with CORS headers", async () => {
-    const response = await onRequestOptions()
+    const response = await onRequestOptions({} as any)
     expect(response.status).toBe(200)
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*")
   })

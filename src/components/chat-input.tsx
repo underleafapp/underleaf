@@ -27,6 +27,7 @@ import { useSpeechRecognition } from "@/lib/use-speech-recognition"
 import { cn } from "@/lib/utils"
 import { isImageFile } from "@/lib/validation"
 import { assertImageDecodable } from "@/lib/image-compression"
+import { toast } from "sonner"
 
 const MAX_CHARS = 100000
 
@@ -125,6 +126,7 @@ export function ChatInput({
   const dictActiveRef = useRef(false)
 
   const [isDragging, setIsDragging] = useState(false)
+  const [fileError, setFileError] = useState<string | null>(null)
   const dragCounter = useRef(0)
 
   const removeAttachment = (id: string) => {
@@ -190,31 +192,46 @@ export function ChatInput({
       const oversized = files.filter((f) => f.size > MAX_FILE_SIZE)
       if (oversized.length > 0) {
         const names = oversized.map((f) => f.name).join(", ")
-        setInput((prev) => prev + `\n\n[File(s) too large (max 20MB): ${names}]`)
+        const msg = `File(s) too large (max 20MB): ${names}`
+        setFileError(msg)
+        toast.error(msg)
+      }
+
+      const validFiles = files.filter((f) => f.size <= MAX_FILE_SIZE)
+      if (validFiles.length === 0) return
+
+      const availableSlots = MAX_ATTACHMENTS - attachmentsCountRef.current
+      if (availableSlots <= 0) {
+        const msg = `Too many files: max ${MAX_ATTACHMENTS}, have ${attachmentsCountRef.current}`
+        setFileError(msg)
+        toast.error(msg)
         return
       }
 
-      const totalAfter = attachmentsCountRef.current + files.length
-      if (totalAfter > MAX_ATTACHMENTS) {
-        setInput(
-          (prev) =>
-            prev + `\n\n[Too many files: max ${MAX_ATTACHMENTS}, have ${attachmentsCountRef.current}]`,
-        )
-        return
+      const filesToProcess = validFiles.slice(0, availableSlots)
+      if (validFiles.length > availableSlots) {
+        const msg = `Only ${availableSlots} file(s) could be added (max ${MAX_ATTACHMENTS})`
+        setFileError(msg)
+        toast.error(msg)
       }
+
+      // Reserve slots synchronously before async decoding to prevent race conditions
+      attachmentsCountRef.current += filesToProcess.length
 
       // Native HEIC support only: files the browser can't decode (e.g. HEIC
       // in non-Safari browsers) are rejected here with a clear message.
       const decodableFiles: File[] = []
-      for (const file of files) {
+      for (const file of filesToProcess) {
         try {
           await assertImageDecodable(file)
           decodableFiles.push(file)
         } catch (err) {
+          attachmentsCountRef.current = Math.max(0, attachmentsCountRef.current - 1)
           const msg = err instanceof Error && err.message
             ? err.message
             : "This file couldn't be opened in your browser."
-          setInput((prev) => prev + `\n\n[${msg}]`)
+          setFileError(msg)
+          toast.error(msg)
         }
       }
       if (decodableFiles.length === 0) return
@@ -226,7 +243,6 @@ export function ChatInput({
         text: "",
       }))
 
-      attachmentsCountRef.current += decodableFiles.length
       setAttachments((prev) => [...prev, ...newAttachments])
 
       for (const att of newAttachments) {
@@ -287,7 +303,9 @@ export function ChatInput({
       })
 
       if (accepted.length === 0) {
-        setInput((prev) => prev + "\n\n[Unsupported file type. Accepted: images, PDF, DOCX]")
+        const msg = "Unsupported file type. Accepted: images, PDF, DOCX"
+        setFileError(msg)
+        toast.error(msg)
         return
       }
 
@@ -318,6 +336,10 @@ export function ChatInput({
         await addFiles(pastedFiles)
         return
       }
+
+      // If plain text is available and no files were pasted, let default textarea paste handle it
+      const hasPlainText = Boolean(clipboardData.getData("text/plain")?.trim())
+      if (hasPlainText) return
 
       const items = clipboardData.items
       if (!items) return
@@ -362,7 +384,7 @@ export function ChatInput({
     const hasProcessing = attachments.some((a) => a.status === "pending" || a.status === "processing")
     if (hasProcessing) return
 
-    const doneAttachments = attachments.filter((a) => a.status === "done" && a.text)
+    const doneAttachments = attachments.filter((a) => a.status === "done" && (Boolean(a.text) || isImageFile(a.file)))
 
     let message = input.trim().slice(0, MAX_CHARS)
 
@@ -377,6 +399,7 @@ export function ChatInput({
             ? { ...attachment, uploadError: "Image upload is unavailable. Retry after reconnecting." }
             : attachment,
         ))
+        toast.error("Image upload is unavailable. Retry after reconnecting.")
         return
       }
 
@@ -441,7 +464,9 @@ export function ChatInput({
               const preview = urlMap.get(a.id)
               if (!preview) return ""
               inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text, contentType: a.file.type })
-              return `--- From: ${a.file.name} ---\n${a.text}\n--- Image: ${preview} ---`
+              return a.text
+                ? `--- From: ${a.file.name} ---\n${a.text}\n--- Image: ${preview} ---`
+                : `--- From: ${a.file.name} ---\n--- Image: ${preview} ---`
             }
             inputAttachments.push({ id: a.id, filename: a.file.name, preview: "", text: a.text, contentType: a.file.type })
             return `--- From: ${a.file.name} ---\n${a.text}`
@@ -482,6 +507,9 @@ export function ChatInput({
     setInput("")
     attachmentsCountRef.current = 0
     setAttachments([])
+    dictBaseRef.current = ""
+    dictActiveRef.current = false
+    dictPausedRef.current = false
     resetTranscript()
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto"
@@ -566,6 +594,14 @@ export function ChatInput({
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
     >
+      {fileError && (
+        <div role="status" className="text-xs text-destructive px-1 pb-1.5 flex items-center justify-between">
+          <span>{fileError}</span>
+          <button type="button" onClick={() => setFileError(null)} className="text-muted-foreground hover:text-foreground">
+            <XIcon className="size-3" />
+          </button>
+        </div>
+      )}
       {attachments.length > 0 && (
         <AttachmentGroup className="mb-2">
           {attachments.map((att) => (
@@ -770,7 +806,7 @@ export function ChatInput({
                   isUploading ||
                   blockSend ||
                   attachments.some((a) => a.status === "pending" || a.status === "processing") ||
-                  (!input.trim() && !attachments.some((a) => a.status === "done" && a.text)) ||
+                  (!input.trim() && !attachments.some((a) => a.status === "done" && (Boolean(a.text) || isImageFile(a.file)))) ||
                   disabled
                 }
                 className="h-7 w-7 p-0 shrink-0"

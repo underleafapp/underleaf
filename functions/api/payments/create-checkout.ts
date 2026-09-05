@@ -1,4 +1,5 @@
 import { getSessionUser } from "../utils/auth"
+import { getCorsHeaders } from "../utils/cors"
 import type { Logger } from "../utils/logger"
 
 interface Env {
@@ -13,8 +14,13 @@ const DODO_LIVE_API = "https://live.dodopayments.com"
 const DODO_TEST_API = "https://test.dodopayments.com"
 const INR_MANDATE_FLOOR_PAISE = 99_900
 
+export const onRequestOptions: PagesFunction<Env> = async (context) => {
+  return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
+}
+
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const logger = context.data.logger as Logger
+  const cors = getCorsHeaders(context.request.headers.get("Origin"))
   try {
     const { env, request } = context
 
@@ -22,19 +28,35 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!result) {
       return new Response(JSON.stringify({ error: "Not authenticated" }), {
         status: 401,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...cors },
       })
     }
 
     const user = result.user
 
-    const body = await request.json() as { plan?: string }
-    const plan = body.plan
+    let plan: string | undefined
+    try {
+      const body = await request.json() as { plan?: string }
+      plan = body?.plan
+    } catch {
+      return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
 
     if (plan !== "monthly") {
       return new Response(JSON.stringify({ error: "Invalid plan. Must be 'monthly'" }), {
         status: 400,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
+
+    if (!env.DODO_API_KEY) {
+      logger.error("DODO_API_KEY not configured")
+      return new Response(JSON.stringify({ error: "Payment service not configured" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json", ...cors },
       })
     }
 
@@ -42,9 +64,27 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!productId) {
       return new Response(JSON.stringify({ error: `Product ID for ${plan} plan not configured` }), {
         status: 500,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...cors },
       })
     }
+
+    // Check if user already has an active subscription or is premium
+    const activeSub = await env.DB.prepare(
+      "SELECT id FROM subscriptions WHERE user_id = ? AND status = 'active' AND deleted_at IS NULL LIMIT 1"
+    ).bind(user.id).first<{ id: string }>().catch(() => null)
+
+    if (activeSub || user.plan === "premium") {
+      return new Response(JSON.stringify({ error: "User already has an active premium subscription" }), {
+        status: 409,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
+
+    // Check if user previously had a subscription to prevent free trial abuse
+    const priorSub = await env.DB.prepare(
+      "SELECT id FROM subscriptions WHERE user_id = ? LIMIT 1"
+    ).bind(user.id).first<{ id: string }>().catch(() => null)
+    const hasHadTrial = !!priorSub
 
     const isTest = env.DODO_ENVIRONMENT === "test"
     const baseUrl = isTest ? DODO_TEST_API : DODO_LIVE_API
@@ -60,9 +100,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       minimal_address: true,
       return_url: `${frontendUrl}/settings?checkout=success`,
       cancel_url: `${frontendUrl}/settings?checkout=cancelled`,
-      subscription_data: {
-        trial_period_days: 7,
-      },
+      ...(hasHadTrial ? {} : { subscription_data: { trial_period_days: 7 } }),
       metadata: { user_id: user.id },
     })
 
@@ -80,7 +118,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (user.dodo_customer_id) {
       customerParam = { customer_id: user.dodo_customer_id }
     } else {
-      customerParam = { email: user.email, name: user.name ?? user.email }
+      const cleanName = user.name?.trim() || user.email
+      customerParam = { email: user.email, name: cleanName }
     }
 
     let dodoRes = await dodoFetch(customerParam)
@@ -90,15 +129,23 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       let isStaleCustomer = false
       try {
         const err = JSON.parse(errText) as { code?: string; message?: string }
-        isStaleCustomer = err.code === "NOT_FOUND" && err.message?.includes("Customer")
+        isStaleCustomer = err.code === "NOT_FOUND" && (err.message?.toLowerCase().includes("customer") ?? false)
       } catch {
         isStaleCustomer = false
       }
 
       if (isStaleCustomer) {
-        await env.DB.prepare("UPDATE users SET dodo_customer_id = NULL WHERE id = ?").bind(user.id).run()
-        customerParam = { email: user.email, name: user.name ?? user.email }
+        const now = Date.now()
+        await env.DB.prepare("UPDATE users SET dodo_customer_id = NULL, updated_at = ? WHERE id = ?").bind(now, user.id).run()
+        const cleanName = user.name?.trim() || user.email
+        customerParam = { email: user.email, name: cleanName }
         dodoRes = await dodoFetch(customerParam)
+      } else {
+        logger.error("Dodo checkout creation failed", { status: dodoRes.status, error: errText })
+        return new Response(JSON.stringify({ error: "Failed to create checkout session" }), {
+          status: 502,
+          headers: { "Content-Type": "application/json", ...cors },
+        })
       }
     }
 
@@ -107,23 +154,31 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       logger.error("Dodo checkout creation failed", { status: dodoRes.status, error: errText })
       return new Response(JSON.stringify({ error: "Failed to create checkout session" }), {
         status: 502,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...cors },
       })
     }
 
     const data = await dodoRes.json() as { checkout_url?: string; session_id: string }
 
+    if (!data.checkout_url) {
+      logger.error("Dodo checkout response missing checkout_url", { data })
+      return new Response(JSON.stringify({ error: "Failed to create checkout session" }), {
+        status: 502,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
+
     return new Response(JSON.stringify({
       checkout_url: data.checkout_url,
       session_id: data.session_id,
     }), {
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err) {
     logger.error("payments/create-checkout failed", { error: err })
     return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...cors },
     })
   }
 }

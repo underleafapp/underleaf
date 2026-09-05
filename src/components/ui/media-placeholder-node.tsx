@@ -65,9 +65,24 @@ export const PlaceholderElement = withHOC(
         if (firstFile) replaceCurrentPlaceholder(firstFile);
 
         if (restFiles.length > 0) {
-          editor
-            .getTransforms(PlaceholderPlugin)
-            .insert.media(restFiles as unknown as FileList);
+          try {
+            const dt = new DataTransfer();
+            for (const file of restFiles) dt.items.add(file);
+            editor
+              .getTransforms(PlaceholderPlugin)
+              .insert.media(dt.files);
+          } catch {
+            for (const file of restFiles) {
+              const placeholderId = crypto.randomUUID();
+              api.placeholder.addUploadingFile(placeholderId, file);
+              editor.tf.insertNodes({
+                id: placeholderId,
+                type: KEYS.placeholder,
+                mediaType: isImage ? KEYS.img : KEYS.file,
+                children: [{ text: '' }],
+              });
+            }
+          }
         }
       },
     });
@@ -84,11 +99,13 @@ export const PlaceholderElement = withHOC(
       if (!uploadedFile) return;
 
       const path = editor.api.findPath(element);
+      if (!path) return;
 
       editor.tf.withoutSaving(() => {
         editor.tf.removeNodes({ at: path });
 
         const node = {
+          id: (element.id as string) || crypto.randomUUID(),
           children: [{ text: '' }],
           initialHeight: imageRef.current?.height,
           initialWidth: imageRef.current?.width,

@@ -54,6 +54,10 @@ export async function renderPageToPng(page: unknown, scale = VISION_PAGE_SCALE):
   try {
     const ctx = canvas.getContext("2d")
     if (!ctx) throw new Error("Canvas 2D context unavailable")
+    if (typeof ctx.fillRect === "function") {
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
     await pdfPage.render({ canvasContext: ctx, viewport }).promise
 
   // Ink analysis on a sampled grid — blank pages are never sent to the API.

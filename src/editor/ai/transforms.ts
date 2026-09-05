@@ -93,7 +93,7 @@ export async function executeAiTransform(
       if (nodes && nodes.length > 0) {
         const withIds = nodes.map(ensureElementIds) as any;
         editor.tf.withoutNormalizing(() => {
-          editor.tf.select(at);
+          editor.tf.select?.(at);
           editor.tf.deleteFragment();
           editor.tf.insertNodes(withIds, { at, select: true });
         });
@@ -105,7 +105,7 @@ export async function executeAiTransform(
   }
 
   editor.tf.withoutNormalizing(() => {
-    editor.tf.select(at);
+    editor.tf.select?.(at);
     editor.tf.deleteFragment();
     editor.tf.insertText(result, { at });
   });

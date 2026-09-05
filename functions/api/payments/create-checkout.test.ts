@@ -11,13 +11,19 @@ const mockFetch = vi.fn()
 globalThis.fetch = mockFetch
 
 function mockContext(overrides?: Record<string, unknown>) {
+  const first = vi.fn().mockResolvedValue(null)
+  const run = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+  const bind = vi.fn().mockReturnValue({ first, run })
+  const prepare = vi.fn().mockReturnValue({ bind })
+  const db = { prepare }
+
   return {
     request: new Request("https://underleaf.xyz/api/payments/create-checkout", {
       method: "POST",
       body: JSON.stringify({ plan: "monthly" }),
     }),
     env: {
-      DB: {} as D1Database,
+      DB: db as unknown as D1Database,
       DODO_API_KEY: "dodo_key_123",
       DODO_USD_MONTHLY_PRODUCT_ID: "prod_monthly_usd_123",
     },
@@ -59,15 +65,31 @@ describe("create-checkout onRequestPost", () => {
     expect(body.error).toContain("Invalid plan")
   })
 
-  it("creates checkout for monthly plan", async () => {
+  it("returns 409 conflict when user already has an active subscription", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "A" },
+      session: { id: "s1" },
+    })
+    const first = vi.fn().mockResolvedValueOnce({ id: "sub_existing" })
+    const bind = vi.fn().mockReturnValue({ first })
+    const prepare = vi.fn().mockReturnValue({ bind })
+    const db = { prepare }
+
+    const ctx = mockContext({ env: { DB: db, DODO_API_KEY: "k", DODO_USD_MONTHLY_PRODUCT_ID: "p" } })
+    const res = await onRequestPost(ctx)
+    expect(res.status).toBe(409)
+    const body = await res.json()
+    expect(body.error).toContain("already has an active premium subscription")
+  })
+
+  it("creates checkout for monthly plan with trial for new subscriber", async () => {
     vi.mocked(getSessionUser).mockResolvedValueOnce({
       user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: null },
       session: { id: "s1" },
     })
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/abc", session_id: "sess_1" }),
-    })
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ checkout_url: "https://dodo.test/checkout/abc", session_id: "sess_1" }), { status: 200 })
+    )
 
     const ctx = mockContext()
     const res = await onRequestPost(ctx)
@@ -75,6 +97,30 @@ describe("create-checkout onRequestPost", () => {
     const body = await res.json()
     expect(body.checkout_url).toBe("https://dodo.test/checkout/abc")
     expect(body.session_id).toBe("sess_1")
+    const callBody = JSON.parse(mockFetch.mock.calls[0][1].body)
+    expect(callBody.subscription_data.trial_period_days).toBe(7)
+  })
+
+  it("omits trial for users who previously had a subscription", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: null },
+      session: { id: "s1" },
+    })
+    // First query (active sub check): null. Second query (prior sub check): exists.
+    const first = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "sub_prior" })
+    const bind = vi.fn().mockReturnValue({ first })
+    const prepare = vi.fn().mockReturnValue({ bind })
+    const db = { prepare }
+
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ checkout_url: "https://dodo.test/checkout/abc", session_id: "sess_1" }), { status: 200 })
+    )
+
+    const ctx = mockContext({ env: { DB: db, DODO_API_KEY: "k", DODO_USD_MONTHLY_PRODUCT_ID: "p" } })
+    const res = await onRequestPost(ctx)
+    expect(res.status).toBe(200)
+    const callBody = JSON.parse(mockFetch.mock.calls[0][1].body)
+    expect(callBody.subscription_data).toBeUndefined()
   })
 
   it("includes existing dodo_customer_id in request", async () => {
@@ -82,10 +128,9 @@ describe("create-checkout onRequestPost", () => {
       user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: "dodo_cust_existing" },
       session: { id: "s1" },
     })
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/ghi", session_id: "sess_3" }),
-    })
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ checkout_url: "https://dodo.test/checkout/ghi", session_id: "sess_3" }), { status: 200 })
+    )
 
     const ctx = mockContext()
     await onRequestPost(ctx)
@@ -99,10 +144,9 @@ describe("create-checkout onRequestPost", () => {
       user: { id: "u1", email: "new@user.com", name: "New User", dodo_customer_id: null },
       session: { id: "s1" },
     })
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/jkl", session_id: "sess_4" }),
-    })
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ checkout_url: "https://dodo.test/checkout/jkl", session_id: "sess_4" }), { status: 200 })
+    )
 
     const ctx = mockContext()
     await onRequestPost(ctx)
@@ -117,10 +161,9 @@ describe("create-checkout onRequestPost", () => {
       user: { id: "u_meta_1", email: "m@u.com", name: "M", dodo_customer_id: null },
       session: { id: "s1" },
     })
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/mno", session_id: "sess_5" }),
-    })
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ checkout_url: "https://dodo.test/checkout/m", session_id: "sess_m" }), { status: 200 })
+    )
 
     const ctx = mockContext()
     await onRequestPost(ctx)
@@ -133,10 +176,9 @@ describe("create-checkout onRequestPost", () => {
       user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: null },
       session: { id: "s1" },
     })
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/abc", session_id: "sess_1" }),
-    })
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ checkout_url: "https://dodo.test/checkout/inr", session_id: "sess_inr" }), { status: 200 })
+    )
 
     const ctx = mockContext()
     await onRequestPost(ctx)
@@ -146,13 +188,12 @@ describe("create-checkout onRequestPost", () => {
 
   it("uses adaptive currency for the USD-anchored product", async () => {
     vi.mocked(getSessionUser).mockResolvedValueOnce({
-      user: { id: "u1", email: "international@example.com", name: "International User", dodo_customer_id: null },
+      user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: null },
       session: { id: "s1" },
     })
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/usd", session_id: "sess_usd" }),
-    })
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ checkout_url: "https://dodo.test/checkout/usd", session_id: "sess_usd" }), { status: 200 })
+    )
 
     await onRequestPost(mockContext())
     const callBody = JSON.parse(mockFetch.mock.calls[0][1].body)
@@ -166,11 +207,9 @@ describe("create-checkout onRequestPost", () => {
       user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: null },
       session: { id: "s1" },
     })
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      status: 400,
-      text: () => Promise.resolve("Bad request"),
-    })
+    mockFetch.mockResolvedValueOnce(
+      new Response("Bad request", { status: 400 })
+    )
 
     const ctx = mockContext()
     const res = await onRequestPost(ctx)
@@ -193,7 +232,7 @@ describe("create-checkout onRequestPost", () => {
       env: {
         DB: {} as D1Database,
         DODO_API_KEY: "key",
-      DODO_USD_MONTHLY_PRODUCT_ID: "",
+        DODO_USD_MONTHLY_PRODUCT_ID: "",
       },
     })
     const res = await onRequestPost(ctx)
@@ -203,8 +242,9 @@ describe("create-checkout onRequestPost", () => {
   })
 
   it("retries with a fresh customer when the stored one is stale", async () => {
+    const first = vi.fn().mockResolvedValue(null)
     const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
-    const bindMock = vi.fn().mockReturnValue({ run: runMock })
+    const bindMock = vi.fn().mockReturnValue({ first, run: runMock })
     const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
     const db = { prepare: prepareMock } as unknown as D1Database
 
@@ -213,15 +253,12 @@ describe("create-checkout onRequestPost", () => {
       session: { id: "s1" },
     })
     mockFetch
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 404,
-        text: () => Promise.resolve(JSON.stringify({ code: "NOT_FOUND", message: "Customer not found" })),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/retry", session_id: "sess_retry" }),
-      })
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: "NOT_FOUND", message: "Customer not found" }), { status: 404 })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ checkout_url: "https://dodo.test/checkout/retry", session_id: "sess_retry" }), { status: 200 })
+      )
 
     const res = await onRequestPost(mockContext({ env: { DB: db, DODO_API_KEY: "k", DODO_USD_MONTHLY_PRODUCT_ID: "p" } }))
     expect(res.status).toBe(200)
@@ -238,13 +275,12 @@ describe("create-checkout onRequestPost", () => {
       user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: "cust" },
       session: { id: "s1" },
     })
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-      text: () => Promise.resolve(JSON.stringify({ code: "INTERNAL", message: "server error" })),
-    })
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: "INTERNAL", message: "server error" }), { status: 500 })
+    )
 
-    const res = await onRequestPost(mockContext())
+    const ctx = mockContext()
+    const res = await onRequestPost(ctx)
     expect(res.status).toBe(502)
     expect(mockFetch).toHaveBeenCalledTimes(1)
   })

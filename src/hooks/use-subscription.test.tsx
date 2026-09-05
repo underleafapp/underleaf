@@ -27,6 +27,10 @@ describe("useSubscription", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data?.subscription?.id).toBe("sub-1")
     expect(result.current.data?.subscription?.status).toBe("active")
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/payments/subscription"),
+      expect.objectContaining({ credentials: "include" })
+    )
   })
 
   it("returns null subscription on 404", async () => {

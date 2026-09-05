@@ -34,6 +34,14 @@ describe("createCheckoutSession", () => {
     await expect(createCheckoutSession("monthly")).rejects.toThrow("Failed to create checkout session")
   })
 
+  it("throws when checkout_url is missing or invalid in response", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ session_id: "sess_1" }),
+    })
+    await expect(createCheckoutSession("monthly")).rejects.toThrow("Invalid checkout response from server")
+  })
+
   it("sends plan in request body", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -62,6 +70,14 @@ describe("createPortalSession", () => {
     })
     const url = await createPortalSession()
     expect(url).toBe("https://dodo.test/portal/abc")
+  })
+
+  it("throws when portal_url is missing or invalid in response", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({}),
+    })
+    await expect(createPortalSession()).rejects.toThrow("Invalid portal response from server")
   })
 
   it("throws on non-ok response", async () => {

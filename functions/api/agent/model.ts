@@ -219,11 +219,10 @@ export function convertToOpenAIMessages(systemPrompt: string, messages: any[], p
           if (!part || typeof part !== "object") continue
           if (part.type === "text" && typeof part.text === "string") {
             content.push({ type: "text", text: stripImagesFromText(part.text) })
-          } else if ((part.type === "image_data" || part.type === "image_url") && typeof part.data === "string") {
-            content.push({ type: "image_url", image_url: { url: part.data } })
+          } else if ((part.type === "image_data" || part.type === "image_url") && (typeof part.data === "string" || typeof part.url === "string")) {
+            const rawUrl = typeof part.data === "string" ? part.data : (part.url as string)
+            content.push({ type: "image_url", image_url: { url: rawUrl } })
           } else if (part.type === "image_ref" && typeof part.url === "string") {
-            // Public URLs remain usable in local/dev environments. Production
-            // requests hydrate protected upload refs to image_data first.
             content.push({ type: "image_url", image_url: { url: part.url } })
           }
         }
@@ -303,9 +302,13 @@ export function convertToGeminiMessages(systemPrompt: string, messages: any[]): 
         for (const part of msg.content ?? []) {
           if (!part || typeof part !== "object") continue
           if (part.type === "text" && typeof part.text === "string") parts.push({ text: stripImagesFromText(part.text) })
-          if (part.type === "image_data" && typeof part.data === "string") {
-            const match = part.data.match(/^data:([^;]+);base64,(.+)$/s)
+          if ((part.type === "image_data" || part.type === "image_url") && (typeof part.data === "string" || typeof part.url === "string")) {
+            const raw = typeof part.data === "string" ? part.data : (part.url as string)
+            const match = raw.match(/^data:([^;]+);base64,(.+)$/s)
             if (match) parts.push({ inlineData: { mimeType: part.contentType || match[1], data: match[2] } })
+            else if (raw.startsWith("http://") || raw.startsWith("https://")) parts.push({ text: `[Attached image: ${part.filename || "image"}]` })
+          } else if (part.type === "image_ref" && typeof part.url === "string") {
+            parts.push({ text: `[Attached image: ${part.filename || "image"}]` })
           }
         }
         contents.push({ role: "user", parts: parts.length > 0 ? parts : [{ text: "" }] })
