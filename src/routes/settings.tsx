@@ -16,7 +16,6 @@ import {
   UserCircleIcon,
   RobotIcon,
   CheckIcon,
-  ListIcon,
 } from "@phosphor-icons/react"
 import {
   Bar,
@@ -43,8 +42,6 @@ import { createCheckoutSession, createPortalSession } from "@/lib/payments"
 import { isDesktop } from "@/lib/desktop-env"
 import { openExternal } from "@/lib/desktop-bridge"
 import { getApiUrl } from "@/lib/api-url"
-import { AppSidebar } from "@/components/app-sidebar"
-import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { Analytics } from "@/lib/analytics"
 import { captureSentryException } from "@/lib/sentry"
 import { toast } from "sonner"
@@ -669,9 +666,39 @@ function SectionNav({
   )
 }
 
+function SettingsSidebar({
+  activeSection,
+  onSectionChange,
+}: {
+  activeSection: SectionId
+  onSectionChange: (section: SectionId) => void
+}) {
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex h-13 shrink-0 items-center px-3 mac:pl-[76px]">
+        <Link
+          to="/home"
+          aria-label="Back to documents"
+          className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-neutral-200/50 hover:text-foreground dark:hover:bg-neutral-800/60"
+        >
+          <ArrowLeftIcon className="size-4" />
+          <span>Back</span>
+        </Link>
+      </div>
+
+      <div className="mx-3 border-t border-border/40" />
+
+      <div className="px-3 pt-4">
+        <p className="px-1 pb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">Settings</p>
+        <SectionNav activeSection={activeSection} onSectionChange={onSectionChange} />
+      </div>
+    </div>
+  )
+}
+
 function SectionContent({ activeSection }: { activeSection: SectionId }) {
   return (
-    <div className="flex-1 overflow-y-auto pl-0 pr-6 py-6">
+    <div className="flex-1 overflow-y-auto px-6 py-6">
       <motion.div key={activeSection} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }} className="max-w-xl mx-auto">
         {activeSection === "account" && <AccountSection />}
         {activeSection === "privacy" && <PrivacySection />}
@@ -684,7 +711,6 @@ function SectionContent({ activeSection }: { activeSection: SectionId }) {
 
 function SettingsPage() {
   const isMobile = useBreakpoint("mobile")
-  const [sheetOpen, setSheetOpen] = useState(false)
   const [activeSection, setActiveSection] = useState<SectionId>("account")
   const [mobileSection, setMobileSection] = useState<SectionId | null>(null)
 
@@ -692,7 +718,7 @@ function SettingsPage() {
     return (
       <div className="flex flex-col h-dvh bg-muted dark:bg-card">
         <header className="flex items-center gap-2 px-4 h-11 border-b border-border/30 shrink-0 bg-background dark:bg-card">
-          <Button variant="ghost" size="icon-sm" onClick={() => setMobileSection(null)} aria-label="Back">
+          <Button variant="ghost" size="icon-sm" onClick={() => setMobileSection(null)} aria-label="Back to settings">
             <ArrowLeftIcon className="size-4" />
           </Button>
           <h1 className="font-medium text-sm">{SECTIONS.find((s) => s.id === mobileSection)?.label}</h1>
@@ -707,48 +733,39 @@ function SettingsPage() {
   return (
     <div className="flex flex-col h-dvh overflow-hidden bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
       <div className="flex flex-1 min-h-0 relative">
-        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <aside className="hidden md:flex flex-col shrink-0 w-80 mac:w-[260px] bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
-            <AppSidebar onClose={() => setSheetOpen(false)} />
+        {!isMobile && (
+          <aside className="flex w-80 shrink-0 flex-col bg-muted dark:bg-card mac:w-[260px] mac:border-r mac:border-border/60 mac:bg-transparent mac:dark:bg-transparent">
+            <SettingsSidebar activeSection={activeSection} onSectionChange={setActiveSection} />
           </aside>
-          <SheetContent side="left" className="w-80 p-0" showCloseButton={false}>
-            <AppSidebar onClose={() => setSheetOpen(false)} />
-          </SheetContent>
+        )}
 
-          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs mac:md:rounded-none mac:md:mb-0 mac:md:mr-0 mac:md:mt-0">
-            {isMobile && (
-              <div className="flex items-center gap-2 px-4 h-11 border-b border-border/30 shrink-0">
-                <button type="button"
-                  onClick={() => setSheetOpen(true)}
-                  className="size-8 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 -ml-1 shrink-0"
-                  aria-label="Open navigation"
+        <main className="relative m-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border border-border/40 bg-background shadow-xs md:mb-3 md:mr-3 md:mt-3 md:rounded-2xl mac:md:m-0 mac:md:rounded-none">
+          {isMobile ? (
+            <>
+              <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border/30 px-4">
+                <Link
+                  to="/home"
+                  aria-label="Back to documents"
+                  className="-ml-1 flex size-8 items-center justify-center rounded-md text-foreground/70 transition-colors hover:bg-neutral-200 dark:hover:bg-neutral-800"
                 >
-                  <ListIcon className="size-5" />
-                </button>
+                  <ArrowLeftIcon className="size-4" />
+                </Link>
                 <h1 className="text-sm font-medium">Settings</h1>
+              </header>
+              <div className="flex-1 overflow-y-auto bg-background p-4 pt-5">
+                <SectionNav
+                  activeSection={activeSection}
+                  onSectionChange={(section) => {
+                    setActiveSection(section)
+                    setMobileSection(section)
+                  }}
+                />
               </div>
-            )}
-            <div className="flex-1 flex min-h-0">
-              {isMobile ? (
-                <div className="flex-1 p-4 pt-5 bg-background overflow-y-auto">
-                  <SectionNav activeSection={activeSection} onSectionChange={(s) => setMobileSection(s)} />
-                </div>
-              ) : (
-                <>
-                  <aside className="w-48 shrink-0 bg-background mac:bg-transparent overflow-y-auto">
-                    <div className="pl-4 pt-5">
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider px-1 pb-3">Settings</p>
-                      <SectionNav activeSection={activeSection} onSectionChange={setActiveSection} />
-                    </div>
-                  </aside>
-                  <div className="flex-1 min-w-0 flex flex-col bg-background">
-                    <SectionContent activeSection={activeSection} />
-                  </div>
-                </>
-              )}
-            </div>
-          </main>
-        </Sheet>
+            </>
+          ) : (
+            <SectionContent activeSection={activeSection} />
+          )}
+        </main>
       </div>
     </div>
   )
