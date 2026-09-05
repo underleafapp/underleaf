@@ -6,6 +6,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.clearAllTimers()
   vi.useRealTimers()
 })
 
@@ -47,6 +49,19 @@ describe("ClientLogger", () => {
     logger.info("msg", { key: "val" })
 
     expect(spy).toHaveBeenCalledWith(expect.stringContaining('"key"'))
+    spy.mockRestore()
+  })
+
+  it("is safe to import and use from a Worker without window", async () => {
+    vi.resetModules()
+    vi.stubGlobal("window", undefined)
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {})
+
+    const { logger } = await import("@/lib/client-logger")
+
+    expect(() => logger.debug("worker telemetry")).not.toThrow()
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining("worker telemetry"))
+    expect(vi.getTimerCount()).toBe(0)
     spy.mockRestore()
   })
 })
