@@ -5,7 +5,7 @@ import type React from "react"
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: any) => ({ options }),
-  Link: ({ children, ...props }: any) => <a {...props}>{children}</a>,
+  Link: ({ children, to, ...props }: any) => <a href={to} {...props}>{children}</a>,
   lazyRouteComponent: (fn: any) => fn,
 }))
 
@@ -49,10 +49,6 @@ vi.mock("@/lib/use-media-query", () => ({
 
 vi.mock("@/lib/utils", () => ({
   cn: (...args: any[]) => args.filter(Boolean).join(" "),
-}))
-
-vi.mock("@/components/app-sidebar", () => ({
-  AppSidebar: () => <div data-testid="app-sidebar" />,
 }))
 
 vi.mock("recharts", () => ({
@@ -200,9 +196,10 @@ function getSectionNavButtons() {
 }
 
 describe("SettingsPage", () => {
-  it("renders the sidebar and section navigation", () => {
+  it("renders settings tabs in place of the app sidebar", () => {
     renderPage()
-    expect(screen.getAllByTestId("app-sidebar").length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByTestId("app-sidebar")).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Back to documents" })).toHaveAttribute("href", "/home")
     const navButtons = getSectionNavButtons()
     expect(navButtons.length).toBe(4)
     expect(navButtons[0]).toHaveTextContent("Account")
@@ -461,10 +458,10 @@ describe("SettingsPage", () => {
       expect(screen.getByText("Billing")).toBeInTheDocument()
     })
 
-    it("shows hamburger button on mobile", () => {
+    it("shows a top-level back button on mobile", () => {
       vi.mocked(useBreakpoint).mockReturnValue(true)
       renderPage()
-      expect(screen.getByLabelText("Open navigation")).toBeInTheDocument()
+      expect(screen.getByRole("link", { name: "Back to documents" })).toHaveAttribute("href", "/home")
     })
 
     it("drills down to section content when a nav item is clicked on mobile", async () => {
@@ -472,15 +469,15 @@ describe("SettingsPage", () => {
       renderPage()
       await userEvent.click(screen.getByText("AI & Usage"))
       expect(screen.getByText("AI & Usage")).toBeInTheDocument()
-      expect(screen.getByLabelText("Back")).toBeInTheDocument()
+      expect(screen.getByLabelText("Back to settings")).toBeInTheDocument()
     })
 
     it("goes back from drilldown when back button is clicked", async () => {
       vi.mocked(useBreakpoint).mockReturnValue(true)
       renderPage()
       await userEvent.click(screen.getByText("Privacy"))
-      expect(screen.getByLabelText("Back")).toBeInTheDocument()
-      await userEvent.click(screen.getByLabelText("Back"))
+      expect(screen.getByLabelText("Back to settings")).toBeInTheDocument()
+      await userEvent.click(screen.getByLabelText("Back to settings"))
       expect(screen.getByText("Account")).toBeInTheDocument()
       expect(screen.getByText("Privacy")).toBeInTheDocument()
       expect(screen.getByText("AI & Usage")).toBeInTheDocument()
