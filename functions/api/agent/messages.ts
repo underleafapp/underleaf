@@ -1,3 +1,5 @@
+import type { SessionMessagePart } from "./types"
+
 // Attachment marker line appended by the chat input: "--- Image: <url> ---".
 const IMAGE_REFERENCE_LINE_RE = /^---\s*image:[^\n]*\n?/gim
 
@@ -31,7 +33,7 @@ export function sanitizeMessages(messages: any[]): any[] {
             textParts.push(stripImagesFromText(part.text))
           } else if (part.type === "image" || part.type === "file") {
             textParts.push("[attachment]")
-          } else if (part.type === "image_ref" || part.type === "image_data") {
+          } else if (part.type === "image_ref" || part.type === "image_data" || part.type === "file_ref" || part.type === "file_data") {
             // Keep structured image parts so multimodal providers can receive
             // the pixels. Persistence strips image_data back to image_ref.
             imageParts.push(part)
@@ -79,6 +81,103 @@ export function sanitizeMessages(messages: any[]): any[] {
 
     return msg
   })
+}
+
+/**
+ * Build the small, stable summary used in the provider system prompt.  The
+ * complete document is intentionally not copied into every model request:
+ * document tools are the source of truth and can read the node(s) they need.
+ * Text previews are useful for locating a node, but are bounded so a single
+ * pasted code block cannot consume the turn context.
+ */
+export function buildDocumentManifest(content: unknown[], maxNodes = 500, previewChars = 180): string {
+  if (!Array.isArray(content)) return "nodes=0"
+
+  const textPreview = (value: unknown): string => {
+    if (!value || typeof value !== "object") return ""
+    const node = value as Record<string, unknown>
+    const parts: string[] = []
+    if (typeof node.text === "string") parts.push(node.text)
+    if (Array.isArray(node.children)) {
+      for (const child of node.children) {
+        if (parts.join(" ").length >= previewChars) break
+        parts.push(textPreview(child))
+      }
+    }
+    return parts.join(" ").replace(/\s+/g, " ").trim().slice(0, previewChars)
+  }
+
+  const rows = content.slice(0, maxNodes).map((raw, index) => {
+    const node = raw && typeof raw === "object" ? raw as Record<string, unknown> : {}
+    const id = typeof node.id === "string" ? node.id : `missing-id-${index}`
+    const type = typeof node.type === "string" ? node.type : "unknown"
+    const children = Array.isArray(node.children) ? node.children.length : 0
+    const preview = textPreview(node)
+    return `${index + 1}. ${id} | ${type} | children=${children}${preview ? ` | ${preview}` : ""}`
+  })
+  if (content.length > maxNodes) rows.push(`... ${content.length - maxNodes} more top-level nodes (use readDocument with ids/ranges)`)
+  return `nodes=${content.length}\n${rows.join("\n")}`
+}
+
+/**
+ * Bound conversation history by serialized UTF-8 size while keeping assistant
+ * tool calls together with all of their immediate tool results.  Splitting a
+ * tool group produces provider-invalid history and is worse than dropping an
+ * older turn. The newest user turn is always retained, even if its attachment
+ * data is larger than the nominal budget.
+ */
+export function boundProviderMessages<T extends { role?: string; content?: unknown }>(
+  messages: T[],
+  options: { maxBytes?: number; maxMessages?: number } = {},
+): T[] {
+  const maxBytes = options.maxBytes ?? 240_000
+  const maxMessages = options.maxMessages ?? 60
+  if (!Array.isArray(messages) || messages.length === 0) return []
+
+  const sizeOf = (value: unknown): number => {
+    try { return new TextEncoder().encode(JSON.stringify(value)).byteLength } catch { return Number.MAX_SAFE_INTEGER }
+  }
+  const units: T[][] = []
+  for (let index = 0; index < messages.length;) {
+    const message = messages[index]
+    if (message?.role === "assistant" && Array.isArray(message.content) && message.content.some((part: any) => part?.type === "tool-call")) {
+      const unit = [message]
+      let cursor = index + 1
+      while (cursor < messages.length && messages[cursor]?.role === "tool") {
+        unit.push(messages[cursor])
+        cursor++
+      }
+      units.push(unit)
+      index = cursor
+    } else {
+      units.push([message])
+      index++
+    }
+  }
+
+  const selected: T[][] = []
+  let bytes = 0
+  let count = 0
+  // Always retain the newest unit: it contains the active user request and
+  // may legally exceed the nominal budget because dropping it would execute a
+  // different request. Then fill older complete units backwards.
+  const newest = units[units.length - 1]
+  if (newest) {
+    selected.push(newest)
+    bytes += sizeOf(newest)
+    count += newest.length
+  }
+  for (let index = units.length - 2; index >= 0; index--) {
+    const unit = units[index]
+    if (count + unit.length > maxMessages) continue
+    const unitBytes = sizeOf(unit)
+    if (bytes + unitBytes > maxBytes) continue
+    selected.push(unit)
+    bytes += unitBytes
+    count += unit.length
+  }
+  selected.sort((a, b) => messages.indexOf(a[0]) - messages.indexOf(b[0]))
+  return selected.flat()
 }
 
 /**
@@ -146,7 +245,7 @@ export function repairToolCallOrdering(messages: any[]): any[] {
 
     // Assistant message with tool-call parts — start (or replace) a pending group.
     if (msg.role === "assistant" && Array.isArray(msg.content) &&
-        msg.content.some(p => p && typeof p === "object" && p.type === "tool-call")) {
+        msg.content.some((p: any) => p && typeof p === "object" && p.type === "tool-call")) {
       flush()
       const ids = new Map<string, number>()
       const keptParts: any[] = []

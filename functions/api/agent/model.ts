@@ -1,7 +1,9 @@
 import type { Provider, Env, StreamChunk } from "./types"
 import { DEFAULT_MODELS, OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST, DEEPSEEK_BASE_URL, PREMIUM_AGENT_MODEL } from "./types"
 import { stripImagesFromText } from "./messages"
+import { isSupportedAttachmentContentType } from "./media"
 import type { Logger } from "../utils/logger"
+import type { ChatCompletionChunk } from "openai/resources/chat/completions/completions"
 
 interface StreamResponseResult {
   textContent: string
@@ -9,6 +11,88 @@ interface StreamResponseResult {
   toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>
   usage: { promptTokens: number; completionTokens: number; totalTokens: number }
   finishReason: string
+}
+
+export type AgentModelErrorCode =
+  | "AGENT_ABORTED"
+  | "MODEL_TIMEOUT"
+  | "MODEL_RATE_LIMITED"
+  | "MODEL_UNAVAILABLE"
+  | "MODEL_EMPTY_RESPONSE"
+  | "MODEL_MALFORMED_TOOL_CALL"
+  | "MODEL_UNSUPPORTED_FINISH_REASON"
+  | "MODEL_ATTACHMENT_UNAVAILABLE"
+  | "MODEL_MEDIA_UNSUPPORTED"
+
+/** Stable provider failures that the API can safely expose to clients. */
+export class AgentModelError extends Error {
+  readonly code: AgentModelErrorCode
+  readonly retryable: boolean
+  readonly status?: number
+
+  constructor(code: AgentModelErrorCode, message: string = code, options?: { retryable?: boolean; status?: number; cause?: unknown }) {
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause })
+    this.name = "AgentModelError"
+    this.code = code
+    this.retryable = options?.retryable ?? (
+      code === "AGENT_ABORTED"
+      || code === "MODEL_TIMEOUT"
+      || code === "MODEL_RATE_LIMITED"
+      || code === "MODEL_UNAVAILABLE"
+    )
+    this.status = options?.status
+  }
+}
+
+export function createAgentAbortError(): AgentModelError {
+  return new AgentModelError("AGENT_ABORTED", "AGENT_ABORTED")
+}
+
+/** Collapse SDK/provider-specific errors into a stable public outcome. */
+export function normalizeAgentModelError(error: unknown): AgentModelError {
+  if (error instanceof AgentModelError) return error
+  const candidate = error as { status?: unknown; name?: unknown; message?: unknown } | null
+  const message = typeof candidate?.message === "string" ? candidate.message : String(error ?? "")
+  const status = typeof candidate?.status === "number" ? candidate.status : undefined
+  if (isAbortLike(error)) return createAgentAbortError()
+  if (candidate?.name === "TimeoutError" || candidate?.name === "APIConnectionTimeoutError" || /timed? ?out|timeout/i.test(message)) {
+    return new AgentModelError("MODEL_TIMEOUT", "The AI model took too long to respond.", { retryable: true, status })
+  }
+  if (status === 429 || /429|rate limit|quota|too many requests/i.test(message)) {
+    return new AgentModelError("MODEL_RATE_LIMITED", "The AI model is temporarily rate limited.", { retryable: true, status })
+  }
+  if (status === 408 || status === 409 || (status !== undefined && status >= 500) || /unavailable|overloaded|connection|network/i.test(message)) {
+    return new AgentModelError("MODEL_UNAVAILABLE", "The AI model is temporarily unavailable.", { retryable: true, status })
+  }
+  return new AgentModelError("MODEL_UNAVAILABLE", "The AI model could not complete this turn.", { retryable: false, status, cause: error })
+}
+
+function isAbortLike(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false
+  const candidate = error as { name?: unknown; code?: unknown; message?: unknown }
+  return candidate.name === "AbortError" || candidate.code === "ABORT_ERR" || candidate.message === "AGENT_ABORTED"
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw createAgentAbortError()
+}
+
+/** Backwards-compatible provider selector for callers still on the v1 API. */
+export function selectProvider(
+  modelPreference: string,
+  options: { hasOpenAI: boolean; hasGemini: boolean; hasDeepSeek: boolean; userPlan?: string },
+): { provider: Provider; modelName?: string } {
+  const { hasOpenAI, hasGemini, userPlan } = options
+  if (modelPreference === "auto") {
+    if (userPlan === "premium") return { provider: "openai", modelName: PREMIUM_AGENT_MODEL }
+    if (hasOpenAI) return { provider: "openai" }
+    if (hasGemini) return { provider: "gemini" }
+    return { provider: "openai" }
+  }
+  if (OPENAI_MODELS_LIST.includes(modelPreference)) return { provider: "openai", modelName: modelPreference }
+  if (GEMINI_MODELS_LIST.includes(modelPreference)) return { provider: "gemini", modelName: modelPreference }
+  if (DEEPSEEK_MODELS_LIST.includes(modelPreference)) return { provider: "deepseek", modelName: modelPreference }
+  return { provider: "openai" }
 }
 
 interface StreamResponseParams {
@@ -88,10 +172,10 @@ function createCallSignal(
 function withAuxTimeout<T>(promise: Promise<T>, parent?: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     if (parent?.aborted) {
-      reject(createTimeoutError())
+      reject(createAgentAbortError())
       return
     }
-    const onAbort = () => reject(createTimeoutError())
+    const onAbort = () => reject(createAgentAbortError())
     parent?.addEventListener("abort", onAbort, { once: true })
     const timer = setTimeout(() => reject(createTimeoutError()), AUX_CALL_TIMEOUT_MS)
     promise.then(
@@ -104,6 +188,41 @@ function withAuxTimeout<T>(promise: Promise<T>, parent?: AbortSignal): Promise<T
         clearTimeout(timer)
         parent?.removeEventListener("abort", onAbort)
         reject(err)
+      },
+    )
+  })
+}
+
+/** Race SDK calls that do not accept an AbortSignal (notably Gemini) against
+ * the turn signal so cancellation and the hard deadline do not wait for the
+ * provider promise to settle. The underlying SDK request may finish in the
+ * background, but no result can reach the turn after this promise rejects. */
+function withParentAbort<T>(promise: Promise<T>, parent?: AbortSignal): Promise<T> {
+  if (!parent) return promise
+  return new Promise<T>((resolve, reject) => {
+    if (parent.aborted) {
+      reject(createAgentAbortError())
+      return
+    }
+    let settled = false
+    const onAbort = () => {
+      if (settled) return
+      settled = true
+      reject(createAgentAbortError())
+    }
+    parent.addEventListener("abort", onAbort, { once: true })
+    promise.then(
+      (value) => {
+        if (settled) return
+        settled = true
+        parent.removeEventListener("abort", onAbort)
+        resolve(value)
+      },
+      (error) => {
+        if (settled) return
+        settled = true
+        parent.removeEventListener("abort", onAbort)
+        reject(error)
       },
     )
   })
@@ -145,34 +264,6 @@ function mapReasoningEffort(effort: string | undefined): {
   return { openaiEffort: "medium", geminiThinking: true, deepseek: { thinking: "enabled", effort: "low" } }
 }
 
-export function selectProvider(
-  modelPreference: string,
-  options: { hasOpenAI: boolean; hasGemini: boolean; hasDeepSeek: boolean; userPlan?: string },
-): { provider: Provider; modelName?: string } {
-  const { hasOpenAI, hasGemini, hasDeepSeek, userPlan } = options
-
-  if (modelPreference === "auto") {
-    // Premium agent chat is pinned to Luna. This is intentionally independent
-    // of any legacy DeepSeek configuration still present in the environment.
-    if (userPlan === "premium") return { provider: "openai", modelName: PREMIUM_AGENT_MODEL }
-    if (hasOpenAI) return { provider: "openai" }
-    if (hasGemini) return { provider: "gemini" }
-    return { provider: "openai" }
-  }
-
-  if (OPENAI_MODELS_LIST.includes(modelPreference)) {
-    return { provider: "openai", modelName: modelPreference }
-  }
-  if (GEMINI_MODELS_LIST.includes(modelPreference)) {
-    return { provider: "gemini", modelName: modelPreference }
-  }
-  if (DEEPSEEK_MODELS_LIST.includes(modelPreference)) {
-    return { provider: "deepseek", modelName: modelPreference }
-  }
-
-  return { provider: "openai" }
-}
-
 export function getApiKeys(env: Env, provider: Provider): string[] {
   if (provider === "openai") {
     const keys = typeof env.OPENAI_API_KEYS === "string"
@@ -192,6 +283,67 @@ export function getApiKeys(env: Env, provider: Provider): string[] {
     ? env.GEMINI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
     : env.GEMINI_API_KEY ? [env.GEMINI_API_KEY] : []
   return keys
+}
+
+export type AgentModelResolution =
+  | { ok: true; provider: "openai" | "gemini"; modelName: string; apiKeys: string[] }
+  | { ok: false; error: "MODEL_UNAVAILABLE" | "PREMIUM_REQUIRED" }
+
+/** Candidate routes in preference order. Free auto mode can fail over from
+ * OpenAI to Gemini; premium auto remains pinned to Luna as advertised. */
+export function resolveAgentModelCandidates(
+  modelPreference: string,
+  userPlan: string,
+  env: Env,
+): Array<Extract<AgentModelResolution, { ok: true }>> {
+  const primary = resolveAgentModel(modelPreference, userPlan, env)
+  if (!primary.ok) return []
+  if (userPlan !== "free" || modelPreference !== "auto") return [primary]
+  const candidates: Array<Extract<AgentModelResolution, { ok: true }>> = [primary]
+  const fallbackKeys = getApiKeys(env, "gemini")
+  if (primary.provider !== "gemini" && fallbackKeys.length > 0) {
+    candidates.push({ ok: true, provider: "gemini", modelName: getDefaultModel("gemini", false, env), apiKeys: fallbackKeys })
+  }
+  return candidates
+}
+
+/**
+ * The single agent-routing policy. The client currently always requests
+ * `auto`, but keeping the preference parameter here makes invalid or legacy
+ * callers deterministic instead of letting validation and execution drift.
+ */
+export function resolveAgentModel(
+  modelPreference: string,
+  userPlan: string,
+  env: Env,
+): AgentModelResolution {
+  const openaiKeys = getApiKeys(env, "openai")
+  const geminiKeys = getApiKeys(env, "gemini")
+
+  if (userPlan === "premium") {
+    if (modelPreference !== "auto" && modelPreference !== PREMIUM_AGENT_MODEL) {
+      return { ok: false, error: "MODEL_UNAVAILABLE" }
+    }
+    return openaiKeys.length > 0
+      ? { ok: true, provider: "openai", modelName: PREMIUM_AGENT_MODEL, apiKeys: openaiKeys }
+      : { ok: false, error: "MODEL_UNAVAILABLE" }
+  }
+
+  if (modelPreference !== "auto") {
+    // Model selection is not exposed for free accounts. Reject the premium
+    // identifier distinctly so callers can present the existing upgrade UI.
+    return modelPreference === PREMIUM_AGENT_MODEL
+      ? { ok: false, error: "PREMIUM_REQUIRED" }
+      : { ok: false, error: "MODEL_UNAVAILABLE" }
+  }
+
+  if (openaiKeys.length > 0) {
+    return { ok: true, provider: "openai", modelName: getDefaultModel("openai", false, env), apiKeys: openaiKeys }
+  }
+  if (geminiKeys.length > 0) {
+    return { ok: true, provider: "gemini", modelName: getDefaultModel("gemini", false, env), apiKeys: geminiKeys }
+  }
+  return { ok: false, error: "MODEL_UNAVAILABLE" }
 }
 
 export function getDefaultModel(provider: Provider, cheap: boolean, env?: Env): string {
@@ -224,6 +376,9 @@ export function convertToOpenAIMessages(systemPrompt: string, messages: any[], p
             content.push({ type: "image_url", image_url: { url: rawUrl } })
           } else if (part.type === "image_ref" && typeof part.url === "string") {
             content.push({ type: "image_url", image_url: { url: part.url } })
+          } else if ((part.type === "file_data" || part.type === "file_url") && (typeof part.data === "string" || typeof part.url === "string")) {
+            const fileData = typeof part.data === "string" ? part.data : part.url
+            content.push({ type: "file", file: { filename: part.filename || "attachment.pdf", file_data: fileData } })
           }
         }
         result.push({ role: "user", content: content.length > 0 ? content : [{ type: "text", text: "" }] })
@@ -302,7 +457,7 @@ export function convertToGeminiMessages(systemPrompt: string, messages: any[]): 
         for (const part of msg.content ?? []) {
           if (!part || typeof part !== "object") continue
           if (part.type === "text" && typeof part.text === "string") parts.push({ text: stripImagesFromText(part.text) })
-          if ((part.type === "image_data" || part.type === "image_url") && (typeof part.data === "string" || typeof part.url === "string")) {
+          if ((part.type === "image_data" || part.type === "image_url" || part.type === "file_data") && (typeof part.data === "string" || typeof part.url === "string")) {
             const raw = typeof part.data === "string" ? part.data : (part.url as string)
             const match = raw.match(/^data:([^;]+);base64,(.+)$/s)
             if (match) parts.push({ inlineData: { mimeType: part.contentType || match[1], data: match[2] } })
@@ -387,6 +542,64 @@ export function convertToGeminiTools(toolDefs: any[]): any[] {
   }]
 }
 
+/**
+ * Validate that all referenced files were owner-scoped and hydrated before a
+ * provider request. Relative upload URLs are capability references for the
+ * application, not media URLs a provider may fetch.
+ */
+export function validateProviderMedia(provider: Provider, messages: any[]): void {
+  for (const message of messages) {
+    if (!Array.isArray(message?.content)) continue
+    for (const part of message.content) {
+      if (!part || typeof part !== "object") continue
+      const type = (part as { type?: unknown }).type
+      if (type === "image_ref" || type === "file_ref") {
+        throw new AgentModelError(
+          "MODEL_ATTACHMENT_UNAVAILABLE",
+          "An attachment could not be loaded for this agent turn.",
+          { retryable: true },
+        )
+      }
+      if (type !== "image_data" && type !== "file_data") continue
+      const data = typeof part.data === "string" ? part.data : ""
+      const contentType = typeof part.contentType === "string" ? part.contentType.split(";", 1)[0].toLowerCase() : ""
+      if (!data.startsWith("data:") || !/^data:[^;]+;base64,[A-Za-z0-9+/=\s]+$/s.test(data)) {
+        throw new AgentModelError("MODEL_ATTACHMENT_UNAVAILABLE", "An attachment could not be loaded for this agent turn.", { retryable: true })
+      }
+      if (!contentType) {
+        throw new AgentModelError("MODEL_ATTACHMENT_UNAVAILABLE", "Attachment media type is missing.", { retryable: false })
+      }
+      if (!isSupportedAttachmentContentType(contentType)) {
+        throw new AgentModelError("MODEL_MEDIA_UNSUPPORTED", "This attachment media type is not supported.", { retryable: false })
+      }
+      if (type === "image_data" && provider === "deepseek") {
+        throw new AgentModelError("MODEL_MEDIA_UNSUPPORTED", "This model does not support image attachments.", { retryable: false })
+      }
+      if (type === "image_data" && !contentType.startsWith("image/")) {
+        throw new AgentModelError("MODEL_MEDIA_UNSUPPORTED", "Image data has an unsupported media type.", { retryable: false })
+      }
+      if (type === "file_data" && contentType !== "application/pdf") {
+        throw new AgentModelError("MODEL_MEDIA_UNSUPPORTED", "Only PDF attachments are supported by the agent.", { retryable: false })
+      }
+      if (type === "file_data" && provider === "gemini") {
+        // Gemini's inlineData supports PDFs only on models with document
+        // inputs. The configured flash route does; retain this check here so
+        // adding a text-only model cannot silently drop the file.
+        if (!modelNameSupportsPdf("gemini")) {
+          throw new AgentModelError("MODEL_MEDIA_UNSUPPORTED", "This model does not support PDF attachments.", { retryable: false })
+        }
+      }
+      if (contentType && !data.toLowerCase().startsWith("data:" + contentType + ";")) {
+        throw new AgentModelError("MODEL_ATTACHMENT_UNAVAILABLE", "Attachment metadata does not match its data.", { retryable: false })
+      }
+    }
+  }
+}
+
+function modelNameSupportsPdf(provider: Provider): boolean {
+  return provider === "openai" || provider === "gemini"
+}
+
 export async function streamOpenAI(
   params: StreamResponseParams,
 ): Promise<StreamResponseResult> {
@@ -444,10 +657,11 @@ export async function streamOpenAI(
   const reasoningTextParts: string[] = []
 
   try {
-    const stream = await openai.chat.completions.create(createParams, { signal: call.signal })
+    throwIfAborted(signal)
+    const stream = await openai.chat.completions.create(createParams, { signal: call.signal }) as unknown as AsyncIterable<ChatCompletionChunk>
 
     for await (const chunk of stream) {
-      if (signal?.aborted) break
+      throwIfAborted(signal)
       call.reset()
 
       const choice = chunk.choices?.[0]
@@ -499,9 +713,10 @@ export async function streamOpenAI(
       }
     }
   } catch (err: any) {
-    if (err?.name === "AbortError" || err?.name === "TimeoutError" || err?.name === "APIConnectionTimeoutError") {
+    if (isAbortLike(err) || err?.name === "TimeoutError" || err?.name === "APIConnectionTimeoutError") {
       if (signal?.aborted) {
         logger.warn("OpenAI stream aborted")
+        throw createAgentAbortError()
       } else {
         // The per-call silence deadline fired while the turn is healthy —
         // surface as a transient timeout so run-agent rotates/falls back.
@@ -517,13 +732,25 @@ export async function streamOpenAI(
 
   const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
   for (const [, tc] of accumulatedToolCalls) {
+    if (!tc.id || !tc.name || !tc.args.trim()) {
+      throw new AgentModelError("MODEL_MALFORMED_TOOL_CALL", "The model returned an incomplete tool call.", { retryable: true })
+    }
     try {
       const parsed = JSON.parse(tc.args)
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Tool arguments must be an object")
       toolCalls.push({ id: tc.id, name: tc.name, args: parsed })
     } catch (e) {
       logger.warn("[model] failed to parse tool call args", { error: e, toolName: tc.name })
-      toolCalls.push({ id: tc.id, name: tc.name, args: {} })
+      throw new AgentModelError("MODEL_MALFORMED_TOOL_CALL", "The model returned malformed tool arguments.", { retryable: true, cause: e })
     }
+  }
+
+  const supportedFinishReasons = new Set(["stop", "tool_calls", "function_call", "length"])
+  if (!supportedFinishReasons.has(finishReason)) {
+    throw new AgentModelError("MODEL_UNSUPPORTED_FINISH_REASON", "The model ended with an unsupported outcome.", { retryable: false })
+  }
+  if (textParts.join("").trim().length === 0 && toolCalls.length === 0) {
+    throw new AgentModelError("MODEL_EMPTY_RESPONSE", "The model returned no usable response.", { retryable: true })
   }
 
   return { textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason }
@@ -536,6 +763,7 @@ export async function streamGemini(
 
   const { GoogleGenAI } = await import("@google/genai")
   const ai = new GoogleGenAI({ apiKey })
+  throwIfAborted(signal)
 
   const { contents, systemInstruction } = convertToGeminiMessages(systemPrompt, messages)
   const geminiTools = tools.length > 0 ? convertToGeminiTools(tools) : undefined
@@ -543,7 +771,7 @@ export async function streamGemini(
   const { geminiThinking } = mapReasoningEffort(reasoningEffort)
   const reasoningSupported = supportsReasoning(modelName, "gemini")
 
-  const response = await ai.models.generateContentStream({
+  const response = await withParentAbort(ai.models.generateContentStream({
     model: modelName,
     contents,
     config: {
@@ -552,7 +780,8 @@ export async function streamGemini(
       temperature: 0.4,
       ...(reasoningSupported && geminiThinking ? { thinkingConfig: { includeThoughts: true } } : {}),
     },
-  })
+  }), signal)
+  throwIfAborted(signal)
 
   // The Google SDK cannot take an AbortSignal, so enforce the silence
   // deadline by racing the consumption loop against a resettable timer.
@@ -575,12 +804,14 @@ export async function streamGemini(
       let finishReason = "stop"
       let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
       const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
+      const seenToolCalls = new Set<string>()
       const textParts: string[] = []
       const reasoningTextParts: string[] = []
 
       try {
         for await (const chunk of response) {
-          if (signal?.aborted || settled) break
+          if (signal?.aborted) throw createAgentAbortError()
+          if (settled) break
           arm()
 
           if (chunk.text && !settled) {
@@ -598,12 +829,23 @@ export async function streamGemini(
             }
           }
 
+          const candidateFinishReason = chunk.candidates?.[0]?.finishReason
+          if (typeof candidateFinishReason === "string") finishReason = candidateFinishReason.toLowerCase()
+
           if (chunk.functionCalls) {
             for (const fc of chunk.functionCalls) {
+              const name = typeof fc.name === "string" ? fc.name : ""
+              const args = fc.args
+              if (!name || !args || typeof args !== "object" || Array.isArray(args)) {
+                throw new AgentModelError("MODEL_MALFORMED_TOOL_CALL", "The model returned malformed tool arguments.", { retryable: true })
+              }
+              const key = (fc.id || name + ":" + JSON.stringify(args)) as string
+              if (seenToolCalls.has(key)) continue
+              seenToolCalls.add(key)
               toolCalls.push({
                 id: fc.id || `fc_${crypto.randomUUID().slice(0, 8)}`,
-                name: fc.name || "unknown",
-                args: (fc.args as Record<string, unknown>) || {},
+                name,
+                args: args as Record<string, unknown>,
               })
             }
           }
@@ -618,9 +860,10 @@ export async function streamGemini(
         }
         resolve({ textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason })
       } catch (err: any) {
-        if (err?.name === "AbortError") {
+        if (isAbortLike(err) || err?.name === "AbortError") {
           logger.warn("Gemini stream aborted")
-          resolve({ textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason })
+          if (signal?.aborted) reject(createAgentAbortError())
+          else resolve({ textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason })
         } else {
           reject(err)
         }
@@ -630,6 +873,14 @@ export async function streamGemini(
     })()
   })
 
+  const supportedFinishReasons = new Set(["stop", "tool_calls", "function_call", "length", ""])
+  const normalizedFinishReason = result.finishReason.toLowerCase()
+  if (!supportedFinishReasons.has(normalizedFinishReason)) {
+    throw new AgentModelError("MODEL_UNSUPPORTED_FINISH_REASON", "The model ended with an unsupported outcome.", { retryable: false })
+  }
+  if (result.textContent.trim().length === 0 && result.toolCalls.length === 0) {
+    throw new AgentModelError("MODEL_EMPTY_RESPONSE", "The model returned no usable response.", { retryable: true })
+  }
   return result
 }
 
@@ -718,7 +969,7 @@ export async function verifyDocumentState(
       onUsage?.(response.usageMetadata?.totalTokenCount ?? 0)
     }
   } catch (err: any) {
-    if (err?.name === "AbortError" || err?.name === "MODEL_TIMEOUT") return { ok: true, issues: [] }
+    if (err?.name === "AbortError" || err?.name === "MODEL_TIMEOUT" || err?.code === "AGENT_ABORTED" || err?.code === "MODEL_TIMEOUT") return { ok: true, issues: [] }
     throw err
   }
 

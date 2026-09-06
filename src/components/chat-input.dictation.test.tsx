@@ -25,8 +25,7 @@ vi.mock("@/lib/image-compression", () => ({
 }))
 
 vi.mock("@/lib/ocr", () => ({
-  extractFileText: vi.fn().mockResolvedValue("extracted text"),
-  serverOcrImage: vi.fn().mockResolvedValue(null),
+  extractAgentAttachmentText: vi.fn().mockResolvedValue("extracted text"),
 }))
 
 import { ChatInput } from "./chat-input"

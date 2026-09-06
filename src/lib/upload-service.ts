@@ -2,7 +2,7 @@ import { getApiUrl } from "@/lib/api-url"
 import { useAuthStore } from "@/lib/auth-store"
 import { compressImage, isHeicFile, HEIC_UNSUPPORTED_MESSAGE, type CompressOptions } from "@/lib/image-compression"
 
-export type UploadType = "draft-image" | "chat-image"
+export type UploadType = "draft-image" | "chat-image" | "chat-attachment"
 
 export interface UploadResult {
   url: string
@@ -44,7 +44,7 @@ function isRetryableError(err: unknown): boolean {
 }
 
 async function compressBeforeUpload(file: File, opts: UploadOptions): Promise<File> {
-  if (!opts.compress) return file
+  if (!opts.compress || !file.type.startsWith("image/")) return file
   if (file.type === "image/svg+xml" || file.type === "image/gif") return file
   if (!isHeicFile(file) && file.size < 100 * 1024) return file
 

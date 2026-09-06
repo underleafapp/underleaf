@@ -7,11 +7,6 @@ vi.mock("@/lib/image-compression", () => ({
   assertImageDecodable: vi.fn().mockResolvedValue(undefined),
 }))
 
-vi.mock("@/lib/ocr", () => ({
-  extractFileText: vi.fn().mockResolvedValue("extracted text"),
-  serverOcrImage: vi.fn().mockResolvedValue(null),
-}))
-
 vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: any) => <div>{children}</div>,
   DropdownMenuTrigger: ({ children }: any) => <div>{children}</div>,
@@ -116,7 +111,7 @@ describe("ChatInput", () => {
     const heicFile = new File(["heic-data"], "IMG_0001.HEIC", { type: "image/heic" })
     await user.upload(fileInput, heicFile)
     expect(await screen.findByText("IMG_0001.HEIC")).toBeInTheDocument()
-    expect(screen.getByText(/^Image ·/)).toBeInTheDocument()
+    expect(screen.getByText(/^Ready · Image ·/)).toBeInTheDocument()
   })
 
   it("rejects HEIC attachments the browser cannot decode", async () => {
@@ -148,11 +143,9 @@ describe("ChatInput", () => {
     const pngFile = new File(["data"], "photo.png", { type: "image/png" })
     await user.upload(fileInput, pngFile)
 
-    await waitFor(() => expect(getSendButton()).toBeEnabled())
-    await user.click(getSendButton())
-
     expect(await screen.findByText("Uploading 45%")).toBeInTheDocument()
-    expect(getSendButton().querySelector("svg.animate-spin")).toBeTruthy()
+    expect(document.querySelector('[data-slot="attachment"][data-state="uploading"] [data-slot="attachment-title"]')).toHaveClass("group-data-[state=uploading]/attachment:shimmer")
+    expect(getSendButton()).toBeDisabled()
     expect(screen.getByRole("button", { name: "Remove photo.png" })).toBeDisabled()
     expect(onSend).not.toHaveBeenCalled()
 
@@ -161,14 +154,16 @@ describe("ChatInput", () => {
       await Promise.resolve()
     })
 
+    await waitFor(() => expect(getSendButton()).toBeEnabled())
+    await user.click(getSendButton())
     await waitFor(() => expect(onSend).toHaveBeenCalled())
     expect(onSend).toHaveBeenCalledWith(
-      expect.stringContaining("--- Image: /api/uploads/abc ---"),
+      "Please review the attached image.",
       expect.anything(),
     )
   })
 
-  it("does not send failed image uploads and retries them on the next send", async () => {
+  it("does not send failed image uploads and retries them in place", async () => {
     const onUploadImage = vi.fn()
       .mockRejectedValueOnce(new Error("upload failed"))
       .mockResolvedValueOnce("/api/uploads/retried-image")
@@ -179,18 +174,16 @@ describe("ChatInput", () => {
     const pngFile = new File(["data"], "photo.png", { type: "image/png" })
     await user.upload(fileInput, pngFile)
 
-    await waitFor(() => expect(getSendButton()).toBeEnabled())
-    await user.click(getSendButton())
-
-    expect(await screen.findByText(/upload failed.*retry sending/i)).toBeInTheDocument()
+    expect(await screen.findByText(/upload failed.*select it again/i)).toBeInTheDocument()
     expect(onSend).not.toHaveBeenCalled()
     expect(onUploadImage).toHaveBeenCalledTimes(1)
 
+    await user.click(screen.getByRole("button", { name: "Retry photo.png" }))
+    await waitFor(() => expect(getSendButton()).toBeEnabled())
     await user.click(getSendButton())
     await waitFor(() => expect(onSend).toHaveBeenCalledOnce())
     const [message, attachments] = onSend.mock.calls[0] as [string, Array<{ preview: string }>]
-    expect(message).toContain("--- From: photo.png ---")
-    expect(message).toContain("--- Image: /api/uploads/retried-image ---")
+    expect(message).toBe("Please review the attached image.")
     expect(attachments[0].preview).toBe("/api/uploads/retried-image")
     expect(onUploadImage).toHaveBeenCalledTimes(2)
   })

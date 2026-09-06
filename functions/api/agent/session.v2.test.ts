@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { createSession, loadSession, saveSession } from "./session"
+import { createSession, loadSession, saveSession, validateSessionDraft } from "./session"
 
 const row = {
   id: "session-1",
@@ -107,7 +107,9 @@ describe("V2 agent sessions", () => {
     // Newly-created sessions are stored at revision 1; the final binding is
     // the expected revision used by the optimistic upsert predicate.
     expect(bind.mock.calls[0]?.[21]).toBe(1)
-    expect(bind.mock.calls[0]?.[22]).toBe(0)
+    expect(bind.mock.calls[0]?.[22]).toBe("user-1")
+    expect(bind.mock.calls[0]?.[23]).toBe(session.id)
+    expect(bind.mock.calls[0]?.[24]).toBe(0)
   })
 
   it("rejects stale session saves when the optimistic revision no longer matches", async () => {
@@ -119,5 +121,20 @@ describe("V2 agent sessions", () => {
     }, () => "Untitled")
     session.revision = 3
     expect(await saveSession(db, "user-1", session, { error: vi.fn() } as any)).toBe(false)
+  })
+
+  it("rejects a session reused with a different draft", async () => {
+    const first = vi.fn().mockResolvedValue({ draft_id: "draft-1" })
+    const db = { prepare: vi.fn(() => ({ bind: vi.fn(() => ({ first })) })) } as unknown as D1Database
+    await expect(validateSessionDraft(db, "user-1", "session-1", "draft-2")).resolves.toEqual({
+      ok: false,
+      code: "SESSION_DRAFT_MISMATCH",
+    })
+  })
+
+  it("allows legacy sessions without a draft association", async () => {
+    const first = vi.fn().mockResolvedValue({ draft_id: null })
+    const db = { prepare: vi.fn(() => ({ bind: vi.fn(() => ({ first })) })) } as unknown as D1Database
+    await expect(validateSessionDraft(db, "user-1", "session-1", "draft-1")).resolves.toEqual({ ok: true })
   })
 })

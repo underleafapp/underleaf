@@ -1,15 +1,37 @@
-import { type Session } from "./types"
+import type { Session, SessionMessagePart } from "./types"
 import { CONTINUATION_CLAIM_LEASE_MS, CONTINUATION_TOKEN_TTL_MS, MAX_AUTO_CONTINUATIONS, MAX_MESSAGES, MAX_SESSION_NODES } from "./constants"
 import { repairToolCallOrdering } from "./messages"
 import { documentContentSchema, publishingSchema, variableSchema } from "../utils/document-validation"
 import { validateAgentState } from "./document"
 import type { Logger } from "../utils/logger"
+import { normalizeAgentMessages } from "../../../src/types/agent-protocol"
 
 const SESSION_WRITE_LEASE_MS = 4 * 60 * 1000
 
 export interface SessionWriteClaim {
   exists: boolean
   claimId: string | null
+}
+
+export type SessionDraftValidation =
+  | { ok: true; draftId?: string }
+  | { ok: false; code: "SESSION_NOT_FOUND" | "SESSION_DRAFT_MISMATCH" }
+
+/** Validate owner/draft association before accepting a turn. */
+export async function validateSessionDraft(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+  draftId?: string,
+): Promise<SessionDraftValidation> {
+  const row = await db.prepare(
+    "SELECT draft_id FROM chat_sessions WHERE user_id = ? AND id = ?",
+  ).bind(userId, sessionId).first<{ draft_id?: string | null }>()
+  if (!row) return { ok: false, code: "SESSION_NOT_FOUND" }
+  if (draftId && row.draft_id && row.draft_id !== draftId) {
+    return { ok: false, code: "SESSION_DRAFT_MISMATCH" }
+  }
+  return { ok: true, ...(row.draft_id ? { draftId: row.draft_id } : {}) }
 }
 
 /**
@@ -73,13 +95,15 @@ export async function loadSession(
   } catch {
     return null
   }
-  if (!documentContentSchema.safeParse(savedContent).success) return null
-  let messages: any[]
+  const parsedSavedContent = documentContentSchema.safeParse(savedContent)
+  if (!parsedSavedContent.success) return null
+  let rawMessages: unknown
   try {
-    messages = JSON.parse(row.messages)
+    rawMessages = JSON.parse(row.messages)
   } catch {
-    messages = []
+    rawMessages = []
   }
+  const messages = normalizeAgentMessages(rawMessages) as Session["messages"]
   let publishing: Record<string, unknown>
   try {
     publishing = JSON.parse(row.publishing)
@@ -105,8 +129,11 @@ export async function loadSession(
     revision: typeof row.revision === "number" ? row.revision : 1,
     draftId: row.draft_id ?? undefined,
     messages,
-    content: savedContent,
+    content: parsedSavedContent.data,
     title: typeof row.title === "string" ? row.title : "Untitled Chat",
+    conversationTitle: typeof row.conversation_title === "string" && row.conversation_title.trim()
+      ? row.conversation_title
+      : undefined,
     publishing: publishingSchema.parse(publishing),
     variables: variableSchema.array().parse(variables),
     documentRevision: typeof row.document_revision === "number" ? row.document_revision : undefined,
@@ -114,7 +141,7 @@ export async function loadSession(
     documentDigest: typeof row.document_digest === "string" ? row.document_digest : undefined,
     status: row.status,
     updatedAt: row.updated_at * 1000,
-    compilationFixCount: 0,
+    compilationFixCount: typeof row.compilation_fix_count === "number" ? row.compilation_fix_count : 0,
     turnIndex: row.turn_index ?? 0,
     lessons,
     agentContinuationToken: row.agent_continuation_token ?? null,
@@ -123,8 +150,16 @@ export async function loadSession(
     agentContinuationExpiresAt: row.agent_continuation_expires_at ? row.agent_continuation_expires_at * 1000 : null,
     agentContinuationClaimId: row.agent_continuation_claim_id ?? null,
     agentContinuationClaimedUntil: row.agent_continuation_claimed_until ? row.agent_continuation_claimed_until * 1000 : null,
+    activeTurnId: typeof row.active_turn_id === "string" ? row.active_turn_id : null,
+    activeTurnStatus: row.active_turn_status ?? null,
+    activeTurnErrorCode: typeof row.active_turn_error_code === "string" ? row.active_turn_error_code : null,
+    activeTurnErrorMessage: typeof row.active_turn_error_message === "string" ? row.active_turn_error_message : null,
+    activeTurnUpdatedAt: row.active_turn_updated_at ? row.active_turn_updated_at * 1000 : null,
   }
 
+  if (body.draftId && session.draftId && body.draftId !== session.draftId) {
+    return null
+  }
   if (body.draftId && !session.draftId) {
     session.draftId = body.draftId
   }
@@ -142,8 +177,14 @@ export async function loadSession(
     } else if (!session.title || session.title === "Untitled Document") {
       session.title = extractCleanTitle(body.message)
     }
-    if (body.content !== undefined && documentContentSchema.safeParse(body.content).success) session.content = body.content
-    if (body.publishing !== undefined && publishingSchema.safeParse(body.publishing).success) session.publishing = body.publishing
+    if (body.content !== undefined) {
+      const parsedContent = documentContentSchema.safeParse(body.content)
+      if (parsedContent.success) session.content = parsedContent.data
+    }
+    if (body.publishing !== undefined) {
+      const parsedPublishing = publishingSchema.safeParse(body.publishing)
+      if (parsedPublishing.success) session.publishing = parsedPublishing.data
+    }
     if (body.variables !== undefined && variableSchema.array().safeParse(body.variables).success) session.variables = body.variables as Session["variables"]
     session.documentRevision = body.documentRevision
     session.documentCloudVersion = body.documentCloudVersion
@@ -157,7 +198,7 @@ export function createSession(
   body: { content?: unknown[]; title?: string; publishing?: Record<string, unknown>; variables?: unknown; draftId?: string; documentRevision?: number; documentCloudVersion?: number; documentDigest?: string },
   extractCleanTitle: (msg?: string) => string,
 ): Session {
-  const content = body.content ?? []
+  const content = documentContentSchema.parse(body.content ?? [])
   // A document title is already user-authored metadata. Only derive a title
   // when the caller did not provide one; running an existing title through the
   // prompt-title heuristic would silently change it on the first turn.
@@ -171,7 +212,8 @@ export function createSession(
     messages: [],
     content,
     title,
-    publishing: body.publishing ?? {},
+    conversationTitle: undefined,
+    publishing: publishingSchema.parse(body.publishing ?? {}),
     variables: variableSchema.array().parse(body.variables ?? []),
     documentRevision: body.documentRevision,
     documentCloudVersion: body.documentCloudVersion,
@@ -214,14 +256,19 @@ export async function saveSession(
       if (!Array.isArray(message.content)) return message
       return {
         ...message,
-        content: message.content.map((part) => {
-          if (part?.type !== "image_data") return part
+        content: message.content.map((part: SessionMessagePart) => {
+          if (part?.type !== "image_data" && part?.type !== "file_data") return part
           const { data: _data, ...reference } = part
-          return { ...reference, type: "image_ref" }
+          return { ...reference, type: part.type === "file_data" ? "file_ref" : "image_ref" }
         }),
       }
     })
-    const serializedMessages = JSON.stringify(persistedMessages)
+    // Assign stable IDs before persisting. Legacy sessions may contain
+    // positional messages; deterministic IDs make recovery/hydration merges
+    // safe during the protocol rollout.
+    const normalizedMessages = normalizeAgentMessages(persistedMessages)
+    session.messages = normalizedMessages as Session["messages"]
+    const serializedMessages = JSON.stringify(normalizedMessages)
     const serializedContent = JSON.stringify(content)
     const publishing = JSON.stringify(session.publishing)
     const variables = JSON.stringify(state.data.variables)
@@ -236,7 +283,10 @@ export async function saveSession(
 
     const result = await db.prepare(
       `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, content, publishing, variables, document_revision, document_cloud_version, document_digest, status, updated_at, turn_index, lessons, agent_continuation_token, agent_continuation_reason, agent_continuation_count, agent_continuation_expires_at, agent_continuation_claim_id, agent_continuation_claimed_until, revision)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE NOT EXISTS (
+         SELECT 1 FROM chat_session_tombstones WHERE user_id = ? AND session_id = ?
+       )
        ON CONFLICT (user_id, id) DO UPDATE SET
          draft_id = COALESCE(excluded.draft_id, chat_sessions.draft_id),
          title = excluded.title,
@@ -273,11 +323,25 @@ export async function saveSession(
       session.agentContinuationClaimId ?? null,
       continuationClaimedUntil,
       Math.max(1, session.revision ?? 1),
+      userId,
+      session.id,
       session.revision ?? 0,
     ).run()
     const changes = (result as { meta?: { changes?: number } }).meta?.changes
     if (typeof changes === "number" && changes !== 1) return false
     session.revision = Math.max(1, (session.revision ?? 0) + 1)
+    if (session.conversationTitle?.trim() || session.compilationFixCount !== undefined) {
+      try {
+        await db.prepare(
+          "UPDATE chat_sessions SET conversation_title = COALESCE(?, conversation_title), compilation_fix_count = ? WHERE user_id = ? AND id = ?",
+        ).bind(session.conversationTitle?.trim() || null, session.compilationFixCount ?? 0, userId, session.id).run()
+      } catch (err) {
+        // The additive migration can lag the worker during a rolling deploy.
+        // The canonical session write already succeeded; retrying this
+        // metadata-only update on the next write is safe.
+        logger.warn("Failed to persist optional agent session metadata", { sessionId: session.id, error: err })
+      }
+    }
     return true
   } catch (err) {
     logger.error("Failed to save session", { sessionId: session.id, error: err })

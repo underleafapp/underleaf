@@ -66,13 +66,8 @@ describe("ChatMessage", () => {
     expect(screen.getByText("Please summarize")).toBeInTheDocument()
     expect(screen.getByText("report.pdf")).toBeInTheDocument()
     
-    // Extracted text should be hidden initially
-    expect(screen.queryByText("Line 1")).not.toBeInTheDocument()
-
-    // Toggle view text
-    const toggleBtn = screen.getByText("View text")
-    fireEvent.click(toggleBtn)
-    expect(screen.getByText(/Line 1/)).toBeInTheDocument()
+    expect(screen.getByText("Attachment")).toBeInTheDocument()
+    expect(screen.queryByText("View text")).not.toBeInTheDocument()
   })
 
   it("renders assistant message with markdown", () => {
