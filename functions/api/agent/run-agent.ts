@@ -1,7 +1,7 @@
 import type { Session, Env, StreamChunk } from "./types"
 import type { BudgetReservation } from "../utils/budget"
 import type { Logger } from "../utils/logger"
-import { sanitizeMessages, boundProviderMessages, buildDocumentManifest, classifyTask, repairToolCallOrdering, extractTextFromContent } from "./messages"
+import { sanitizeMessages, boundProviderMessages, buildDocumentManifest, repairToolCallOrdering } from "./messages"
 import { streamOpenAI, streamGemini, resolveAgentModel, resolveAgentModelCandidates, validateProviderMedia, createAgentAbortError, normalizeAgentModelError, AgentModelError } from "./model"
 import { TOOL_DEFINITIONS, applyAgentResume, executeTool, type AgentResumeInput, type ToolResult } from "./tools"
 import { computeAgentDocumentDigest } from "./document"
@@ -153,14 +153,10 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   }
 
   try {
-    const lastUser = [...session.messages].reverse().find((message) => message.role === "user")
-    const userText = lastUser ? extractTextFromContent(lastUser.content) : ""
     const model = resolveAgentModel(modelPreference, userPlan, env)
     if (!model.ok) throw new Error(model.error)
     const modelCandidates = resolveAgentModelCandidates(modelPreference, userPlan, env)
-    const { provider, modelName } = model
     await markTurn("running")
-    await send({ type: "model_info", model: modelName, provider, complexity: classifyTask(userText, session.content.length, session.messages), max_steps: MAX_STEPS })
 
     let currentMessages = [...session.messages]
     if (params.resumeInput && !applyAgentResume(session, params.resumeInput)) {
