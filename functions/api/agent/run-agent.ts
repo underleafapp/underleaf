@@ -57,7 +57,10 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   const initialTitle = session.title
   const initialPublishing = JSON.stringify(session.publishing)
   const initialVariables = JSON.stringify(session.variables ?? [])
-  const initialDigest = session.documentDigest ?? computeAgentDocumentDigest({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] })
+  // index.ts canonicalizes this at the request boundary; compute again here
+  // rather than trusting a persisted hint so every emitted base digest matches
+  // the exact state supplied to the model.
+  const initialDigest = computeAgentDocumentDigest({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] })
   let tokens = 0
   let step = 0
   let stopReason: "timeout" | "step_limit" | "model_stopped" | undefined

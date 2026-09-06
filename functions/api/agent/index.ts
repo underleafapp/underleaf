@@ -252,13 +252,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
       session = loaded
       const sessionDigest = session.documentDigest ?? computeAgentDocumentDigest({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] })
-      const revisionStale = session.documentRevision !== undefined
-        && body.documentRevision !== undefined
-        && session.documentRevision !== body.documentRevision
-      const cloudVersionStale = session.documentCloudVersion !== undefined
-        && body.documentCloudVersion !== undefined
-        && session.documentCloudVersion !== body.documentCloudVersion
-      if ((body.documentDigest && sessionDigest !== body.documentDigest) || revisionStale || cloudVersionStale) {
+      // Local revisions and cloud versions advance when streamed agent edits
+      // are applied and autosaved. They therefore cannot identify a user edit
+      // across a continuation: they would reject the agent's own work. The
+      // digest covers every persisted document field and is the stable
+      // continuation boundary.
+      if (body.documentDigest && sessionDigest !== body.documentDigest) {
         await releaseContinuationClaim(env.DB, userId, body.sessionId!, continuationClaimId)
         return new Response(JSON.stringify({ error: "AGENT_DOCUMENT_STALE", message: "The document changed while the agent was paused. Start a new agent turn to review the latest content." }), {
           status: 409, headers: { "Content-Type": "application/json", ...corsHeaders },
@@ -304,6 +303,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     session.title = state.data.title
     session.publishing = state.data.publishing
     session.variables = state.data.variables
+    // The turn base must describe the validated state that the model will
+    // actually receive. Never carry a client- or session-supplied digest
+    // through this boundary: a stale hint caused otherwise valid SSE events
+    // to be labelled as working from a different document.
+    session.documentDigest = computeAgentDocumentDigest(state.data)
 
     // Heal any tool-call ordering corruption that crept into the persisted
     // history — providers reject such histories outright and the corruption

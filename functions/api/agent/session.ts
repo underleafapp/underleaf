@@ -129,7 +129,14 @@ export async function loadSession(
     session.draftId = body.draftId
   }
 
-  if (!body.continuationToken && !body.message?.startsWith("SYSTEM")) {
+  // Every fresh turn, including an automatic compilation-diagnosis turn,
+  // starts from the document currently mounted in the browser. A SYSTEM
+  // message is still a fresh turn: excluding it here left the session's
+  // document digest and revision at the state from before the agent's own
+  // edits. The next SSE result was then falsely rejected by the client as a
+  // concurrent document change. Continuations are the sole exception because
+  // they must resume the exact state persisted at the previous turn boundary.
+  if (!body.continuationToken) {
     if (typeof body.title === "string") {
       session.title = body.title
     } else if (!session.title || session.title === "Untitled Document") {
