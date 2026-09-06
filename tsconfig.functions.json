@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["@cloudflare/workers-types"],
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": [
+    "functions/api/agent/**/*.ts",
+    "functions/api/sessions/**/*.ts",
+    "src/types/agent-protocol.ts"
+  ],
+  "exclude": ["functions/**/*.test.ts", "functions/**/*.test.tsx"]
+}

@@ -2,8 +2,9 @@ import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { isRateLimited } from "../utils/rate-limit"
 import type { Logger } from "../utils/logger"
+import { validateAttachmentSignature } from "../agent/media"
 
-const UPLOAD_TYPES = ["draft-image", "chat-image"] as const
+const UPLOAD_TYPES = ["draft-image", "chat-image", "chat-attachment"] as const
 type UploadType = (typeof UPLOAD_TYPES)[number]
 const SAFE_IMAGE_TYPES = new Set([
   "image/jpeg",
@@ -83,8 +84,8 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   // SVG is an active document type and must not be accepted into an app-origin
   // capability URL. Keep the product's raster image formats explicit rather
   // than trusting a client-controlled image/* prefix.
-  if (!SAFE_IMAGE_TYPES.has(contentType)) {
-    return json({ error: "Only JPEG, PNG, GIF, WebP, AVIF, BMP, and TIFF images are supported" }, 415, cors)
+  if (!SAFE_IMAGE_TYPES.has(contentType) && !(uploadType === "chat-attachment" && contentType === "application/pdf")) {
+    return json({ error: "Only supported images and PDF attachments are accepted" }, 415, cors)
   }
   // Backstop for native HEIC support: the client transcodes decodable HEIC
   // to JPEG before uploading, so a raw HEIC here means the client couldn't
@@ -101,6 +102,10 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   const blob = await request.blob()
   if (blob.size > MAX_FILE_SIZE) {
     return json({ error: "File too large (max 20MB)" }, 413, cors)
+  }
+  const signatureBytes = new Uint8Array(await blob.arrayBuffer())
+  if (!validateAttachmentSignature(signatureBytes, contentType)) {
+    return json({ error: "The file contents do not match the declared media type" }, 415, cors)
   }
 
   const rawFilename = request.headers.get("x-filename")
@@ -135,7 +140,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       storageKey = existing.r2_key
     } else {
       serverKey = crypto.randomUUID()
-      storageKey = uploadType === "chat-image"
+      storageKey = uploadType === "chat-image" || uploadType === "chat-attachment"
         ? `chat-images/${ownerId}/${serverKey}`
         : `drafts/${ownerId}/${draftId}/images/${serverKey}`
     }

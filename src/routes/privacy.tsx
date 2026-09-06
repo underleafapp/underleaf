@@ -60,11 +60,12 @@ function PrivacyPage() {
                   Underleaf includes optional AI features, including the AI Agent chat assistant, inline rewrites, automatic document titles, text extraction from images and PDFs, and AI-assisted resolution of compilation errors. The AI Agent requires a signed-in account. When you send a message to the AI Agent, the following is transmitted to our server:
                 </p>
                 <ul>
-                  <li>Your chat message, the full content of your document (Plate content, title, and publishing settings), and any image descriptions</li>
+                  <li>Your chat message, a compact document manifest, any bounded document ranges the agent reads, and relevant title or publishing settings</li>
+                  <li>Attachments you explicitly add to the active chat turn, after type and file-signature validation</li>
                   <li>Your signed-in account identifier</li>
                 </ul>
                 <p>
-                  This data is received by a Cloudflare Pages Function, which forwards it to the selected AI provider (<strong>OpenAI</strong> or <strong>Google</strong>) solely to generate a response. Your document data is never used for training or retained by the AI provider beyond the duration of the request. Image attachments in the chat are not sent to the AI model; images may be sent to providers only when you use text extraction.
+                  This data is received by a Cloudflare Pages Function, which forwards the request to the selected AI provider (<strong>OpenAI</strong> or <strong>Google</strong>) solely to generate a response. Only providers that support an attachment's media type are eligible for that turn.
                 </p>
                 <p>
                   Some lightweight AI features (automatic document titles, inline rewrites, and compile-error fixes) are powered by Groq, Google, and OpenAI and transmit only the relevant excerpts of your document.
@@ -75,10 +76,10 @@ function PrivacyPage() {
 
                 <h2 id="chat-sessions">Chat Session Storage</h2>
                 <p>
-                  When you use the AI Agent, your chat session is stored in the cloud (a Cloudflare D1 database). Each session stores your messages, the document state (Plate content, title, and publishing settings) at the time of the conversation, and is linked to your user ID (or an anonymous user ID if you're not signed in). Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
+                  When you use the AI Agent, your chat session is stored in the cloud (a Cloudflare D1 database). Each session stores your messages, the document state (Plate content, title, and publishing settings) at the time of the conversation, and is linked to your signed-in user ID. Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
                 </p>
                 <p>
-                  You can start a new chat at any time by clicking the "+" button in the AI Agent panel. Sessions are retained up to per-plan limits (10 for anonymous users, 30 on the free plan, 500 on Premium), and the oldest sessions are pruned automatically.
+                  You can start a new chat at any time from the AI Agent panel. Sessions are retained up to the limits of your signed-in plan, and the oldest sessions are pruned automatically.
                 </p>
 
                 <h2 id="network-loading">Network & App Loading</h2>
@@ -140,7 +141,7 @@ function PrivacyPage() {
                   <strong>Complete control.</strong> Your documents are stored securely in the cloud, and you own them. Delete documents individually from the dashboard at any time. Deleting your account deactivates it and signs you out; your data is retained so your account can be restored if you sign in again.
                 </p>
                 <p>
-                  <strong>Accounts are optional.</strong> You can use Underleaf without signing up; an anonymous user ID (a random UUID stored in localStorage) is used for AI sessions and lower usage limits. Signing in with Google links your documents to your account and unlocks higher limits.
+                  <strong>Accounts are optional for core editing.</strong> You can write and compile without signing up. The AI Agent requires sign-in so sessions, ownership, recovery, and usage limits can be enforced safely.
                 </p>
                 <p>
                   <strong>Export anytime.</strong> Export documents as PDF or Word (.docx) files. These are your documents.

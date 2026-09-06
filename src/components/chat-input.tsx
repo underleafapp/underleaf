@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react"
 import prettyBytes from "pretty-bytes"
-import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PaperclipIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, FileIcon, CaretDownIcon } from "@phosphor-icons/react"
+import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PlusIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, CaretDownIcon } from "@phosphor-icons/react"
 import type { ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
 import {
@@ -51,16 +51,13 @@ function joinWithSpace(a: string, b: string): string {
 interface Attachment {
   id: string
   file: File
-  status: "pending" | "processing" | "done" | "error"
-  text: string
-  error?: string
-  note?: string
+  status: "ready" | "uploading" | "error"
   uploadProgress?: number
   uploadedUrl?: string
   uploadError?: string
 }
 
-const FILE_ACCEPT = ".pdf,.docx,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/bmp,image/tiff"
+const FILE_ACCEPT = ".pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/bmp,image/tiff"
 
 const MAX_ATTACHMENTS = 10
 const MAX_FILE_SIZE = 20 * 1024 * 1024
@@ -69,12 +66,14 @@ export interface InputAttachment {
   id: string
   filename: string
   preview: string
-  text: string
   contentType: string
 }
 
 interface ChatInputProps {
-  onSend: (text: string, attachments?: InputAttachment[]) => void
+  /** Return false (or reject) to keep the composer intact for retry. */
+  onSend: (text: string, attachments?: InputAttachment[]) => void | boolean | Promise<void | boolean>
+  /** When a turn is in flight, accept exactly one visible queued message. */
+  onQueue?: (text: string, attachments?: InputAttachment[]) => void | boolean | Promise<void | boolean>
   onAbort?: () => void
   disabled?: boolean
   blockSend?: boolean
@@ -84,11 +83,16 @@ interface ChatInputProps {
   onReasoningEffortChange?: (effort: ReasoningEffort) => void
   userPlan?: string
   onAuthRequired?: () => void
+  /** Gate sends without making the host guess whether an anonymous id is real auth. */
+  requiresAuth?: boolean
+  onUploadAttachment?: (file: File, attachmentId: string, onProgress?: (pct: number) => void) => Promise<string>
+  /** @deprecated Use onUploadAttachment. */
   onUploadImage?: (file: File, attachmentId: string, onProgress?: (pct: number) => void) => Promise<string>
 }
 
 export function ChatInput({
   onSend,
+  onQueue,
   onAbort,
   disabled,
   blockSend = false,
@@ -98,6 +102,8 @@ export function ChatInput({
   onReasoningEffortChange,
   userPlan,
   onAuthRequired,
+  requiresAuth = false,
+  onUploadAttachment,
   onUploadImage,
 }: ChatInputProps) {
   const [input, setInput] = useState("")
@@ -128,56 +134,38 @@ export function ChatInput({
   const [isDragging, setIsDragging] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
   const dragCounter = useRef(0)
+  const submitInFlightRef = useRef(false)
 
   const removeAttachment = (id: string) => {
     attachmentsCountRef.current = Math.max(0, attachmentsCountRef.current - 1)
     setAttachments((prev) => prev.filter((a) => a.id !== id))
   }
 
-  const processAttachment = async (attachment: Attachment) => {
-    setAttachments((prev) =>
-      prev.map((a) => (a.id === attachment.id ? { ...a, status: "processing" } : a)),
-    )
+  const uploadHandler = onUploadAttachment ?? onUploadImage
+  const onUploadAttachmentRef = useRef(uploadHandler)
+  useEffect(() => { onUploadAttachmentRef.current = uploadHandler }, [uploadHandler])
+
+  const uploadAttachment = async (attachment: Attachment) => {
+    if (!onUploadAttachmentRef.current) return
+    setAttachments((prev) => prev.map((a) =>
+      a.id === attachment.id ? { ...a, status: "uploading", uploadProgress: 0, uploadError: undefined } : a,
+    ))
     try {
-      let text: string
-      let note: string | undefined
-
-      if (isImageFile(attachment.file)) {
-        const { serverOcrImage } = await import("@/lib/ocr")
-        const serverText = await serverOcrImage(attachment.file)
-        if (serverText !== null) {
-          text = serverText
-        } else {
-          const { extractFileText } = await import("@/lib/ocr")
-          text = await extractFileText(attachment.file)
-          note = "Used local OCR (server unavailable)"
-        }
-      } else {
-        const { extractFileText } = await import("@/lib/ocr")
-        text = await extractFileText(attachment.file, { useServerOcr: true })
-      }
-
-      setAttachments((prev) =>
-        prev.map((a) =>
-          a.id === attachment.id ? { ...a, status: "done", text, note } : a,
-        ),
-      )
-    } catch (err) {
-      setAttachments((prev) =>
-        prev.map((a) =>
-          a.id === attachment.id
-            ? { ...a, status: "error", error: (err as Error).message }
-            : a,
-        ),
-      )
+      const url = await onUploadAttachmentRef.current(attachment.file, attachment.id, (pct) => {
+        setAttachments((prev) => prev.map((a) => a.id === attachment.id ? { ...a, uploadProgress: pct } : a))
+      })
+      if (!url || url.startsWith("blob:")) throw new Error("The upload did not return a durable image URL")
+      setAttachments((prev) => prev.map((a) => a.id === attachment.id
+        ? { ...a, status: "ready", uploadProgress: undefined, uploadedUrl: url }
+        : a,
+      ))
+    } catch (error) {
+      setAttachments((prev) => prev.map((a) => a.id === attachment.id
+        ? { ...a, status: "error", uploadProgress: undefined, uploadError: `${error instanceof Error ? error.message : "Upload failed"}. Select it again to retry.` }
+        : a,
+      ))
     }
   }
-
-  const processAttachmentRef = useRef(processAttachment)
-  useEffect(() => { processAttachmentRef.current = processAttachment }, [processAttachment])
-
-  const onUploadImageRef = useRef(onUploadImage)
-  useEffect(() => { onUploadImageRef.current = onUploadImage }, [onUploadImage])
 
   const addFiles = 
     async (files: File[]) => {
@@ -223,7 +211,7 @@ export function ChatInput({
       const decodableFiles: File[] = []
       for (const file of filesToProcess) {
         try {
-          await assertImageDecodable(file)
+          if (isImageFile(file)) await assertImageDecodable(file)
           decodableFiles.push(file)
         } catch (err) {
           attachmentsCountRef.current = Math.max(0, attachmentsCountRef.current - 1)
@@ -236,17 +224,18 @@ export function ChatInput({
       }
       if (decodableFiles.length === 0) return
 
-      const newAttachments: Attachment[] = decodableFiles.map((file) => ({
-        id: crypto.randomUUID(),
+      const newAttachments: Attachment[] = decodableFiles.map((file, index) => ({
+        // Some test/browser environments return a constant UUID. The suffix
+        // keeps React keys and upload callbacks unique even then.
+        id: `${crypto.randomUUID()}-${attachmentsCountRef.current + index}`,
         file,
-        status: "pending" as const,
-        text: "",
+        status: "ready" as const,
       }))
 
       setAttachments((prev) => [...prev, ...newAttachments])
 
       for (const att of newAttachments) {
-        processAttachmentRef.current(att)
+        void uploadAttachment(att)
       }
     }
 
@@ -294,16 +283,13 @@ export function ChatInput({
       if (files.length === 0) return
 
       const accepted = files.filter((f) => {
-        const name = f.name.toLowerCase()
         return (
-          isImageFile(f) ||
-          name.endsWith(".pdf") ||
-          name.endsWith(".docx")
+          isImageFile(f) || f.name.toLowerCase().endsWith(".pdf")
         )
       })
 
       if (accepted.length === 0) {
-        const msg = "Unsupported file type. Accepted: images, PDF, DOCX"
+        const msg = "Unsupported file type. The AI agent accepts images and PDFs."
         setFileError(msg)
         toast.error(msg)
         return
@@ -324,8 +310,7 @@ export function ChatInput({
       if (dtFiles) {
         for (let i = 0; i < dtFiles.length; i++) {
           const f = dtFiles[i]
-          const name = f.name.toLowerCase()
-          if (isImageFile(f) || name.endsWith(".pdf") || name.endsWith(".docx")) {
+          if (isImageFile(f) || f.name.toLowerCase().endsWith(".pdf")) {
             pastedFiles.push(f)
           }
         }
@@ -376,124 +361,31 @@ export function ChatInput({
       await addFiles([new File([bestFile], bestFile.name || `pasted-image.${ext}`, { type: bestFile.type })])
     }
 
-  const [isUploading, setIsUploading] = useState(false)
-
   const handleSubmit = async () => {
-    if (disabled || blockSend || isUploading) return
+    if (disabled || submitInFlightRef.current) return
 
-    const hasProcessing = attachments.some((a) => a.status === "pending" || a.status === "processing")
-    if (hasProcessing) return
-
-    const doneAttachments = attachments.filter((a) => a.status === "done" && (Boolean(a.text) || isImageFile(a.file)))
-
-    let message = input.trim().slice(0, MAX_CHARS)
-
-    const inputAttachments: InputAttachment[] = []
-
-    if (doneAttachments.length > 0) {
-      const imageAttachments = doneAttachments.filter((a) => isImageFile(a.file))
-
-      if (imageAttachments.length > 0 && !onUploadImageRef.current) {
-        setAttachments((prev) => prev.map((attachment) =>
-          isImageFile(attachment.file)
-            ? { ...attachment, uploadError: "Image upload is unavailable. Retry after reconnecting." }
-            : attachment,
-        ))
-        toast.error("Image upload is unavailable. Retry after reconnecting.")
-        return
-      }
-
-      if (imageAttachments.length > 0) {
-        const pendingUploads = imageAttachments.filter((attachment) => !attachment.uploadedUrl)
-        let results: { id: string; url: string | null; error?: string }[] = []
-        setIsUploading(true)
-        const uploadingIds = new Set(pendingUploads.map((a) => a.id))
-        setAttachments((prev) =>
-          prev.map((a) =>
-            uploadingIds.has(a.id)
-              ? { ...a, status: "processing" as const, uploadProgress: 0, uploadError: undefined }
-              : a,
-          ),
-        )
-        try {
-          const uploads = pendingUploads.map(async (a) => {
-            try {
-              const url = await onUploadImageRef.current!(a.file, a.id, (pct) => {
-                setAttachments((prev) =>
-                  prev.map((x) => (x.id === a.id ? { ...x, uploadProgress: pct } : x)),
-                )
-              })
-              if (!url || url.startsWith("blob:")) throw new Error("The upload did not return a durable image URL")
-              return { id: a.id, url }
-            } catch (error) {
-              return {
-                id: a.id,
-                url: null,
-                error: error instanceof Error ? error.message : "Upload failed",
-              }
-            }
-          })
-          results = await Promise.all(uploads)
-        } finally {
-          setIsUploading(false)
-        }
-        const resultMap = new Map(results.map((result) => [result.id, result]))
-        const failedUploads = results.filter((result) => !result.url)
-        setAttachments((prev) => prev.map((attachment) => {
-          const result = resultMap.get(attachment.id)
-          if (!result) return attachment
-          return {
-            ...attachment,
-            status: "done" as const,
-            uploadProgress: undefined,
-            uploadedUrl: result.url ?? undefined,
-            uploadError: result.url ? undefined : `${result.error || "Upload failed"}. Retry sending to upload again.`,
-          }
-        }))
-        if (failedUploads.length > 0) return
-
-        const urlMap = new Map<string, string>()
-        for (const attachment of imageAttachments) {
-          const url = resultMap.get(attachment.id)?.url ?? attachment.uploadedUrl
-          if (url) urlMap.set(attachment.id, url)
-        }
-
-        const attachmentTexts = doneAttachments
-          .map((a) => {
-            if (isImageFile(a.file)) {
-              const preview = urlMap.get(a.id)
-              if (!preview) return ""
-              inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text, contentType: a.file.type })
-              return a.text
-                ? `--- From: ${a.file.name} ---\n${a.text}\n--- Image: ${preview} ---`
-                : `--- From: ${a.file.name} ---\n--- Image: ${preview} ---`
-            }
-            inputAttachments.push({ id: a.id, filename: a.file.name, preview: "", text: a.text, contentType: a.file.type })
-            return `--- From: ${a.file.name} ---\n${a.text}`
-          })
-          .filter(Boolean)
-          .join("\n\n")
-        if (message) {
-          message = `${message}\n\n${attachmentTexts}`
-        } else {
-          message = attachmentTexts
-        }
-      } else {
-        const attachmentTexts = doneAttachments
-          .map((a) => {
-            inputAttachments.push({ id: a.id, filename: a.file.name, preview: "", text: a.text, contentType: a.file.type })
-            return `--- From: ${a.file.name} ---\n${a.text}`
-          })
-          .join("\n\n")
-        if (message) {
-          message = `${message}\n\n${attachmentTexts}`
-        } else {
-          message = attachmentTexts
-        }
-      }
+    if (requiresAuth || userPlan === "anonymous") {
+      onAuthRequired?.()
+      return
     }
 
-    if (!message) return
+    if (attachments.some((a) => a.status === "uploading")) return
+
+    const uploadedAttachments = attachments.filter((a) => a.status === "ready" && a.uploadedUrl)
+
+    let message = input.trim().slice(0, MAX_CHARS)
+    const inputAttachments: InputAttachment[] = uploadedAttachments.map((attachment) => ({
+      id: attachment.id,
+      filename: attachment.file.name,
+      preview: attachment.uploadedUrl!,
+      contentType: attachment.file.type,
+    }))
+
+    if (!message && inputAttachments.length === 0) return
+
+    if (!message) message = inputAttachments.every((attachment) => attachment.contentType.startsWith("image/"))
+      ? "Please review the attached image."
+      : "Please review the attached file."
 
     if (message.length > MAX_CHARS) {
       message = message.slice(0, MAX_CHARS)
@@ -503,16 +395,25 @@ export function ChatInput({
       toggleRecording()
     }
 
-    onSend(message, inputAttachments.length > 0 ? inputAttachments : undefined)
-    setInput("")
-    attachmentsCountRef.current = 0
-    setAttachments([])
-    dictBaseRef.current = ""
-    dictActiveRef.current = false
-    dictPausedRef.current = false
-    resetTranscript()
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto"
+    const submit = blockSend ? onQueue : onSend
+    if (!submit) return
+    submitInFlightRef.current = true
+    try {
+      const accepted = await submit(message, inputAttachments.length > 0 ? inputAttachments : undefined)
+      if (accepted === false) return
+      setInput("")
+      attachmentsCountRef.current = 0
+      setAttachments([])
+      dictBaseRef.current = ""
+      dictActiveRef.current = false
+      dictPausedRef.current = false
+      resetTranscript()
+      if (textareaRef.current) textareaRef.current.style.height = "auto"
+    } catch {
+      // The owner decides how to render a request error. Keeping the draft is
+      // the important part here so a transient network failure is retryable.
+    } finally {
+      submitInFlightRef.current = false
     }
   }
 
@@ -556,27 +457,17 @@ export function ChatInput({
 
   function statusToAttachmentState(status: Attachment["status"]): "idle" | "uploading" | "processing" | "error" | "done" {
     switch (status) {
-      case "pending": return "idle"
-      case "processing": return "processing"
-      case "done": return "done"
+      case "ready": return "done"
+      case "uploading": return "uploading"
       case "error": return "error"
     }
   }
 
-  function fileTypeIcon(fileName: string) {
-    const lower = fileName.toLowerCase()
-    if (lower.match(/\.(png|jpe?g|webp|gif|bmp|tiff?|heic|heif)$/)) return <ImageIcon className="size-4" />
-    if (lower.endsWith(".pdf")) return <FileTextIcon className="size-4" />
-    return <FileIcon className="size-4" />
+  function fileTypeIcon(file: File) {
+    return file.type === "application/pdf" ? <FileTextIcon className="size-4" /> : <ImageIcon className="size-4" />
   }
 
-  function fileTypeLabel(name: string): string {
-    const ext = name.split(".").pop()?.toUpperCase() ?? ""
-    if (["PNG", "JPG", "JPEG", "WEBP", "GIF", "BMP", "TIFF", "TIF", "HEIC", "HEIF"].includes(ext)) return "Image"
-    if (ext === "PDF") return "PDF"
-    if (ext === "DOCX") return "DOCX"
-    return ext
-  }
+  function fileTypeLabel(file: File): string { return file.type === "application/pdf" ? "PDF" : "Image" }
 
   return (
     <form
@@ -607,7 +498,7 @@ export function ChatInput({
           {attachments.map((att) => (
             <Attachment key={att.id} state={statusToAttachmentState(att.status)} size="sm">
               <AttachmentMedia>
-                {fileTypeIcon(att.file.name)}
+                {fileTypeIcon(att.file)}
               </AttachmentMedia>
               <AttachmentContent>
                 <AttachmentTitle>{att.file.name}</AttachmentTitle>
@@ -615,18 +506,24 @@ export function ChatInput({
                   {att.uploadError
                     ? att.uploadError
                     : att.status === "error"
-                    ? att.error
+                    ? att.uploadError
                     : att.uploadProgress != null
                       ? `Uploading ${att.uploadProgress}%`
-                      : att.note
-                        ? `${fileTypeLabel(att.file.name)} · ${prettyBytes(att.file.size, { binary: true, maximumFractionDigits: 1 })} · ${att.note}`
-                        : `${fileTypeLabel(att.file.name)} · ${prettyBytes(att.file.size, { binary: true, maximumFractionDigits: 1 })}`}
+                      : `Ready · ${fileTypeLabel(att.file)} · ${prettyBytes(att.file.size, { binary: true, maximumFractionDigits: 1 })}`}
                 </AttachmentDescription>
               </AttachmentContent>
               <AttachmentActions>
+                {att.status === "error" && (
+                  <AttachmentAction
+                    aria-label={`Retry ${att.file.name}`}
+                    onClick={() => { void uploadAttachment(att) }}
+                  >
+                    Retry
+                  </AttachmentAction>
+                )}
                 <AttachmentAction
                   aria-label={`Remove ${att.file.name}`}
-                  disabled={isUploading}
+                  disabled={att.status === "uploading"}
                   onClick={() => removeAttachment(att.id)}
                 >
                   <XIcon weight="regular" className="size-3" />
@@ -658,7 +555,7 @@ export function ChatInput({
               }
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
                 e.preventDefault()
                 handleSubmit()
               }
@@ -668,7 +565,7 @@ export function ChatInput({
             rows={2}
             aria-required="true"
             className={cn(
-              "min-h-[56px] max-h-[300px] resize-none border-none shadow-none bg-transparent dark:bg-transparent focus-visible:ring-0",
+              "min-h-[56px] max-h-[300px] resize-none border-none shadow-none bg-transparent dark:bg-transparent hover:bg-transparent dark:hover:bg-transparent focus:bg-transparent dark:focus:bg-transparent focus-visible:ring-0",
               isNearLimit && "ring-1 ring-amber-500/50",
               isRecording && "ring-1 ring-red-500/50",
             )}
@@ -681,6 +578,22 @@ export function ChatInput({
         </div>
         <div className="flex items-center justify-between px-1 pt-1 z-10">
           <div className="flex items-center gap-0.5">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={disabled}
+                    aria-label="Add attachment"
+                    className="flex items-center justify-center size-7 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.97]"
+                  >
+                    <PlusIcon weight="regular" className="size-4" />
+                  </button>
+                }
+              />
+              <TooltipContent side="top">Attach image or PDF</TooltipContent>
+            </Tooltip>
             {modelName && userPlan !== "anonymous" && (() => {
               // Premium users run Luna with an adjustable reasoning effort.
               // Everyone else gets a fixed model label with no picker.
@@ -726,21 +639,6 @@ export function ChatInput({
             })()}
           </div>
           <div className="flex items-center gap-0.5">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={disabled}
-                    className="flex items-center justify-center size-7 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.97]"
-                  >
-                    <PaperclipIcon className="size-3.5" />
-                  </button>
-                }
-              />
-              <TooltipContent side="top">Attach image, PDF, or DOCX</TooltipContent>
-            </Tooltip>
             <input
               ref={fileInputRef}
               type="file"
@@ -775,7 +673,7 @@ export function ChatInput({
                       {isRecording ? (
                         <SquareIcon className="size-3.5 fill-current" />
                       ) : (
-                        <MicrophoneIcon className="size-3.5" />
+                        <MicrophoneIcon weight="regular" className="size-4" />
                       )}
                     </button>
                   }
@@ -789,36 +687,36 @@ export function ChatInput({
                 </TooltipContent>
               </Tooltip>
             )}
-            {onAbort ? (
+            {onAbort && (
               <button
                 type="button"
                 onClick={onAbort}
                 className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.97] rounded-full"
                 title="Stop"
+                aria-label="Stop agent"
               >
                 <SquareIcon className="size-3.5 fill-current" />
               </button>
-            ) : (
-              <Button
+            )}
+            <Button
                 type="submit"
                 size="sm"
                 disabled={
-                  isUploading ||
-                  blockSend ||
-                  attachments.some((a) => a.status === "pending" || a.status === "processing") ||
-                  (!input.trim() && !attachments.some((a) => a.status === "done" && (Boolean(a.text) || isImageFile(a.file)))) ||
+                  (!onQueue && blockSend) ||
+                  attachments.some((a) => a.status === "uploading") ||
+                  (!input.trim() && !attachments.some((a) => a.status === "ready" && a.uploadedUrl)) ||
                   disabled
                 }
-                className="h-7 w-7 p-0 shrink-0"
+                className="h-7 w-7 p-0 shrink-0 bg-accent text-accent-foreground hover:bg-accent/80"
                 aria-label="Send message"
+                title={blockSend && onQueue ? "Queue message" : "Send message"}
               >
-                {disabled || isUploading ? (
+                {disabled ? (
                   <SpinnerGapIcon className="size-3 animate-spin" />
                 ) : (
-                  <ArrowUpIcon className="size-3.5" />
+                  <ArrowUpIcon weight="regular" className="size-4" />
                 )}
-              </Button>
-            )}
+            </Button>
           </div>
         </div>
       </div>

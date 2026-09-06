@@ -49,6 +49,7 @@ Per-node PNG/SVG export for most node types, rendered by a separate lazy Typst r
 WASM loaded only on demand — never on page load.
 
 ### 4.2 AI co-pilot
+- Requires a signed-in account; every session and durable turn is owner-scoped.
 - Side-by-side chat, persisted per draft (`chat_sessions`).
 - SSE agent (`POST /api/agent`) with direct Plate operations — can insert, replace, remove,
   move, and annotate native nodes; asks clarifying questions when unsure.

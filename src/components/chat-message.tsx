@@ -25,24 +25,30 @@ import {
   AttachmentContent,
   AttachmentTitle,
   AttachmentDescription,
-  AttachmentActions,
 } from "@/components/ui/attachment"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { useCopyToClipboard } from "usehooks-ts"
 
-interface ChatMessageProps {
+export type ChatMessageKind = "normal" | "warning" | "error" | "cancelled" | "question" | "complete"
+
+export interface ChatMessageProps {
   role: "user" | "assistant"
   content: string
   reasoning?: string
   timestamp?: Date
   isStreaming?: boolean
   attachments?: ParsedAttachment[]
+  kind?: ChatMessageKind
+  question?: string
+  questionId?: string
+  options?: string[]
+  onAnswer?: (answer: string, questionId?: string) => void
 }
 
 export interface ParsedAttachment {
   filename: string
-  text: string
+  text?: string
   preview?: string
 }
 
@@ -84,28 +90,10 @@ export function parseUserMessage(content: string): ParsedUserMessage {
   return { promptText, attachments }
 }
 
-function UserAttachmentCard({ filename, text, preview }: ParsedAttachment) {
-  const [expanded, setExpanded] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const [, copy] = useCopyToClipboard()
-
-  const charCount = text.length
-  const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0
-
+function UserAttachmentCard({ filename, preview }: ParsedAttachment) {
   const ext = filename.split(".").pop()?.toLowerCase() || ""
   const isImage = ["png", "jpg", "jpeg", "webp", "gif"].includes(ext)
   const isPdf = ext === "pdf"
-
-  async function handleCopy(e: React.MouseEvent) {
-    e.stopPropagation()
-    const ok = await copy(text)
-    if (!ok) {
-      toast.error("Failed to copy to clipboard")
-      return
-    }
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
 
   return (
     <div className="mt-1.5 w-full text-left">
@@ -133,38 +121,10 @@ function UserAttachmentCard({ filename, text, preview }: ParsedAttachment) {
             {filename}
           </AttachmentTitle>
           <AttachmentDescription className="text-primary-foreground/70 text-[11px]">
-            {wordCount > 0 ? `${wordCount.toLocaleString()} words` : `${charCount.toLocaleString()} chars`}
+            {isImage ? "Image attached" : "Attachment"}
           </AttachmentDescription>
         </AttachmentContent>
-        <AttachmentActions>
-          <Button
-            variant="ghost"
-            size="xs"
-            className="h-6 px-2 text-[11px] gap-1 text-primary-foreground/80 hover:bg-primary-foreground/15 hover:text-primary-foreground cursor-pointer"
-            onClick={() => setExpanded(!expanded)}
-          >
-            <span>{expanded ? "Hide text" : "View text"}</span>
-            {expanded ? <CaretDownIcon className="size-3" /> : <CaretRightIcon className="size-3" />}
-          </Button>
-        </AttachmentActions>
       </Attachment>
-
-      {expanded && (
-        <div className="mt-1.5 p-2.5 rounded-lg bg-primary-foreground/10 border border-primary-foreground/20 text-primary-foreground/90 font-mono text-xs max-h-48 overflow-y-auto whitespace-pre-wrap select-text animate-in fade-in duration-150 relative">
-          <div className="sticky top-0 right-0 float-right z-10 -mr-1 -mt-1">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="h-6 w-6 bg-primary-foreground/20 hover:bg-primary-foreground/30 text-primary-foreground backdrop-blur-sm"
-              onClick={handleCopy}
-              title="Copy extracted text"
-            >
-              {copied ? <CheckIcon className="size-3 text-emerald-500 dark:text-emerald-600" /> : <CopyIcon className="size-3" />}
-            </Button>
-          </div>
-          {text}
-        </div>
-      )}
     </div>
   )
 }
@@ -212,20 +172,10 @@ function UserMessageContent({ content, attachments: explicitAttachments }: { con
  * - Standalone [ ] / [x] / [/] task lines that appear outside a named checklist block
  */
 export function stripAgentScaffolding(text: string): string {
-  if (!text) return ""
-
-  // Remove the full TASK CHECKLIST / TASK PLAN block: starts at header, ends after the last item
-  let result = text.replace(
-    /TASK (?:CHECKLIST|PLAN)[^\n]*\n(?:(?:User Request:[^\n]*|Required actions[^\n]*|\s*(?:[-*+]\s+)?\[[\sxX/]\][^\n]*)(?:\n|$))*/gi,
-    ""
-  )
-
-  // Remove leftover header lines if standalone
-  result = result.replace(/^\s*(?:User Request|Required actions):[^\n]*\n?/gm, "")
-
-  // Clean up excessive blank lines left behind
-  result = result.replace(/\n{3,}/g, "\n\n")
-  return result.trim()
+  // Assistant output is user-visible content. Earlier versions stripped
+  // checklist-looking prose and could silently erase a legitimate answer.
+  // Keep this export for callers that still import it during the rollout.
+  return text
 }
 
 // Color all-caps identifiers (3+ chars or with underscores) in prose.
@@ -361,10 +311,11 @@ export function ThoughtProcess({ reasoning, isStreaming }: { reasoning: string; 
   )
 }
 
-export const ChatMessage = memo(function ChatMessage({ role, content, reasoning, timestamp, isStreaming, attachments }: ChatMessageProps) {
+export const ChatMessage = memo(function ChatMessage({ role, content, reasoning, timestamp, isStreaming, attachments, kind = "normal", question, questionId, options, onAnswer }: ChatMessageProps) {
   const align = role === "user" ? "end" : "start"
   const variant = role === "user" ? "default" : "ghost"
-  const cleanedContent = role === "assistant" ? stripAgentScaffolding(content) : content
+  const cleanedContent = content
+  const visibleContent = question || content
 
   return (
     <Message align={align}>
@@ -372,17 +323,27 @@ export const ChatMessage = memo(function ChatMessage({ role, content, reasoning,
         {role === "assistant" && reasoning && (
           <ThoughtProcess reasoning={reasoning} isStreaming={isStreaming && !content} />
         )}
-        <Bubble variant={variant} align={align}>
+        <Bubble variant={variant} align={align} className={cn(
+          kind === "warning" && "border-amber-500/40 bg-amber-500/5",
+          kind === "error" && "border-destructive/40 bg-destructive/5 text-destructive",
+          kind === "cancelled" && "border-muted-foreground/30 bg-muted/40 text-muted-foreground",
+          kind === "question" && "border-primary/30 bg-primary/5",
+        )}>
           <BubbleContent className={cn(role === "assistant" && "typeset typeset-chat max-w-none text-foreground/90 text-sm leading-relaxed p-0")}>
             {role === "assistant" ? (
               <ErrorBoundary>
-                <MarkdownContent content={content} isStreaming={isStreaming} />
+                <MarkdownContent content={visibleContent} isStreaming={isStreaming} />
               </ErrorBoundary>
             ) : (
               <UserMessageContent content={content} attachments={attachments} />
             )}
           </BubbleContent>
         </Bubble>
+        {kind === "question" && options && options.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 px-1" role="group" aria-label="Question options">
+            {options.map((option) => <Button key={option} type="button" variant="outline" size="sm" onClick={() => onAnswer?.(option, questionId)}>{option}</Button>)}
+          </div>
+        )}
         <MessageFooter>
           {cleanedContent && !isStreaming && (
             <div className="md:opacity-0 md:group-hover/message:opacity-100 transition-opacity">

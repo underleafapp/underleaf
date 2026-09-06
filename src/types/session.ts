@@ -22,4 +22,5 @@ export interface SessionListItem {
   id: string
   title: string
   updatedAt: number
+  draftId?: string
 }

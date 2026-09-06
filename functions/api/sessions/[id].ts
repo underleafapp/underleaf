@@ -4,6 +4,8 @@ import { getCorsHeaders } from "../utils/cors"
 import { readJsonBody, MAX_DRAFT_BODY, MAX_SESSION_NODES } from "../utils/limits"
 import { documentContentSchema, publishingSchema, variableSchema } from "../utils/document-validation"
 import { computeAgentDocumentDigest, validateAgentState } from "../agent/document"
+import { normalizeAgentMessages } from "../../../src/types/agent-protocol"
+import { getActiveSessionTurn } from "../agent/turns"
 import type { Logger } from "../utils/logger"
 
 interface Env {
@@ -57,9 +59,12 @@ async function findSession(
     id: row.id,
     revision: typeof row.revision === "number" ? row.revision : 1,
     draftId: row.draft_id,
-    messages: parseJsonArray(row.messages),
+    messages: normalizeAgentMessages(parseJsonArray(row.messages)),
     content: state.data.content,
     title: state.data.title,
+    conversationTitle: typeof row.conversation_title === "string" && row.conversation_title.trim()
+      ? row.conversation_title
+      : undefined,
     publishing: state.data.publishing,
     variables: state.data.variables,
     documentRevision: row.document_revision ?? undefined,
@@ -67,6 +72,11 @@ async function findSession(
     documentDigest: row.document_digest ?? undefined,
     status: row.status,
     updatedAt: row.updated_at * 1000,
+    activeTurnId: typeof row.active_turn_id === "string" ? row.active_turn_id : undefined,
+    activeTurnStatus: row.active_turn_status ?? undefined,
+    activeTurnErrorCode: row.active_turn_error_code ?? undefined,
+    activeTurnErrorMessage: row.active_turn_error_message ?? undefined,
+    activeTurnUpdatedAt: typeof row.active_turn_updated_at === "number" ? row.active_turn_updated_at * 1000 : undefined,
     continuationAvailable: row.agent_continuation_count < 1
       && typeof row.agent_continuation_token === "string"
       && typeof row.agent_continuation_expires_at === "number"
@@ -80,6 +90,16 @@ async function findSession(
       && (!row.agent_continuation_claimed_until || row.agent_continuation_claimed_until <= now)
       ? row.agent_continuation_token
       : undefined,
+    // Canonical v2 names. Keep the legacy aliases above during the additive
+    // rollout so older clients can still restore continuation state.
+    agentContinuationToken: row.agent_continuation_count < 1
+      && typeof row.agent_continuation_token === "string"
+      && typeof row.agent_continuation_expires_at === "number"
+      && row.agent_continuation_expires_at > now
+      && (!row.agent_continuation_claimed_until || row.agent_continuation_claimed_until <= now)
+      ? row.agent_continuation_token
+      : undefined,
+    agentContinuationReason: row.agent_continuation_reason ?? undefined,
   }
 }
 
@@ -155,6 +175,18 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
+    const activeTurn = await getActiveSessionTurn(env.DB, userId, id)
+    if (activeTurn) {
+      return new Response(JSON.stringify({
+        error: "Session has an active agent turn",
+        code: "SESSION_BUSY",
+        turnId: activeTurn.turnId,
+        status: activeTurn.status,
+      }), {
+        status: 409,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
     await env.DB.prepare("DELETE FROM chat_sessions WHERE user_id = ? AND id = ?")
       .bind(userId, id).run()
     logger.info("Session deleted", { sessionId: id, userId })
@@ -226,6 +258,19 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     if (!row) {
       return new Response(JSON.stringify({ error: "Session not found" }), {
         status: 404,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
+
+    const activeTurn = await getActiveSessionTurn(env.DB, userId, id)
+    if (activeTurn) {
+      return new Response(JSON.stringify({
+        error: "Session has an active agent turn",
+        code: "SESSION_BUSY",
+        turnId: activeTurn.turnId,
+        status: activeTurn.status,
+      }), {
+        status: 409,
         headers: { "Content-Type": "application/json", ...cors },
       })
     }

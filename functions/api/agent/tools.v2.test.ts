@@ -68,4 +68,12 @@ describe("native Plate agent operations", () => {
     expect(defaultResult.success).toBe(true)
     expect(defaultEmptyDoc.content.length).toBeGreaterThan(0)
   })
+
+  it("bounds readDocument payloads even when a requested node is huge", () => {
+    const state = { ...session(), content: [node("huge", "x".repeat(80_000)), node("small", "ok")] }
+    const result = executeTool("readDocument", { limit: 20 }, state, "[]")
+    expect(result.success).toBe(true)
+    expect(result.state?.content).toEqual([])
+    expect(new TextEncoder().encode(JSON.stringify(result)).byteLength).toBeLessThan(70_000)
+  })
 })

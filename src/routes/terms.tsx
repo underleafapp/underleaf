@@ -127,7 +127,7 @@ function TermsPage() {
                   Underleaf includes optional AI features, including the AI Agent chat assistant, inline rewrites, automatic document titles, text extraction from images and PDFs, and AI-assisted resolution of compilation errors. These features are powered by third-party AI providers (currently OpenAI, Google, and Groq). They are entirely optional, and all core features of the Service work without them.
                 </p>
                 <p>
-                  The AI Agent requires a signed-in account. When you use an AI feature, your message and relevant document content are sent to a Cloudflare Pages Function, which forwards them to the selected AI provider solely to generate a response. Image attachments are not sent to the AI Agent; images may be sent to providers when you use text extraction.
+                  The AI Agent requires a signed-in account. When you use an AI feature, your message, relevant bounded document context, and attachments you explicitly add are sent to a Cloudflare Pages Function, which forwards them to a compatible selected AI provider solely to generate a response.
                 </p>
                 <p>
                   By using AI features, you acknowledge and agree that:

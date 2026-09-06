@@ -24,13 +24,21 @@ export const GEMINI_MODELS_LIST = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
 export const DEEPSEEK_MODELS_LIST = ["deepseek-v4-flash"]
 export const DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 
-import type { DocumentContent as ValidatedDocumentContent, PublishingSettings as ValidatedPublishingSettings, VariableDefinition } from "../utils/document-validation"
+import type {
+  DocumentContent as ValidatedDocumentContent,
+  ServerPublishingSettings as ValidatedPublishingSettings,
+  ServerVariableDefinition as VariableDefinition,
+} from "../utils/document-validation"
+import type { AgentTurnStatus } from "../../../src/types/agent-protocol"
 
 export type DocumentContent = ValidatedDocumentContent
 export type PublishingSettings = ValidatedPublishingSettings
 export type { VariableDefinition }
 
 export interface SessionMessagePart {
+  /** Stable identity for tool/attachment parts when a message is reconciled. */
+  id?: string
+  turnId?: string
   type: string
   text?: string
   toolName?: string
@@ -45,14 +53,24 @@ export interface SessionMessagePart {
   data?: string
 }
 
+export interface SessionMessage {
+  id?: string
+  turnId?: string
+  createdAt?: number
+  role: "user" | "assistant" | "tool"
+  content: string | SessionMessagePart[]
+}
+
 export interface Session {
   id: string
   /** Monotonic persistence revision used for optimistic concurrency. */
   revision?: number
   draftId?: string
-  messages: Array<{ role: "user" | "assistant" | "tool"; content: string | SessionMessagePart[] }>
+  messages: SessionMessage[]
   content: DocumentContent
   title: string
+  /** Conversation label; document `title` remains document metadata. */
+  conversationTitle?: string
   publishing: PublishingSettings
   variables: VariableDefinition[]
   documentRevision?: number
@@ -69,6 +87,11 @@ export interface Session {
   agentContinuationExpiresAt?: number | null
   agentContinuationClaimId?: string | null
   agentContinuationClaimedUntil?: number | null
+  activeTurnId?: string | null
+  activeTurnStatus?: AgentTurnStatus | null
+  activeTurnErrorCode?: string | null
+  activeTurnErrorMessage?: string | null
+  activeTurnUpdatedAt?: number | null
 }
 
 export type TaskComplexity = "simple" | "complex" | "approval"

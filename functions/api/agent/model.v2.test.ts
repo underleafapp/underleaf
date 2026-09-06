@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { convertToGeminiMessages, convertToOpenAIMessages } from "./model"
+import { convertToGeminiMessages, convertToOpenAIMessages, resolveAgentModel } from "./model"
+import type { Env } from "./types"
 
 describe("V2 agent provider message conversion", () => {
   it("passes hydrated image data to Gemini as inlineData", () => {
@@ -27,5 +28,38 @@ describe("V2 agent provider message conversion", () => {
       type: "image_url",
       image_url: { url: "/api/uploads/00000000-0000-4000-8000-000000000001" },
     }])
+  })
+
+  it("passes hydrated PDFs to OpenAI as native file content", () => {
+    const result = convertToOpenAIMessages("system", [{
+      role: "user",
+      content: [{ type: "file_data", filename: "report.pdf", data: "data:application/pdf;base64,cGRm", contentType: "application/pdf" }],
+    }])
+    expect(result[1].content).toEqual([{ type: "file", file: { filename: "report.pdf", file_data: "data:application/pdf;base64,cGRm" } }])
+  })
+})
+
+describe("agent model routing", () => {
+  it("keeps premium chat pinned to Luna", () => {
+    expect(resolveAgentModel("auto", "premium", { OPENAI_API_KEY: "key" } as Env)).toMatchObject({
+      ok: true,
+      provider: "openai",
+      modelName: "gpt-5.6-luna",
+    })
+  })
+
+  it("uses Gemini only when the free OpenAI route is unavailable", () => {
+    expect(resolveAgentModel("auto", "free", { GEMINI_API_KEY: "gemini-key" } as Env)).toMatchObject({
+      ok: true,
+      provider: "gemini",
+      modelName: "gemini-3.5-flash-lite",
+    })
+  })
+
+  it("rejects unsupported preferences before execution", () => {
+    expect(resolveAgentModel("deepseek-v4-flash", "free", { OPENAI_API_KEY: "key" } as Env)).toEqual({
+      ok: false,
+      error: "MODEL_UNAVAILABLE",
+    })
   })
 })

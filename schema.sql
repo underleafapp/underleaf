@@ -155,6 +155,7 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
   user_id TEXT NOT NULL,
   draft_id TEXT,
   title TEXT NOT NULL DEFAULT 'New Chat',
+  conversation_title TEXT,
   messages TEXT NOT NULL DEFAULT '[]',
   content TEXT NOT NULL DEFAULT '[]',
   publishing TEXT NOT NULL DEFAULT '{}',
@@ -174,12 +175,67 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
   agent_continuation_expires_at INTEGER,
   agent_continuation_claim_id TEXT,
   agent_continuation_claimed_until INTEGER,
+  active_turn_id TEXT,
+  active_turn_status TEXT,
+  active_turn_error_code TEXT,
+  active_turn_error_message TEXT,
+  active_turn_updated_at INTEGER,
+  compilation_fix_count INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_id ON chat_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_chat_sessions_draft_id ON chat_sessions(draft_id);
 CREATE INDEX IF NOT EXISTS idx_chat_sessions_updated ON chat_sessions(user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS chat_agent_turns (
+  user_id TEXT NOT NULL,
+  turn_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  draft_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting_user', 'waiting_compile', 'waiting_continue', 'completed', 'failed', 'cancelled')),
+  request_hash TEXT NOT NULL,
+  base_document_digest TEXT,
+  latest_document_digest TEXT,
+  document_revision INTEGER,
+  document_cloud_version INTEGER,
+  lease_id TEXT,
+  lease_expires_at INTEGER,
+  cancel_requested INTEGER NOT NULL DEFAULT 0,
+  cancel_requested_at INTEGER,
+  question_id TEXT,
+  resume_token TEXT,
+  compile_attempts INTEGER NOT NULL DEFAULT 0,
+  last_event_id INTEGER NOT NULL DEFAULT 0,
+  terminal_message_id TEXT,
+  error_code TEXT,
+  error_message TEXT,
+  payload TEXT,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (user_id, turn_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_agent_turns_session ON chat_agent_turns(user_id, session_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_chat_agent_turns_active ON chat_agent_turns(user_id, session_id, status, updated_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_agent_turns_one_active_session ON chat_agent_turns(user_id, session_id)
+  WHERE status IN ('queued', 'running', 'waiting_user', 'waiting_compile', 'waiting_continue');
+CREATE INDEX IF NOT EXISTS idx_chat_agent_turns_lease ON chat_agent_turns(lease_expires_at);
+CREATE INDEX IF NOT EXISTS idx_chat_agent_turns_session_request ON chat_agent_turns(user_id, session_id, request_hash);
+
+CREATE TABLE IF NOT EXISTS chat_session_tombstones (
+  user_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  deleted_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (user_id, session_id)
+);
+
+CREATE TRIGGER IF NOT EXISTS tombstone_deleted_chat_session
+AFTER DELETE ON chat_sessions
+BEGIN
+  INSERT OR IGNORE INTO chat_session_tombstones (user_id, session_id, deleted_at)
+  VALUES (OLD.user_id, OLD.id, unixepoch());
+END;
 
 -- Durable per-session lease preventing two agent workers from loading and
 -- overwriting the same conversation concurrently. Expired leases are safely

@@ -118,10 +118,16 @@ function makeContext(overrides: Record<string, unknown> = {}) {
 }
 
 function putRequest(headers: Record<string, string> = {}): Request {
+  const contentType = headers["Content-Type"]
+  const body = contentType === "image/png"
+    ? new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    : contentType === "application/pdf"
+      ? new TextEncoder().encode("%PDF-1.7")
+      : new TextEncoder().encode("fake-image-data")
   return new Request(`https://example.com/api/uploads/${CLIENT_KEY}`, {
     method: "PUT",
     headers,
-    body: new Blob(["fake-image-data"]),
+    body: new Blob([body]),
   })
 }
 
@@ -176,6 +182,17 @@ describe("PUT /api/uploads/:key", () => {
       request: putRequest({ "x-user-id": "u1", "Content-Type": "text/plain", "x-upload-type": "draft-image" }),
     })
     const response = await onRequestPut(ctx)
+    expect(response.status).toBe(415)
+  })
+
+  it("rejects media whose signature does not match its declared type", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    const request = new Request(`https://example.com/api/uploads/${CLIENT_KEY}`, {
+      method: "PUT",
+      headers: { "Content-Type": "image/png", "x-upload-type": "chat-image" },
+      body: new Blob([new TextEncoder().encode("not-a-png")]),
+    })
+    const response = await onRequestPut(makeContext({ request }))
     expect(response.status).toBe(415)
   })
 

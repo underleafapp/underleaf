@@ -47,8 +47,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const draftId = url.searchParams.get("draftId")
 
     const query = draftId
-      ? "SELECT id, title, updated_at, draft_id, revision FROM chat_sessions WHERE user_id = ? AND draft_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
-      : "SELECT id, title, updated_at, draft_id, revision FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
+      ? "SELECT id, COALESCE(conversation_title, title) AS title, updated_at, draft_id, revision FROM chat_sessions WHERE user_id = ? AND draft_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
+      : "SELECT id, COALESCE(conversation_title, title) AS title, updated_at, draft_id, revision FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
     const bindings = draftId ? [userId, draftId, limit, offset] : [userId, limit, offset]
 
     const rows = await env.DB.prepare(query).bind(...bindings).all<any>()

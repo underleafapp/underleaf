@@ -1,7 +1,10 @@
 import { publishingSchema, variableSchema } from "../utils/document-validation"
 import { createAgentTemplate } from "./templates"
 import { validateAgentContent, validateAgentState, computeAgentDocumentDigest } from "./document"
+import { buildDocumentManifest } from "./messages"
 import type { Session, DocumentContent, PublishingSettings, VariableDefinition } from "./types"
+
+const MAX_READ_DOCUMENT_BYTES = 64_000
 
 type Operation = Record<string, unknown>
 
@@ -13,7 +16,7 @@ const nodeSchema = {
 }
 
 export const TOOL_DEFINITIONS = [
-  { name: "readDocument", description: "Read the current native Plate document or selected top-level nodes by stable ID. The result also includes title, publishing settings, and variables.", parameters: { type: "object", properties: { ids: { type: "array", items: { type: "string" } } } } },
+  { name: "readDocument", description: "Read bounded native Plate nodes by stable ID or range. Without ids, returns a small range from the manifest; use ids before editing. The result also includes title, publishing settings, and variables.", parameters: { type: "object", properties: { ids: { type: "array", items: { type: "string" }, maxItems: 20 }, offset: { type: "integer", minimum: 0, maximum: 500 }, limit: { type: "integer", minimum: 1, maximum: 20 } } } },
   { name: "insertNodes", description: "Insert one or more complete native Plate nodes before or after a top-level node, or append them. Every inserted node must use a fresh stable ID.", parameters: { type: "object", properties: { nodes: { type: "array", items: nodeSchema }, beforeId: { type: "string" }, afterId: { type: "string" } }, required: ["nodes"] } },
   { name: "replaceNode", description: "Replace one complete top-level native Plate node by stable ID. The replacement must retain that node ID and all required native fields.", parameters: { type: "object", properties: { nodeId: { type: "string" }, node: nodeSchema }, required: ["nodeId", "node"] } },
   { name: "removeNodes", description: "Remove top-level native Plate nodes by stable ID.", parameters: { type: "object", properties: { nodeIds: { type: "array", items: { type: "string" } } }, required: ["nodeIds"] } },
@@ -35,11 +38,60 @@ export interface ToolResult {
   operation?: Operation
   state?: {
     content?: DocumentContent
+    documentManifest?: string
     title?: string
     publishing?: PublishingSettings
     variables?: VariableDefinition[]
     documentDigest?: string
   }
+}
+
+export type AgentResumeInput =
+  | { type: "answer"; questionId?: string; resumeToken: string; answer: string }
+  | { type: "compile_result"; resumeToken: string; ok: boolean; diagnostics: string[] }
+
+/**
+ * Resume a paused tool call in place. The assistant tool-call and its tool
+ * result remain adjacent, so every provider sees a valid history and no
+ * synthetic SYSTEM/user message is persisted.
+ */
+export function applyAgentResume(session: Session, input: AgentResumeInput): boolean {
+  for (let assistantIndex = session.messages.length - 1; assistantIndex >= 0; assistantIndex--) {
+    const assistant = session.messages[assistantIndex]
+    if (assistant.role !== "assistant" || !Array.isArray(assistant.content)) continue
+    const call = assistant.content.find((part) => {
+      if (!part || typeof part !== "object" || part.type !== "tool-call") return false
+      const toolName = part.toolName || (part as { name?: unknown }).name
+      if (input.type === "answer" && toolName !== "askUser") return false
+      if (input.type === "compile_result" && toolName !== "compileDocument") return false
+      if (input.type === "answer" && input.questionId) {
+        const args = (part.input ?? part.args ?? {}) as Record<string, unknown>
+        // Older tool calls did not carry questionId. The reverse walk makes
+        // the most recent unresolved askUser call the safe fallback.
+        return typeof args.questionId !== "string" || args.questionId === input.questionId
+      }
+      return true
+    })
+    if (!call || typeof call !== "object") continue
+    const callId = call.toolCallId || call.id
+    if (typeof callId !== "string" || !callId) continue
+    for (let toolIndex = assistantIndex + 1; toolIndex < session.messages.length; toolIndex++) {
+      const toolMessage = session.messages[toolIndex]
+      if (toolMessage.role !== "tool" || !Array.isArray(toolMessage.content)) break
+      const partIndex = toolMessage.content.findIndex((part) => part?.type === "tool-result" && (part.toolCallId || part.id) === callId)
+      if (partIndex < 0) continue
+      const part = toolMessage.content[partIndex]
+      const previousValue = part.output?.value && typeof part.output.value === "object" ? part.output.value as Record<string, unknown> : {}
+      const operation = previousValue.operation && typeof previousValue.operation === "object" ? previousValue.operation as Record<string, unknown> : {}
+      const value = input.type === "answer"
+        ? { ...previousValue, status: "answered", answer: input.answer, questionId: input.questionId ?? operation.questionId }
+        : { ...previousValue, status: "compiled", ok: input.ok, diagnostics: input.diagnostics }
+      const updatedPart = { ...part, output: { type: "json", value: { ...value, operation: { ...operation, ...(input.type === "compile_result" ? { ok: input.ok, diagnostics: input.diagnostics } : {}) } } } }
+      session.messages[toolIndex] = { ...toolMessage, content: toolMessage.content.map((candidate, index) => index === partIndex ? updatedPart : candidate) }
+      return true
+    }
+  }
+  return false
 }
 
 function topLevelIds(content: DocumentContent): Set<string> {
@@ -64,10 +116,11 @@ function validateNode(node: unknown): string | null {
   return error.success ? null : error.message
 }
 
-function stateFor(session: Session): ToolResult["state"] {
+function stateFor(session: Session, selectedContent?: DocumentContent): ToolResult["state"] {
   const variables = session.variables ?? []
   return {
-    content: session.content,
+    ...(selectedContent ? { content: selectedContent } : {}),
+    documentManifest: buildDocumentManifest(session.content),
     title: session.title,
     publishing: session.publishing,
     variables,
@@ -101,9 +154,16 @@ function commitState(session: Session, state: { content?: unknown; title?: unkno
   return null
 }
 
-export function executeTool(name: string, args: Record<string, unknown> | null | undefined, session: Session, initialContent: string): ToolResult {
+export function executeTool(
+  name: string,
+  args: Record<string, unknown> | null | undefined,
+  session: Session,
+  initialContent: string,
+  options?: { signal?: AbortSignal },
+): ToolResult {
   const input = args ?? {}
   try {
+    if (options?.signal?.aborted) return { toolName: name, success: false, error: "AGENT_ABORTED" }
     const initialState = validateAgentState({ content: session.content, title: session.title, publishing: session.publishing, variables: session.variables ?? [] })
     if (!initialState.success) return { toolName: name, success: false, error: `Session contains invalid V2 state: ${initialState.message}` }
     session.variables = initialState.data.variables
@@ -111,8 +171,21 @@ export function executeTool(name: string, args: Record<string, unknown> | null |
     switch (name) {
       case "readDocument": {
         const ids = Array.isArray(input.ids) ? input.ids.filter((id): id is string => typeof id === "string") : []
-        const nodes = ids.length ? session.content.filter((node) => ids.includes(node.id)) : session.content
-        return { ...result(name, session), state: { ...stateFor(session), content: nodes } }
+        const offset = typeof input.offset === "number" && Number.isInteger(input.offset) && input.offset >= 0 ? input.offset : 0
+        const requestedLimit = typeof input.limit === "number" && Number.isInteger(input.limit) && input.limit > 0 ? input.limit : 20
+        const limit = Math.min(requestedLimit, 20)
+        const candidates = ids.length
+          ? session.content.filter((node) => ids.includes(node.id)).slice(0, limit)
+          : session.content.slice(offset, offset + limit)
+        const nodes: DocumentContent = []
+        let bytes = 2
+        for (const node of candidates) {
+          const nodeBytes = new TextEncoder().encode(JSON.stringify(node)).byteLength + 1
+          if (bytes + nodeBytes > MAX_READ_DOCUMENT_BYTES) break
+          nodes.push(node)
+          bytes += nodeBytes
+        }
+        return { ...result(name, session), state: stateFor(session, nodes) }
       }
       case "insertNodes": {
         const rawNodes = input.nodes
@@ -221,8 +294,30 @@ export function executeTool(name: string, args: Record<string, unknown> | null |
       case "compileDocument":
         return result(name, session, { type: name })
       case "showChanges": {
-        const before = JSON.parse(initialContent) as unknown
-        return { ...result(name, session), state: { ...stateFor(session), content: session.content }, operation: { type: name, before, after: session.content } }
+        let before: unknown[] = []
+        try { before = JSON.parse(initialContent) as unknown[] } catch { /* defensive */ }
+        const beforeById = new Map(
+          before
+            .filter((node): node is { id: string } => !!node && typeof node === "object" && typeof (node as { id?: unknown }).id === "string")
+            .map((node) => [node.id, node] as const),
+        )
+        const afterIds = new Set(session.content.map((node) => node.id))
+        const changedNodeIds = session.content
+          .filter((node) => {
+            const previous = beforeById.get(node.id)
+            return !previous || JSON.stringify(previous) !== JSON.stringify(node)
+          })
+          .map((node) => node.id)
+        for (const previousId of beforeById.keys()) if (!afterIds.has(previousId)) changedNodeIds.push(previousId)
+        return {
+          ...result(name, session),
+          operation: {
+            type: name,
+            beforeNodeCount: before.length,
+            afterNodeCount: session.content.length,
+            changedNodeIds: [...new Set(changedNodeIds)],
+          },
+        }
       }
       case "askUser":
         session.status = "waiting"
