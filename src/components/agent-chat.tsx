@@ -114,6 +114,13 @@ function randomId(): string {
   try { return crypto.randomUUID() } catch { return `${Date.now()}-${Math.random().toString(36).slice(2)}` }
 }
 
+let turnSequence = 0
+function nextTurnId(): string {
+  // Keep a local sequence alongside the UUID so a retry can never reuse a
+  // turn id even in environments with a stubbed/non-random UUID provider.
+  return `${randomId()}-${turnSequence++}`
+}
+
 function friendlyError(code: string | undefined, message: string | undefined, status?: number): string {
   if (code === "ACCOUNT_REQUIRED" || status === 401) return "Sign in to use the AI agent."
   if (code === "SESSION_BUSY" || status === 409) return "This chat is still finishing another turn. You can queue one message below."
@@ -426,7 +433,7 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
     if (existing && !isResume) return false
     if (implicitAnswer) { setQuestion(null); setTurnPhase("queued") }
     const digest = computeDocumentDigest({ content: contentRef.current, title: titleRef.current, publishing: publishingRef.current, variables: variablesRef.current })
-    const turn: ActiveTurn = existing ?? retry ?? { turnId: randomId(), generation, baseDigest: digest, expectedDigest: digest, controller: new AbortController(), acknowledged: false, terminal: false, cancelRequested: false, visibleOutcome: false, seenEventIds: new Set<number>(), userText: trimmed, userAttachments: attachments }
+    const turn: ActiveTurn = existing ?? retry ?? { turnId: nextTurnId(), generation, baseDigest: digest, expectedDigest: digest, controller: new AbortController(), acknowledged: false, terminal: false, cancelRequested: false, visibleOutcome: false, seenEventIds: new Set<number>(), userText: trimmed, userAttachments: attachments }
     if (!existing) activeTurnRef.current = turn
     if (retry) retryTurnRef.current = null
     turn.controller = new AbortController()
@@ -474,6 +481,13 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
       }
       if (!response.ok) {
         const data = await response.json().catch(() => ({})) as { error?: string; code?: string; message?: string }
+        // An HTTP response is a terminal rejection for this turn: the API
+        // did not accept it into the durable stream. Do not offer the same
+        // idempotency key on a subsequent composer submission, since some
+        // endpoints persist rejected turn ids and will answer with 409.
+        // Network/stream failures below intentionally remain retryable with
+        // the same id when the server may have accepted the request.
+        turn.terminal = true
         turn.resolveAck?.(false); turn.resolveAck = undefined
         setError(friendlyError(data.code ?? data.error, data.message ?? data.error, response.status)); setTurnPhase("failed"); return false
       }
@@ -646,13 +660,17 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
 
   const hasMessages = messages.length > 0
   const turnActive = Boolean(activeTurnRef.current) && ["queued", "running", "waiting_user", "waiting_compile", "waiting_continue"].includes(phase)
+  const feedback = (turnActive || continuation || error) ? <div className="mx-auto w-full max-w-3xl space-y-2 px-4" aria-live="polite">
+    {turnActive && <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status"><SpinnerGapIcon className="size-3 animate-spin" />Working on the document…</div>}
+    {continuation && phase === "waiting_continue" && <Button variant="outline" size="sm" onClick={continueTurn}>Continue agent work</Button>}
+    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+  </div> : null
   const panel = <div className={hasMessages ? "flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col justify-center"}>
-    {hasMessages && <div ref={scrollRef} onScroll={handleScroll} className="relative min-h-0 flex-1 overflow-y-auto" aria-live="polite"><div className="mx-auto w-full max-w-3xl space-y-3 p-4">
+    {hasMessages && <div ref={scrollRef} onScroll={handleScroll} className="relative min-h-0 flex-1 overflow-y-auto"><div className="mx-auto w-full max-w-3xl space-y-3 p-4">
       {messages.map((message) => <ChatMessage key={message.id} role={message.role} content={message.text} attachments={message.attachments} kind={message.kind} question={message.question} questionId={message.questionId} options={message.options} onAnswer={answerQuestion} />)}
-      {turnActive && <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status"><SpinnerGapIcon className="size-3 animate-spin" />Working on the document…</div>}
-      {continuation && phase === "waiting_continue" && <Button variant="outline" size="sm" onClick={continueTurn}>Continue agent work</Button>}
-      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      {feedback}
     </div>{newResponse && <Button variant="outline" size="sm" className="sticky bottom-2 left-1/2 -translate-x-1/2" onClick={() => { isNearBottomRef.current = true; setNewResponse(false); if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight }}>New response</Button>}</div>}
+    {!hasMessages && feedback}
     {queuedMessage && <div className="mx-auto mb-2 w-full max-w-3xl rounded-lg border border-border/70 bg-muted/30 p-2 text-xs" aria-label="Queued message">
       {editingQueued ? <textarea aria-label="Edit queued message" value={queuedMessage.text} onChange={(event) => { const next = { ...queuedMessage, text: event.target.value }; queuedMessageRef.current = next; setQueuedMessage(next) }} className="mb-2 min-h-14 w-full rounded border bg-background p-2" /> : <p className="whitespace-pre-wrap">{queuedMessage.text || "Attachment-only message"}</p>}
       {queuedMessage.attachments?.length ? <p className="mt-1 text-muted-foreground">{queuedMessage.attachments.map((attachment) => attachment.filename).join(", ")}</p> : null}
