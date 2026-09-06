@@ -43,8 +43,69 @@ describe("V2 agent stream reconciliation", () => {
     fireEvent.keyDown(input, { key: "Enter" })
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledWith("Document", {}))
-    expect(onOperation).toHaveBeenCalledWith({ type: "insertNodes", nodes: [finalContent[1]] })
+    expect(onOperation).not.toHaveBeenCalled()
     expect(onStateSnapshot).toHaveBeenCalledWith(final)
+    vi.unstubAllGlobals()
+  })
+
+  it("accepts the editor's normalized state after an agent operation", async () => {
+    const base = { content: initialContent, title: "Document", publishing: {}, variables: [] }
+    const final = { content: finalContent, title: "Document", publishing: {}, variables: [] }
+    const baseDigest = computeDocumentDigest(base)
+    const finalDigest = computeDocumentDigest(final)
+    const normalized = [{ id: "a", type: "p", children: [{ text: "A" }], normalized: true }, finalContent[1]]
+    const onOperation = vi.fn(() => ({ ...final, content: normalized }))
+    const onStateSnapshot = vi.fn(() => ({ ...final, content: normalized }))
+    const onComplete = vi.fn(async () => ({ success: true }))
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        const events = [
+          { type: "operation", baseDigest, operation: { type: "insertNodes", nodes: [finalContent[1]] } },
+          { type: "operations_applied", baseDigest, documentDigest: finalDigest, content: finalContent, title: "Document", publishing: {}, variables: [] },
+          { type: "complete", baseDigest, documentDigest: finalDigest, content: finalContent, title: "Document", publishing: {}, variables: [] },
+        ]
+        for (const event of events) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))
+        controller.close()
+      },
+    })
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status: 200 })))
+
+    render(<AgentChat embedded active content={initialContent} title="Document" publishing={{}} variables={[]} onOperation={onOperation} onStateSnapshot={onStateSnapshot} onTitleChange={vi.fn()} onComplete={onComplete} />)
+    const input = screen.getByPlaceholderText("Ask for document edits…")
+    fireEvent.change(input, { target: { value: "Add a paragraph" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalled())
+    vi.unstubAllGlobals()
+  })
+
+  it("rejects a snapshot whose server base differs from the document sent for the turn", async () => {
+    const final = { content: finalContent, title: "Document", publishing: {}, variables: [] }
+    const finalDigest = computeDocumentDigest(final)
+    const onStateSnapshot = vi.fn()
+    const onComplete = vi.fn(async () => ({ success: true }))
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        const events = [
+          { type: "operation", baseDigest: "deadbeef", operation: { type: "insertNodes", nodes: [finalContent[1]] } },
+          { type: "operations_applied", baseDigest: "deadbeef", documentDigest: finalDigest, content: finalContent, title: "Document", publishing: {}, variables: [] },
+          { type: "complete", baseDigest: "deadbeef", documentDigest: finalDigest, content: finalContent, title: "Document", publishing: {}, variables: [] },
+        ]
+        for (const event of events) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))
+        controller.close()
+      },
+    })
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status: 200 })))
+
+    render(<AgentChat embedded active content={initialContent} title="Document" publishing={{}} variables={[]} onStateSnapshot={onStateSnapshot} onTitleChange={vi.fn()} onComplete={onComplete} />)
+    const input = screen.getByPlaceholderText("Ask for document edits…")
+    fireEvent.change(input, { target: { value: "Add a paragraph" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+
+    await waitFor(() => expect(onStateSnapshot).not.toHaveBeenCalled())
+    expect(onComplete).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
 

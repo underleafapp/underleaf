@@ -110,13 +110,20 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
       }
     })
     if (["insertNodes", "replaceNode", "removeNodes", "moveNodes"].includes(operation.type ?? "")) useDocumentStore.getState().touchContent()
+    const state = useDocumentStore.getState()
+    return {
+      content: editor.children as Value,
+      title: state.title,
+      publishing: state.publishing,
+      variables: state.variables,
+    }
   }, [editor, setPublishing, setTitle, setVariables])
 
   const applySnapshot = React.useCallback((snapshot: { content: Value; title: string; publishing: PublishingSettings; variables: VariableDefinition[] }) => {
     if (!CONTENT_SCHEMA.safeParse(snapshot.content).success || !snapshot.variables.every((variable) => VARIABLE_SCHEMA.safeParse(variable).success)) return
     const currentDigest = computeDocumentDigest({ content: editor.children as Value, title: useDocumentStore.getState().title, publishing: useDocumentStore.getState().publishing, variables: useDocumentStore.getState().variables })
     const nextDigest = computeDocumentDigest(snapshot)
-    if (currentDigest === nextDigest) return
+    if (currentDigest === nextDigest) return { content: editor.children as Value, title: useDocumentStore.getState().title, publishing: useDocumentStore.getState().publishing, variables: useDocumentStore.getState().variables }
     useDocumentStore.setState({ isApplyingRemote: true })
     try {
       editor.tf.withoutNormalizing(() => {
@@ -130,6 +137,8 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
     } finally {
       queueMicrotask(() => useDocumentStore.setState({ isApplyingRemote: false }))
     }
+    const state = useDocumentStore.getState()
+    return { content: editor.children as Value, title: state.title, publishing: state.publishing, variables: state.variables }
   }, [editor, setPublishing, setTitle, setVariables])
 
   const compile = React.useCallback(async (nextTitle: string, nextPublishing: PublishingSettings) => {

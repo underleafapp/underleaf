@@ -44,7 +44,7 @@ describe("V2 agent sessions", () => {
     expect(session.documentDigest).toBe("digest-1")
   })
 
-  it("syncs the current document metadata for a manual turn but not a continuation", async () => {
+  it("syncs the current document metadata for fresh turns, including compilation diagnostics, but not a continuation", async () => {
     const db = makeDb()
     const manual = await loadSession(db, "user-1", "session-1", {
       title: "Current title",
@@ -59,6 +59,23 @@ describe("V2 agent sessions", () => {
     expect(manual?.title).toBe("Current title")
     expect(manual?.variables).toEqual([{ key: "name", value: "Grace" }])
     expect(manual?.documentDigest).toBe("current-digest")
+
+    const system = await loadSession(db, "user-1", "session-1", {
+      title: "Compiled title",
+      content: [{ id: "node-2", type: "p", children: [{ text: "Compiled" }] }],
+      publishing: { footer: false },
+      variables: [{ key: "name", value: "Lin" }],
+      documentRevision: 12,
+      documentCloudVersion: 14,
+      documentDigest: "compiled-digest",
+      message: "SYSTEM: COMPILATION DIAGNOSIS\nInvalid page setting",
+    }, (message) => message || "Untitled")
+    expect(system?.title).toBe("Compiled title")
+    expect(system?.content).toEqual([{ id: "node-2", type: "p", children: [{ text: "Compiled" }] }])
+    expect(system?.variables).toEqual([{ key: "name", value: "Lin" }])
+    expect(system?.documentRevision).toBe(12)
+    expect(system?.documentCloudVersion).toBe(14)
+    expect(system?.documentDigest).toBe("compiled-digest")
 
     const continuation = await loadSession(db, "user-1", "session-1", {
       continuationToken: "token",

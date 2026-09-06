@@ -12,17 +12,21 @@ import { uploadWithRetry } from "@/lib/upload-service"
 
 export interface PlateAgentOperation { type?: string; nodes?: Value; node?: unknown; nodeId?: string; nodeIds?: string[]; beforeId?: string; afterId?: string; title?: string; publishing?: PublishingSettings; variables?: VariableDefinition[]; templateId?: string }
 
+type AgentDocumentState = { content: Value; title: string; publishing: PublishingSettings; variables: VariableDefinition[] }
+
 export interface AgentChatProps {
   content?: Value
   title: string
   publishing?: PublishingSettings
   variables?: VariableDefinition[]
   onContentChange?: (content: Value) => void
-  onOperation?: (operation: PlateAgentOperation) => void
+  /** Returns the editor's actual state after applying an operation. Plate may normalize operation payloads. */
+  onOperation?: (operation: PlateAgentOperation) => AgentDocumentState | void
   onTitleChange: (title: string) => void
   onPublishingChange?: (publishing: PublishingSettings | ((previous: PublishingSettings) => PublishingSettings)) => void
   onVariablesChange?: (variables: VariableDefinition[]) => void
-  onStateSnapshot?: (state: { content: Value; title: string; publishing: PublishingSettings; variables: VariableDefinition[] }) => void
+  /** Returns the editor's actual state after applying a snapshot. */
+  onStateSnapshot?: (state: AgentDocumentState) => AgentDocumentState | void
   documentRevision?: number
   documentCloudVersion?: number
   open?: boolean
@@ -143,7 +147,13 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
     // editor callback can update Plate/store state asynchronously, so the
     // shadow is what lets the following terminal snapshot distinguish an
     // agent edit from a concurrent user edit.
-    onOperation?.(operation)
+    const appliedState = onOperation?.(operation)
+    if (appliedState) {
+      contentRef.current = appliedState.content
+      titleRef.current = appliedState.title
+      publishingRef.current = appliedState.publishing
+      variablesRef.current = appliedState.variables
+    }
   }, [onContentChange, onOperation, onPublishingChange, onTitleChange, onVariablesChange])
 
   const loadSession = useCallback(async (id: string) => {
@@ -197,8 +207,6 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
     const controller = new AbortController(); abortRef.current = controller
     setError(null); setAgentStatus("thinking")
     const turnBaseDigest = computeDocumentDigest({ content: contentRef.current, title: titleRef.current, publishing: publishingRef.current, variables: variablesRef.current })
-    const turnBaseRevision = documentRevision
-    const turnBaseCloudVersion = documentCloudVersion
     let expectedDigest = turnBaseDigest
     let staleTurn = false
     if (text.trim()) {
@@ -237,21 +245,21 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
           if (event.type === "text" && typeof event.content === "string" && event.content) { const textContent = event.content; assistant += textContent; setMessages((previous) => { const last = previous[previous.length - 1]; return last?.role === "assistant" ? [...previous.slice(0, -1), { role: "assistant", text: last.text + textContent }] : [...previous, { role: "assistant", text: textContent }] }) }
           if (event.type === "operation" && event.operation) {
             if (event.baseDigest && event.baseDigest !== turnBaseDigest) staleTurn = true
-            if (event.documentRevision !== undefined && turnBaseRevision !== undefined && event.documentRevision !== turnBaseRevision) staleTurn = true
-            if (event.documentCloudVersion !== undefined && turnBaseCloudVersion !== undefined && event.documentCloudVersion !== turnBaseCloudVersion) staleTurn = true
-            if (computeDocumentDigest({ content: contentRef.current, title: titleRef.current, publishing: publishingRef.current, variables: variablesRef.current }) !== expectedDigest) staleTurn = true
             if (staleTurn) {
               setError("The document changed while the agent was working. Review the agent result before applying more edits.")
               setAgentStatus("idle")
-            } else {
+            } else if (!onStateSnapshot) {
+              // Legacy callers without an authoritative snapshot callback
+              // still need streamed operations. The document editor always
+              // supplies one, so it waits for the validated batch snapshot
+              // instead of comparing raw operation JSON to Plate's normalized
+              // value between events.
               applyOperation(event.operation)
               expectedDigest = computeDocumentDigest({ content: contentRef.current, title: titleRef.current, publishing: publishingRef.current, variables: variablesRef.current })
             }
           }
           if (event.type === "operations_applied" && Array.isArray(event.content) && typeof event.documentDigest === "string") {
             if (event.baseDigest && event.baseDigest !== turnBaseDigest) staleTurn = true
-            if (event.documentRevision !== undefined && turnBaseRevision !== undefined && event.documentRevision !== turnBaseRevision) staleTurn = true
-            if (event.documentCloudVersion !== undefined && turnBaseCloudVersion !== undefined && event.documentCloudVersion !== turnBaseCloudVersion) staleTurn = true
             if (computeDocumentDigest({ content: contentRef.current, title: titleRef.current, publishing: publishingRef.current, variables: variablesRef.current }) !== expectedDigest) staleTurn = true
             if (!staleTurn) {
               const variables = event.variables ?? variablesRef.current
@@ -265,8 +273,14 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
                 titleRef.current = snapshot.title
                 publishingRef.current = snapshot.publishing
                 variablesRef.current = snapshot.variables
-                onStateSnapshot?.(snapshot)
-                expectedDigest = event.documentDigest
+                const appliedState = onStateSnapshot?.(snapshot)
+                if (appliedState) {
+                  contentRef.current = appliedState.content
+                  titleRef.current = appliedState.title
+                  publishingRef.current = appliedState.publishing
+                  variablesRef.current = appliedState.variables
+                }
+                expectedDigest = computeDocumentDigest({ content: contentRef.current, title: titleRef.current, publishing: publishingRef.current, variables: variablesRef.current })
               } else {
                 staleTurn = true
               }
@@ -276,8 +290,6 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
           if (event.type === "continuation_available" && typeof event.token === "string") setContinuation({ token: event.token, reason: typeof event.reason === "string" ? event.reason : "continue" })
           if (event.type === "compile_request" || event.type === "complete") {
             if (event.baseDigest && event.baseDigest !== turnBaseDigest) staleTurn = true
-            if (event.documentRevision !== undefined && turnBaseRevision !== undefined && event.documentRevision !== turnBaseRevision) staleTurn = true
-            if (event.documentCloudVersion !== undefined && turnBaseCloudVersion !== undefined && event.documentCloudVersion !== turnBaseCloudVersion) staleTurn = true
             if (computeDocumentDigest({ content: contentRef.current, title: titleRef.current, publishing: publishingRef.current, variables: variablesRef.current }) !== expectedDigest) staleTurn = true
             if (!staleTurn && Array.isArray(event.content)) {
               const variables = event.variables ?? variablesRef.current
@@ -292,8 +304,14 @@ export function AgentChat({ content = [], title, publishing = {}, variables = []
                 titleRef.current = snapshot.title
                 publishingRef.current = snapshot.publishing
                 variablesRef.current = snapshot.variables
-                onStateSnapshot?.(snapshot)
-                expectedDigest = event.documentDigest
+                const appliedState = onStateSnapshot?.(snapshot)
+                if (appliedState) {
+                  contentRef.current = appliedState.content
+                  titleRef.current = appliedState.title
+                  publishingRef.current = appliedState.publishing
+                  variablesRef.current = appliedState.variables
+                }
+                expectedDigest = computeDocumentDigest({ content: contentRef.current, title: titleRef.current, publishing: publishingRef.current, variables: variablesRef.current })
               } else {
                 staleTurn = true
               }
