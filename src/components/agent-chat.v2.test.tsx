@@ -26,6 +26,33 @@ describe("V2 agent stream reconciliation", () => {
     expect(screen.queryByTitle("Stop")).not.toBeInTheDocument()
   })
 
+  it.each(["Enter", "Send"] as const)("shows a pre-ack HTTP error, preserves the draft, and submits once via %s", async (submitMode) => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ code: "BUDGET_EXHAUSTED", message: "AI budget exhausted." }), { status: 402 })))
+    vi.stubGlobal("fetch", fetchMock)
+
+    render(<AgentChat embedded active content={initialContent} title="Document" publishing={{}} variables={[]} onTitleChange={vi.fn()} />)
+    const input = screen.getByPlaceholderText("Ask for document edits…")
+    fireEvent.change(input, { target: { value: "hello" } })
+    if (submitMode === "Enter") fireEvent.keyDown(input, { key: "Enter" })
+    else fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole("alert")).toHaveTextContent("AI budget exhausted.")
+    expect(input).toHaveValue("hello")
+    const firstTurnId = (JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { turnId: string }).turnId
+
+    // A failed HTTP request is terminal, so retrying the preserved draft must
+    // create a new idempotency key. The composer also guards each interaction
+    // against duplicate submissions.
+    if (submitMode === "Enter") fireEvent.keyDown(input, { key: "Enter" })
+    else fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    const secondTurnId = (JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)) as { turnId: string }).turnId
+    expect(secondTurnId).not.toBe(firstTurnId)
+    expect(input).toHaveValue("hello")
+    vi.unstubAllGlobals()
+  })
+
   it("applies operation snapshots and compiles the reconciled final state", async () => {
     const base = { content: initialContent, title: "Document", publishing: {}, variables: [] }
     const final = { content: finalContent, title: "Document", publishing: {}, variables: [] }
