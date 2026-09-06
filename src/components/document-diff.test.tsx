@@ -1,0 +1,89 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { act, render, screen, waitFor } from "@testing-library/react"
+import type { PlateEditor } from "platejs/react"
+
+import { loadDocumentSnapshots, type DocumentVersionSnapshot } from "@/editor/document/storage"
+import { useDocumentStore } from "@/editor/document/store"
+import { DocumentDiff } from "./document-diff"
+
+vi.mock("@/editor/document/storage", () => ({
+  loadDocumentSnapshots: vi.fn(),
+}))
+
+const loadSnapshotsMock = vi.mocked(loadDocumentSnapshots)
+
+function paragraph(id: string, text: string) {
+  return { id, type: "p", children: [{ text }] }
+}
+
+function snapshot(data: { content: ReturnType<typeof paragraph>[]; title?: string }): DocumentVersionSnapshot {
+  return {
+    id: "snapshot-1",
+    draftId: "draft-1",
+    timestamp: Date.parse("2026-01-01T00:00:00.000Z"),
+    title: data.title ?? "Draft",
+    nodeCount: data.content.length,
+    type: "auto_save",
+    data: {
+      content: data.content,
+      title: data.title ?? "Draft",
+      publishing: {},
+      variables: [],
+    },
+  }
+}
+
+function makeEditor(text = "Current") {
+  return { children: [paragraph("one", text)] } as unknown as PlateEditor
+}
+
+describe("DocumentDiff", () => {
+  beforeEach(() => {
+    loadSnapshotsMock.mockReset()
+    useDocumentStore.setState({
+      id: "draft-1",
+      title: "Draft",
+      publishing: {},
+      variables: [],
+      globalRevision: 0,
+    })
+  })
+
+  it("shows an empty state when there are no saved snapshots", async () => {
+    loadSnapshotsMock.mockResolvedValue([])
+    render(<DocumentDiff editor={makeEditor()} documentId="draft-1" />)
+
+    await waitFor(() => expect(screen.getByText("No saved snapshots yet")).toBeInTheDocument())
+    expect(screen.getByRole("combobox", { name: "Compare with snapshot" })).toBeDisabled()
+  })
+
+  it("loads a snapshot and renders GitHub-style content changes", async () => {
+    loadSnapshotsMock.mockResolvedValue([snapshot({ content: [paragraph("one", "Previous")] })])
+    render(<DocumentDiff editor={makeEditor("Current")} documentId="draft-1" />)
+
+    await waitFor(() => expect(screen.getByText("Content changes")).toBeInTheDocument())
+    expect(screen.getByText("Changed")).toBeInTheDocument()
+    expect(screen.getByText("Previous")).toBeInTheDocument()
+    expect(screen.getByText("Current")).toBeInTheDocument()
+  })
+
+  it("recomputes against the live editor after a document revision", async () => {
+    const editor = makeEditor("Before")
+    loadSnapshotsMock.mockResolvedValue([snapshot({ content: [paragraph("one", "Before")] })])
+    render(<DocumentDiff editor={editor} documentId="draft-1" />)
+
+    await waitFor(() => expect(screen.getByText("No changes")).toBeInTheDocument())
+    ;(editor as unknown as { children: unknown[] }).children = [paragraph("one", "After")]
+    act(() => useDocumentStore.setState({ globalRevision: 1 }))
+
+    await waitFor(() => expect(screen.getByText("Content changes")).toBeInTheDocument())
+    expect(screen.getByText("After")).toBeInTheDocument()
+  })
+
+  it("surfaces a snapshot loading failure", async () => {
+    loadSnapshotsMock.mockRejectedValue(new Error("network unavailable"))
+    render(<DocumentDiff editor={makeEditor()} documentId="draft-1" />)
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("network unavailable"))
+  })
+})
