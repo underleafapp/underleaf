@@ -224,10 +224,10 @@ export function ChatInput({
       }
       if (decodableFiles.length === 0) return
 
-      const newAttachments: Attachment[] = decodableFiles.map((file, index) => ({
-        // Some test/browser environments return a constant UUID. The suffix
-        // keeps React keys and upload callbacks unique even then.
-        id: `${crypto.randomUUID()}-${attachmentsCountRef.current + index}`,
+      const newAttachments: Attachment[] = decodableFiles.map((file) => ({
+        // The attachment id is also the client upload key. Keep it as a bare
+        // UUID because the upload endpoint uses it for idempotent retries.
+        id: crypto.randomUUID(),
         file,
         status: "ready" as const,
       }))

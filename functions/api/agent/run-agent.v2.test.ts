@@ -52,5 +52,6 @@ describe("run-agent persistence terminal", () => {
 
     expect(events).toContainEqual(expect.objectContaining({ type: "error", code: "TURN_PERSISTENCE_UNAVAILABLE" }))
     expect(events.some((event) => (event as { type?: string }).type === "complete")).toBe(false)
+    expect(events.some((event) => (event as { type?: string }).type === "model_info")).toBe(false)
   })
 })
