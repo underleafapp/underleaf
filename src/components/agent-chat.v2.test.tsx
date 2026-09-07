@@ -671,4 +671,59 @@ describe("V3 agent stream reconciliation", () => {
     expect(screen.queryByText("Executing tool")).not.toBeInTheDocument()
     vi.unstubAllGlobals()
   })
+
+  it("settles turn and unlocks editor mutations when saveBarrier fails during queued turn start", async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes("/queue")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          queueRevision: 1,
+          submissions: [
+            {
+              id: "sub-1",
+              sessionId: "sess-queued",
+              clientMessageId: "cm-1",
+              message: "Queued prompt",
+              attachments: [],
+              position: 0,
+              status: "pending",
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            },
+          ],
+        }), { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }))
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const failingBarrier = vi.fn().mockResolvedValue({ success: false, version: 0 })
+
+    render(
+      <AgentChat
+        embedded
+        active
+        sessionId="sess-queued"
+        draftId="draft-1"
+        content={initialContent}
+        title="Document"
+        publishing={{}}
+        variables={[]}
+        onTitleChange={vi.fn()}
+        saveBarrier={failingBarrier}
+      />,
+    )
+
+    await waitFor(() => expect(failingBarrier).toHaveBeenCalled())
+    await waitFor(() => expect(useDocumentStore.getState().isMutationLocked).toBe(false))
+
+    // Composer input should not be stuck busy
+    const input = screen.getByPlaceholderText("Ask for document edits…")
+    expect(input).not.toBeDisabled()
+    expect(screen.getByRole("button", { name: "Send message" })).toBeInTheDocument()
+    // The queued prompt message should not have been added to the chat messages
+    expect(screen.queryByText("Queued prompt")).not.toBeInTheDocument()
+
+    vi.unstubAllGlobals()
+  })
 })
+

@@ -318,7 +318,16 @@ export async function reorderQueueSubmissions(
   ).bind(input.userId, input.sessionId).all<{ id: string }>()
 
   const existingPendingIds = new Set((existingPending.results || []).map((r) => r.id))
-  for (const id of input.orderedSubmissionIds) {
+  const uniqueIds = new Set(input.orderedSubmissionIds)
+
+  if (
+    uniqueIds.size !== input.orderedSubmissionIds.length ||
+    uniqueIds.size !== existingPendingIds.size
+  ) {
+    return { ok: false, reason: "invalid_ids" }
+  }
+
+  for (const id of uniqueIds) {
     if (!existingPendingIds.has(id)) {
       return { ok: false, reason: "invalid_ids" }
     }
@@ -330,20 +339,25 @@ export async function reorderQueueSubmissions(
       db.prepare(
         `UPDATE chat_queued_submissions_v3
          SET position = ?, updated_at = unixepoch()
-         WHERE user_id = ? AND session_id = ? AND id = ? AND status = 'pending'`,
-      ).bind(index, input.userId, input.sessionId, id),
+         WHERE user_id = ? AND session_id = ? AND id = ? AND status = 'pending'
+           AND (SELECT queue_revision FROM chat_sessions_v3 WHERE user_id = ? AND id = ?) = ?`,
+      ).bind(index, input.userId, input.sessionId, id, input.userId, input.sessionId, input.expectedQueueRevision),
     )
   })
 
   statements.push(
     db.prepare(
       `UPDATE chat_sessions_v3
-       SET queue_revision = queue_revision + 1, updated_at = unixepoch()
-       WHERE user_id = ? AND id = ?`,
-    ).bind(input.userId, input.sessionId),
+       SET queue_revision = ? + 1, updated_at = unixepoch()
+       WHERE user_id = ? AND id = ? AND queue_revision = ?`,
+    ).bind(input.expectedQueueRevision, input.userId, input.sessionId, input.expectedQueueRevision),
   )
 
-  await db.batch(statements)
+  const batchResults = await db.batch(statements)
+  const sessionUpdateResult = batchResults[batchResults.length - 1] as { meta?: { changes?: number } } | undefined
+  if ((sessionUpdateResult?.meta?.changes ?? 0) === 0) {
+    return { ok: false, reason: "revision_mismatch" }
+  }
 
   const updated = await listQueuedSubmissions(db, input.userId, input.sessionId)
   return { ok: true, queueRevision: updated.queueRevision, submissions: updated.submissions }

@@ -54,12 +54,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
+    const steeringText = (parsed.data.input ?? parsed.data.message ?? "").trim()
     const result = await createTurnSteer(env.DB, {
       userId,
       sessionId,
       targetTurnId: turnId,
       clientMessageId: parsed.data.clientMessageId,
-      message: parsed.data.message,
+      input: steeringText,
+      message: steeringText,
       attachments: parsed.data.attachments,
     })
 
@@ -76,7 +78,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         code: "TURN_ALREADY_TERMINAL",
         steer: {
           clientMessageId: parsed.data.clientMessageId,
-          message: parsed.data.message,
+          input: steeringText,
+          message: steeringText,
           attachments: parsed.data.attachments,
         },
       }), {

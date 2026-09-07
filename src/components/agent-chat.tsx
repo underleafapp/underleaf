@@ -589,6 +589,7 @@ export function AgentChat({
         const barrier = await saveBarrierRef.current()
         if (!barrier.success) {
           useDocumentStore.getState().setMutationLocked(false)
+          dispatch({ type: "SETTLE_TURN" })
           return false
         }
         barrierVersion = barrier.version
@@ -685,22 +686,6 @@ export function AgentChat({
         ? queueRef.current?.submissions.find((s) => s.id === submissionId)
         : queueRef.current?.submissions.find((s) => s.status === "pending")
 
-      if (targetSubmission) {
-        const userMessage: AgentChatMessage = {
-          id: `msg-user-queued-${targetSubmission.id}`,
-          turnId: "",
-          role: "user",
-          kind: "text",
-          text: targetSubmission.message,
-          attachments: (targetSubmission.attachments ?? []).map((att) => ({
-            filename: att.filename || "file",
-            preview: att.url,
-            text: "",
-          })),
-        }
-        dispatch({ type: "START_QUEUED_TURN", userMessage })
-      }
-
       // 1. Lock editor mutations immediately
       useDocumentStore.getState().setMutationLocked(true)
 
@@ -710,6 +695,7 @@ export function AgentChat({
         const barrier = await saveBarrierRef.current()
         if (!barrier.success) {
           useDocumentStore.getState().setMutationLocked(false)
+          dispatch({ type: "SETTLE_TURN" })
           return false
         }
         barrierVersion = barrier.version
@@ -733,6 +719,22 @@ export function AgentChat({
         variables: currentVariables,
       })
       turnBaseDigestRef.current = baseDigest
+
+      if (targetSubmission) {
+        const userMessage: AgentChatMessage = {
+          id: `msg-user-queued-${targetSubmission.id}`,
+          turnId: "",
+          role: "user",
+          kind: "text",
+          text: targetSubmission.message,
+          attachments: (targetSubmission.attachments ?? []).map((att) => ({
+            filename: att.filename || "file",
+            preview: att.url,
+            text: "",
+          })),
+        }
+        dispatch({ type: "START_QUEUED_TURN", userMessage })
+      }
 
       const startQueuedRequest: AgentStartQueuedRequest = {
         protocolVersion: AGENT_PROTOCOL_VERSION,
