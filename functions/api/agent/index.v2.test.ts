@@ -44,6 +44,7 @@ vi.mock("./session", () => ({
 }))
 vi.mock("./run-agent", () => ({
   runAgentTurnWorker: mocks.runAgentTurnWorker,
+  saveStagedSnapshotToR2: vi.fn().mockResolvedValue(undefined),
 }))
 
 const { onRequestPost } = await import("./index")

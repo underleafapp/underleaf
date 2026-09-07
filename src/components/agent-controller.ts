@@ -98,6 +98,7 @@ export const initialAgentState: AgentControllerState = {
 
 export type AgentControllerAction =
   | { type: "START_TURN"; turnId: string; userMessage?: AgentChatMessage }
+  | { type: "START_QUEUED_TURN"; userMessage?: AgentChatMessage }
   | { type: "QUEUE_MESSAGE"; message: QueuedTurnMessage }
   | { type: "DEQUEUE_MESSAGE" }
   | { type: "CLEAR_QUEUE" }
@@ -107,6 +108,7 @@ export type AgentControllerAction =
   | { type: "CLEAR_ACTIVE_QUESTION" }
   | { type: "CLEAR_ACTIVE_COMPILE" }
   | { type: "CLEAR_ACTIVE_CONTINUATION" }
+  | { type: "SETTLE_TURN" }
   | { type: "RESET" }
 
 export function agentReducer(
@@ -122,6 +124,27 @@ export function agentReducer(
         ...state,
         phase: "running",
         activeTurnId: action.turnId,
+        lastEventId: 0,
+        eventSequenceGap: false,
+        messages,
+        currentActivity: null,
+        currentStatusMessage: null,
+        activeQuestion: null,
+        activeCompileRequest: null,
+        activeContinuation: null,
+        terminalSnapshot: null,
+        error: null,
+      }
+    }
+
+    case "START_QUEUED_TURN": {
+      const messages = action.userMessage
+        ? [...state.messages, action.userMessage]
+        : state.messages
+      return {
+        ...state,
+        phase: "running",
+        activeTurnId: null,
         lastEventId: 0,
         eventSequenceGap: false,
         messages,
@@ -191,6 +214,22 @@ export function agentReducer(
       }
     }
 
+    case "SETTLE_TURN": {
+      return {
+        ...state,
+        phase: "idle",
+        activeTurnId: null,
+        currentActivity: null,
+        currentStatusMessage: null,
+        activeQuestion: null,
+        activeCompileRequest: null,
+        activeContinuation: null,
+        terminalSnapshot: null,
+        terminalSnapshotMetadata: null,
+        terminalDocument: null,
+      }
+    }
+
     case "APPLY_SSE_EVENT": {
       const { event } = action
       // Drop events belonging to a different turn
@@ -212,8 +251,10 @@ export function agentReducer(
         case "turn_started": {
           return {
             ...state,
+            activeTurnId: event.turnId,
             phase: "running",
             lastEventId: nextLastEventId,
+            messages: state.messages.map((m) => (!m.turnId ? { ...m, turnId: event.turnId } : m)),
           }
         }
 
@@ -322,6 +363,7 @@ export function agentReducer(
           return {
             ...state,
             phase: "failed",
+            activeTurnId: null,
             error: {
               code: event.code,
               message: event.message,
@@ -346,9 +388,25 @@ export function agentReducer(
           return {
             ...state,
             phase: "cancelled",
+            activeTurnId: null,
             currentActivity: null,
             currentStatusMessage: null,
             messages: [...state.messages, cancelMessage],
+            lastEventId: nextLastEventId,
+          }
+        }
+
+        case "steer_applied": {
+          const steerMessage: AgentChatMessage = {
+            id: `msg-steer-${event.steerId}`,
+            turnId: event.turnId,
+            role: "user",
+            kind: "text",
+            text: event.message,
+          }
+          return {
+            ...state,
+            messages: [...state.messages, steerMessage],
             lastEventId: nextLastEventId,
           }
         }

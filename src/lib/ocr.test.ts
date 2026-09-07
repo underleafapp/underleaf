@@ -71,6 +71,7 @@ vi.mock("@/lib/docx-extract", () => ({
 
 import {
   OCR_WORKER_IDLE_MS,
+  extractAgentAttachmentText,
   extractFileText,
   enrichImageBlock,
   serverOcrImage,
@@ -265,6 +266,44 @@ describe("ocr", () => {
     it("throws for unsupported file types", async () => {
       const file = new File(["fake"], "file.xyz", { type: "application/octet-stream" })
       await expect(extractFileText(file)).rejects.toThrow("Unsupported file type")
+    })
+  })
+
+  describe("extractAgentAttachmentText", () => {
+    it("uses cloud OCR for images without starting local OCR", async () => {
+      global.fetch = vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ text: "cloud image text" }),
+        } as Response)
+      ) as any
+      const file = new File(["fake"], "photo.png", { type: "image/png" })
+
+      await expect(extractAgentAttachmentText(file)).resolves.toBe("cloud image text")
+      expect(mockCreateWorker).not.toHaveBeenCalled()
+    })
+
+    it("fails a scanned PDF when cloud OCR cannot produce text instead of rendering pages locally", async () => {
+      global.fetch = vi.fn(() =>
+        Promise.resolve({ ok: false, status: 503, headers: new Headers() } as Response)
+      ) as any
+      const file = new File(["fake"], "scan.pdf", { type: "application/pdf" })
+
+      await expect(extractAgentAttachmentText(file)).rejects.toThrow("Could not extract text from this scanned PDF")
+      expect(mockCreateWorker).not.toHaveBeenCalled()
+    })
+
+    it("keeps a substantive PDF text layer local without running OCR", async () => {
+      mockExtractTextFromPdf.mockResolvedValue({
+        pages: [{ pageNumber: 1, text: "A".repeat(101) }],
+        totalPages: 1,
+        title: "text PDF",
+      })
+      const file = new File(["fake"], "text.pdf", { type: "application/pdf" })
+
+      await expect(extractAgentAttachmentText(file)).resolves.toBe("A".repeat(101))
+      expect(mockCreateWorker).not.toHaveBeenCalled()
+      expect(global.fetch).toBe(originalFetch)
     })
   })
 

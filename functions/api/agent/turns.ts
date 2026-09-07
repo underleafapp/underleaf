@@ -28,6 +28,11 @@ export interface AgentTurnRecordV3 {
   errorCode?: string
   errorMessage?: string
   acknowledgedAt?: number
+  sourceQueueId?: string
+  modelPreference?: string
+  reasoningEffort?: string
+  userPrompt?: string
+  attachments?: string
   createdAt: number
   updatedAt: number
 }
@@ -78,6 +83,11 @@ export function mapAgentTurnRowV3(row: Record<string, unknown>): AgentTurnRecord
     ...(optionalString(row.error_code) ? { errorCode: String(row.error_code) } : {}),
     ...(optionalString(row.error_message) ? { errorMessage: String(row.error_message) } : {}),
     ...(optionalNumber(row.acknowledged_at) !== undefined ? { acknowledgedAt: Number(row.acknowledged_at) * 1000 } : {}),
+    ...(optionalString(row.source_queue_id) ? { sourceQueueId: String(row.source_queue_id) } : {}),
+    ...(optionalString(row.model_preference) ? { modelPreference: String(row.model_preference) } : {}),
+    ...(optionalString(row.reasoning_effort) ? { reasoningEffort: String(row.reasoning_effort) } : {}),
+    ...(optionalString(row.user_prompt) ? { userPrompt: String(row.user_prompt) } : {}),
+    ...(optionalString(row.attachments) ? { attachments: String(row.attachments) } : {}),
     createdAt: (optionalNumber(row.created_at) ?? 0) * 1000,
     updatedAt: (optionalNumber(row.updated_at) ?? 0) * 1000,
   }
@@ -129,6 +139,11 @@ export interface StartAgentTurnInput {
   baseDraftVersion: number
   baseDraftDigest: string
   conversationTitle?: string
+  sourceQueueId?: string
+  modelPreference?: string
+  reasoningEffort?: string
+  userPrompt?: string
+  attachments?: string
   initialUserMessage?: {
     id: string
     content: string
@@ -182,8 +197,10 @@ export async function startAgentTurn(
       db.prepare(
         `INSERT INTO chat_turns_v3 (
            user_id, turn_id, session_id, draft_id, status, input_hash,
-           base_draft_version, base_draft_digest, last_event_id, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, 0, unixepoch(), unixepoch())`,
+           base_draft_version, base_draft_digest, source_queue_id,
+           model_preference, reasoning_effort, user_prompt, attachments,
+           last_event_id, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, 0, unixepoch(), unixepoch())`,
       ).bind(
         input.userId,
         input.turnId,
@@ -192,6 +209,11 @@ export async function startAgentTurn(
         input.inputHash,
         input.baseDraftVersion,
         input.baseDraftDigest,
+        input.sourceQueueId ?? null,
+        input.modelPreference ?? null,
+        input.reasoningEffort ?? null,
+        input.userPrompt ?? null,
+        input.attachments ?? null,
       ),
     ]
 
@@ -460,14 +482,22 @@ export async function finishAgentTurn(
            error_code = ?,
            error_message = ?,
            updated_at = unixepoch()
-       WHERE user_id = ?
-         AND session_id = ?
-         AND turn_id = ?
-         AND (
-           (? IS NOT NULL AND status = 'running' AND lease_id = ?)
-           OR
-           (? IS NULL AND status = 'queued' AND lease_id IS NULL)
-         )`,
+        WHERE user_id = ?
+          AND session_id = ?
+          AND turn_id = ?
+          AND (
+            (? IS NOT NULL AND status = 'running' AND lease_id = ?)
+            OR
+            (? IS NULL AND status = 'queued' AND lease_id IS NULL)
+          )
+          AND (
+            ? != 'completed'
+            OR
+            NOT EXISTS (
+              SELECT 1 FROM chat_turn_steers_v3
+              WHERE user_id = ? AND session_id = ? AND target_turn_id = ? AND status = 'accepted'
+            )
+          )`,
     ).bind(
       input.status,
       terminalCommitId,
@@ -483,6 +513,10 @@ export async function finishAgentTurn(
       input.leaseId ?? null,
       input.leaseId ?? null,
       input.leaseId ?? null,
+      input.status,
+      input.userId,
+      input.sessionId,
+      input.turnId,
     ),
   )
 

@@ -12,7 +12,14 @@ import { inlineSuggestionVariants } from '@/lib/plate/suggestion';
 export function EquationElementStatic(
   props: SlateElementProps<TEquationElement>
 ) {
-  const { element } = props;
+  const texExpression =
+    typeof props.element.texExpression === 'string'
+      ? props.element.texExpression
+      : '';
+  const element =
+    texExpression === props.element.texExpression
+      ? props.element
+      : { ...props.element, texExpression };
 
   const html = getEquationHtml({
     element,
@@ -34,10 +41,10 @@ export function EquationElementStatic(
       <div
         className={cn(
           'group flex select-none items-center justify-center rounded-sm hover:bg-primary/10 data-[selected=true]:bg-primary/10',
-          element.texExpression.length === 0 ? 'bg-muted p-3 pr-9' : 'px-2 py-1'
+          texExpression.length === 0 ? 'bg-muted p-3 pr-9' : 'px-2 py-1'
         )}
       >
-        {element.texExpression.length > 0 ? (
+        {texExpression.length > 0 ? (
           <span
             dangerouslySetInnerHTML={{
               __html: html,
@@ -58,8 +65,16 @@ export function EquationElementStatic(
 export function InlineEquationElementStatic(
   props: SlateElementProps<TEquationElement>
 ) {
+  const texExpression =
+    typeof props.element.texExpression === 'string'
+      ? props.element.texExpression
+      : '';
+  const element =
+    texExpression === props.element.texExpression
+      ? props.element
+      : { ...props.element, texExpression };
   const html = getEquationHtml({
-    element: props.element,
+    element,
     options: {
       displayMode: true,
       errorColor: '#cc0000',
@@ -83,13 +98,13 @@ export function InlineEquationElementStatic(
           'after:-top-0.5 after:-left-1 after:absolute after:inset-0 after:z-1 after:h-[calc(100%)+4px] after:w-[calc(100%+8px)] after:rounded-sm after:content-[""]',
           'h-6',
           inlineSuggestionVariants(),
-          props.element.texExpression.length === 0 &&
+          texExpression.length === 0 &&
             'text-muted-foreground after:bg-neutral-500/10'
         )}
       >
         <span
           className={cn(
-            props.element.texExpression.length === 0 && 'hidden',
+            texExpression.length === 0 && 'hidden',
             'font-mono leading-none'
           )}
           dangerouslySetInnerHTML={{ __html: html }}

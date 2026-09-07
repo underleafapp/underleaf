@@ -52,6 +52,9 @@ export const documentSnapshotV2Schema = z.object({
 }).strict()
 export type DocumentSnapshotV2 = z.infer<typeof documentSnapshotV2Schema>
 
+export const agentReasoningEffortSchema = z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"])
+export type AgentReasoningEffort = z.infer<typeof agentReasoningEffortSchema>
+
 export const agentStartRequestSchema = z.object({
   protocolVersion: z.literal(AGENT_PROTOCOL_VERSION),
   type: z.literal("start"),
@@ -59,9 +62,20 @@ export const agentStartRequestSchema = z.object({
   turnId: z.string().min(1),
   draftId: z.string().min(1),
   modelPreference: z.string().max(100).optional(),
-  reasoningEffort: z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]).optional(),
+  reasoningEffort: agentReasoningEffortSchema.optional(),
   message: z.string().min(1).max(100_000),
   attachments: z.array(canonicalAttachmentSchema).max(MAX_ATTACHMENTS_PER_TURN).default([]),
+  savedDraftVersion: z.number().int().nonnegative(),
+  baseDigest: z.string().regex(/^[0-9a-f]{8}$/i),
+  document: documentSnapshotV2Schema,
+}).strict()
+
+export const agentStartQueuedRequestSchema = z.object({
+  protocolVersion: z.literal(AGENT_PROTOCOL_VERSION),
+  type: z.literal("start_queued"),
+  sessionId: z.string().min(1),
+  submissionId: z.string().min(1).optional(),
+  draftId: z.string().min(1),
   savedDraftVersion: z.number().int().nonnegative(),
   baseDigest: z.string().regex(/^[0-9a-f]{8}$/i),
   document: documentSnapshotV2Schema,
@@ -100,15 +114,88 @@ export const agentContinueRequestSchema = z.object({
 
 export const agentRequestSchema = z.discriminatedUnion("type", [
   agentStartRequestSchema,
+  agentStartQueuedRequestSchema,
   agentAnswerRequestSchema,
   agentCompileResultRequestSchema,
   agentContinueRequestSchema,
 ])
 export type AgentRequest = z.infer<typeof agentRequestSchema>
 export type AgentStartRequest = z.infer<typeof agentStartRequestSchema>
+export type AgentStartQueuedRequest = z.infer<typeof agentStartQueuedRequestSchema>
 export type AgentAnswerRequest = z.infer<typeof agentAnswerRequestSchema>
 export type AgentCompileResultRequest = z.infer<typeof agentCompileResultRequestSchema>
 export type AgentContinueRequest = z.infer<typeof agentContinueRequestSchema>
+
+export const agentQueuedSubmissionStatusSchema = z.enum(["pending", "promoted", "removed"])
+export type AgentQueuedSubmissionStatus = z.infer<typeof agentQueuedSubmissionStatusSchema>
+
+export const agentQueuedSubmissionSchema = z.object({
+  id: z.string().min(1),
+  sessionId: z.string().min(1),
+  clientMessageId: z.string().min(1),
+  message: z.string().min(1).max(100_000),
+  attachments: z.array(canonicalAttachmentSchema).default([]),
+  modelPreference: z.string().max(100).optional(),
+  reasoningEffort: agentReasoningEffortSchema.optional(),
+  position: z.number().int().nonnegative(),
+  status: agentQueuedSubmissionStatusSchema,
+  promotedTurnId: z.string().optional(),
+  createdAt: z.number().int().positive(),
+  updatedAt: z.number().int().positive(),
+}).strict()
+export type QueuedSubmission = z.infer<typeof agentQueuedSubmissionSchema>
+
+export const agentTurnSteerStatusSchema = z.enum(["accepted", "claimed", "applied", "failed", "withdrawn"])
+export type AgentTurnSteerStatus = z.infer<typeof agentTurnSteerStatusSchema>
+
+export const agentTurnSteerSchema = z.object({
+  id: z.string().min(1),
+  sessionId: z.string().min(1),
+  targetTurnId: z.string().min(1),
+  clientMessageId: z.string().min(1),
+  input: z.string().min(1).max(100_000),
+  attachments: z.array(canonicalAttachmentSchema).default([]),
+  status: agentTurnSteerStatusSchema,
+  error: z.string().optional(),
+  claimedAt: z.number().int().positive().optional(),
+  appliedAt: z.number().int().positive().optional(),
+  createdAt: z.number().int().positive(),
+  updatedAt: z.number().int().positive(),
+}).strict()
+export type TurnSteer = z.infer<typeof agentTurnSteerSchema>
+
+export const queueEnqueueRequestSchema = z.object({
+  clientMessageId: z.string().min(1),
+  message: z.string().min(1).max(100_000),
+  attachments: z.array(canonicalAttachmentSchema).max(MAX_ATTACHMENTS_PER_TURN).default([]),
+  modelPreference: z.string().max(100).optional(),
+  reasoningEffort: agentReasoningEffortSchema.optional(),
+}).strict()
+export type QueueEnqueueRequest = z.infer<typeof queueEnqueueRequestSchema>
+
+export const queueUpdateRequestSchema = z.object({
+  message: z.string().min(1).max(100_000).optional(),
+  attachments: z.array(canonicalAttachmentSchema).max(MAX_ATTACHMENTS_PER_TURN).optional(),
+  modelPreference: z.string().max(100).optional(),
+  reasoningEffort: agentReasoningEffortSchema.optional(),
+}).strict()
+export type QueueUpdateRequest = z.infer<typeof queueUpdateRequestSchema>
+
+export const queueReorderRequestSchema = z.object({
+  expectedQueueRevision: z.number().int().nonnegative(),
+  orderedSubmissionIds: z.array(z.string().min(1)).min(1),
+}).strict()
+export type QueueReorderRequest = z.infer<typeof queueReorderRequestSchema>
+
+export const steerTurnRequestSchema = z.object({
+  clientMessageId: z.string().min(1),
+  message: z.string().min(1).max(100_000).optional(),
+  input: z.string().min(1).max(100_000).optional(),
+  attachments: z.array(canonicalAttachmentSchema).max(MAX_ATTACHMENTS_PER_TURN).default([]),
+}).refine((data) => Boolean(data.message || data.input), {
+  message: "Either message or input is required",
+})
+export type SteerTurnRequest = z.infer<typeof steerTurnRequestSchema>
 
 export const protocolHeaderSchema = z.object({
   protocolVersion: z.literal(AGENT_PROTOCOL_VERSION),
@@ -176,6 +263,12 @@ export const agentEventSchema = z.discriminatedUnion("type", [
   protocolHeaderSchema.extend({
     type: z.literal("turn_cancelled"),
     message: z.string().optional(),
+  }),
+  protocolHeaderSchema.extend({
+    type: z.literal("steer_applied"),
+    steerId: z.string().min(1),
+    clientMessageId: z.string().min(1),
+    message: z.string().min(1),
   }),
   protocolHeaderSchema.extend({
     type: z.literal("heartbeat"),
@@ -271,6 +364,14 @@ export interface AgentTurnRecoveryPayload {
     role: "user" | "assistant"
     displayKind: "text" | "activity" | "question" | "warning" | "error"
     content: string | Record<string, unknown>
+    createdAt: number
+  }>
+  uncommittedSteers?: Array<{
+    id: string
+    clientMessageId: string
+    input: string
+    attachments: CanonicalAttachment[]
+    status: AgentTurnSteerStatus
     createdAt: number
   }>
 }

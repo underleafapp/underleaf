@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react"
 import prettyBytes from "pretty-bytes"
-import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PlusIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, CaretDownIcon } from "@phosphor-icons/react"
+import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PlusIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, CaretDownIcon, LightningIcon, ClockCounterClockwiseIcon } from "@phosphor-icons/react"
 import type { ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
 import {
@@ -81,8 +81,12 @@ export interface InputAttachment {
 interface ChatInputProps {
   /** Return false (or reject) to keep the composer intact for retry. */
   onSend: (text: string, attachments?: InputAttachment[]) => void | boolean | Promise<void | boolean>
-  /** When a turn is in flight, accept exactly one visible queued message. */
+  /** When a turn is in flight, enqueue submission for subsequent turn. */
   onQueue?: (text: string, attachments?: InputAttachment[]) => void | boolean | Promise<void | boolean>
+  /** When a turn is in flight, send a steering instruction to interrupt/guide the worker. */
+  onSteer?: (text: string, attachments?: InputAttachment[]) => void | boolean | Promise<void | boolean>
+  followUpMode?: "queue" | "steer"
+  onFollowUpModeChange?: (mode: "queue" | "steer") => void
   onAbort?: () => void
   disabled?: boolean
   blockSend?: boolean
@@ -104,6 +108,9 @@ interface ChatInputProps {
 export function ChatInput({
   onSend,
   onQueue,
+  onSteer,
+  followUpMode = "queue",
+  onFollowUpModeChange,
   onAbort,
   disabled,
   blockSend = false,
@@ -377,7 +384,7 @@ export function ChatInput({
       await addFiles([new File([bestFile], bestFile.name || `pasted-image.${ext}`, { type: bestFile.type })])
     }
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (modeOverride?: "send" | "queue" | "steer") => {
     if (disabled || submitInFlightRef.current) return
 
     if (requiresAuth || userPlan === "anonymous") {
@@ -415,7 +422,20 @@ export function ChatInput({
       toggleRecording()
     }
 
-    const submit = blockSend ? onQueue : onSend
+    let submit: ((text: string, attachments?: InputAttachment[]) => void | boolean | Promise<void | boolean>) | undefined
+    if (blockSend) {
+      const targetMode = modeOverride ?? followUpMode
+      if (targetMode === "steer" && onSteer) {
+        submit = onSteer
+      } else if (targetMode === "queue" && onQueue) {
+        submit = onQueue
+      } else {
+        submit = onQueue || onSteer || onSend
+      }
+    } else {
+      submit = onSend
+    }
+
     if (!submit) return
     submitInFlightRef.current = true
     try {
@@ -579,7 +599,12 @@ export function ChatInput({
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
                 e.preventDefault()
-                handleSubmit()
+                if (blockSend && (e.metaKey || e.ctrlKey)) {
+                  const altMode = followUpMode === "steer" ? "queue" : "steer"
+                  void handleSubmit(altMode)
+                } else {
+                  void handleSubmit()
+                }
               }
             }}
             placeholder={isRecording ? "Listening..." : placeholder}
@@ -740,25 +765,91 @@ export function ChatInput({
                 <SquareIcon className="size-3.5 fill-current" />
               </button>
             )}
-            <Button
+            {blockSend && (onQueue || onSteer) ? (
+              <div className="flex items-center rounded-md bg-accent text-accent-foreground">
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={
+                    attachments.some((a) => a.status === "uploading") ||
+                    (!input.trim() && !attachments.some((a) => a.status === "ready" && a.uploadedUrl)) ||
+                    disabled
+                  }
+                  className="h-7 px-2 py-0 gap-1.5 rounded-r-none bg-accent text-accent-foreground hover:bg-accent/80 text-xs font-medium"
+                  aria-label={followUpMode === "steer" ? "Steer active turn" : "Queue message"}
+                  title={
+                    followUpMode === "steer"
+                      ? "Steer active turn (Enter) · Cmd/Ctrl+Enter to Queue"
+                      : "Queue message (Enter) · Cmd/Ctrl+Enter to Steer"
+                  }
+                >
+                  {disabled ? (
+                    <SpinnerGapIcon className="size-3 animate-spin" />
+                  ) : followUpMode === "steer" ? (
+                    <>
+                      <LightningIcon className="size-3.5 text-amber-500 fill-amber-500" />
+                      <span>Steer</span>
+                    </>
+                  ) : (
+                    <>
+                      <ClockCounterClockwiseIcon className="size-3.5" />
+                      <span>Queue</span>
+                    </>
+                  )}
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    type="button"
+                    disabled={disabled}
+                    className="h-7 px-1 rounded-r-md border-l border-accent-foreground/20 hover:bg-accent/80 flex items-center justify-center text-accent-foreground cursor-pointer"
+                    title="Change follow-up mode"
+                  >
+                    <CaretDownIcon className="size-3" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="text-xs w-44">
+                    <DropdownMenuRadioGroup
+                      value={followUpMode}
+                      onValueChange={(val) => onFollowUpModeChange?.(val as "queue" | "steer")}
+                    >
+                      <DropdownMenuRadioItem value="queue" className="flex items-center gap-2 cursor-pointer">
+                        <ClockCounterClockwiseIcon className="size-3.5" />
+                        <div className="flex flex-col">
+                          <span>Queue for next turn</span>
+                          <span className="text-[10px] text-muted-foreground">Runs after completion</span>
+                        </div>
+                      </DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="steer" className="flex items-center gap-2 cursor-pointer">
+                        <LightningIcon className="size-3.5 text-amber-500" />
+                        <div className="flex flex-col">
+                          <span>Steer current turn</span>
+                          <span className="text-[10px] text-muted-foreground">Guides running turn</span>
+                        </div>
+                      </DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            ) : (
+              <Button
                 type="submit"
                 size="sm"
                 disabled={
-                  (!onQueue && blockSend) ||
+                  (blockSend && !onQueue) ||
                   attachments.some((a) => a.status === "uploading") ||
                   (!input.trim() && !attachments.some((a) => a.status === "ready" && a.uploadedUrl)) ||
                   disabled
                 }
                 className="h-7 w-7 p-0 shrink-0 bg-accent text-accent-foreground hover:bg-accent/80"
                 aria-label="Send message"
-                title={blockSend && onQueue ? "Queue message" : "Send message"}
+                title="Send message (Enter)"
               >
                 {disabled ? (
                   <SpinnerGapIcon className="size-3 animate-spin" />
                 ) : (
                   <ArrowUpIcon weight="regular" className="size-4" />
                 )}
-            </Button>
+              </Button>
+            )}
           </div>
         </div>
       </div>
