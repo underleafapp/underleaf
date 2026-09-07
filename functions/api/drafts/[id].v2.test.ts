@@ -91,4 +91,40 @@ describe("V2 draft endpoint", () => {
     expect((await onRequestGet(makeContext({ request }))).status).toBe(401)
   })
 
+  it("migrates and serves legacy equation nodes missing texExpression", async () => {
+    const legacyDoc = {
+      ...document,
+      content: [
+        { id: "node-1", type: "equation", children: [{ text: "E = mc^2" }] },
+      ],
+    }
+    const { db } = makeDb([{ version: 3, user_id: "user-1", folder_id: null, document_version: 2 }])
+    const ctx = makeContext({ env: { DB: db, DATA_BUCKET: { get: vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue(legacyDoc) }) } } })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.content[0]).toMatchObject({
+      id: "node-1",
+      type: "equation",
+      texExpression: "E = mc^2",
+      children: [{ text: "" }],
+    })
+  })
+
+  it("applies rate limiting keyed by user id with 120/min limit on PUT", async () => {
+    const { db } = makeDb([{ version: 1, user_id: "user-1", document_version: 2 }])
+    const request = new Request("https://example.com/api/drafts/draft-1", {
+      method: "PUT",
+      body: JSON.stringify({ ...document, clientVersion: 1 }),
+    })
+    await onRequestPut(makeContext({ request, env: { DB: db, DATA_BUCKET: { get: vi.fn(), put: vi.fn() } } }))
+    expect(rateLimit.isRateLimitedWithBinding).toHaveBeenCalledWith(
+      db,
+      "user-1",
+      120,
+      60,
+      "drafts",
+      undefined,
+    )
+  })
 })

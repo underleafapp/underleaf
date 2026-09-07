@@ -17,7 +17,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = context.data?.logger as Logger | undefined
   const { env, params, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -31,6 +31,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   const id = params.id as string
+  if (!id || typeof id !== "string") {
+    return new Response(JSON.stringify({ error: "Session ID is required" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json", ...cors },
+    })
+  }
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
   if (!sessionUser) {
@@ -71,7 +77,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: unknown) {
-    logger.error("Failed to load session", { error: err, sessionId: id, userId })
+    console.error("[api/sessions/[id]] Failed to load session", { error: err, sessionId: id, userId })
+    logger?.error("Failed to load session", { error: err, sessionId: id, userId })
     return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...cors },
@@ -80,7 +87,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestDelete: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = context.data?.logger as Logger | undefined
   const { env, params, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -94,6 +101,12 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   }
 
   const id = params.id as string
+  if (!id || typeof id !== "string") {
+    return new Response(JSON.stringify({ error: "Session ID is required" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json", ...cors },
+    })
+  }
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
   if (!sessionUser) {
@@ -128,12 +141,13 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
       })
     }
 
-    logger.info("Session deleted", { sessionId: id, userId })
+    logger?.info("Session deleted", { sessionId: id, userId })
     return new Response(JSON.stringify({ ok: true }), {
       headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: unknown) {
-    logger.error("Failed to delete session", { error: err, sessionId: id, userId })
+    console.error("[api/sessions/[id]] Failed to delete session", { error: err, sessionId: id, userId })
+    logger?.error("Failed to delete session", { error: err, sessionId: id, userId })
     return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...cors },
@@ -142,7 +156,7 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestPatch: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = context.data?.logger as Logger | undefined
   const { env, params, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -156,6 +170,12 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   }
 
   const id = params.id as string
+  if (!id || typeof id !== "string") {
+    return new Response(JSON.stringify({ error: "Session ID is required" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json", ...cors },
+    })
+  }
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
   if (!sessionUser) {
@@ -201,7 +221,8 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: unknown) {
-    logger.error("Failed to update session", { error: err, sessionId: id, userId })
+    console.error("[api/sessions/[id]] Failed to update session", { error: err, sessionId: id, userId })
+    logger?.error("Failed to update session", { error: err, sessionId: id, userId })
     return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...cors },

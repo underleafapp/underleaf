@@ -372,6 +372,40 @@ describe("agent endpoint v3 lifecycle", () => {
     })
   })
 
+  it("preserves the existing turn modelPreference and reasoningEffort when resuming", async () => {
+    const result = await runRequest({
+      protocolVersion: 3,
+      type: "answer",
+      sessionId: "session-1",
+      draftId: "draft-1",
+      turnId: "turn-1",
+      resumeToken: "resume-1",
+      questionId: "q-1",
+      answer: "Custom response",
+    }, {
+      configure: () => {
+        mocks.getSessionTurn.mockResolvedValue({
+          userId: "user-1",
+          sessionId: "session-1",
+          turnId: "turn-1",
+          status: "waiting_user",
+          baseDraftVersion: 1,
+          baseDraftDigest: "1234abcd",
+          resumeToken: "resume-1",
+          modelPreference: "gpt-5.4-mini",
+          reasoningEffort: "low",
+        })
+      },
+    })
+    await readEvents(result.response, result.waits)
+
+    expect(mocks.resolveAgentModel).toHaveBeenCalledWith("gpt-5.4-mini", "free", expect.anything())
+    expect(mocks.runAgentTurnWorker).toHaveBeenCalledWith(expect.objectContaining({
+      modelPreference: "gpt-5.4-mini",
+      reasoningEffort: "low",
+    }))
+  })
+
   it("surfaces durable cancellation and failure events", async () => {
     const cancelled = await runRequest({
       protocolVersion: 3,

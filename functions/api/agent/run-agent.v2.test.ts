@@ -217,4 +217,62 @@ describe("runAgentTurnWorker V3 lifecycle", () => {
     expect(compileEvent?.resumeToken).toBeDefined()
     expect(compileEvent?.attempt).toBe(1)
   })
+
+  it("injects attachment manifest into prompt text and system prompt when attachments are provided", async () => {
+    vi.mocked(streamOpenAI).mockResolvedValueOnce({
+      textContent: "Arranged images",
+      reasoningText: "",
+      toolCalls: [
+        {
+          id: "call-1",
+          name: "complete",
+          args: {
+            changesMade: ["Inserted attachments"],
+            validation: "Valid",
+            message: "Done",
+          },
+        },
+      ],
+      usage: { totalTokens: 10 },
+      finishReason: "stop",
+    })
+
+    const { events, sseWriter, bucket, db } = makeWorkerContext()
+
+    await runAgentTurnWorker({
+      env: { DB: db, DATA_BUCKET: bucket } as any,
+      userId: "user-1",
+      userPlan: "free",
+      sessionId: "session-1",
+      turnId: "turn-1",
+      draftId: "draft-1",
+      modelPreference: "auto",
+      writer: sseWriter,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as any,
+      initialSnapshot: initialDoc,
+      baseDraftVersion: 1,
+      baseDraftDigest: "1234abcd",
+      userPrompt: "Arrange these images in order",
+      attachments: [
+        {
+          filename: "SCR-question-1.png",
+          contentType: "image/png",
+          size: 1024,
+          url: "https://example.com/uploads/q1.png",
+        },
+      ],
+    })
+
+    expect(streamOpenAI).toHaveBeenCalled()
+    const callArgs = vi.mocked(streamOpenAI).mock.calls[0][0]
+    expect(callArgs.systemPrompt).toContain("ATTACHMENTS AVAILABLE IN THIS TURN")
+    expect(callArgs.systemPrompt).toContain("insertNodes")
+    const userMessage = callArgs.messages.find((m: any) => m.role === "user")
+    const userText = typeof userMessage.content === "string"
+      ? userMessage.content
+      : userMessage.content.map((c: any) => c.text || "").join(" ")
+    expect(userText).toContain("SCR-question-1.png")
+    expect(userText).toContain("https://example.com/uploads/q1.png")
+  })
 })
+

@@ -4,7 +4,7 @@ import type { Value } from "platejs"
 import { computeDocumentDigest } from "@/lib/document-digest"
 import { Button } from "@/components/ui/button"
 import { ChatInput, type InputAttachment } from "@/components/chat-input"
-import { ChatMessage } from "@/components/chat-message"
+import { ChatMessage, type ParsedAttachment } from "@/components/chat-message"
 import { SpinnerGapIcon, CursorIcon, WarningCircleIcon } from "@phosphor-icons/react"
 import { getApiUrl } from "@/lib/api-url"
 import { useAuth } from "@/lib/auth"
@@ -131,7 +131,7 @@ export function AgentChat({
   hideTrigger = false,
   embedded = false,
   active: _active = true,
-  onOperation: _onOperation,
+  onOperation,
   onStateSnapshot,
 }: AgentChatProps) {
   const { user, effectiveUserId } = useAuth()
@@ -177,6 +177,7 @@ export function AgentChat({
   const scrollRef = useRef<HTMLDivElement>(null)
   const isNearBottomRef = useRef(true)
   const turnBaseDigestRef = useRef<string>("")
+  const committingTurnIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     setSelectedModelPreference(modelPreference)
@@ -243,6 +244,7 @@ export function AgentChat({
     serverConfirmedSessionRef.current = Boolean(suppliedSessionId)
     activeTurnAbortRef.current?.abort()
     activeTurnAbortRef.current = null
+    committingTurnIdRef.current = null
     useDocumentStore.getState().setMutationLocked(false)
     setSessionId(suppliedSessionId ?? null)
     sessionRef.current = suppliedSessionId ?? null
@@ -363,6 +365,9 @@ export function AgentChat({
 
       if (!saveOk) {
         useDocumentStore.getState().setMutationLocked(false)
+        dispatch({ type: "SETTLE_TURN" })
+        toast.error("Failed to save changes from AI turn. Your edits remain in the editor.")
+        void queueRef.current?.promoteNext(undefined, true)
         return
       }
 
@@ -868,6 +873,11 @@ export function AgentChat({
     const sid = sessionId
     const tid = state.activeTurnId
 
+    if (committingTurnIdRef.current === tid) {
+      return
+    }
+    committingTurnIdRef.current = tid
+
     void (async () => {
       try {
         let snapshotToCommit: (DocumentSnapshotV2 & { cloudVersion: number }) | null = null
@@ -914,6 +924,8 @@ export function AgentChat({
         }
       } catch {
         useDocumentStore.getState().setMutationLocked(false)
+        dispatch({ type: "SETTLE_TURN" })
+        void queueRef.current?.promoteNext(undefined, true)
       }
     })()
   }, [commitTurnSnapshot, effectiveUserId, sessionId, state.activeTurnId, state.phase, state.terminalDocument])
@@ -925,6 +937,7 @@ export function AgentChat({
       state.phase === "failed" ||
       state.phase === "cancelled"
     if (isTerminal) {
+      committingTurnIdRef.current = null
       useDocumentStore.getState().setMutationLocked(false)
     }
   }, [state.phase])
@@ -955,6 +968,25 @@ export function AgentChat({
     },
     [executeAgentRequest, sessionId, state.activeQuestion, state.activeTurnId],
   )
+
+  const handleInsertAttachment = useCallback((attachment: ParsedAttachment) => {
+    if (!attachment.preview) return
+    const node = {
+      id: crypto.randomUUID(),
+      type: "img",
+      url: attachment.preview,
+      caption: attachment.filename || "",
+      children: [{ text: "" }],
+    }
+    const ed = editorRef.current
+    if (ed) {
+      ed.tf.insertNodes(node, { select: true })
+      toast.success(`Inserted "${attachment.filename || "image"}" into document`)
+    } else {
+      onOperation?.({ type: "insertNodes", nodes: [node] })
+      toast.success(`Inserted "${attachment.filename || "image"}" into document`)
+    }
+  }, [onOperation])
 
   // Handle continue turn
   const continueTurn = useCallback(() => {
@@ -1121,6 +1153,7 @@ export function AgentChat({
                 role={message.role}
                 content={message.text}
                 attachments={message.attachments}
+                onInsertAttachment={handleInsertAttachment}
                 kind={message.kind === "text" || message.kind === "activity" ? "normal" : message.kind}
                 question={message.question}
                 questionId={message.questionId}

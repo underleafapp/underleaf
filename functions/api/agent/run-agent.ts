@@ -356,8 +356,17 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
     // Append current user message
     const userMessageContentParts: any[] = []
-    if (userPrompt) {
-      userMessageContentParts.push({ type: "text", text: userPrompt })
+    let promptText = userPrompt || ""
+    if (attachments && attachments.length > 0) {
+      const attachmentList = attachments
+        .map((att, i) => `[Attachment ${i + 1}: "${att.filename || 'attachment'}", Type: ${att.contentType}, URL: "${att.url}"]`)
+        .join("\n")
+      promptText = promptText
+        ? `${promptText}\n\nAttached files for this turn:\n${attachmentList}`
+        : `Attached files for this turn:\n${attachmentList}`
+    }
+    if (promptText) {
+      userMessageContentParts.push({ type: "text", text: promptText })
     }
     for (const attachment of attachments ?? []) {
       userMessageContentParts.push({
@@ -387,8 +396,17 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
           providerMessages = [...pastContext]
         }
       }
-      if (userPrompt) {
-        const userMessageContentParts: any[] = [{ type: "text", text: userPrompt }]
+      if (userPrompt || (attachments && attachments.length > 0)) {
+        let resumePromptText = userPrompt || ""
+        if (attachments && attachments.length > 0) {
+          const attachmentList = attachments
+            .map((att, i) => `[Attachment ${i + 1}: "${att.filename || 'attachment'}", Type: ${att.contentType}, URL: "${att.url}"]`)
+            .join("\n")
+          resumePromptText = resumePromptText
+            ? `${resumePromptText}\n\nAttached files for this turn:\n${attachmentList}`
+            : `Attached files for this turn:\n${attachmentList}`
+        }
+        const userMessageContentParts: any[] = [{ type: "text", text: resumePromptText }]
         for (const attachment of attachments ?? []) {
           userMessageContentParts.push({
             type: attachment.contentType.startsWith("image/") ? "image_ref" : "file_ref",
@@ -478,7 +496,14 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       // Boundary 1: Check for steering before provider call
       await applyPendingSteersToWorker(env, userId, sessionId, turnId, providerMessages, writer)
 
-      const systemPrompt = `${SYSTEM_PROMPT}\n\nCURRENT DOCUMENT MANIFEST (use readDocument with stable IDs for complete nodes):\n${buildDocumentManifest(stagedSnapshot.content)}\n\nTITLE: ${stagedSnapshot.title}\nPUBLISHING: ${JSON.stringify(stagedSnapshot.publishing)}\nVARIABLES: ${JSON.stringify(stagedSnapshot.variables)}\n\nUse only native Plate operations in the tool catalog. Execute complete tool call to finish turn.`
+      const turnAttachments = attachments && attachments.length > 0
+        ? `\n\nATTACHMENTS AVAILABLE IN THIS TURN:\n` +
+          attachments.map((att, i) => `- "${att.filename || 'attachment'}" (${att.contentType}): url="${att.url}"`).join("\n") +
+          `\nYou can inspect these attachments and insert them into the document as 'img' nodes using insertNodes:\n` +
+          `{ "id": "<unique-id>", "type": "img", "url": "<attachment-url>", "caption": "<optional-caption>", "children": [{ "text": "" }] }`
+        : ""
+
+      const systemPrompt = `${SYSTEM_PROMPT}${turnAttachments}\n\nCURRENT DOCUMENT MANIFEST (use readDocument with stable IDs for complete nodes):\n${buildDocumentManifest(stagedSnapshot.content)}\n\nTITLE: ${stagedSnapshot.title}\nPUBLISHING: ${JSON.stringify(stagedSnapshot.publishing)}\nVARIABLES: ${JSON.stringify(stagedSnapshot.variables)}\n\nUse only native Plate operations in the tool catalog. Execute complete tool call to finish turn.`
 
       const contextMessages = boundProviderMessages(providerMessages)
       const hydratedMessages = await hydrateImageReferences(env.DB, env.DATA_BUCKET, userId, contextMessages, imageCache)

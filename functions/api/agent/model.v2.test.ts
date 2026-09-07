@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { convertToGeminiMessages, convertToOpenAIMessages, resolveAgentModel } from "./model"
+import { convertToGeminiMessages, convertToOpenAIMessages, convertToResponsesInput, convertToResponsesTools, resolveAgentModel } from "./model"
 import type { Env } from "./types"
 
 describe("V2 agent provider message conversion", () => {
@@ -36,6 +36,60 @@ describe("V2 agent provider message conversion", () => {
       content: [{ type: "file_data", filename: "report.pdf", data: "data:application/pdf;base64,cGRm", contentType: "application/pdf" }],
     }])
     expect(result[1].content).toEqual([{ type: "file", file: { filename: "report.pdf", file_data: "data:application/pdf;base64,cGRm" } }])
+  })
+
+  it("converts multi-turn messages to OpenAI Responses input items", () => {
+    const result = convertToResponsesInput([
+      { role: "user", content: "Hello" },
+      {
+        role: "assistant",
+        content: [
+          { type: "text", text: "Let me check" },
+          { type: "tool-call", toolCallId: "call_123", toolName: "read_document", input: { id: "doc_1" } },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          { type: "tool-result", toolCallId: "call_123", result: { content: "Doc text" } },
+        ],
+      },
+    ])
+
+    expect(result).toEqual([
+      { role: "user", content: "Hello" },
+      { role: "assistant", content: "Let me check" },
+      {
+        type: "function_call",
+        call_id: "call_123",
+        name: "read_document",
+        arguments: JSON.stringify({ id: "doc_1" }),
+      },
+      {
+        type: "function_call_output",
+        call_id: "call_123",
+        output: JSON.stringify({ content: "Doc text" }),
+      },
+    ])
+  })
+
+  it("converts tool definitions to Responses tools format", () => {
+    const tools = convertToResponsesTools([
+      {
+        name: "replace_element",
+        description: "Replaces an element in the document",
+        parameters: { type: "object", properties: { id: { type: "string" } } },
+      },
+    ])
+
+    expect(tools).toEqual([
+      {
+        type: "function",
+        name: "replace_element",
+        description: "Replaces an element in the document",
+        parameters: { type: "object", properties: { id: { type: "string" } } },
+      },
+    ])
   })
 })
 

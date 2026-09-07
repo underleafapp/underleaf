@@ -441,6 +441,78 @@ export function convertToOpenAIMessages(systemPrompt: string, messages: any[], p
   return result
 }
 
+export function convertToResponsesInput(messages: any[]): any[] {
+  const result: any[] = []
+  for (const msg of messages) {
+    if (!msg || typeof msg !== "object") continue
+
+    if (msg.role === "user") {
+      if (typeof msg.content === "string") {
+        result.push({ role: "user", content: msg.content })
+      } else if (Array.isArray(msg.content)) {
+        const content: any[] = []
+        for (const part of msg.content) {
+          if (!part || typeof part !== "object") continue
+          if (part.type === "text" && typeof part.text === "string") {
+            content.push({ type: "input_text", text: stripImagesFromText(part.text) })
+          } else if ((part.type === "image_data" || part.type === "image_url") && (typeof part.data === "string" || typeof part.url === "string")) {
+            const rawUrl = typeof part.data === "string" ? part.data : (part.url as string)
+            content.push({ type: "input_image", image_url: rawUrl, detail: "auto" })
+          } else if (part.type === "image_ref" && typeof part.url === "string") {
+            content.push({ type: "input_image", image_url: part.url, detail: "auto" })
+          } else if ((part.type === "file_data" || part.type === "file_url") && (typeof part.data === "string" || typeof part.url === "string")) {
+            const fileData = typeof part.data === "string" ? part.data : part.url
+            content.push({ type: "input_file", filename: part.filename || "attachment.pdf", file_data: fileData })
+          }
+        }
+        result.push({ role: "user", content: content.length > 0 ? content : "" })
+      }
+    } else if (msg.role === "assistant") {
+      if (typeof msg.content === "string") {
+        result.push({ role: "assistant", content: msg.content })
+      } else if (Array.isArray(msg.content)) {
+        const textParts: string[] = []
+        const toolCalls: any[] = []
+        for (const part of msg.content) {
+          if (!part || typeof part !== "object") continue
+          if (part.type === "text" && typeof part.text === "string") textParts.push(part.text)
+          if (part.type === "tool-call") {
+            toolCalls.push({
+              type: "function_call",
+              call_id: part.toolCallId || part.id || `call_${crypto.randomUUID().slice(0, 8)}`,
+              name: part.toolName || part.name || "unknown",
+              arguments: JSON.stringify(part.input ?? part.args ?? {}),
+            })
+          }
+        }
+        if (textParts.length > 0) {
+          result.push({ role: "assistant", content: textParts.join("") })
+        } else if (toolCalls.length === 0) {
+          result.push({ role: "assistant", content: "" })
+        }
+        for (const tc of toolCalls) {
+          result.push(tc)
+        }
+      }
+    } else if (msg.role === "tool") {
+      const parts = Array.isArray(msg.content) ? msg.content : []
+      for (const part of parts) {
+        if (!part || typeof part !== "object") continue
+        if (part.type === "tool-result") {
+          const output = part.output?.value ?? part.result ?? "{}"
+          const outputStr = typeof output === "string" ? output : JSON.stringify(output)
+          result.push({
+            type: "function_call_output",
+            call_id: part.toolCallId || part.id || "",
+            output: outputStr,
+          })
+        }
+      }
+    }
+  }
+  return result
+}
+
 export function convertToGeminiMessages(systemPrompt: string, messages: any[]): {
   contents: any[]
   systemInstruction?: any
@@ -533,6 +605,15 @@ export function convertToOpenAITools(toolDefs: any[]): any[] {
   }))
 }
 
+export function convertToResponsesTools(toolDefs: any[]): any[] {
+  return toolDefs.map(t => ({
+    type: "function",
+    name: t.name,
+    description: t.description,
+    parameters: t.parameters,
+  }))
+}
+
 export function convertToGeminiTools(toolDefs: any[]): any[] {
   return [{
     functionDeclarations: toolDefs.map(t => ({
@@ -601,15 +682,197 @@ function modelNameSupportsPdf(provider: Provider): boolean {
   return provider === "openai" || provider === "gemini"
 }
 
-export async function streamOpenAI(
+function parseAccumulatedToolCalls(
+  accumulatedToolCalls: Map<number, { id: string; name: string; args: string }>,
+  logger: Logger,
+): Array<{ id: string; name: string; args: Record<string, unknown> }> {
+  const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
+  for (const [, tc] of accumulatedToolCalls) {
+    if (!tc.id || !tc.name || !tc.args.trim()) {
+      throw new AgentModelError("MODEL_MALFORMED_TOOL_CALL", "The model returned an incomplete tool call.", { retryable: true })
+    }
+    try {
+      const parsed = JSON.parse(tc.args)
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Tool arguments must be an object")
+      toolCalls.push({ id: tc.id, name: tc.name, args: parsed })
+    } catch (e) {
+      logger.warn("[model] failed to parse tool call args", { error: e, toolName: tc.name })
+      throw new AgentModelError("MODEL_MALFORMED_TOOL_CALL", "The model returned malformed tool arguments.", { retryable: true, cause: e })
+    }
+  }
+  return toolCalls
+}
+
+async function streamOpenAIResponses(
+  openai: any,
   params: StreamResponseParams,
 ): Promise<StreamResponseResult> {
-  const { provider = "openai", modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk, reasoningEffort } = params
+  const { modelName, systemPrompt, messages, tools, signal, logger, onChunk, reasoningEffort } = params
+
+  const responsesInput = convertToResponsesInput(messages)
+  const responsesTools = tools.length > 0 ? convertToResponsesTools(tools) : undefined
+
+  const { openaiEffort } = mapReasoningEffort(reasoningEffort)
+  const reasoningSupported = supportsReasoning(modelName, "openai")
+
+  const createParams: any = {
+    model: modelName,
+    instructions: systemPrompt,
+    input: responsesInput,
+    tools: responsesTools,
+    stream: true,
+  }
+  if (reasoningSupported && openaiEffort) {
+    createParams.reasoning = { effort: openaiEffort }
+  }
+  if (!reasoningSupported) {
+    createParams.temperature = 0.2
+  }
+  if (responsesTools?.length && params.forceToolChoice) {
+    createParams.tool_choice = "required"
+  }
+
+  const call = createCallSignal(signal, STREAM_SILENCE_TIMEOUT_MS)
+
+  const accumulatedToolCalls = new Map<number, {
+    id: string
+    name: string
+    args: string
+  }>()
+
+  let finishReason = "stop"
+  let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+  const textParts: string[] = []
+  const reasoningTextParts: string[] = []
+
+  try {
+    throwIfAborted(signal)
+    const stream = await openai.responses.create(createParams, { signal: call.signal })
+
+    for await (const event of stream) {
+      throwIfAborted(signal)
+      call.reset()
+
+      if (event.type === "response.output_text.delta" && event.delta) {
+        textParts.push(event.delta)
+        await onChunk({ type: "text", content: event.delta })
+      } else if (event.type === "response.reasoning_text.delta" && event.delta) {
+        reasoningTextParts.push(event.delta)
+        await onChunk({ type: "reasoning", content: event.delta })
+      } else if (event.type === "response.output_item.added") {
+        if (event.item?.type === "function_call") {
+          const idx = event.output_index ?? accumulatedToolCalls.size
+          const existing = accumulatedToolCalls.get(idx) ?? {
+            id: event.item.call_id || event.item.id || "",
+            name: event.item.name || "",
+            args: event.item.arguments || "",
+          }
+          if (event.item.call_id || event.item.id) existing.id = event.item.call_id || event.item.id
+          if (event.item.name) existing.name = event.item.name
+          if (event.item.arguments) existing.args = event.item.arguments
+          accumulatedToolCalls.set(idx, existing)
+        }
+      } else if (event.type === "response.function_call_arguments.delta") {
+        const idx = event.output_index ?? 0
+        let existing = accumulatedToolCalls.get(idx)
+        if (!existing) {
+          existing = { id: event.item_id || "", name: "", args: "" }
+          accumulatedToolCalls.set(idx, existing)
+        }
+        if (event.item_id && !existing.id) existing.id = event.item_id
+        if (event.delta) existing.args += event.delta
+      } else if (event.type === "response.function_call_arguments.done") {
+        const idx = event.output_index ?? 0
+        let existing = accumulatedToolCalls.get(idx)
+        if (!existing) {
+          existing = { id: event.item_id || "", name: event.name || "", args: event.arguments || "" }
+          accumulatedToolCalls.set(idx, existing)
+        } else {
+          if (event.item_id && !existing.id) existing.id = event.item_id
+          if (event.name) existing.name = event.name
+          if (event.arguments) existing.args = event.arguments
+        }
+      } else if (event.type === "response.output_item.done") {
+        if (event.item?.type === "function_call") {
+          const idx = event.output_index ?? 0
+          let existing = accumulatedToolCalls.get(idx)
+          if (!existing) {
+            existing = {
+              id: event.item.call_id || event.item.id || "",
+              name: event.item.name || "",
+              args: event.item.arguments || "",
+            }
+            accumulatedToolCalls.set(idx, existing)
+          } else {
+            if (event.item.call_id || event.item.id) existing.id = event.item.call_id || event.item.id
+            if (event.item.name) existing.name = event.item.name
+            if (event.item.arguments) existing.args = event.item.arguments
+          }
+        }
+      } else if (event.type === "response.completed") {
+        if (event.response?.usage) {
+          usage = {
+            promptTokens: event.response.usage.input_tokens ?? 0,
+            completionTokens: event.response.usage.output_tokens ?? 0,
+            totalTokens: event.response.usage.total_tokens ?? 0,
+          }
+        }
+        if (event.response?.status === "completed") {
+          finishReason = accumulatedToolCalls.size > 0 ? "tool_calls" : "stop"
+        } else if (event.response?.status === "incomplete") {
+          if (event.response.incomplete_details?.reason === "max_output_tokens") {
+            finishReason = "length"
+          } else {
+            finishReason = accumulatedToolCalls.size > 0 ? "tool_calls" : "stop"
+          }
+        }
+        if (event.response?.error) {
+          throw new Error(event.response.error.message || "Model response failed")
+        }
+      } else if (event.type === "error") {
+        throw new Error((event as any).message || "Stream error received from model")
+      }
+    }
+  } catch (err: any) {
+    if (isAbortLike(err) || err?.name === "TimeoutError" || err?.name === "APIConnectionTimeoutError") {
+      if (signal?.aborted) {
+        logger.warn("OpenAI Responses stream aborted")
+        throw createAgentAbortError()
+      } else {
+        logger.warn("OpenAI Responses stream silence timeout, treating as transient", { modelName })
+        throw createTimeoutError()
+      }
+    } else {
+      throw err
+    }
+  } finally {
+    call.cleanup()
+  }
+
+  if (accumulatedToolCalls.size > 0 && finishReason === "stop") {
+    finishReason = "tool_calls"
+  }
+
+  const toolCalls = parseAccumulatedToolCalls(accumulatedToolCalls, logger)
+
+  const supportedFinishReasons = new Set(["stop", "tool_calls", "function_call", "length"])
+  if (!supportedFinishReasons.has(finishReason)) {
+    throw new AgentModelError("MODEL_UNSUPPORTED_FINISH_REASON", "The model ended with an unsupported outcome.", { retryable: false })
+  }
+  if (textParts.join("").trim().length === 0 && toolCalls.length === 0) {
+    throw new AgentModelError("MODEL_EMPTY_RESPONSE", "The model returned no usable response.", { retryable: true })
+  }
+
+  return { textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason }
+}
+
+async function streamOpenAICompletions(
+  openai: any,
+  params: StreamResponseParams,
+): Promise<StreamResponseResult> {
+  const { provider = "openai", modelName, systemPrompt, messages, tools, signal, logger, onChunk, reasoningEffort } = params
 
   const isDeepSeek = provider === "deepseek"
-  const { default: OpenAI } = await import("openai")
-  const openai = new OpenAI({ apiKey, ...(isDeepSeek ? { baseURL: DEEPSEEK_BASE_URL } : {}) })
-
   const openaiMessages = convertToOpenAIMessages(systemPrompt, messages, isDeepSeek)
   const openaiTools = tools.length > 0 ? convertToOpenAITools(tools) : undefined
 
@@ -624,7 +887,11 @@ export async function streamOpenAI(
     stream_options: { include_usage: true },
   }
   if (reasoningSupported && !isDeepSeek && openaiEffort) {
-    createParams.reasoning_effort = openaiEffort
+    if (modelName === "gpt-5.6-luna" && openaiTools?.length) {
+      createParams.reasoning_effort = "none"
+    } else {
+      createParams.reasoning_effort = openaiEffort
+    }
   }
   if (isDeepSeek && deepseek) {
     createParams.extra_body = { thinking: { type: deepseek.thinking } }
@@ -636,10 +903,6 @@ export async function streamOpenAI(
     createParams.temperature = 0.2
     createParams.seed = 42
   }
-  // DeepSeek rejects tool_choice:"required" with a 400 ("Thinking mode does
-  // not support this tool_choice") regardless of the thinking config, so never
-  // force tool choice for DeepSeek — auto tool choice is the supported pattern
-  // and the system prompt already mandates tool use for document tasks.
   if (openaiTools?.length && params.forceToolChoice && provider !== "deepseek") {
     createParams.tool_choice = "required"
   }
@@ -731,20 +994,7 @@ export async function streamOpenAI(
     call.cleanup()
   }
 
-  const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
-  for (const [, tc] of accumulatedToolCalls) {
-    if (!tc.id || !tc.name || !tc.args.trim()) {
-      throw new AgentModelError("MODEL_MALFORMED_TOOL_CALL", "The model returned an incomplete tool call.", { retryable: true })
-    }
-    try {
-      const parsed = JSON.parse(tc.args)
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Tool arguments must be an object")
-      toolCalls.push({ id: tc.id, name: tc.name, args: parsed })
-    } catch (e) {
-      logger.warn("[model] failed to parse tool call args", { error: e, toolName: tc.name })
-      throw new AgentModelError("MODEL_MALFORMED_TOOL_CALL", "The model returned malformed tool arguments.", { retryable: true, cause: e })
-    }
-  }
+  const toolCalls = parseAccumulatedToolCalls(accumulatedToolCalls, logger)
 
   const supportedFinishReasons = new Set(["stop", "tool_calls", "function_call", "length"])
   if (!supportedFinishReasons.has(finishReason)) {
@@ -755,6 +1005,20 @@ export async function streamOpenAI(
   }
 
   return { textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason }
+}
+
+export async function streamOpenAI(
+  params: StreamResponseParams,
+): Promise<StreamResponseResult> {
+  const { provider = "openai", apiKey } = params
+  const isDeepSeek = provider === "deepseek"
+  const { default: OpenAI } = await import("openai")
+  const openai = new OpenAI({ apiKey, ...(isDeepSeek ? { baseURL: DEEPSEEK_BASE_URL } : {}) })
+
+  if (!isDeepSeek && typeof (openai as any).responses?.create === "function") {
+    return await streamOpenAIResponses(openai, params)
+  }
+  return await streamOpenAICompletions(openai, params)
 }
 
 export async function streamGemini(

@@ -1,5 +1,5 @@
 import { memo, useState } from "react"
-import { CopyIcon, CheckIcon, CaretDownIcon, CaretRightIcon, FileTextIcon, ImageIcon, FileIcon, CursorIcon } from "@phosphor-icons/react"
+import { CopyIcon, CheckIcon, CaretDownIcon, CaretRightIcon, FileTextIcon, ImageIcon, FileIcon, CursorIcon, PlusIcon } from "@phosphor-icons/react"
 import { ErrorBoundary } from "@/components/error-boundary"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -25,6 +25,7 @@ import {
   AttachmentContent,
   AttachmentTitle,
   AttachmentDescription,
+  AttachmentActions,
 } from "@/components/ui/attachment"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -39,6 +40,7 @@ export interface ChatMessageProps {
   timestamp?: Date
   isStreaming?: boolean
   attachments?: ParsedAttachment[]
+  onInsertAttachment?: (attachment: ParsedAttachment) => void
   kind?: ChatMessageKind
   question?: string
   questionId?: string
@@ -90,7 +92,7 @@ export function parseUserMessage(content: string): ParsedUserMessage {
   return { promptText, attachments }
 }
 
-function UserAttachmentCard({ filename, preview }: ParsedAttachment) {
+function UserAttachmentCard({ filename, preview, onInsert }: ParsedAttachment & { onInsert?: () => void }) {
   const ext = filename.split(".").pop()?.toLowerCase() || ""
   const isImage = ["png", "jpg", "jpeg", "webp", "gif"].includes(ext)
   const isPdf = ext === "pdf"
@@ -124,12 +126,30 @@ function UserAttachmentCard({ filename, preview }: ParsedAttachment) {
             {isImage ? "Image attached" : "Attachment"}
           </AttachmentDescription>
         </AttachmentContent>
+        {isImage && preview && onInsert && (
+          <AttachmentActions className="pr-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={(e) => {
+                e.stopPropagation()
+                onInsert()
+              }}
+              title="Insert into document"
+              className="h-6 gap-1 px-1.5 text-[11px] font-medium text-primary-foreground/90 hover:bg-primary-foreground/20 hover:text-primary-foreground cursor-pointer"
+            >
+              <PlusIcon className="size-3" />
+              <span>Insert</span>
+            </Button>
+          </AttachmentActions>
+        )}
       </Attachment>
     </div>
   )
 }
 
-function UserMessageContent({ content, attachments: explicitAttachments }: { content: string; attachments?: ParsedAttachment[] }) {
+function UserMessageContent({ content, attachments: explicitAttachments, onInsertAttachment }: { content: string; attachments?: ParsedAttachment[]; onInsertAttachment?: (attachment: ParsedAttachment) => void }) {
   if (explicitAttachments && explicitAttachments.length > 0) {
     const promptText = parseUserMessage(content).promptText
     return (
@@ -139,7 +159,7 @@ function UserMessageContent({ content, attachments: explicitAttachments }: { con
         )}
         <div className="flex flex-col gap-1.5 w-full">
           {explicitAttachments.map((att, idx) => (
-            <UserAttachmentCard key={idx} filename={att.filename} text={att.text} preview={att.preview} />
+            <UserAttachmentCard key={idx} filename={att.filename} text={att.text} preview={att.preview} onInsert={onInsertAttachment ? () => onInsertAttachment(att) : undefined} />
           ))}
         </div>
       </div>
@@ -159,7 +179,7 @@ function UserMessageContent({ content, attachments: explicitAttachments }: { con
       )}
       <div className="flex flex-col gap-1.5 w-full">
         {parsed.attachments.map((att, idx) => (
-          <UserAttachmentCard key={idx} filename={att.filename} text={att.text} preview={att.preview} />
+          <UserAttachmentCard key={idx} filename={att.filename} text={att.text} preview={att.preview} onInsert={onInsertAttachment ? () => onInsertAttachment(att) : undefined} />
         ))}
       </div>
     </div>
@@ -311,7 +331,7 @@ export function ThoughtProcess({ reasoning, isStreaming }: { reasoning: string; 
   )
 }
 
-export const ChatMessage = memo(function ChatMessage({ role, content, reasoning, timestamp, isStreaming, attachments, kind = "normal", question, questionId, options, onAnswer }: ChatMessageProps) {
+export const ChatMessage = memo(function ChatMessage({ role, content, reasoning, timestamp, isStreaming, attachments, onInsertAttachment, kind = "normal", question, questionId, options, onAnswer }: ChatMessageProps) {
   const align = role === "user" ? "end" : "start"
   const variant = role === "user" ? "default" : "ghost"
   const cleanedContent = content
@@ -335,7 +355,7 @@ export const ChatMessage = memo(function ChatMessage({ role, content, reasoning,
                 <MarkdownContent content={visibleContent} isStreaming={isStreaming} />
               </ErrorBoundary>
             ) : (
-              <UserMessageContent content={content} attachments={attachments} />
+              <UserMessageContent content={content} attachments={attachments} onInsertAttachment={onInsertAttachment} />
             )}
           </BubbleContent>
         </Bubble>

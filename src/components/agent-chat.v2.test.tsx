@@ -725,5 +725,71 @@ describe("V3 agent stream reconciliation", () => {
 
     vi.unstubAllGlobals()
   })
+
+  it("settles turn and does not infinite loop when saveBarrier fails on completed turn", async () => {
+    const final = { content: finalContent, title: "Document", publishing: {}, variables: [] }
+    const onComplete = vi.fn(async () => ({ success: true }))
+
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const { sessionId: sid, turnId: tid } = JSON.parse(String(init?.body))
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const encoder = new TextEncoder()
+            const events = [
+              makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid),
+              makeEvent("turn_finished", {
+                outcome: "completed",
+                message: "Done",
+                stagedSnapshotKey: "key-1",
+                document: final,
+              }, 2, sid, tid),
+            ]
+            for (const event of events) controller.enqueue(encoder.encode(sseString(event)))
+            controller.close()
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    }))
+
+    const failingBarrier = vi.fn().mockResolvedValue({ success: false, version: 0 })
+
+    render(
+      <AgentChat
+        embedded
+        active
+        content={initialContent}
+        title="Document"
+        publishing={{}}
+        variables={[]}
+        onTitleChange={vi.fn()}
+        onComplete={onComplete}
+        saveBarrier={failingBarrier}
+      />
+    )
+
+    const input = screen.getByPlaceholderText("Ask for document edits…")
+    fireEvent.change(input, { target: { value: "Make edits" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+
+    // Wait for saveBarrier to be called
+    await waitFor(() => expect(failingBarrier).toHaveBeenCalled())
+
+    // Ensure mutation lock is unlocked and not stuck in completed loop
+    await waitFor(() => expect(useDocumentStore.getState().isMutationLocked).toBe(false))
+
+    // Wait a brief moment to verify failingBarrier is NOT spammed
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(failingBarrier).toHaveBeenCalledTimes(1)
+
+    // Composer input should be ready and not disabled
+    expect(input).not.toBeDisabled()
+    expect(screen.getByRole("button", { name: "Send message" })).toBeInTheDocument()
+
+    vi.unstubAllGlobals()
+  })
 })
+
 

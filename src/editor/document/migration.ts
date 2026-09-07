@@ -14,6 +14,7 @@ const TYPE_ALIASES: Record<string, string> = {
   chart: "barchart",
   footnote_definition: "footnoteDefinition",
   footnote_reference: "footnoteReference",
+  math: "equation",
 }
 
 type RecordNode = Record<string, unknown>
@@ -96,7 +97,40 @@ function migrateNode(value: unknown): unknown[] {
     return Array.isArray(children) ? children : [{ ...value, children }]
   }
 
-  return [{ ...value, type: TYPE_ALIASES[type] ?? type, children }]
+  const canonicalType = TYPE_ALIASES[type] ?? type
+
+  if (canonicalType === "equation" || canonicalType === "inline_equation") {
+    let texExpression = typeof value.texExpression === "string"
+      ? value.texExpression
+      : typeof value.tex === "string"
+        ? value.tex
+        : typeof value.equation === "string"
+          ? value.equation
+          : typeof value.formula === "string"
+            ? value.formula
+            : typeof value.expression === "string"
+              ? value.expression
+              : ""
+
+    if (!texExpression && Array.isArray(value.children)) {
+      const texts: string[] = []
+      for (const child of value.children) {
+        if (isRecord(child) && typeof child.text === "string") {
+          texts.push(child.text)
+        }
+      }
+      texExpression = texts.join("")
+    }
+
+    return [{
+      ...value,
+      type: canonicalType,
+      texExpression,
+      children: [{ text: "" }],
+    }]
+  }
+
+  return [{ ...value, type: canonicalType, children }]
 }
 
 export function migrateDocumentContent(value: unknown): Value {
