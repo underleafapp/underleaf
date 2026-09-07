@@ -94,14 +94,18 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     return json({ error: "HEIC/HEIF images are not supported. Please convert to JPEG or PNG before uploading." }, 415, cors)
   }
 
+  const isChatUpload = uploadType === "chat-attachment" || uploadType === "chat-image"
+  const maxAllowedSize = isChatUpload ? 8 * 1024 * 1024 : MAX_FILE_SIZE
+  const maxAllowedMb = isChatUpload ? 8 : 20
+
   const contentLength = request.headers.get("Content-Length")
-  if (contentLength && parseInt(contentLength, 10) > MAX_FILE_SIZE) {
-    return json({ error: "File too large (max 20MB)" }, 413, cors)
+  if (contentLength && parseInt(contentLength, 10) > maxAllowedSize) {
+    return json({ error: `File too large (max ${maxAllowedMb}MB)` }, 413, cors)
   }
 
   const blob = await request.blob()
-  if (blob.size > MAX_FILE_SIZE) {
-    return json({ error: "File too large (max 20MB)" }, 413, cors)
+  if (blob.size > maxAllowedSize) {
+    return json({ error: `File too large (max ${maxAllowedMb}MB)` }, 413, cors)
   }
   const signatureBytes = new Uint8Array(await blob.arrayBuffer())
   if (!validateAttachmentSignature(signatureBytes, contentType)) {
@@ -185,7 +189,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       }
     }
 
-    return json({ success: true, url: `/api/uploads/${serverKey}`, contentType, key: serverKey }, 200, cors)
+    return json({ success: true, url: `/api/uploads/${serverKey}`, contentType, size: blob.size, key: serverKey }, 200, cors)
   } catch (err) {
     logger.error("Failed to upload file", { error: err, clientKey, uploadType })
     return json({ error: "Internal server error" }, 500, cors)

@@ -1,115 +1,83 @@
 import {
   agentTurnStatusSchema,
-  hashAgentRequest,
   type AgentTurnStatus,
-  normalizeAgentMessages,
 } from "../../../src/types/agent-protocol"
 
-const TERMINAL_STATUSES = ["completed", "failed", "cancelled"] as const
-const ACTIVE_STATUSES = ["queued", "running", "waiting_user", "waiting_compile", "waiting_continue"] as const
 const DEFAULT_LEASE_MS = 4 * 60 * 1000
 
-export interface AgentTurnRecord {
+export interface AgentTurnRecordV3 {
   userId: string
   turnId: string
   sessionId: string
-  draftId?: string
+  draftId: string
   status: AgentTurnStatus
-  requestHash: string
-  baseDocumentDigest?: string
-  latestDocumentDigest?: string
-  documentRevision?: number
-  documentCloudVersion?: number
+  inputHash: string
+  baseDraftVersion: number
+  baseDraftDigest: string
+  r2CheckpointKey?: string
+  checkpointVersion?: number
+  checkpointDigest?: string
   leaseId?: string
   leaseExpiresAt?: number
+  resumeToken?: string
+  resumeKind?: "answer" | "compile_result" | "continue"
+  resumePayload?: Record<string, unknown>
+  lastEventId: number
   cancelRequested: boolean
   cancelRequestedAt?: number
-  questionId?: string
-  resumeToken?: string
-  compileAttempts: number
-  lastEventId: number
-  terminalMessageId?: string
   errorCode?: string
   errorMessage?: string
-  payload?: unknown
+  acknowledgedAt?: number
   createdAt: number
   updatedAt: number
-}
-
-export interface StartAgentTurnInput {
-  userId: string
-  turnId: string
-  sessionId: string
-  draftId?: string
-  requestHash?: string
-  request?: unknown
-  baseDocumentDigest?: string
-  latestDocumentDigest?: string
-  documentRevision?: number
-  documentCloudVersion?: number
-  payload?: unknown
-}
-
-export type StartAgentTurnResult =
-  | { ok: true; created: boolean; turn: AgentTurnRecord }
-  | { ok: false; reason: "conflict" | "session_busy" | "session_not_found" | "session_draft_mismatch"; turn?: AgentTurnRecord }
-
-export type AcquireAgentTurnResult =
-  | { ok: true; turn: AgentTurnRecord; leaseId: string }
-  | { ok: false; reason: "not_found" | "busy" | "terminal" | "cancelled"; turn?: AgentTurnRecord }
-
-function changesOf(result: unknown): number {
-  const changes = (result as { meta?: { changes?: number } } | undefined)?.meta?.changes
-  return typeof changes === "number" ? changes : 0
-}
-
-function unixSeconds(nowMs: number): number {
-  return Math.floor(nowMs / 1000)
-}
-
-function optionalNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined
 }
 
 function optionalString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined
 }
 
-function parsePayload(value: unknown): unknown {
-  if (typeof value !== "string") return undefined
-  try {
-    return JSON.parse(value)
-  } catch {
-    return undefined
-  }
+function optionalNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined
 }
 
-export function mapAgentTurnRow(row: Record<string, unknown>): AgentTurnRecord {
+export function mapAgentTurnRowV3(row: Record<string, unknown>): AgentTurnRecordV3 {
   const rawStatus = agentTurnStatusSchema.safeParse(row.status)
   const status: AgentTurnStatus = rawStatus.success ? rawStatus.data : "failed"
+  const resumeKindRaw = row.resume_kind
+  const resumeKind = (resumeKindRaw === "answer" || resumeKindRaw === "compile_result" || resumeKindRaw === "continue")
+    ? resumeKindRaw
+    : undefined
+
+  let resumePayload: Record<string, unknown> | undefined
+  if (typeof row.resume_payload === "string" && row.resume_payload) {
+    try {
+      resumePayload = JSON.parse(row.resume_payload)
+    } catch {}
+  }
+
   return {
     userId: String(row.user_id),
     turnId: String(row.turn_id),
     sessionId: String(row.session_id),
-    ...(optionalString(row.draft_id) ? { draftId: String(row.draft_id) } : {}),
+    draftId: String(row.draft_id),
     status,
-    requestHash: String(row.request_hash ?? ""),
-    ...(optionalString(row.base_document_digest) ? { baseDocumentDigest: String(row.base_document_digest) } : {}),
-    ...(optionalString(row.latest_document_digest) ? { latestDocumentDigest: String(row.latest_document_digest) } : {}),
-    ...(optionalNumber(row.document_revision) !== undefined ? { documentRevision: optionalNumber(row.document_revision) } : {}),
-    ...(optionalNumber(row.document_cloud_version) !== undefined ? { documentCloudVersion: optionalNumber(row.document_cloud_version) } : {}),
+    inputHash: String(row.input_hash ?? ""),
+    baseDraftVersion: Number(row.base_draft_version ?? 0),
+    baseDraftDigest: String(row.base_draft_digest ?? ""),
+    ...(optionalString(row.r2_checkpoint_key) ? { r2CheckpointKey: String(row.r2_checkpoint_key) } : {}),
+    ...(optionalNumber(row.checkpoint_version) !== undefined ? { checkpointVersion: Number(row.checkpoint_version) } : {}),
+    ...(optionalString(row.checkpoint_digest) ? { checkpointDigest: String(row.checkpoint_digest) } : {}),
     ...(optionalString(row.lease_id) ? { leaseId: String(row.lease_id) } : {}),
     ...(optionalNumber(row.lease_expires_at) !== undefined ? { leaseExpiresAt: Number(row.lease_expires_at) * 1000 } : {}),
+    ...(optionalString(row.resume_token) ? { resumeToken: String(row.resume_token) } : {}),
+    ...(resumeKind ? { resumeKind } : {}),
+    ...(resumePayload ? { resumePayload } : {}),
+    lastEventId: typeof row.last_event_id === "number" ? Number(row.last_event_id) : 0,
     cancelRequested: row.cancel_requested === 1 || row.cancel_requested === true,
     ...(optionalNumber(row.cancel_requested_at) !== undefined ? { cancelRequestedAt: Number(row.cancel_requested_at) * 1000 } : {}),
-    ...(optionalString(row.question_id) ? { questionId: String(row.question_id) } : {}),
-    ...(optionalString(row.resume_token) ? { resumeToken: String(row.resume_token) } : {}),
-    compileAttempts: optionalNumber(row.compile_attempts) ?? 0,
-    lastEventId: optionalNumber(row.last_event_id) ?? 0,
-    ...(optionalString(row.terminal_message_id) ? { terminalMessageId: String(row.terminal_message_id) } : {}),
     ...(optionalString(row.error_code) ? { errorCode: String(row.error_code) } : {}),
     ...(optionalString(row.error_message) ? { errorMessage: String(row.error_message) } : {}),
-    ...(parsePayload(row.payload) !== undefined ? { payload: parsePayload(row.payload) } : {}),
+    ...(optionalNumber(row.acknowledged_at) !== undefined ? { acknowledgedAt: Number(row.acknowledged_at) * 1000 } : {}),
     createdAt: (optionalNumber(row.created_at) ?? 0) * 1000,
     updatedAt: (optionalNumber(row.updated_at) ?? 0) * 1000,
   }
@@ -119,11 +87,11 @@ export async function getAgentTurn(
   db: D1Database,
   userId: string,
   turnId: string,
-): Promise<AgentTurnRecord | null> {
+): Promise<AgentTurnRecordV3 | null> {
   const row = await db.prepare(
-    "SELECT * FROM chat_agent_turns WHERE user_id = ? AND turn_id = ?",
+    "SELECT * FROM chat_turns_v3 WHERE user_id = ? AND turn_id = ?",
   ).bind(userId, turnId).first<Record<string, unknown>>()
-  return row ? mapAgentTurnRow(row) : null
+  return row ? mapAgentTurnRowV3(row) : null
 }
 
 export async function getSessionTurn(
@@ -131,140 +99,184 @@ export async function getSessionTurn(
   userId: string,
   sessionId: string,
   turnId: string,
-): Promise<AgentTurnRecord | null> {
+): Promise<AgentTurnRecordV3 | null> {
   const row = await db.prepare(
-    "SELECT * FROM chat_agent_turns WHERE user_id = ? AND session_id = ? AND turn_id = ?",
+    "SELECT * FROM chat_turns_v3 WHERE user_id = ? AND session_id = ? AND turn_id = ?",
   ).bind(userId, sessionId, turnId).first<Record<string, unknown>>()
-  return row ? mapAgentTurnRow(row) : null
+  return row ? mapAgentTurnRowV3(row) : null
 }
 
 export async function getActiveSessionTurn(
   db: D1Database,
   userId: string,
   sessionId: string,
-): Promise<AgentTurnRecord | null> {
+): Promise<AgentTurnRecordV3 | null> {
   const row = await db.prepare(
-    `SELECT * FROM chat_agent_turns
-     WHERE user_id = ? AND session_id = ? AND status IN ('queued', 'running', 'waiting_user', 'waiting_compile', 'waiting_continue')
+    `SELECT * FROM chat_turns_v3
+     WHERE user_id = ? AND session_id = ?
+       AND status IN ('queued', 'running', 'waiting_user', 'waiting_compile', 'waiting_continue')
      ORDER BY updated_at DESC LIMIT 1`,
   ).bind(userId, sessionId).first<Record<string, unknown>>()
-  return row ? mapAgentTurnRow(row) : null
+  return row ? mapAgentTurnRowV3(row) : null
 }
 
-/**
- * Insert a turn before opening an SSE stream. The turn ID is the idempotency
- * key. A repeated request with the same ID and a different payload is a
- * conflict; a repeated request with the same hash returns the existing turn.
- */
-export async function startAgentTurn(input: StartAgentTurnInput, db: D1Database, nowMs = Date.now()): Promise<StartAgentTurnResult> {
-  const requestHash = input.requestHash ?? await hashAgentRequest(input.request ?? {
-    turnId: input.turnId,
-    sessionId: input.sessionId,
-    draftId: input.draftId,
-  })
-  if (!/^[0-9a-f]{64}$/i.test(requestHash)) return { ok: false, reason: "conflict" }
+export interface StartAgentTurnInput {
+  userId: string
+  turnId: string
+  sessionId: string
+  draftId: string
+  inputHash: string
+  baseDraftVersion: number
+  baseDraftDigest: string
+  conversationTitle?: string
+  initialUserMessage?: {
+    id: string
+    content: string
+  }
+}
 
-  // Never create an orphan turn. The session lookup is owner-scoped and the
-  // existing association is immutable once set; callers must persist a new
-  // session before creating its first durable turn.
-  const session = await db.prepare(
-    "SELECT draft_id FROM chat_sessions WHERE user_id = ? AND id = ?",
-  ).bind(input.userId, input.sessionId).first<{ draft_id?: string | null }>()
-  if (!session) return { ok: false, reason: "session_not_found" }
-  if (input.draftId && session.draft_id && input.draftId !== session.draft_id) {
+export type StartAgentTurnResult =
+  | { ok: true; created: boolean; turn: AgentTurnRecordV3 }
+  | { ok: false; reason: "idempotency_mismatch" | "session_busy" | "session_draft_mismatch"; turn?: AgentTurnRecordV3 }
+
+export async function startAgentTurn(
+  db: D1Database,
+  input: StartAgentTurnInput,
+): Promise<StartAgentTurnResult> {
+  const existing = await getAgentTurn(db, input.userId, input.turnId)
+  if (existing) {
+    if (existing.inputHash === input.inputHash) {
+      return { ok: true, created: false, turn: existing }
+    }
+    return { ok: false, reason: "idempotency_mismatch", turn: existing }
+  }
+
+  // Prevent silent session rebinding across different draft IDs
+  const existingSession = await db.prepare(
+    "SELECT draft_id FROM chat_sessions_v3 WHERE user_id = ? AND id = ?",
+  ).bind(input.userId, input.sessionId).first<{ draft_id?: string }>()
+
+  if (existingSession?.draft_id && existingSession.draft_id !== input.draftId) {
     return { ok: false, reason: "session_draft_mismatch" }
   }
 
-  const existing = await getAgentTurn(db, input.userId, input.turnId)
-  if (existing) {
-    return existing.requestHash === requestHash
-      ? { ok: true, created: false, turn: existing }
-      : { ok: false, reason: "conflict", turn: existing }
+  const activeTurn = await getActiveSessionTurn(db, input.userId, input.sessionId)
+  if (activeTurn) {
+    return { ok: false, reason: "session_busy", turn: activeTurn }
   }
 
-  const active = await getActiveSessionTurn(db, input.userId, input.sessionId)
-  if (active) return { ok: false, reason: "session_busy", turn: active }
+  const conversationTitle = input.conversationTitle?.trim() || "New Chat"
 
-  const now = unixSeconds(nowMs)
   try {
-    const result = await db.prepare(
-      `INSERT INTO chat_agent_turns
-       (user_id, turn_id, session_id, draft_id, status, request_hash,
-        base_document_digest, latest_document_digest, document_revision,
-        document_cloud_version, payload, created_at, updated_at)
-       SELECT ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?
-       WHERE EXISTS (SELECT 1 FROM chat_sessions WHERE user_id = ? AND id = ?)
-         AND NOT EXISTS (SELECT 1 FROM chat_session_tombstones WHERE user_id = ? AND session_id = ?)`,
-    ).bind(
-      input.userId,
-      input.turnId,
-      input.sessionId,
-      input.draftId ?? null,
-      requestHash,
-      input.baseDocumentDigest ?? null,
-      input.latestDocumentDigest ?? null,
-      input.documentRevision ?? null,
-      input.documentCloudVersion ?? null,
-      input.payload === undefined ? null : JSON.stringify(input.payload),
-      now,
-      now,
-      input.userId,
-      input.sessionId,
-      input.userId,
-      input.sessionId,
-    ).run()
-    if (changesOf(result) === 0) {
-      const raced = await getAgentTurn(db, input.userId, input.turnId)
-      if (raced?.requestHash === requestHash) return { ok: true, created: false, turn: raced }
-      const stillExists = await db.prepare(
-        "SELECT 1 AS present FROM chat_sessions WHERE user_id = ? AND id = ?",
-      ).bind(input.userId, input.sessionId).first<{ present: number }>()
-      if (!stillExists) return { ok: false, reason: "session_not_found" }
-      return { ok: false, reason: raced?.sessionId === input.sessionId ? "conflict" : "session_busy", turn: raced ?? undefined }
-    }
-  } catch {
-    // A partial unique index protects the session from two active turns. A
-    // concurrent insert can therefore race the preflight lookup safely.
-    const raced = await getAgentTurn(db, input.userId, input.turnId)
-    if (raced?.requestHash === requestHash) return { ok: true, created: false, turn: raced }
-    const activeAfterRace = await getActiveSessionTurn(db, input.userId, input.sessionId)
-    if (activeAfterRace) return { ok: false, reason: "session_busy", turn: activeAfterRace }
-    throw new Error("Unable to create agent turn")
-  }
+    const statements: D1PreparedStatement[] = [
+      // 1. Ensure session row exists and track active turn without modifying draft_id on existing sessions
+      db.prepare(
+        `INSERT INTO chat_sessions_v3 (user_id, id, draft_id, conversation_title, active_turn_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, unixepoch(), unixepoch())
+         ON CONFLICT (user_id, id) DO UPDATE SET
+           active_turn_id = excluded.active_turn_id,
+           updated_at = unixepoch()`,
+      ).bind(input.userId, input.sessionId, input.draftId, conversationTitle, input.turnId),
 
-  const created = await getAgentTurn(db, input.userId, input.turnId)
-  if (!created) throw new Error("Agent turn was inserted but could not be read")
-  return { ok: true, created: true, turn: created }
+      // 2. Insert new queued turn
+      db.prepare(
+        `INSERT INTO chat_turns_v3 (
+           user_id, turn_id, session_id, draft_id, status, input_hash,
+           base_draft_version, base_draft_digest, last_event_id, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, 0, unixepoch(), unixepoch())`,
+      ).bind(
+        input.userId,
+        input.turnId,
+        input.sessionId,
+        input.draftId,
+        input.inputHash,
+        input.baseDraftVersion,
+        input.baseDraftDigest,
+      ),
+    ]
+
+    // 3. Insert initial user message atomically in the same batch if provided
+    if (input.initialUserMessage) {
+      statements.push(
+        db.prepare(
+          `INSERT INTO chat_messages_v3 (user_id, id, session_id, turn_id, sequence, role, display_kind, content, created_at)
+           VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(sequence), 0) + 1 FROM chat_messages_v3 WHERE user_id = ? AND session_id = ?), 'user', 'text', ?, unixepoch())`,
+        ).bind(
+          input.userId,
+          input.initialUserMessage.id,
+          input.sessionId,
+          input.turnId,
+          input.userId,
+          input.sessionId,
+          input.initialUserMessage.content,
+        ),
+      )
+    }
+
+    await db.batch(statements)
+
+    const created = await getAgentTurn(db, input.userId, input.turnId)
+    if (!created) {
+      return { ok: false, reason: "session_busy" }
+    }
+    return { ok: true, created: true, turn: created }
+  } catch (error) {
+    const errorStr = String(error)
+    if (errorStr.includes("UNIQUE constraint failed") || errorStr.includes("idx_chat_turns_v3_one_active_session")) {
+      const active = await getActiveSessionTurn(db, input.userId, input.sessionId)
+      return { ok: false, reason: "session_busy", ...(active ? { turn: active } : {}) }
+    }
+    throw error
+  }
 }
 
-/** Atomically acquire or renew the lease used by all turn resume paths. */
-export async function acquireAgentTurn(
+export interface AcquireTurnResult {
+  ok: boolean
+  turn?: AgentTurnRecordV3
+  leaseId?: string
+  reason?: "not_found" | "busy" | "terminal" | "cancelled"
+}
+
+export async function acquireAgentTurnLease(
   db: D1Database,
   userId: string,
-  sessionId: string,
   turnId: string,
-  leaseId = crypto.randomUUID(),
-  nowMs = Date.now(),
   leaseMs = DEFAULT_LEASE_MS,
-  expectedResumeToken?: string,
-): Promise<AcquireAgentTurnResult> {
-  const now = unixSeconds(nowMs)
-  const expires = unixSeconds(nowMs + leaseMs)
-  const result = await db.prepare(
-    `UPDATE chat_agent_turns
-     SET status = 'running', lease_id = ?, lease_expires_at = ?, updated_at = ?
-     WHERE user_id = ? AND session_id = ? AND turn_id = ?
-       AND status IN ('queued', 'running', 'waiting_user', 'waiting_compile', 'waiting_continue')
-       AND cancel_requested = 0
-       AND (status = 'queued' OR status = 'running' OR (? IS NOT NULL AND resume_token = ?))
-       AND (lease_id IS NULL OR lease_expires_at IS NULL OR lease_expires_at <= ? OR lease_id = ?)`
-  ).bind(leaseId, expires, now, userId, sessionId, turnId, expectedResumeToken ?? null, expectedResumeToken ?? null, now, leaseId).run()
-  const turn = await getSessionTurn(db, userId, sessionId, turnId)
-  if (!turn) return { ok: false, reason: "not_found" }
-  if (turn.cancelRequested) return { ok: false, reason: "cancelled", turn }
-  if (changesOf(result) === 1) return { ok: true, turn, leaseId }
-  if (TERMINAL_STATUSES.includes(turn.status as (typeof TERMINAL_STATUSES)[number])) return { ok: false, reason: "terminal", turn }
-  return { ok: false, reason: "busy", turn }
+): Promise<AcquireTurnResult> {
+  const current = await getAgentTurn(db, userId, turnId)
+  if (!current) return { ok: false, reason: "not_found" }
+  if (current.status === "cancelled" || current.cancelRequested) {
+    return { ok: false, reason: "cancelled", turn: current }
+  }
+  if (current.status === "completed" || current.status === "failed") {
+    return { ok: false, reason: "terminal", turn: current }
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000)
+  const expiresSec = Math.floor((Date.now() + leaseMs) / 1000)
+  const leaseId = crypto.randomUUID()
+
+  const updated = await db.prepare(
+    `UPDATE chat_turns_v3
+     SET status = 'running',
+         lease_id = ?,
+         lease_expires_at = ?,
+         updated_at = unixepoch()
+     WHERE user_id = ?
+       AND turn_id = ?
+       AND (
+         status = 'queued'
+         OR (status = 'running' AND (lease_expires_at IS NULL OR lease_expires_at <= ?))
+       )
+     RETURNING *`,
+  ).bind(leaseId, expiresSec, userId, turnId, nowSec).first<Record<string, unknown>>()
+
+  if (!updated) {
+    const refreshed = await getAgentTurn(db, userId, turnId)
+    return { ok: false, reason: "busy", turn: refreshed ?? undefined }
+  }
+
+  return { ok: true, turn: mapAgentTurnRowV3(updated), leaseId }
 }
 
 export async function renewAgentTurnLease(
@@ -272,43 +284,307 @@ export async function renewAgentTurnLease(
   userId: string,
   turnId: string,
   leaseId: string,
-  nowMs = Date.now(),
   leaseMs = DEFAULT_LEASE_MS,
 ): Promise<boolean> {
-  const result = await db.prepare(
-    `UPDATE chat_agent_turns SET lease_expires_at = ?, updated_at = ?
-     WHERE user_id = ? AND turn_id = ? AND lease_id = ?
-       AND status IN ('running', 'waiting_user', 'waiting_compile', 'waiting_continue')
-       AND cancel_requested = 0`,
-  ).bind(unixSeconds(nowMs + leaseMs), unixSeconds(nowMs), userId, turnId, leaseId).run()
-  return changesOf(result) === 1
+  const expiresSec = Math.floor((Date.now() + leaseMs) / 1000)
+  const res = await db.prepare(
+    `UPDATE chat_turns_v3
+     SET lease_expires_at = ?,
+         updated_at = unixepoch()
+     WHERE user_id = ?
+       AND turn_id = ?
+       AND lease_id = ?
+       AND status = 'running'`,
+  ).bind(expiresSec, userId, turnId, leaseId).run()
+
+  const changes = (res as { meta?: { changes?: number } } | undefined)?.meta?.changes
+  return (changes ?? 0) === 1
 }
 
-export async function releaseAgentTurnLease(
-  db: D1Database,
-  userId: string,
-  turnId: string,
-  leaseId: string,
-): Promise<boolean> {
-  const result = await db.prepare(
-    "UPDATE chat_agent_turns SET lease_id = NULL, lease_expires_at = NULL, updated_at = ? WHERE user_id = ? AND turn_id = ? AND lease_id = ?",
-  ).bind(unixSeconds(Date.now()), userId, turnId, leaseId).run()
-  return changesOf(result) === 1
+export interface SetTurnWaitingInput {
+  userId: string
+  sessionId: string
+  turnId: string
+  leaseId: string
+  status: "waiting_user" | "waiting_compile" | "waiting_continue"
+  resumeToken: string
+  resumeKind: "answer" | "compile_result" | "continue"
+  resumePayload?: Record<string, unknown>
+  lastEventId?: number
+  r2CheckpointKey?: string
+  checkpointVersion?: number
+  checkpointDigest?: string
 }
 
-export async function recordAgentEvent(
+export async function setAgentTurnWaiting(
   db: D1Database,
-  userId: string,
-  turnId: string,
-  leaseId: string,
-  eventId: number,
+  input: SetTurnWaitingInput,
 ): Promise<boolean> {
-  if (!Number.isInteger(eventId) || eventId < 0) return false
-  const result = await db.prepare(
-    `UPDATE chat_agent_turns SET last_event_id = ?, updated_at = ?
-     WHERE user_id = ? AND turn_id = ? AND lease_id = ? AND last_event_id < ?`,
-  ).bind(eventId, unixSeconds(Date.now()), userId, turnId, leaseId, eventId).run()
-  return changesOf(result) === 1
+  const resumePayloadStr = input.resumePayload ? JSON.stringify(input.resumePayload) : null
+  const res = await db.prepare(
+    `UPDATE chat_turns_v3
+     SET status = ?,
+         lease_id = NULL,
+         lease_expires_at = NULL,
+         resume_token = ?,
+         resume_kind = ?,
+         resume_payload = ?,
+         last_event_id = COALESCE(?, last_event_id),
+         r2_checkpoint_key = COALESCE(?, r2_checkpoint_key),
+         checkpoint_version = COALESCE(?, checkpoint_version),
+         checkpoint_digest = COALESCE(?, checkpoint_digest),
+         updated_at = unixepoch()
+     WHERE user_id = ?
+       AND session_id = ?
+       AND turn_id = ?
+       AND status = 'running'
+       AND lease_id = ?`,
+  ).bind(
+    input.status,
+    input.resumeToken,
+    input.resumeKind,
+    resumePayloadStr,
+    input.lastEventId ?? null,
+    input.r2CheckpointKey ?? null,
+    input.checkpointVersion ?? null,
+    input.checkpointDigest ?? null,
+    input.userId,
+    input.sessionId,
+    input.turnId,
+    input.leaseId,
+  ).run()
+
+  const changes = (res as { meta?: { changes?: number } } | undefined)?.meta?.changes
+  return (changes ?? 0) === 1
+}
+
+export interface ResumeAgentTurnInput {
+  userId: string
+  sessionId: string
+  turnId: string
+  resumeToken: string
+  resumeKind: "answer" | "compile_result" | "continue"
+}
+
+export type ResumeAgentTurnResult =
+  | { ok: true; turn: AgentTurnRecordV3 }
+  | { ok: false; reason: "not_found" | "token_mismatch" | "invalid_state" }
+
+export async function resumeAgentTurn(
+  db: D1Database,
+  input: ResumeAgentTurnInput,
+): Promise<ResumeAgentTurnResult> {
+  const turn = await getSessionTurn(db, input.userId, input.sessionId, input.turnId)
+  if (!turn) return { ok: false, reason: "not_found" }
+
+  const expectedStatus = input.resumeKind === "answer"
+    ? "waiting_user"
+    : input.resumeKind === "compile_result"
+      ? "waiting_compile"
+      : "waiting_continue"
+
+  if (turn.status !== expectedStatus) {
+    return { ok: false, reason: "invalid_state" }
+  }
+
+  if (!turn.resumeToken || turn.resumeToken !== input.resumeToken) {
+    return { ok: false, reason: "token_mismatch" }
+  }
+
+  const updated = await db.prepare(
+    `UPDATE chat_turns_v3
+     SET status = 'queued',
+         resume_token = NULL,
+         resume_kind = NULL,
+         resume_payload = NULL,
+         updated_at = unixepoch()
+     WHERE user_id = ?
+       AND turn_id = ?
+       AND session_id = ?
+       AND resume_token = ?
+       AND status = ?
+     RETURNING *`,
+  ).bind(input.userId, input.turnId, input.sessionId, input.resumeToken, expectedStatus).first<Record<string, unknown>>()
+
+  if (!updated) {
+    return { ok: false, reason: "token_mismatch" }
+  }
+
+  return { ok: true, turn: mapAgentTurnRowV3(updated) }
+}
+
+export interface FinishAgentTurnInput {
+  userId: string
+  sessionId: string
+  turnId: string
+  leaseId?: string
+  status: "completed" | "failed" | "cancelled"
+  lastEventId?: number
+  r2CheckpointKey?: string
+  checkpointVersion?: number
+  checkpointDigest?: string
+  errorCode?: string
+  errorMessage?: string
+  finalAssistantMessage?: {
+    id: string
+    displayKind: "text" | "activity" | "question" | "warning" | "error"
+    content: string | unknown
+  }
+  providerContextRef?: string
+}
+
+export async function finishAgentTurn(
+  db: D1Database,
+  input: FinishAgentTurnInput,
+): Promise<boolean> {
+  // Keep a terminal commit marker on the row until every dependent write in
+  // this batch has run. D1 batches are atomic, but a zero-row CAS does not
+  // abort later statements, so those statements must also be gated by the
+  // marker written by the successful CAS.
+  const terminalCommitId = input.leaseId ?? crypto.randomUUID()
+  const statements: D1PreparedStatement[] = []
+
+  // 1. A worker may finish only the running row whose lease it owns. The only
+  // lease-less terminal transition supported here is compensation of a queued
+  // turn that never launched (for example, a rejected budget reservation).
+  statements.push(
+    db.prepare(
+      `UPDATE chat_turns_v3
+       SET status = ?,
+           lease_id = ?,
+           lease_expires_at = NULL,
+           last_event_id = COALESCE(?, last_event_id),
+           r2_checkpoint_key = COALESCE(?, r2_checkpoint_key),
+           checkpoint_version = COALESCE(?, checkpoint_version),
+           checkpoint_digest = COALESCE(?, checkpoint_digest),
+           error_code = ?,
+           error_message = ?,
+           updated_at = unixepoch()
+       WHERE user_id = ?
+         AND session_id = ?
+         AND turn_id = ?
+         AND (
+           (? IS NOT NULL AND status = 'running' AND lease_id = ?)
+           OR
+           (? IS NULL AND status = 'queued' AND lease_id IS NULL)
+         )`,
+    ).bind(
+      input.status,
+      terminalCommitId,
+      input.lastEventId ?? null,
+      input.r2CheckpointKey ?? null,
+      input.checkpointVersion ?? null,
+      input.checkpointDigest ?? null,
+      input.errorCode ?? null,
+      input.errorMessage ?? null,
+      input.userId,
+      input.sessionId,
+      input.turnId,
+      input.leaseId ?? null,
+      input.leaseId ?? null,
+      input.leaseId ?? null,
+    ),
+  )
+
+  // 2. Insert final assistant message in same atomic transaction if provided
+  if (input.finalAssistantMessage) {
+    const contentStr = typeof input.finalAssistantMessage.content === "string"
+      ? input.finalAssistantMessage.content
+      : JSON.stringify(input.finalAssistantMessage.content)
+
+    statements.push(
+      db.prepare(
+        `INSERT INTO chat_messages_v3 (user_id, id, session_id, turn_id, sequence, role, display_kind, content, created_at)
+         SELECT ?, ?, ?, ?,
+                (SELECT COALESCE(MAX(sequence), 0) + 1 FROM chat_messages_v3 WHERE user_id = ? AND session_id = ?),
+                'assistant', ?, ?, unixepoch()
+         WHERE EXISTS (
+           SELECT 1 FROM chat_turns_v3
+           WHERE user_id = ? AND session_id = ? AND turn_id = ?
+             AND status = ? AND lease_id = ?
+         )`,
+      ).bind(
+        input.userId,
+        input.finalAssistantMessage.id,
+        input.sessionId,
+        input.turnId,
+        input.userId,
+        input.sessionId,
+        input.finalAssistantMessage.displayKind,
+        contentStr,
+        input.userId,
+        input.sessionId,
+        input.turnId,
+        input.status,
+        terminalCommitId,
+      ),
+    )
+  }
+
+  // 3. Clear session active_turn_id and optionally promote provider_context_ref
+  if (input.providerContextRef) {
+    statements.push(
+      db.prepare(
+        `UPDATE chat_sessions_v3
+         SET active_turn_id = NULL,
+             provider_context_ref = ?,
+             updated_at = unixepoch()
+         WHERE user_id = ? AND id = ? AND active_turn_id = ?
+           AND EXISTS (
+             SELECT 1 FROM chat_turns_v3
+             WHERE user_id = ? AND session_id = ? AND turn_id = ?
+               AND status = ? AND lease_id = ?
+           )`,
+      ).bind(
+        input.providerContextRef,
+        input.userId,
+        input.sessionId,
+        input.turnId,
+        input.userId,
+        input.sessionId,
+        input.turnId,
+        input.status,
+        terminalCommitId,
+      ),
+    )
+  } else {
+    statements.push(
+      db.prepare(
+        `UPDATE chat_sessions_v3
+         SET active_turn_id = NULL,
+             updated_at = unixepoch()
+         WHERE user_id = ? AND id = ? AND active_turn_id = ?
+           AND EXISTS (
+             SELECT 1 FROM chat_turns_v3
+             WHERE user_id = ? AND session_id = ? AND turn_id = ?
+               AND status = ? AND lease_id = ?
+           )`,
+      ).bind(
+        input.userId,
+        input.sessionId,
+        input.turnId,
+        input.userId,
+        input.sessionId,
+        input.turnId,
+        input.status,
+        terminalCommitId,
+      ),
+    )
+  }
+
+  // 4. Clear the marker only for the worker/compensation that won the CAS.
+  statements.push(
+    db.prepare(
+      `UPDATE chat_turns_v3
+       SET lease_id = NULL
+       WHERE user_id = ? AND session_id = ? AND turn_id = ?
+         AND status = ? AND lease_id = ?`,
+    ).bind(input.userId, input.sessionId, input.turnId, input.status, terminalCommitId),
+  )
+
+  const batchResults = await db.batch(statements)
+  const turnChanges = (batchResults[0] as { meta?: { changes?: number } } | undefined)?.meta?.changes
+  return (turnChanges ?? 0) === 1
 }
 
 export async function requestAgentTurnCancellation(
@@ -316,21 +592,58 @@ export async function requestAgentTurnCancellation(
   userId: string,
   sessionId: string,
   turnId: string,
-  nowMs = Date.now(),
-): Promise<AgentTurnRecord | null> {
-  const turn = await getSessionTurn(db, userId, sessionId, turnId)
-  if (!turn) return null
-  if (TERMINAL_STATUSES.includes(turn.status as (typeof TERMINAL_STATUSES)[number])) return turn
-  const now = unixSeconds(nowMs)
-  await db.prepare(
-    `UPDATE chat_agent_turns
-     SET cancel_requested = 1, cancel_requested_at = ?,
-         status = 'cancelled', lease_id = NULL, lease_expires_at = NULL,
-         updated_at = ?
+): Promise<AgentTurnRecordV3 | null> {
+  const current = await getSessionTurn(db, userId, sessionId, turnId)
+  if (!current) return null
+  if (current.status === "completed" || current.status === "failed" || current.status === "cancelled") {
+    return current
+  }
+
+  // No worker exists to observe cancel_requested while a turn is queued or
+  // waiting. Finalize those states directly and release the session slot in one
+  // batch. If a queued turn races into running, the guarded update changes zero
+  // rows and the running-worker path below records the request instead.
+  if (current.status !== "running") {
+    const results = await db.batch([
+      db.prepare(
+        `UPDATE chat_turns_v3
+         SET status = 'cancelled',
+             cancel_requested = 1,
+             cancel_requested_at = unixepoch(),
+             resume_token = NULL,
+             resume_kind = NULL,
+             resume_payload = NULL,
+             lease_id = NULL,
+             lease_expires_at = NULL,
+             updated_at = unixepoch()
+         WHERE user_id = ? AND session_id = ? AND turn_id = ?
+           AND status IN ('queued', 'waiting_user', 'waiting_compile', 'waiting_continue')`,
+      ).bind(userId, sessionId, turnId),
+      db.prepare(
+        `UPDATE chat_sessions_v3
+         SET active_turn_id = NULL, updated_at = unixepoch()
+         WHERE user_id = ? AND id = ? AND active_turn_id = ?
+           AND EXISTS (
+             SELECT 1 FROM chat_turns_v3
+             WHERE user_id = ? AND session_id = ? AND turn_id = ?
+               AND status = 'cancelled'
+           )`,
+      ).bind(userId, sessionId, turnId, userId, sessionId, turnId),
+    ])
+    const changes = (results[0] as { meta?: { changes?: number } } | undefined)?.meta?.changes ?? 0
+    if (changes === 1) return await getSessionTurn(db, userId, sessionId, turnId)
+  }
+
+  const updated = await db.prepare(
+    `UPDATE chat_turns_v3
+     SET cancel_requested = 1,
+         cancel_requested_at = unixepoch(),
+         updated_at = unixepoch()
      WHERE user_id = ? AND session_id = ? AND turn_id = ?
-       AND status IN ('queued', 'running', 'waiting_user', 'waiting_compile', 'waiting_continue')`,
-  ).bind(now, now, userId, sessionId, turnId).run()
-  return getSessionTurn(db, userId, sessionId, turnId)
+     RETURNING *`,
+  ).bind(userId, sessionId, turnId).first<Record<string, unknown>>()
+
+  return updated ? mapAgentTurnRowV3(updated) : current
 }
 
 export async function isAgentTurnCancellationRequested(
@@ -339,142 +652,26 @@ export async function isAgentTurnCancellationRequested(
   turnId: string,
 ): Promise<boolean> {
   const row = await db.prepare(
-    "SELECT cancel_requested, status FROM chat_agent_turns WHERE user_id = ? AND turn_id = ?",
-  ).bind(userId, turnId).first<{ cancel_requested?: number; status?: string }>()
-  return row?.cancel_requested === 1 || row?.status === "cancelled"
+    "SELECT cancel_requested FROM chat_turns_v3 WHERE user_id = ? AND turn_id = ?",
+  ).bind(userId, turnId).first<{ cancel_requested?: number }>()
+  return row?.cancel_requested === 1
 }
 
-export async function setAgentTurnWaiting(
-  db: D1Database,
-  input: {
-    userId: string
-    sessionId: string
-    turnId: string
-    leaseId: string
-    status: Extract<AgentTurnStatus, "waiting_user" | "waiting_compile" | "waiting_continue">
-    questionId?: string | null
-    resumeToken?: string | null
-    compileAttempts?: number
-  },
-): Promise<boolean> {
-  const result = await db.prepare(
-    `UPDATE chat_agent_turns
-     SET status = ?, question_id = ?, resume_token = ?,
-         compile_attempts = COALESCE(?, compile_attempts),
-         lease_id = NULL, lease_expires_at = NULL, updated_at = ?
-     WHERE user_id = ? AND session_id = ? AND turn_id = ? AND lease_id = ? AND cancel_requested = 0`,
-  ).bind(
-    input.status,
-    input.questionId ?? null,
-    input.resumeToken ?? null,
-    input.compileAttempts ?? null,
-    unixSeconds(Date.now()),
-    input.userId,
-    input.sessionId,
-    input.turnId,
-    input.leaseId,
-  ).run()
-  return changesOf(result) === 1
-}
-
-export async function incrementCompileAttempt(
+export async function acknowledgeAgentTurn(
   db: D1Database,
   userId: string,
   sessionId: string,
   turnId: string,
-  leaseId: string,
-  maxAttempts = 3,
-): Promise<number | null> {
-  const result = await db.prepare(
-    `UPDATE chat_agent_turns SET compile_attempts = compile_attempts + 1, updated_at = ?
-     WHERE user_id = ? AND session_id = ? AND turn_id = ? AND lease_id = ?
-       AND status IN ('running', 'waiting_compile') AND compile_attempts < ?`,
-  ).bind(unixSeconds(Date.now()), userId, sessionId, turnId, leaseId, maxAttempts).run()
-  if (changesOf(result) !== 1) return null
-  const turn = await getSessionTurn(db, userId, sessionId, turnId)
-  return turn?.compileAttempts ?? null
-}
-
-export async function finishAgentTurn(
-  db: D1Database,
-  input: {
-    userId: string
-    sessionId: string
-    turnId: string
-    leaseId?: string
-    status: Extract<AgentTurnStatus, "completed" | "failed" | "cancelled">
-    terminalMessageId?: string | null
-    errorCode?: string | null
-    errorMessage?: string | null
-    latestDocumentDigest?: string | null
-  },
 ): Promise<boolean> {
-  // A worker must prove ownership of the lease before it can terminalize a
-  // running turn. Queued turns are cancelled directly by
-  // requestAgentTurnCancellation and do not use this path.
-  if (!input.leaseId) return false
-  const result = await db.prepare(
-    `UPDATE chat_agent_turns
-     SET status = ?, terminal_message_id = ?, error_code = ?, error_message = ?,
-         latest_document_digest = COALESCE(?, latest_document_digest),
-         lease_id = NULL, lease_expires_at = NULL, updated_at = ?
-     WHERE user_id = ? AND session_id = ? AND turn_id = ?
-       AND status NOT IN ('completed', 'failed', 'cancelled')
-       AND lease_id = ?`,
-  ).bind(
-    input.status,
-    input.terminalMessageId ?? null,
-    input.errorCode ?? null,
-    input.errorMessage ?? null,
-    input.latestDocumentDigest ?? null,
-    unixSeconds(Date.now()),
-    input.userId,
-    input.sessionId,
-    input.turnId,
-    input.leaseId,
-  ).run()
-  return changesOf(result) === 1
-}
+  const res = await db.prepare(
+    `UPDATE chat_turns_v3
+     SET acknowledged_at = unixepoch(),
+         updated_at = unixepoch()
+     WHERE user_id = ? AND session_id = ? AND turn_id = ?`,
+  ).bind(userId, sessionId, turnId).run()
 
-/**
- * Maintain a small denormalized pointer on chat_sessions for fast session
- * hydration. The durable row in chat_agent_turns remains authoritative; this
- * helper is best-effort during rolling migration and can safely be retried.
- */
-export async function mirrorAgentTurnOnSession(
-  db: D1Database,
-  input: {
-    userId: string
-    sessionId: string
-    turnId: string | null
-    status: AgentTurnStatus | null
-    errorCode?: string | null
-    errorMessage?: string | null
-    nowMs?: number
-  },
-): Promise<boolean> {
-  try {
-    const result = await db.prepare(
-      `UPDATE chat_sessions
-       SET active_turn_id = ?, active_turn_status = ?, active_turn_error_code = ?,
-           active_turn_error_message = ?, active_turn_updated_at = ?, updated_at = ?
-       WHERE user_id = ? AND id = ?`,
-    ).bind(
-      input.turnId,
-      input.status,
-      input.errorCode ?? null,
-      input.errorMessage ?? null,
-      unixSeconds(input.nowMs ?? Date.now()),
-      unixSeconds(input.nowMs ?? Date.now()),
-      input.userId,
-      input.sessionId,
-    ).run()
-    return changesOf(result) === 1
-  } catch {
-    // Older workers can run briefly before migration 040 reaches every
-    // isolate. The turn table remains the source of truth in that window.
-    return false
-  }
+  const changes = (res as { meta?: { changes?: number } } | undefined)?.meta?.changes
+  return (changes ?? 0) === 1
 }
 
 export async function recoverStaleAgentTurn(
@@ -484,31 +681,29 @@ export async function recoverStaleAgentTurn(
   turnId: string,
   nowMs = Date.now(),
 ): Promise<boolean> {
-  const result = await db.prepare(
-    `UPDATE chat_agent_turns
-     SET status = 'queued', lease_id = NULL, lease_expires_at = NULL,
-         error_code = 'STALE_TURN_RECOVERED', updated_at = ?
-     WHERE user_id = ? AND session_id = ? AND turn_id = ?
-       AND status IN ('running', 'waiting_user', 'waiting_compile', 'waiting_continue')
-       AND cancel_requested = 0
-       AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?`,
-  ).bind(unixSeconds(nowMs), userId, sessionId, turnId, unixSeconds(nowMs)).run()
-  return changesOf(result) === 1
-}
+  const nowSec = Math.floor(nowMs / 1000)
+  const res = await db.prepare(
+    `UPDATE chat_turns_v3
+     SET status = 'failed',
+         error_code = 'TURN_LEASE_EXPIRED',
+         error_message = 'The agent turn lease expired without completion.',
+         lease_id = NULL,
+         lease_expires_at = NULL,
+         updated_at = unixepoch()
+     WHERE user_id = ?
+       AND session_id = ?
+       AND turn_id = ?
+       AND status = 'running'
+       AND lease_expires_at IS NOT NULL
+       AND lease_expires_at <= ?`,
+  ).bind(userId, sessionId, turnId, nowSec).run()
 
-/**
- * Normalize message IDs at the persistence boundary without mutating the
- * caller's session object. This helper is kept here because turn recovery
- * and session hydration must use identical legacy-ID behavior.
- */
-export function normalizeTurnMessages(value: unknown): ReturnType<typeof normalizeAgentMessages> {
-  return normalizeAgentMessages(value)
-}
-
-export function isActiveAgentTurnStatus(status: AgentTurnStatus): boolean {
-  return (ACTIVE_STATUSES as readonly string[]).includes(status)
-}
-
-export function isTerminalAgentTurnStatus(status: AgentTurnStatus): boolean {
-  return (TERMINAL_STATUSES as readonly string[]).includes(status)
+  const changes = (res as { meta?: { changes?: number } } | undefined)?.meta?.changes
+  if ((changes ?? 0) > 0) {
+    await db.prepare(
+      "UPDATE chat_sessions_v3 SET active_turn_id = NULL, updated_at = unixepoch() WHERE user_id = ? AND id = ? AND active_turn_id = ?",
+    ).bind(userId, sessionId, turnId).run()
+    return true
+  }
+  return false
 }

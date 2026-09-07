@@ -120,98 +120,20 @@ export class SseParser {
   }
 }
 
-export interface ClientAgentEvent {
-  protocolVersion?: number
-  sessionId?: string
-  turnId?: string
-  eventId?: number
-  type: string
-  content?: string
-  message?: string
-  operation?: Record<string, unknown>
-  operations?: Record<string, unknown>[]
-  title?: string
-  publishing?: Record<string, unknown>
-  variables?: unknown[]
-  snapshot?: Record<string, unknown>
-  baseDigest?: string
-  documentDigest?: string
-  documentRevision?: number
-  documentCloudVersion?: number
-  questionId?: string
-  question?: string
-  options?: string[]
-  token?: string
-  resumeToken?: string
-  reason?: string
-  attempt?: number
-  code?: string
-  retryable?: boolean
-  retryAfter?: number
-  traceId?: string
-  outcome?: string
-  expiresAt?: number
-  [key: string]: unknown
-}
+export type ClientAgentEvent = AgentEvent
 
 /**
- * Parse and normalize one `data:` payload. V2 events are validated against
- * the shared runtime schema. The small legacy branch is retained during the
- * client rollout so an already-open tab can finish a pre-v2 turn safely.
+ * Parse and validate one `data:` payload. Strict Protocol Version 3 only.
+ * Rejects missing, unversioned, or unsupported protocol events.
  */
-export function decodeAgentEvent(data: string): ClientAgentEvent | null {
+export function decodeAgentEvent(data: string): AgentEvent | null {
   let value: unknown
   try {
     value = JSON.parse(data)
   } catch {
     return null
   }
-  if (!value || typeof value !== "object" || typeof (value as { type?: unknown }).type !== "string") return null
-
-  const candidate = value as Record<string, unknown>
-  // Protocol version is the unambiguous rollout marker. Legacy servers may
-  // include a session/turn hint without the remaining v2 envelope fields.
-  const isV2 = "protocolVersion" in candidate
-  if (isV2) {
-    const parsed = safeParseAgentEvent(value)
-    if (!parsed.success) return null
-    return normalizeAgentEvent(parsed.data)
-  }
-
-  // Legacy events are intentionally allow-listed. Arbitrary JSON from the
-  // network must never become a rendered assistant message or operation.
-  const legacyTypes = new Set(["turn_started", "text", "operation", "operations_applied", "question", "compile_request", "continuation_available", "complete", "error", "tool_error", "cancelled", "warning", "heartbeat"])
-  if (!legacyTypes.has(String(candidate.type))) return null
-  return candidate as ClientAgentEvent
-}
-
-function normalizeAgentEvent(event: AgentEvent): ClientAgentEvent {
-  switch (event.type) {
-    case "assistant_delta":
-      return { ...event, type: "text" }
-    case "operation_batch": {
-      const operations = event.operations as Record<string, unknown>[]
-      return {
-        ...event,
-        type: "operation_batch",
-        operations,
-        // Keep the first operation available to old client integrations. A
-        // v2 caller should consume the complete batch instead.
-        ...(operations[0] ? { operation: operations[0] } : {}),
-        ...(event.snapshot ? event.snapshot : {}),
-      }
-    }
-    case "compile_requested":
-      return { ...event, ...(event.snapshot ?? {}), type: "compile_request", token: event.resumeToken }
-    case "continuation_available":
-      return { ...event, ...(event.snapshot ?? {}), type: "continuation_available", token: event.resumeToken }
-    case "turn_finished":
-      return { ...event, ...(event.snapshot ?? {}), type: "complete" }
-    case "turn_failed":
-      return { ...event, type: "error" }
-    case "turn_cancelled":
-      return { ...event, ...(event.snapshot ?? {}), type: "cancelled" }
-    default:
-      return event
-  }
+  const parsed = safeParseAgentEvent(value)
+  if (!parsed.success) return null
+  return parsed.data
 }

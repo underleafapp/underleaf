@@ -32,6 +32,16 @@ describe("native Plate agent operations", () => {
     expect(state.content.map((item) => (item as { id: string }).id)).toEqual(["a", "b", "c"])
   })
 
+  it("rejects equation nodes without texExpression", () => {
+    const state = session()
+    const result = executeTool("insertNodes", {
+      nodes: [{ id: "eq-1", type: "equation", children: [{ text: "" }] }],
+    }, state, "[]")
+    expect(result.success).toBe(false)
+    expect(result.error).toContain("texExpression")
+    expect(state.content.map((item) => (item as { id: string }).id)).toEqual(["a", "b", "c"])
+  })
+
   it("updates title and publishing without touching content", () => {
     const state = session()
     expect(executeTool("setTitle", { title: "New title" }, state, "[]").success).toBe(true)

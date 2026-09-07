@@ -19,6 +19,7 @@ export interface Env {
 
 export const DEFAULT_MODELS = { openaiCheap: "gpt-5.4-nano", openaiDefault: "gpt-5.4-mini", geminiDefault: "gemini-3.5-flash-lite", deepseekDefault: "deepseek-v4-flash" }
 export const PREMIUM_AGENT_MODEL = "gpt-5.6-luna"
+export const PREMIUM_AGENT_MODELS = [PREMIUM_AGENT_MODEL, "gpt-5.4-mini"] as const
 export const OPENAI_MODELS_LIST = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "o3", "o3-mini", "o4-mini"]
 export const GEMINI_MODELS_LIST = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
 export const DEEPSEEK_MODELS_LIST = ["deepseek-v4-flash"]

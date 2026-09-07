@@ -25,6 +25,7 @@ import { useSidebarWidth } from '@/lib/sidebar-storage';
 import { cn } from '@/lib/utils';
 import { CurrentBlockSourceSheet } from '@/components/current-block-source-sheet';
 import { useDocumentStore } from '@/editor/document/store';
+import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
 import { markPerformance } from '@/lib/performance';
 import { useOptionalCommandMenu, useRegisterCommands, type Command } from '@/components/command-menu-context';
 import { EDITOR_ACTIONS } from '@/editor/action-registry';
@@ -113,7 +114,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
-  const { onValueChange, saveNow, discardPendingChanges } = useDocumentAutosave(editor);
+  const { onValueChange, saveNow, saveBarrier, discardPendingChanges } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [documentSettingsOpen, setDocumentSettingsOpen] = useState(false);
   const [showAppSidebar, setShowAppSidebar] = useState(() => {
@@ -138,7 +139,12 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
   const removeWorkspaceTab = useEditorUIStore((state) => state.removeWorkspaceTab);
   const setActiveWorkspaceTab = useEditorUIStore((state) => state.setActiveWorkspaceTab);
   const saveStatus = useDocumentStore((state) => state.saveStatus);
+  const isMutationLocked = useDocumentStore((state) => state.isMutationLocked);
   const commandMenu = useOptionalCommandMenu();
+
+  useEffect(() => {
+    enableMetadataUndo(editor);
+  }, [editor]);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -200,7 +206,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
       const action = (event as CustomEvent<string>).detail;
       switch (action) {
         case 'save':
-          void saveNow();
+          if (!useDocumentStore.getState().isMutationLocked) void saveNow();
           break;
         case 'undo':
           editor.undo();
@@ -232,6 +238,13 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
       const isAlt = event.altKey;
       const isShift = event.shiftKey;
       const key = event.key.toLowerCase();
+
+      if (useDocumentStore.getState().isMutationLocked) {
+        if ((isMod && key === 'd') || (((isAlt && isShift) || (isMod && isShift)) && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) || (event.key === 'Enter')) {
+          event.preventDefault();
+          return;
+        }
+      }
 
       // Toggle Left Navigation Sidebar: Mod+\ or Mod+B
       if ((isMod && key === '\\' && !isShift && !isAlt) || (isMod && key === 'b' && !isShift && !isAlt)) {
@@ -428,7 +441,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
           >
             {/* The agent is always the main surface; document tools open in the
                 optional right sidebar without unmounting their Plate state. */}
-            <Plate editor={editor} onValueChange={onValueChange}>
+            <Plate editor={editor} readOnly={isMutationLocked} onValueChange={onValueChange}>
                 <DocumentEditorCommands
                   editor={editor}
                   showBlocksNav={showBlocksNav}
@@ -450,14 +463,16 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
                       showAppSidebar={showAppSidebar}
                       onToggleAppSidebar={() => setShowAppSidebar((s) => !s)}
                       onOpenMobileAppSidebar={() => setMobileAppSidebarOpen(true)}
-                      onOpenCommandMenu={() => commandMenu?.setOpen(true)}
+                      onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
                       onOpenExportDialog={() => setExportOpen(true)}
-                      documentSettingsOpen={documentSettingsOpen}
-                      onDocumentSettingsOpenChange={setDocumentSettingsOpen}
+                      documentSettingsOpen={documentSettingsOpen && !isMutationLocked}
+                      onDocumentSettingsOpenChange={(open) => !isMutationLocked && setDocumentSettingsOpen(open)}
                     />
                     <Suspense fallback={<WorkspaceLoading label="Loading AI Agent…" />}>
                       <ChatSidebar
                         editor={editor}
+                        saveNow={saveNow}
+                        saveBarrier={saveBarrier}
                         open
                         contentOnly
                         className="min-w-0 flex-1"
@@ -493,6 +508,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
                           onTitleChange={handleTitleChange}
                           onTitleKeyDown={handleTitleKeyDown}
                           onEditorPaste={handleEditorPaste}
+                          isMutationLocked={isMutationLocked}
                         />
                       );
                     }
@@ -709,6 +725,7 @@ function DocumentEditorCanvas({
   onTitleChange,
   onTitleKeyDown,
   onEditorPaste,
+  isMutationLocked,
 }: {
   editor: ReturnType<typeof useUnderleafEditor>;
   document: UseDocumentResult;
@@ -718,6 +735,7 @@ function DocumentEditorCanvas({
   onTitleChange: (title: string) => void;
   onTitleKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onEditorPaste: (event: React.ClipboardEvent<HTMLDivElement>) => void;
+  isMutationLocked?: boolean;
 }) {
   return (
     <div
@@ -731,16 +749,30 @@ function DocumentEditorCanvas({
           <div className="mb-6">
             <textarea
               value={document.title}
-              onChange={(event) => onTitleChange(event.target.value)}
-              onKeyDown={onTitleKeyDown}
+              disabled={isMutationLocked}
+              readOnly={isMutationLocked}
+              onChange={(event) => !isMutationLocked && onTitleChange(event.target.value)}
+              onKeyDown={(e) => {
+                if (isMutationLocked) { e.preventDefault(); return; }
+                onTitleKeyDown(e);
+              }}
               aria-label="Document title"
               placeholder="Untitled document"
               rows={1}
-              className="field-sizing-content min-h-0 w-full resize-none overflow-hidden border-0 bg-transparent p-0 font-heading text-3xl font-bold tracking-tight text-foreground outline-none transition-colors placeholder:text-muted-foreground/30 sm:text-4xl lg:text-[42px]"
+              className={cn(
+                "field-sizing-content min-h-0 w-full resize-none overflow-hidden border-0 bg-transparent p-0 font-heading text-3xl font-bold tracking-tight text-foreground outline-none transition-colors placeholder:text-muted-foreground/30 sm:text-4xl lg:text-[42px]",
+                isMutationLocked && "opacity-60 cursor-not-allowed"
+              )}
             />
           </div>
-          <EditorContainer className="editor-surface min-h-[500px]" onPasteCapture={onEditorPaste}>
-            <Editor variant="default" placeholder="Start writing, or type '/' for commands…" spellCheck />
+          <EditorContainer
+            className={cn("editor-surface min-h-[500px]", isMutationLocked && "opacity-60 pointer-events-none")}
+            onPasteCapture={(e) => {
+              if (isMutationLocked) { e.preventDefault(); e.stopPropagation(); return; }
+              onEditorPaste(e);
+            }}
+          >
+            <Editor variant="default" disabled={isMutationLocked} readOnly={isMutationLocked} placeholder="Start writing, or type '/' for commands…" spellCheck />
           </EditorContainer>
         </main>
 

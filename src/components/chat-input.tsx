@@ -9,6 +9,7 @@ import {
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -48,19 +49,27 @@ function joinWithSpace(a: string, b: string): string {
   return parts.map((part) => part.trim()).join(" ")
 }
 
+export interface UploadAttachmentResult {
+  url: string
+  contentType?: string
+  size?: number
+}
+
 interface Attachment {
   id: string
   file: File
   status: "ready" | "uploading" | "error"
   uploadProgress?: number
   uploadedUrl?: string
+  uploadedContentType?: string
+  uploadedSize?: number
   uploadError?: string
 }
 
 const FILE_ACCEPT = ".pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/bmp,image/tiff"
 
 const MAX_ATTACHMENTS = 10
-const MAX_FILE_SIZE = 20 * 1024 * 1024
+const MAX_FILE_SIZE = 8 * 1024 * 1024
 
 export interface InputAttachment {
   id: string
@@ -79,13 +88,15 @@ interface ChatInputProps {
   blockSend?: boolean
   placeholder?: string
   modelName?: string
+  modelPreference?: string
+  onModelPreferenceChange?: (model: string) => void
   reasoningEffort?: ReasoningEffort
   onReasoningEffortChange?: (effort: ReasoningEffort) => void
   userPlan?: string
   onAuthRequired?: () => void
   /** Gate sends without making the host guess whether an anonymous id is real auth. */
   requiresAuth?: boolean
-  onUploadAttachment?: (file: File, attachmentId: string, onProgress?: (pct: number) => void) => Promise<string>
+  onUploadAttachment?: (file: File, attachmentId: string, onProgress?: (pct: number) => void) => Promise<string | UploadAttachmentResult>
   /** @deprecated Use onUploadAttachment. */
   onUploadImage?: (file: File, attachmentId: string, onProgress?: (pct: number) => void) => Promise<string>
 }
@@ -98,6 +109,8 @@ export function ChatInput({
   blockSend = false,
   placeholder = "Type a message...",
   modelName,
+  modelPreference = "auto",
+  onModelPreferenceChange,
   reasoningEffort = "medium",
   onReasoningEffortChange,
   userPlan,
@@ -151,12 +164,15 @@ export function ChatInput({
       a.id === attachment.id ? { ...a, status: "uploading", uploadProgress: 0, uploadError: undefined } : a,
     ))
     try {
-      const url = await onUploadAttachmentRef.current(attachment.file, attachment.id, (pct) => {
+      const res = await onUploadAttachmentRef.current(attachment.file, attachment.id, (pct) => {
         setAttachments((prev) => prev.map((a) => a.id === attachment.id ? { ...a, uploadProgress: pct } : a))
       })
+      const url = typeof res === "string" ? res : res.url
+      const uploadedContentType = typeof res === "object" ? res.contentType : undefined
+      const uploadedSize = typeof res === "object" ? res.size : undefined
       if (!url || url.startsWith("blob:")) throw new Error("The upload did not return a durable image URL")
       setAttachments((prev) => prev.map((a) => a.id === attachment.id
-        ? { ...a, status: "ready", uploadProgress: undefined, uploadedUrl: url }
+        ? { ...a, status: "ready", uploadProgress: undefined, uploadedUrl: url, uploadedContentType, uploadedSize }
         : a,
       ))
     } catch (error) {
@@ -180,7 +196,7 @@ export function ChatInput({
       const oversized = files.filter((f) => f.size > MAX_FILE_SIZE)
       if (oversized.length > 0) {
         const names = oversized.map((f) => f.name).join(", ")
-        const msg = `File(s) too large (max 20MB): ${names}`
+        const msg = `File(s) too large (max 8MB): ${names}`
         setFileError(msg)
         toast.error(msg)
       }
@@ -374,12 +390,16 @@ export function ChatInput({
     const uploadedAttachments = attachments.filter((a) => a.status === "ready" && a.uploadedUrl)
 
     let message = input.trim().slice(0, MAX_CHARS)
-    const inputAttachments: InputAttachment[] = uploadedAttachments.map((attachment) => ({
-      id: attachment.id,
-      filename: attachment.file.name,
-      preview: attachment.uploadedUrl!,
-      contentType: attachment.file.type,
-    }))
+    const inputAttachments: InputAttachment[] = uploadedAttachments.map((attachment) => {
+      const rawType = attachment.uploadedContentType || attachment.file.type
+      const contentType = (rawType === "image/heic" || rawType === "image/heif") ? "image/jpeg" : rawType
+      return {
+        id: attachment.id,
+        filename: attachment.file.name,
+        preview: attachment.uploadedUrl!,
+        contentType,
+      }
+    })
 
     if (!message && inputAttachments.length === 0) return
 
@@ -454,6 +474,8 @@ export function ChatInput({
 
   const charsRemaining = MAX_CHARS - input.length
   const isNearLimit = charsRemaining < 100
+  const selectedPremiumModelId = modelPreference === "gpt-5.4-mini" ? "gpt-5.4-mini" : "gpt-5.6-luna"
+  const selectedPremiumModel = MODEL_REGISTRY[selectedPremiumModelId]
 
   function statusToAttachmentState(status: Attachment["status"]): "idle" | "uploading" | "processing" | "error" | "done" {
     switch (status) {
@@ -595,11 +617,10 @@ export function ChatInput({
               <TooltipContent side="top">Attach image or PDF</TooltipContent>
             </Tooltip>
             {modelName && userPlan !== "anonymous" && (() => {
-              // Premium users run Luna with an adjustable reasoning effort.
-              // Everyone else gets a fixed model label with no picker.
+              // Premium users can choose between Luna and Mini. Luna also
+              // exposes its adjustable reasoning effort.
               if (userPlan === "premium") {
-                const premiumModel = MODEL_REGISTRY["gpt-5.6-luna"]
-                const effortOptions = premiumModel.reasoningEffortOptions ?? []
+                const effortOptions = selectedPremiumModel.reasoningEffortOptions ?? []
                 const effortLabel = reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1)
                 return (
                   <DropdownMenu>
@@ -607,25 +628,46 @@ export function ChatInput({
                       disabled={disabled || blockSend}
                       className="h-7 border-none bg-transparent px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-none gap-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 flex items-center rounded-full"
                     >
-                      <span>{modelName} · {effortLabel}</span>
+                      <span>{modelName}{effortOptions.length > 0 ? ` · ${effortLabel}` : ""}</span>
                       <CaretDownIcon className="size-3 text-muted-foreground shrink-0" />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent side="top" sideOffset={4} align="start" className="w-44 max-w-xs">
-                      <DropdownMenuRadioGroup value={reasoningEffort} onValueChange={(v) => {
-                        if (!v) return
-                        onReasoningEffortChange?.(v as ReasoningEffort)
+                    <DropdownMenuContent side="top" sideOffset={4} align="start" className="w-56 max-w-xs">
+                      <div className="px-1.5 py-1 text-xs font-medium text-muted-foreground">Model</div>
+                      <DropdownMenuRadioGroup value={selectedPremiumModelId} onValueChange={(v) => {
+                        if (v) onModelPreferenceChange?.(v)
                       }}>
-                        {effortOptions.map((e) => (
-                          <DropdownMenuRadioItem key={e} value={e}>
-                            <div className="flex flex-col gap-0.5 py-0.5">
-                              <span className="font-medium text-xs">{e.charAt(0).toUpperCase() + e.slice(1)}</span>
-                              {e === "none" && (
-                                <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">No reasoning — faster responses</span>
-                              )}
-                            </div>
-                          </DropdownMenuRadioItem>
-                        ))}
+                        <DropdownMenuRadioItem value="gpt-5.6-luna">
+                          <div className="flex flex-col gap-0.5 py-0.5">
+                            <span className="font-medium text-xs">GPT-5.6 Luna</span>
+                            <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">Precise document edits with reasoning</span>
+                          </div>
+                        </DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem value="gpt-5.4-mini">
+                          <div className="flex flex-col gap-0.5 py-0.5">
+                            <span className="font-medium text-xs">GPT-5.4 Mini</span>
+                            <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">Fast, capable document edits</span>
+                          </div>
+                        </DropdownMenuRadioItem>
                       </DropdownMenuRadioGroup>
+                      {effortOptions.length > 0 && <>
+                        <DropdownMenuSeparator />
+                        <div className="px-1.5 py-1 text-xs font-medium text-muted-foreground">Reasoning effort</div>
+                        <DropdownMenuRadioGroup value={reasoningEffort} onValueChange={(v) => {
+                          if (!v) return
+                          onReasoningEffortChange?.(v as ReasoningEffort)
+                        }}>
+                          {effortOptions.map((e) => (
+                            <DropdownMenuRadioItem key={e} value={e}>
+                              <div className="flex flex-col gap-0.5 py-0.5">
+                                <span className="font-medium text-xs">{e.charAt(0).toUpperCase() + e.slice(1)}</span>
+                                {e === "none" && (
+                                  <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">No reasoning — faster responses</span>
+                                )}
+                              </div>
+                            </DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                      </>}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )

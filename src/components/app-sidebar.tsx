@@ -42,6 +42,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
+import { useChatSessions } from "@/hooks/use-chat-sessions"
 import {
   useFolders,
   useMoveDraftsToFolder,
@@ -78,6 +79,7 @@ import { SidebarDocItem } from "./sidebar/sidebar-doc-item"
 import { SidebarTrash } from "./sidebar/sidebar-trash"
 import { FolderTreeItem } from "./folder/folder-tree-item"
 import { FolderCrudDialogs, useFolderCrud } from "./folder/folder-crud-dialogs"
+import type { SessionListItem } from "@/types/session"
 import type { ReactNode } from "react"
 import { lazy, Suspense, useMemo, useState, useRef, useCallback, useEffect } from "react"
 
@@ -90,6 +92,7 @@ export interface AppSidebarProps {
   children?: ReactNode
   onClose?: () => void
   activeDraftId?: string | null
+  activeChatId?: string | null
   onToggleCollapse?: () => void
   className?: string
   width?: number
@@ -104,6 +107,7 @@ export function AppSidebar({
   children,
   onClose,
   activeDraftId,
+  activeChatId = null,
   onToggleCollapse,
   className,
   width: _width,
@@ -148,6 +152,7 @@ export function AppSidebar({
   }, [desktop])
 
   const { data: draftMetas = [] } = useDraftMetas()
+  const { data: chatSessions = [] } = useChatSessions()
   const { data: trashedDraftMetas = [] } = useDraftMetas({ trashedOnly: true, enabled: !desktop })
   const { data: folders = [] } = useFolders()
   const moveDraftsMutation = useMoveDraftsToFolder()
@@ -181,6 +186,16 @@ export function AppSidebar({
     () => draftMetas.filter((d) => !trashedIdSet.has(d.id) && d.trashed !== true && d.isTrashed !== true),
     [draftMetas, trashedIdSet]
   )
+  const chatSessionsByDraftId = useMemo(() => {
+    const map = new Map<string, SessionListItem[]>()
+    for (const session of chatSessions) {
+      if (!session.draftId) continue
+      const sessions = map.get(session.draftId) ?? []
+      sessions.push(session)
+      map.set(session.draftId, sessions)
+    }
+    return map
+  }, [chatSessions])
   const pinnedIdSet = useMemo(() => desktop
     ? new Set(desktopPinnedIds)
     : new Set(activeDrafts.filter((draft) => draft.starred === true || draft.isPinned === true).map((draft) => draft.id)),
@@ -203,8 +218,8 @@ export function AppSidebar({
   // Build folder hierarchy
   const folderTree = useMemo(() => buildFolderTree(folders), [folders])
 
-  // Separate favorites vs unfiled recent drafts
-  const favoriteDrafts = useMemo(
+  // Separate pinned vs unfiled recent drafts
+  const pinnedDrafts = useMemo(
     () => activeDrafts.filter((d) => pinnedIdSet.has(d.id)),
     [activeDrafts, pinnedIdSet]
   )
@@ -216,8 +231,8 @@ export function AppSidebar({
   )
 
   const recentDrafts = useMemo(
-    () => (favoriteDrafts.length > 0 ? unfiledDrafts.filter((d) => !pinnedIdSet.has(d.id)) : unfiledDrafts),
-    [unfiledDrafts, favoriteDrafts.length, pinnedIdSet]
+    () => (pinnedDrafts.length > 0 ? unfiledDrafts.filter((d) => !pinnedIdSet.has(d.id)) : unfiledDrafts),
+    [unfiledDrafts, pinnedDrafts.length, pinnedIdSet]
   )
 
   // Rename modal state
@@ -228,6 +243,13 @@ export function AppSidebar({
   // The editor route owns typed draft selection and passes it down explicitly.
   // Home/sidebar instances without an editor simply have no selected draft.
   const currentDraftId = activeDraftId ?? null
+  const [expandedDocumentIds, setExpandedDocumentIds] = useState<Set<string>>(() => new Set())
+
+  useEffect(() => {
+    if (currentDraftId) {
+      setExpandedDocumentIds((previous) => previous.has(currentDraftId) ? previous : new Set(previous).add(currentDraftId))
+    }
+  }, [currentDraftId])
 
   // Auto-expand folder containing active draft
   useEffect(() => {
@@ -310,6 +332,27 @@ export function AppSidebar({
     setSearchQuery("")
     onClose?.()
     navigate({ to: "/new", search: { draft: id } })
+  }
+
+  const handleToggleDocumentExpanded = (id: string) => {
+    setExpandedDocumentIds((previous) => {
+      const next = new Set(previous)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const handleOpenChat = (draftId: string, sessionId: string) => {
+    setSearchQuery("")
+    onClose?.()
+    navigate({ to: "/new", search: { draft: draftId, session: sessionId } })
+  }
+
+  const handleNewChat = (draftId: string) => {
+    setSearchQuery("")
+    onClose?.()
+    navigate({ to: "/new", search: { draft: draftId, session: undefined } })
   }
 
   const handleTogglePin = (id: string, e: React.MouseEvent) => {
@@ -688,30 +731,29 @@ export function AppSidebar({
       </div>
 
       {/* Quick Action: New Document + Search */}
-      <div className="px-3 pt-1 pb-2 shrink-0 space-y-2">
+      <div className="px-3 pt-1 pb-0 shrink-0 space-y-2">
         <Button
           onClick={() => handleCreateNewDraft()}
-          className="w-full h-8.5 rounded-xl text-xs font-medium gap-1.5 shadow-xs bg-primary text-primary-foreground hover:bg-primary/90 transition-colors cursor-pointer"
+          variant="ghost"
+          className="w-full h-8.5 items-center justify-start gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium text-foreground/80 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer mac-sb-row"
           size="sm"
         >
-          <PlusIcon className="size-3.5" weight="bold" />
+          <PlusIcon className="size-3.5 shrink-0 mac-sb-icon text-muted-foreground" weight="bold" />
           <span>New document</span>
         </Button>
 
       </div>
 
-      <div className="border-t border-border/40 mx-3" />
-
       {/* Main Navigation Links */}
-      <div className="px-3 pb-1 shrink-0 space-y-0.5 pt-2">
+      <div className="px-3 pb-1 shrink-0 space-y-0.5 pt-0">
         {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
           <button
             type="button"
             key={to}
             onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to }) }}
             className={cn(
-              "flex w-full items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer text-left text-xs font-medium text-foreground/80 mac-sb-row",
-              isActive(to) ? "bg-neutral-200/70 dark:bg-neutral-800/80 text-foreground font-semibold mac-sb-row-active" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+              "flex w-full h-8.5 items-center gap-2.5 px-2.5 rounded-lg transition-colors cursor-pointer text-left text-xs font-medium text-foreground/80 mac-sb-row",
+              isActive(to) ? "bg-neutral-200/70 dark:bg-neutral-800/80 text-foreground mac-sb-row-active" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
             )}
           >
             <Icon className="size-3.5 shrink-0 mac-sb-icon text-muted-foreground" />
@@ -784,13 +826,13 @@ export function AppSidebar({
           </div>
         ) : (
           <>
-            {/* ⭐ Starred Section */}
-            <SidebarSection
+            {pinnedDrafts.length > 0 && (
+              <SidebarSection
                 id="favorites"
                 title="Starred"
                 defaultOpen={true}
               >
-                {favoriteDrafts.length > 0 ? favoriteDrafts.map((d) => (
+                {pinnedDrafts.map((d) => (
                   <SidebarDocItem
                     key={d.id}
                     doc={d}
@@ -804,11 +846,16 @@ export function AppSidebar({
                     }}
                     onDuplicate={() => handleDuplicate(d)}
                     onDelete={() => handleMoveToTrash(d)}
+                    chats={chatSessionsByDraftId.get(d.id) ?? []}
+                    activeChatId={activeChatId}
+                    isExpanded={expandedDocumentIds.has(d.id)}
+                    onToggleExpand={() => handleToggleDocumentExpanded(d.id)}
+                    onSelectChat={(chatId) => handleOpenChat(d.id, chatId)}
+                    onNewChat={() => handleNewChat(d.id)}
                   />
-                )) : (
-                  <p className="px-2.5 py-1 text-[11px] text-muted-foreground/50 italic">No starred documents</p>
-                )}
+                ))}
               </SidebarSection>
+            )}
 
             {/* 📁 Folders Section */}
             <SidebarSection
@@ -842,7 +889,13 @@ export function AppSidebar({
                     onToggleFolderExpanded={handleToggleFolderExpanded}
                     draftsByFolderId={draftsByFolderId}
                     pinnedIds={pinnedIds}
+                    chatSessionsByDraftId={chatSessionsByDraftId}
+                    expandedDocumentIds={expandedDocumentIds}
+                    activeChatId={activeChatId}
                     onSelectDraft={handleOpenDraft}
+                    onToggleDocumentExpanded={handleToggleDocumentExpanded}
+                    onSelectChat={handleOpenChat}
+                    onNewChat={handleNewChat}
                     onTogglePinDraft={handleTogglePin}
                     onRenameDraft={(d) => {
                       setRenameTarget(d)
@@ -871,11 +924,11 @@ export function AppSidebar({
               )}
             </SidebarSection>
 
-            {/* 📄 Recent Unfiled Documents Section */}
+            {/* 📄 Documents are the project-level items; chats live beneath them. */}
             {recentDrafts.length > 0 && (
               <SidebarSection
                 id="recents"
-                title="Recents"
+                title="Documents"
                 defaultOpen={true}
                 action={
                   <button
@@ -903,6 +956,12 @@ export function AppSidebar({
                     }}
                     onDuplicate={() => handleDuplicate(d)}
                     onDelete={() => handleMoveToTrash(d)}
+                    chats={chatSessionsByDraftId.get(d.id) ?? []}
+                    activeChatId={activeChatId}
+                    isExpanded={expandedDocumentIds.has(d.id)}
+                    onToggleExpand={() => handleToggleDocumentExpanded(d.id)}
+                    onSelectChat={(chatId) => handleOpenChat(d.id, chatId)}
+                    onNewChat={() => handleNewChat(d.id)}
                   />
                 ))}
               </SidebarSection>

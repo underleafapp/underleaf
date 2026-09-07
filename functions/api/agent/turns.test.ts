@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
-  acquireAgentTurn,
-  finishAgentTurn,
-  getActiveSessionTurn,
-  mapAgentTurnRow,
-  requestAgentTurnCancellation,
-  setAgentTurnWaiting,
   startAgentTurn,
+  acquireAgentTurnLease,
+  renewAgentTurnLease,
+  setAgentTurnWaiting,
+  finishAgentTurn,
+  requestAgentTurnCancellation,
+  getActiveSessionTurn,
+  acknowledgeAgentTurn,
+  mapAgentTurnRowV3,
 } from "./turns"
 
 const baseRow = {
@@ -15,149 +17,248 @@ const baseRow = {
   session_id: "session-1",
   draft_id: "draft-1",
   status: "queued",
-  request_hash: "a".repeat(64),
-  base_document_digest: "1234abcd",
-  latest_document_digest: null,
-  document_revision: 2,
-  document_cloud_version: 4,
+  input_hash: "a".repeat(64),
+  base_draft_version: 2,
+  base_draft_digest: "1234abcd",
+  r2_checkpoint_key: null,
+  checkpoint_version: null,
+  checkpoint_digest: null,
   lease_id: null,
   lease_expires_at: null,
   cancel_requested: 0,
   cancel_requested_at: null,
-  question_id: null,
   resume_token: null,
-  compile_attempts: 0,
-  last_event_id: 0,
-  terminal_message_id: null,
+  resume_kind: null,
   error_code: null,
   error_message: null,
-  payload: null,
+  acknowledged_at: null,
   created_at: 100,
   updated_at: 100,
 }
 
-function makeDb(firstValues: unknown[], runValues: unknown[] = [{ meta: { changes: 1 } }]) {
-  const first = vi.fn()
-  for (const value of firstValues) first.mockResolvedValueOnce(value)
-  const run = vi.fn()
-  for (const value of runValues) run.mockResolvedValueOnce(value)
+function makeDb(options: {
+  firstValues?: unknown[]
+  runValues?: unknown[]
+  batchValues?: unknown[]
+} = {}) {
+  const firstValues = [...(options.firstValues ?? [])]
+  const runValues = [...(options.runValues ?? [{ meta: { changes: 1 } }])]
+  const batchValues = options.batchValues ?? [{ meta: { changes: 1 } }]
+
+  const first = vi.fn().mockImplementation(() => Promise.resolve(firstValues.shift() ?? null))
+  const run = vi.fn().mockImplementation(() => Promise.resolve(runValues.shift() ?? { meta: { changes: 1 } }))
   const bind = vi.fn(() => ({ first, run }))
   const prepare = vi.fn(() => ({ bind }))
-  return { db: { prepare } as unknown as D1Database, first, run, prepare }
+  const batch = vi.fn().mockImplementation(() => Promise.resolve(batchValues))
+
+  return {
+    db: { prepare, batch } as unknown as D1Database,
+    first,
+    run,
+    prepare,
+    batch,
+  }
 }
 
 beforeEach(() => vi.restoreAllMocks())
 
-describe("durable agent turns", () => {
-  it("maps invalid persisted status to a visible failed recovery state", () => {
-    const mapped = mapAgentTurnRow({ ...baseRow, status: "corrupt", payload: '{"kind":"legacy"}' })
+describe("durable agent turns v3", () => {
+  it("maps invalid persisted status to failed recovery status", () => {
+    const mapped = mapAgentTurnRowV3({ ...baseRow, status: "corrupt" })
     expect(mapped.status).toBe("failed")
-    expect(mapped.payload).toEqual({ kind: "legacy" })
+    expect(mapped.turnId).toBe("turn-1")
     expect(mapped.createdAt).toBe(100_000)
   })
 
-  it("inserts a turn before generation and returns the durable record", async () => {
-    const inserted = { ...baseRow }
-    const { db, run } = makeDb([{ draft_id: "draft-1" }, null, null, inserted], [{ meta: { changes: 1 } }])
-    const result = await startAgentTurn({
+  it("inserts a queued turn and session row atomically via batch", async () => {
+    const { db, batch } = makeDb({
+      firstValues: [null, null, null, baseRow], // getAgentTurn -> null, existingSession -> null, getActiveSessionTurn -> null, getAgentTurn after insert
+    })
+
+    const result = await startAgentTurn(db, {
       userId: "user-1",
       turnId: "turn-1",
       sessionId: "session-1",
       draftId: "draft-1",
-      requestHash: "a".repeat(64),
-      payload: { type: "user_message", message: "Hello" },
-    }, db, 100_000)
+      inputHash: "a".repeat(64),
+      baseDraftVersion: 1,
+      baseDraftDigest: "digest-1",
+    })
+
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.created).toBe(true)
       expect(result.turn.turnId).toBe("turn-1")
       expect(result.turn.status).toBe("queued")
     }
-    expect(run).toHaveBeenCalledOnce()
+    expect(batch).toHaveBeenCalledOnce()
   })
 
-  it("returns the existing turn for an idempotent duplicate", async () => {
+  it("returns existing turn for duplicate turnId with identical inputHash", async () => {
     const existing = { ...baseRow, status: "running" }
-    const { db } = makeDb([{ draft_id: "draft-1" }, existing])
-    const result = await startAgentTurn({
+    const { db } = makeDb({ firstValues: [existing] })
+
+    const result = await startAgentTurn(db, {
       userId: "user-1",
       turnId: "turn-1",
       sessionId: "session-1",
       draftId: "draft-1",
-      requestHash: "a".repeat(64),
-    }, db)
-    expect(result).toMatchObject({ ok: true, created: false })
+      inputHash: "a".repeat(64),
+      baseDraftVersion: 1,
+      baseDraftDigest: "digest-1",
+    })
+
+    expect(result).toEqual({
+      ok: true,
+      created: false,
+      turn: expect.objectContaining({ turnId: "turn-1", status: "running" }),
+    })
   })
 
-  it("rejects a duplicate turn ID with a different request hash", async () => {
-    const existing = { ...baseRow }
-    const { db } = makeDb([{ draft_id: "draft-1" }, existing])
-    const result = await startAgentTurn({
+  it("rejects duplicate turnId with differing inputHash with idempotency_mismatch", async () => {
+    const existing = { ...baseRow, input_hash: "original-hash" }
+    const { db } = makeDb({ firstValues: [existing] })
+
+    const result = await startAgentTurn(db, {
       userId: "user-1",
       turnId: "turn-1",
       sessionId: "session-1",
-      requestHash: "b".repeat(64),
-    }, db)
-    expect(result).toMatchObject({ ok: false, reason: "conflict" })
+      draftId: "draft-1",
+      inputHash: "different-hash",
+      baseDraftVersion: 1,
+      baseDraftDigest: "digest-1",
+    })
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.reason).toBe("idempotency_mismatch")
+    }
   })
 
-  it("does not create orphan turns or cross-draft turns", async () => {
-    const missing = makeDb([null]).db
-    await expect(startAgentTurn({
-      userId: "user-1", turnId: "turn-1", sessionId: "missing", requestHash: "a".repeat(64),
-    }, missing)).resolves.toMatchObject({ ok: false, reason: "session_not_found" })
+  it("rejects starting a turn when the session already has an active turn", async () => {
+    const active = { ...baseRow, status: "running" }
+    const { db } = makeDb({ firstValues: [null, active] }) // getAgentTurn -> null, getActiveSessionTurn -> active
 
-    const mismatch = makeDb([{ draft_id: "draft-1" }]).db
-    await expect(startAgentTurn({
-      userId: "user-1", turnId: "turn-1", sessionId: "session-1", draftId: "draft-2", requestHash: "a".repeat(64),
-    }, mismatch)).resolves.toMatchObject({ ok: false, reason: "session_draft_mismatch" })
+    const result = await startAgentTurn(db, {
+      userId: "user-1",
+      turnId: "turn-2",
+      sessionId: "session-1",
+      draftId: "draft-1",
+      inputHash: "hash-2",
+      baseDraftVersion: 1,
+      baseDraftDigest: "digest-1",
+    })
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.reason).toBe("session_busy")
+    }
   })
 
-  it("acquires only an unleased turn and returns busy when a lease is live", async () => {
-    const leased = { ...baseRow, status: "running", lease_id: "other", lease_expires_at: 999_999 }
-    const busyDb = makeDb([leased], [{ meta: { changes: 0 } }]).db
-    await expect(acquireAgentTurn(busyDb, "user-1", "session-1", "turn-1", "mine", 100_000)).resolves.toMatchObject({ ok: false, reason: "busy" })
+  it("acquires lease on turn using compare-and-set", async () => {
+    const { db } = makeDb({
+      firstValues: [baseRow, { ...baseRow, status: "running", lease_id: "lease-1" }],
+    })
 
-    const claimed = { ...baseRow, status: "running", lease_id: "mine", lease_expires_at: 999_999 }
-    const claimDb = makeDb([claimed], [{ meta: { changes: 1 } }]).db
-    await expect(acquireAgentTurn(claimDb, "user-1", "session-1", "turn-1", "mine", 100_000)).resolves.toMatchObject({ ok: true, leaseId: "mine" })
+    const result = await acquireAgentTurnLease(db, "user-1", "turn-1")
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.turn.status).toBe("running")
+      expect(result.leaseId).toBeDefined()
+    }
   })
 
-  it("releases the lease when a turn waits so token resumes can acquire immediately", async () => {
-    const { db, prepare } = makeDb([], [{ meta: { changes: 1 } }])
-    await expect(setAgentTurnWaiting(db, {
-      userId: "user-1", sessionId: "session-1", turnId: "turn-1", leaseId: "lease-1",
-      status: "waiting_user", questionId: "question-1", resumeToken: "resume-1",
-    })).resolves.toBe(true)
+  it("fails to acquire lease when turn is already held by another worker", async () => {
+    const { db } = makeDb({
+      firstValues: [baseRow, null, { ...baseRow, status: "running", lease_id: "other-lease" }],
+    })
+
+    const result = await acquireAgentTurnLease(db, "user-1", "turn-1")
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.reason).toBe("busy")
+    }
+  })
+
+  it("renews lease before expiry", async () => {
+    const { db, run } = makeDb({ runValues: [{ meta: { changes: 1 } }] })
+
+    const renewed = await renewAgentTurnLease(db, "user-1", "turn-1", "lease-1")
+    expect(renewed).toBe(true)
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it("transitions turn to waiting_user and clears lease", async () => {
+    const { db, run, prepare } = makeDb({ runValues: [{ meta: { changes: 1 } }] })
+
+    const result = await setAgentTurnWaiting(db, {
+      userId: "user-1",
+      sessionId: "session-1",
+      turnId: "turn-1",
+      leaseId: "lease-1",
+      status: "waiting_user",
+      resumeToken: "token-1",
+      resumeKind: "answer",
+    })
+
+    expect(result).toBe(true)
     expect(prepare.mock.calls[0]?.[0]).toContain("lease_id = NULL")
+    expect(prepare.mock.calls[0]?.[0]).toContain("status = ?")
   })
 
-  it("durably records cancellation and leaves running work cancellable", async () => {
-    const running = { ...baseRow, status: "running", lease_id: "lease-1", lease_expires_at: 999_999 }
-    const cancelled = { ...running, status: "cancelled", cancel_requested: 1, lease_id: null, lease_expires_at: null }
-    const { db } = makeDb([running, cancelled])
-    const result = await requestAgentTurnCancellation(db, "user-1", "session-1", "turn-1", 100_000)
-    expect(result?.cancelRequested).toBe(true)
-    expect(result?.status).toBe("cancelled")
-  })
+  it("finishes turn with terminal status and updates session active_turn_id", async () => {
+    const { db, batch } = makeDb()
 
-  it("finishes a turn only for its owning lease", async () => {
-    const { db, run } = makeDb([], [{ meta: { changes: 1 } }])
-    await expect(finishAgentTurn(db, {
+    const result = await finishAgentTurn(db, {
       userId: "user-1",
       sessionId: "session-1",
       turnId: "turn-1",
       leaseId: "lease-1",
       status: "completed",
-      terminalMessageId: "message-1",
-    })).resolves.toBe(true)
+    })
+
+    expect(result).toBe(true)
+    expect(batch).toHaveBeenCalledOnce()
+  })
+
+  it("requests turn cancellation and returns updated turn", async () => {
+    const running = { ...baseRow, status: "running" }
+    const cancelled = { ...baseRow, status: "cancelled", cancel_requested: 1 }
+    const { db } = makeDb({ firstValues: [running, cancelled] })
+
+    const result = await requestAgentTurnCancellation(db, "user-1", "session-1", "turn-1")
+    expect(result?.cancelRequested).toBe(true)
+    expect(result?.status).toBe("cancelled")
+  })
+
+  it("terminalizes a waiting turn and clears its session during cancellation", async () => {
+    const waiting = { ...baseRow, status: "waiting_user", resume_token: "resume-1", resume_kind: "answer" }
+    const cancelled = { ...waiting, status: "cancelled", cancel_requested: 1, resume_token: null, resume_kind: null }
+    const { db, batch } = makeDb({
+      firstValues: [waiting, cancelled],
+      batchValues: [{ meta: { changes: 1 } }, { meta: { changes: 1 } }],
+    })
+
+    const result = await requestAgentTurnCancellation(db, "user-1", "session-1", "turn-1")
+    expect(result?.status).toBe("cancelled")
+    expect(result?.resumeToken).toBeUndefined()
+    expect(batch).toHaveBeenCalledOnce()
+  })
+
+  it("acknowledges turn completion", async () => {
+    const { db, run } = makeDb({ runValues: [{ meta: { changes: 1 } }] })
+
+    const ack = await acknowledgeAgentTurn(db, "user-1", "session-1", "turn-1")
+    expect(ack).toBe(true)
     expect(run).toHaveBeenCalledOnce()
   })
 
-  it("uses a session-scoped query for active turn recovery", async () => {
-    const active = { ...baseRow, status: "waiting_user" }
-    const { db, prepare } = makeDb([active])
-    await expect(getActiveSessionTurn(db, "user-1", "session-1")).resolves.toMatchObject({ turnId: "turn-1", status: "waiting_user" })
-    expect(prepare.mock.calls[0]?.[0]).toContain("session_id = ?")
+  it("queries active turn for session", async () => {
+    const waiting = { ...baseRow, status: "waiting_user" }
+    const { db } = makeDb({ firstValues: [waiting] })
+
+    const active = await getActiveSessionTurn(db, "user-1", "session-1")
+    expect(active?.status).toBe("waiting_user")
+    expect(active?.turnId).toBe("turn-1")
   })
 })

@@ -12,6 +12,10 @@ const nodeSchema = {
   type: "object",
   properties: { id: { type: "string" }, type: { type: "string" }, children: { type: "array" } },
   required: ["id", "type", "children"],
+  allOf: [{
+    if: { properties: { type: { enum: ["equation", "inline_equation"] } } },
+    then: { required: ["texExpression"], properties: { texExpression: { type: "string" } } },
+  }],
   additionalProperties: true,
 }
 
@@ -31,6 +35,195 @@ export const TOOL_DEFINITIONS = [
   { name: "complete", description: "Finish after validating the requested native Plate edits.", parameters: { type: "object", properties: { changesMade: { type: "array", items: { type: "string" } }, validation: { type: "string" }, message: { type: "string" } }, required: ["changesMade", "validation", "message"] } },
 ]
 
+export const CONTROL_TOOL_NAMES = new Set(["askUser", "compileDocument", "complete"])
+
+export interface ParsedToolCall {
+  toolCallId: string
+  name: string
+  args: Record<string, unknown>
+}
+
+export interface ValidateToolBatchResult {
+  valid: boolean
+  error?: string
+  calls?: ParsedToolCall[]
+}
+
+export function validateSingleToolArgs(name: string, args: Record<string, unknown>): { valid: boolean; error?: string } {
+  switch (name) {
+    case "readDocument": {
+      if (args.ids !== undefined && (!Array.isArray(args.ids) || args.ids.some((id) => typeof id !== "string"))) {
+        return { valid: false, error: "readDocument: ids must be an array of strings" }
+      }
+      if (args.offset !== undefined && (!Number.isInteger(args.offset) || (args.offset as number) < 0)) {
+        return { valid: false, error: "readDocument: offset must be a non-negative integer" }
+      }
+      if (args.limit !== undefined && (!Number.isInteger(args.limit) || (args.limit as number) < 1)) {
+        return { valid: false, error: "readDocument: limit must be a positive integer" }
+      }
+      return { valid: true }
+    }
+    case "insertNodes": {
+      if (!Array.isArray(args.nodes) || args.nodes.length === 0) {
+        return { valid: false, error: "insertNodes: nodes must be a non-empty array of Plate nodes" }
+      }
+      for (const node of args.nodes) {
+        if (!node || typeof node !== "object" || typeof (node as any).id !== "string" || typeof (node as any).type !== "string" || !Array.isArray((node as any).children)) {
+          return { valid: false, error: "insertNodes: each node must have id, type, and children" }
+        }
+      }
+      if (args.beforeId !== undefined && typeof args.beforeId !== "string") {
+        return { valid: false, error: "insertNodes: beforeId must be a string" }
+      }
+      if (args.afterId !== undefined && typeof args.afterId !== "string") {
+        return { valid: false, error: "insertNodes: afterId must be a string" }
+      }
+      if (args.beforeId && args.afterId) {
+        return { valid: false, error: "insertNodes: provide beforeId or afterId, not both" }
+      }
+      return { valid: true }
+    }
+    case "replaceNode": {
+      if (typeof args.nodeId !== "string" || !args.nodeId) {
+        return { valid: false, error: "replaceNode: nodeId is required" }
+      }
+      const node = args.node as any
+      if (!node || typeof node !== "object" || node.id !== args.nodeId || typeof node.type !== "string" || !Array.isArray(node.children)) {
+        return { valid: false, error: "replaceNode: node must be an object with matching id, type, and children" }
+      }
+      return { valid: true }
+    }
+    case "removeNodes": {
+      if (!Array.isArray(args.nodeIds) || args.nodeIds.length === 0 || args.nodeIds.some((id) => typeof id !== "string")) {
+        return { valid: false, error: "removeNodes: nodeIds must be a non-empty array of strings" }
+      }
+      return { valid: true }
+    }
+    case "moveNodes": {
+      if (!Array.isArray(args.nodeIds) || args.nodeIds.length === 0 || args.nodeIds.some((id) => typeof id !== "string")) {
+        return { valid: false, error: "moveNodes: nodeIds must be a non-empty array of strings" }
+      }
+      if (args.beforeId && typeof args.beforeId !== "string") {
+        return { valid: false, error: "moveNodes: beforeId must be a string" }
+      }
+      if (args.afterId && typeof args.afterId !== "string") {
+        return { valid: false, error: "moveNodes: afterId must be a string" }
+      }
+      if (args.beforeId && args.afterId) {
+        return { valid: false, error: "moveNodes: provide beforeId or afterId, not both" }
+      }
+      return { valid: true }
+    }
+    case "setTitle": {
+      if (typeof args.title !== "string" || args.title.length > 500) {
+        return { valid: false, error: "setTitle: title must be a string up to 500 characters" }
+      }
+      return { valid: true }
+    }
+    case "setPublishing": {
+      if (!args.publishing || typeof args.publishing !== "object" || Array.isArray(args.publishing)) {
+        return { valid: false, error: "setPublishing: publishing must be an object" }
+      }
+      return { valid: true }
+    }
+    case "setVariables": {
+      if (!Array.isArray(args.variables)) {
+        return { valid: false, error: "setVariables: variables must be an array of {key, value} objects" }
+      }
+      return { valid: true }
+    }
+    case "selectTemplate": {
+      if (typeof args.templateId !== "string" || !args.templateId) {
+        return { valid: false, error: "selectTemplate: templateId must be a string" }
+      }
+      return { valid: true }
+    }
+    case "showChanges":
+      return { valid: true }
+    case "compileDocument":
+      return { valid: true }
+    case "askUser": {
+      if (typeof args.question !== "string" || !args.question.trim()) {
+        return { valid: false, error: "askUser: question is required" }
+      }
+      if (args.options !== undefined && (!Array.isArray(args.options) || args.options.some((o) => typeof o !== "string"))) {
+        return { valid: false, error: "askUser: options must be an array of strings" }
+      }
+      return { valid: true }
+    }
+    case "complete": {
+      if (!Array.isArray(args.changesMade)) {
+        return { valid: false, error: "complete: changesMade must be an array of strings" }
+      }
+      if (typeof args.validation !== "string") {
+        return { valid: false, error: "complete: validation must be a string" }
+      }
+      if (typeof args.message !== "string" || !args.message.trim()) {
+        return { valid: false, error: "complete: message is required" }
+      }
+      return { valid: true }
+    }
+    default:
+      return { valid: false, error: `Unknown tool: ${name}` }
+  }
+}
+
+export function validateToolBatch(rawCalls: unknown[]): ValidateToolBatchResult {
+  if (!Array.isArray(rawCalls) || rawCalls.length === 0) {
+    return { valid: false, error: "No tool calls in batch" }
+  }
+
+  const parsedCalls: ParsedToolCall[] = []
+  let controlCallCount = 0
+  let controlCallIndex = -1
+
+  for (let i = 0; i < rawCalls.length; i++) {
+    const raw = rawCalls[i]
+    if (!raw || typeof raw !== "object") {
+      return { valid: false, error: `Invalid tool call format at index ${i}` }
+    }
+    const candidate = raw as Record<string, unknown>
+    const id = String(candidate.toolCallId || candidate.id || `call_${i}`)
+    const name = String(candidate.toolName || candidate.name || "")
+    if (!name) {
+      return { valid: false, error: `Missing tool name at index ${i}` }
+    }
+
+    const rawArgs = candidate.input ?? candidate.args ?? candidate.parameters ?? {}
+    const args = (typeof rawArgs === "object" && rawArgs !== null && !Array.isArray(rawArgs))
+      ? rawArgs as Record<string, unknown>
+      : {}
+
+    const validation = validateSingleToolArgs(name, args)
+    if (!validation.valid) {
+      return { valid: false, error: validation.error }
+    }
+
+    if (CONTROL_TOOL_NAMES.has(name)) {
+      controlCallCount++
+      controlCallIndex = i
+    }
+
+    parsedCalls.push({ toolCallId: id, name, args })
+  }
+
+  if (controlCallCount > 1) {
+    return {
+      valid: false,
+      error: `Multiple control tool calls found (${controlCallCount}). Only at most one control tool (askUser, compileDocument, or complete) is permitted per turn step, and it must be the final tool call.`,
+    }
+  }
+
+  if (controlCallCount === 1 && controlCallIndex !== parsedCalls.length - 1) {
+    return {
+      valid: false,
+      error: `Control tool call "${parsedCalls[controlCallIndex].name}" must be the last tool call in the batch.`,
+    }
+  }
+
+  return { valid: true, calls: parsedCalls }
+}
+
 export interface ToolResult {
   toolName: string
   success: boolean
@@ -49,6 +242,7 @@ export interface ToolResult {
 export type AgentResumeInput =
   | { type: "answer"; questionId?: string; resumeToken: string; answer: string }
   | { type: "compile_result"; resumeToken: string; ok: boolean; diagnostics: string[] }
+  | { type: "continue"; resumeToken: string }
 
 /**
  * Resume a paused tool call in place. The assistant tool-call and its tool
@@ -56,6 +250,7 @@ export type AgentResumeInput =
  * synthetic SYSTEM/user message is persisted.
  */
 export function applyAgentResume(session: Session, input: AgentResumeInput): boolean {
+  if (input.type === "continue") return true
   for (let assistantIndex = session.messages.length - 1; assistantIndex >= 0; assistantIndex--) {
     const assistant = session.messages[assistantIndex]
     if (assistant.role !== "assistant" || !Array.isArray(assistant.content)) continue

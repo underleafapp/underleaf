@@ -47,21 +47,21 @@ export const EDITOR_ACTIONS = {
   showSplit: {
     id: 'editor.view-split',
     label: 'Show PDF preview beside editor',
-    description: 'Open the PDF preview in the right sidebar beside the editor',
+    description: 'Open the PDF preview workspace tab beside the editor',
     keywords: ['view', 'pdf', 'preview'],
   },
   showPdf: {
     id: 'editor.view-pdf',
     label: 'Show PDF preview',
-    description: 'Open the PDF preview in the right sidebar',
+    description: 'Switch to the PDF preview workspace tab',
     keywords: ['view', 'pdf', 'preview'],
   },
   toggleChatSidebar: {
     id: 'editor.toggle-chat-sidebar',
     label: 'Toggle AI Agent',
-    description: 'Show or hide the AI agent sidebar',
+    description: 'Show or hide the AI agent workspace tab',
     shortcut: '⌘J',
-    keywords: ['ai', 'agent', 'chat', 'assistant', 'sidebar', 'copilot'],
+    keywords: ['ai', 'agent', 'chat', 'assistant', 'panel', 'copilot'],
   },
   toggleAppSidebar: {
     id: 'editor.toggle-app-sidebar',

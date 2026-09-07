@@ -81,7 +81,7 @@ export function DocumentEditorHeader({
     <>
       <header
         data-translucent="true"
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between border-b border-border/50 bg-background/80 backdrop-blur-md px-2.5 sm:px-3.5 shrink-0 transition-[background-color,border-color] duration-150"
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150"
       >
         <div role="status" aria-label={`Document status: ${statusLabel}`} className="sr-only">
           {statusLabel}
@@ -216,8 +216,8 @@ export function DocumentEditorHeader({
               variant="ghost"
               size="icon-sm"
               onClick={onOpenMobileChatSidebar}
-              title="Open AI Agent"
-              aria-label="Open AI Agent"
+              title="Open workspace tools"
+              aria-label="Open workspace tools"
               className="md:hidden inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
             >
               <CursorIcon weight="fill" className="size-4 text-primary" />
@@ -243,7 +243,7 @@ export function DocumentEditorHeader({
               {onToggleChatSidebar && (
                 <DropdownMenuItem onClick={onToggleChatSidebar}>
                   <CursorIcon className="size-4 text-primary" />
-                  {showChatSidebar ? 'Hide AI Agent' : 'Show AI Agent'}
+                  {showChatSidebar ? 'Hide workspace tools' : 'Show workspace tools'}
                   <span className="ml-auto text-xs text-muted-foreground">⌘J</span>
                 </DropdownMenuItem>
               )}
@@ -279,6 +279,22 @@ export function DocumentEditorHeader({
               <DotsThreeIcon className="size-5" />
             </Button>
           </DocumentSettingsMenu>
+
+          {onToggleChatSidebar && !showChatSidebar && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onToggleChatSidebar}
+              title={showChatSidebar ? "Hide workspace tools" : "Show workspace tools"}
+              aria-label="Toggle workspace sidebar"
+              className={cn(
+                "hidden md:inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors",
+                showChatSidebar && "bg-accent/70 text-foreground",
+              )}
+            >
+              <SidebarSimpleIcon className="size-4 -scale-x-100" />
+            </Button>
+          )}
 
         </div>
       </header>

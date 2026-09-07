@@ -31,16 +31,88 @@ describe("SseParser", () => {
 })
 
 describe("decodeAgentEvent", () => {
-  it("normalizes a validated v2 assistant delta", () => {
-    expect(decodeAgentEvent(JSON.stringify({ protocolVersion: 2, sessionId: "s", turnId: "t", eventId: 1, type: "assistant_delta", content: "Hello", kind: "text" }))).toMatchObject({ type: "text", content: "Hello", turnId: "t" })
+  it("normalizes a validated v3 activity event", () => {
+    expect(
+      decodeAgentEvent(
+        JSON.stringify({
+          protocolVersion: 3,
+          sessionId: "s",
+          turnId: "t",
+          eventId: 1,
+          type: "activity",
+          kind: "text",
+          message: "Hello",
+        }),
+      ),
+    ).toMatchObject({
+      protocolVersion: 3,
+      sessionId: "s",
+      turnId: "t",
+      eventId: 1,
+      type: "activity",
+      kind: "text",
+      message: "Hello",
+    })
   })
 
-  it("accepts a real v2 completion carrying base and final digests", () => {
-    expect(decodeAgentEvent(JSON.stringify({ protocolVersion: 2, sessionId: "s", turnId: "t", eventId: 2, type: "turn_finished", outcome: "completed", message: "Done.", snapshot: { baseDigest: "1234abcd", documentDigest: "5678abcd" } }))).toMatchObject({ type: "complete", baseDigest: "1234abcd", documentDigest: "5678abcd" })
+  it("accepts a real v3 turn_finished event carrying snapshot", () => {
+    expect(
+      decodeAgentEvent(
+        JSON.stringify({
+          protocolVersion: 3,
+          sessionId: "s",
+          turnId: "t",
+          eventId: 2,
+          type: "turn_finished",
+          outcome: "completed",
+          message: "Done.",
+          snapshot: { version: 2, digest: "5678abcd" },
+        }),
+      ),
+    ).toMatchObject({
+      protocolVersion: 3,
+      sessionId: "s",
+      turnId: "t",
+      eventId: 2,
+      type: "turn_finished",
+      outcome: "completed",
+      message: "Done.",
+      snapshot: { version: 2, digest: "5678abcd" },
+    })
   })
 
-  it("rejects malformed v2 events and unknown legacy events", () => {
-    expect(decodeAgentEvent(JSON.stringify({ protocolVersion: 2, sessionId: "s", turnId: "t", eventId: 1, type: "assistant_delta" }))).toBeNull()
-    expect(decodeAgentEvent(JSON.stringify({ type: "secret_internal_event", content: "do not render" }))).toBeNull()
+  it("rejects legacy v2 events, malformed events, and unknown legacy events", () => {
+    expect(
+      decodeAgentEvent(
+        JSON.stringify({
+          protocolVersion: 2,
+          sessionId: "s",
+          turnId: "t",
+          eventId: 1,
+          type: "assistant_delta",
+          content: "Hello",
+          kind: "text",
+        }),
+      ),
+    ).toBeNull()
+    expect(
+      decodeAgentEvent(
+        JSON.stringify({
+          protocolVersion: 3,
+          sessionId: "s",
+          turnId: "t",
+          eventId: 1,
+          type: "activity",
+        }),
+      ),
+    ).toBeNull()
+    expect(
+      decodeAgentEvent(
+        JSON.stringify({
+          type: "secret_internal_event",
+          content: "do not render",
+        }),
+      ),
+    ).toBeNull()
   })
 })

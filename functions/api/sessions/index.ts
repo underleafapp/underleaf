@@ -10,7 +10,6 @@ interface Env {
 
 interface SessionListItem {
   id: string
-  revision: number
   title: string
   updatedAt: number
   draftId?: string
@@ -47,16 +46,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const draftId = url.searchParams.get("draftId")
 
     const query = draftId
-      ? "SELECT id, COALESCE(conversation_title, title) AS title, updated_at, draft_id, revision FROM chat_sessions WHERE user_id = ? AND draft_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
-      : "SELECT id, COALESCE(conversation_title, title) AS title, updated_at, draft_id, revision FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
+      ? "SELECT id, conversation_title AS title, updated_at, draft_id FROM chat_sessions_v3 WHERE user_id = ? AND draft_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
+      : "SELECT id, conversation_title AS title, updated_at, draft_id FROM chat_sessions_v3 WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
     const bindings = draftId ? [userId, draftId, limit, offset] : [userId, limit, offset]
 
     const rows = await env.DB.prepare(query).bind(...bindings).all<any>()
 
-    const sessions: SessionListItem[] = rows.results.map(r => ({
+    const sessions: SessionListItem[] = (rows.results ?? []).map((r: any) => ({
       id: r.id,
-      revision: typeof r.revision === "number" ? r.revision : 1,
-      title: r.title || "Untitled Session",
+      title: (typeof r.title === "string" && r.title.trim()) ? r.title.trim() : "Untitled Session",
       updatedAt: r.updated_at * 1000,
       ...(r.draft_id ? { draftId: r.draft_id } : {}),
     }))
