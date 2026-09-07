@@ -163,4 +163,21 @@ describe("ChatMessage", () => {
     expect(code).toBeInTheDocument()
     expect(code?.querySelector(".chat-token")).toBeNull()
   })
+
+  it("renders insert button for image attachments and calls onInsertAttachment", () => {
+    const onInsertAttachment = vi.fn()
+    const attachments = [{ filename: "screenshot.png", preview: "https://example.com/screenshot.png" }]
+    render(
+      <ChatMessage
+        role="user"
+        content="Here is a screenshot"
+        attachments={attachments}
+        onInsertAttachment={onInsertAttachment}
+      />
+    )
+    const insertBtn = screen.getByRole("button", { name: "Insert" })
+    expect(insertBtn).toBeInTheDocument()
+    fireEvent.click(insertBtn)
+    expect(onInsertAttachment).toHaveBeenCalledWith(attachments[0])
+  })
 })

@@ -106,13 +106,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited } = await isRateLimitedWithBinding(env.DB, ip, 120, 60, "drafts", env.RATE_LIMITER_DRAFTS)
-  if (limited) return json({ error: "Too many requests" }, 429, cors)
-
   const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
+
+  const rateKey = userId || request.headers.get("CF-Connecting-IP") || "unknown"
+  const { limited } = await isRateLimitedWithBinding(env.DB, rateKey, 120, 60, "drafts", env.RATE_LIMITER_DRAFTS)
+  if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const rawDraftId = params.id as string
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
@@ -169,13 +169,13 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited } = await isRateLimitedWithBinding(env.DB, ip, 30, 60, "drafts", env.RATE_LIMITER_DRAFTS)
-  if (limited) return json({ error: "Too many requests" }, 429, cors)
-
   const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
+
+  const rateKey = userId || request.headers.get("CF-Connecting-IP") || "unknown"
+  const { limited } = await isRateLimitedWithBinding(env.DB, rateKey, 120, 60, "drafts", env.RATE_LIMITER_DRAFTS)
+  if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const rawDraftId = params.id as string
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
@@ -310,13 +310,13 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited } = await isRateLimitedWithBinding(env.DB, ip, 30, 60, "drafts", env.RATE_LIMITER_DRAFTS)
-  if (limited) return json({ error: "Too many requests" }, 429, cors)
-
   const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
+
+  const rateKey = userId || request.headers.get("CF-Connecting-IP") || "unknown"
+  const { limited } = await isRateLimitedWithBinding(env.DB, rateKey, 60, 60, "drafts", env.RATE_LIMITER_DRAFTS)
+  if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const rawDraftId = params.id as string
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)

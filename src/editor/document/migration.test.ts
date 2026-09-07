@@ -57,6 +57,44 @@ describe("V2 schema revision migration", () => {
     expect(JSON.stringify(parsed.content[1])).toContain("A directed quantity")
   })
 
+  it("normalizes legacy equation nodes and alternative property keys", () => {
+    const migrated = migrateDocumentToCurrent({
+      ...base,
+      content: [
+        { id: "eq-children", type: "equation", children: [{ text: "E = mc^2" }] },
+        { id: "eq-alias", type: "math", equation: "x + y = z", children: [] },
+        { id: "inline-eq", type: "inline_equation", formula: "a^2 + b^2 = c^2", children: [{ text: "" }] },
+        { id: "valid-eq", type: "equation", texExpression: "\\int_0^1 x dx", children: [{ text: "" }] },
+      ],
+    })
+
+    const parsed = UNDERLEAF_DOCUMENT_SCHEMA.parse(migrated)
+    expect(parsed.content[0]).toMatchObject({
+      id: "eq-children",
+      type: "equation",
+      texExpression: "E = mc^2",
+      children: [{ text: "" }],
+    })
+    expect(parsed.content[1]).toMatchObject({
+      id: "eq-alias",
+      type: "equation",
+      texExpression: "x + y = z",
+      children: [{ text: "" }],
+    })
+    expect(parsed.content[2]).toMatchObject({
+      id: "inline-eq",
+      type: "inline_equation",
+      texExpression: "a^2 + b^2 = c^2",
+      children: [{ text: "" }],
+    })
+    expect(parsed.content[3]).toMatchObject({
+      id: "valid-eq",
+      type: "equation",
+      texExpression: "\\int_0^1 x dx",
+      children: [{ text: "" }],
+    })
+  })
+
   it("is idempotent and leaves malformed nodes for strict validation", () => {
     const once = migrateDocumentToCurrent({
       ...base,
@@ -68,3 +106,4 @@ describe("V2 schema revision migration", () => {
     expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse(once).success).toBe(false)
   })
 })
+

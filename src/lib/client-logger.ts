@@ -31,6 +31,7 @@ class ClientLogger {
   private buffer: LogEvent[] = []
   private timer: ReturnType<typeof setInterval> | null = null
   private traceId: string | null = null
+  private lastLogTimes = new Map<string, number>()
 
   constructor() {
     if (typeof window === "undefined") return
@@ -69,6 +70,15 @@ class ClientLogger {
     // console output, but do not retain a worker forever with a page-only
     // telemetry interval or attempt to send logs through the document API.
     if (!isPageContext()) return
+
+    // Throttle rapid repeated identical logs to avoid cascading 429 floods
+    const logKey = `${level}:${message}`
+    const now = Date.now()
+    const lastTime = this.lastLogTimes.get(logKey) ?? 0
+    if (now - lastTime < 1000) {
+      return
+    }
+    this.lastLogTimes.set(logKey, now)
 
     this.buffer.push(event)
     if (this.buffer.length >= FLUSH_THRESHOLD) {
