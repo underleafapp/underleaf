@@ -99,6 +99,16 @@
   to { opacity: 1; transform: scale(1); }
 }
 
+@keyframes attachment-upload-shimmer {
+  from { transform: translateX(-160%); }
+  to { transform: translateX(320%); }
+}
+
+.attachment-upload-shimmer {
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--primary) 18%, transparent), transparent);
+  animation: attachment-upload-shimmer 1.35s ease-in-out infinite;
+}
+
 :root {
     color-scheme: light;
     --font-geist: 'Geist Variable', sans-serif;
@@ -551,4 +561,3 @@ span[data-dynamic-variable] {
     outline: 2px solid currentColor !important;
   }
 }
-

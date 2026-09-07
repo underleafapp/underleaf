@@ -105,6 +105,33 @@ export async function serverPdfOcr(file: File): Promise<string | null> {
   return fetchServerOcr(file)
 }
 
+/**
+ * Extract attachment text for the agent without loading Tesseract or rendering
+ * scanned PDF pages in the browser. Attachments are intentionally strict: a
+ * cloud OCR failure is surfaced to the user instead of producing partial,
+ * device-dependent context for an agent turn.
+ */
+export async function extractAgentAttachmentText(file: File): Promise<string> {
+  if (isImageFile(file)) {
+    const text = await serverOcrImage(file)
+    if (text) return text
+    throw new Error("Could not extract text from this image. Please try another file.")
+  }
+
+  if (file.name.toLowerCase().endsWith(".pdf")) {
+    const { extractTextFromPdf } = await import("@/lib/pdf-extract")
+    const result = await extractTextFromPdf(file)
+    const textLayer = result.pages.map((page) => page.text).filter(Boolean).join("\n\n").trim()
+    if (textLayer.length > PDF_TEXT_LAYER_THRESHOLD) return textLayer
+
+    const text = await serverPdfOcr(file)
+    if (text) return text
+    throw new Error("Could not extract text from this scanned PDF. Please try another file.")
+  }
+
+  return extractFileText(file)
+}
+
 export async function enrichImageBlock(file: File, isAuthenticated: boolean): Promise<{ description?: string; ocrText?: string }> {
   try {
     if (isAuthenticated) {

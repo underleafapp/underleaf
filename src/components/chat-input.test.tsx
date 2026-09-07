@@ -268,5 +268,60 @@ describe("ChatInput", () => {
     expect(screen.queryByRole("button", { name: /Plan|Build/i })).not.toBeInTheDocument()
   })
 
+  it("renders Queue button when blockSend is true and followUpMode is queue", () => {
+    render(<ChatInput onSend={() => {}} onQueue={() => {}} blockSend={true} followUpMode="queue" />)
+    expect(screen.getByRole("button", { name: "Queue message" })).toBeInTheDocument()
+  })
 
+  it("renders Steer button when blockSend is true and followUpMode is steer", () => {
+    render(<ChatInput onSend={() => {}} onSteer={() => {}} blockSend={true} followUpMode="steer" />)
+    expect(screen.getByRole("button", { name: "Steer active turn" })).toBeInTheDocument()
+  })
+
+  it("calls onQueue on Enter when followUpMode is queue, and onSteer on Cmd+Enter", async () => {
+    const user = userEvent.setup()
+    const onQueue = vi.fn()
+    const onSteer = vi.fn()
+    render(
+      <ChatInput
+        onSend={() => {}}
+        onQueue={onQueue}
+        onSteer={onSteer}
+        blockSend={true}
+        followUpMode="queue"
+      />,
+    )
+    const textarea = screen.getByPlaceholderText("Type a message...")
+    await user.type(textarea, "queue this{Enter}")
+    expect(onQueue).toHaveBeenCalledWith("queue this", undefined)
+    expect(onSteer).not.toHaveBeenCalled()
+
+    onQueue.mockClear()
+    await user.type(textarea, "steer this{Meta>}{Enter}{/Meta}")
+    expect(onSteer).toHaveBeenCalledWith("steer this", undefined)
+  })
+
+  it("calls onSteer on Enter when followUpMode is steer, and onQueue on Cmd+Enter", async () => {
+    const user = userEvent.setup()
+    const onQueue = vi.fn()
+    const onSteer = vi.fn()
+    render(
+      <ChatInput
+        onSend={() => {}}
+        onQueue={onQueue}
+        onSteer={onSteer}
+        blockSend={true}
+        followUpMode="steer"
+      />,
+    )
+    const textarea = screen.getByPlaceholderText("Type a message...")
+    await user.type(textarea, "steer this{Enter}")
+    expect(onSteer).toHaveBeenCalledWith("steer this", undefined)
+    expect(onQueue).not.toHaveBeenCalled()
+
+    onSteer.mockClear()
+    await user.type(textarea, "queue this{Meta>}{Enter}{/Meta}")
+    expect(onQueue).toHaveBeenCalledWith("queue this", undefined)
+  })
 })
+

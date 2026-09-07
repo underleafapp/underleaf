@@ -14,6 +14,7 @@ import {
   renewAgentTurnLease,
   setAgentTurnWaiting,
 } from "./turns"
+import { claimPendingSteers, hasPendingSteers, markSteersApplied } from "./steering"
 import { settleBudget } from "../utils/budget"
 import { SYSTEM_PROMPT } from "./prompts"
 import type { AgentSseWriter } from "./stream"
@@ -93,6 +94,57 @@ export async function loadProviderContextFromR2(
   } catch {
     return null
   }
+}
+
+export async function applyPendingSteersToWorker(
+  env: Env,
+  userId: string,
+  sessionId: string,
+  turnId: string,
+  providerMessages: any[],
+  writer: AgentSseWriter,
+): Promise<boolean> {
+  const steers = await claimPendingSteers(env.DB, userId, sessionId, turnId)
+  if (steers.length === 0) return false
+
+  for (const steer of steers) {
+    const steerParts: any[] = [{ type: "text", text: steer.input }]
+    for (const attachment of steer.attachments) {
+      steerParts.push({
+        type: attachment.contentType.startsWith("image/") ? "image_ref" : "file_ref",
+        url: attachment.url,
+        contentType: attachment.contentType,
+        filename: attachment.filename,
+      })
+    }
+
+    providerMessages.push({
+      id: steer.clientMessageId || crypto.randomUUID(),
+      turnId,
+      role: "user",
+      content: steerParts.length === 1 && steerParts[0].type === "text" ? steerParts[0].text : steerParts,
+      createdAt: Date.now(),
+    })
+
+    await insertChatMessageV3(env.DB, {
+      userId,
+      id: steer.clientMessageId || crypto.randomUUID(),
+      sessionId,
+      turnId,
+      role: "user",
+      displayKind: "text",
+      content: steer.input,
+    }).catch(() => undefined)
+
+    await writer.sendEvent("steer_applied", {
+      steerId: steer.id,
+      clientMessageId: steer.clientMessageId,
+      message: steer.input,
+    })
+  }
+
+  await markSteersApplied(env.DB, userId, sessionId, turnId, steers.map((s) => s.id))
+  return true
 }
 
 export interface RunAgentWorkerParams {
@@ -326,23 +378,57 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       createdAt: Date.now(),
     })
   } else {
-    await finishAgentTurn(env.DB, {
-      userId,
-      sessionId,
-      turnId,
-      leaseId,
-      status: "failed",
-      errorCode: "INVALID_TURN_STATE",
-      errorMessage: "No snapshot provided for turn.",
-    })
-    await writer.sendEvent("turn_failed", {
-      code: "INVALID_TURN_STATE",
-      message: "No snapshot provided for turn.",
-      retryable: false,
-    })
-    await writer.close()
-    return
+    const loadedFromR2 = await loadStagedSnapshotFromR2(env.DATA_BUCKET, userId, sessionId, turnId)
+    if (loadedFromR2) {
+      stagedSnapshot = loadedFromR2
+      if (params.providerContextRef) {
+        const pastContext = await loadProviderContextFromR2(env.DATA_BUCKET, params.providerContextRef)
+        if (pastContext && Array.isArray(pastContext)) {
+          providerMessages = [...pastContext]
+        }
+      }
+      if (userPrompt) {
+        const userMessageContentParts: any[] = [{ type: "text", text: userPrompt }]
+        for (const attachment of attachments ?? []) {
+          userMessageContentParts.push({
+            type: attachment.contentType.startsWith("image/") ? "image_ref" : "file_ref",
+            url: attachment.url,
+            contentType: attachment.contentType,
+            filename: attachment.filename,
+          })
+        }
+        providerMessages.push({
+          id: crypto.randomUUID(),
+          turnId,
+          role: "user",
+          content: userMessageContentParts.length === 1 && userMessageContentParts[0].type === "text"
+            ? userMessageContentParts[0].text
+            : userMessageContentParts,
+          createdAt: Date.now(),
+        })
+      }
+    } else {
+      await finishAgentTurn(env.DB, {
+        userId,
+        sessionId,
+        turnId,
+        leaseId,
+        status: "failed",
+        errorCode: "INVALID_TURN_STATE",
+        errorMessage: "No snapshot provided for turn.",
+      })
+      await writer.sendEvent("turn_failed", {
+        code: "INVALID_TURN_STATE",
+        message: "No snapshot provided for turn.",
+        retryable: false,
+      })
+      await writer.close()
+      return
+    }
   }
+
+  // Check for steering immediately upon starting or resuming
+  await applyPendingSteersToWorker(env, userId, sessionId, turnId, providerMessages, writer)
 
   const modelCandidates = resolveAgentModelCandidates(modelPreference, userPlan, env)
   if (!modelCandidates.length) {
@@ -368,7 +454,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
   let warnedForMissingComplete = false
   const imageCache = new Map<string, { data: string; contentType: string }>()
 
-    while (step < MAX_STEPS) {
+  while (step < MAX_STEPS) {
       // Check cancellation flag in DB
       if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) {
         const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled" })
@@ -388,89 +474,130 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       step++
       await writer.sendEvent("status", { status: "thinking" })
 
+      // Boundary 1: Check for steering before provider call
+      await applyPendingSteersToWorker(env, userId, sessionId, turnId, providerMessages, writer)
+
       const systemPrompt = `${SYSTEM_PROMPT}\n\nCURRENT DOCUMENT MANIFEST (use readDocument with stable IDs for complete nodes):\n${buildDocumentManifest(stagedSnapshot.content)}\n\nTITLE: ${stagedSnapshot.title}\nPUBLISHING: ${JSON.stringify(stagedSnapshot.publishing)}\nVARIABLES: ${JSON.stringify(stagedSnapshot.variables)}\n\nUse only native Plate operations in the tool catalog. Execute complete tool call to finish turn.`
 
       const contextMessages = boundProviderMessages(providerMessages)
       const hydratedMessages = await hydrateImageReferences(env.DB, env.DATA_BUCKET, userId, contextMessages, imageCache)
       const sanitized = sanitizeMessages(hydratedMessages)
 
-      // Provider fallback with independent buffering
+      // Provider fallback with independent buffering & steering/cancel control watcher
       let response: { textContent: string; reasoningText?: string; toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>; usage: { totalTokens: number } } | null = null
       let lastError: unknown = null
 
-      for (let cIdx = 0; cIdx < modelCandidates.length && !response; cIdx++) {
-        const candidate = modelCandidates[cIdx]
-        let candidateText = ""
-        let candidateReasoning = ""
-        let candidateToolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
-        let candidateTokens = 0
+      const abortController = new AbortController()
+      let abortedReason: "steer" | "cancel" | null = null
 
+      const watcherTimer = setInterval(async () => {
+        if (abortController.signal.aborted) return
         try {
-          const onChunk = async (chunk: StreamChunk) => {
-            if (chunk.type === "text" && chunk.content) candidateText += chunk.content
-            else if (chunk.type === "reasoning" && chunk.content) candidateReasoning += chunk.content
-            else if (chunk.type === "tool_call") {
-              let parsedArgs: Record<string, unknown> = {}
-              try {
-                parsedArgs = typeof chunk.args === "string" ? JSON.parse(chunk.args) : ((chunk.args as unknown as Record<string, unknown>) ?? {})
-              } catch {}
-              candidateToolCalls.push({
-                id: chunk.toolCallId || `call_${candidateToolCalls.length}`,
-                name: chunk.toolName || "",
-                args: parsedArgs,
-              })
-            }
+          if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) {
+            abortedReason = "cancel"
+            abortController.abort()
+          } else if (await hasPendingSteers(env.DB, userId, sessionId, turnId)) {
+            abortedReason = "steer"
+            abortController.abort()
           }
+        } catch {}
+      }, 350)
 
-          const apiKey = candidate.apiKeys[0] || ""
-          if (candidate.provider === "gemini") {
-            const geminiRes = await streamGemini({
-              provider: "gemini",
-              modelName: candidate.modelName,
-              systemPrompt,
-              messages: sanitized,
-              tools: TOOL_DEFINITIONS,
-              apiKey,
-              logger,
-              onChunk,
-              reasoningEffort,
-            })
-            candidateTokens = geminiRes.usage.totalTokens
-            response = {
-              textContent: geminiRes.textContent || candidateText,
-              reasoningText: candidateReasoning,
-              toolCalls: geminiRes.toolCalls.length ? geminiRes.toolCalls : candidateToolCalls,
-              usage: { totalTokens: candidateTokens },
+      try {
+        for (let cIdx = 0; cIdx < modelCandidates.length && !response; cIdx++) {
+          const candidate = modelCandidates[cIdx]
+          let candidateText = ""
+          let candidateReasoning = ""
+          let candidateToolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
+          let candidateTokens = 0
+
+          try {
+            const onChunk = async (chunk: StreamChunk) => {
+              if (chunk.type === "text" && chunk.content) candidateText += chunk.content
+              else if (chunk.type === "reasoning" && chunk.content) candidateReasoning += chunk.content
+              else if (chunk.type === "tool_call") {
+                let parsedArgs: Record<string, unknown> = {}
+                try {
+                  parsedArgs = typeof chunk.args === "string" ? JSON.parse(chunk.args) : ((chunk.args as unknown as Record<string, unknown>) ?? {})
+                } catch {}
+                candidateToolCalls.push({
+                  id: chunk.toolCallId || `call_${candidateToolCalls.length}`,
+                  name: chunk.toolName || "",
+                  args: parsedArgs,
+                })
+              }
             }
-          } else {
-            const openaiRes = await streamOpenAI({
-              provider: candidate.provider as any,
-              modelName: candidate.modelName,
-              systemPrompt,
-              messages: sanitized,
-              tools: TOOL_DEFINITIONS,
-              apiKey,
-              logger,
-              onChunk,
-              reasoningEffort,
-            })
-            candidateTokens = openaiRes.usage.totalTokens
-            response = {
-              textContent: openaiRes.textContent || candidateText,
-              reasoningText: candidateReasoning,
-              toolCalls: openaiRes.toolCalls.length ? openaiRes.toolCalls : candidateToolCalls,
-              usage: { totalTokens: candidateTokens },
+
+            const apiKey = candidate.apiKeys[0] || ""
+            if (candidate.provider === "gemini") {
+              const geminiRes = await streamGemini({
+                provider: "gemini",
+                modelName: candidate.modelName,
+                systemPrompt,
+                messages: sanitized,
+                tools: TOOL_DEFINITIONS,
+                apiKey,
+                signal: abortController.signal,
+                logger,
+                onChunk,
+                reasoningEffort,
+              })
+              candidateTokens = geminiRes.usage.totalTokens
+              response = {
+                textContent: geminiRes.textContent || candidateText,
+                reasoningText: candidateReasoning,
+                toolCalls: geminiRes.toolCalls.length ? geminiRes.toolCalls : candidateToolCalls,
+                usage: { totalTokens: candidateTokens },
+              }
+            } else {
+              const openaiRes = await streamOpenAI({
+                provider: candidate.provider as any,
+                modelName: candidate.modelName,
+                systemPrompt,
+                messages: sanitized,
+                tools: TOOL_DEFINITIONS,
+                apiKey,
+                signal: abortController.signal,
+                logger,
+                onChunk,
+                reasoningEffort,
+              })
+              candidateTokens = openaiRes.usage.totalTokens
+              response = {
+                textContent: openaiRes.textContent || candidateText,
+                reasoningText: candidateReasoning,
+                toolCalls: openaiRes.toolCalls.length ? openaiRes.toolCalls : candidateToolCalls,
+                usage: { totalTokens: candidateTokens },
+              }
             }
+          } catch (err) {
+            if (abortedReason === "steer" || abortedReason === "cancel") {
+              break
+            }
+            lastError = err
+            logger.warn("[agent worker] candidate failed, discarding buffer and trying fallback", {
+              provider: candidate.provider,
+              model: candidate.modelName,
+              error: String(err),
+            })
+            // Buffer is discarded by looping to next candidate with fresh candidateText
           }
-        } catch (err) {
-          lastError = err
-          logger.warn("[agent worker] candidate failed, discarding buffer and trying fallback", {
-            provider: candidate.provider,
-            model: candidate.modelName,
-            error: String(err),
-          })
-          // Buffer is discarded by looping to next candidate with fresh candidateText
         }
+      } finally {
+        clearInterval(watcherTimer)
+      }
+
+      if (abortedReason === "cancel" || (await isAgentTurnCancellationRequested(env.DB, userId, turnId))) {
+        const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled" })
+        if (cancelled) await writer.sendEvent("turn_cancelled", { message: "Agent turn cancelled by user." })
+        await writer.close()
+        return
+      }
+
+      if (abortedReason === "steer") {
+        await applyPendingSteersToWorker(env, userId, sessionId, turnId, providerMessages, writer)
+        await writer.sendEvent("activity", { kind: "steer", message: "Steering active run..." })
+        continue
       }
 
       if (!response) {
@@ -501,6 +628,40 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
         content: assistantParts,
         createdAt: Date.now(),
       })
+
+      // Boundary 2: Check for steering after provider output, before executing proposed tools
+      const steeredBeforeTools = await applyPendingSteersToWorker(
+        env,
+        userId,
+        sessionId,
+        turnId,
+        providerMessages,
+        writer,
+      )
+      if (steeredBeforeTools) {
+        if (response.toolCalls.length > 0) {
+          providerMessages.push({
+            id: crypto.randomUUID(),
+            turnId,
+            role: "tool",
+            content: response.toolCalls.map((c) => ({
+              type: "tool-result",
+              toolCallId: c.id,
+              toolName: c.name,
+              output: {
+                type: "json",
+                value: { ok: false, error: "Steering instruction received before tool execution; tool cancelled." },
+              },
+            })),
+            createdAt: Date.now(),
+          })
+        }
+        await writer.sendEvent("activity", {
+          kind: "steer",
+          message: "Applying steering instruction...",
+        })
+        continue
+      }
 
       // If tool calls are present: validate and execute
       if (response.toolCalls.length > 0) {
@@ -622,6 +783,9 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
           // Do NOT execute control calls on invalid document state
           controlCallRequested = null
         }
+
+        // Boundary 3: Check for steering after applied tool batch
+        await applyPendingSteersToWorker(env, userId, sessionId, turnId, providerMessages, writer)
 
         // Handle control calls
         if (controlCallRequested) {
@@ -758,6 +922,11 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             })
 
             if (!finishSuccess) {
+              if (await hasPendingSteers(env.DB, userId, sessionId, turnId)) {
+                logger.info("[agent worker] steer arrived before complete commit; continuing turn", { turnId })
+                await applyPendingSteersToWorker(env, userId, sessionId, turnId, providerMessages, writer)
+                continue
+              }
               logger.warn("[agent worker] failed to commit terminal complete status (lease lost or turn finished)", { turnId })
               await writer.close()
               return

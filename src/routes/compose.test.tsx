@@ -90,8 +90,15 @@ vi.mock("@/editor/document/storage", async () => {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { TooltipProvider } from "@/components/ui/plate/tooltip"
 import { useDocumentStore } from "@/editor/document/store"
-import { useEditorUIStore } from "@/lib/editor-ui-store"
+import { DEFAULT_WORKSPACE_PANELS, useEditorUIStore } from "@/lib/editor-ui-store"
 import { Route } from "./compose"
+
+function workspaceWithEditor() {
+  return [
+    ...DEFAULT_WORKSPACE_PANELS.map((panel) => ({ ...panel, tabs: [...panel.tabs] })),
+    { id: "editor-panel", tabs: ["editor"] as const, activeTab: "editor" as const },
+  ]
+}
 
 // With autoCodeSplitting the router plugin rewrites `component` into a loader
 // returning `{ component }`; resolve it like settings.test.tsx does.
@@ -131,7 +138,7 @@ beforeEach(() => {
     createdAt: null,
     cloudVersion: undefined,
   })
-  useEditorUIStore.setState({ rightSidebarOpen: true, rightSidebarTab: "preview" })
+  useEditorUIStore.setState({ workspacePanels: workspaceWithEditor() })
 })
 
 function renderPage() {
@@ -181,11 +188,12 @@ describe("ComposePage", () => {
     })
   })
 
-  it("hides the blocks navigation while the right sidebar is open", async () => {
+  it("keeps the editor absent until the user adds it to the workspace", async () => {
+    useEditorUIStore.setState({ workspacePanels: DEFAULT_WORKSPACE_PANELS.map((panel) => ({ ...panel, tabs: [...panel.tabs] })) })
     renderPage()
-    const title = await screen.findByLabelText("Document title")
     expect(screen.queryByRole("complementary", { name: "Blocks navigation" })).not.toBeInTheDocument()
-    expect(title.closest("main")).toHaveClass("sm:px-16")
+    expect(screen.queryByLabelText("Document title")).not.toBeInTheDocument()
+    expect(await screen.findByRole("region", { name: "AI Agent panel" })).toBeInTheDocument()
   })
 
   it("accepts real keyboard input and marks the document dirty", async () => {

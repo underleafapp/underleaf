@@ -10,6 +10,7 @@ import {
 } from "../../../agent/turns"
 import { getSessionVisibleMessagesV3 } from "../../../agent/messages"
 import { loadStagedSnapshotFromR2 } from "../../../agent/run-agent"
+import { getUncommittedSteers } from "../../../agent/steering"
 
 interface Env {
   DB: D1Database
@@ -73,6 +74,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       stagedSnapshot = await loadStagedSnapshotFromR2(env.DATA_BUCKET, userId, sessionId, turnId)
     }
 
+    const uncommittedSteers = await getUncommittedSteers(env.DB, userId, sessionId, turnId).catch(() => [])
+
     return json({
       protocolVersion: AGENT_PROTOCOL_VERSION,
       sessionId,
@@ -104,6 +107,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       },
       stagedSnapshot,
       messages,
+      ...(uncommittedSteers.length > 0 ? { uncommittedSteers } : {}),
     }, 200, cors)
   } catch (error) {
     logger.error("Failed to load agent turn recovery state", { error: String(error), userId, sessionId, turnId })

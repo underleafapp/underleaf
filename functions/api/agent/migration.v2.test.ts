@@ -13,6 +13,10 @@ describe("durable agent v3 migrations", () => {
     expect(schema).toContain("CREATE TABLE IF NOT EXISTS chat_sessions_v3")
     expect(schema).toContain("CREATE TABLE IF NOT EXISTS chat_turns_v3")
     expect(schema).toContain("CREATE TABLE IF NOT EXISTS chat_messages_v3")
+    expect(schema).toContain("CREATE TABLE IF NOT EXISTS chat_queued_submissions_v3")
+    expect(schema).toContain("CREATE TABLE IF NOT EXISTS chat_turn_steers_v3")
+    expect(schema).toContain("queue_revision")
+    expect(schema).toContain("source_queue_id")
     expect(schema).toContain("idx_chat_turns_v3_one_active_session")
     expect(schema).not.toContain("CREATE TABLE IF NOT EXISTS chat_agent_turns")
     expect(schema).not.toContain("CREATE TABLE IF NOT EXISTS chat_session_tombstones")
@@ -43,6 +47,7 @@ describe("durable agent v3 migrations", () => {
       db.exec(readFileSync("migrations/042_v3_agent_chat.sql", "utf8"));
       db.exec(readFileSync("migrations/043_cleanup_legacy_agent_tables.sql", "utf8"));
       db.exec(readFileSync("scripts/post-deploy-cleanup-legacy-agent-tables.sql", "utf8"));
+      db.exec(readFileSync("migrations/044_v3_agent_queue_and_steering.sql", "utf8"));
 
       // Assert legacy tables are dropped
       const legacyTurnTable = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='chat_agent_turns'").get();
@@ -57,8 +62,23 @@ describe("durable agent v3 migrations", () => {
       if (!v3Sessions) throw new Error("chat_sessions_v3 was not created");
       const v3Messages = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='chat_messages_v3'").get();
       if (!v3Messages) throw new Error("chat_messages_v3 was not created");
+      const v3Queue = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='chat_queued_submissions_v3'").get();
+      if (!v3Queue) throw new Error("chat_queued_submissions_v3 was not created");
+      const v3Steers = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='chat_turn_steers_v3'").get();
+      if (!v3Steers) throw new Error("chat_turn_steers_v3 was not created");
 
-      // Test active turn constraint
+      // Assert new columns on chat_sessions_v3 and chat_turns_v3
+      const sessionCols = db.query("PRAGMA table_info(chat_sessions_v3)").all() as any[];
+      if (!sessionCols.some(c => c.name === "queue_revision")) throw new Error("queue_revision missing");
+
+      const turnCols = db.query("PRAGMA table_info(chat_turns_v3)").all() as any[];
+      if (!turnCols.some(c => c.name === "source_queue_id")) throw new Error("source_queue_id missing");
+      if (!turnCols.some(c => c.name === "model_preference")) throw new Error("model_preference missing");
+      if (!turnCols.some(c => c.name === "reasoning_effort")) throw new Error("reasoning_effort missing");
+      if (!turnCols.some(c => c.name === "user_prompt")) throw new Error("user_prompt missing");
+      if (!turnCols.some(c => c.name === "attachments")) throw new Error("attachments missing");
+
+      // Test active turn constraint still holds
       db.exec("INSERT INTO chat_turns_v3 (user_id, turn_id, session_id, draft_id, status, input_hash, base_draft_version, base_draft_digest) VALUES ('u', 't1', 's1', 'd1', 'running', 'h1', 1, 'abcd1234')");
       try {
         db.exec("INSERT INTO chat_turns_v3 (user_id, turn_id, session_id, draft_id, status, input_hash, base_draft_version, base_draft_digest) VALUES ('u', 't2', 's1', 'd1', 'queued', 'h2', 1, 'abcd1234')");

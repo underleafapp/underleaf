@@ -25,6 +25,7 @@
     "test:coverage": "vitest run --coverage",
     "test:pipeline": "vitest run --config vitest.pipeline.config.ts --maxWorkers=2",
     "test:pipeline:coverage": "vitest run --config vitest.pipeline.config.ts --coverage --maxWorkers=2",
+    "d1:verify:subscription-lifecycle": "node scripts/verify-d1-subscription-lifecycle.mjs",
     "postinstall": "node scripts/patch-drawesome.mjs"
   },
   "dependencies": {

@@ -6,7 +6,7 @@ import { isRateLimited } from "../utils/rate-limit"
 import { reserveBudget, releaseBudget, getBudgetRetryAfter } from "../utils/budget"
 import { readJsonBody, MAX_AGENT_BODY } from "../utils/limits"
 import { generateConversationTitle, insertChatMessageV3 } from "./messages"
-import { runAgentTurnWorker } from "./run-agent"
+import { runAgentTurnWorker, saveStagedSnapshotToR2 } from "./run-agent"
 import { resolveAgentModel } from "./model"
 import { isSupportedAttachmentContentType } from "./media"
 import {
@@ -22,6 +22,7 @@ import {
   resumeAgentTurn,
   startAgentTurn,
 } from "./turns"
+import { claimAndPromoteQueuedSubmission } from "./queue"
 import { getSessionV3 } from "./session"
 import { createAgentSseWriter } from "./stream"
 
@@ -97,18 +98,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
   }
 
-  // Resolve model
-  const modelPreference = req.type === "start" ? (req.modelPreference ?? "auto") : "auto"
-  const reasoningEffort = req.type === "start" ? req.reasoningEffort : undefined
-  const resolvedModel = resolveAgentModel(modelPreference, userPlan, env)
-  if (!resolvedModel.ok) {
-    return new Response(JSON.stringify({ error: resolvedModel.error }), {
-      status: resolvedModel.error === "PREMIUM_REQUIRED" ? 403 : 503,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
-    })
-  }
-
-  let turnId = req.turnId
+  let turnId = "turnId" in req ? req.turnId : ""
   let sessionId = req.sessionId
   let draftId = req.draftId
 
@@ -166,6 +156,135 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     try {
       await releaseBudget(env, reservation, userPlan, userId)
     } catch {}
+  }
+
+  if (req.type === "start_queued") {
+    const promoteResult = await claimAndPromoteQueuedSubmission(env.DB, {
+      userId,
+      sessionId: req.sessionId,
+      submissionId: req.submissionId,
+      draftId: req.draftId,
+      savedDraftVersion: req.savedDraftVersion,
+      baseDigest: req.baseDigest,
+    })
+
+    if (!promoteResult.ok) {
+      if (promoteResult.reason === "no_pending_submission") {
+        return new Response(JSON.stringify({ error: "No queued submission found", code: "QUEUE_EMPTY" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+      if (promoteResult.reason === "session_draft_mismatch") {
+        return new Response(JSON.stringify({ error: "This session is already bound to a different draft.", code: "SESSION_DRAFT_MISMATCH" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+      return new Response(JSON.stringify({ error: "Another agent turn is already active on this session.", code: "SESSION_BUSY" }), {
+        status: 409,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
+    const { turn, submission } = promoteResult
+    turnId = turn.turnId
+    sessionId = turn.sessionId
+    draftId = turn.draftId
+
+    const modelPref = submission.modelPreference ?? "auto"
+    const effort = submission.reasoningEffort
+    const resolved = resolveAgentModel(modelPref, userPlan, env)
+    if (!resolved.ok) {
+      await finishAgentTurn(env.DB, {
+        userId,
+        sessionId,
+        turnId,
+        status: "failed",
+        errorCode: resolved.error,
+        errorMessage: "Model resolution failed",
+      }).catch(() => undefined)
+      return new Response(JSON.stringify({ error: resolved.error }), {
+        status: resolved.error === "PREMIUM_REQUIRED" ? 403 : 503,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
+    const { reservation: budgetReservation, response: budgetErrorResponse } = await performBudgetReservation()
+    if (budgetErrorResponse || !budgetReservation) {
+      await finishAgentTurn(env.DB, {
+        userId,
+        sessionId,
+        turnId,
+        status: "failed",
+        errorCode: "BUDGET_UNAVAILABLE",
+        errorMessage: "Unable to reserve AI usage budget",
+      }).catch(() => undefined)
+      return budgetErrorResponse ?? new Response(JSON.stringify({ error: "Unable to reserve AI usage budget", code: "BUDGET_UNAVAILABLE" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
+    if (env.DATA_BUCKET) {
+      await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, {
+        title: req.document.title ?? "Untitled document",
+        content: req.document.content as any,
+        publishing: req.document.publishing as any,
+        variables: req.document.variables as any,
+        cloudVersion: req.savedDraftVersion,
+        digest: req.baseDigest,
+      }).catch(() => undefined)
+    }
+
+    const { readable, writable } = new TransformStream()
+    const sseWriter = createAgentSseWriter(writable.getWriter(), { sessionId, turnId }, 0)
+
+    const sessionRow = await getSessionV3(env.DB, userId, sessionId)
+    const providerContextRef = sessionRow?.providerContextRef
+
+    context.waitUntil(
+      runAgentTurnWorker({
+        env,
+        userId,
+        userPlan,
+        sessionId,
+        turnId,
+        draftId,
+        modelPreference: modelPref,
+        reasoningEffort: effort,
+        writer: sseWriter,
+        logger,
+        budgetReservation,
+        initialSnapshot: req.document,
+        baseDraftVersion: req.savedDraftVersion,
+        baseDraftDigest: req.baseDigest,
+        userPrompt: submission.message,
+        attachments: submission.attachments,
+        providerContextRef,
+      }),
+    )
+
+    return new Response(readable, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
+        ...corsHeaders,
+      },
+    })
+  }
+
+  // Resolve model for start and resume requests
+  const modelPreference = req.type === "start" ? (req.modelPreference ?? "auto") : "auto"
+  const reasoningEffort = req.type === "start" ? req.reasoningEffort : undefined
+  const resolvedModel = resolveAgentModel(modelPreference, userPlan, env)
+  if (!resolvedModel.ok) {
+    return new Response(JSON.stringify({ error: resolvedModel.error }), {
+      status: resolvedModel.error === "PREMIUM_REQUIRED" ? 403 : 503,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
   }
 
   if (req.type === "start") {
@@ -233,6 +352,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         baseDraftVersion: req.savedDraftVersion,
         baseDraftDigest: req.baseDigest,
         conversationTitle: title,
+        modelPreference: req.modelPreference,
+        reasoningEffort: req.reasoningEffort,
+        userPrompt: req.message,
+        attachments: JSON.stringify(req.attachments),
         initialUserMessage: {
           id: initialUserMessageId,
           content: req.message,
@@ -289,6 +412,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         status: 200,
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
+    }
+
+    if (env.DATA_BUCKET) {
+      await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, {
+        title: req.document.title ?? "Untitled document",
+        content: req.document.content as any,
+        publishing: req.document.publishing as any,
+        variables: req.document.variables as any,
+        cloudVersion: req.savedDraftVersion,
+        digest: req.baseDigest,
+      }).catch(() => undefined)
     }
 
     // Set up SSE Stream

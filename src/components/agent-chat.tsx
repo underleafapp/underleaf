@@ -5,7 +5,7 @@ import { computeDocumentDigest } from "@/lib/document-digest"
 import { Button } from "@/components/ui/button"
 import { ChatInput, type InputAttachment } from "@/components/chat-input"
 import { ChatMessage } from "@/components/chat-message"
-import { SpinnerGapIcon, CursorIcon, XIcon, PencilSimpleIcon, WarningCircleIcon } from "@phosphor-icons/react"
+import { SpinnerGapIcon, CursorIcon, WarningCircleIcon } from "@phosphor-icons/react"
 import { getApiUrl } from "@/lib/api-url"
 import { useAuth } from "@/lib/auth"
 import { uploadWithRetry } from "@/lib/upload-service"
@@ -13,6 +13,7 @@ import { SseParser, decodeAgentEvent } from "@/lib/agent-stream"
 import {
   AGENT_PROTOCOL_VERSION,
   type AgentStartRequest,
+  type AgentStartQueuedRequest,
   type AgentAnswerRequest,
   type AgentCompileResultRequest,
   type AgentContinueRequest,
@@ -24,6 +25,9 @@ import { MODEL_REGISTRY, type ReasoningEffort } from "@/types/models"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { useDocumentStore } from "@/editor/document/store"
 import { applyAgentSnapshot } from "@/editor/document/apply-agent-snapshot"
+import { useAgentQueue } from "@/hooks/use-agent-queue"
+import { AgentQueueTray } from "@/components/agent-queue-tray"
+import { toast } from "sonner"
 import {
   agentReducer,
   initialAgentState,
@@ -135,7 +139,6 @@ export function AgentChat({
   const [sessionId, setSessionId] = useState<string | null>(suppliedSessionId ?? null)
   const [authOpen, setAuthOpen] = useState(false)
   const [selectedModelPreference, setSelectedModelPreference] = useState(modelPreference)
-  const [editingQueued, setEditingQueued] = useState(false)
   const [newResponse, setNewResponse] = useState(false)
   const [conflictState, setConflictState] = useState<{
     stagedSnapshot: DocumentSnapshotV2 & { cloudVersion: number }
@@ -150,6 +153,21 @@ export function AgentChat({
   sessionRef.current = sessionId
   const draftIdRef = useRef(draftId)
   draftIdRef.current = draftId
+
+  const serverConfirmedSessionRef = useRef<boolean>(Boolean(suppliedSessionId))
+  const startQueuedTurnRef = useRef<(submissionId?: string) => Promise<boolean>>(async () => false)
+  const queue = useAgentQueue({
+    sessionId,
+    draftId,
+    effectiveUserId,
+    activeTurnId: state.activeTurnId,
+    turnPhase: state.phase,
+    hasDocumentConflict: Boolean(conflictState),
+    isExistingSession: Boolean(suppliedSessionId || serverConfirmedSessionRef.current),
+    onStartQueuedTurn: (submissionId) => startQueuedTurnRef.current(submissionId),
+  })
+  const queueRef = useRef(queue)
+  queueRef.current = queue
   const editorRef = useRef(editor)
   editorRef.current = editor
   const saveNowRef = useRef(saveNow)
@@ -222,6 +240,7 @@ export function AgentChat({
     if (suppliedSessionId === prevSessionIdRef.current) return
     prevSessionIdRef.current = suppliedSessionId
 
+    serverConfirmedSessionRef.current = Boolean(suppliedSessionId)
     activeTurnAbortRef.current?.abort()
     activeTurnAbortRef.current = null
     useDocumentStore.getState().setMutationLocked(false)
@@ -368,6 +387,8 @@ export function AgentChat({
 
       useDocumentStore.getState().setMutationLocked(false)
       setConflictState(null)
+      dispatch({ type: "SETTLE_TURN" })
+      void queueRef.current?.promoteNext(undefined, true)
     },
     [content, effectiveUserId, onComplete, onPublishingChange, onStateSnapshot, onTitleChange, onVariablesChange, publishing, title, variables],
   )
@@ -377,12 +398,13 @@ export function AgentChat({
     async (
       requestPayload:
         | AgentStartRequest
+        | AgentStartQueuedRequest
         | AgentAnswerRequest
         | AgentCompileResultRequest
         | AgentContinueRequest,
     ): Promise<boolean> => {
       const sid = requestPayload.sessionId
-      const tid = requestPayload.turnId
+      let currentTurnId = "turnId" in requestPayload ? requestPayload.turnId : ""
 
       const controller = new AbortController()
       activeTurnAbortRef.current = controller
@@ -413,7 +435,7 @@ export function AgentChat({
             event: {
               protocolVersion: AGENT_PROTOCOL_VERSION,
               sessionId: sid,
-              turnId: tid,
+              turnId: currentTurnId,
               eventId: 1,
               type: "turn_failed",
               code: errData.code || "REQUEST_FAILED",
@@ -422,8 +444,8 @@ export function AgentChat({
             },
           })
           useDocumentStore.getState().setMutationLocked(false)
-          if (requestPayload.type !== "start") {
-            await pollTurnRecovery(sid, tid)
+          if (requestPayload.type !== "start" && requestPayload.type !== "start_queued" && currentTurnId) {
+            await pollTurnRecovery(sid, currentTurnId)
           }
           return false
         }
@@ -433,7 +455,7 @@ export function AgentChat({
           ackTurnRef.current?.resolve(true)
           ackTurnRef.current = null
           activeTurnAbortRef.current = null
-          void pollTurnRecovery(sid, tid)
+          if (currentTurnId) void pollTurnRecovery(sid, currentTurnId)
           return true
         }
 
@@ -442,7 +464,7 @@ export function AgentChat({
           try {
             const body = response.body
             if (!body) {
-              await pollTurnRecovery(sid, tid)
+              if (currentTurnId) await pollTurnRecovery(sid, currentTurnId)
               return
             }
 
@@ -462,12 +484,19 @@ export function AgentChat({
                 const event = decodeAgentEvent(record.data)
                 if (!event) continue
 
+                if (event.turnId) {
+                  currentTurnId = event.turnId
+                }
+
                 if (event.type === "turn_started") {
+                  serverConfirmedSessionRef.current = true
                   ackTurnRef.current?.resolve(true)
                   ackTurnRef.current = null
                 } else if (event.type === "turn_failed") {
                   ackTurnRef.current?.resolve(false)
                   ackTurnRef.current = null
+                } else if (event.type === "steer_applied") {
+                  queueRef.current?.markSteerApplied(event.steerId)
                 }
 
                 dispatch({ type: "APPLY_SSE_EVENT", event })
@@ -486,12 +515,16 @@ export function AgentChat({
             for (const record of sseParser.flush()) {
               const event = decodeAgentEvent(record.data)
               if (!event) continue
+              if (event.turnId) currentTurnId = event.turnId
               if (event.type === "turn_started") {
+                serverConfirmedSessionRef.current = true
                 ackTurnRef.current?.resolve(true)
                 ackTurnRef.current = null
               } else if (event.type === "turn_failed") {
                 ackTurnRef.current?.resolve(false)
                 ackTurnRef.current = null
+              } else if (event.type === "steer_applied") {
+                queueRef.current?.markSteerApplied(event.steerId)
               }
               dispatch({ type: "APPLY_SSE_EVENT", event })
               if (
@@ -504,12 +537,12 @@ export function AgentChat({
             }
 
             // If disconnected before terminal event, poll recovery
-            if (!receivedTerminal && !controller.signal.aborted) {
-              await pollTurnRecovery(sid, tid)
+            if (!receivedTerminal && !controller.signal.aborted && currentTurnId) {
+              await pollTurnRecovery(sid, currentTurnId)
             }
           } catch (err: unknown) {
             if (controller.signal.aborted) return
-            await pollTurnRecovery(sid, tid)
+            if (currentTurnId) await pollTurnRecovery(sid, currentTurnId)
           } finally {
             ackTurnRef.current?.resolve(false)
             ackTurnRef.current = null
@@ -523,7 +556,7 @@ export function AgentChat({
         ackTurnRef.current?.resolve(false)
         ackTurnRef.current = null
         activeTurnAbortRef.current = null
-        await pollTurnRecovery(sid, tid)
+        if (currentTurnId) await pollTurnRecovery(sid, currentTurnId)
         return false
       }
     },
@@ -636,6 +669,103 @@ export function AgentChat({
     },
     [content, executeAgentRequest, onSessionIdChange, publishing, reasoningEffort, requireAuth, selectedModelPreference, title, user, variables],
   )
+
+  // Start a turn from the queued submissions
+  const startQueuedTurn = useCallback(
+    async (submissionId?: string): Promise<boolean> => {
+      if (!user) {
+        requireAuth()
+        return false
+      }
+
+      const sid = sessionRef.current
+      if (!sid) return false
+
+      const targetSubmission = submissionId
+        ? queueRef.current?.submissions.find((s) => s.id === submissionId)
+        : queueRef.current?.submissions.find((s) => s.status === "pending")
+
+      if (targetSubmission) {
+        const userMessage: AgentChatMessage = {
+          id: `msg-user-queued-${targetSubmission.id}`,
+          turnId: "",
+          role: "user",
+          kind: "text",
+          text: targetSubmission.message,
+          attachments: (targetSubmission.attachments ?? []).map((att) => ({
+            filename: att.filename || "file",
+            preview: att.url,
+            text: "",
+          })),
+        }
+        dispatch({ type: "START_QUEUED_TURN", userMessage })
+      }
+
+      // 1. Lock editor mutations immediately
+      useDocumentStore.getState().setMutationLocked(true)
+
+      // 2. Saving durability barrier before turn
+      let barrierVersion = useDocumentStore.getState().cloudVersion ?? 0
+      if (saveBarrierRef.current) {
+        const barrier = await saveBarrierRef.current()
+        if (!barrier.success) {
+          useDocumentStore.getState().setMutationLocked(false)
+          return false
+        }
+        barrierVersion = barrier.version
+      } else {
+        await saveNowRef.current?.()
+      }
+
+      // 3. Capture snapshot after save succeeds
+      const store = useDocumentStore.getState()
+      const ed = editorRef.current
+      const currentContent = (ed?.children ?? content) as Value
+      const currentTitle = store.title || title
+      const currentPublishing = store.publishing || publishing
+      const currentVariables = store.variables || variables
+      const savedDraftVersion = barrierVersion
+
+      const baseDigest = computeDocumentDigest({
+        content: currentContent,
+        title: currentTitle,
+        publishing: currentPublishing,
+        variables: currentVariables,
+      })
+      turnBaseDigestRef.current = baseDigest
+
+      const startQueuedRequest: AgentStartQueuedRequest = {
+        protocolVersion: AGENT_PROTOCOL_VERSION,
+        type: "start_queued",
+        sessionId: sid,
+        submissionId,
+        draftId: draftIdRef.current,
+        savedDraftVersion,
+        baseDigest,
+        document: {
+          title: currentTitle,
+          content: currentContent as any[],
+          publishing: currentPublishing as Record<string, unknown>,
+          variables: currentVariables as any[],
+        },
+      }
+
+      return new Promise<boolean>((resolve) => {
+        ackTurnRef.current = { resolve }
+        void executeAgentRequest(startQueuedRequest).then((ok) => {
+          if (!ok) {
+            ackTurnRef.current?.resolve(false)
+            ackTurnRef.current = null
+          }
+        }).catch(() => {
+          ackTurnRef.current?.resolve(false)
+          ackTurnRef.current = null
+        })
+      })
+    },
+    [content, executeAgentRequest, publishing, requireAuth, title, user, variables],
+  )
+  startQueuedTurnRef.current = startQueuedTurn
 
   // Handle compile requested from background worker
   useEffect(() => {
@@ -771,6 +901,14 @@ export function AgentChat({
           )
         } else {
           useDocumentStore.getState().setMutationLocked(false)
+          await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId },
+            body: JSON.stringify({ acknowledged: true }),
+          }).catch(() => undefined)
+          dispatch({ type: "SETTLE_TURN" })
+          void queueRef.current?.promoteNext(undefined, true)
         }
       } catch {
         useDocumentStore.getState().setMutationLocked(false)
@@ -788,23 +926,6 @@ export function AgentChat({
       useDocumentStore.getState().setMutationLocked(false)
     }
   }, [state.phase])
-
-  // Handle successor queued message when turn reaches terminal
-  useEffect(() => {
-    if (
-      (state.phase === "completed" || state.phase === "failed" || state.phase === "cancelled") &&
-      state.queuedMessage &&
-      !conflictState
-    ) {
-      const qm = state.queuedMessage
-      void (async () => {
-        const ok = await startTurn(qm.text, qm.attachments)
-        if (ok) {
-          dispatch({ type: "DEQUEUE_MESSAGE" })
-        }
-      })()
-    }
-  }, [conflictState, startTurn, state.phase, state.queuedMessage])
 
   // Handle answering question
   const answerQuestion = useCallback(
@@ -906,6 +1027,8 @@ export function AgentChat({
       body: JSON.stringify({ acknowledged: true }),
     }).catch(() => undefined)
     setConflictState(null)
+    dispatch({ type: "SETTLE_TURN" })
+    void queueRef.current?.promoteNext(undefined, true)
   }, [conflictState, effectiveUserId, sessionId, state.activeTurnId])
 
   const handleDiscardConflict = useCallback(async () => {
@@ -917,13 +1040,9 @@ export function AgentChat({
       body: JSON.stringify({ acknowledged: true }),
     }).catch(() => undefined)
     setConflictState(null)
+    dispatch({ type: "SETTLE_TURN" })
+    void queueRef.current?.promoteNext(undefined, true)
   }, [conflictState, effectiveUserId, sessionId, state.activeTurnId])
-
-  // Queue message callback for ChatInput
-  const queueMessage = useCallback((text: string, inputAttachments?: InputAttachment[]) => {
-    dispatch({ type: "QUEUE_MESSAGE", message: { text, attachments: inputAttachments } })
-    return true
-  }, [])
 
   // Auto scroll
   const handleScroll = useCallback(() => {
@@ -1027,58 +1146,66 @@ export function AgentChat({
       )}
       {!hasMessages && feedback}
 
-      {state.queuedMessage && (
-        <div className="mx-auto mb-2 w-full max-w-3xl rounded-lg border border-border/70 bg-muted/30 p-2 text-xs" aria-label="Queued message">
-          {editingQueued ? (
-            <textarea
-              aria-label="Edit queued message"
-              value={state.queuedMessage.text}
-              onChange={(e) => {
-                dispatch({
-                  type: "QUEUE_MESSAGE",
-                  message: { ...state.queuedMessage!, text: e.target.value },
-                })
-              }}
-              className="mb-2 min-h-14 w-full rounded border bg-background p-2"
-            />
-          ) : (
-            <p className="whitespace-pre-wrap">{state.queuedMessage.text || "Attachment-only message"}</p>
-          )}
-          {state.queuedMessage.attachments?.length ? (
-            <p className="mt-1 text-muted-foreground">
-              {state.queuedMessage.attachments.map((att) => att.filename).join(", ")}
-            </p>
-          ) : null}
-          <div className="mt-1 flex gap-1">
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => setEditingQueued((v) => !v)}
-              aria-label={editingQueued ? "Save queued message" : "Edit queued message"}
-            >
-              <PencilSimpleIcon className="size-3" />
-              {editingQueued ? "Save" : "Edit"}
-            </Button>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                dispatch({ type: "CLEAR_QUEUE" })
-                setEditingQueued(false)
-              }}
-              aria-label="Cancel queued message"
-            >
-              <XIcon className="size-3" />
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-
       <div className="mx-auto w-full max-w-3xl">
+        <AgentQueueTray
+          submissions={queue.submissions}
+          pendingSteers={queue.pendingSteers}
+          activeTurnId={state.activeTurnId}
+          isBusy={isTurnActive}
+          isDrainingPaused={queue.isDrainingPaused}
+          pauseReason={queue.pauseReason}
+          lastRemovedItem={queue.lastRemovedItem}
+          onEdit={async (id, updates) => queue.editSubmission(id, updates)}
+          onRemove={async (id) => queue.removeSubmission(id)}
+          onRestore={async (id) => queue.restoreSubmission(id)}
+          onReorder={async (ids) => queue.reorderSubmissions(ids)}
+          onSteerNow={async (sub) => {
+            const res = await queue.steerActiveTurn(sub.message, sub.attachments)
+            if (res.ok) {
+              await queue.removeSubmission(sub.id)
+              toast.success("Steering instruction sent")
+            } else if (res.rejectionReason === "TURN_ALREADY_TERMINAL") {
+              toast.error("Turn already finished. Message remains in queue.")
+            } else {
+              toast.error(res.error || "Failed to send steering instruction")
+            }
+          }}
+          onRunNext={async (id) => queue.promoteNext(id)}
+          onResumeDraining={() => {
+            queue.resumeDraining()
+            void queue.promoteNext()
+          }}
+        />
         <ChatInput
           onSend={startTurn}
-          onQueue={queueMessage}
+          onQueue={async (text, inputAttachments) => {
+            const canonicalAtts = (inputAttachments ?? []).map((att) => ({
+              url: att.preview,
+              contentType: att.contentType,
+              filename: att.filename,
+            }))
+            const res = await queue.enqueue(text, canonicalAtts, selectedModelPreference, reasoningEffort)
+            return res.ok
+          }}
+          onSteer={async (text, inputAttachments) => {
+            const canonicalAtts = (inputAttachments ?? []).map((att) => ({
+              url: att.preview,
+              contentType: att.contentType,
+              filename: att.filename,
+            }))
+            const res = await queue.steerActiveTurn(text, canonicalAtts)
+            if (!res.ok && res.rejectionReason === "TURN_ALREADY_TERMINAL") {
+              toast.info("Turn already finished. Queueing message instead.")
+              const qRes = await queue.enqueue(text, canonicalAtts, selectedModelPreference, reasoningEffort)
+              return qRes.ok
+            }
+            if (res.ok) {
+              toast.success("Steering instruction sent")
+            }
+            return res.ok
+          }}
+          followUpMode={queue.lastFollowUpMode}
+          onFollowUpModeChange={queue.setLastFollowUpMode}
           onAbort={isTurnActive ? cancelTurn : undefined}
           requiresAuth={!user}
           onAuthRequired={requireAuth}
