@@ -56,7 +56,7 @@ export async function createTurnSteer(
     return { ok: false, reason: "turn_not_found", input: steerText }
   }
 
-  if (isTerminalTurnStatus(turn.status)) {
+  if (isTerminalTurnStatus(turn.status) || turn.cancelRequested) {
     return { ok: false, reason: "turn_already_terminal", input: steerText }
   }
 
@@ -116,12 +116,35 @@ export async function createTurnSteer(
   }
 }
 
+export const DEFAULT_STEER_CLAIM_TIMEOUT_SEC = 30
+
+export async function reclaimExpiredSteerClaims(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+  turnId: string,
+  timeoutSec = DEFAULT_STEER_CLAIM_TIMEOUT_SEC,
+): Promise<number> {
+  const res = await db.prepare(
+    `UPDATE chat_turn_steers_v3
+     SET status = 'accepted', claimed_at = NULL, updated_at = unixepoch()
+     WHERE user_id = ? AND session_id = ? AND target_turn_id = ?
+       AND status = 'claimed'
+       AND claimed_at IS NOT NULL
+       AND claimed_at <= unixepoch() - ?`,
+  ).bind(userId, sessionId, turnId, timeoutSec).run()
+
+  return Number(res.meta?.changes ?? 0)
+}
+
 export async function hasPendingSteers(
   db: D1Database,
   userId: string,
   sessionId: string,
   turnId: string,
+  claimTimeoutSec = DEFAULT_STEER_CLAIM_TIMEOUT_SEC,
 ): Promise<boolean> {
+  await reclaimExpiredSteerClaims(db, userId, sessionId, turnId, claimTimeoutSec)
   const row = await db.prepare(
     `SELECT 1 FROM chat_turn_steers_v3
      WHERE user_id = ? AND session_id = ? AND target_turn_id = ? AND status = 'accepted'
@@ -135,7 +158,10 @@ export async function claimPendingSteers(
   userId: string,
   sessionId: string,
   turnId: string,
+  claimTimeoutSec = DEFAULT_STEER_CLAIM_TIMEOUT_SEC,
 ): Promise<TurnSteer[]> {
+  await reclaimExpiredSteerClaims(db, userId, sessionId, turnId, claimTimeoutSec)
+
   const rows = await db.prepare(
     `SELECT * FROM chat_turn_steers_v3
      WHERE user_id = ? AND session_id = ? AND target_turn_id = ? AND status = 'accepted'
@@ -189,3 +215,21 @@ export async function getUncommittedSteers(
 
   return (rows.results || []).map(mapTurnSteerRow)
 }
+
+export async function withdrawUnappliedSteers(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+  turnId: string,
+  reason = "Turn ended before steering could be applied",
+): Promise<number> {
+  const res = await db.prepare(
+    `UPDATE chat_turn_steers_v3
+     SET status = 'withdrawn', error = ?, updated_at = unixepoch()
+     WHERE user_id = ? AND session_id = ? AND target_turn_id = ?
+       AND status IN ('accepted', 'claimed')`,
+  ).bind(reason, userId, sessionId, turnId).run()
+
+  return Number(res.meta?.changes ?? 0)
+}
+

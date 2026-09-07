@@ -9,6 +9,8 @@ import {
   markSteersApplied,
   getUncommittedSteers,
   hasPendingSteers,
+  reclaimExpiredSteerClaims,
+  withdrawUnappliedSteers,
 } from "./steering"
 
 function createTestD1() {
@@ -186,4 +188,94 @@ describe("chat turn steering repository", () => {
     const uncommittedAfter = await getUncommittedSteers(d1, userId, sessionId, turnId)
     expect(uncommittedAfter).toHaveLength(0)
   })
+
+  it("rejects steering instruction when turn has cancel_requested = 1", async () => {
+    // Mark cancellation requested on the running turn
+    sqlite.prepare(
+      `UPDATE chat_turns_v3 SET cancel_requested = 1, cancel_requested_at = unixepoch() WHERE user_id = ? AND turn_id = ?`,
+    ).run(userId, turnId)
+
+    const res = await createTurnSteer(d1, {
+      userId,
+      sessionId,
+      targetTurnId: turnId,
+      clientMessageId: "st-cancelling",
+      input: "Should be rejected because turn is cancelling",
+    })
+
+    expect(res.ok).toBe(false)
+    if (!res.ok) {
+      expect(res.reason).toBe("turn_already_terminal")
+      expect(res.input).toBe("Should be rejected because turn is cancelling")
+    }
+  })
+
+  it("recovers claimed steers after worker crash via claim lease timeout", async () => {
+    await createTurnSteer(d1, {
+      userId,
+      sessionId,
+      targetTurnId: turnId,
+      clientMessageId: "st-crash-1",
+      input: "Instruction before worker crash",
+    })
+
+    // Worker 1 claims steer
+    const claimed = await claimPendingSteers(d1, userId, sessionId, turnId)
+    expect(claimed).toHaveLength(1)
+    expect(claimed[0].status).toBe("claimed")
+
+    // Immediately after claiming, no pending steers are visible to active workers
+    expect(await hasPendingSteers(d1, userId, sessionId, turnId)).toBe(false)
+
+    // Simulate worker crash and time passing: set claimed_at to 40 seconds ago
+    sqlite.prepare(
+      `UPDATE chat_turn_steers_v3 SET claimed_at = unixepoch() - 40 WHERE user_id = ? AND id = ?`,
+    ).run(userId, claimed[0].id)
+
+    // Worker 2 starts up: hasPendingSteers detects expired claim and reclaims it
+    const hasPendingAfterCrash = await hasPendingSteers(d1, userId, sessionId, turnId)
+    expect(hasPendingAfterCrash).toBe(true)
+
+    // Worker 2 claims the recovered steer
+    const recovered = await claimPendingSteers(d1, userId, sessionId, turnId)
+    expect(recovered).toHaveLength(1)
+    expect(recovered[0].id).toBe(claimed[0].id)
+    expect(recovered[0].input).toBe("Instruction before worker crash")
+  })
+
+  it("withdraws unapplied steers upon turn cancellation or failure", async () => {
+    await createTurnSteer(d1, {
+      userId,
+      sessionId,
+      targetTurnId: turnId,
+      clientMessageId: "st-withdraw-1",
+      input: "Unapplied steer 1",
+    })
+
+    await createTurnSteer(d1, {
+      userId,
+      sessionId,
+      targetTurnId: turnId,
+      clientMessageId: "st-withdraw-2",
+      input: "Unapplied steer 2",
+    })
+
+    // Claim one, leave one accepted
+    await claimPendingSteers(d1, userId, sessionId, turnId)
+
+    await createTurnSteer(d1, {
+      userId,
+      sessionId,
+      targetTurnId: turnId,
+      clientMessageId: "st-withdraw-3",
+      input: "Unapplied steer 3",
+    })
+
+    const withdrawnCount = await withdrawUnappliedSteers(d1, userId, sessionId, turnId, "Turn was cancelled")
+    expect(withdrawnCount).toBe(3)
+
+    const uncommitted = await getUncommittedSteers(d1, userId, sessionId, turnId)
+    expect(uncommitted).toHaveLength(0)
+  })
 })
+

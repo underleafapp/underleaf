@@ -14,7 +14,7 @@ import {
   renewAgentTurnLease,
   setAgentTurnWaiting,
 } from "./turns"
-import { claimPendingSteers, hasPendingSteers, markSteersApplied } from "./steering"
+import { claimPendingSteers, hasPendingSteers, markSteersApplied, withdrawUnappliedSteers } from "./steering"
 import { settleBudget } from "../utils/budget"
 import { SYSTEM_PROMPT } from "./prompts"
 import type { AgentSseWriter } from "./stream"
@@ -457,6 +457,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
   while (step < MAX_STEPS) {
       // Check cancellation flag in DB
       if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) {
+        await withdrawUnappliedSteers(env.DB, userId, sessionId, turnId, "Turn was cancelled by user")
         const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled" })
         if (cancelled) await writer.sendEvent("turn_cancelled", { message: "Agent turn cancelled by user." })
         await writer.close()
@@ -588,6 +589,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       }
 
       if (abortedReason === "cancel" || (await isAgentTurnCancellationRequested(env.DB, userId, turnId))) {
+        await withdrawUnappliedSteers(env.DB, userId, sessionId, turnId, "Turn was cancelled by user")
         const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled" })
         if (cancelled) await writer.sendEvent("turn_cancelled", { message: "Agent turn cancelled by user." })
         await writer.close()
@@ -608,6 +610,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
       // Check cancellation again
       if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) {
+        await withdrawUnappliedSteers(env.DB, userId, sessionId, turnId, "Turn was cancelled by user")
         const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled" })
         if (cancelled) await writer.sendEvent("turn_cancelled", { message: "Agent turn cancelled by user." })
         await writer.close()

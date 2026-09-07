@@ -18,6 +18,8 @@ import * as adminCleanup from "./admin/cleanup-draft-versions"
 import * as adminMigrate from "./admin/migrate-v2-content"
 import * as adminReindex from "./admin/reindex-v2"
 import * as agent from "./agent/index"
+import * as agentTurnCancel from "./agent/[sessionId]/turns/[turnId]/cancel"
+import * as agentTurnSteer from "./agent/[sessionId]/turns/[turnId]/steer"
 import * as authCallback from "./auth/callback"
 import * as authDelete from "./auth/delete-account"
 import * as authGoogle from "./auth/google"
@@ -44,6 +46,10 @@ import * as portal from "./payments/portal"
 import * as subscription from "./payments/subscription"
 import * as webhook from "./payments/webhook"
 import * as session from "./sessions/[id]"
+import * as sessionQueue from "./sessions/[id]/queue/index"
+import * as sessionQueueItem from "./sessions/[id]/queue/[submissionId]"
+import * as sessionQueueReorder from "./sessions/[id]/queue/reorder"
+import * as sessionTurn from "./sessions/[id]/turns/[turnId]"
 import * as sessions from "./sessions/index"
 import * as sessionsMigrate from "./sessions/migrate"
 import * as template from "./templates/[id]"
@@ -51,6 +57,7 @@ import * as templates from "./templates/index"
 import * as marketplaceTemplate from "./templates/marketplace/[id]/index"
 import * as marketplaceTemplates from "./templates/marketplace/index"
 import * as marketplaceUpvote from "./templates/marketplace/[id]/upvote"
+import * as testFetch from "./test_fetch"
 import * as title from "./title"
 import * as upload from "./uploads/[key]"
 import * as usageHistory from "./usage/history"
@@ -199,6 +206,9 @@ app.use("*", async (c, next) => {
 // Static routes are registered before parameter routes, including metadata
 // before /drafts/:id, so the Hono router cannot interpret "metadata" as an ID.
 mount("/api/health", health)
+mount("/api/test_fetch", testFetch)
+mount("/api/agent/:sessionId/turns/:turnId/cancel", agentTurnCancel, ["POST", "OPTIONS"])
+mount("/api/agent/:sessionId/turns/:turnId/steer", agentTurnSteer, ["POST", "OPTIONS"])
 mount("/api/agent", agent, ["POST", "OPTIONS"])
 mount("/api/auth/callback", authCallback, ["GET"])
 mount("/api/auth/delete-account", authDelete, ["POST", "OPTIONS"])
@@ -225,8 +235,12 @@ mount("/api/payments/portal", portal, ["POST", "OPTIONS"])
 mount("/api/payments/subscription", subscription, ["GET", "OPTIONS"])
 mount("/api/payments/webhook", webhook, ["POST"])
 mount("/api/sessions/migrate", sessionsMigrate, ["POST"])
-mount("/api/sessions", sessions, ["GET", "OPTIONS"])
+mount("/api/sessions/:id/queue/reorder", sessionQueueReorder, ["POST", "OPTIONS"])
+mount("/api/sessions/:id/queue/:submissionId", sessionQueueSubmission, ["PATCH", "DELETE", "POST", "OPTIONS"])
+mount("/api/sessions/:id/queue", sessionQueue, ["GET", "POST", "OPTIONS"])
+mount("/api/sessions/:id/turns/:turnId", sessionTurn, ["GET", "POST", "OPTIONS"])
 mount("/api/sessions/:id", session, ["GET", "DELETE", "PATCH", "OPTIONS"])
+mount("/api/sessions", sessions, ["GET", "OPTIONS"])
 mount("/api/templates/marketplace/:id/upvote", marketplaceUpvote, ["POST", "OPTIONS"])
 mount("/api/templates/marketplace/:id", marketplaceTemplate, ["GET", "PUT", "DELETE", "OPTIONS"])
 mount("/api/templates/marketplace", marketplaceTemplates, ["GET", "POST", "OPTIONS"])

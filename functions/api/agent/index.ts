@@ -276,18 +276,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
-  // Resolve model for start and resume requests
-  const modelPreference = req.type === "start" ? (req.modelPreference ?? "auto") : "auto"
-  const reasoningEffort = req.type === "start" ? req.reasoningEffort : undefined
-  const resolvedModel = resolveAgentModel(modelPreference, userPlan, env)
-  if (!resolvedModel.ok) {
-    return new Response(JSON.stringify({ error: resolvedModel.error }), {
-      status: resolvedModel.error === "PREMIUM_REQUIRED" ? 403 : 503,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
-    })
-  }
-
   if (req.type === "start") {
+    const modelPreference = req.modelPreference ?? "auto"
+    const reasoningEffort = req.reasoningEffort
+    const resolvedModel = resolveAgentModel(modelPreference, userPlan, env)
+    if (!resolvedModel.ok) {
+      return new Response(JSON.stringify({ error: resolvedModel.error }), {
+        status: resolvedModel.error === "PREMIUM_REQUIRED" ? 403 : 503,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
     // Server-computed input hash for idempotency
     const inputHash = await computeAgentInputHash({
       draftId: req.draftId,
@@ -471,6 +470,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (!existingTurn) {
     return new Response(JSON.stringify({ error: "Turn not found", code: "TURN_NOT_FOUND" }), {
       status: 404,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
+  }
+
+  const modelPreference = existingTurn.modelPreference ?? "auto"
+  const reasoningEffort = existingTurn.reasoningEffort
+  const resolvedModel = resolveAgentModel(modelPreference, userPlan, env)
+  if (!resolvedModel.ok) {
+    return new Response(JSON.stringify({ error: resolvedModel.error }), {
+      status: resolvedModel.error === "PREMIUM_REQUIRED" ? 403 : 503,
       headers: { "Content-Type": "application/json", ...corsHeaders },
     })
   }

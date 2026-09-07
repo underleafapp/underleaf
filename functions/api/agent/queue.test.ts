@@ -198,6 +198,62 @@ describe("chat queue repository", () => {
     expect(list.submissions[2].id).toBe(s2.submission.id)
   })
 
+  it("rejects reordering with duplicate, omitted, or foreign IDs as invalid_ids", async () => {
+    const s1 = await enqueueSubmission(d1, { userId, sessionId, clientMessageId: "c-1", message: "Prompt 1" })
+    const s2 = await enqueueSubmission(d1, { userId, sessionId, clientMessageId: "c-2", message: "Prompt 2" })
+    const s3 = await enqueueSubmission(d1, { userId, sessionId, clientMessageId: "c-3", message: "Prompt 3" })
+    const currentRevision = s3.queueRevision
+
+    // Duplicate IDs
+    const duplicateRes = await reorderQueueSubmissions(d1, {
+      userId,
+      sessionId,
+      expectedQueueRevision: currentRevision,
+      orderedSubmissionIds: [s1.submission.id, s1.submission.id, s2.submission.id],
+    })
+    expect(duplicateRes).toEqual({ ok: false, reason: "invalid_ids" })
+
+    // Omitted ID (s3 omitted)
+    const omittedRes = await reorderQueueSubmissions(d1, {
+      userId,
+      sessionId,
+      expectedQueueRevision: currentRevision,
+      orderedSubmissionIds: [s1.submission.id, s2.submission.id],
+    })
+    expect(omittedRes).toEqual({ ok: false, reason: "invalid_ids" })
+
+    // Foreign ID
+    const foreignRes = await reorderQueueSubmissions(d1, {
+      userId,
+      sessionId,
+      expectedQueueRevision: currentRevision,
+      orderedSubmissionIds: [s1.submission.id, s2.submission.id, "nonexistent-id"],
+    })
+    expect(foreignRes).toEqual({ ok: false, reason: "invalid_ids" })
+  })
+
+  it("fails CAS if queue_revision changes concurrently and leaves positions unchanged", async () => {
+    const s1 = await enqueueSubmission(d1, { userId, sessionId, clientMessageId: "c-1", message: "Prompt 1" })
+    const s2 = await enqueueSubmission(d1, { userId, sessionId, clientMessageId: "c-2", message: "Prompt 2" })
+    const currentRevision = s2.queueRevision
+
+    // Simulate concurrent revision bump directly in DB behind reorder's back
+    sqlite.prepare("UPDATE chat_sessions_v3 SET queue_revision = queue_revision + 1 WHERE id = ?").run(sessionId)
+
+    const reorderRes = await reorderQueueSubmissions(d1, {
+      userId,
+      sessionId,
+      expectedQueueRevision: currentRevision,
+      orderedSubmissionIds: [s2.submission.id, s1.submission.id],
+    })
+    expect(reorderRes).toEqual({ ok: false, reason: "revision_mismatch" })
+
+    // Positions should remain unchanged (s1 at 0, s2 at 1)
+    const list = await listQueuedSubmissions(d1, userId, sessionId)
+    expect(list.submissions[0].id).toBe(s1.submission.id)
+    expect(list.submissions[1].id).toBe(s2.submission.id)
+  })
+
   it("claims and promotes queued submission atomically", async () => {
     const s1 = await enqueueSubmission(d1, {
       userId,
