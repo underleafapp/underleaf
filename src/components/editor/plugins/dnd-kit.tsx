@@ -1,12 +1,42 @@
 'use client';
 
-import { DndProvider } from 'react-dnd';
+import * as React from 'react';
+import { DndContext, DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
+import { createDragDropManager, type DragDropManager } from 'dnd-core';
 
 import { DndPlugin } from '@platejs/dnd';
 import { PlaceholderPlugin } from '@platejs/media/react';
 
 import { BlockDraggable } from '@/components/ui/block-draggable';
+
+const DND_MANAGER_KEY = Symbol.for('__UNDERLEAF_DND_MANAGER__');
+
+export function getGlobalDragDropManager(): DragDropManager | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as any;
+  if (!win[DND_MANAGER_KEY]) {
+    if (win.__isReactDndBackendSetUp) {
+      delete win.__isReactDndBackendSetUp;
+    }
+    win[DND_MANAGER_KEY] = createDragDropManager(HTML5Backend);
+  }
+  return win[DND_MANAGER_KEY];
+}
+
+export function PlateDndProvider({ children }: { children: React.ReactNode }) {
+  const dndContext = React.useContext(DndContext);
+  if (dndContext.dragDropManager) {
+    return <>{children}</>;
+  }
+
+  const manager = getGlobalDragDropManager();
+  if (manager) {
+    return <DndProvider manager={manager}>{children}</DndProvider>;
+  }
+
+  return <DndProvider backend={HTML5Backend}>{children}</DndProvider>;
+}
 
 export const DndKit = [
   DndPlugin.configure({
@@ -22,7 +52,7 @@ export const DndKit = [
     render: {
       aboveNodes: BlockDraggable,
       aboveSlate: ({ children }) => (
-        <DndProvider backend={HTML5Backend}>{children}</DndProvider>
+        <PlateDndProvider>{children}</PlateDndProvider>
       ),
     },
   }),

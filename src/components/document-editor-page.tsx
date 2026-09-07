@@ -14,6 +14,7 @@ import { DocumentEditorHeader } from '@/components/document-editor-header';
 import { AppSidebar } from '@/components/app-sidebar';
 import { EditorBlocksNav } from '@/components/editor-blocks-nav';
 import { useUnderleafEditor } from '@/editor/create-editor';
+import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { handleMarkdownPaste } from '@/editor/markdown-paste';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import {
@@ -106,7 +107,11 @@ export function DocumentEditorPage(props: DocumentEditorPageProps = {}) {
     );
   }
 
-  return <DocumentEditor key={document.id} document={document} sessionId={props.sessionId} />;
+  return (
+    <PlateDndProvider>
+      <DocumentEditor key={document.id} document={document} sessionId={props.sessionId} />
+    </PlateDndProvider>
+  );
 }
 
 function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; sessionId?: string | null }) {
