@@ -247,6 +247,22 @@ describe("ChatInput", () => {
     expect(onReasoningEffortChange).toHaveBeenCalledWith("high")
   })
 
+  it("updates the model from the premium picker", async () => {
+    const user = userEvent.setup()
+    const onModelPreferenceChange = vi.fn()
+    render(
+      <ChatInput
+        onSend={() => {}}
+        userPlan="premium"
+        modelName="GPT-5.6 Luna"
+        modelPreference="auto"
+        onModelPreferenceChange={onModelPreferenceChange}
+      />,
+    )
+    await user.click(screen.getByText("GPT-5.4 Mini"))
+    expect(onModelPreferenceChange).toHaveBeenCalledWith("gpt-5.4-mini")
+  })
+
   it("does not expose an agent mode request control", () => {
     render(<ChatInput onSend={() => {}} userPlan="free" modelName="GPT-5.4 Mini" />)
     expect(screen.queryByRole("button", { name: /Plan|Build/i })).not.toBeInTheDocument()

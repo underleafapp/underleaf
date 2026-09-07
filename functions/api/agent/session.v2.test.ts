@@ -1,140 +1,138 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { createSession, loadSession, saveSession, validateSessionDraft } from "./session"
+import {
+  getSessionV3,
+  upsertSessionV3,
+  updateSessionProviderContextRef,
+  deleteSessionV3,
+  validateSessionDraft,
+} from "./session"
 
-const row = {
+const sessionRow = {
+  user_id: "user-1",
   id: "session-1",
   draft_id: "draft-1",
-  messages: "[]",
-  content: JSON.stringify([{ id: "node-1", type: "p", children: [{ text: "Hello" }] }]),
-  title: "Old title",
-  publishing: JSON.stringify({ pageNumbers: true }),
-  variables: JSON.stringify([{ key: "name", value: "Ada" }]),
-  status: "active",
+  conversation_title: "My Chat",
+  active_turn_id: null,
+  provider_context_ref: "provider-ref-1",
+  created_at: 1_700_000_000,
   updated_at: 1_700_000_000,
-  document_revision: 4,
-  document_cloud_version: 9,
-  document_digest: "old-digest",
-  turn_index: 2,
-}
-
-function makeDb() {
-  const first = vi.fn().mockResolvedValue(row)
-  return { prepare: vi.fn(() => ({ bind: vi.fn(() => ({ first })) })) } as unknown as D1Database
 }
 
 beforeEach(() => vi.clearAllMocks())
 
-describe("V2 agent sessions", () => {
-  it("creates sessions with document metadata and turn base", () => {
-    const session = createSession({
-      draftId: "draft-1",
-      title: "Current title",
-      content: [{ id: "node-1", type: "p", children: [{ text: "Hello" }] }],
-      publishing: { footer: true },
-      variables: [{ key: "name", value: "Ada" }],
-      documentRevision: 7,
-      documentCloudVersion: 10,
-      documentDigest: "digest-1",
-    }, (message) => message || "Untitled")
-
-    expect(session.title).toBe("Current title")
-    expect(session.variables).toEqual([{ key: "name", value: "Ada" }])
-    expect(session.documentRevision).toBe(7)
-    expect(session.documentCloudVersion).toBe(10)
-    expect(session.documentDigest).toBe("digest-1")
-  })
-
-  it("syncs the current document metadata for fresh turns, including compilation diagnostics, but not a continuation", async () => {
-    const db = makeDb()
-    const manual = await loadSession(db, "user-1", "session-1", {
-      title: "Current title",
-      content: row.content ? JSON.parse(row.content) : [],
-      publishing: { footer: true },
-      variables: [{ key: "name", value: "Grace" }],
-      documentRevision: 8,
-      documentCloudVersion: 10,
-      documentDigest: "current-digest",
-      message: "Please edit this document",
-    }, (message) => message || "Untitled")
-    expect(manual?.title).toBe("Current title")
-    expect(manual?.variables).toEqual([{ key: "name", value: "Grace" }])
-    expect(manual?.documentDigest).toBe("current-digest")
-
-    const system = await loadSession(db, "user-1", "session-1", {
-      title: "Compiled title",
-      content: [{ id: "node-2", type: "p", children: [{ text: "Compiled" }] }],
-      publishing: { footer: false },
-      variables: [{ key: "name", value: "Lin" }],
-      documentRevision: 12,
-      documentCloudVersion: 14,
-      documentDigest: "compiled-digest",
-      message: "SYSTEM: COMPILATION DIAGNOSIS\nInvalid page setting",
-    }, (message) => message || "Untitled")
-    expect(system?.title).toBe("Compiled title")
-    expect(system?.content).toEqual([{ id: "node-2", type: "p", children: [{ text: "Compiled" }] }])
-    expect(system?.variables).toEqual([{ key: "name", value: "Lin" }])
-    expect(system?.documentRevision).toBe(12)
-    expect(system?.documentCloudVersion).toBe(14)
-    expect(system?.documentDigest).toBe("compiled-digest")
-
-    const continuation = await loadSession(db, "user-1", "session-1", {
-      continuationToken: "token",
-      title: "Should not replace",
-      documentDigest: "continuation-digest",
-    }, (message) => message || "Untitled")
-    expect(continuation?.title).toBe("Old title")
-    expect(continuation?.variables).toEqual([{ key: "name", value: "Ada" }])
-    expect(continuation?.documentDigest).toBe("old-digest")
-  })
-
-  it("persists variables and turn-base fields without truncating valid content", async () => {
-    const bind = vi.fn(() => ({ run: vi.fn().mockResolvedValue({}) }))
-    const db = { prepare: vi.fn(() => ({ bind })) } as unknown as D1Database
-    const session = createSession({
-      draftId: "draft-1",
-      title: "Current title",
-      content: [{ id: "node-1", type: "p", children: [{ text: "Hello" }] }],
-      variables: [{ key: "name", value: "Ada" }],
-      documentRevision: 8,
-      documentCloudVersion: 10,
-      documentDigest: "current-digest",
-    }, (message) => message || "Untitled")
-    const saved = await saveSession(db, "user-1", session, { error: vi.fn() } as any)
-    expect(saved).toBe(true)
-    expect(bind.mock.calls[0]?.[7]).toBe(JSON.stringify([{ key: "name", value: "Ada" }]))
-    expect(bind.mock.calls[0]?.[8]).toBe(8)
-    expect(bind.mock.calls[0]?.[10]).toBe("current-digest")
-    // Newly-created sessions are stored at revision 1; the final binding is
-    // the expected revision used by the optimistic upsert predicate.
-    expect(bind.mock.calls[0]?.[21]).toBe(1)
-    expect(bind.mock.calls[0]?.[22]).toBe("user-1")
-    expect(bind.mock.calls[0]?.[23]).toBe(session.id)
-    expect(bind.mock.calls[0]?.[24]).toBe(0)
-  })
-
-  it("rejects stale session saves when the optimistic revision no longer matches", async () => {
-    const bind = vi.fn(() => ({ run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }) }))
-    const db = { prepare: vi.fn(() => ({ bind })) } as unknown as D1Database
-    const session = createSession({
-      title: "Stale",
-      content: [{ id: "node-1", type: "p", children: [{ text: "Hello" }] }],
-    }, () => "Untitled")
-    session.revision = 3
-    expect(await saveSession(db, "user-1", session, { error: vi.fn() } as any)).toBe(false)
-  })
-
-  it("rejects a session reused with a different draft", async () => {
+describe("V3 agent sessions", () => {
+  it("validates draft association for existing sessions", async () => {
     const first = vi.fn().mockResolvedValue({ draft_id: "draft-1" })
     const db = { prepare: vi.fn(() => ({ bind: vi.fn(() => ({ first })) })) } as unknown as D1Database
+
+    await expect(validateSessionDraft(db, "user-1", "session-1", "draft-1")).resolves.toEqual({
+      ok: true,
+      draftId: "draft-1",
+    })
+
     await expect(validateSessionDraft(db, "user-1", "session-1", "draft-2")).resolves.toEqual({
       ok: false,
       code: "SESSION_DRAFT_MISMATCH",
     })
   })
 
-  it("allows legacy sessions without a draft association", async () => {
-    const first = vi.fn().mockResolvedValue({ draft_id: null })
+  it("returns not found for missing session draft validation", async () => {
+    const first = vi.fn().mockResolvedValue(null)
     const db = { prepare: vi.fn(() => ({ bind: vi.fn(() => ({ first })) })) } as unknown as D1Database
-    await expect(validateSessionDraft(db, "user-1", "session-1", "draft-1")).resolves.toEqual({ ok: true })
+
+    await expect(validateSessionDraft(db, "user-1", "missing", "draft-1")).resolves.toEqual({
+      ok: false,
+      code: "SESSION_NOT_FOUND",
+    })
+  })
+
+  it("retrieves session record by id", async () => {
+    const first = vi.fn().mockResolvedValue(sessionRow)
+    const db = { prepare: vi.fn(() => ({ bind: vi.fn(() => ({ first })) })) } as unknown as D1Database
+
+    const session = await getSessionV3(db, "user-1", "session-1")
+    expect(session).toEqual({
+      userId: "user-1",
+      id: "session-1",
+      draftId: "draft-1",
+      conversationTitle: "My Chat",
+      activeTurnId: undefined,
+      providerContextRef: "provider-ref-1",
+      createdAt: 1_700_000_000 * 1000,
+      updatedAt: 1_700_000_000 * 1000,
+    })
+  })
+
+  it("upserts session v3 record", async () => {
+    const run = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const bind = vi.fn(() => ({ run }))
+    const prepare = vi.fn(() => ({ bind }))
+    const db = { prepare } as unknown as D1Database
+
+    await upsertSessionV3(db, {
+      userId: "user-1",
+      sessionId: "session-1",
+      draftId: "draft-1",
+      conversationTitle: "New Chat",
+    })
+
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(bind).toHaveBeenCalledWith(
+      "user-1",
+      "session-1",
+      "draft-1",
+      "New Chat",
+      null,
+      null,
+    )
+  })
+
+  it("updates provider context reference", async () => {
+    const run = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const bind = vi.fn(() => ({ run }))
+    const prepare = vi.fn(() => ({ bind }))
+    const db = { prepare } as unknown as D1Database
+
+    await updateSessionProviderContextRef(db, "user-1", "session-1", "ref-2")
+
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(bind).toHaveBeenCalledWith("ref-2", "user-1", "session-1")
+  })
+
+  it("prevents deleting a session when an active turn exists", async () => {
+    const first = vi.fn()
+      .mockResolvedValueOnce(sessionRow) // getSessionV3
+      .mockResolvedValueOnce({ turn_id: "turn-1", status: "running" }) // active turn check
+
+    const db = {
+      prepare: vi.fn(() => ({ bind: vi.fn(() => ({ first })) })),
+    } as unknown as D1Database
+
+    const result = await deleteSessionV3(db, undefined, "user-1", "session-1")
+    expect(result).toEqual({ ok: false, code: "SESSION_BUSY" })
+  })
+
+  it("deletes session, turns, messages, and R2 checkpoints", async () => {
+    const first = vi.fn()
+      .mockResolvedValueOnce(sessionRow) // getSessionV3
+      .mockResolvedValueOnce(null) // active turn check (none)
+    const all = vi.fn().mockResolvedValue({ results: [{ r2_checkpoint_key: "r2-cp-1" }] })
+    const run = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const batch = vi.fn().mockResolvedValue([])
+
+    const db = {
+      prepare: vi.fn(() => ({ bind: vi.fn(() => ({ first, all, run })) })),
+      batch,
+    } as unknown as D1Database
+
+    const bucket = {
+      delete: vi.fn().mockResolvedValue(undefined),
+    } as unknown as R2Bucket
+
+    const result = await deleteSessionV3(db, bucket, "user-1", "session-1")
+    expect(result).toEqual({ ok: true })
+    expect(bucket.delete).toHaveBeenCalledWith("r2-cp-1")
+    expect(bucket.delete).toHaveBeenCalledWith("provider-ref-1")
+    expect(batch).toHaveBeenCalledOnce()
   })
 })

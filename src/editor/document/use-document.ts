@@ -360,6 +360,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
 export interface UseDocumentAutosaveResult {
   onValueChange: () => void
   saveNow: (options?: { keepalive?: boolean }) => Promise<void>
+  saveBarrier: () => Promise<{ success: boolean; version: number }>
   discardPendingChanges: () => void
 }
 
@@ -658,5 +659,29 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     }
   }, [canUseKeepalive, debouncedSave, saveNow])
 
-  return { onValueChange, saveNow, discardPendingChanges }
+  const saveBarrier = useCallback(async (): Promise<{ success: boolean; version: number }> => {
+    debouncedSave.cancel()
+    let s = useDocumentStore.getState()
+    if (s.globalRevision === s.savedRevision && s.saveStatus === "saved") {
+      return { success: true, version: s.cloudVersion ?? 0 }
+    }
+
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      await saveNow()
+      s = useDocumentStore.getState()
+      if (s.globalRevision === s.savedRevision && s.saveStatus === "saved") {
+        return { success: true, version: s.cloudVersion ?? 0 }
+      }
+      if (s.saveStatus === "error" || s.saveStatus === "conflict") {
+        return { success: false, version: s.cloudVersion ?? 0 }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+
+    s = useDocumentStore.getState()
+    const success = s.globalRevision === s.savedRevision && s.saveStatus === "saved"
+    return { success, version: s.cloudVersion ?? 0 }
+  }, [debouncedSave, saveNow])
+
+  return { onValueChange, saveNow, saveBarrier, discardPendingChanges }
 }

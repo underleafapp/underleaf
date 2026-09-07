@@ -532,20 +532,28 @@ export async function loadDocumentSnapshots(draftId: string): Promise<DocumentVe
       headers: apiHeaders(),
       credentials: "same-origin",
     })
-    if (!res.ok) return []
+    if (!res.ok) throw new DocumentStorageError(`Failed to load document snapshots (${res.status})`, res)
     const data = await res.json() as { snapshots: Array<Record<string, unknown>> }
     return (data.snapshots ?? [])
       .filter((v) => {
         if (typeof v !== "object" || v === null) return false
         const candidate = v as Record<string, unknown>
         return candidate.draftId === draftId
-          && typeof candidate.id === "string"
-          && typeof candidate.timestamp === "number"
+          && typeof candidate.id === "string" && candidate.id.length > 0
+          && typeof candidate.timestamp === "number" && Number.isFinite(candidate.timestamp)
+          && typeof candidate.title === "string"
+          && typeof candidate.nodeCount === "number" && Number.isInteger(candidate.nodeCount) && candidate.nodeCount >= 0
+          && (candidate.type === "manual_save" || candidate.type === "auto_save")
+          && (candidate.label === undefined || typeof candidate.label === "string")
           && DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(candidate.data).success
       })
       .map((v) => v as unknown as DocumentVersionSnapshot)
       .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
-  } catch {
-    return []
+  } catch (err) {
+    if (err instanceof DocumentStorageError) throw err
+    throw new DocumentStorageError(
+      `Failed to load document snapshots: ${err instanceof Error ? err.message : String(err)}`,
+      err,
+    )
   }
 }

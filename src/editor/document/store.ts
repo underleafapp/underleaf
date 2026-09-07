@@ -30,6 +30,8 @@ export interface DocumentState {
   cloudVersion: number | undefined
   /** True only while conflict recovery replaces Plate's live value. */
   isApplyingRemote: boolean
+  /** When true, editing is temporarily locked while an agent turn is running or committing. */
+  isMutationLocked: boolean
 }
 
 export interface DocumentActions {
@@ -45,6 +47,7 @@ export interface DocumentActions {
   touchContent: () => void
   markSaved: (revision?: number) => void
   setCloudVersion: (version?: number) => void
+  setMutationLocked: (locked: boolean) => void
 }
 
 const initialState: DocumentState = {
@@ -62,6 +65,7 @@ const initialState: DocumentState = {
   createdAt: null,
   cloudVersion: undefined,
   isApplyingRemote: false,
+  isMutationLocked: false,
 }
 
 export const useDocumentStore = create<DocumentState & DocumentActions>((set) => ({
@@ -98,6 +102,7 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
     saveStatus: "saved",
   })),
   setCloudVersion: (cloudVersion) => set({ cloudVersion }),
+  setMutationLocked: (isMutationLocked) => set({ isMutationLocked }),
 }))
 
 export type DocumentMetadata = Pick<DocumentState, "id" | "title" | "publishing" | "variables" | "createdAt">
@@ -116,5 +121,6 @@ export function resetDocumentStore(): void {
     saveStatus: "idle",
     globalRevision: 0,
     savedRevision: 0,
+    isMutationLocked: false,
   })
 }

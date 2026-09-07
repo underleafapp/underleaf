@@ -150,103 +150,86 @@ BEGIN
   ) THEN RAISE(ABORT, 'folder_cycle') END;
 END;
 
-CREATE TABLE IF NOT EXISTS chat_sessions (
-  id TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS chat_sessions_v3 (
   user_id TEXT NOT NULL,
-  draft_id TEXT,
-  title TEXT NOT NULL DEFAULT 'New Chat',
-  conversation_title TEXT,
-  messages TEXT NOT NULL DEFAULT '[]',
-  content TEXT NOT NULL DEFAULT '[]',
-  publishing TEXT NOT NULL DEFAULT '{}',
-  variables TEXT NOT NULL DEFAULT '[]',
-  document_revision INTEGER,
-  document_cloud_version INTEGER,
-  document_digest TEXT,
-  status TEXT NOT NULL DEFAULT 'active',
+  id TEXT NOT NULL,
+  draft_id TEXT NOT NULL,
+  conversation_title TEXT NOT NULL,
+  active_turn_id TEXT,
+  provider_context_ref TEXT,
   created_at INTEGER NOT NULL DEFAULT (unixepoch()),
   updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
-  revision INTEGER NOT NULL DEFAULT 1,
-  turn_index INTEGER NOT NULL DEFAULT 0,
-  lessons TEXT,
-  agent_continuation_token TEXT,
-  agent_continuation_reason TEXT,
-  agent_continuation_count INTEGER NOT NULL DEFAULT 0,
-  agent_continuation_expires_at INTEGER,
-  agent_continuation_claim_id TEXT,
-  agent_continuation_claimed_until INTEGER,
-  active_turn_id TEXT,
-  active_turn_status TEXT,
-  active_turn_error_code TEXT,
-  active_turn_error_message TEXT,
-  active_turn_updated_at INTEGER,
-  compilation_fix_count INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_id ON chat_sessions(user_id);
-CREATE INDEX IF NOT EXISTS idx_chat_sessions_draft_id ON chat_sessions(draft_id);
-CREATE INDEX IF NOT EXISTS idx_chat_sessions_updated ON chat_sessions(user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_v3_user_draft
+  ON chat_sessions_v3(user_id, draft_id, updated_at DESC);
 
-CREATE TABLE IF NOT EXISTS chat_agent_turns (
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_v3_user_updated
+  ON chat_sessions_v3(user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS chat_turns_v3 (
   user_id TEXT NOT NULL,
   turn_id TEXT NOT NULL,
   session_id TEXT NOT NULL,
-  draft_id TEXT,
-  status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting_user', 'waiting_compile', 'waiting_continue', 'completed', 'failed', 'cancelled')),
-  request_hash TEXT NOT NULL,
-  base_document_digest TEXT,
-  latest_document_digest TEXT,
-  document_revision INTEGER,
-  document_cloud_version INTEGER,
+  draft_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN (
+    'queued', 'running', 'waiting_user', 'waiting_compile',
+    'waiting_continue', 'completed', 'failed', 'cancelled'
+  )),
+  input_hash TEXT NOT NULL,
+  base_draft_version INTEGER NOT NULL,
+  base_draft_digest TEXT NOT NULL,
+  r2_checkpoint_key TEXT,
+  checkpoint_version INTEGER,
+  checkpoint_digest TEXT,
   lease_id TEXT,
   lease_expires_at INTEGER,
+  resume_token TEXT,
+  resume_kind TEXT CHECK (resume_kind IS NULL OR resume_kind IN ('answer', 'compile_result', 'continue')),
+  resume_payload TEXT,
+  last_event_id INTEGER NOT NULL DEFAULT 0,
   cancel_requested INTEGER NOT NULL DEFAULT 0,
   cancel_requested_at INTEGER,
-  question_id TEXT,
-  resume_token TEXT,
-  compile_attempts INTEGER NOT NULL DEFAULT 0,
-  last_event_id INTEGER NOT NULL DEFAULT 0,
-  terminal_message_id TEXT,
   error_code TEXT,
   error_message TEXT,
-  payload TEXT,
+  acknowledged_at INTEGER,
   created_at INTEGER NOT NULL DEFAULT (unixepoch()),
   updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
   PRIMARY KEY (user_id, turn_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_chat_agent_turns_session ON chat_agent_turns(user_id, session_id, updated_at DESC);
-CREATE INDEX IF NOT EXISTS idx_chat_agent_turns_active ON chat_agent_turns(user_id, session_id, status, updated_at DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_agent_turns_one_active_session ON chat_agent_turns(user_id, session_id)
+CREATE INDEX IF NOT EXISTS idx_chat_turns_v3_session
+  ON chat_turns_v3(user_id, session_id, created_at ASC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_turns_v3_one_active_session
+  ON chat_turns_v3(user_id, session_id)
   WHERE status IN ('queued', 'running', 'waiting_user', 'waiting_compile', 'waiting_continue');
-CREATE INDEX IF NOT EXISTS idx_chat_agent_turns_lease ON chat_agent_turns(lease_expires_at);
-CREATE INDEX IF NOT EXISTS idx_chat_agent_turns_session_request ON chat_agent_turns(user_id, session_id, request_hash);
 
-CREATE TABLE IF NOT EXISTS chat_session_tombstones (
+CREATE INDEX IF NOT EXISTS idx_chat_turns_v3_lease
+  ON chat_turns_v3(lease_expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_chat_turns_v3_session_hash
+  ON chat_turns_v3(user_id, session_id, input_hash);
+
+CREATE TABLE IF NOT EXISTS chat_messages_v3 (
   user_id TEXT NOT NULL,
+  id TEXT NOT NULL,
   session_id TEXT NOT NULL,
-  deleted_at INTEGER NOT NULL DEFAULT (unixepoch()),
-  PRIMARY KEY (user_id, session_id)
+  turn_id TEXT NOT NULL,
+  sequence INTEGER NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+  display_kind TEXT NOT NULL DEFAULT 'text' CHECK (display_kind IN ('text', 'activity', 'question', 'warning', 'error')),
+  content TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (user_id, id)
 );
 
-CREATE TRIGGER IF NOT EXISTS tombstone_deleted_chat_session
-AFTER DELETE ON chat_sessions
-BEGIN
-  INSERT OR IGNORE INTO chat_session_tombstones (user_id, session_id, deleted_at)
-  VALUES (OLD.user_id, OLD.id, unixepoch());
-END;
+CREATE INDEX IF NOT EXISTS idx_chat_messages_v3_session_seq
+  ON chat_messages_v3(user_id, session_id, sequence ASC);
 
--- Durable per-session lease preventing two agent workers from loading and
--- overwriting the same conversation concurrently. Expired leases are safely
--- taken over by the next request.
-CREATE TABLE IF NOT EXISTS chat_session_write_locks (
-  user_id TEXT NOT NULL,
-  session_id TEXT NOT NULL,
-  claim_id TEXT NOT NULL,
-  claimed_until INTEGER NOT NULL,
-  PRIMARY KEY (user_id, session_id)
-);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_v3_turn
+  ON chat_messages_v3(user_id, turn_id);
 
 CREATE TABLE IF NOT EXISTS rate_limits (
   key TEXT NOT NULL PRIMARY KEY,

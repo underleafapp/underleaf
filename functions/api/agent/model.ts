@@ -1,5 +1,5 @@
 import type { Provider, Env, StreamChunk } from "./types"
-import { DEFAULT_MODELS, OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST, DEEPSEEK_BASE_URL, PREMIUM_AGENT_MODEL } from "./types"
+import { DEFAULT_MODELS, OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST, DEEPSEEK_BASE_URL, PREMIUM_AGENT_MODEL, PREMIUM_AGENT_MODELS } from "./types"
 import { stripImagesFromText } from "./messages"
 import { isSupportedAttachmentContentType } from "./media"
 import type { Logger } from "../utils/logger"
@@ -321,11 +321,12 @@ export function resolveAgentModel(
   const geminiKeys = getApiKeys(env, "gemini")
 
   if (userPlan === "premium") {
-    if (modelPreference !== "auto" && modelPreference !== PREMIUM_AGENT_MODEL) {
+    const selectedModel = modelPreference === "auto" ? PREMIUM_AGENT_MODEL : modelPreference
+    if (!PREMIUM_AGENT_MODELS.includes(selectedModel as typeof PREMIUM_AGENT_MODELS[number])) {
       return { ok: false, error: "MODEL_UNAVAILABLE" }
     }
     return openaiKeys.length > 0
-      ? { ok: true, provider: "openai", modelName: PREMIUM_AGENT_MODEL, apiKeys: openaiKeys }
+      ? { ok: true, provider: "openai", modelName: selectedModel, apiKeys: openaiKeys }
       : { ok: false, error: "MODEL_UNAVAILABLE" }
   }
 

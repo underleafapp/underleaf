@@ -48,6 +48,14 @@ describe("agent model routing", () => {
     })
   })
 
+  it("allows premium chat to choose GPT-5.4 Mini", () => {
+    expect(resolveAgentModel("gpt-5.4-mini", "premium", { OPENAI_API_KEY: "key" } as Env)).toMatchObject({
+      ok: true,
+      provider: "openai",
+      modelName: "gpt-5.4-mini",
+    })
+  })
+
   it("uses Gemini only when the free OpenAI route is unavailable", () => {
     expect(resolveAgentModel("auto", "free", { GEMINI_API_KEY: "gemini-key" } as Env)).toMatchObject({
       ok: true,

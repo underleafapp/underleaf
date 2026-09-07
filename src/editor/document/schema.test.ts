@@ -79,6 +79,20 @@ describe("UNDERLEAF_DOCUMENT_SCHEMA", () => {
     }).success).toBe(false)
   })
 
+  it("requires texExpression on equation nodes", () => {
+    const missingExpression = {
+      ...validDocument,
+      content: [{ id: "n-1", type: "equation", children: [{ text: "" }] }],
+    }
+    expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse(missingExpression).success).toBe(false)
+
+    const validEquation = {
+      ...validDocument,
+      content: [{ id: "n-1", type: "equation", texExpression: "E = mc^2", children: [{ text: "" }] }],
+    }
+    expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse(validEquation).success).toBe(true)
+  })
+
   it("createEmptyContent returns a single id-carrying paragraph", () => {
     const empty = createEmptyContent()
     expect(empty).toHaveLength(1)

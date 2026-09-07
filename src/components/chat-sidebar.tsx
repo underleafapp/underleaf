@@ -11,11 +11,14 @@ import { useDocumentStore } from "@/editor/document/store"
 import { CONTENT_SCHEMA, VARIABLE_SCHEMA, type PublishingSettings, type VariableDefinition } from "@/editor/document/schema"
 import { computeDocumentDigest } from "@/lib/document-digest"
 import { cn } from "@/lib/utils"
+import { useQueryClient } from "@tanstack/react-query"
 import { compilePlateToPdf } from "@/editor/export/typst/compile"
 import { CompileError } from "@/lib/compile-errors"
 
 export interface ChatSidebarProps {
   editor: PlateEditor
+  saveNow?: () => Promise<void>
+  saveBarrier?: () => Promise<{ success: boolean; version: number }>
   open: boolean
   onOpenChange: (open: boolean) => void
   mobileOpen?: boolean
@@ -23,9 +26,12 @@ export interface ChatSidebarProps {
   viewMode?: "editor" | "split" | "pdf"
   contentOnly?: boolean
   className?: string
+  sessionId?: string | null
+  onSessionIdChange?: (sessionId: string | null) => void
 }
 
-export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOpenChange, contentOnly = false, className }: ChatSidebarProps) {
+export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, mobileOpen, onMobileOpenChange, contentOnly = false, className, sessionId: requestedSessionId, onSessionIdChange: onRequestedSessionIdChange }: ChatSidebarProps) {
+  const queryClient = useQueryClient()
   const title = useDocumentStore((state) => state.title)
   const setTitle = useDocumentStore((state) => state.setTitle)
   const publishing = useDocumentStore((state) => state.publishing)
@@ -36,7 +42,25 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
   const contentRevision = useDocumentStore((state) => state.globalRevision)
   const cloudVersion = useDocumentStore((state) => state.cloudVersion)
   const [status, setStatus] = React.useState<"idle" | "thinking" | "waiting" | "compiling">("idle")
-  const [sessionId, setSessionId] = React.useState<string | null>(null)
+  const [sessionId, setSessionId] = React.useState<string | null>(requestedSessionId ?? null)
+
+  React.useEffect(() => {
+    if (requestedSessionId === undefined) return
+    setSessionId(requestedSessionId)
+  }, [requestedSessionId])
+
+  const handleSessionIdChange = React.useCallback((nextSessionId: string | null) => {
+    setSessionId(nextSessionId)
+    onRequestedSessionIdChange?.(nextSessionId)
+    void queryClient.invalidateQueries({ queryKey: ["chat-sessions"] })
+  }, [onRequestedSessionIdChange, queryClient])
+
+  const handleAgentStatusChange = React.useCallback((nextStatus: typeof status) => {
+    setStatus(nextStatus)
+    if (nextStatus === "idle" || nextStatus === "waiting") {
+      void queryClient.invalidateQueries({ queryKey: ["chat-sessions"] })
+    }
+  }, [queryClient])
 
   const applyOperation = React.useCallback((operation: PlateAgentOperation) => {
     const topLevel = editor.children as Value
@@ -64,7 +88,7 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
           break
         }
         case "removeNodes": {
-          const indices = (operation.nodeIds ?? []).map(indexOf).filter((index) => index >= 0).sort((a, b) => b - a)
+          const indices = (operation.nodeIds ?? []).map((id: string) => indexOf(id)).filter((index: number) => index >= 0).sort((a: number, b: number) => b - a)
           for (const index of indices) editor.tf.removeNodes({ at: [index] })
           break
         }
@@ -105,7 +129,7 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
           if (operation.publishing) setPublishing((previous) => ({ ...previous, ...operation.publishing }))
           break
         case "setVariables":
-          if (operation.variables) setVariables(operation.variables)
+          if (operation.variables) setVariables(operation.variables as any)
           break
       }
     })
@@ -141,21 +165,26 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
     return { content: editor.children as Value, title: state.title, publishing: state.publishing, variables: state.variables }
   }, [editor, setPublishing, setTitle, setVariables])
 
-  const compile = React.useCallback(async (nextTitle: string, nextPublishing: PublishingSettings) => {
+  const compile = React.useCallback(async (nextTitle: string, nextPublishing: PublishingSettings, nextContent?: Value, nextVariables?: VariableDefinition[]) => {
     try {
-      const result = await compilePlateToPdf(editor.children as Value, { title: nextTitle, publishing: nextPublishing, variables: useDocumentStore.getState().variables })
+      const compileContent = nextContent ?? (editor.children as Value)
+      const compileVariables = nextVariables ?? useDocumentStore.getState().variables
+      const result = await compilePlateToPdf(compileContent, { title: nextTitle, publishing: nextPublishing, variables: compileVariables })
       return { success: true, sourceMap: result.sourceMap, diagnostics: result.diagnostics }
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : "Compilation failed", sourceMap: error instanceof CompileError ? error.sourceMap : undefined, diagnostics: error instanceof CompileError ? error.diagnostics : undefined }
     }
-  }, [editor, variables])
+  }, [editor])
 
   const render = (isMobile = false) => (
-    <div className={cn("flex h-full min-h-0 flex-col overflow-hidden", contentOnly ? "bg-muted dark:bg-card" : "bg-background")}>
+    <div className={cn("flex h-full min-h-0 flex-col overflow-hidden", contentOnly ? "bg-background dark:bg-background" : "bg-background", className)}>
       {!contentOnly && <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2.5"><div className="flex items-center gap-2"><CursorIcon weight="fill" className="size-4 text-primary" /><span className="text-xs font-semibold">AI Agent</span><span className="text-[10px] text-muted-foreground">{status === "thinking" ? "Thinking…" : status === "compiling" ? "Compiling…" : ""}</span></div><Button variant="ghost" size="icon-xs" onClick={() => isMobile ? onMobileOpenChange?.(false) : onOpenChange(false)} aria-label="Close AI agent"><XIcon className="size-3.5" /></Button></div>}
       <AgentChat
+        editor={editor}
+        saveNow={saveNow}
+        saveBarrier={saveBarrier}
         sessionId={sessionId}
-        onSessionIdChange={setSessionId}
+        onSessionIdChange={handleSessionIdChange}
         content={editor.children as Value}
         title={title}
         publishing={publishing}
@@ -167,8 +196,8 @@ export function ChatSidebar({ editor, open, onOpenChange, mobileOpen, onMobileOp
         onVariablesChange={setVariables}
         documentRevision={contentRevision}
         documentCloudVersion={cloudVersion}
-        onStatusChange={setStatus}
-        onComplete={(nextTitle, nextPublishing) => compile(nextTitle, nextPublishing)}
+        onStatusChange={handleAgentStatusChange}
+        onComplete={(nextTitle, nextPublishing, nextContent, nextVariables) => compile(nextTitle, nextPublishing, nextContent, nextVariables)}
         draftId={draftId}
         embedded
         active={isMobile ? Boolean(mobileOpen) : open}

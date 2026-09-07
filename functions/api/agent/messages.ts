@@ -382,40 +382,104 @@ export function compactPastDocument(messages: any[], content?: unknown[]): any[]
   return [firstMsg, { role: "user", content: summaryText }, ...recentMessages]
 }
 
-export function extractCleanTitle(userMessage?: string): string {
+export function generateConversationTitle(userMessage?: string): string {
   if (!userMessage?.trim()) return "Untitled Chat"
-
-  let text = userMessage.trim()
-  text = text.replace(/--- From:[^\n]*?---/gi, "").trim()
-  text = text.replace(IMAGE_REFERENCE_LINE_RE, "").trim()
-  text = text.replace(/```[\s\S]*?```/g, "").trim()
-  text = text.replace(/^(do all of these|please|create a|write a|make a|generate a|build a|help with|can you|i want to|add a|add)\s+/i, "").trim()
-
-  const titleMatch = text.match(/^(?:title|assignment|subject|lab|report):\s*([^\n]+)/i)
-  if (titleMatch && titleMatch[1]?.trim()) {
-    const raw = titleMatch[1].trim()
-    if (raw.length <= 50) return raw.charAt(0).toUpperCase() + raw.slice(1)
-  }
-
-  const lines = text.split("\n").map(l => l.trim()).filter(Boolean)
+  const lines = userMessage.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   const firstLine = lines[0] || ""
+  if (!firstLine) return "Untitled Chat"
+  const normalized = firstLine.replace(/\s+/g, " ").trim()
+  return normalized.slice(0, 80) || "Untitled Chat"
+}
 
-  if (firstLine && firstLine.length <= 60 && !/[{}[\]]/.test(firstLine)) {
-    const cleaned = firstLine.replace(/^(document|assignment|report|lab report):\s*/i, "").trim()
-    if (cleaned) return cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+export const extractCleanTitle = generateConversationTitle
+
+export interface ChatMessageRecordV3 {
+  userId: string
+  id: string
+  sessionId: string
+  turnId: string
+  sequence: number
+  role: "user" | "assistant"
+  displayKind: "text" | "activity" | "question" | "warning" | "error"
+  content: string
+  createdAt: number
+}
+
+export async function insertChatMessageV3(
+  db: D1Database,
+  message: {
+    userId: string
+    id: string
+    sessionId: string
+    turnId: string
+    role: "user" | "assistant"
+    displayKind?: "text" | "activity" | "question" | "warning" | "error"
+    content: string | unknown
+  },
+): Promise<ChatMessageRecordV3> {
+  const displayKind = message.displayKind ?? "text"
+  const contentStr = typeof message.content === "string" ? message.content : JSON.stringify(message.content)
+  const countRow = await db.prepare(
+    "SELECT COALESCE(MAX(sequence), 0) AS max_seq FROM chat_messages_v3 WHERE user_id = ? AND session_id = ?",
+  ).bind(message.userId, message.sessionId).first<{ max_seq?: number }>()
+  const sequence = (countRow?.max_seq ?? 0) + 1
+
+  await db.prepare(
+    `INSERT INTO chat_messages_v3 (user_id, id, session_id, turn_id, sequence, role, display_kind, content, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, unixepoch())`,
+  ).bind(
+    message.userId,
+    message.id,
+    message.sessionId,
+    message.turnId,
+    sequence,
+    message.role,
+    displayKind,
+    contentStr,
+  ).run()
+
+  return {
+    userId: message.userId,
+    id: message.id,
+    sessionId: message.sessionId,
+    turnId: message.turnId,
+    sequence,
+    role: message.role,
+    displayKind,
+    content: contentStr,
+    createdAt: Date.now(),
   }
+}
 
-  if (firstLine) {
-    let promptText = firstLine.replace(/\b(that|which|to|for|with|and|by|using)\b.*$/i, "").trim()
-    if (!promptText) promptText = firstLine
-    const words = promptText.split(/\s+/).slice(0, 5)
-    let summary = words.join(" ")
-    summary = summary.replace(/\b(a|an|the|and|or|to|for|in|of|with|on|by|that|is|are)\b$/i, "").trim()
-    if (summary.length < firstLine.length) summary += "…"
-    return summary.charAt(0).toUpperCase() + summary.slice(1)
-  }
+export async function getSessionVisibleMessagesV3(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+): Promise<Array<{
+  id: string
+  turnId: string
+  sequence: number
+  role: "user" | "assistant"
+  displayKind: "text" | "activity" | "question" | "warning" | "error"
+  content: string
+  createdAt: number
+}>> {
+  const rows = await db.prepare(
+    `SELECT id, turn_id, sequence, role, display_kind, content, created_at
+     FROM chat_messages_v3
+     WHERE user_id = ? AND session_id = ?
+     ORDER BY sequence ASC`,
+  ).bind(userId, sessionId).all<Record<string, unknown>>()
 
-  return "Untitled Chat"
+  return (rows.results ?? []).map((row) => ({
+    id: String(row.id),
+    turnId: String(row.turn_id),
+    sequence: Number(row.sequence),
+    role: row.role === "assistant" ? "assistant" : "user",
+    displayKind: (row.display_kind as any) || "text",
+    content: String(row.content ?? ""),
+    createdAt: Number(row.created_at ?? 0) * 1000,
+  }))
 }
 
 export function generateAccomplishmentSummary(session: { messages?: any[]; title?: string }): string {

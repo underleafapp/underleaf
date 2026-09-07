@@ -84,9 +84,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { TooltipProvider } from "@/components/ui/plate/tooltip"
 import { useDocumentStore } from "@/editor/document/store"
-import { useEditorUIStore } from "@/lib/editor-ui-store"
+import { DEFAULT_WORKSPACE_PANELS, useEditorUIStore } from "@/lib/editor-ui-store"
 import type { UnderleafDocument } from "@/editor/document/schema"
 import { Route } from "./new"
+
+function workspaceWithEditor() {
+  return [
+    ...DEFAULT_WORKSPACE_PANELS.map((panel) => ({ ...panel, tabs: [...panel.tabs] })),
+    { id: "editor-panel", tabs: ["editor"] as const, activeTab: "editor" as const },
+  ]
+}
 
 function seededDocument(): UnderleafDocument {
   return {
@@ -149,7 +156,7 @@ beforeEach(() => {
     createdAt: null,
     cloudVersion: undefined,
   })
-  useEditorUIStore.setState({ rightSidebarOpen: true, rightSidebarTab: "preview" })
+  useEditorUIStore.setState({ workspacePanels: workspaceWithEditor() })
 })
 
 function renderPage(strictMode = false) {
@@ -273,12 +280,12 @@ describe("/new route", () => {
     expect(screen.getByText("Existing content")).toBeInTheDocument()
   })
 
-  it("renders the right side panel and AI Agent toggle", async () => {
-    const { container } = renderPage()
-    expect(await screen.findByRole("button", { name: "AI agent panel" })).toBeInTheDocument()
+  it("starts with separate AI Agent and Preview panels while the editor is absent", async () => {
+    useEditorUIStore.setState({ workspacePanels: DEFAULT_WORKSPACE_PANELS.map((panel) => ({ ...panel, tabs: [...panel.tabs] })) })
+    renderPage()
 
-    // Initially sidebar is closed (or open depending on state)
-    const aside = container.querySelector("[data-slot='right-sidebar']")
-    expect(aside).toBeInTheDocument()
+    expect(await screen.findByRole("region", { name: "AI Agent panel" })).toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Preview panel" })).toBeInTheDocument()
+    expect(screen.queryByRole("tab", { name: "Editor" })).not.toBeInTheDocument()
   })
 })

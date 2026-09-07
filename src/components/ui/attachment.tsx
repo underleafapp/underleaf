@@ -42,7 +42,14 @@ function Attachment({
       data-orientation={orientation}
       className={cn(attachmentVariants({ size, orientation }), className)}
       {...props}
-    />
+    >
+      {state === "uploading" && (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+          <span className="attachment-upload-shimmer absolute inset-y-0 w-1/2" />
+        </span>
+      )}
+      {props.children}
+    </div>
   )
 }
 

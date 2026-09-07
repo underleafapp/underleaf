@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { FolderTreeItem as FolderTreeItemType, FolderColor } from "@/types/folder"
 import type { DraftMeta } from "@/editor/document/repository"
+import type { SessionListItem } from "@/types/session"
 import { SidebarDocItem } from "@/components/sidebar/sidebar-doc-item"
 import { cn } from "@/lib/utils"
 
@@ -45,6 +46,12 @@ export interface FolderTreeItemProps {
   onChangeFolderColor: (folderId: string, color: FolderColor | null) => void
   onDeleteFolder: (folderId: string) => void
   onDropDraftToFolder?: (draftId: string, targetFolderId: string) => void
+  chatSessionsByDraftId?: Map<string, SessionListItem[]>
+  expandedDocumentIds?: Set<string>
+  activeChatId?: string | null
+  onToggleDocumentExpanded?: (draftId: string) => void
+  onSelectChat?: (draftId: string, chatId: string) => void
+  onNewChat?: (draftId: string) => void
 }
 
 const COLOR_CLASSES: Record<FolderColor, { text: string; bg: string; dot: string }> = {
@@ -86,6 +93,12 @@ export function FolderTreeItem({
   onChangeFolderColor,
   onDeleteFolder,
   onDropDraftToFolder,
+  chatSessionsByDraftId,
+  expandedDocumentIds,
+  activeChatId,
+  onToggleDocumentExpanded,
+  onSelectChat,
+  onNewChat,
 }: FolderTreeItemProps) {
   const pinnedIdSet = useMemo(() => new Set(pinnedIds), [pinnedIds])
   const [isDragOver, setIsDragOver] = useState(false)
@@ -276,6 +289,12 @@ export function FolderTreeItem({
               onChangeFolderColor={onChangeFolderColor}
               onDeleteFolder={onDeleteFolder}
               onDropDraftToFolder={onDropDraftToFolder}
+              chatSessionsByDraftId={chatSessionsByDraftId}
+              expandedDocumentIds={expandedDocumentIds}
+              activeChatId={activeChatId}
+              onToggleDocumentExpanded={onToggleDocumentExpanded}
+              onSelectChat={onSelectChat}
+              onNewChat={onNewChat}
             />
           ))}
 
@@ -291,6 +310,12 @@ export function FolderTreeItem({
                 onRename={() => onRenameDraft(doc)}
                 onDuplicate={() => onDuplicateDraft(doc)}
                 onDelete={() => onDeleteDraft(doc)}
+                chats={chatSessionsByDraftId?.get(doc.id) ?? []}
+                activeChatId={activeChatId}
+                isExpanded={expandedDocumentIds?.has(doc.id) ?? false}
+                onToggleExpand={() => onToggleDocumentExpanded?.(doc.id)}
+                onSelectChat={(chatId) => onSelectChat?.(doc.id, chatId)}
+                onNewChat={() => onNewChat?.(doc.id)}
               />
             </div>
           ))}

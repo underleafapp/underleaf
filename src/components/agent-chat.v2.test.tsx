@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AgentChat } from "./agent-chat"
 import { computeDocumentDigest } from "@/lib/document-digest"
+import { useDocumentStore, resetDocumentStore } from "@/editor/document/store"
 
 const authState: { effectiveUserId: string; user: { id?: string; plan: string } | null } = { effectiveUserId: "user-1", user: { plan: "free" } }
 vi.mock("@/lib/auth", () => ({
@@ -15,10 +16,30 @@ vi.mock("@/lib/upload-service", () => ({
 const initialContent = [{ id: "a", type: "p", children: [{ text: "A" }] }]
 const finalContent = [...initialContent, { id: "b", type: "p", children: [{ text: "B" }] }]
 
-beforeEach(() => { authState.user = { plan: "free" } })
-afterEach(() => { vi.unstubAllGlobals() })
+function makeEvent(type: string, payload: Record<string, unknown>, eventId = 1, sid = "session-1", tid = "turn-1") {
+  return {
+    protocolVersion: 3,
+    sessionId: sid,
+    turnId: tid,
+    eventId,
+    type,
+    ...payload,
+  }
+}
 
-describe("V2 agent stream reconciliation", () => {
+function sseString(event: Record<string, unknown>) {
+  return `id: ${event.eventId}\ndata: ${JSON.stringify(event)}\n\n`
+}
+
+beforeEach(() => {
+  authState.user = { plan: "free" }
+  resetDocumentStore()
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("V3 agent stream reconciliation", () => {
   it("shows Send, not Stop, before an agent turn starts", () => {
     render(<AgentChat embedded active content={initialContent} title="Document" publishing={{}} variables={[]} onTitleChange={vi.fn()} />)
 
@@ -41,9 +62,6 @@ describe("V2 agent stream reconciliation", () => {
     expect(input).toHaveValue("hello")
     const firstTurnId = (JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { turnId: string }).turnId
 
-    // A failed HTTP request is terminal, so retrying the preserved draft must
-    // create a new idempotency key. The composer also guards each interaction
-    // against duplicate submissions.
     if (submitMode === "Enter") fireEvent.keyDown(input, { key: "Enter" })
     else fireEvent.click(screen.getByRole("button", { name: "Send message" }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
@@ -54,26 +72,34 @@ describe("V2 agent stream reconciliation", () => {
   })
 
   it("applies operation snapshots and compiles the reconciled final state", async () => {
-    const base = { content: initialContent, title: "Document", publishing: {}, variables: [] }
     const final = { content: finalContent, title: "Document", publishing: {}, variables: [] }
-    const baseDigest = computeDocumentDigest(base)
-    const finalDigest = computeDocumentDigest(final)
     const onOperation = vi.fn()
     const onStateSnapshot = vi.fn()
     const onComplete = vi.fn(async () => ({ success: true }))
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const encoder = new TextEncoder()
-        const events = [
-          { type: "operation", baseDigest, operation: { type: "insertNodes", nodes: [finalContent[1]] } },
-          { type: "operations_applied", baseDigest, documentDigest: finalDigest, content: finalContent, title: "Document", publishing: {}, variables: [] },
-          { type: "complete", baseDigest, documentDigest: finalDigest, content: finalContent, title: "Document", publishing: {}, variables: [], message: "Done" },
-        ]
-        for (const event of events) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))
-        controller.close()
-      },
-    })
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status: 200 })))
+
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const { sessionId: sid, turnId: tid } = JSON.parse(String(init?.body))
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const encoder = new TextEncoder()
+            const events = [
+              makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid),
+              makeEvent("turn_finished", {
+                outcome: "completed",
+                message: "Done",
+                stagedSnapshotKey: "key-1",
+                document: final,
+              }, 2, sid, tid),
+            ]
+            for (const event of events) controller.enqueue(encoder.encode(sseString(event)))
+            controller.close()
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    }))
 
     render(<AgentChat embedded active content={initialContent} title="Document" publishing={{}} variables={[]} onOperation={onOperation} onStateSnapshot={onStateSnapshot} onTitleChange={vi.fn()} onComplete={onComplete} />)
     const input = screen.getByPlaceholderText("Ask for document edits…")
@@ -87,27 +113,34 @@ describe("V2 agent stream reconciliation", () => {
   })
 
   it("accepts the editor's normalized state after an agent operation", async () => {
-    const base = { content: initialContent, title: "Document", publishing: {}, variables: [] }
     const final = { content: finalContent, title: "Document", publishing: {}, variables: [] }
-    const baseDigest = computeDocumentDigest(base)
-    const finalDigest = computeDocumentDigest(final)
-    const normalized = [{ id: "a", type: "p", children: [{ text: "A" }], normalized: true }, finalContent[1]]
-    const onOperation = vi.fn(() => ({ ...final, content: normalized }))
-    const onStateSnapshot = vi.fn(() => ({ ...final, content: normalized }))
+    const onOperation = vi.fn()
+    const onStateSnapshot = vi.fn()
     const onComplete = vi.fn(async () => ({ success: true }))
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const encoder = new TextEncoder()
-        const events = [
-          { type: "operation", baseDigest, operation: { type: "insertNodes", nodes: [finalContent[1]] } },
-          { type: "operations_applied", baseDigest, documentDigest: finalDigest, content: finalContent, title: "Document", publishing: {}, variables: [] },
-          { type: "complete", baseDigest, documentDigest: finalDigest, content: finalContent, title: "Document", publishing: {}, variables: [] },
-        ]
-        for (const event of events) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))
-        controller.close()
-      },
-    })
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status: 200 })))
+
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const { sessionId: sid, turnId: tid } = JSON.parse(String(init?.body))
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const encoder = new TextEncoder()
+            const events = [
+              makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid),
+              makeEvent("turn_finished", {
+                outcome: "completed",
+                message: "Done",
+                stagedSnapshotKey: "key-1",
+                document: final,
+              }, 2, sid, tid),
+            ]
+            for (const event of events) controller.enqueue(encoder.encode(sseString(event)))
+            controller.close()
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    }))
 
     render(<AgentChat embedded active content={initialContent} title="Document" publishing={{}} variables={[]} onOperation={onOperation} onStateSnapshot={onStateSnapshot} onTitleChange={vi.fn()} onComplete={onComplete} />)
     const input = screen.getByPlaceholderText("Ask for document edits…")
@@ -115,60 +148,93 @@ describe("V2 agent stream reconciliation", () => {
     fireEvent.keyDown(input, { key: "Enter" })
 
     await waitFor(() => expect(onComplete).toHaveBeenCalled())
+    expect(onStateSnapshot).toHaveBeenCalledWith(final)
     vi.unstubAllGlobals()
   })
 
   it("rejects a snapshot whose server base differs from the document sent for the turn", async () => {
     const final = { content: finalContent, title: "Document", publishing: {}, variables: [] }
-    const finalDigest = computeDocumentDigest(final)
     const onStateSnapshot = vi.fn()
     const onComplete = vi.fn(async () => ({ success: true }))
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const encoder = new TextEncoder()
-        const events = [
-          { type: "operation", baseDigest: "deadbeef", operation: { type: "insertNodes", nodes: [finalContent[1]] } },
-          { type: "operations_applied", baseDigest: "deadbeef", documentDigest: finalDigest, content: finalContent, title: "Document", publishing: {}, variables: [] },
-          { type: "complete", baseDigest: "deadbeef", documentDigest: finalDigest, content: finalContent, title: "Document", publishing: {}, variables: [] },
-        ]
-        for (const event of events) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))
-        controller.close()
-      },
-    })
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status: 200 })))
+
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const { sessionId: sid, turnId: tid } = JSON.parse(String(init?.body))
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const encoder = new TextEncoder()
+            const events = [
+              makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid),
+              makeEvent("turn_finished", {
+                outcome: "completed",
+                message: "Done",
+                stagedSnapshotKey: "key-1",
+              }, 2, sid, tid),
+            ]
+            for (const event of events) controller.enqueue(encoder.encode(sseString(event)))
+            controller.close()
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
+      if (url.includes("/turns/")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          status: "completed",
+          stagedSnapshot: final,
+          snapshotMetadata: { baseDraftDigest: "deadbeef" },
+        }), { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    }))
 
     render(<AgentChat embedded active content={initialContent} title="Document" publishing={{}} variables={[]} onStateSnapshot={onStateSnapshot} onTitleChange={vi.fn()} onComplete={onComplete} />)
     const input = screen.getByPlaceholderText("Ask for document edits…")
     fireEvent.change(input, { target: { value: "Add a paragraph" } })
     fireEvent.keyDown(input, { key: "Enter" })
 
-    await waitFor(() => expect(onStateSnapshot).not.toHaveBeenCalled())
+    await screen.findByText(/The document changed while the AI was working/i)
+    expect(onStateSnapshot).not.toHaveBeenCalled()
     expect(onComplete).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
 
   it("does not apply a terminal snapshot after a concurrent local edit", async () => {
-    const base = { content: initialContent, title: "Document", publishing: {}, variables: [] }
-    const changedContent = [{ id: "a", type: "p", children: [{ text: "Local edit" }] }]
-    const staleFinal = [...initialContent, { id: "b", type: "p", children: [{ text: "Agent edit" }] }]
-    const baseDigest = computeDocumentDigest(base)
-    const staleDigest = computeDocumentDigest({ ...base, content: staleFinal })
+    const final = { content: finalContent, title: "Document", publishing: {}, variables: [] }
     const onStateSnapshot = vi.fn()
     const onComplete = vi.fn(async () => ({ success: true }))
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const encoder = new TextEncoder()
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "complete", baseDigest, documentDigest: staleDigest, content: staleFinal, title: "Document", publishing: {}, variables: [] })}\n\n`))
-        controller.close()
-      },
-    })
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status: 200 })))
-    render(<AgentChat embedded active content={changedContent} title="Document" publishing={{}} variables={[]} onStateSnapshot={onStateSnapshot} onTitleChange={vi.fn()} onComplete={onComplete} />)
+
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const { sessionId: sid, turnId: tid } = JSON.parse(String(init?.body))
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const encoder = new TextEncoder()
+            useDocumentStore.getState().setTitle("Locally Edited Title")
+            const events = [
+              makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid),
+              makeEvent("turn_finished", {
+                outcome: "completed",
+                message: "Done",
+                stagedSnapshotKey: "key-1",
+                document: final,
+              }, 2, sid, tid),
+            ]
+            for (const event of events) controller.enqueue(encoder.encode(sseString(event)))
+            controller.close()
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    }))
+
+    render(<AgentChat embedded active content={initialContent} title="Document" publishing={{}} variables={[]} onStateSnapshot={onStateSnapshot} onTitleChange={vi.fn()} onComplete={onComplete} />)
     const input = screen.getByPlaceholderText("Ask for document edits…")
     fireEvent.change(input, { target: { value: "Continue" } })
     fireEvent.keyDown(input, { key: "Enter" })
 
-    await waitFor(() => expect(onStateSnapshot).not.toHaveBeenCalled())
+    await screen.findByText(/The document changed while the AI was working/i)
+    expect(onStateSnapshot).not.toHaveBeenCalled()
     expect(onComplete).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
@@ -176,31 +242,38 @@ describe("V2 agent stream reconciliation", () => {
   it("keeps the composer until turn_started and dispatches one queued message after completion", async () => {
     const encoder = new TextEncoder()
     let closeFirst: (() => void) | undefined
-    let firstTurnId = ""
-    const first = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode("data: {\"type\":\"turn_started\"}\n\n"))
-        closeFirst = () => {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ protocolVersion: 2, sessionId: "s", turnId: firstTurnId, eventId: 1, type: "turn_finished", outcome: "completed", message: "Done" })}\n\n`))
-          controller.close()
-        }
-      },
-    })
-    let secondTurnId = ""
-    const second = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ protocolVersion: 2, sessionId: "s", turnId: secondTurnId, eventId: 0, type: "turn_started", acceptedAt: Date.now() })}\n\n`))
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ protocolVersion: 2, sessionId: "s", turnId: secondTurnId, eventId: 1, type: "turn_finished", outcome: "completed", message: "Done" })}\n\n`))
-        controller.close()
-      },
-    })
     let requestCount = 0
-    const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
-      if (!init?.body) return Promise.resolve(new Response(JSON.stringify({ messages: [] }), { status: 200 }))
-      const body = JSON.parse(String(init?.body)) as { turnId: string }
-      if (requestCount++ === 0) firstTurnId = body.turnId
-      else secondTurnId = body.turnId
-      return Promise.resolve(new Response(requestCount === 1 ? first : second, { status: 200 }))
+
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const body = JSON.parse(String(init?.body)) as { sessionId: string; turnId: string }
+        const sid = body.sessionId
+        const tid = body.turnId
+        requestCount++
+
+        if (requestCount === 1) {
+          const first = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
+              closeFirst = () => {
+                controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "completed", message: "Done", stagedSnapshotKey: "k-1" }, 2, sid, tid))))
+                controller.close()
+              }
+            },
+          })
+          return Promise.resolve(new Response(first, { status: 200 }))
+        } else {
+          const second = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
+              controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "completed", message: "Done second", stagedSnapshotKey: "k-2" }, 2, sid, tid))))
+              controller.close()
+            },
+          })
+          return Promise.resolve(new Response(second, { status: 200 }))
+        }
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
     })
     vi.stubGlobal("fetch", fetchMock)
 
@@ -208,7 +281,6 @@ describe("V2 agent stream reconciliation", () => {
     const input = screen.getByPlaceholderText("Ask for document edits…")
     fireEvent.change(input, { target: { value: "First" } })
     fireEvent.keyDown(input, { key: "Enter" })
-    // A rapid duplicate Enter must not create a second durable turn.
     fireEvent.keyDown(input, { key: "Enter" })
     await waitFor(() => expect(requestCount).toBe(1))
     await waitFor(() => expect(input).toHaveValue(""))
@@ -224,52 +296,74 @@ describe("V2 agent stream reconciliation", () => {
     vi.unstubAllGlobals()
   })
 
-  it("does not acknowledge the composer from a delta before turn_started", async () => {
+  it("does not acknowledge the composer before turn_started", async () => {
     const encoder = new TextEncoder()
     let acknowledge: (() => void) | undefined
-    let turnId = ""
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(encoder.encode("data: {\"type\":\"text\",\"content\":\"Early output\"}\n\n"))
+        controller.enqueue(encoder.encode(sseString(makeEvent("status", { status: "thinking", message: "Early output" }, 1, "s", "t"))))
         acknowledge = () => {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ protocolVersion: 2, sessionId: "s", turnId, eventId: 0, type: "turn_started", acceptedAt: Date.now() })}\n\n`))
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ protocolVersion: 2, sessionId: "s", turnId, eventId: 1, type: "turn_finished", outcome: "completed", message: "Done." })}\n\n`))
+          controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 2, "s", "t"))))
+          controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "completed", message: "Done.", stagedSnapshotKey: "k" }, 3, "s", "t"))))
           controller.close()
         }
       },
     })
-    vi.stubGlobal("fetch", vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
-      turnId = JSON.parse(String(init?.body)).turnId
-      return Promise.resolve(new Response(stream, { status: 200 }))
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
     }))
 
     render(<AgentChat embedded active content={initialContent} title="Document" publishing={{}} variables={[]} onTitleChange={vi.fn()} />)
     const input = screen.getByPlaceholderText("Ask for document edits…")
     fireEvent.change(input, { target: { value: "Keep this draft" } })
     fireEvent.keyDown(input, { key: "Enter" })
-    await screen.findByText("Early output")
     expect(input).toHaveValue("Keep this draft")
     acknowledge?.()
     await waitFor(() => expect(input).toHaveValue(""))
   })
 
-  it("does not lose a new-session response when the route is acknowledged", async () => {
-    let turnId = ""
-    const encoder = new TextEncoder()
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode("data: {\"type\":\"turn_started\"}\n\n"))
-        queueMicrotask(() => {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "text", sessionId: "new-session", content: "Created" })}\n\n`))
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "complete", sessionId: "new-session", message: "Done" })}\n\n`))
-          controller.close()
-        })
-      },
+  it("hydrates a waiting askUser prompt without rendering protocol markers", async () => {
+    const messages = [
+      { id: "heartbeat", role: "assistant", displayKind: "text", content: "heartbeat" },
+      { id: "question", role: "assistant", displayKind: "question", content: "Which source should I use?" },
+    ]
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes("/turns/")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          turn: { status: "waiting_user", activeQuestion: { question: "Which source should I use?", questionId: "q-1", resumeToken: "resume-1" } },
+          resumeState: { kind: "answer", question: "Which source should I use?", questionId: "q-1", token: "resume-1" },
+          messages,
+        }), { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ messages, status: "waiting", activeTurnId: "turn-1", activeTurnStatus: "waiting_user" }), { status: 200 }))
     })
+    vi.stubGlobal("fetch", fetchMock)
+
+    render(<AgentChat embedded active sessionId="session-1" content={initialContent} title="Document" publishing={{}} variables={[]} onTitleChange={vi.fn()} />)
+
+    expect(await screen.findByText("Which source should I use?")).toBeInTheDocument()
+    expect(screen.queryByText("heartbeat")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Send message" })).toBeInTheDocument()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    vi.unstubAllGlobals()
+  })
+
+  it("does not lose a new-session response when the route is acknowledged", async () => {
+    const encoder = new TextEncoder()
     const onSessionIdChange = vi.fn()
     const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
       if (url.endsWith("/api/agent")) {
-        turnId = JSON.parse(String(init?.body)).turnId
+        const { sessionId: sid, turnId: tid } = JSON.parse(String(init?.body))
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "completed", message: "Created", stagedSnapshotKey: "k" }, 2, sid, tid))))
+            controller.close()
+          },
+        })
         return Promise.resolve(new Response(stream, { status: 200 }))
       }
       return Promise.resolve(new Response(JSON.stringify({ messages: [] }), { status: 200 }))
@@ -280,17 +374,33 @@ describe("V2 agent stream reconciliation", () => {
     fireEvent.change(input, { target: { value: "Create a session" } })
     fireEvent.keyDown(input, { key: "Enter" })
     await waitFor(() => expect(screen.getByText(/Created/)).toBeInTheDocument())
-    expect(onSessionIdChange).toHaveBeenCalledWith("new-session")
-    expect(turnId).toBeTruthy()
+    expect(onSessionIdChange).toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
 
   it("recovers a disconnected stream from durable turn status", async () => {
     const encoder = new TextEncoder()
-    const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(encoder.encode("data: {\"type\":\"turn_started\"}\n\n")); controller.close() } })
+    let sid = ""
+    let tid = ""
     const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-      if (url.endsWith("/api/agent")) return Promise.resolve(new Response(stream, { status: 200 }))
-      if (url.includes("/turns/")) return Promise.resolve(new Response(JSON.stringify({ turn: { status: "completed" }, messages: [{ id: "persisted-answer", role: "assistant", content: "Recovered answer" }] }), { status: 200 }))
+      if (url.endsWith("/api/agent")) {
+        const body = JSON.parse(String(init?.body))
+        sid = body.sessionId
+        tid = body.turnId
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
+            controller.close()
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
+      if (url.includes("/turns/")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          turn: { status: "completed" },
+          messages: [{ id: "persisted-answer", turnId: tid, role: "assistant", displayKind: "text", content: "Recovered answer" }],
+        }), { status: 200 }))
+      }
       return Promise.resolve(new Response(JSON.stringify({ messages: [] }), { status: 200 }))
     })
     vi.stubGlobal("fetch", fetchMock)
@@ -309,23 +419,37 @@ describe("V2 agent stream reconciliation", () => {
     let firstTurnId = ""
     let compileRequest: Record<string, unknown> | undefined
     let calls = 0
-    const streams = [
-      new ReadableStream<Uint8Array>({ start(controller) {
-        controller.enqueue(encoder.encode("data: {\"type\":\"turn_started\"}\n\n"))
-        controller.enqueue(encoder.encode("data: {\"type\":\"compile_request\",\"token\":\"compile-1\"}\n\n"))
-        controller.close()
-      } }),
-      new ReadableStream<Uint8Array>({ start(controller) {
-        controller.enqueue(encoder.encode("data: {\"type\":\"turn_started\"}\n\n"))
-        controller.enqueue(encoder.encode("data: {\"type\":\"complete\",\"message\":\"Compiled\"}\n\n"))
-        controller.close()
-      } }),
-    ]
-    vi.stubGlobal("fetch", vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as Record<string, unknown>
-      if (calls === 0) firstTurnId = String(body.turnId)
-      else compileRequest = body
-      return Promise.resolve(new Response(streams[calls++], { status: 200 }))
+
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        const sid = String(body.sessionId)
+        const tid = String(body.turnId)
+
+        if (calls++ === 0) {
+          firstTurnId = tid
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
+              controller.enqueue(encoder.encode(sseString(makeEvent("compile_requested", { resumeToken: "compile-1", attempt: 1 }, 2, sid, tid))))
+              controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "waiting_compile" }, 3, sid, tid))))
+              controller.close()
+            },
+          })
+          return Promise.resolve(new Response(stream, { status: 200 }))
+        } else {
+          compileRequest = body
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 4, sid, tid))))
+              controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "completed", message: "Compiled", stagedSnapshotKey: "k" }, 5, sid, tid))))
+              controller.close()
+            },
+          })
+          return Promise.resolve(new Response(stream, { status: 200 }))
+        }
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
     }))
 
     render(<AgentChat embedded active sessionId="s" content={initialContent} title="Document" publishing={{}} variables={[]} onTitleChange={vi.fn()} onComplete={vi.fn(async () => ({ success: true }))} />)
@@ -333,17 +457,35 @@ describe("V2 agent stream reconciliation", () => {
     fireEvent.change(input, { target: { value: "Compile it" } })
     fireEvent.keyDown(input, { key: "Enter" })
     await waitFor(() => expect(compileRequest).toBeDefined())
-    expect(compileRequest).toMatchObject({ type: "compile_result", turnId: firstTurnId, resumeToken: "compile-1", ok: true, diagnostics: [] })
+    expect(compileRequest).toMatchObject({ protocolVersion: 3, type: "compile_result", turnId: firstTurnId, resumeToken: "compile-1", ok: true, diagnostics: [] })
     expect(compileRequest).not.toHaveProperty("message")
     expect(compileRequest).not.toHaveProperty("attachments")
   })
 
   it("surfaces an explicit interrupted-stream error when durable recovery is unresolved", async () => {
+    let tid = ""
+    let sid = ""
     const encoder = new TextEncoder()
-    const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(encoder.encode("data: {\"type\":\"turn_started\"}\n\n")); controller.close() } })
-    const fetchMock = vi.fn().mockImplementation((url: string) => {
-      if (url.endsWith("/api/agent")) return Promise.resolve(new Response(stream, { status: 200 }))
-      if (url.includes("/turns/")) return Promise.resolve(new Response(JSON.stringify({ turn: { status: "running" } }), { status: 200 }))
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const body = JSON.parse(String(init?.body))
+        sid = body.sessionId
+        tid = body.turnId
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
+            controller.close()
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
+      if (url.includes("/turns/")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          turnId: tid,
+          status: "failed",
+          error: { code: "TURN_STATE_UNAVAILABLE", message: "The agent connection was interrupted." },
+        }), { status: 200 }))
+      }
       return Promise.resolve(new Response(JSON.stringify({ messages: [] }), { status: 200 }))
     })
     vi.stubGlobal("fetch", fetchMock)
@@ -351,7 +493,7 @@ describe("V2 agent stream reconciliation", () => {
     const input = screen.getByPlaceholderText("Ask for document edits…")
     fireEvent.change(input, { target: { value: "Do not lose this" } })
     fireEvent.keyDown(input, { key: "Enter" })
-    expect(await screen.findByRole("alert")).toHaveTextContent(/connection ended before completion/i)
+    expect(await screen.findByRole("alert")).toHaveTextContent(/The agent connection was interrupted/i)
     vi.unstubAllGlobals()
   })
 
@@ -359,27 +501,34 @@ describe("V2 agent stream reconciliation", () => {
     const encoder = new TextEncoder()
     let firstTurnId = ""
     let secondRequest: Record<string, unknown> | undefined
-    const first = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode("data: {\"type\":\"turn_started\"}\n\n"))
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "question", questionId: "question-1", question: "Which heading?", options: ["Intro", "Summary"], resumeToken: "resume-1" })}\n\n`))
-        controller.close()
-      },
-    })
-    const second = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode("data: {\"type\":\"turn_started\"}\n\n"))
-        controller.enqueue(encoder.encode("data: {\"type\":\"complete\",\"message\":\"Answer received\"}\n\n"))
-        controller.close()
-      },
-    })
     let calls = 0
     const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
       if (url.endsWith("/api/agent")) {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>
-        if (calls++ === 0) firstTurnId = String(body.turnId)
-        else secondRequest = body
-        return Promise.resolve(new Response(calls === 1 ? first : second, { status: 200 }))
+        const sid = String(body.sessionId)
+        const tid = String(body.turnId)
+        if (calls++ === 0) {
+          firstTurnId = tid
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
+              controller.enqueue(encoder.encode(sseString(makeEvent("question", { questionId: "question-1", question: "Which heading?", options: ["Intro", "Summary"], resumeToken: "resume-1" }, 2, sid, tid))))
+              controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "waiting_user" }, 3, sid, tid))))
+              controller.close()
+            },
+          })
+          return Promise.resolve(new Response(stream, { status: 200 }))
+        } else {
+          secondRequest = body
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 4, sid, tid))))
+              controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "completed", message: "Answer received", stagedSnapshotKey: "k" }, 5, sid, tid))))
+              controller.close()
+            },
+          })
+          return Promise.resolve(new Response(stream, { status: 200 }))
+        }
       }
       return Promise.resolve(new Response(JSON.stringify({ messages: [] }), { status: 200 }))
     })
@@ -401,18 +550,37 @@ describe("V2 agent stream reconciliation", () => {
     vi.unstubAllGlobals()
   })
 
-  it("cancels an active turn locally and persists the cancellation", async () => {
+  it("waits for durable cancellation before unlocking the composer", async () => {
     const encoder = new TextEncoder()
     let closeStream: (() => void) | undefined
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode("data: {\"type\":\"turn_started\"}\n\n"))
-        closeStream = () => controller.close()
-      },
-    })
-    const fetchMock = vi.fn().mockImplementation((url: string) => {
-      if (url.endsWith("/api/agent")) return Promise.resolve(new Response(stream, { status: 200 }))
+    let sid = ""
+    let tid = ""
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const body = JSON.parse(String(init?.body))
+        sid = body.sessionId
+        tid = body.turnId
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
+            closeStream = () => controller.close()
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
       if (url.includes("/cancel")) return Promise.resolve(new Response(JSON.stringify({ status: "cancelled" }), { status: 200 }))
+      if (url.includes("/turns/")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          protocolVersion: 3,
+          sessionId: sid,
+          turnId: tid,
+          draftId: "draft",
+          status: "cancelled",
+          acknowledged: false,
+          lastEventId: 1,
+          messages: [],
+        }), { status: 200 }))
+      }
       return Promise.resolve(new Response(JSON.stringify({ messages: [] }), { status: 200 }))
     })
     vi.stubGlobal("fetch", fetchMock)
@@ -422,8 +590,9 @@ describe("V2 agent stream reconciliation", () => {
     fireEvent.keyDown(input, { key: "Enter" })
     const stop = await screen.findByRole("button", { name: "Stop agent" })
     fireEvent.click(stop)
-    expect(await screen.findByText("Turn cancelled.")).toBeInTheDocument()
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/cancel"))).toBe(true))
+    await waitFor(() => expect(input).not.toBeDisabled())
+    expect(screen.queryByText("Turn cancelled.")).not.toBeInTheDocument()
     closeStream?.()
     vi.unstubAllGlobals()
   })
@@ -445,14 +614,22 @@ describe("V2 agent stream reconciliation", () => {
   it("sends the selected reasoning effort and renders completion-only output", async () => {
     authState.user = { plan: "premium" }
     const encoder = new TextEncoder()
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode("data: {\"type\":\"turn_started\"}\n\n"))
-        controller.enqueue(encoder.encode("data: {\"type\":\"complete\",\"message\":\"Completion-only result\"}\n\n"))
-        controller.close()
-      },
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const body = JSON.parse(String(init?.body))
+        const sid = body.sessionId
+        const tid = body.turnId
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "completed", message: "Completion-only result", stagedSnapshotKey: "k" }, 2, sid, tid))))
+            controller.close()
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
     })
-    const fetchMock = vi.fn().mockResolvedValue(new Response(stream, { status: 200 }))
     vi.stubGlobal("fetch", fetchMock)
     render(<AgentChat embedded active content={initialContent} title="Document" publishing={{}} reasoningEffort="xhigh" onTitleChange={vi.fn()} />)
     const input = screen.getByPlaceholderText("Ask for document edits…")
@@ -462,6 +639,36 @@ describe("V2 agent stream reconciliation", () => {
     const request = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as Record<string, unknown>
     expect(request.reasoningEffort).toBe("xhigh")
     expect(await screen.findByText("Completion-only result")).toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+
+  it("does not render raw tool validation errors", async () => {
+    const encoder = new TextEncoder()
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const body = JSON.parse(String(init?.body))
+        const sid = body.sessionId
+        const tid = body.turnId
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
+            controller.enqueue(encoder.encode(sseString(makeEvent("activity", { kind: "tool", message: "Executing tool" }, 2, sid, tid))))
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "completed", message: "Fixed the equation.", stagedSnapshotKey: "k" }, 3, sid, tid))))
+            controller.close()
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ messages: [] }), { status: 200 }))
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<AgentChat embedded active sessionId="s" content={initialContent} title="Document" publishing={{}} variables={[]} onTitleChange={vi.fn()} />)
+    const input = screen.getByPlaceholderText("Ask for document edits…")
+    fireEvent.change(input, { target: { value: "Add an equation" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+
+    expect(await screen.findByText("Fixed the equation.")).toBeInTheDocument()
+    expect(screen.queryByText("Executing tool")).not.toBeInTheDocument()
     vi.unstubAllGlobals()
   })
 })

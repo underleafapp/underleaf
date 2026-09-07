@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { agentEventSchema } from "../../../src/types/agent-protocol"
-import { createAgentSseWriter, toAgentProtocolEvent } from "./stream"
+import { createAgentSseWriter } from "./stream"
 
 async function readSse(readable: ReadableStream<Uint8Array>): Promise<Record<string, unknown>[]> {
   const reader = readable.getReader()
@@ -22,80 +22,82 @@ async function readSse(readable: ReadableStream<Uint8Array>): Promise<Record<str
 }
 
 describe("agent SSE lifecycle", () => {
-  it("closes the owned locked writer and emits exactly one completed terminal", async () => {
+  it("emits strictly validated V3 events with monotonic sequence and terminal status", async () => {
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
     const writer = writable.getWriter()
     const sse = createAgentSseWriter(writer, { sessionId: "session-1", turnId: "turn-1" })
     const eventsPromise = readSse(readable)
 
-    await sse.send({ type: "turn_started" })
-    await sse.send({ type: "complete", message: "Finished." })
-    await sse.send({ type: "text", content: "late output" })
+    await sse.sendEvent("turn_started", { acceptedAt: Date.now() })
+    await sse.sendEvent("activity", { kind: "edit", message: "Inserting section heading" })
+    await sse.sendEvent("turn_finished", { outcome: "completed", message: "Done." })
+    // Extra terminal event should be ignored
+    await sse.sendEvent("turn_failed", { code: "LATE_ERROR", message: "Late error" })
     await sse.close()
 
     const events = await eventsPromise
-    expect(events.map((event) => event.type)).toEqual(["turn_started", "turn_finished"])
-    expect(events.filter((event) => event.type === "turn_finished")).toHaveLength(1)
+    expect(events.map((event) => event.type)).toEqual(["turn_started", "activity", "turn_finished"])
+    expect(events[0].eventId).toBe(1)
+    expect(events[1].eventId).toBe(2)
+    expect(events[2].eventId).toBe(3)
     expect(events.every((event) => agentEventSchema.safeParse(event).success)).toBe(true)
     expect(sse.terminalSent).toBe(true)
     expect(sse.open).toBe(false)
   })
 
-  it("makes question and cancellation boundaries explicit and terminal", async () => {
-    const questionStream = new TransformStream<Uint8Array, Uint8Array>()
-    const questionSse = createAgentSseWriter(questionStream.writable.getWriter(), { sessionId: "s", turnId: "t" })
-    const questionEventsPromise = readSse(questionStream.readable)
-    await questionSse.send({ type: "question", questionId: "q-1", resumeToken: "r-1", question: "Which title?" })
-    await questionSse.send({ type: "text", content: "ignored" })
-    await questionSse.close()
-    const questionEvents = await questionEventsPromise
-    expect(questionEvents.map((event) => event.type)).toEqual(["question", "turn_finished"])
-    expect(questionEvents[1]?.outcome).toBe("waiting_user")
+  it("handles question events with resumeToken and options", async () => {
+    const stream = new TransformStream<Uint8Array, Uint8Array>()
+    const sse = createAgentSseWriter(stream.writable.getWriter(), { sessionId: "s", turnId: "t" })
+    const eventsPromise = readSse(stream.readable)
 
-    const cancelStream = new TransformStream<Uint8Array, Uint8Array>()
-    const cancelSse = createAgentSseWriter(cancelStream.writable.getWriter(), { sessionId: "s", turnId: "t" })
-    const cancelEventsPromise = readSse(cancelStream.readable)
-    await cancelSse.send({ type: "cancelled", message: "Stopped." })
-    await cancelSse.close()
-    const cancelEvents = await cancelEventsPromise
-    expect(cancelEvents).toHaveLength(1)
-    expect(cancelEvents[0]?.type).toBe("turn_cancelled")
+    await sse.sendEvent("question", {
+      questionId: "q-1",
+      question: "Which citation format?",
+      options: ["IEEE", "APA"],
+      resumeToken: "resume-1",
+    })
+    await sse.close()
+
+    const events = await eventsPromise
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({
+      type: "question",
+      questionId: "q-1",
+      question: "Which citation format?",
+      options: ["IEEE", "APA"],
+      resumeToken: "resume-1",
+    })
+    expect(agentEventSchema.safeParse(events[0]).success).toBe(true)
   })
 
-  it("maps provider failures to a versioned stable error without relying on raw text", () => {
-    const event = toAgentProtocolEvent({ type: "error", code: "MODEL_UNAVAILABLE", message: "MODEL_UNAVAILABLE", retryable: true }, {
-      sessionId: "session-1",
-      turnId: "turn-1",
-      nextEventId: 4,
+  it("handles turn_cancelled event as a terminal envelope", async () => {
+    const stream = new TransformStream<Uint8Array, Uint8Array>()
+    const sse = createAgentSseWriter(stream.writable.getWriter(), { sessionId: "s", turnId: "t" })
+    const eventsPromise = readSse(stream.readable)
+
+    await sse.sendEvent("turn_cancelled", { message: "Cancelled by user" })
+    await sse.close()
+
+    const events = await eventsPromise
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({
+      type: "turn_cancelled",
+      message: "Cancelled by user",
     })
-    expect(event).toMatchObject({
-      protocolVersion: 2,
-      sessionId: "session-1",
-      turnId: "turn-1",
-      eventId: 4,
-      type: "turn_failed",
-      code: "MODEL_UNAVAILABLE",
-      retryable: true,
-    })
-    expect(agentEventSchema.parse(event).type).toBe("turn_failed")
+    expect(sse.terminalSent).toBe(true)
   })
 
-  it("validates a real terminal snapshot including its turn base digest", () => {
-    const event = toAgentProtocolEvent({ type: "complete", message: "Finished.", baseDigest: "1234abcd", documentDigest: "5678abcd" }, {
-      sessionId: "session-1", turnId: "turn-1", nextEventId: 2,
-    })
-    expect(agentEventSchema.parse(event)).toMatchObject({ type: "turn_finished", snapshot: { baseDigest: "1234abcd", documentDigest: "5678abcd" } })
-  })
-
-  it("stops accepting queued writes after the first writer failure", async () => {
+  it("gracefully absorbs writer failure on client disconnect without crashing", async () => {
     const writer = {
-      write: vi.fn().mockRejectedValue(new Error("disconnected")),
+      write: vi.fn().mockRejectedValue(new Error("client disconnected")),
       close: vi.fn().mockResolvedValue(undefined),
     } as unknown as WritableStreamDefaultWriter<Uint8Array>
+
     const sse = createAgentSseWriter(writer, { sessionId: "s", turnId: "t" })
-    await expect(sse.send({ type: "turn_started" })).rejects.toThrow("disconnected")
-    await expect(sse.send({ type: "heartbeat" })).resolves.toBeUndefined()
-    expect(writer.write).toHaveBeenCalledTimes(1)
+    await expect(sse.sendEvent("turn_started", { acceptedAt: 123 })).resolves.toBeUndefined()
     expect(sse.open).toBe(false)
+    // Subsequent write is a no-op
+    await expect(sse.sendEvent("heartbeat", {})).resolves.toBeUndefined()
+    expect(writer.write).toHaveBeenCalledTimes(1)
   })
 })

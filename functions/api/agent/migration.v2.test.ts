@@ -4,14 +4,19 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
-describe("durable agent turn migrations", () => {
-  it("keeps turn state and deletion tombstones deployable before Functions", () => {
+describe("durable agent v3 migrations", () => {
+  it("keeps v3 tables deployable and cleans up legacy tables", () => {
     const root = process.cwd()
     const schema = readFileSync(join(root, "schema.sql"), "utf8")
     const workflow = readFileSync(join(root, ".github/workflows/web.yml"), "utf8")
-    expect(schema).toContain("CREATE TABLE IF NOT EXISTS chat_agent_turns")
-    expect(schema).toContain("CREATE TABLE IF NOT EXISTS chat_session_tombstones")
-    expect(schema).toContain("CREATE TRIGGER IF NOT EXISTS tombstone_deleted_chat_session")
+
+    expect(schema).toContain("CREATE TABLE IF NOT EXISTS chat_sessions_v3")
+    expect(schema).toContain("CREATE TABLE IF NOT EXISTS chat_turns_v3")
+    expect(schema).toContain("CREATE TABLE IF NOT EXISTS chat_messages_v3")
+    expect(schema).toContain("idx_chat_turns_v3_one_active_session")
+    expect(schema).not.toContain("CREATE TABLE IF NOT EXISTS chat_agent_turns")
+    expect(schema).not.toContain("CREATE TABLE IF NOT EXISTS chat_session_tombstones")
+
     expect(workflow).toContain("wrangler d1 migrations apply underleaf --remote")
     expect(workflow.indexOf("wrangler d1 migrations apply underleaf --remote")).toBeLessThan(workflow.indexOf("pages deploy dist/"))
 
@@ -19,23 +24,49 @@ describe("durable agent turn migrations", () => {
       import { readFileSync } from "node:fs";
       import { Database } from "bun:sqlite";
       const db = new Database(":memory:");
+      // Pre-existing schema before v3
       db.exec(\`CREATE TABLE chat_sessions (
         id TEXT NOT NULL, user_id TEXT NOT NULL, draft_id TEXT, title TEXT,
         messages TEXT, content TEXT, publishing TEXT, variables TEXT,
         document_revision INTEGER, document_cloud_version INTEGER,
         document_digest TEXT, status TEXT, created_at INTEGER, updated_at INTEGER,
-        revision INTEGER, turn_index INTEGER, lessons TEXT,
-        agent_continuation_token TEXT, agent_continuation_reason TEXT,
-        agent_continuation_count INTEGER, agent_continuation_expires_at INTEGER,
-        agent_continuation_claim_id TEXT, agent_continuation_claimed_until INTEGER,
         PRIMARY KEY (user_id, id)
       );\`);
       db.exec(readFileSync("migrations/040_agent_turn_state.sql", "utf8"));
       db.exec(readFileSync("migrations/041_chat_session_tombstones.sql", "utf8"));
-      db.exec("INSERT INTO chat_sessions (id,user_id,title,messages,content,publishing,variables,status,created_at,updated_at,revision,turn_index,agent_continuation_count,compilation_fix_count) VALUES ('s','u','t','[]','[]','{}','[]','active',0,0,1,0,0,0)");
-      db.exec("DELETE FROM chat_sessions WHERE user_id='u' AND id='s'");
-      const tombstone = db.query("SELECT 1 AS present FROM chat_session_tombstones WHERE user_id='u' AND session_id='s'").get();
-      if (!tombstone) throw new Error("session deletion was not tombstoned");
+      db.exec(\`CREATE TABLE IF NOT EXISTS chat_session_write_locks (
+        user_id TEXT NOT NULL, session_id TEXT NOT NULL, claim_id TEXT NOT NULL, claimed_until INTEGER NOT NULL,
+        PRIMARY KEY (user_id, session_id)
+      );\`);
+
+      // Apply v3 migrations
+      db.exec(readFileSync("migrations/042_v3_agent_chat.sql", "utf8"));
+      db.exec(readFileSync("migrations/043_cleanup_legacy_agent_tables.sql", "utf8"));
+      db.exec(readFileSync("scripts/post-deploy-cleanup-legacy-agent-tables.sql", "utf8"));
+
+      // Assert legacy tables are dropped
+      const legacyTurnTable = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='chat_agent_turns'").get();
+      if (legacyTurnTable) throw new Error("chat_agent_turns was not dropped");
+      const legacySessionTable = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='chat_sessions'").get();
+      if (legacySessionTable) throw new Error("chat_sessions was not dropped");
+
+      // Assert v3 tables exist
+      const v3Turns = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='chat_turns_v3'").get();
+      if (!v3Turns) throw new Error("chat_turns_v3 was not created");
+      const v3Sessions = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='chat_sessions_v3'").get();
+      if (!v3Sessions) throw new Error("chat_sessions_v3 was not created");
+      const v3Messages = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='chat_messages_v3'").get();
+      if (!v3Messages) throw new Error("chat_messages_v3 was not created");
+
+      // Test active turn constraint
+      db.exec("INSERT INTO chat_turns_v3 (user_id, turn_id, session_id, draft_id, status, input_hash, base_draft_version, base_draft_digest) VALUES ('u', 't1', 's1', 'd1', 'running', 'h1', 1, 'abcd1234')");
+      try {
+        db.exec("INSERT INTO chat_turns_v3 (user_id, turn_id, session_id, draft_id, status, input_hash, base_draft_version, base_draft_digest) VALUES ('u', 't2', 's1', 'd1', 'queued', 'h2', 1, 'abcd1234')");
+        throw new Error("Should have violated one-active-turn constraint");
+      } catch (err) {
+        if (!String(err).includes("UNIQUE constraint failed")) throw err;
+      }
+
       db.close();
     `
     expect(() => execFileSync("bun", ["-e", verify], { cwd: root, stdio: "pipe" })).not.toThrow()

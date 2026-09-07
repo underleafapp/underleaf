@@ -151,6 +151,9 @@ export const CONTENT_SCHEMA = z.preprocess(
     const type = typeof (value as { type?: unknown }).type === "string"
       ? (value as { type: string }).type
       : null
+    if ((type === "equation" || type === "inline_equation") && typeof (value as { texExpression?: unknown }).texExpression !== "string") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...path, "texExpression"], message: "Equation nodes require a string texExpression" })
+    }
     const customSchema = type ? CUSTOM_NODE_DATA_SCHEMAS[type as keyof typeof CUSTOM_NODE_DATA_SCHEMAS] : undefined
     if (customSchema) {
       const result = customSchema.safeParse(value)
