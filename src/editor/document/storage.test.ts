@@ -200,4 +200,126 @@ describe("document version snapshots", () => {
 
     expect(await loadDocumentSnapshots("doc-1")).toEqual(snapshots)
   })
+
+  it("normalizes API snapshots containing null metadata into valid snapshots without null properties", async () => {
+    const rawSnapshots = [
+      {
+        id: "snap-nulls",
+        draftId: "doc-1",
+        timestamp: 200,
+        title: "Document",
+        nodeCount: 1,
+        type: "auto_save",
+        label: null,
+        agentSessionId: null,
+        agentTurnIndex: null,
+        parentSnapshotId: null,
+        data: {
+          content: [{ id: "node-1", type: "p", children: [{ text: "content" }] }],
+          title: "Document",
+          publishing: {},
+          variables: [],
+        },
+      },
+    ]
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ snapshots: rawSnapshots })))
+
+    const loaded = await loadDocumentSnapshots("doc-1")
+    expect(loaded).toHaveLength(1)
+    expect(loaded[0]).toEqual({
+      id: "snap-nulls",
+      draftId: "doc-1",
+      timestamp: 200,
+      title: "Document",
+      nodeCount: 1,
+      type: "auto_save",
+      data: {
+        content: [{ id: "node-1", type: "p", children: [{ text: "content" }] }],
+        title: "Document",
+        publishing: {},
+        variables: [],
+      },
+    })
+    expect(loaded[0].label).toBeUndefined()
+    expect(loaded[0].agentSessionId).toBeUndefined()
+    expect(loaded[0].agentTurnIndex).toBeUndefined()
+    expect(loaded[0].parentSnapshotId).toBeUndefined()
+  })
+
+  it("preserves labeled agent snapshot metadata when provided", async () => {
+    const rawSnapshots = [
+      {
+        id: "snap-agent",
+        draftId: "doc-1",
+        timestamp: 300,
+        title: "Agent snapshot",
+        nodeCount: 1,
+        type: "manual_save",
+        label: "Before agent turn",
+        agentSessionId: "session-123",
+        agentTurnIndex: 0,
+        parentSnapshotId: "snap-prev",
+        data: {
+          content: [{ id: "node-1", type: "p", children: [{ text: "content" }] }],
+          title: "Agent snapshot",
+          publishing: {},
+          variables: [],
+        },
+      },
+    ]
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ snapshots: rawSnapshots })))
+
+    const loaded = await loadDocumentSnapshots("doc-1")
+    expect(loaded).toHaveLength(1)
+    expect(loaded[0].label).toBe("Before agent turn")
+    expect(loaded[0].agentSessionId).toBe("session-123")
+    expect(loaded[0].agentTurnIndex).toBe(0)
+    expect(loaded[0].parentSnapshotId).toBe("snap-prev")
+  })
+
+  it("filters out corrupt or invalid snapshots while loading", async () => {
+    const rawSnapshots = [
+      {
+        id: "",
+        draftId: "doc-1",
+        timestamp: 400,
+        title: "Invalid ID",
+        nodeCount: 1,
+        type: "auto_save",
+        data: { content: [], title: "t", publishing: {}, variables: [] },
+      },
+      {
+        id: "snap-bad-type",
+        draftId: "doc-1",
+        timestamp: 401,
+        title: "Bad Type",
+        nodeCount: 1,
+        type: "invalid_type",
+        data: { content: [], title: "t", publishing: {}, variables: [] },
+      },
+      {
+        id: "snap-bad-agent-turn",
+        draftId: "doc-1",
+        timestamp: 402,
+        title: "Bad agent turn",
+        nodeCount: 1,
+        type: "auto_save",
+        agentTurnIndex: "not-a-number",
+        data: { content: [], title: "t", publishing: {}, variables: [] },
+      },
+      {
+        id: "snap-bad-data",
+        draftId: "doc-1",
+        timestamp: 403,
+        title: "Bad data schema",
+        nodeCount: 1,
+        type: "auto_save",
+        data: { content: "not-an-array" },
+      },
+    ]
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ snapshots: rawSnapshots })))
+
+    const loaded = await loadDocumentSnapshots("doc-1")
+    expect(loaded).toEqual([])
+  })
 })

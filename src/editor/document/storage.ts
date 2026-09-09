@@ -459,28 +459,56 @@ function localSnapshotPath(filePath: string): string {
   return filePath.replace(/\.underleaf$/i, "") + ".underleaf.versions"
 }
 
-function isStoredSnapshot(value: unknown, draftId?: string): value is DocumentVersionSnapshot {
-  if (!value || typeof value !== "object") return false
+function decodeSnapshotEnvelope(value: unknown, draftId?: string): DocumentVersionSnapshot | null {
+  if (typeof value !== "object" || value === null) return null
   const candidate = value as Record<string, unknown>
-  return typeof candidate.id === "string"
-    && typeof candidate.draftId === "string"
-    && (draftId === undefined || candidate.draftId === draftId)
-    && typeof candidate.timestamp === "number"
-    && typeof candidate.title === "string"
-    && typeof candidate.nodeCount === "number"
-    && (candidate.type === "manual_save" || candidate.type === "auto_save")
-    && (candidate.label === undefined || typeof candidate.label === "string")
-    && (candidate.agentSessionId === undefined || typeof candidate.agentSessionId === "string")
-    && (candidate.agentTurnIndex === undefined || typeof candidate.agentTurnIndex === "number")
-    && (candidate.parentSnapshotId === undefined || typeof candidate.parentSnapshotId === "string")
-    && DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(candidate.data).success
+
+  if (typeof candidate.id !== "string" || candidate.id.length === 0) return null
+  if (typeof candidate.draftId !== "string" || candidate.draftId.length === 0) return null
+  if (draftId !== undefined && candidate.draftId !== draftId) return null
+  if (typeof candidate.timestamp !== "number" || !Number.isFinite(candidate.timestamp)) return null
+  if (typeof candidate.title !== "string") return null
+  if (typeof candidate.nodeCount !== "number" || !Number.isInteger(candidate.nodeCount) || candidate.nodeCount < 0) return null
+  if (candidate.type !== "manual_save" && candidate.type !== "auto_save") return null
+
+  if (candidate.label !== undefined && candidate.label !== null && typeof candidate.label !== "string") return null
+  if (candidate.agentSessionId !== undefined && candidate.agentSessionId !== null && typeof candidate.agentSessionId !== "string") return null
+  if (candidate.agentTurnIndex !== undefined && candidate.agentTurnIndex !== null && typeof candidate.agentTurnIndex !== "number") return null
+  if (candidate.parentSnapshotId !== undefined && candidate.parentSnapshotId !== null && typeof candidate.parentSnapshotId !== "string") return null
+
+  const parsedData = DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(candidate.data)
+  if (!parsedData.success) return null
+
+  const decoded: DocumentVersionSnapshot = {
+    id: candidate.id,
+    draftId: candidate.draftId,
+    timestamp: candidate.timestamp,
+    title: candidate.title,
+    nodeCount: candidate.nodeCount,
+    type: candidate.type,
+    data: parsedData.data,
+  }
+
+  if (typeof candidate.label === "string") decoded.label = candidate.label
+  if (typeof candidate.agentSessionId === "string") decoded.agentSessionId = candidate.agentSessionId
+  if (typeof candidate.agentTurnIndex === "number") decoded.agentTurnIndex = candidate.agentTurnIndex
+  if (typeof candidate.parentSnapshotId === "string") decoded.parentSnapshotId = candidate.parentSnapshotId
+
+  return decoded
 }
+
 
 async function readLocalSnapshots(filePath: string): Promise<DocumentVersionSnapshot[]> {
   try {
     const raw = await invoke<string>("read_underleaf_file", { path: localSnapshotPath(filePath) })
     const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((snapshot) => isStoredSnapshot(snapshot, filePath)) : []
+    if (!Array.isArray(parsed)) return []
+    const results: DocumentVersionSnapshot[] = []
+    for (const item of parsed) {
+      const decoded = decodeSnapshotEnvelope(item, filePath)
+      if (decoded) results.push(decoded)
+    }
+    return results
   } catch {
     return []
   }
@@ -609,24 +637,12 @@ export async function loadDocumentSnapshots(draftId: string): Promise<DocumentVe
     })
     if (!res.ok) throw new DocumentStorageError(`Failed to load document snapshots (${res.status})`, res)
     const data = await res.json() as { snapshots: Array<Record<string, unknown>> }
-    return (data.snapshots ?? [])
-      .filter((v) => {
-        if (typeof v !== "object" || v === null) return false
-        const candidate = v as Record<string, unknown>
-        return candidate.draftId === draftId
-          && typeof candidate.id === "string" && candidate.id.length > 0
-          && typeof candidate.timestamp === "number" && Number.isFinite(candidate.timestamp)
-          && typeof candidate.title === "string"
-          && typeof candidate.nodeCount === "number" && Number.isInteger(candidate.nodeCount) && candidate.nodeCount >= 0
-          && (candidate.type === "manual_save" || candidate.type === "auto_save")
-          && (candidate.label === undefined || typeof candidate.label === "string")
-          && (candidate.agentSessionId === undefined || typeof candidate.agentSessionId === "string")
-          && (candidate.agentTurnIndex === undefined || typeof candidate.agentTurnIndex === "number")
-          && (candidate.parentSnapshotId === undefined || typeof candidate.parentSnapshotId === "string")
-          && DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(candidate.data).success
-      })
-      .map((v) => v as unknown as DocumentVersionSnapshot)
-      .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
+    const validSnapshots: DocumentVersionSnapshot[] = []
+    for (const raw of data.snapshots ?? []) {
+      const decoded = decodeSnapshotEnvelope(raw, draftId)
+      if (decoded) validSnapshots.push(decoded)
+    }
+    return validSnapshots.sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
   } catch (err) {
     if (err instanceof DocumentStorageError) throw err
     throw new DocumentStorageError(
