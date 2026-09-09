@@ -85,4 +85,46 @@ describe("DocumentWorkspace", () => {
 
     expect(screen.getByRole("button", { name: "Open new tool tab" })).toBeInTheDocument()
   })
+
+  it("renders resizer handle when onWidthChange is provided", () => {
+    const onWidthChange = vi.fn()
+    render(
+      <DocumentWorkspace
+        panels={[
+          { id: "right-sidebar", tabs: ["editor"], activeTab: "editor" },
+        ]}
+        onAddPanel={vi.fn()}
+        onAddTab={vi.fn()}
+        onRemoveTab={vi.fn()}
+        onActiveTabChange={vi.fn()}
+        onClose={vi.fn()}
+        open
+        onWidthChange={onWidthChange}
+        renderView={(view) => <div>{view}</div>}
+      />,
+    )
+
+    expect(screen.getByRole("separator", { name: "Resize workspace panel" })).toBeInTheDocument()
+  })
+
+  it("applies custom width style when width prop is provided", () => {
+    render(
+      <DocumentWorkspace
+        panels={[
+          { id: "right-sidebar", tabs: ["editor"], activeTab: "editor" },
+        ]}
+        onAddPanel={vi.fn()}
+        onAddTab={vi.fn()}
+        onRemoveTab={vi.fn()}
+        onActiveTabChange={vi.fn()}
+        onClose={vi.fn()}
+        open
+        width={650}
+        renderView={(view) => <div>{view}</div>}
+      />,
+    )
+
+    const aside = screen.getByRole("complementary", { name: "Workspace sidebar" })
+    expect(aside).toHaveStyle({ width: "650px" })
+  })
 })

@@ -11,6 +11,11 @@ export const DEFAULT_SIDEBAR_WIDTH = 260
 export const MIN_SIDEBAR_WIDTH = 220
 export const MAX_SIDEBAR_WIDTH = 420
 
+export const WORKSPACE_WIDTH_KEY = "underleaf:workspace-width"
+export const DEFAULT_WORKSPACE_WIDTH = 512
+export const MIN_WORKSPACE_WIDTH = 340
+export const MAX_WORKSPACE_WIDTH = 1200
+
 function getUserScopedKey(baseKey: string): string {
   try {
     const uid = useAuthStore.getState().effectiveUserId
@@ -43,6 +48,27 @@ export function useSidebarWidth() {
 
   const setWidth = useCallback((newWidth: number) => {
     setSidebarWidth(newWidth)
+    setWidthState(newWidth)
+  }, [])
+
+  return [width, setWidth] as const
+}
+
+export function useWorkspaceWidth() {
+  const [width, setWidthState] = useState<number>(() => getWorkspaceWidth())
+
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === WORKSPACE_WIDTH_KEY) {
+        setWidthState(getWorkspaceWidth())
+      }
+    }
+    window.addEventListener("storage", handleStorage)
+    return () => window.removeEventListener("storage", handleStorage)
+  }, [])
+
+  const setWidth = useCallback((newWidth: number) => {
+    setWorkspaceWidth(newWidth)
     setWidthState(newWidth)
   }, [])
 
@@ -99,6 +125,29 @@ export function setSidebarWidth(width: number): void {
   try {
     const clamped = Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)))
     localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped))
+  } catch {
+    // ignore
+  }
+}
+
+export function getWorkspaceWidth(): number {
+  if (typeof localStorage === "undefined") return DEFAULT_WORKSPACE_WIDTH
+  try {
+    const stored = Number(localStorage.getItem(WORKSPACE_WIDTH_KEY))
+    if (Number.isFinite(stored) && stored >= MIN_WORKSPACE_WIDTH && stored <= MAX_WORKSPACE_WIDTH) {
+      return stored
+    }
+  } catch {
+    // fallback
+  }
+  return DEFAULT_WORKSPACE_WIDTH
+}
+
+export function setWorkspaceWidth(width: number): void {
+  if (typeof localStorage === "undefined") return
+  try {
+    const clamped = Math.min(MAX_WORKSPACE_WIDTH, Math.max(MIN_WORKSPACE_WIDTH, Math.round(width)))
+    localStorage.setItem(WORKSPACE_WIDTH_KEY, String(clamped))
   } catch {
     // ignore
   }

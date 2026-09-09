@@ -30,3 +30,25 @@ describe("account-scoped sidebar storage", () => {
     expect(getPinnedDraftIds()).toEqual(["legacy-draft"])
   })
 })
+
+describe("workspace width storage", () => {
+  it("defaults to 512px when unset", async () => {
+    const { getWorkspaceWidth } = await import("./sidebar-storage")
+    expect(getWorkspaceWidth()).toBe(512)
+  })
+
+  it("stores and retrieves a valid workspace width", async () => {
+    const { getWorkspaceWidth, setWorkspaceWidth } = await import("./sidebar-storage")
+    setWorkspaceWidth(640)
+    expect(getWorkspaceWidth()).toBe(640)
+  })
+
+  it("clamps workspace width to minimum and maximum bounds", async () => {
+    const { getWorkspaceWidth, setWorkspaceWidth, MIN_WORKSPACE_WIDTH, MAX_WORKSPACE_WIDTH } = await import("./sidebar-storage")
+    setWorkspaceWidth(100)
+    expect(getWorkspaceWidth()).toBe(MIN_WORKSPACE_WIDTH)
+
+    setWorkspaceWidth(2500)
+    expect(getWorkspaceWidth()).toBe(MAX_WORKSPACE_WIDTH)
+  })
+})
