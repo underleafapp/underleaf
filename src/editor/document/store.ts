@@ -32,6 +32,8 @@ export interface DocumentState {
   isApplyingRemote: boolean
   /** When true, editing is temporarily locked while an agent turn is running or committing. */
   isMutationLocked: boolean
+  /** Incremented whenever a new version snapshot is saved so diff observers can refresh. */
+  snapshotRevision: number
 }
 
 export interface DocumentActions {
@@ -48,6 +50,7 @@ export interface DocumentActions {
   markSaved: (revision?: number) => void
   setCloudVersion: (version?: number) => void
   setMutationLocked: (locked: boolean) => void
+  bumpSnapshotRevision: () => void
 }
 
 const initialState: DocumentState = {
@@ -66,6 +69,7 @@ const initialState: DocumentState = {
   cloudVersion: undefined,
   isApplyingRemote: false,
   isMutationLocked: false,
+  snapshotRevision: 0,
 }
 
 export const useDocumentStore = create<DocumentState & DocumentActions>((set) => ({
@@ -103,6 +107,7 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
   })),
   setCloudVersion: (cloudVersion) => set({ cloudVersion }),
   setMutationLocked: (isMutationLocked) => set({ isMutationLocked }),
+  bumpSnapshotRevision: () => set((s) => ({ snapshotRevision: s.snapshotRevision + 1 })),
 }))
 
 export type DocumentMetadata = Pick<DocumentState, "id" | "title" | "publishing" | "variables" | "createdAt">
@@ -122,5 +127,6 @@ export function resetDocumentStore(): void {
     globalRevision: 0,
     savedRevision: 0,
     isMutationLocked: false,
+    snapshotRevision: 0,
   })
 }

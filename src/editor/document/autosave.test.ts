@@ -16,7 +16,7 @@ vi.mock("./storage", () => ({
   },
 }))
 
-import { DocumentStorageError, loadDocumentV2, saveDocumentV2 } from "./storage"
+import { DocumentStorageError, loadDocumentV2, saveDocumentSnapshot, saveDocumentV2 } from "./storage"
 import { useDocumentAutosave } from "./use-document"
 import { resetDocumentStore, useDocumentStore } from "./store"
 
@@ -169,6 +169,52 @@ describe("useDocumentAutosave", () => {
     expect(saveDocumentV2.mock.calls[1]?.[1]).toMatchObject({ clientVersion: 8 })
     expect(useDocumentStore.getState().cloudVersion).toBe(9)
     expect(useDocumentStore.getState().saveStatus).toBe("saved")
+    unmount()
+  })
+
+  it("captures another history snapshot after the 60-second cadence", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-09-08T00:00:00.000Z"))
+    const editor = { children: [{ id: "node-1", type: "p", children: [{ text: "First" }] }] } as unknown as PlateEditor
+    const { result, unmount } = renderHook(() => useDocumentAutosave(editor))
+
+    await act(async () => { await result.current.saveNow() })
+    expect(saveDocumentSnapshot).toHaveBeenCalledTimes(1)
+
+    ;(editor as any).children = [{ id: "node-1", type: "p", children: [{ text: "Second" }] }]
+    useDocumentStore.getState().touchContent()
+    vi.advanceTimersByTime(60_000)
+    await act(async () => { await result.current.saveNow() })
+    expect(saveDocumentSnapshot).toHaveBeenCalledTimes(1)
+
+    ;(editor as any).children = [{ id: "node-1", type: "p", children: [{ text: "Third" }] }]
+    useDocumentStore.getState().touchContent()
+    vi.advanceTimersByTime(1)
+    await act(async () => { await result.current.saveNow() })
+    expect(saveDocumentSnapshot).toHaveBeenCalledTimes(2)
+    unmount()
+    vi.useRealTimers()
+  })
+
+  it("retries a failed history snapshot on the next successful document save", async () => {
+    const editor = { children: [{ id: "node-1", type: "p", children: [{ text: "Snapshot retry" }] }] } as unknown as PlateEditor
+    vi.mocked(saveDocumentSnapshot)
+      .mockResolvedValueOnce("")
+      .mockResolvedValueOnce("snapshot-2")
+    const { result, unmount } = renderHook(() => useDocumentAutosave(editor))
+
+    await act(async () => {
+      await result.current.saveNow()
+      await Promise.resolve()
+    })
+    expect(saveDocumentSnapshot).toHaveBeenCalledTimes(1)
+
+    useDocumentStore.getState().touchContent()
+    await act(async () => {
+      await result.current.saveNow()
+      await Promise.resolve()
+    })
+    expect(saveDocumentSnapshot).toHaveBeenCalledTimes(2)
     unmount()
   })
 })

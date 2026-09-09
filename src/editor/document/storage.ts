@@ -92,6 +92,23 @@ function serializeDocumentSave<T>(documentId: string, operation: () => Promise<T
   return result
 }
 
+// New desktop documents choose their filename from directory contents. Keep
+// that selection and first write serialized per directory so two creations
+// with the same title cannot both select the same path before either writes.
+const localDocumentCreateTails = new Map<string, Promise<void>>()
+
+function serializeLocalDocumentCreate<T>(directory: string, operation: () => Promise<T>): Promise<T> {
+  const key = directory.toLocaleLowerCase()
+  const previous = localDocumentCreateTails.get(key) ?? Promise.resolve()
+  const result = previous.catch(() => undefined).then(operation)
+  const tail = result.then(() => undefined, () => undefined)
+  localDocumentCreateTails.set(key, tail)
+  void tail.finally(() => {
+    if (localDocumentCreateTails.get(key) === tail) localDocumentCreateTails.delete(key)
+  })
+  return result
+}
+
 /** Native desktop document identifiers are absolute paths ending in .underleaf. */
 export function isLocalDocumentPath(id: string | null | undefined): id is string {
   return isDesktop() && typeof id === "string" && id.toLowerCase().endsWith(".underleaf")
@@ -107,8 +124,23 @@ function localDocumentName(title: string): string {
   return `${base || "Untitled"}.underleaf`
 }
 
-function localPathInDirectory(directory: string, title: string): string {
-  return `${directory.replace(/[\\/]+$/, "")}/${localDocumentName(title)}`
+async function nextLocalDocumentPath(directory: string, title: string): Promise<string> {
+  const normalizedDirectory = directory.replace(/[\\/]+$/, "")
+  const files = await invoke<unknown>("list_directory", { path: normalizedDirectory })
+  const existing = new Set(
+    (Array.isArray(files) ? files : [])
+      .filter((file): file is string => typeof file === "string")
+      .map((file) => file.toLocaleLowerCase()),
+  )
+  const filename = localDocumentName(title)
+  const stem = filename.slice(0, -".underleaf".length)
+  for (let suffix = 1; suffix <= 10_000; suffix += 1) {
+    const candidate = suffix === 1
+      ? `${normalizedDirectory}/${filename}`
+      : `${normalizedDirectory}/${stem} (${suffix}).underleaf`
+    if (!existing.has(candidate.toLocaleLowerCase())) return candidate
+  }
+  throw new DocumentStorageError("Could not choose an unused local document filename")
 }
 
 function parseLocalDocument(raw: string, id: string): { result: LoadDocumentV2Result; migrated: boolean; document?: UnderleafDocument } {
@@ -179,17 +211,7 @@ export async function saveLocalDocumentV2(
   if (!parsed.success) {
     throw new DocumentStorageError("Cannot save an invalid V2 document")
   }
-  let filePath = options.filePath ?? (isLocalDocumentPath(document.id) ? document.id : undefined)
-  if (!filePath) {
-    const directory = await invoke<string>("get_documents_dir")
-    if (typeof directory !== "string" || directory.trim() === "") {
-      throw new DocumentStorageError("Could not determine the desktop documents directory")
-    }
-    filePath = localPathInDirectory(directory, document.title)
-  }
-
-  const targetPath = filePath
-  return serializeDocumentSave(targetPath, async () => {
+  const write = (targetPath: string) => serializeDocumentSave(targetPath, async () => {
     try {
       await invoke("write_underleaf_file", {
         path: targetPath,
@@ -203,6 +225,15 @@ export async function saveLocalDocumentV2(
     }
     return { version: 1, filePath: targetPath }
   })
+
+  const filePath = options.filePath ?? (isLocalDocumentPath(document.id) ? document.id : undefined)
+  if (filePath) return write(filePath)
+
+  const directory = await invoke<string>("get_documents_dir")
+  if (typeof directory !== "string" || directory.trim() === "") {
+    throw new DocumentStorageError("Could not determine the desktop documents directory")
+  }
+  return serializeLocalDocumentCreate(directory, async () => write(await nextLocalDocumentPath(directory, document.title)))
 }
 
 export async function deleteLocalDocumentV2(filePath: string): Promise<void> {
@@ -404,25 +435,44 @@ export interface DocumentVersionSnapshot {
   type: DocumentSnapshotType
   parentSnapshotId?: string
   label?: string
+  agentSessionId?: string
+  agentTurnIndex?: number
   data: DocumentSnapshotData
 }
 
 const snapshotThrottle = new Map<string, number>()
 const MAX_LOCAL_SNAPSHOTS = 50
+const localSnapshotTails = new Map<string, Promise<void>>()
+
+function serializeLocalSnapshot<T>(draftId: string, operation: () => Promise<T>): Promise<T> {
+  const previous = localSnapshotTails.get(draftId) ?? Promise.resolve()
+  const result = previous.catch(() => undefined).then(operation)
+  const tail = result.then(() => undefined, () => undefined)
+  localSnapshotTails.set(draftId, tail)
+  void tail.finally(() => {
+    if (localSnapshotTails.get(draftId) === tail) localSnapshotTails.delete(draftId)
+  })
+  return result
+}
 
 function localSnapshotPath(filePath: string): string {
   return filePath.replace(/\.underleaf$/i, "") + ".underleaf.versions"
 }
 
-function isStoredSnapshot(value: unknown): value is DocumentVersionSnapshot {
+function isStoredSnapshot(value: unknown, draftId?: string): value is DocumentVersionSnapshot {
   if (!value || typeof value !== "object") return false
   const candidate = value as Record<string, unknown>
   return typeof candidate.id === "string"
     && typeof candidate.draftId === "string"
+    && (draftId === undefined || candidate.draftId === draftId)
     && typeof candidate.timestamp === "number"
     && typeof candidate.title === "string"
     && typeof candidate.nodeCount === "number"
     && (candidate.type === "manual_save" || candidate.type === "auto_save")
+    && (candidate.label === undefined || typeof candidate.label === "string")
+    && (candidate.agentSessionId === undefined || typeof candidate.agentSessionId === "string")
+    && (candidate.agentTurnIndex === undefined || typeof candidate.agentTurnIndex === "number")
+    && (candidate.parentSnapshotId === undefined || typeof candidate.parentSnapshotId === "string")
     && DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(candidate.data).success
 }
 
@@ -430,16 +480,24 @@ async function readLocalSnapshots(filePath: string): Promise<DocumentVersionSnap
   try {
     const raw = await invoke<string>("read_underleaf_file", { path: localSnapshotPath(filePath) })
     const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter(isStoredSnapshot) : []
+    return Array.isArray(parsed) ? parsed.filter((snapshot) => isStoredSnapshot(snapshot, filePath)) : []
   } catch {
     return []
   }
 }
 
+export interface SaveDocumentSnapshotOptions {
+  type?: DocumentSnapshotType
+  label?: string
+  agentSessionId?: string
+  agentTurnIndex?: number
+  parentSnapshotId?: string
+}
+
 async function saveVersionSnapshotV2(
   draftId: string,
   data: DocumentSnapshotData,
-  options: { type?: DocumentSnapshotType; label?: string } = {},
+  options: SaveDocumentSnapshotOptions = {},
 ): Promise<string> {
   const parsedData = DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(data)
   if (!parsedData.success) {
@@ -462,24 +520,29 @@ async function saveVersionSnapshotV2(
     nodeCount: data.content.length,
     type: options.type ?? "auto_save",
     label: options.label,
+    agentSessionId: options.agentSessionId,
+    agentTurnIndex: options.agentTurnIndex,
+    parentSnapshotId: options.parentSnapshotId,
     data: parsedData.data,
   }
 
   if (isLocalDocumentPath(draftId)) {
-    try {
-      const existing = await readLocalSnapshots(draftId)
-      const snapshots = [snapshot, ...existing]
-        .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
-        .slice(0, MAX_LOCAL_SNAPSHOTS)
-      await invoke("write_underleaf_file", {
-        path: localSnapshotPath(draftId),
-        data: JSON.stringify(snapshots, null, 2),
-      })
-      return snapshot.id
-    } catch (err) {
-      logger.warn(`[document/storage] local version snapshot failed: ${err instanceof Error ? err.message : String(err)}`)
-      return ""
-    }
+    return serializeLocalSnapshot(draftId, async () => {
+      try {
+        const existing = await readLocalSnapshots(draftId)
+        const snapshots = [snapshot, ...existing]
+          .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
+          .slice(0, MAX_LOCAL_SNAPSHOTS)
+        await invoke("write_underleaf_file", {
+          path: localSnapshotPath(draftId),
+          data: JSON.stringify(snapshots, null, 2),
+        })
+        return snapshot.id
+      } catch (err) {
+        logger.warn(`[document/storage] local version snapshot failed: ${err instanceof Error ? err.message : String(err)}`)
+        return ""
+      }
+    })
   }
 
   try {
@@ -516,7 +579,7 @@ async function saveVersionSnapshotV2(
 export async function saveDocumentSnapshot(
   draftId: string,
   data: DocumentSnapshotData,
-  options: { type?: DocumentSnapshotType; label?: string } = {},
+  options: SaveDocumentSnapshotOptions = {},
 ): Promise<string> {
   return saveVersionSnapshotV2(draftId, data, options)
 }
@@ -545,6 +608,9 @@ export async function loadDocumentSnapshots(draftId: string): Promise<DocumentVe
           && typeof candidate.nodeCount === "number" && Number.isInteger(candidate.nodeCount) && candidate.nodeCount >= 0
           && (candidate.type === "manual_save" || candidate.type === "auto_save")
           && (candidate.label === undefined || typeof candidate.label === "string")
+          && (candidate.agentSessionId === undefined || typeof candidate.agentSessionId === "string")
+          && (candidate.agentTurnIndex === undefined || typeof candidate.agentTurnIndex === "number")
+          && (candidate.parentSnapshotId === undefined || typeof candidate.parentSnapshotId === "string")
           && DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(candidate.data).success
       })
       .map((v) => v as unknown as DocumentVersionSnapshot)

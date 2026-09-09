@@ -32,7 +32,7 @@ import { templateToPlateValue } from "./template-content"
 // remaining local-only indefinitely.
 const CLOUD_SYNC_IDLE_MS = 3_000
 const MAX_CLOUD_SYNC_INTERVAL_MS = 60_000
-const SNAPSHOT_INTERVAL_MS = 5 * 60_000
+const SNAPSHOT_INTERVAL_MS = 60_000
 
 /**
  * Persisted content is the live editor value (`editor.children`). The Zod
@@ -422,8 +422,6 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
   const captureSnapshot = useCallback((document: UnderleafDocument, type: "auto_save" | "manual_save") => {
     const snapshotHash = `${document.title}|${JSON.stringify(document.content)}|${JSON.stringify(document.publishing)}|${JSON.stringify(document.variables)}`
     if (type === "auto_save" && snapshotHash === lastSnapshotHashRef.current) return
-    lastSnapshotHashRef.current = snapshotHash
-    lastSnapshotTimeRef.current = Date.now()
     const s = useDocumentStore.getState()
     void saveDocumentSnapshot(s.filePath ?? document.id, {
       content: document.content,
@@ -432,6 +430,12 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       variables: document.variables,
     }, { type }).then((snapshotId) => {
       if (snapshotId) {
+        // Do not suppress the next save until persistence has actually
+        // succeeded. Otherwise a transient snapshot failure leaves history
+        // stale for a full cadence interval.
+        lastSnapshotHashRef.current = snapshotHash
+        lastSnapshotTimeRef.current = Date.now()
+        useDocumentStore.getState().bumpSnapshotRevision()
         logger.info("[document] snapshot saved", { type, nodeCount: document.content.length })
       } else {
         logger.warn("[document] snapshot failed", { type, nodeCount: document.content.length })

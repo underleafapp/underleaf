@@ -4,6 +4,11 @@ import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 
+const { mockIsDesktop, mockMaterializeImportedPlateImages } = vi.hoisted(() => ({
+  mockIsDesktop: vi.fn(() => false),
+  mockMaterializeImportedPlateImages: vi.fn(),
+}))
+
 const mockNavigate = vi.fn()
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: any) => ({ options }),
@@ -37,7 +42,17 @@ vi.mock("@/lib/utils", () => ({
 
 vi.mock("@/editor/document/storage", () => ({
   saveDocumentV2: vi.fn(async () => ({ version: 1 })),
+  saveLocalDocumentV2: vi.fn(async () => ({ version: 1, filePath: "/tmp/imported.underleaf" })),
+  deleteLocalDocumentV2: vi.fn(),
+  loadLocalDocumentMetas: vi.fn(async () => []),
   loadDocumentV2: vi.fn(),
+}))
+
+vi.mock("@/lib/desktop-env", () => ({ isDesktop: mockIsDesktop }))
+
+vi.mock("@/lib/import-model-to-plate", () => ({
+  importModelToPlateValue: vi.fn(() => [{ id: "imported", type: "p", children: [{ text: "Imported" }] }]),
+  materializeImportedPlateImages: mockMaterializeImportedPlateImages,
 }))
 
 vi.mock("@/lib/template-registry", () => ({
@@ -173,13 +188,29 @@ vi.mock("@/components/ui/card", () => ({
   Card: ({ children, ...props }: any) => <div {...props}>{children}</div>,
 }))
 
-vi.mock("@/components/ui/tabs", () => ({
-  Tabs: ({ children, value }: any) => <div data-value={value}>{children}</div>,
-  TabsList: ({ children }: any) => <div>{children}</div>,
-  TabsTrigger: ({ children, value, ...props }: any) => (
-    <button type="button" data-value={value} {...props}>{children}</button>
-  ),
-}))
+vi.mock("@/components/ui/tabs", () => {
+  let currentOnValueChange: ((value: string) => void) | undefined
+  return {
+    Tabs: ({ children, value, onValueChange }: any) => {
+      currentOnValueChange = onValueChange
+      return <div data-value={value}>{children}</div>
+    },
+    TabsList: ({ children }: any) => <div>{children}</div>,
+    TabsTrigger: ({ children, value, onClick, ...props }: any) => (
+      <button
+        type="button"
+        data-value={value}
+        onClick={(e) => {
+          onClick?.(e)
+          currentOnValueChange?.(value)
+        }}
+        {...props}
+      >
+        {children}
+      </button>
+    ),
+  }
+})
 
 vi.mock("@/components/ui/sheet", () => ({
   Sheet: ({ children }: any) => <div>{children}</div>,
@@ -229,6 +260,7 @@ import { getBuiltInTemplates } from "@/lib/template-registry"
 import { listMarketplaceTemplates } from "@/lib/marketplace"
 import { importDocument } from "@/lib/document-import"
 import { toast } from "sonner"
+import { deleteLocalDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
 import type { DocumentImportResult } from "@/lib/import-model"
 
 const mockImportDocument = vi.mocked(importDocument)
@@ -256,6 +288,8 @@ beforeEach(() => {
   mockLoadDraftPreview.mockResolvedValue({ items: [] })
   mockGetBuiltInTemplates.mockReturnValue([])
   mockListMarketplaceTemplates.mockResolvedValue({ templates: [], nextCursor: null })
+  mockIsDesktop.mockReturnValue(false)
+  mockMaterializeImportedPlateImages.mockResolvedValue([])
 })
 
 describe("DocumentsPage (home route)", () => {
@@ -320,11 +354,31 @@ describe("DocumentsPage (home route)", () => {
   it("renders templates tab", async () => {
     const user = userEvent.setup()
     await renderHome()
-    const templatesTab = screen.getByText(/templates/i)
+    const templatesTab = screen.getByRole("button", { name: "Templates" })
     await user.click(templatesTab)
     await waitFor(() => {
-      expect(screen.getByText(/templates/i)).toBeInTheDocument()
+      expect(screen.getByRole("heading", { name: "Templates" })).toBeInTheDocument()
     })
+  })
+
+  it("keeps an older marketplace response from replacing a newer filter result", async () => {
+    const user = userEvent.setup()
+    let resolveFirst: (value: { templates: any[]; nextCursor: null }) => void = () => {}
+    const first = new Promise<{ templates: any[]; nextCursor: null }>((resolve) => { resolveFirst = resolve })
+    mockListMarketplaceTemplates
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce({ templates: [{ id: "current", name: "Current filter", content: [] } as any], nextCursor: null })
+
+    await renderHome()
+    fireEvent.click(screen.getByText("Templates"))
+    await waitFor(() => expect(mockListMarketplaceTemplates).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole("button", { name: "Academic" }))
+    await waitFor(() => expect(mockListMarketplaceTemplates).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByText("Current filter")).toBeInTheDocument())
+
+    resolveFirst({ templates: [{ id: "stale", name: "Stale filter", content: [] } as any], nextCursor: null })
+    await Promise.resolve()
+    expect(screen.queryByText("Stale filter")).not.toBeInTheDocument()
   })
 
   it("shows empty drafts state", async () => {
@@ -614,6 +668,38 @@ describe("DocumentsPage (home route)", () => {
       })
       expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({ to: "/new" }))
       expect(vi.mocked(toast.error)).not.toHaveBeenCalled()
+    })
+
+    it("removes a newly saved desktop draft if imported image materialization fails", async () => {
+      mockIsDesktop.mockReturnValue(true)
+      vi.mocked(saveLocalDocumentV2).mockResolvedValue({ version: 1, filePath: "/tmp/failed-import.underleaf" })
+      mockMaterializeImportedPlateImages.mockRejectedValue(new Error("upload failed"))
+      await renderHome()
+      mockImportDocument.mockResolvedValue(sampleResult())
+      const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
+
+      fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
+      await waitFor(() => expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument())
+      fireEvent.click(screen.getByText("Import as new draft"))
+
+      await waitFor(() => expect(deleteLocalDocumentV2).toHaveBeenCalledWith("/tmp/failed-import.underleaf"))
+    })
+
+    it("rewrites the initial desktop draft instead of creating another file after materialization", async () => {
+      mockIsDesktop.mockReturnValue(true)
+      vi.mocked(saveLocalDocumentV2).mockResolvedValue({ version: 1, filePath: "/tmp/imported-once.underleaf" })
+      await renderHome()
+      mockImportDocument.mockResolvedValue(sampleResult())
+      const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
+
+      fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
+      await waitFor(() => expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument())
+      fireEvent.click(screen.getByText("Import as new draft"))
+
+      await waitFor(() => expect(vi.mocked(saveLocalDocumentV2)).toHaveBeenLastCalledWith(
+        expect.any(Object),
+        { filePath: "/tmp/imported-once.underleaf" },
+      ))
     })
 
     it("keeps the review dialog open when saving the new draft fails", async () => {

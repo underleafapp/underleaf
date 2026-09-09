@@ -86,4 +86,55 @@ describe("DocumentDiff", () => {
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("network unavailable"))
   })
+
+  it("displays friendly sign-in message on 401 authentication errors", async () => {
+    loadSnapshotsMock.mockRejectedValue(new Error("Failed to load document snapshots (401)"))
+    render(<DocumentDiff editor={makeEditor()} documentId="draft-1" />)
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Sign in to view and compare saved document snapshots."))
+  })
+
+  it("auto-refreshes snapshots when snapshotRevision is bumped in useDocumentStore", async () => {
+    loadSnapshotsMock.mockResolvedValueOnce([])
+    render(<DocumentDiff editor={makeEditor()} documentId="draft-1" />)
+
+    await waitFor(() => expect(screen.getByText("No saved snapshots yet")).toBeInTheDocument())
+    expect(loadSnapshotsMock).toHaveBeenCalledTimes(1)
+
+    loadSnapshotsMock.mockResolvedValueOnce([snapshot({ content: [paragraph("one", "Previous")] })])
+    act(() => {
+      useDocumentStore.getState().bumpSnapshotRevision()
+    })
+
+    await waitFor(() => expect(loadSnapshotsMock).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText("Content changes")).toBeInTheDocument()
+  })
+
+  it("refreshes snapshots when manual refresh button is clicked", async () => {
+    loadSnapshotsMock.mockResolvedValueOnce([])
+    render(<DocumentDiff editor={makeEditor()} documentId="draft-1" />)
+
+    await waitFor(() => expect(screen.getByText("No saved snapshots yet")).toBeInTheDocument())
+    expect(loadSnapshotsMock).toHaveBeenCalledTimes(1)
+
+    loadSnapshotsMock.mockResolvedValueOnce([snapshot({ content: [paragraph("one", "Previous")] })])
+    const refreshBtn = screen.getByRole("button", { name: "Refresh snapshots" })
+    act(() => {
+      refreshBtn.click()
+    })
+
+    await waitFor(() => expect(loadSnapshotsMock).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText("Content changes")).toBeInTheDocument()
+  })
+
+  it("displays pre-turn snapshot label in dropdown options", async () => {
+    const labeledSnap = snapshot({ content: [paragraph("one", "Before")] })
+    labeledSnap.label = "Before AI: Add introductory section"
+    loadSnapshotsMock.mockResolvedValue([labeledSnap])
+
+    render(<DocumentDiff editor={makeEditor("After")} documentId="draft-1" />)
+
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Compare with snapshot" })).toBeInTheDocument())
+    expect(screen.getAllByText(/Before AI: Add introductory section/).length).toBeGreaterThanOrEqual(1)
+  })
 })

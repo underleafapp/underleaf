@@ -1,7 +1,7 @@
 import type { PlateEditor } from "platejs/react"
-import type { Value } from "platejs"
 import type { UnderleafDocument, PublishingSettings, VariableDefinition } from "./schema"
 import { useDocumentStore } from "./store"
+import { migrateDocumentContent } from "./migration"
 
 export interface MetadataUndoEntry {
   before: {
@@ -91,7 +91,7 @@ export function applyAgentSnapshot(
       for (let index = editor.children.length - 1; index >= 0; index -= 1) {
         editor.tf.removeNodes({ at: [index] })
       }
-      editor.tf.insertNodes(snapshot.content as Value, { at: [0] })
+      editor.tf.insertNodes(migrateDocumentContent(snapshot.content), { at: [0] })
     })
   })
 
