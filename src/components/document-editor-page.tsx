@@ -506,7 +506,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
                   onToggleAppSidebar={() => setShowAppSidebar((current) => !current)}
                 />
                 <div className="flex h-full min-h-0">
-                  <section className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background dark:bg-background" aria-label="AI Agent panel">
+                  <section className="flex min-w-0 flex-1 flex-col overflow-hidden bg-muted/40 dark:bg-background" aria-label="AI Agent panel">
                     <DocumentEditorHeader
                       showChatSidebar={workspaceSidebarOpen}
                       onToggleChatSidebar={toggleChatSidebar}

@@ -49,19 +49,20 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     for (const r of rows.results || []) {
       try {
         const snapshotData = documentSnapshotDataSchema.parse(JSON.parse(r.data))
-        snapshots.push({
+        const item: Record<string, unknown> = {
           id: r.id,
           draftId: r.draft_id,
           timestamp: r.timestamp * 1000,
           title: r.title,
           nodeCount: r.node_count,
           type: r.type,
-          agentSessionId: r.agent_session_id,
-          agentTurnIndex: r.agent_turn_index,
-          parentSnapshotId: r.parent_snapshot_id,
-          label: r.label,
           data: snapshotData,
-        })
+        }
+        if (r.agent_session_id !== null && r.agent_session_id !== undefined) item.agentSessionId = r.agent_session_id
+        if (r.agent_turn_index !== null && r.agent_turn_index !== undefined) item.agentTurnIndex = r.agent_turn_index
+        if (r.parent_snapshot_id !== null && r.parent_snapshot_id !== undefined) item.parentSnapshotId = r.parent_snapshot_id
+        if (r.label !== null && r.label !== undefined) item.label = r.label
+        snapshots.push(item)
       } catch (err) {
         logger.warn("Skipping corrupt snapshot row", { draftId, id: r.id, error: err })
       }

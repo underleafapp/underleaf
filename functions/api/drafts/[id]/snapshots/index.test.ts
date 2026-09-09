@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { onRequestDelete, onRequestPost } from "./index"
+import { onRequestDelete, onRequestGet, onRequestPost } from "./index"
 
 vi.mock("../../../utils/auth", () => ({ getSessionUser: vi.fn() }))
 vi.mock("../../../utils/rate-limit", () => ({ isRateLimited: vi.fn() }))
@@ -97,5 +97,77 @@ describe("V2 snapshot endpoint", () => {
     } as any)
     expect(response.status).toBe(400)
     expect(db.prepare).not.toHaveBeenCalled()
+  })
+
+  it("omits null metadata fields while preserving valid fields in onRequestGet", async () => {
+    const validData = JSON.stringify({
+      title: "Doc Title",
+      content: [{ id: "n1", type: "p", children: [{ text: "hi" }] }],
+      publishing: {},
+      variables: [],
+    })
+    const rows = [
+      {
+        id: "snap-nulls",
+        draft_id: "draft-1",
+        timestamp: 1700000000,
+        title: "Doc Title",
+        node_count: 1,
+        type: "auto_save",
+        agent_session_id: null,
+        agent_turn_index: null,
+        parent_snapshot_id: null,
+        label: null,
+        data: validData,
+      },
+      {
+        id: "snap-agent",
+        draft_id: "draft-1",
+        timestamp: 1700000010,
+        title: "Agent Turn",
+        node_count: 1,
+        type: "manual_save",
+        agent_session_id: "sess-1",
+        agent_turn_index: 0,
+        parent_snapshot_id: "snap-nulls",
+        label: "agent label",
+        data: validData,
+      },
+    ]
+
+    const db = {
+      prepare: vi.fn(() => ({
+        bind: vi.fn(() => ({
+          all: vi.fn().mockResolvedValue({ results: rows }),
+        })),
+      })),
+    } as unknown as D1Database
+
+    const response = await onRequestGet({
+      request: new Request("https://example.test/api/drafts/draft-1/snapshots"),
+      env: { DB: db },
+      params: { id: "draft-1" },
+      data: { logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } },
+    } as any)
+
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.snapshots).toHaveLength(2)
+
+    // First row had null for optional metadata: those properties must be omitted
+    const first = body.snapshots[0]
+    expect(first.id).toBe("snap-nulls")
+    expect("agentSessionId" in first).toBe(false)
+    expect("agentTurnIndex" in first).toBe(false)
+    expect("parentSnapshotId" in first).toBe(false)
+    expect("label" in first).toBe(false)
+
+    // Second row had valid values (including agentTurnIndex: 0)
+    const second = body.snapshots[1]
+    expect(second.id).toBe("snap-agent")
+    expect(second.agentSessionId).toBe("sess-1")
+    expect(second.agentTurnIndex).toBe(0)
+    expect(second.parentSnapshotId).toBe("snap-nulls")
+    expect(second.label).toBe("agent label")
   })
 })

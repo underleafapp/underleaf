@@ -62,7 +62,7 @@ export function DocumentEditorHeader({
     <>
       <header
         data-translucent="true"
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-background dark:bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150"
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-muted/40 dark:bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150"
       >
         {/* Left: Sidebar Toggle */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
