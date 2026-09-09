@@ -11,7 +11,12 @@ import {
   hasEraseStrokes,
 } from "./drawing"
 
-const { mockNextId } = vi.hoisted(() => ({ mockNextId: vi.fn(() => 1) }))
+const { mockNextId } = vi.hoisted(() => {
+  let counter = 0
+  return {
+    mockNextId: vi.fn(() => ++counter),
+  }
+})
 
 // The real drawesome modules (toSvg/toPng) are needed for the render tests,
 // but the id counter is replaced so advanceStrokeIdCounter can be asserted
@@ -181,8 +186,12 @@ describe("strokeIdAdvanceCount", () => {
     expect(strokeIdAdvanceCount([{ ...penStroke(1), id: Number.NaN }])).toBe(0)
   })
 
-  it("returns 0 for pathological ids beyond the sanity bound", () => {
-    expect(strokeIdAdvanceCount([penStroke(1_000_001)])).toBe(0)
+  it("reports large valid ids", () => {
+    expect(strokeIdAdvanceCount([penStroke(1_000_001)])).toBe(1_000_001)
+  })
+
+  it("ignores fractional ids because Drawesome only allocates integers", () => {
+    expect(strokeIdAdvanceCount([penStroke(2.5), penStroke(3)])).toBe(3)
   })
 })
 
@@ -201,8 +210,23 @@ describe("advanceStrokeIdCounter", () => {
     expect(mockNextId).not.toHaveBeenCalled()
   })
 
-  it("skips pathological ids instead of walking a huge range", () => {
-    advanceStrokeIdCounter([penStroke(1_000_001)])
+  it("reserves only new ids after drawing updates instead of replaying the full maximum", () => {
+    advanceStrokeIdCounter([penStroke(1), penStroke(5)])
+    expect(mockNextId).toHaveBeenCalledTimes(0)
+
+    // When an update reports id 6, reserving the new high watermark consumes
+    // only its following slot, not ids 1–6 again.
+    advanceStrokeIdCounter([penStroke(1), penStroke(5), penStroke(6)])
+    expect(mockNextId).toHaveBeenCalledTimes(1)
+  })
+
+  it("reserves a later-mounted drawing above the shared watermark", () => {
+    advanceStrokeIdCounter([penStroke(12)])
+    expect(mockNextId).toHaveBeenCalledTimes(6)
+  })
+
+  it("does not synchronously replay an untrusted huge persisted id", () => {
+    advanceStrokeIdCounter([penStroke(Number.MAX_SAFE_INTEGER)])
     expect(mockNextId).not.toHaveBeenCalled()
   })
 })

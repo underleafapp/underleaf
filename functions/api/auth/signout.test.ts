@@ -12,7 +12,9 @@ vi.mock("../utils/rate-limit", () => ({
 }))
 
 vi.mock("../utils/cors", () => ({
-  getCorsHeaders: vi.fn(() => ({ "Access-Control-Allow-Origin": "*" })),
+  getCorsHeaders: vi.fn((origin?: string | null) => origin === "null"
+    ? { "Access-Control-Allow-Origin": "null", "Access-Control-Allow-Credentials": "true" }
+    : { "Access-Control-Allow-Origin": "*" }),
   json: vi.fn((data: unknown, status = 200, headers?: Record<string, string>) => {
     return new Response(JSON.stringify(data), {
       status,
@@ -24,9 +26,9 @@ vi.mock("../utils/cors", () => ({
 import * as auth from "../utils/auth"
 import * as rateLimit from "../utils/rate-limit"
 
-function makeContext() {
+function makeContext(origin?: string) {
   return {
-    request: new Request("https://example.com/api/auth/signout", { method: "POST" }),
+    request: new Request("https://example.com/api/auth/signout", { method: "POST", headers: origin ? { Origin: origin } : undefined }),
     env: {
       DB: { prepare: vi.fn() } as unknown as D1Database,
       AGENT_SESSIONS: {} as KVNamespace,
@@ -59,6 +61,14 @@ describe("signout onRequestPost", () => {
     expect(setCookie).toContain("Max-Age=0")
   })
 
+  it("uses the same credentialed CORS policy for signout and its preflight", async () => {
+    const res = await onRequestPost(makeContext("null"))
+    const preflight = await onRequestOptions(makeContext("null"))
+    expect(res.headers.get("Access-Control-Allow-Credentials")).toBe("true")
+    expect(preflight.headers.get("Access-Control-Allow-Credentials")).toBe("true")
+    expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe("null")
+  })
+
   it("does not delete a session when no session cookie is present", async () => {
     vi.mocked(auth.parseCookies).mockReturnValue({})
     const res = await onRequestPost(makeContext())
@@ -84,7 +94,7 @@ describe("signout onRequestPost", () => {
 
 describe("onRequestOptions", () => {
   it("returns a CORS response", async () => {
-    const res = await onRequestOptions()
+    const res = await onRequestOptions(makeContext())
     expect(res.status).toBe(200)
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*")
   })

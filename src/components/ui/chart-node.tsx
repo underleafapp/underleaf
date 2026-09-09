@@ -1,10 +1,11 @@
 'use client';
 
 import * as React from 'react';
-import { PlateElement, useEditorRef } from 'platejs/react';
+import { PlateElement, useEditorRef, useReadOnly } from 'platejs/react';
 import { BarChart3, Plus, Trash2, Table as TableIcon } from 'lucide-react';
 import { Button } from '@/components/ui/plate/button';
 import { cn } from '@/lib/utils';
+import { ChartPreview, readChartData, type ChartDataset } from './chart-preview';
 
 export function ChartElement({
   attributes,
@@ -15,29 +16,28 @@ export function ChartElement({
   ...props
 }: React.ComponentProps<typeof PlateElement>) {
   const editorRef = useEditorRef();
+  const readOnly = useReadOnly();
 
-  const title = typeof element.title === 'string' ? element.title : 'Quarterly Growth';
-  const labels: string[] = Array.isArray(element.labels) ? element.labels : ['Q1', 'Q2', 'Q3', 'Q4'];
-  const rawDatasets = Array.isArray(element.datasets) ? element.datasets : [{ label: 'Sales', data: [12, 19, 3, 5] }];
-  const datasets = rawDatasets.map((d: any) => ({
-    label: typeof d.label === 'string' ? d.label : 'Series',
-    data: Array.isArray(d.data) ? d.data.map((v: any) => Number(v) || 0) : [0, 0, 0, 0],
-  }));
+  const title = typeof element.title === 'string' ? element.title : '';
+  const { labels, datasets } = readChartData(element);
   const caption = typeof element.caption === 'string' ? element.caption : '';
 
   const [isEditingData, setIsEditingData] = React.useState(false);
 
   const updateTitle = (newTitle: string) => {
+    if (readOnly) return;
     const currentPath = editorRef.api.findPath(element);
     if (currentPath) editorRef.tf.setNodes({ title: newTitle }, { at: currentPath });
   };
 
   const updateCaption = (newCaption: string) => {
+    if (readOnly) return;
     const currentPath = editorRef.api.findPath(element);
     if (currentPath) editorRef.tf.setNodes({ caption: newCaption }, { at: currentPath });
   };
 
-  const updateData = (newLabels: string[], newDatasets: any[]) => {
+  const updateData = (newLabels: string[], newDatasets: ChartDataset[]) => {
+    if (readOnly) return;
     const currentPath = editorRef.api.findPath(element);
     if (currentPath) {
       editorRef.tf.setNodes({ labels: newLabels, datasets: newDatasets }, { at: currentPath });
@@ -51,7 +51,7 @@ export function ChartElement({
   };
 
   const setSeriesDataValue = (seriesIndex: number, dataIndex: number, val: number) => {
-    const nextDatasets = datasets.map((d: any, sIdx: number) => {
+    const nextDatasets = datasets.map((d, sIdx) => {
       if (sIdx !== seriesIndex) return d;
       const nextData = [...d.data];
       nextData[dataIndex] = val;
@@ -62,24 +62,23 @@ export function ChartElement({
 
   const addColumn = () => {
     const nextLabels = [...labels, `Category ${labels.length + 1}`];
-    const nextDatasets = datasets.map((d: any) => ({ ...d, data: [...d.data, 0] }));
+    const nextDatasets = datasets.map((d) => ({ ...d, data: [...d.data, 0] }));
     updateData(nextLabels, nextDatasets);
   };
 
   const removeColumn = (index: number) => {
     if (labels.length <= 1) return;
     const nextLabels = labels.filter((_, i) => i !== index);
-    const nextDatasets = datasets.map((d: any) => ({
+    const nextDatasets = datasets.map((d) => ({
       ...d,
-      data: d.data.filter((_: any, i: number) => i !== index),
+      data: d.data.filter((_, i) => i !== index),
     }));
     updateData(nextLabels, nextDatasets);
   };
 
-  const allVals = datasets.flatMap((d: any) => d.data);
-  const maxVal = Math.max(...allVals, 1);
-
-  const colors = ['#3b82f6', '#ef4444', '#22c55e', '#eab308'];
+  const addSeries = () => updateData(labels, [...datasets, { label: `Series ${datasets.length + 1}`, data: labels.map(() => 0) }]);
+  const renameSeries = (index: number, label: string) => updateData(labels, datasets.map((dataset, i) => i === index ? { ...dataset, label } : dataset));
+  const removeSeries = (index: number) => updateData(labels, datasets.filter((_, i) => i !== index));
 
   return (
     <PlateElement
@@ -99,7 +98,9 @@ export function ChartElement({
             <BarChart3 className="size-4 text-primary" />
             <input
               value={title}
+              readOnly={readOnly}
               onChange={(e) => updateTitle(e.target.value)}
+              aria-label="Chart title"
               placeholder="Chart Title"
               className="bg-transparent text-xs font-semibold text-foreground outline-none"
             />
@@ -107,6 +108,7 @@ export function ChartElement({
           <Button
             variant={isEditingData ? 'secondary' : 'ghost'}
             size="sm"
+            disabled={readOnly}
             onClick={() => setIsEditingData(!isEditingData)}
             className="h-7 gap-1 px-2 text-xs"
           >
@@ -115,7 +117,7 @@ export function ChartElement({
           </Button>
         </div>
 
-        {isEditingData && (
+        {isEditingData && !readOnly && (
           <div className="border-b border-border/60 bg-muted/20 p-3 overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
@@ -126,12 +128,15 @@ export function ChartElement({
                       <div className="flex items-center gap-1">
                         <input
                           value={l}
+                          aria-label={`Category ${i + 1}`}
                           onChange={(e) => setLabelValue(i, e.target.value)}
                           className="w-20 rounded border border-border bg-background px-1 py-0.5 text-xs text-foreground"
                         />
                         <button
                           type="button"
                           onClick={() => removeColumn(i)}
+                          disabled={labels.length <= 1}
+                          aria-label={`Remove category ${i + 1}`}
                           className="text-muted-foreground hover:text-destructive cursor-pointer"
                         >
                           <Trash2 className="size-3" />
@@ -140,73 +145,46 @@ export function ChartElement({
                     </th>
                   ))}
                   <th className="pb-1 text-left">
-                    <Button variant="ghost" size="icon" className="size-6" onClick={addColumn}>
+                    <Button variant="ghost" size="icon" className="size-6" aria-label="Add category" onClick={addColumn}>
                       <Plus className="size-3" />
                     </Button>
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {datasets.map((d: any, sIdx: number) => (
+                {datasets.map((d, sIdx) => (
                   <tr key={sIdx} className="border-b border-border/40">
-                    <td className="py-1.5 font-medium text-foreground">{d.label}</td>
+                    <td className="py-1.5 font-medium text-foreground">
+                      <input aria-label={`Series ${sIdx + 1} name`} value={d.label || ''} onChange={(event) => renameSeries(sIdx, event.target.value)} className="w-24 rounded border border-border bg-background px-1 py-0.5" />
+                    </td>
                     {d.data.map((val: number, dIdx: number) => (
                       <td key={dIdx} className="py-1.5 pr-2">
                         <input
                           type="number"
                           value={val}
-                          onChange={(e) => setSeriesDataValue(sIdx, dIdx, Number(e.target.value) || 0)}
+                          aria-label={`${d.label || `Series ${sIdx + 1}`}, ${labels[dIdx]}`}
+                          onChange={(e) => setSeriesDataValue(sIdx, dIdx, Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : 0)}
                           className="w-20 rounded border border-border bg-background px-1 py-0.5 text-xs text-foreground"
                         />
                       </td>
                     ))}
-                    <td />
+                    <td><Button variant="ghost" size="icon" aria-label={`Remove series ${sIdx + 1}`} onClick={() => removeSeries(sIdx)}><Trash2 className="size-3" /></Button></td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            <Button variant="outline" size="sm" onClick={addSeries} className="mt-2 gap-1"><Plus className="size-3" />Add series</Button>
           </div>
         )}
 
-        {/* Visual Bar Chart */}
-        <div className="p-6 flex flex-col items-center justify-center bg-background/50">
-          <div className="flex h-48 w-full max-w-lg items-end gap-6 border-b border-border pb-2">
-            {labels.map((l, i) => (
-              <div key={i} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
-                <div className="flex items-end gap-1 w-full justify-center h-full">
-                  {datasets.map((d: any, sIdx: number) => {
-                    const v = d.data[i] || 0;
-                    const heightPct = Math.max((v / maxVal) * 100, 4);
-                    return (
-                      <div
-                        key={sIdx}
-                        style={{ height: `${heightPct}%`, backgroundColor: colors[sIdx % colors.length] }}
-                        className="w-4 rounded-t transition-all"
-                        title={`${d.label}: ${v}`}
-                      />
-                    );
-                  })}
-                </div>
-                <span className="text-[11px] font-medium text-muted-foreground truncate max-w-[60px]">{l}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Legend */}
-          <div className="mt-4 flex flex-wrap gap-4 justify-center">
-            {datasets.map((d: any, sIdx: number) => (
-              <div key={sIdx} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <div className="size-2.5 rounded-sm" style={{ backgroundColor: colors[sIdx % colors.length] }} />
-                <span>{d.label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ChartPreview labels={labels} datasets={datasets} />
 
         <div className="border-t border-border/40 px-3.5 py-1.5 bg-muted/20">
           <input
             value={caption}
+            readOnly={readOnly}
             onChange={(e) => updateCaption(e.target.value)}
+            aria-label="Chart caption"
             placeholder="Add a figure caption…"
             className="w-full bg-transparent text-xs text-muted-foreground placeholder:text-muted-foreground/50 outline-none"
           />

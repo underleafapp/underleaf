@@ -7,9 +7,11 @@ import { FileUp } from 'lucide-react';
 import { SlateElement } from 'platejs/static';
 
 import { cn } from '@/lib/utils';
+import { mediaCaptionText } from './media-caption-text';
 
 export function FileElementStatic(props: SlateElementProps<TFileElement>) {
   const { name, url } = props.element;
+  const captionText = mediaCaptionText((props.element as TFileElement & { caption?: unknown }).caption);
   const suggestionData = (
     props.element as TFileElement & {
       suggestion?: TSuggestionData;
@@ -41,6 +43,7 @@ export function FileElementStatic(props: SlateElementProps<TFileElement>) {
           <div>{name}</div>
         </div>
       </a>
+      {captionText && <div className="text-xs text-muted-foreground">{captionText}</div>}
       {props.children}
     </SlateElement>
   );

@@ -7,6 +7,7 @@ import { BaseTablePlugin } from '@platejs/table';
 import { SlateElement } from 'platejs/static';
 
 import { cn } from '@/lib/utils';
+import { mediaCaptionText } from './media-caption-text';
 
 export function TableElementStatic({
   children,
@@ -14,6 +15,7 @@ export function TableElementStatic({
 }: SlateElementProps<TTableElement>) {
   const { disableMarginLeft } = props.editor.getOptions(BaseTablePlugin);
   const marginLeft = disableMarginLeft ? 0 : props.element.marginLeft;
+  const captionText = mediaCaptionText((props.element as TTableElement & { caption?: unknown }).caption);
 
   return (
     <SlateElement
@@ -26,6 +28,7 @@ export function TableElementStatic({
           className="mr-0 ml-px table h-px table-fixed border-collapse"
           style={{ borderCollapse: 'collapse', width: '100%' }}
         >
+          {captionText && <caption>{captionText}</caption>}
           <tbody className="min-w-full">{children}</tbody>
         </table>
       </div>

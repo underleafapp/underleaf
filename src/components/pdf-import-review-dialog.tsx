@@ -152,6 +152,7 @@ export function PdfImportReviewDialog({
   const [cloudBusy, setCloudBusy] = useState(false)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const [committing, setCommitting] = useState(false)
+  const commitInFlight = useRef(false)
   const [commitError, setCommitError] = useState<string | null>(null)
   const [insertPageBreaks, setInsertPageBreaks] = useState(true)
   const [stripWindow, setStripWindow] = useState(STRIP_PAGE_SIZE)
@@ -230,7 +231,7 @@ export function PdfImportReviewDialog({
   const blockOver = limits?.blockLimit !== undefined && nodeCount > limits.blockLimit
   const imageOver = limits?.imageLimit !== undefined && imageCount > limits.imageLimit
   const overLimit = blockOver || imageOver
-  const disabledReason = keptItems.length === 0
+  const disabledReason = nodeCount === 0
     ? "Select at least one valid item to continue."
     : overLimit
       ? "Remove items until the import is within your plan limits."
@@ -292,7 +293,10 @@ export function PdfImportReviewDialog({
     }
   }
 
-  const commitNewDraft = async () => {
+  const commitImport = async (action: "new" | "append") => {
+    const handler = action === "append" ? onAppend : onNewDraft
+    if (!handler || commitInFlight.current || disabledReason) return
+    commitInFlight.current = true
     setCommitting(true)
     setCommitError(null)
     // Yield so React paints the "Creating draft…" state before the commit
@@ -300,9 +304,11 @@ export function PdfImportReviewDialog({
     // button, especially with large PDFs still rendering behind the dialog.
     await new Promise((resolve) => setTimeout(resolve, 0))
     try {
-      await onNewDraft(keptItems, { insertPageBreaks })
+      await handler(keptItems, { insertPageBreaks })
     } catch (error) {
-      setCommitError(error instanceof Error ? error.message : "Could not create the draft")
+      setCommitError(error instanceof Error ? error.message : "Could not import the document")
+    } finally {
+      commitInFlight.current = false
       setCommitting(false)
     }
   }
@@ -423,7 +429,7 @@ export function PdfImportReviewDialog({
 
         <DialogFooter className="flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {disabledReason && <p role="status" className="text-xs text-red-600 dark:text-red-400">{blockOver && limits?.blockLimit !== undefined && `This exceeds your ${limits.blockLimit}-block limit. `}{imageOver && limits?.imageLimit !== undefined && `This exceeds your ${limits.imageLimit}-image limit. `}{disabledReason}</p>}
-          <div className="flex gap-2 ml-auto"><Button type="button" variant="outline" disabled={committing} onClick={onCancel}>Cancel</Button>{onAppend && <Button type="button" variant="outline" disabled={committing || disabledReason !== null} onClick={() => void onAppend(keptItems, { insertPageBreaks })}>Append to current</Button>}<Button type="button" data-testid="import-new-draft" disabled={committing || disabledReason !== null} title={disabledReason ?? undefined} onClick={() => void commitNewDraft()}>{committing ? "Creating draft…" : "Import as new draft"}</Button></div>
+          <div className="flex gap-2 ml-auto"><Button type="button" variant="outline" disabled={committing} onClick={onCancel}>Cancel</Button>{onAppend && <Button type="button" variant="outline" disabled={committing || disabledReason !== null} onClick={() => void commitImport("append")}>Append to current</Button>}<Button type="button" data-testid="import-new-draft" disabled={committing || disabledReason !== null} title={disabledReason ?? undefined} onClick={() => void commitImport("new")}>{committing ? "Importing…" : "Import as new draft"}</Button></div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

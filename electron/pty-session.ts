@@ -33,9 +33,14 @@ export function createPtyPort(
       killProc()
       const p = spawn(shell)
       p.onData((data: string) => {
+        if (proc !== p) return
         send("pty-output", Buffer.from(data, "utf8").toString("base64"))
       })
       p.onExit(() => {
+        // A killed terminal can emit its exit event after a replacement has
+        // already been started. Do not let that stale event clear the new
+        // terminal from the port.
+        if (proc !== p) return
         proc = null
         send("pty-close")
       })

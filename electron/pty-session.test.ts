@@ -76,6 +76,37 @@ describe("createPtyPort", () => {
     expect(port.isRunning()).toBe(true)
   })
 
+  it("does not let a replaced terminal's late exit clear its replacement", () => {
+    const { spawn, send, port } = makePort()
+    const first = makePty()
+    const second = makePty()
+    spawn.mockReturnValueOnce(first).mockReturnValueOnce(second)
+
+    port.start()
+    port.start()
+    first.onExit.mock.calls[0][0]()
+
+    expect(port.isRunning()).toBe(true)
+    expect(send).not.toHaveBeenCalledWith("pty-close")
+    port.write("echo still-live\n")
+    expect(second.write).toHaveBeenCalledWith("echo still-live\n")
+  })
+
+  it("ignores late output from a replaced terminal", () => {
+    const { spawn, send, port } = makePort()
+    const first = makePty()
+    const second = makePty()
+    spawn.mockReturnValueOnce(first).mockReturnValueOnce(second)
+
+    port.start()
+    port.start()
+    first.onData.mock.calls[0][0]("stale output")
+    second.onData.mock.calls[0][0]("current output")
+
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith("pty-output", Buffer.from("current output", "utf8").toString("base64"))
+  })
+
   it("tolerates kill failures", () => {
     const { spawn, port } = makePort()
     const pty = makePty()
@@ -129,7 +160,7 @@ describe("createPtyPort", () => {
     expect(port.isRunning()).toBe(false)
   })
 
-  it("sends pty-close again if the exit event fires after stop", () => {
+  it("ignores an exit event after the terminal was explicitly stopped", () => {
     const { spawn, send, port } = makePort()
     const pty = makePty()
     spawn.mockReturnValue(pty)
@@ -137,7 +168,7 @@ describe("createPtyPort", () => {
     port.stop()
     const exitHandler = pty.onExit.mock.calls[0][0]
     exitHandler()
-    expect(send).toHaveBeenCalledWith("pty-close")
+    expect(send).not.toHaveBeenCalled()
   })
 
   it("base64-encodes empty and unicode output", () => {

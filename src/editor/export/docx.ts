@@ -2,12 +2,28 @@ import type { Value } from "platejs"
 
 import { exportToDocx, importDocx } from "@platejs/docx-io"
 import { createStaticEditor } from "platejs/static"
+import { BaseCodeBlockPlugin, BaseCodeLinePlugin, BaseCodeSyntaxPlugin } from "@platejs/code-block"
+import { BaseMediaEmbedPlugin } from "@platejs/media"
 
 import { StaticEditorKit } from "@/editor/static-editor-kit"
+import { CodeBlockElementDocx, CodeLineElementDocx, CodeSyntaxLeafDocx } from "@/components/ui/code-block-node-static"
+import { MediaEmbedElementDocx } from "@/components/ui/media-embed-node-static"
 import { applyVariablesToValue } from "@/lib/templates/variables"
 import { ensureContentIds } from "./markdown"
 
 export { applyVariablesToValue }
+
+/**
+ * DOCX is generated from static HTML. Code preview components rely on Tailwind
+ * classes, so use the existing inline-style components for code only.
+ */
+const DocxEditorKit = [
+  ...StaticEditorKit,
+  BaseCodeBlockPlugin.withComponent(CodeBlockElementDocx),
+  BaseCodeLinePlugin.withComponent(CodeLineElementDocx),
+  BaseCodeSyntaxPlugin.withComponent(CodeSyntaxLeafDocx),
+  BaseMediaEmbedPlugin.withComponent(MediaEmbedElementDocx),
+]
 
 export interface UnderleafDocxExportOptions {
   title?: string
@@ -38,7 +54,7 @@ export async function plateToDocxBlob(
     orientation: options.orientation,
     fontFamily: options.fontFamily,
     ...(margins ? { margins } : {}),
-    editorPlugins: StaticEditorKit as never[],
+    editorPlugins: DocxEditorKit as never[],
   })
 }
 

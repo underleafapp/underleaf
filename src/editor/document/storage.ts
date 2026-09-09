@@ -576,6 +576,18 @@ async function saveVersionSnapshotV2(
   }
 }
 
+/**
+ * Canonical snapshot storage key for a document. Desktop documents use their
+ * local file path so version sidecars (*.underleaf.versions) are written beside
+ * the document file. Cloud documents use their drafts UUID.
+ */
+export function getDocumentSnapshotKey(
+  filePath: string | null | undefined,
+  documentId: string | null | undefined,
+): string {
+  return filePath?.trim() || documentId?.trim() || ""
+}
+
 export async function saveDocumentSnapshot(
   draftId: string,
   data: DocumentSnapshotData,

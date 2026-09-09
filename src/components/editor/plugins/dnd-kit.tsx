@@ -8,6 +8,7 @@ import { createDragDropManager, type DragDropManager } from 'dnd-core';
 import { DndPlugin } from '@platejs/dnd';
 import { PlaceholderPlugin } from '@platejs/media/react';
 
+import { KEYS, PathApi } from 'platejs';
 import { BlockDraggable } from '@/components/ui/block-draggable';
 
 const DND_MANAGER_KEY = Symbol.for('__UNDERLEAF_DND_MANAGER__');
@@ -44,9 +45,31 @@ export const DndKit = [
       enableScroller: true,
       scrollerProps: {},
       onDropFiles: ({ dragItem, editor, target }) => {
-        editor
-          .getTransforms(PlaceholderPlugin)
-          .insert.media(dragItem.files, { at: target, nextBlock: false });
+        const files = Array.from(dragItem.files ?? []);
+        if (files.length === 0) return;
+
+        const api = editor.getApi(PlaceholderPlugin);
+        let currentAt = target;
+
+        editor.tf.withoutMerging(() => {
+          for (const file of files) {
+            const id = crypto.randomUUID();
+            const isImage = file.type.startsWith('image/');
+            api.placeholder.addUploadingFile(id, file);
+            editor.tf.insertNodes(
+              {
+                id,
+                children: [{ text: '' }],
+                mediaType: isImage ? KEYS.img : KEYS.file,
+                type: editor.getType(KEYS.placeholder),
+              },
+              { at: currentAt, nextBlock: false }
+            );
+            if (currentAt) {
+              currentAt = PathApi.next(currentAt);
+            }
+          }
+        });
       },
     },
     render: {

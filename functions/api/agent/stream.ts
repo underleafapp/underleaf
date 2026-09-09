@@ -39,12 +39,19 @@ export function createAgentSseWriter(
 
   const safeWrite = async (data: string): Promise<boolean> => {
     if (!isOpen) return false
+    let timeout: ReturnType<typeof setTimeout> | undefined
     try {
-      await writer.write(encoder.encode(data))
+      await Promise.race([
+        writer.write(encoder.encode(data)),
+        new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error("SSE client stopped reading")), 10_000) }),
+      ])
       return true
     } catch {
       isOpen = false
+      if (typeof writer.abort === "function") void writer.abort().catch(() => undefined)
       return false
+    } finally {
+      clearTimeout(timeout)
     }
   }
 
@@ -60,7 +67,7 @@ export function createAgentSseWriter(
     },
 
     async send(event: AgentEvent): Promise<void> {
-      if (terminalSent && TERMINAL_EVENT_TYPES.has(event.type)) {
+      if (terminalSent) {
         return
       }
       if (TERMINAL_EVENT_TYPES.has(event.type)) {
@@ -74,6 +81,7 @@ export function createAgentSseWriter(
       type: T,
       payload: Omit<Extract<AgentEvent, { type: T }>, "protocolVersion" | "sessionId" | "turnId" | "eventId" | "type">,
     ): Promise<void> {
+      if (terminalSent) return
       eventSeq++
       const event = createAgentEvent(context.sessionId, context.turnId, eventSeq, type, payload)
       // Assert shape validity

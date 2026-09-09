@@ -2,19 +2,23 @@ import { act, renderHook } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { PlateEditor } from "platejs/react"
 
-vi.mock("./storage", () => ({
-  saveDocumentV2: vi.fn(async () => ({ version: 8 })),
-  saveDocumentSnapshot: vi.fn(async () => "snapshot-1"),
-  loadDocumentV2: vi.fn(),
-  DocumentStorageError: class DocumentStorageError extends Error {
-    status?: number
-    constructor(message: string, cause?: unknown) {
-      super(message)
-      this.name = "DocumentStorageError"
-      this.status = cause instanceof Response ? cause.status : undefined
-    }
-  },
-}))
+vi.mock("./storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./storage")>()
+  return {
+    ...actual,
+    saveDocumentV2: vi.fn(async () => ({ version: 8 })),
+    saveDocumentSnapshot: vi.fn(async () => "snapshot-1"),
+    loadDocumentV2: vi.fn(),
+    DocumentStorageError: class DocumentStorageError extends Error {
+      status?: number
+      constructor(message: string, cause?: unknown) {
+        super(message)
+        this.name = "DocumentStorageError"
+        this.status = cause instanceof Response ? cause.status : undefined
+      }
+    },
+  }
+})
 
 import { DocumentStorageError, loadDocumentV2, saveDocumentSnapshot, saveDocumentV2 } from "./storage"
 import { useDocumentAutosave } from "./use-document"

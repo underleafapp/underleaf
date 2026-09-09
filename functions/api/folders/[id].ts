@@ -186,7 +186,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       return json({ error: "Folder not found" }, 404, cors)
     }
 
-    const parsed = await readJsonBody<Record<string, unknown>>(request, 10_000)
+    const parsed = await readJsonBody<Record<string, unknown>>(request, 10_000, cors)
     if (!parsed.ok) return parsed.response
     const body = parsed.body
 
@@ -317,22 +317,24 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
       // despite its name. Folders have no trash state, so reject it rather
       // than silently destroying documents that callers expect to recover.
       return json({ error: "Folder trash is not supported; choose move_to_root or move_to_parent" }, 400, cors)
-    } else {
-      // Preserve documents by unlinking (root) or moving to parent folder
-      const targetParentId = action === "move_to_parent" ? (folder.parent_id ?? null) : null
+    }
+    if (action !== "move_to_root" && action !== "move_to_parent") {
+      return json({ error: "Invalid folder deletion action" }, 400, cors)
+    }
+    // Preserve documents by unlinking (root) or moving to parent folder
+    const targetParentId = action === "move_to_parent" ? (folder.parent_id ?? null) : null
 
       // Keep the folder removal and both reparent operations atomic. A
       // failure must not strand only some drafts or child folders.
-      await env.DB.batch([
-        env.DB.prepare(
-          "UPDATE drafts SET folder_id = ? WHERE user_id = ? AND folder_id = ?",
-        ).bind(targetParentId, userId, folderId),
-        env.DB.prepare(
-          "UPDATE folders SET parent_id = ? WHERE user_id = ? AND parent_id = ?",
-        ).bind(targetParentId, userId, folderId),
-        env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(folderId, userId),
-      ])
-    }
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE drafts SET folder_id = ? WHERE user_id = ? AND folder_id = ?",
+      ).bind(targetParentId, userId, folderId),
+      env.DB.prepare(
+        "UPDATE folders SET parent_id = ? WHERE user_id = ? AND parent_id = ?",
+      ).bind(targetParentId, userId, folderId),
+      env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(folderId, userId),
+    ])
 
     return json({ success: true }, 200, cors)
   } catch (err) {

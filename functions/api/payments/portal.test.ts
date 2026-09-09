@@ -61,6 +61,24 @@ describe("portal onRequestPost", () => {
     expect(body.portal_url).toBe("https://dodo.test/portal/abc")
   })
 
+  it("uses the test API for the deployed test_mode environment name", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: "dodo_cust_1" },
+      session: { id: "s1" },
+    })
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ link: "https://dodo.test/portal/test" }),
+    })
+
+    const response = await onRequestPost(mockContext({
+      env: { DB: mockContext().env.DB, DODO_API_KEY: "key", DODO_ENVIRONMENT: "test_mode" },
+    }))
+
+    expect(response.status).toBe(200)
+    expect(mockFetch.mock.calls[0][0]).toContain("https://test.dodopayments.com/customers/dodo_cust_1/")
+  })
+
   it("looks up dodo_customer_id from subscriptions when not on user", async () => {
     const firstMock = vi.fn()
       .mockResolvedValueOnce({ dodo_customer_id: "dodo_from_sub" })

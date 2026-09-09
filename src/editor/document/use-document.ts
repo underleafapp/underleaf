@@ -19,6 +19,7 @@ import { useDocumentStore, resetDocumentStore, type DocumentActions, type Docume
 import {
   loadDocumentV2,
   DocumentStorageError,
+  getDocumentSnapshotKey,
   saveLocalDocumentV2,
   saveDocumentSnapshot,
   saveDocumentV2,
@@ -81,6 +82,8 @@ export interface UseDocumentResult {
   /** Stable initial value for the editor (only meaningful once loaded). */
   initialContent: Value | null
   id: string
+  /** Native path for a desktop document. Cloud documents leave this empty. */
+  filePath: string | null
   title: string
   publishing: DocumentState["publishing"]
   variables: DocumentState["variables"]
@@ -107,6 +110,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
   const isLoaded = useDocumentStore((s) => s.isLoaded)
   const errorReason = useDocumentStore((s) => s.errorReason)
   const id = useDocumentStore((s) => s.id)
+  const filePath = useDocumentStore((s) => s.filePath)
   const title = useDocumentStore((s) => s.title)
   const publishing = useDocumentStore((s) => s.publishing)
   const variables = useDocumentStore((s) => s.variables)
@@ -347,6 +351,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     errorReason,
     initialContent: initialContentRef.current,
     id,
+    filePath,
     title,
     publishing,
     variables,
@@ -359,7 +364,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
 
 export interface UseDocumentAutosaveResult {
   onValueChange: () => void
-  saveNow: (options?: { keepalive?: boolean }) => Promise<void>
+  saveNow: (options?: { keepalive?: boolean; manualSnapshot?: boolean }) => Promise<void>
   saveBarrier: () => Promise<{ success: boolean; version: number }>
   discardPendingChanges: () => void
 }
@@ -423,7 +428,8 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     const snapshotHash = `${document.title}|${JSON.stringify(document.content)}|${JSON.stringify(document.publishing)}|${JSON.stringify(document.variables)}`
     if (type === "auto_save" && snapshotHash === lastSnapshotHashRef.current) return
     const s = useDocumentStore.getState()
-    void saveDocumentSnapshot(s.filePath ?? document.id, {
+    const targetKey = getDocumentSnapshotKey(s.filePath, document.id)
+    void saveDocumentSnapshot(targetKey, {
       content: document.content,
       title: document.title,
       publishing: document.publishing,
@@ -445,12 +451,16 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
     })
   }, [])
 
-  const saveNow = useCallback(async (options: { keepalive?: boolean } = {}): Promise<void> => {
+  const saveNow = useCallback(async (options: { keepalive?: boolean; manualSnapshot?: boolean } = {}): Promise<void> => {
     const s = useDocumentStore.getState()
     if (!s.id || s.id !== boundDocumentIdRef.current) return
     const revision = s.globalRevision
     if (revision === s.savedRevision) {
       s.setSaveStatus("saved")
+      if (options.manualSnapshot) {
+        const doc = currentDocument()
+        if (doc) captureSnapshot(doc, "manual_save")
+      }
       return
     }
     if (inFlightRef.current) {
@@ -527,7 +537,9 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         reconciledConflict,
       })
 
-      if (Date.now() - lastSnapshotTimeRef.current > SNAPSHOT_INTERVAL_MS) {
+      if (options.manualSnapshot) {
+        captureSnapshot(document, "manual_save")
+      } else if (Date.now() - lastSnapshotTimeRef.current > SNAPSHOT_INTERVAL_MS) {
         captureSnapshot(document, "auto_save")
       }
     } catch (err) {

@@ -6,6 +6,17 @@ describe("parseDeepLink", () => {
     expect(parseDeepLink("underleaf://new")).toEqual({ kind: "new" })
   })
 
+  it("parses a validated desktop auth callback", () => {
+    const code = "a".repeat(43)
+    const state = "b".repeat(43)
+    expect(parseDeepLink(`underleaf://auth?code=${code}&state=${state}`)).toEqual({ kind: "auth", code, state })
+  })
+
+  it("rejects malformed desktop auth callbacks", () => {
+    expect(parseDeepLink("underleaf://auth?code=too-short&state=bad")).toBeNull()
+    expect(parseDeepLink(`underleaf://auth?code=${"a".repeat(43)}&state=${"+".repeat(43)}`)).toBeNull()
+  })
+
   it("parses underleaf://open with an encoded path", () => {
     const path = encodeURIComponent("/Users/x/Documents/Underleaf/My Doc.underleaf")
     expect(parseDeepLink(`underleaf://open?path=${path}`)).toEqual({

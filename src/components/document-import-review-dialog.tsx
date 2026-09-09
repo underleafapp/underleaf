@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { CheckIcon, CodeIcon, FileTextIcon, ImageSquareIcon, ListDashesIcon, MathOperationsIcon, MinusIcon, PencilIcon, QuotesIcon, SparkleIcon, TableIcon, TextHIcon, WarningIcon, XIcon } from "@phosphor-icons/react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -56,6 +56,7 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
   const [ocrBusy, setOcrBusy] = useState(false)
   const [ocrError, setOcrError] = useState<string | null>(null)
   const [committing, setCommitting] = useState(false)
+  const commitInFlight = useRef(false)
   const [commitError, setCommitError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -103,7 +104,10 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
     }
   }
 
-  const commitNewDraft = async () => {
+  const commitImport = async (action: "new" | "append") => {
+    const handler = action === "append" ? onAppend : onNewDraft
+    if (!handler || commitInFlight.current || disabledReason) return
+    commitInFlight.current = true
     setCommitting(true)
     setCommitError(null)
     // Yield so React paints the "Creating draft…" state before the commit
@@ -111,9 +115,11 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
     // button.
     await new Promise((resolve) => setTimeout(resolve, 0))
     try {
-      await onNewDraft(keptItems, { insertPageBreaks: true })
+      await handler(keptItems, { insertPageBreaks: true })
     } catch (error) {
-      setCommitError(error instanceof Error ? error.message : "Could not create the draft")
+      setCommitError(error instanceof Error ? error.message : "Could not import the document")
+    } finally {
+      commitInFlight.current = false
       setCommitting(false)
     }
   }
@@ -165,7 +171,7 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
         {commitError && <p className="text-xs text-red-600 dark:text-red-400">{commitError}</p>}
         <DialogFooter className="flex-col items-stretch gap-3 border-t pt-3 sm:flex-row sm:items-center">
           {disabledReason && <p role="status" className="text-xs text-red-600 dark:text-red-400">{blockOver ? `This exceeds your ${limits?.blockLimit}-block limit. ` : ""}{imageOver ? `This exceeds your ${limits?.imageLimit}-image limit. ` : ""}{disabledReason}</p>}
-          <div className="ml-auto flex gap-2"><Button type="button" variant="outline" disabled={committing} onClick={onCancel}>Cancel</Button>{onAppend && <Button type="button" variant="outline" disabled={committing || disabledReason !== null} onClick={() => void onAppend(keptItems, { insertPageBreaks: true })}>Append to current</Button>}<Button type="button" data-testid="import-new-draft" disabled={committing || disabledReason !== null} title={disabledReason ?? undefined} onClick={() => void commitNewDraft()}>{committing ? "Creating draft…" : "Import as new draft"}</Button></div>
+          <div className="ml-auto flex gap-2"><Button type="button" variant="outline" disabled={committing} onClick={onCancel}>Cancel</Button>{onAppend && <Button type="button" variant="outline" disabled={committing || disabledReason !== null} onClick={() => void commitImport("append")}>Append to current</Button>}<Button type="button" data-testid="import-new-draft" disabled={committing || disabledReason !== null} title={disabledReason ?? undefined} onClick={() => void commitImport("new")}>{committing ? "Importing…" : "Import as new draft"}</Button></div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

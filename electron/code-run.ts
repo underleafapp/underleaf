@@ -35,7 +35,12 @@ export interface CodeRunRequest {
   shell: string
   timeoutMs: number
   onOutput: (chunk: string) => void
-  onResult: (result: CodeRunResult) => void
+  /**
+   * Completion may need to finish durable work (such as removing the private
+   * workspace) before another run is allowed to start.  Keep the manager
+   * active until that work settles.
+   */
+  onResult: (result: CodeRunResult) => void | Promise<void>
 }
 
 export interface CodeRunManager {
@@ -172,7 +177,7 @@ export function createCodeRunManager(spawnImpl: SpawnFn = spawnCodeProcess): Cod
         capture("stderr", stderrDecoder.end())
         const artifacts = await collectArtifacts(request.cwd, before)
         try {
-          request.onResult({
+          await request.onResult({
             exitCode,
             timedOut,
             stdout,
@@ -194,7 +199,7 @@ export function createCodeRunManager(spawnImpl: SpawnFn = spawnCodeProcess): Cod
           child = spawnImpl(request.shell, ["-c", request.command], { cwd: request.cwd })
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err)
-          request.onResult({ exitCode: null, timedOut: false, stdout: "", stderr: message, durationMs: 0, artifacts: [] })
+          void Promise.resolve(request.onResult({ exitCode: null, timedOut: false, stdout: "", stderr: message, durationMs: 0, artifacts: [] }))
           return
         }
 

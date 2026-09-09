@@ -2,8 +2,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { onRequest } from "./title"
 
-const { runAiChainMock } = vi.hoisted(() => ({
+const { runAiChainMock, generateDocumentTitleWithGeminiMock } = vi.hoisted(() => ({
   runAiChainMock: vi.fn(),
+  generateDocumentTitleWithGeminiMock: vi.fn(),
 }))
 
 vi.mock("./utils/auth", () => ({
@@ -22,6 +23,10 @@ vi.mock("./utils/ai-chain", () => ({
   runAiChain: runAiChainMock,
   NoAiServiceConfiguredError: class NoAiServiceConfiguredError extends Error {},
   AllProvidersFailedError: class AllProvidersFailedError extends Error {},
+}))
+
+vi.mock("./agent/title-generator", () => ({
+  generateDocumentTitleWithGemini: generateDocumentTitleWithGeminiMock,
 }))
 
 import { getSessionUser } from "./utils/auth"
@@ -278,6 +283,38 @@ describe("auto-title endpoint", () => {
       runAiChainMock.mockRejectedValue(new Error("boom"))
       const response = await onRequest(makeContext())
       expect(response.status).toBe(500)
+    })
+
+    it("generates title from user message alone", async () => {
+      runAiChainMock.mockResolvedValue({ text: "Quantum Computing Overview", provider: "groq" })
+      const ctx = makeContext({
+        request: makePostRequest({ message: "Draft a research paper on quantum computing" }),
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("Quantum Computing Overview")
+      const userContent = runAiChainMock.mock.calls[0][1].userContent as string
+      expect(userContent).toContain("Draft a research paper on quantum computing")
+    })
+
+    it("prioritizes Gemini directly when GEMINI_API_KEY is configured", async () => {
+      generateDocumentTitleWithGeminiMock.mockResolvedValueOnce("Gemini Quantum Title")
+      const ctx = makeContext({
+        env: { GEMINI_API_KEY: "gemini-test-key" },
+        request: makePostRequest({ message: "Explain quantum mechanics" }),
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("Gemini Quantum Title")
+      expect(generateDocumentTitleWithGeminiMock).toHaveBeenCalledWith(
+        expect.objectContaining({ GEMINI_API_KEY: "gemini-test-key" }),
+        "Explain quantum mechanics",
+        undefined,
+        expect.anything(),
+      )
+      expect(runAiChainMock).not.toHaveBeenCalled()
     })
   })
 })

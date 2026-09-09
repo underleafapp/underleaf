@@ -23,12 +23,12 @@ export function CurrentBlockSourceSheet({ editor, blockId, open, onOpenChange }:
   const original = React.useMemo(() => {
     if (!blockId) return null
     const index = editor.children.findIndex((node) => (node as { id?: unknown }).id === blockId)
-    return index >= 0 ? { index, node: editor.children[index] } : null
+    return index >= 0 ? { source: JSON.stringify(editor.children[index], null, 2) } : null
   }, [blockId, editor, open])
 
   React.useEffect(() => {
     if (!open || !original) return
-    setSource(JSON.stringify(original.node, null, 2))
+    setSource(original.source)
     setError(null)
   }, [open, original])
 
@@ -41,9 +41,25 @@ export function CurrentBlockSourceSheet({ editor, blockId, open, onOpenChange }:
       const replacement = validation.data[0]
       if (replacement.id !== blockId) throw new Error('The selected node id must remain unchanged.')
 
-      editor.tf.withoutNormalizing(() => {
-        editor.tf.removeNodes({ at: [original.index] })
-        editor.tf.insertNodes(replacement as any, { at: [original.index], select: true })
+      // Paths can change while this dialog is open (for example, from an AI
+      // edit). Resolve the identity again and reject edits to stale content.
+      const index = editor.children.findIndex((node) => node.id === blockId)
+      if (index < 0) throw new Error('This node was removed. Close the source editor and select another node.')
+      if (JSON.stringify(editor.children[index], null, 2) !== original.source) {
+        throw new Error('This node changed while you were editing. Reopen the source editor to load its latest content.')
+      }
+      const nextContent = [...editor.children]
+      nextContent[index] = replacement as typeof nextContent[number]
+      const documentValidation = CONTENT_SCHEMA.safeParse(nextContent)
+      if (!documentValidation.success) {
+        throw new Error(documentValidation.error.issues[0]?.message ?? 'The change would make the document invalid.')
+      }
+
+      editor.tf.withNewBatch(() => {
+        editor.tf.withoutNormalizing(() => {
+          editor.tf.removeNodes({ at: [index] })
+          editor.tf.insertNodes(replacement as any, { at: [index], select: true })
+        })
       })
       onOpenChange(false)
       editor.tf.focus()

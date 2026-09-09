@@ -120,6 +120,7 @@ describe("landing components", () => {
     const { container } = render(<BlockLibrary />)
     expect(container.firstChild).toBeInTheDocument()
     expect(screen.getByText("Every block you need")).toBeInTheDocument()
+    expect(screen.getAllByText("Callouts")).toHaveLength(1)
   })
 
   it("renders the V2 workspace pillars and templates", () => {

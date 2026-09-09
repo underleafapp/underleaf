@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { useDocumentStore } from "@/editor/document/store"
 import { CONTENT_SCHEMA, VARIABLE_SCHEMA, type PublishingSettings, type VariableDefinition } from "@/editor/document/schema"
+import { migrateDocumentContent } from "@/editor/document/migration"
 import { computeDocumentDigest } from "@/lib/document-digest"
 import { cn } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
@@ -72,7 +73,8 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
     editor.tf.withoutNormalizing(() => {
       switch (operation.type) {
         case "insertNodes": {
-          const nodes = Array.isArray(operation.nodes) ? operation.nodes : []
+          const rawNodes = Array.isArray(operation.nodes) ? operation.nodes : []
+          const nodes = migrateDocumentContent(rawNodes)
           const target = operation.beforeId ?? operation.afterId
           const targetIndex = indexOf(target)
           const insertAt = targetIndex < 0 ? topLevel.length : targetIndex + (operation.afterId ? 1 : 0)
@@ -82,8 +84,11 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
         case "replaceNode": {
           const index = indexOf(operation.nodeId)
           if (index >= 0 && operation.node) {
-            editor.tf.removeNodes({ at: [index] })
-            editor.tf.insertNodes(operation.node as Value[number], { at: [index], select: false })
+            const [node] = migrateDocumentContent([operation.node])
+            if (node) {
+              editor.tf.removeNodes({ at: [index] })
+              editor.tf.insertNodes(node as Value[number], { at: [index], select: false })
+            }
           }
           break
         }
@@ -177,7 +182,7 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
   }, [editor])
 
   const render = (isMobile = false) => (
-    <div className={cn("flex h-full min-h-0 flex-col overflow-hidden", contentOnly ? "bg-background dark:bg-background" : "bg-background", className)}>
+    <div className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl bg-background dark:bg-sidebar">
       {!contentOnly && <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2.5"><div className="flex items-center gap-2"><CursorIcon weight="fill" className="size-4 text-primary" /><span className="text-xs font-semibold">AI Agent</span><span className="text-[10px] text-muted-foreground">{status === "thinking" ? "Thinking…" : status === "compiling" ? "Compiling…" : ""}</span></div><Button variant="ghost" size="icon-xs" onClick={() => isMobile ? onMobileOpenChange?.(false) : onOpenChange(false)} aria-label="Close AI agent"><XIcon className="size-3.5" /></Button></div>}
       <AgentChat
         editor={editor}
@@ -206,9 +211,15 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
     </div>
   )
 
-  if (contentOnly) return render(Boolean(mobileOpen))
+  if (contentOnly) return (
+    <div className={cn("flex h-full w-full flex-col p-2", className)}>
+      {render(Boolean(mobileOpen))}
+    </div>
+  )
   return <>
-    <aside aria-label="AI Document Agent" className={cn("hidden shrink-0 overflow-hidden border-l border-border/60 md:flex", open ? "w-96" : "w-0 pointer-events-none", className)}>{open && render()}</aside>
-    {onMobileOpenChange && <Sheet open={Boolean(mobileOpen)} onOpenChange={onMobileOpenChange}><SheetContent side="right" showCloseButton={false} className="w-[min(24rem,calc(100vw-1rem))] p-0"><SheetHeader className="sr-only"><SheetTitle>AI Document Agent</SheetTitle></SheetHeader>{mobileOpen && render(true)}</SheetContent></Sheet>}
+    <aside aria-label="AI Document Agent" className={cn("hidden shrink-0 overflow-hidden md:flex", open ? "w-96" : "w-0 pointer-events-none", className)}>
+      {open && <div className="flex h-full w-full flex-col py-3 px-2">{render()}</div>}
+    </aside>
+    {onMobileOpenChange && <Sheet open={Boolean(mobileOpen)} onOpenChange={onMobileOpenChange}><SheetContent side="right" showCloseButton={false} className="w-[min(24rem,calc(100vw-1rem))] p-0 bg-background dark:bg-sidebar"><SheetHeader className="sr-only"><SheetTitle>AI Document Agent</SheetTitle></SheetHeader>{mobileOpen && render(true)}</SheetContent></Sheet>}
   </>
 }

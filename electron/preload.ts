@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron"
 
-const ALLOWED_CHANNELS = new Set(["pty-output", "pty-close", "run-output", "run-result", "menu-action", "open-file-request"])
+const ALLOWED_CHANNELS = new Set(["pty-output", "pty-close", "run-output", "run-result", "menu-action", "open-file-request", "auth-complete"])
 
 contextBridge.exposeInMainWorld("underleafDesktop", {
   platform: process.platform,
@@ -14,4 +14,5 @@ contextBridge.exposeInMainWorld("underleafDesktop", {
     return () => ipcRenderer.removeListener(channel, listener)
   },
   openExternal: (url: string) => ipcRenderer.invoke("desktop:invoke", "open_external", { url }),
+  authListenerReady: () => ipcRenderer.invoke("desktop:auth-listener-ready"),
 })

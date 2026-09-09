@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { invoke, on, openExternal } from "./desktop-bridge"
+import { authListenerReady, invoke, on, openExternal } from "./desktop-bridge"
 
 const api = {
   invoke: vi.fn(),
   on: vi.fn(),
   openExternal: vi.fn(),
+  authListenerReady: vi.fn(),
   version: "1.0.0",
   platform: "darwin",
 }
@@ -88,10 +89,12 @@ describe("desktop-bridge", () => {
 
   describe("openExternal", () => {
     it("falls back to window.open when not in desktop", () => {
-      const openSpy = vi.fn()
+      const popup: Pick<Window, "opener"> = { opener: window }
+      const openSpy = vi.fn(() => popup)
       vi.stubGlobal("window", { ...window, open: openSpy })
       openExternal("https://example.com")
-      expect(openSpy).toHaveBeenCalledWith("https://example.com", "_blank")
+      expect(openSpy).toHaveBeenCalledWith("https://example.com", "_blank", "noopener,noreferrer")
+      expect(popup.opener).toBeNull()
       vi.unstubAllGlobals()
     })
 
@@ -112,5 +115,13 @@ describe("desktop-bridge", () => {
       ;(window as any).underleafDesktop = { invoke: vi.fn(), on: vi.fn() }
       await expect(openExternal("https://example.com")).rejects.toThrow(TypeError)
     })
+  })
+
+  it("acknowledges the auth callback listener only in desktop mode", async () => {
+    await expect(authListenerReady()).resolves.toBeUndefined()
+    ;(window as any).underleafDesktop = api
+    api.authListenerReady.mockResolvedValue(undefined)
+    await authListenerReady()
+    expect(api.authListenerReady).toHaveBeenCalledOnce()
   })
 })

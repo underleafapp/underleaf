@@ -27,7 +27,7 @@ import { MODEL_REGISTRY, type ReasoningEffort } from "@/types/models"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { useDocumentStore } from "@/editor/document/store"
 import { applyAgentSnapshot } from "@/editor/document/apply-agent-snapshot"
-import { saveDocumentSnapshot } from "@/editor/document/storage"
+import { getDocumentSnapshotKey, saveDocumentSnapshot } from "@/editor/document/storage"
 import { logger } from "@/lib/client-logger"
 import { useAgentQueue } from "@/hooks/use-agent-queue"
 import { AgentQueueTray } from "@/components/agent-queue-tray"
@@ -519,6 +519,9 @@ export function AgentChat({
                   ackTurnRef.current = null
                 } else if (event.type === "steer_applied") {
                   queueRef.current?.markSteerApplied(event.steerId)
+                } else if (event.type === "title_updated") {
+                  useDocumentStore.getState().setTitle(event.title)
+                  onTitleChange?.(event.title)
                 }
 
                 dispatch({ type: "APPLY_SSE_EVENT", event })
@@ -550,6 +553,9 @@ export function AgentChat({
                 ackTurnRef.current = null
               } else if (event.type === "steer_applied") {
                 queueRef.current?.markSteerApplied(event.steerId)
+              } else if (event.type === "title_updated") {
+                useDocumentStore.getState().setTitle(event.title)
+                onTitleChange?.(event.title)
               }
               dispatch({ type: "APPLY_SSE_EVENT", event })
               if (
@@ -640,7 +646,7 @@ export function AgentChat({
       })
       turnBaseDigestRef.current = baseDigest
 
-      const targetDraftId = store.filePath ?? store.id ?? draftId
+      const targetDraftId = getDocumentSnapshotKey(store.filePath, store.id ?? draftId)
       if (targetDraftId) {
         const trimmed = text.trim()
         const snapshotLabel = trimmed
@@ -775,7 +781,7 @@ export function AgentChat({
       })
       turnBaseDigestRef.current = baseDigest
 
-      const targetDraftId = store.filePath ?? store.id ?? draftId
+      const targetDraftId = getDocumentSnapshotKey(store.filePath, store.id ?? draftId)
       if (targetDraftId) {
         const queuedText = targetSubmission?.message?.trim() ?? ""
         const snapshotLabel = queuedText

@@ -172,6 +172,7 @@ function createCallSignal(
 function withAuxTimeout<T>(promise: Promise<T>, parent?: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     if (parent?.aborted) {
+      void promise.catch(() => undefined)
       reject(createAgentAbortError())
       return
     }
@@ -201,6 +202,7 @@ function withParentAbort<T>(promise: Promise<T>, parent?: AbortSignal): Promise<
   if (!parent) return promise
   return new Promise<T>((resolve, reject) => {
     if (parent.aborted) {
+      void promise.catch(() => undefined)
       reject(createAgentAbortError())
       return
     }
@@ -1036,107 +1038,75 @@ export async function streamGemini(
   const { geminiThinking } = mapReasoningEffort(reasoningEffort)
   const reasoningSupported = supportsReasoning(modelName, "gemini")
 
-  const response = await withParentAbort(ai.models.generateContentStream({
-    model: modelName,
-    contents,
-    config: {
-      systemInstruction,
-      tools: geminiTools,
-      temperature: 0.4,
-      ...(reasoningSupported && geminiThinking ? { thinkingConfig: { includeThoughts: true } } : {}),
-    },
-  }), signal)
-  throwIfAborted(signal)
-
-  // The Google SDK cannot take an AbortSignal, so enforce the silence
-  // deadline by racing the consumption loop against a resettable timer.
-  const result = await new Promise<StreamResponseResult>((resolve, reject) => {
-    let settled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const arm = () => {
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        // The abandoned SDK request keeps streaming after the deadline fires —
-        // `settled` stops it from delivering stray chunks to the client once
-        // run-agent has moved on to a fallback.
-        settled = true
-        reject(createTimeoutError())
-      }, STREAM_SILENCE_TIMEOUT_MS)
-    }
-    arm()
-
-    ;(async () => {
-      let finishReason = "stop"
-      let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
-      const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
-      const seenToolCalls = new Set<string>()
-      const textParts: string[] = []
-      const reasoningTextParts: string[] = []
-
-      try {
-        for await (const chunk of response) {
-          if (signal?.aborted) throw createAgentAbortError()
-          if (settled) break
-          arm()
-
-          if (chunk.text && !settled) {
-            textParts.push(chunk.text)
-            await onChunk({ type: "text", content: chunk.text })
-          }
-
-          const parts = chunk.candidates?.[0]?.content?.parts
-          if (parts) {
-            for (const part of parts) {
-              if (part.thought && part.text && !settled) {
-                reasoningTextParts.push(part.text)
-                await onChunk({ type: "reasoning", content: part.text })
-              }
-            }
-          }
-
-          const candidateFinishReason = chunk.candidates?.[0]?.finishReason
-          if (typeof candidateFinishReason === "string") finishReason = candidateFinishReason.toLowerCase()
-
-          if (chunk.functionCalls) {
-            for (const fc of chunk.functionCalls) {
-              const name = typeof fc.name === "string" ? fc.name : ""
-              const args = fc.args
-              if (!name || !args || typeof args !== "object" || Array.isArray(args)) {
-                throw new AgentModelError("MODEL_MALFORMED_TOOL_CALL", "The model returned malformed tool arguments.", { retryable: true })
-              }
-              const key = (fc.id || name + ":" + JSON.stringify(args)) as string
-              if (seenToolCalls.has(key)) continue
-              seenToolCalls.add(key)
-              toolCalls.push({
-                id: fc.id || `fc_${crypto.randomUUID().slice(0, 8)}`,
-                name,
-                args: args as Record<string, unknown>,
-              })
-            }
-          }
-
-          if (chunk.usageMetadata) {
-            usage = {
-              promptTokens: chunk.usageMetadata.promptTokenCount ?? 0,
-              completionTokens: chunk.usageMetadata.candidatesTokenCount ?? 0,
-              totalTokens: chunk.usageMetadata.totalTokenCount ?? 0,
-            }
-          }
-        }
-        resolve({ textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason })
-      } catch (err: any) {
-        if (isAbortLike(err) || err?.name === "AbortError") {
-          logger.warn("Gemini stream aborted")
-          if (signal?.aborted) reject(createAgentAbortError())
-          else resolve({ textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason })
-        } else {
-          reject(err)
-        }
-      } finally {
-        clearTimeout(timer)
+  const callSignal = createCallSignal(signal, STREAM_SILENCE_TIMEOUT_MS)
+  let result: StreamResponseResult
+  try {
+    // Bound both opening the stream and waiting for each chunk. The installed
+    // Google SDK accepts abortSignal, and the race also handles stuck iterators.
+    const response = await withParentAbort(ai.models.generateContentStream({
+      model: modelName,
+      contents,
+      config: {
+        systemInstruction,
+        tools: geminiTools,
+        temperature: 0.4,
+        abortSignal: callSignal.signal,
+        ...(reasoningSupported && geminiThinking ? { thinkingConfig: { includeThoughts: true } } : {}),
+      },
+    }), callSignal.signal)
+    const iterator = response[Symbol.asyncIterator]()
+    let finishReason = "stop"
+    let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+    const toolCalls: StreamResponseResult["toolCalls"] = []
+    const seenToolCalls = new Set<string>()
+    const textParts: string[] = []
+    const reasoningTextParts: string[] = []
+    while (true) {
+      const next = await withParentAbort(iterator.next(), callSignal.signal)
+      throwIfAborted(callSignal.signal)
+      if (next.done) break
+      callSignal.reset()
+      const chunk = next.value
+      if (chunk.text) {
+        textParts.push(chunk.text)
+        await onChunk({ type: "text", content: chunk.text })
       }
-    })()
-  })
+      for (const part of chunk.candidates?.[0]?.content?.parts ?? []) {
+        if (part.thought && part.text) {
+          reasoningTextParts.push(part.text)
+          await onChunk({ type: "reasoning", content: part.text })
+        }
+      }
+      const candidateFinishReason = chunk.candidates?.[0]?.finishReason
+      if (typeof candidateFinishReason === "string") finishReason = candidateFinishReason.toLowerCase()
+      for (const fc of chunk.functionCalls ?? []) {
+        const name = typeof fc.name === "string" ? fc.name : ""
+        const args = fc.args ?? {}
+        if (!name || typeof args !== "object" || Array.isArray(args)) {
+          throw new AgentModelError("MODEL_MALFORMED_TOOL_CALL", "The model returned malformed tool arguments.", { retryable: true })
+        }
+        // Only a provider ID proves a duplicate; two identical calls can be
+        // intentional (e.g. readDocument before and after an edit).
+        if (fc.id && seenToolCalls.has(fc.id)) continue
+        if (fc.id) seenToolCalls.add(fc.id)
+        toolCalls.push({ id: fc.id || `fc_${crypto.randomUUID()}`, name, args: args as Record<string, unknown> })
+      }
+      if (chunk.usageMetadata) {
+        usage = {
+          promptTokens: chunk.usageMetadata.promptTokenCount ?? 0,
+          completionTokens: chunk.usageMetadata.candidatesTokenCount ?? 0,
+          totalTokens: chunk.usageMetadata.totalTokenCount ?? 0,
+        }
+      }
+    }
+    result = { textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason }
+  } catch (error) {
+    if (signal?.aborted) throw createAgentAbortError()
+    if (callSignal.signal.aborted) throw createTimeoutError()
+    throw error
+  } finally {
+    callSignal.cleanup()
+  }
 
   const supportedFinishReasons = new Set(["stop", "tool_calls", "function_call", "length", ""])
   const normalizedFinishReason = result.finishReason.toLowerCase()

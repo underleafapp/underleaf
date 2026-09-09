@@ -26,7 +26,7 @@ interface TestUploadRow {
   created_at: number
 }
 
-function makeDb(insertChanges = 1, opts: { selectMissClientKeys?: string[] } = {}) {
+function makeDb(insertChanges = 1, opts: { selectMissClientKeys?: string[]; insertError?: boolean } = {}) {
   const rows = new Map<string, TestUploadRow>()
   // Client keys the dedupe SELECT initially misses: simulates a concurrent
   // winner whose row commits after our SELECT but before our INSERT.
@@ -69,6 +69,7 @@ function makeDb(insertChanges = 1, opts: { selectMissClientKeys?: string[] } = {
           const [id, userId, draftId, type, clientKey, r2Key, createdAt] = args as [string, string, string | null, string, string, string, number]
           return {
             run: vi.fn().mockImplementation(() => {
+              if (opts.insertError) throw new Error("D1 unavailable")
               // Emulate the real UNIQUE partial indexes on
               // (user_id, type, draft_id, client_key): a conflicting row
               // (or an insert that is configured to fail) yields changes 0
@@ -163,6 +164,18 @@ describe("PUT /api/uploads/:key", () => {
     expect(response.status).toBe(400)
     const data = await response.json() as Record<string, unknown>
     expect(data.error).toContain("Invalid upload key")
+  })
+
+  it("accepts a valid 21-character nanoid client key", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    const ctx = makeContext({
+      params: { key: "Rh8CvAuagyJ76wL1_l9eG" },
+      request: putRequest({ "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "chat-image" }),
+    })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const data = await response.json() as Record<string, unknown>
+    expect(data.success).toBe(true)
   })
 
   it("requires x-upload-type header", async () => {
@@ -265,6 +278,19 @@ describe("PUT /api/uploads/:key", () => {
     expect(putCall.mock.calls[0][0]).toBe(`drafts/u1/draft-1/images/${serverKey}`)
     expect(rows.size).toBe(1)
     expect(rows.get(serverKey)).toMatchObject({ user_id: "u1", draft_id: "draft-1", type: "draft-image", client_key: CLIENT_KEY })
+  })
+
+  it("removes a newly written R2 object when its upload-row insert fails", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    const { db } = makeDb(1, { insertError: true })
+    const bucket = mockBucket()
+    const response = await onRequestPut(makeContext({
+      env: { DB: db, DATA_BUCKET: bucket },
+      request: putRequest({ "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1" }),
+    }))
+    expect(response.status).toBe(500)
+    expect(bucket.put).toHaveBeenCalledOnce()
+    expect(bucket.delete).toHaveBeenCalledWith(expect.stringMatching(/^drafts\/u1\/draft-1\/images\//))
   })
 
   it("stores chat images under chat-images prefix with no draft", async () => {

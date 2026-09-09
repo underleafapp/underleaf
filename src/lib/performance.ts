@@ -105,7 +105,7 @@ export function reportPerformanceMetric(
 }
 
 export function routePerformanceBucket(pathname = typeof location !== "undefined" ? location.pathname : ""): string {
-  if (/\/new|\/compose/.test(pathname)) return "editor"
+  if (/\/new/.test(pathname)) return "editor"
   if (/\/home|\/dashboard/.test(pathname)) return "dashboard"
   return "landing"
 }

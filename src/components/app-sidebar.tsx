@@ -75,7 +75,7 @@ import {
 import { buildFolderTree, type FolderTreeItem as FolderTreeItemType } from "@/types/folder"
 import { SidebarResizer } from "./sidebar/sidebar-resizer"
 import { SidebarSection } from "./sidebar/sidebar-section"
-import { SidebarDocItem } from "./sidebar/sidebar-doc-item"
+import { SidebarDocItem, getDocIconColor } from "./sidebar/sidebar-doc-item"
 import { SidebarTrash } from "./sidebar/sidebar-trash"
 import { FolderTreeItem } from "./folder/folder-tree-item"
 import { FolderCrudDialogs, useFolderCrud } from "./folder/folder-crud-dialogs"
@@ -122,7 +122,6 @@ export function AppSidebar({
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [searchQuery, setSearchQuery] = useState("")
-  const [searchExpanded, setSearchExpanded] = useState(false)
   const [signInOpen, setSignInOpen] = useState(false)
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
@@ -669,69 +668,52 @@ export function AppSidebar({
           className="flex items-center gap-2.5 rounded-lg px-1 py-1 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors group cursor-pointer"
         >
           <img src="/underleaf-icon.png" alt="Underleaf" className="size-5.5 transition-transform group-hover:scale-105" />
-          {searchExpanded ? (
-            <Input
-              autoFocus
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search..."
-              aria-label="Search documents and guides"
-              className="h-7 w-36 border-none bg-input/40 px-2 text-xs shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  setSearchQuery("")
-                  setSearchExpanded(false)
-                }
-              }}
-            />
-          ) : (
-            <span className="text-sm font-semibold tracking-tight text-foreground">Underleaf</span>
-          )}
+          <span className="text-sm font-semibold tracking-tight text-foreground">Underleaf</span>
         </Link>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {searchExpanded && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery("")
-                setSearchExpanded(false)
-              }}
-              title="Close search"
-              aria-label="Close search"
-              className="size-7 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors cursor-pointer"
-            >
-              <XIcon className="size-4" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setSearchExpanded(true)}
-            title="Search"
-            aria-label="Search"
-            className={cn("size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors cursor-pointer", searchExpanded ? "hidden" : "flex")}
+        {onToggleCollapse && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={onToggleCollapse}
+            title="Collapse sidebar (⌘\)"
+            aria-label="Collapse sidebar"
+            className="size-7 rounded-lg text-muted-foreground hover:text-foreground hidden md:flex cursor-pointer"
           >
-            <MagnifyingGlassIcon className="size-4" />
-          </button>
-
-          {onToggleCollapse && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={onToggleCollapse}
-              title="Collapse sidebar (⌘\)"
-              aria-label="Collapse sidebar"
-              className="size-7 rounded-lg text-muted-foreground hover:text-foreground hidden md:flex cursor-pointer"
-            >
-              <SidebarSimpleIcon className="size-4" />
-            </Button>
-          )}
-        </div>
+            <SidebarSimpleIcon className="size-4" />
+          </Button>
+        )}
       </div>
 
-      {/* Quick Action: New Document + Search */}
+      {/* Quick Action: Search + New Document */}
       <div className="px-3 pt-1 pb-0 shrink-0 space-y-2">
+        <div className="relative">
+          <MagnifyingGlassIcon className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search..."
+            aria-label="Search documents and guides"
+            className="h-8.5 pl-8 pr-7 text-xs rounded-full border border-border/40 bg-input/30 dark:bg-neutral-800/60 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setSearchQuery("")
+              }
+            }}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              title="Clear search"
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <XIcon className="size-3" />
+            </button>
+          )}
+        </div>
+
         <Button
           onClick={() => handleCreateNewDraft()}
           variant="ghost"
@@ -741,7 +723,6 @@ export function AppSidebar({
           <PlusIcon className="size-3.5 shrink-0 mac-sb-icon text-muted-foreground" weight="bold" />
           <span>New document</span>
         </Button>
-
       </div>
 
       {/* Main Navigation Links */}
@@ -779,14 +760,14 @@ export function AppSidebar({
       <div className="border-t border-border/40 mx-3 my-1" />
 
       {/* Scrollable Center Section: Search Results OR Favorites, Folders, Recents, Trash & Children */}
-      <div className="flex-1 overflow-y-auto space-y-2 pl-3 pr-0 pt-1">
+      <div className="flex-1 overflow-y-auto space-y-2 px-3 pt-1">
         {showGlobalResults ? (
           <div className="py-1 space-y-3">
             {matchingDrafts.length > 0 && (
               <div>
                 <p className="text-[11px] font-semibold text-muted-foreground mb-1.5 px-1">Documents</p>
                 <div className="space-y-0.5">
-                  {matchingDrafts.map((d) => (
+                  {matchingDrafts.map((d, index) => (
                     <button
                       type="button"
                       key={d.id}
@@ -798,7 +779,10 @@ export function AppSidebar({
                           : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-foreground/80"
                       )}
                     >
-                      <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground mac-sb-icon" />
+                      <FileTextIcon
+                        weight={currentDraftId === d.id ? "fill" : "regular"}
+                        className={cn("size-3.5 shrink-0 mac-sb-icon", getDocIconColor(index, d.id))}
+                      />
                       <span className="truncate flex-1">{d.title || "Untitled"}</span>
                     </button>
                   ))}
@@ -832,10 +816,11 @@ export function AppSidebar({
                 title="Starred"
                 defaultOpen={true}
               >
-                {pinnedDrafts.map((d) => (
+                {pinnedDrafts.map((d, index) => (
                   <SidebarDocItem
                     key={d.id}
                     doc={d}
+                    colorIndex={index}
                     isSelected={currentDraftId === d.id}
                     isPinned={true}
                     onSelect={() => handleOpenDraft(d.id)}
@@ -942,10 +927,11 @@ export function AppSidebar({
                   </button>
                 }
               >
-                {recentDrafts.slice(0, 20).map((d) => (
+                {recentDrafts.slice(0, 20).map((d, index) => (
                   <SidebarDocItem
                     key={d.id}
                     doc={d}
+                    colorIndex={index}
                     isSelected={currentDraftId === d.id}
                     isPinned={pinnedIdSet.has(d.id)}
                     onSelect={() => handleOpenDraft(d.id)}

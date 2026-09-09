@@ -9,6 +9,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  delete (window as any).underleafDesktop
 })
 
 describe("onboarding", () => {
@@ -85,7 +86,7 @@ describe("onboarding", () => {
       applyUserOnboardingState({ onboarding_completed_at: null })
       expect(isTourCompleted()).toBe(true)
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
-      expect(fetchMock.mock.calls[0][0]).toBe("/api/auth/onboarding-complete")
+      expect(fetchMock.mock.calls[0][0]).toBe(`${window.location.origin}/api/auth/onboarding-complete`)
     })
 
     it("does not persist when the server already recorded completion", () => {
@@ -109,6 +110,19 @@ describe("onboarding", () => {
       vi.stubGlobal("fetch", fetchMock)
       persistTourCompletion({ onboarding_completed_at: null })
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
+    })
+
+    it("uses the remote API and includes the Electron session cookie on desktop", async () => {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true })
+      vi.stubGlobal("fetch", fetchMock)
+      ;(window as any).underleafDesktop = {}
+
+      persistTourCompletion({ onboarding_completed_at: null })
+
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+        "https://underleaf.xyz/api/auth/onboarding-complete",
+        { method: "POST", credentials: "include" },
+      ))
     })
 
     it("handles server persistence failure gracefully", async () => {

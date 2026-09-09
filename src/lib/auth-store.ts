@@ -5,6 +5,8 @@ import { applyUserOnboardingState } from "@/lib/onboarding"
 import { logger } from "@/lib/client-logger"
 import { captureSentryExceptionDeferred } from "@/lib/report-error"
 import { queryClient } from "@/lib/query-client"
+import { getApiUrl } from "@/lib/api-url"
+import { isDesktop } from "@/lib/desktop-env"
 
 export interface User {
   id: string
@@ -40,7 +42,9 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 
 async function fetchFullUser(): Promise<MeResponse> {
   try {
-    const res = await fetch("/api/auth/me", { credentials: "same-origin" })
+    const res = await fetch(getApiUrl("/api/auth/me"), {
+      credentials: isDesktop() ? "include" : "same-origin",
+    })
     if (!res.ok) return { user: null }
     return await res.json() as MeResponse
   } catch {
@@ -48,23 +52,41 @@ async function fetchFullUser(): Promise<MeResponse> {
   }
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+function clearIdentityBoundQueries(): void {
+  // These lists are account-owned. Removing them instead of merely marking
+  // them stale prevents an anonymous or prior account result flashing while
+  // their replacement request is in flight.
+  queryClient.removeQueries({ queryKey: ["draft-metas"] })
+  queryClient.removeQueries({ queryKey: ["folders"] })
+  queryClient.removeQueries({ queryKey: ["usage-history"] })
+  queryClient.removeQueries({ queryKey: ["subscription"] })
+  queryClient.removeQueries({ queryKey: ["chat-sessions"] })
+}
+
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   loading: true,
   effectiveUserId: getUserId(),
 
-  setUser: (user) => set({ user, effectiveUserId: user ? user.id : getUserId() }),
+  setUser: (user) => {
+    const effectiveUserId = user ? user.id : getUserId()
+    if (get().effectiveUserId !== effectiveUserId) clearIdentityBoundQueries()
+    set({ user, effectiveUserId })
+  },
   setLoading: (loading) => set({ loading }),
 
   signOut: async () => {
     try {
-      await fetch("/api/auth/signout", { method: "POST", credentials: "same-origin" })
+      await fetch(getApiUrl("/api/auth/signout"), {
+        method: "POST",
+        credentials: isDesktop() ? "include" : "same-origin",
+      })
     } catch (err) {
       logger.warn(`[auth] signOut failed: ${err instanceof Error ? err.message : String(err)}`)
       captureSentryExceptionDeferred(err instanceof Error ? err : new Error(String(err)), { context: "signOut" })
     }
     applyUserOnboardingState(null)
-    set({ user: null, effectiveUserId: getUserId() })
+    get().setUser(null)
     void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
     void queryClient.invalidateQueries({ queryKey: ["folders"] })
     queryClient.removeQueries({ queryKey: ["draft-metas"] })
@@ -74,7 +96,8 @@ export const useAuthStore = create<AuthState>((set) => ({
   refreshUser: async () => {
     set({ loading: true })
     const data = await fetchFullUser()
-    set({ user: data.user, loading: false, effectiveUserId: data.user ? data.user.id : getUserId() })
+    get().setUser(data.user)
+    set({ loading: false })
     applyUserOnboardingState(data.user)
     return data.user
   },
@@ -97,9 +120,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     const anonymousId = getUserId()
     const data = await fetchFullUser()
 
+    if (get().effectiveUserId !== (data.user ? data.user.id : anonymousId)) clearIdentityBoundQueries()
     set({ user: data.user, loading: false, effectiveUserId: data.user ? data.user.id : anonymousId })
     applyUserOnboardingState(data.user)
   },
 }))
-
-export function clearMigrateFailureReports(): void {}

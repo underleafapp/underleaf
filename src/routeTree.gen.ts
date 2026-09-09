@@ -15,7 +15,6 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as PreviewRouteImport } from './routes/preview'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as HomeRouteImport } from './routes/home'
-import { Route as ComposeRouteImport } from './routes/compose'
 import { Route as Compare07RouteImport } from './routes/compare-07'
 import { Route as BlogRouteImport } from './routes/blog'
 import { Route as IndexRouteImport } from './routes/index'
@@ -52,11 +51,6 @@ const NewRoute = NewRouteImport.update({
 const HomeRoute = HomeRouteImport.update({
   id: '/home',
   path: '/home',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ComposeRoute = ComposeRouteImport.update({
-  id: '/compose',
-  path: '/compose',
   getParentRoute: () => rootRouteImport,
 } as any)
 const Compare07Route = Compare07RouteImport.update({
@@ -99,7 +93,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/blog': typeof BlogRouteWithChildren
   '/compare-07': typeof Compare07Route
-  '/compose': typeof ComposeRoute
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/preview': typeof PreviewRoute
@@ -114,7 +107,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/compare-07': typeof Compare07Route
-  '/compose': typeof ComposeRoute
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/preview': typeof PreviewRoute
@@ -131,7 +123,6 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/blog': typeof BlogRouteWithChildren
   '/compare-07': typeof Compare07Route
-  '/compose': typeof ComposeRoute
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/preview': typeof PreviewRoute
@@ -149,7 +140,6 @@ export interface FileRouteTypes {
     | '/'
     | '/blog'
     | '/compare-07'
-    | '/compose'
     | '/home'
     | '/new'
     | '/preview'
@@ -164,7 +154,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/compare-07'
-    | '/compose'
     | '/home'
     | '/new'
     | '/preview'
@@ -180,7 +169,6 @@ export interface FileRouteTypes {
     | '/'
     | '/blog'
     | '/compare-07'
-    | '/compose'
     | '/home'
     | '/new'
     | '/preview'
@@ -197,7 +185,6 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BlogRoute: typeof BlogRouteWithChildren
   Compare07Route: typeof Compare07Route
-  ComposeRoute: typeof ComposeRoute
   HomeRoute: typeof HomeRoute
   NewRoute: typeof NewRoute
   PreviewRoute: typeof PreviewRoute
@@ -250,13 +237,6 @@ declare module '@tanstack/react-router' {
       path: '/home'
       fullPath: '/home'
       preLoaderRoute: typeof HomeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/compose': {
-      id: '/compose'
-      path: '/compose'
-      fullPath: '/compose'
-      preLoaderRoute: typeof ComposeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/compare-07': {
@@ -327,7 +307,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BlogRoute: BlogRouteWithChildren,
   Compare07Route: Compare07Route,
-  ComposeRoute: ComposeRoute,
   HomeRoute: HomeRoute,
   NewRoute: NewRoute,
   PreviewRoute: PreviewRoute,

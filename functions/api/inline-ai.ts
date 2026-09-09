@@ -190,7 +190,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       action?: string
       prompt?: string
       context?: string
-    }>(context.request, 128 * 1024)
+    }>(context.request, 128 * 1024, cors)
     if (!parsed.ok) return parsed.response
     const { text, action, prompt: customPrompt, context: ctx } = parsed.body
 

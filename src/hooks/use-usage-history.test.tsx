@@ -3,6 +3,7 @@ import { renderHook, waitFor } from "@testing-library/react"
 import { useUsageHistory } from "./use-usage-history"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { ReactNode } from "react"
+import { useAuthStore } from "@/lib/auth-store"
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -32,6 +33,7 @@ describe("useUsageHistory", () => {
   let fetchMock: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
+    useAuthStore.getState().setUser({ id: "user-1", email: "user@example.com", name: null, avatar_url: null, plan: "free" })
     fetchMock = vi.fn()
     fetchMock.mockResolvedValue({
       json: () => Promise.resolve(fullHistory),
@@ -41,14 +43,18 @@ describe("useUsageHistory", () => {
   })
 
   afterEach(() => {
+    useAuthStore.getState().setUser(null)
     vi.unstubAllGlobals()
+    delete (window as any).underleafDesktop
   })
 
   it("fetches usage history", async () => {
     const { result } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.data).toBeDefined(), { timeout: 5000 })
     expect(result.current.isSuccess).toBe(true)
-    expect(fetchMock).toHaveBeenCalledWith("/api/usage/history")
+    expect(fetchMock).toHaveBeenCalledWith(`${window.location.origin}/api/usage/history`, {
+      credentials: "same-origin",
+    })
     expect(result.current.data?.history[0].date).toBe("2024-01-01")
     expect(result.current.data?.today.totalLimit).toBe(100)
   })
@@ -92,5 +98,25 @@ describe("useUsageHistory", () => {
     const { result } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect((result.current.error as Error).message).toBe("offline")
+  })
+
+  it("uses the remote API and includes cookies in desktop mode", async () => {
+    ;(window as any).underleafDesktop = {}
+    const { result } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(fetchMock).toHaveBeenCalledWith("https://underleaf.xyz/api/usage/history", {
+      credentials: "include",
+    })
+  })
+
+  it("uses a separate cache entry when the signed-in account changes", async () => {
+    const { rerender } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    useAuthStore.getState().setUser({ id: "user-2", email: "other@example.com", name: null, avatar_url: null, plan: "free" })
+    rerender()
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
   })
 })

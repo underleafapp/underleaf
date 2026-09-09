@@ -34,6 +34,10 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { moveSelectedBlocks } from '@/components/editor/transforms';
 import { DocumentWorkspace } from '@/components/document-workspace';
 import { useEditorUIStore, type WorkspaceView } from '@/lib/editor-ui-store';
+import { CodeRunContext, type CodeRunRequest } from '@/components/code-run-context';
+import { TerminalPanel, parseRunResult, type RunState } from '@/components/terminal-panel';
+import { invoke, on } from '@/lib/desktop-bridge';
+import { isDesktop } from '@/lib/desktop-env';
 const ExportDialog = lazy(() => import('@/components/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
@@ -42,7 +46,7 @@ const ChatSidebar = lazy(() => import('@/components/chat-sidebar').then((module)
 
 /**
  * The primary Underleaf editing surface: a V2 UnderleafDocument hydrated into
- * a Plate editor. Both document routes (/new and /compose) render this page.
+ * a Plate editor. The /new document route renders this page.
  *
  * Provides a modular workspace for writing, PDF preview, and AI assistance,
  * while the application sidebar remains separate and fixed in the shell.
@@ -146,6 +150,54 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
   const saveStatus = useDocumentStore((state) => state.saveStatus);
   const isMutationLocked = useDocumentStore((state) => state.isMutationLocked);
   const commandMenu = useOptionalCommandMenu();
+  const [terminalVisible, setTerminalVisible] = useState(false);
+  const [runState, setRunState] = useState<RunState | null>(null);
+  const runStartingRef = useRef(false);
+  const earlyResultsRef = useRef(new Map<string, ReturnType<typeof parseRunResult>>());
+
+  const runCodeBlock = useCallback((request: CodeRunRequest) => {
+    if (!isDesktop() || runStartingRef.current || runState?.status === 'running') return;
+    runStartingRef.current = true;
+    setTerminalVisible(true);
+    void invoke<{ run_id: string; command: string }>('run_code_block', { ...request, args: '' })
+      .then((result) => {
+        runStartingRef.current = false;
+        const early = earlyResultsRef.current.get(result.run_id);
+        earlyResultsRef.current.delete(result.run_id);
+        setRunState({ draftId: request.draftId, blockId: request.blockId, runId: result.run_id, command: result.command, status: early ? 'done' : 'running', result: early ?? undefined });
+      })
+      .catch(() => { runStartingRef.current = false; setRunState(null); });
+  }, [runState?.status]);
+
+  useEffect(() => {
+    if (!isDesktop()) return;
+    return on('run-result', (payload) => {
+      const result = parseRunResult(payload);
+      if (!result) return;
+      setRunState((current) => {
+        if (!current) {
+          earlyResultsRef.current.set(result.run_id, result);
+          return current;
+        }
+        return current.runId === result.run_id ? { ...current, status: 'done', result } : current;
+      });
+    });
+  }, []);
+
+  const dismissRun = useCallback(() => {
+    const current = runState;
+    setRunState(null);
+    if (current) void invoke('cleanup_code_block', { draftId: current.draftId, blockId: current.blockId }).catch(() => undefined);
+  }, [runState]);
+
+  const insertOutput = useCallback((result: import('@/components/terminal-panel').RunResultPayload) => {
+    const text = [result.stdout, result.stderr].filter(Boolean).join('\n');
+    if (text) editor.tf.insertNodes({ id: crypto.randomUUID(), type: 'code_block', lang: 'plaintext', children: [{ text }] } as never);
+  }, [editor]);
+  const insertFigures = useCallback((result: import('@/components/terminal-panel').RunResultPayload) => {
+    const nodes = result.artifacts.map((artifact) => ({ id: crypto.randomUUID(), type: 'img', url: artifact.dataUrl, children: [{ text: '' }] }));
+    if (nodes.length) editor.tf.insertNodes(nodes as never);
+  }, [editor]);
 
   useEffect(() => {
     enableMetadataUndo(editor);
@@ -211,7 +263,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
       const action = (event as CustomEvent<string>).detail;
       switch (action) {
         case 'save':
-          if (!useDocumentStore.getState().isMutationLocked) void saveNow();
+          if (!useDocumentStore.getState().isMutationLocked) void saveNow({ manualSnapshot: true });
           break;
         case 'undo':
           editor.undo();
@@ -249,6 +301,15 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
           event.preventDefault();
           return;
         }
+      }
+
+      // Save / Snapshot: Mod+S
+      if (isMod && key === 's' && !isShift && !isAlt) {
+        event.preventDefault();
+        if (!useDocumentStore.getState().isMutationLocked) {
+          void saveNow({ manualSnapshot: true });
+        }
+        return;
       }
 
       // Toggle Left Navigation Sidebar: Mod+\ or Mod+B
@@ -367,28 +428,13 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
     }
   }, [discardPendingChanges, editor]);
 
-  const handleTitleChange = useCallback(
-    (title: string) => {
-      document.setTitle(title.slice(0, 500));
-    },
-    [document]
-  );
-
-  const handleTitleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (e.key === 'Enter' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        editor.tf.focus({ edge: 'start' });
-      }
-    },
-    [editor]
-  );
 
   const handleEditorPaste = useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
     void handleMarkdownPaste(event, editor, document.id)
   }, [document.id, editor]);
 
   return (
+    <CodeRunContext.Provider value={runCodeBlock}>
     <TooltipProvider>
       <div className="flex flex-col h-dvh overflow-hidden select-text bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
         <div className="flex flex-1 min-h-0 relative">
@@ -408,7 +454,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
               if (!showAppSidebar && hoveredSidebar === 'left') setHoveredSidebar(null)
             }}
             className={cn(
-              "hidden md:mt-1 md:flex flex-col shrink-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-opacity duration-200 ease-in-out overflow-hidden z-10 relative",
+              "hidden md:mt-1 md:flex flex-col shrink-0 bg-muted dark:bg-background mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-opacity duration-200 ease-in-out overflow-hidden z-10 relative",
               hoveredSidebar === 'left' && !showAppSidebar && "fixed inset-y-0 left-0 z-50 md:mt-0 shadow-xl",
               showAppSidebar || hoveredSidebar === 'left' ? "opacity-100 pointer-events-auto" : "w-0 opacity-0 pointer-events-none"
             )}
@@ -459,7 +505,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
                   onToggleAppSidebar={() => setShowAppSidebar((current) => !current)}
                 />
                 <div className="flex h-full min-h-0">
-                  <section className="flex min-w-0 flex-1 flex-col overflow-hidden" aria-label="AI Agent panel">
+                  <section className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background dark:bg-background" aria-label="AI Agent panel">
                     <DocumentEditorHeader
                       showChatSidebar={workspaceSidebarOpen}
                       onToggleChatSidebar={toggleChatSidebar}
@@ -506,12 +552,9 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
                       return (
                         <DocumentEditorCanvas
                           editor={editor}
-                          document={document}
                           scrollContainerRef={scrollContainerRef}
                           setScrollContainerRef={setScrollContainerRef}
                           showBlocksNav={false}
-                          onTitleChange={handleTitleChange}
-                          onTitleKeyDown={handleTitleKeyDown}
                           onEditorPaste={handleEditorPaste}
                           isMutationLocked={isMutationLocked}
                         />
@@ -529,7 +572,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
                     if (view === 'diff') {
                       return (
                         <Suspense fallback={<WorkspaceLoading label="Loading document diff…" />}>
-                          <DocumentDiff editor={editor} documentId={document.id} active={active} />
+                          <DocumentDiff editor={editor} documentId={document.id} filePath={document.filePath} active={active} />
                         </Suspense>
                       );
                     }
@@ -595,8 +638,18 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
             />
           </Suspense>
         )}
+        <TerminalPanel
+          visible={terminalVisible}
+          onClose={() => { if (runState?.status === 'running') void invoke('kill_code_run').catch(() => undefined); else dismissRun(); setTerminalVisible(false); }}
+          runState={runState}
+          onKillRun={() => { void invoke('kill_code_run').catch(() => undefined) }}
+          onInsertOutput={insertOutput}
+          onInsertFigures={insertFigures}
+          onDismissResult={dismissRun}
+        />
       </div>
     </TooltipProvider>
+    </CodeRunContext.Provider>
   );
 }
 
@@ -723,22 +776,16 @@ function WorkspaceLoading({ label }: { label: string }) {
 
 function DocumentEditorCanvas({
   editor,
-  document,
   scrollContainerRef,
   setScrollContainerRef,
   showBlocksNav,
-  onTitleChange,
-  onTitleKeyDown,
   onEditorPaste,
   isMutationLocked,
 }: {
   editor: ReturnType<typeof useUnderleafEditor>;
-  document: UseDocumentResult;
   scrollContainerRef: React.RefObject<HTMLDivElement | null>;
   setScrollContainerRef: (node: HTMLDivElement | null) => void;
   showBlocksNav: boolean;
-  onTitleChange: (title: string) => void;
-  onTitleKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onEditorPaste: (event: React.ClipboardEvent<HTMLDivElement>) => void;
   isMutationLocked?: boolean;
 }) {
@@ -751,25 +798,6 @@ function DocumentEditorCanvas({
         {showBlocksNav && <div className="hidden w-24 shrink-0 pointer-events-none xl:block" />}
 
         <main className="w-full min-w-0 px-2 py-5 sm:px-3 sm:py-6">
-          <div className="mb-6">
-            <textarea
-              value={document.title}
-              disabled={isMutationLocked}
-              readOnly={isMutationLocked}
-              onChange={(event) => !isMutationLocked && onTitleChange(event.target.value)}
-              onKeyDown={(e) => {
-                if (isMutationLocked) { e.preventDefault(); return; }
-                onTitleKeyDown(e);
-              }}
-              aria-label="Document title"
-              placeholder="Untitled document"
-              rows={1}
-              className={cn(
-                "field-sizing-content min-h-0 w-full resize-none overflow-hidden border-0 bg-transparent p-0 font-heading text-3xl font-bold tracking-tight text-foreground outline-none transition-colors placeholder:text-muted-foreground/30 sm:text-4xl lg:text-[42px]",
-                isMutationLocked && "opacity-60 cursor-not-allowed"
-              )}
-            />
-          </div>
           <EditorContainer
             className={cn("editor-surface min-h-[500px]", isMutationLocked && "opacity-60 pointer-events-none")}
             onPasteCapture={(e) => {

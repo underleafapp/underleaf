@@ -2,6 +2,7 @@ import { getContextSessionUser, isAdminUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { draftVersionKey, r2Key } from "../utils/drafts"
 import { validateDocument } from "../utils/document-validation"
+import { readJsonBody } from "../utils/limits"
 import { migrateDocumentToCurrent } from "../../../src/editor/document/migration"
 
 interface Env {
@@ -12,6 +13,7 @@ interface Env {
 }
 
 const PAGE_SIZE = 50
+const MAX_ADMIN_CURSOR_LENGTH = 1024
 
 /**
  * Operator-only, resumable canonical-content migration. It snapshots the raw
@@ -23,8 +25,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const session = await getContextSessionUser(context).catch(() => null)
   if (!session || !isAdminUser(session.user, context.env)) return json({ error: "Not found" }, 404, cors)
 
-  const body = await context.request.json().catch(() => ({})) as { cursor?: unknown }
-  const cursor = typeof body.cursor === "string" ? body.cursor : ""
+  const parsedBody = await readJsonBody<{ cursor?: unknown }>(context.request, 4 * 1024, cors)
+  if (!parsedBody.ok) return parsedBody.response
+  const cursor = typeof parsedBody.body.cursor === "string" && parsedBody.body.cursor.length <= MAX_ADMIN_CURSOR_LENGTH
+    ? parsedBody.body.cursor
+    : ""
   const rows = await context.env.DB.prepare(
     "SELECT id, user_id, version, object_key FROM drafts WHERE document_version = 2 AND id > ? ORDER BY id LIMIT ?",
   ).bind(cursor, PAGE_SIZE).all<{ id: string; user_id: string; version: number; object_key: string | null }>()
@@ -54,22 +59,38 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     const snapshotKey = draftVersionKey(row.user_id, row.id, `pre-schema2-${row.version}`)
     const targetKey = draftVersionKey(row.user_id, row.id, `schema2-${row.version}`)
-    await context.env.DATA_BUCKET.put(snapshotKey, JSON.stringify(raw), { httpMetadata: { contentType: "application/json" } })
-    await context.env.DATA_BUCKET.put(targetKey, JSON.stringify(parsed.data), { httpMetadata: { contentType: "application/json" } })
-    const updated = await context.env.DB.prepare(
-      "UPDATE drafts SET title = ?, updated_at = ?, folder_id = ?, node_count = ?, object_key = ?, version = version + 1 WHERE id = ? AND user_id = ? AND version = ? RETURNING version",
-    ).bind(
-      parsed.data.title,
-      Date.now(),
-      parsed.data.folderId ?? null,
-      parsed.data.content.length,
-      targetKey,
-      row.id,
-      row.user_id,
-      row.version,
-    ).first<{ version: number }>()
-    if (updated) migrated += 1
-    else conflicted += 1
+    let targetWritten = false
+    try {
+      await context.env.DATA_BUCKET.put(snapshotKey, JSON.stringify(raw), { httpMetadata: { contentType: "application/json" } })
+      await context.env.DATA_BUCKET.put(targetKey, JSON.stringify(parsed.data), { httpMetadata: { contentType: "application/json" } })
+      targetWritten = true
+      const updated = await context.env.DB.prepare(
+        "UPDATE drafts SET title = ?, updated_at = ?, folder_id = ?, node_count = ?, object_key = ?, version = version + 1 WHERE id = ? AND user_id = ? AND version = ? RETURNING version",
+      ).bind(
+        parsed.data.title,
+        Date.now(),
+        parsed.data.folderId ?? null,
+        parsed.data.content.length,
+        targetKey,
+        row.id,
+        row.user_id,
+        row.version,
+      ).first<{ version: number }>()
+      if (updated) {
+        migrated += 1
+        targetWritten = false
+      } else {
+        // This immutable object never became the draft pointer. Leaving it
+        // behind lets a later reindex select an uncommitted migration as the
+        // newest object after an index repair.
+        await context.env.DATA_BUCKET.delete(targetKey)
+        targetWritten = false
+        conflicted += 1
+      }
+    } catch (error) {
+      if (targetWritten) await context.env.DATA_BUCKET.delete(targetKey).catch(() => undefined)
+      throw error
+    }
   }
 
   const last = rows.results?.at(-1)?.id ?? null

@@ -144,6 +144,14 @@ describe("loadDocumentV2", () => {
     const result = await loadDocumentV2("doc-1")
     expect(result).toEqual({ ok: false, reason: "invalid" })
   })
+
+  it("does not load a document written by a newer schema revision", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      jsonResponse({ ...document, schemaRevision: 3, futureOnlyField: { retained: true } }),
+    ))
+
+    await expect(loadDocumentV2("doc-1")).resolves.toEqual({ ok: false, reason: "invalid" })
+  })
 })
 
 describe("document version snapshots", () => {

@@ -126,24 +126,26 @@ export const PlaceholderElement = withHOC(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [uploadedFile, element.id]);
 
-    // React dev mode will call React.useEffect twice
+    // Track whether this placeholder has triggered replacement
     const isReplaced = React.useRef(false);
 
     /** Paste and drop */
     React.useEffect(() => {
-      if (isReplaced.current) return;
+      if (isReplaced.current || uploadedFile) return;
 
-      isReplaced.current = true;
       const currentFiles = api.placeholder.getUploadingFile(
         element.id as string
       );
 
       if (!currentFiles) return;
 
+      isReplaced.current = true;
       replaceCurrentPlaceholder(currentFiles);
 
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isReplaced]);
+      return () => {
+        isReplaced.current = false;
+      };
+    }, [api.placeholder, element.id, replaceCurrentPlaceholder, uploadedFile]);
 
     return (
       <PlateElement className="my-1" {...props}>

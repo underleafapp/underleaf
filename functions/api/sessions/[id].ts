@@ -187,7 +187,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   const userId = sessionUser.user.id
 
   try {
-    const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_DRAFT_BODY)
+    const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_DRAFT_BODY, cors)
     if (!parsed.ok) return parsed.response
     const body = parsed.body ?? {}
 

@@ -16,7 +16,7 @@ function makeContext(overrides: Record<string, unknown> = {}) {
     GOOGLE_REDIRECT_URI: "https://example.com/api/auth/callback",
   }
   return {
-    request: new Request("https://example.com/api/auth/google"),
+    request: (overrides.request as Request | undefined) ?? new Request("https://example.com/api/auth/google"),
     env: overrides.env ? { ...defaultEnv, ...(overrides.env as Record<string, unknown>) } : defaultEnv,
     data: {},
     params: {},
@@ -60,15 +60,38 @@ describe("auth/google onRequestGet", () => {
     expect(kvPut).toHaveBeenCalledTimes(1)
     const [key, value, options] = kvPut.mock.calls[0]
     expect(key).toMatch(/^auth_state:[0-9a-f-]{36}$/)
-    expect(value).toMatch(/^[0-9a-f-]{36}$/)
+    const stored = JSON.parse(value)
+    expect(stored.browserBinding).toMatch(/^[0-9a-f-]{36}$/)
     expect(options).toEqual({ expirationTtl: 600 })
-    expect(res.headers.get("Set-Cookie")).toContain(`__oauth_state=${value}`)
+    expect(res.headers.get("Set-Cookie")).toContain(`__oauth_state=${stored.browserBinding}`)
   })
 
   it("returns 500 when the KV state store fails", async () => {
     const kvPut = vi.fn().mockRejectedValue(new Error("KV down"))
     const res = await onRequestGet(makeContext({ env: { AGENT_SESSIONS: { put: kvPut } as any } }))
     expect(res.status).toBe(500)
+  })
+
+  it("stores a validated desktop PKCE handoff with the browser binding", async () => {
+    const kvPut = vi.fn().mockResolvedValue(undefined)
+    const challenge = "a".repeat(43)
+    const desktopState = "b".repeat(43)
+    const res = await onRequestGet(makeContext({
+      request: new Request(`https://example.com/api/auth/google?desktop_challenge=${challenge}&desktop_state=${desktopState}`),
+      env: { AGENT_SESSIONS: { put: kvPut } as any },
+    }))
+    expect(res.status).toBe(302)
+    expect(JSON.parse(kvPut.mock.calls[0][1])).toMatchObject({ desktopChallenge: challenge, desktopState })
+  })
+
+  it("rejects incomplete or malformed desktop handoff parameters", async () => {
+    const kvPut = vi.fn()
+    const res = await onRequestGet(makeContext({
+      request: new Request("https://example.com/api/auth/google?desktop_challenge=bad"),
+      env: { AGENT_SESSIONS: { put: kvPut } as any },
+    }))
+    expect(res.status).toBe(400)
+    expect(kvPut).not.toHaveBeenCalled()
   })
 
   it("returns 500 without redirecting when GOOGLE_CLIENT_ID is missing", async () => {

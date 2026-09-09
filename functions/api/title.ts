@@ -2,6 +2,7 @@ import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import { runAiChain, NoAiServiceConfiguredError } from "./utils/ai-chain"
+import { generateDocumentTitleWithGemini } from "./agent/title-generator"
 import type { Logger } from "./utils/logger"
 
 interface Env {
@@ -62,15 +63,17 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     })
   }
 
-  let body: { snippets?: unknown }
+  let body: { message?: unknown; snippets?: unknown }
   try {
-    body = await context.request.json() as { snippets?: unknown }
+    body = (await context.request.json()) as { message?: unknown; snippets?: unknown }
   } catch {
     return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
       status: 400,
       headers: { "Content-Type": "application/json", ...cors },
     })
   }
+
+  const messageText = typeof body.message === "string" ? body.message.trim() : ""
 
   const validSnippets = Array.isArray(body.snippets)
     ? body.snippets
@@ -85,18 +88,37 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         .filter((s): s is { kind: "text" | "image"; text: string } => s !== null)
     : []
 
-  if (validSnippets.length === 0) {
-    return new Response(JSON.stringify({ error: "At least one non-empty snippet is required" }), {
+  if (validSnippets.length === 0 && !messageText) {
+    return new Response(JSON.stringify({ error: "At least one non-empty snippet or message is required" }), {
       status: 400,
       headers: { "Content-Type": "application/json", ...cors },
     })
   }
 
-  const userPrompt = validSnippets
+  const snippetPrompt = validSnippets
     .map((s, i) => (s.kind === "image" ? `${i + 1}. [image description] ${s.text}` : `${i + 1}. ${s.text}`))
     .join("\n")
 
+  const userPrompt = messageText
+    ? (snippetPrompt ? `User message: ${messageText}\n\nExcerpts:\n${snippetPrompt}` : `User message: ${messageText}`)
+    : snippetPrompt
+
   try {
+    // If Gemini is configured, use Gemini directly per system instructions
+    if (context.env.GEMINI_API_KEY || context.env.GEMINI_API_KEYS) {
+      const geminiTitle = await generateDocumentTitleWithGemini(
+        context.env,
+        messageText || userPrompt,
+        undefined,
+        logger,
+      )
+      if (geminiTitle) {
+        return new Response(JSON.stringify({ title: geminiTitle }), {
+          headers: { "Content-Type": "application/json", ...cors },
+        })
+      }
+    }
+
     const result = await runAiChain(context.env, {
       systemPrompt: SYSTEM_PROMPT,
       userContent: USER_PROMPT_TEMPLATE(userPrompt),

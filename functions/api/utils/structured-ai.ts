@@ -202,11 +202,10 @@ function parseStructuredRecord(context: StructuredContext, value: unknown): Stru
       : "expected a JSON object with 'title', 'labels', and 'datasets'")
   }
 
-  const schema = context === "table" ? STRUCTURED_TABLE_SCHEMA : STRUCTURED_CHART_SCHEMA
-  const parsed = schema.safeParse(value)
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0]
-    if (context === "table") {
+  if (context === "table") {
+    const parsed = STRUCTURED_TABLE_SCHEMA.safeParse(value)
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]
       const raw = value as Record<string, unknown>
       const path = issue.path
       if (path.length === 0 && issue.code === "custom") return fail(issue.message)
@@ -225,40 +224,45 @@ function parseStructuredRecord(context: StructuredContext, value: unknown): Stru
         if (path.length >= 3 && issue.code === "too_big") return fail(`row ${row} has a cell exceeding ${MAX_CELL_CHARS} characters`)
         if (issue.code === "custom") return fail(issue.message)
       }
-    } else {
-      const raw = value as Record<string, unknown>
-      const path = issue.path
-      if (path[0] === "title") return fail(issue.code === "invalid_type" ? "'title' must be a string" : "'title' exceeds 500 characters")
-      if (path[0] === "labels") {
-        if (issue.code === "too_small") return fail("'labels' must contain at least one label")
-        if (issue.code === "too_big") return fail(`'labels' has ${Array.isArray(raw.labels) ? raw.labels.length : 0} entries; maximum is ${MAX_CHART_LABELS}`)
-        return fail("'labels' must be an array of strings")
+      return fail(issue.message)
+    }
+    if (serializedSize(parsed.data) > MAX_STRUCTURED_DATA) return fail("result is too large")
+    return { ok: true, data: parsed.data as Record<string, unknown> }
+  }
+
+  const parsed = STRUCTURED_CHART_SCHEMA.safeParse(value)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    const raw = value as Record<string, unknown>
+    const path = issue.path
+    if (path[0] === "title") return fail(issue.code === "invalid_type" ? "'title' must be a string" : "'title' exceeds 500 characters")
+    if (path[0] === "labels") {
+      if (issue.code === "too_small") return fail("'labels' must contain at least one label")
+      if (issue.code === "too_big") return fail(`'labels' has ${Array.isArray(raw.labels) ? raw.labels.length : 0} entries; maximum is ${MAX_CHART_LABELS}`)
+      return fail("'labels' must be an array of strings")
+    }
+    if (path[0] === "datasets") {
+      if (issue.code === "too_small") return fail("'datasets' must contain at least one dataset")
+      if (issue.code === "too_big") return fail(`'datasets' has ${Array.isArray(raw.datasets) ? raw.datasets.length : 0} entries; maximum is ${MAX_CHART_DATASETS}`)
+      if (path.length === 1 && issue.code === "invalid_type") return fail("'datasets' must be an array")
+      const datasetIndex = Number(path[1])
+      if (path[2] === "label") return fail(`dataset ${datasetIndex + 1} 'label' must be a string`)
+      if (path[2] === "data") {
+        if (issue.code === "custom") return fail(issue.message)
+        return fail(`dataset ${datasetIndex + 1} 'data' must be an array of numbers`)
       }
-      if (path[0] === "datasets") {
-        if (issue.code === "too_small") return fail("'datasets' must contain at least one dataset")
-        if (issue.code === "too_big") return fail(`'datasets' has ${Array.isArray(raw.datasets) ? raw.datasets.length : 0} entries; maximum is ${MAX_CHART_DATASETS}`)
-        if (path.length === 1 && issue.code === "invalid_type") return fail("'datasets' must be an array")
-        const datasetIndex = Number(path[1])
-        if (path[2] === "label") return fail(`dataset ${datasetIndex + 1} 'label' must be a string`)
-        if (path[2] === "data") {
-          if (issue.code === "custom") return fail(issue.message)
-          return fail(`dataset ${datasetIndex + 1} 'data' must be an array of numbers`)
-        }
-        if (path.length === 2 && issue.code === "invalid_type") return fail(`dataset ${datasetIndex + 1} must be an object with 'label' and 'data'`)
-      }
+      if (path.length === 2 && issue.code === "invalid_type") return fail(`dataset ${datasetIndex + 1} must be an object with 'label' and 'data'`)
     }
     return fail(issue.message)
   }
 
-  const data = context === "table"
-    ? parsed.data
-    : {
-        ...parsed.data,
-        datasets: parsed.data.datasets.map((dataset, index) => ({
-          ...dataset,
-          label: dataset.label || `Series ${index + 1}`,
-        })),
-      }
+  const data = {
+    ...parsed.data,
+    datasets: parsed.data.datasets.map((dataset, index) => ({
+      ...dataset,
+      label: dataset.label || `Series ${index + 1}`,
+    })),
+  }
   if (serializedSize(data) > MAX_STRUCTURED_DATA) return fail("result is too large")
   return { ok: true, data: data as Record<string, unknown> }
 }

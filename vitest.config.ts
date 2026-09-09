@@ -25,7 +25,6 @@ export default defineConfig({
         "src/types/session.ts",
         "src/types/template.ts",
         "src/lib/templates/renderer.ts",
-        "functions/api/test_fetch.ts",
       ],
     },
     projects: [

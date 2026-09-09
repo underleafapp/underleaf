@@ -47,7 +47,7 @@ export function useSubscription() {
   return useQuery({
     queryKey: ["subscription", userId ?? "current"],
     queryFn: fetchSubscription,
+    enabled: Boolean(userId),
     staleTime: 30_000,
   })
 }
-

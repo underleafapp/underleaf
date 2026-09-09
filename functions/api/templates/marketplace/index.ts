@@ -1,7 +1,7 @@
 import { getSessionUser } from "../../utils/auth"
 import { getCorsHeaders, json } from "../../utils/cors"
 import { isRateLimited } from "../../utils/rate-limit"
-import { sanitizeInt, truncate, serializedSize, MAX_MARKETPLACE_CONTENT, MAX_MARKETPLACE_PREAMBLE, MAX_MARKETPLACE_TAGS, MAX_MARKETPLACE_TAG_LENGTH, MAX_MARKETPLACE_NAME, MAX_MARKETPLACE_DESCRIPTION } from "../../utils/limits"
+import { readJsonBody, sanitizeInt, truncate, serializedSize, MAX_MARKETPLACE_CONTENT, MAX_MARKETPLACE_PREAMBLE, MAX_MARKETPLACE_TAGS, MAX_MARKETPLACE_TAG_LENGTH, MAX_MARKETPLACE_NAME, MAX_MARKETPLACE_DESCRIPTION } from "../../utils/limits"
 import { topScoreExpression, decodeMarketplaceCursor, encodeMarketplaceCursor } from "./ranking"
 import { documentContentSchema } from "../../utils/document-validation"
 import type { Logger } from "../../utils/logger"
@@ -10,6 +10,9 @@ interface Env {
   DB: D1Database
   AGENT_SESSIONS: KVNamespace
 }
+
+const MAX_MARKETPLACE_REQUEST = MAX_MARKETPLACE_CONTENT + 128 * 1024
+const MAX_TEMPLATE_ID_LENGTH = 128
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -179,8 +182,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const body = (await request.json()) as Record<string, unknown>
-    if (!body.id || !body.name) {
+    const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_MARKETPLACE_REQUEST, cors)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.body
+    if (typeof body.id !== "string" || body.id.trim().length === 0 || body.id.length > MAX_TEMPLATE_ID_LENGTH
+      || typeof body.name !== "string" || body.name.trim().length === 0) {
       return json({ error: "Missing required fields: id, name" }, 400, cors)
     }
 
@@ -201,7 +207,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     const now = Math.floor(Date.now() / 1000)
     const template = {
-      id: body.id,
+      id: body.id.trim(),
       name: truncate(body.name, MAX_MARKETPLACE_NAME),
       description: truncate(body.description, MAX_MARKETPLACE_DESCRIPTION),
       category: truncate(body.category, 50),

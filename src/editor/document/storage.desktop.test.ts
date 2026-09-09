@@ -76,6 +76,14 @@ describe("desktop document storage", () => {
     })
   })
 
+  it("does not overwrite a native document from a newer schema revision", async () => {
+    const filePath = "/Users/test/Documents/Underleaf/future.underleaf"
+    invokeMock.mockResolvedValue(JSON.stringify({ ...document, schemaRevision: 3, futureOnlyField: { retained: true } }))
+
+    await expect(loadDocumentV2(filePath)).resolves.toEqual({ ok: false, reason: "invalid" })
+    expect(invokeMock).not.toHaveBeenCalledWith("write_underleaf_file", expect.anything())
+  })
+
   it("writes an opened native document back to the same path", async () => {
     const filePath = "/Users/test/Documents/Underleaf/report.underleaf"
     invokeMock.mockResolvedValue(undefined)
@@ -100,6 +108,45 @@ describe("desktop document storage", () => {
       version: 1,
       filePath: "/Users/test/Documents/Underleaf/Desktop document.underleaf",
     })
+  })
+
+  it("gives a new desktop document a numbered filename instead of overwriting a title collision", async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_documents_dir") return "/Users/test/Documents/Underleaf"
+      if (command === "list_directory") return ["/Users/test/Documents/Underleaf/Desktop document.underleaf"]
+      return undefined
+    })
+
+    await expect(saveDocumentV2(document)).resolves.toEqual({
+      version: 1,
+      filePath: "/Users/test/Documents/Underleaf/Desktop document (2).underleaf",
+    })
+    expect(invokeMock).toHaveBeenCalledWith("write_underleaf_file", expect.objectContaining({
+      path: "/Users/test/Documents/Underleaf/Desktop document (2).underleaf",
+    }))
+  })
+
+  it("serializes simultaneous same-title creations before choosing their filenames", async () => {
+    const files = new Set<string>()
+    invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+      if (command === "get_documents_dir") return "/Users/test/Documents/Underleaf"
+      if (command === "list_directory") return [...files]
+      if (command === "write_underleaf_file") {
+        files.add(String(args?.path))
+        return undefined
+      }
+      return undefined
+    })
+
+    const [first, second] = await Promise.all([
+      saveDocumentV2({ ...document, id: "first" }),
+      saveDocumentV2({ ...document, id: "second" }),
+    ])
+
+    expect([first.filePath, second.filePath].sort()).toEqual([
+      "/Users/test/Documents/Underleaf/Desktop document (2).underleaf",
+      "/Users/test/Documents/Underleaf/Desktop document.underleaf",
+    ])
   })
 
   it("gives a new desktop document a safe local filename", async () => {
@@ -162,5 +209,54 @@ describe("desktop document storage", () => {
       path: "/Users/test/Documents/Underleaf/report.underleaf.versions",
       data: expect.any(String),
     })
+  })
+
+  it("keeps concurrent local snapshots instead of letting the last sidecar write win", async () => {
+    const filePath = "/Users/test/Documents/Underleaf/report.underleaf"
+    let sidecar = "[]"
+    invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+      if (command === "read_underleaf_file") return sidecar
+      if (command === "write_underleaf_file") {
+        sidecar = String(args?.data)
+        return undefined
+      }
+      return undefined
+    })
+    const data = {
+      content: document.content,
+      title: document.title,
+      publishing: {},
+      variables: [],
+    }
+
+    const [first, second] = await Promise.all([
+      saveDocumentSnapshot(filePath, data, { type: "manual_save" }),
+      saveDocumentSnapshot(filePath, data, { type: "manual_save" }),
+    ])
+
+    expect(first).toBeTruthy()
+    expect(second).toBeTruthy()
+    await expect(loadDocumentSnapshots(filePath)).resolves.toHaveLength(2)
+  })
+
+  it("does not load a copied snapshot sidecar for a different document", async () => {
+    const filePath = "/Users/test/Documents/Underleaf/report.underleaf"
+    const copiedSnapshot = [{
+      id: "copied-snapshot",
+      draftId: "/Users/test/Documents/Underleaf/other.underleaf",
+      timestamp: Date.now(),
+      title: "Other document",
+      nodeCount: 1,
+      type: "manual_save",
+      data: {
+        content: document.content,
+        title: document.title,
+        publishing: document.publishing,
+        variables: document.variables,
+      },
+    }]
+    invokeMock.mockResolvedValue(JSON.stringify(copiedSnapshot))
+
+    await expect(loadDocumentSnapshots(filePath)).resolves.toEqual([])
   })
 })

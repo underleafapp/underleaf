@@ -86,4 +86,36 @@ describe("native Plate agent operations", () => {
     expect(result.state?.content).toEqual([])
     expect(new TextEncoder().encode(JSON.stringify(result)).byteLength).toBeLessThan(70_000)
   })
+
+  it("normalizes media string captions to Plate text node arrays in insertNodes and replaceNode", () => {
+    const state = session()
+    const insertResult = executeTool("insertNodes", {
+      nodes: [{ id: "img-tool", type: "img", url: "https://example.com/tool.png", caption: "Agent Caption", children: [{ text: "" }] }],
+    }, state, "[]")
+    expect(insertResult.success).toBe(true)
+    expect(state.content[3]).toMatchObject({
+      id: "img-tool",
+      type: "img",
+      caption: [{ text: "Agent Caption" }],
+    })
+
+    const replaceResult = executeTool("replaceNode", {
+      nodeId: "img-tool",
+      node: { id: "img-tool", type: "img", url: "https://example.com/tool.png", caption: "Replaced Caption", children: [{ text: "" }] },
+    }, state, "[]")
+    expect(replaceResult.success).toBe(true)
+    expect(state.content[3]).toMatchObject({
+      id: "img-tool",
+      type: "img",
+      caption: [{ text: "Replaced Caption" }],
+    })
+  })
+})
+
+describe("tool envelope audit regressions", () => {
+  it("rejects duplicate call identities and nonobject arguments", async () => {
+    const { validateToolBatch } = await import("./tools")
+    expect(validateToolBatch([{ id: "same", name: "readDocument", args: {} }, { id: "same", name: "readDocument", args: {} }]).valid).toBe(false)
+    expect(validateToolBatch([{ id: "call", name: "compileDocument", args: "bad json" }]).valid).toBe(false)
+  })
 })

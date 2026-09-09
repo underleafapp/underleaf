@@ -30,6 +30,16 @@ function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new DOMException("Compilation aborted", "AbortError")
 }
 
+function waitForMedia<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("Compilation aborted", "AbortError"))
+    signal.addEventListener("abort", onAbort, { once: true })
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort))
+    if (signal.aborted) onAbort()
+  })
+}
+
 async function mapWithConcurrency<T, R>(items: T[], worker: (item: T, index: number) => Promise<R>, limit = 3): Promise<R[]> {
   const results = new Array<R>(items.length)
   let next = 0
@@ -100,7 +110,7 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
     const cached = remoteFileCache.get(url)
     if (cached && Date.now() - cached.touchedAt < REMOTE_CACHE_TTL_MS) {
       cached.touchedAt = Date.now()
-      return cached.promise
+      return waitForMedia(cached.promise, signal)
     }
     if (cached) remoteFileCache.delete(url)
   }
@@ -128,7 +138,7 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
         // The shared request intentionally is not tied to one compile's abort
         // signal. A later revision can reuse the bytes already in flight; the
         // caller still checks its signal immediately after awaiting this value.
-        const res = await fetch(url)
+        const res = await fetch(url, { signal: AbortSignal.timeout(30_000) })
         if (!res.ok) return null
         const blob = await res.blob()
         const ext = blob.type.split("/")[1]?.split("+")[0] || "png"
@@ -141,17 +151,20 @@ async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSig
   })()
   const entry: RemoteCacheEntry | undefined = !isBlob ? { promise: load, touchedAt: Date.now(), bytes: 0 } : undefined
   if (entry) remoteFileCache.set(url, entry)
-  const file = await load
-  if (file && entry) {
-    entry.bytes = file.size
-    while (remoteFileCache.size > 32 || [...remoteFileCache.values()].reduce((total, item) => total + item.bytes, 0) > MEDIA_CACHE_BYTES) {
-      const oldest = remoteFileCache.keys().next().value
-      if (oldest === undefined || oldest === url) break
-      remoteFileCache.delete(oldest)
+  const trackedLoad = load.then((file) => {
+    if (file && entry) {
+      entry.bytes = file.size
+      while (remoteFileCache.size > 32 || [...remoteFileCache.values()].reduce((total, item) => total + item.bytes, 0) > MEDIA_CACHE_BYTES) {
+        const oldest = remoteFileCache.keys().next().value
+        if (oldest === undefined) break
+        remoteFileCache.delete(oldest)
+      }
     }
-  }
-  if (!file && !isBlob) remoteFileCache.delete(url)
-  return file
+    if (!file && remoteFileCache.get(url) === entry) remoteFileCache.delete(url)
+    return file
+  })
+  if (entry) entry.promise = trackedLoad
+  return waitForMedia(trackedLoad, signal)
 }
 
 export async function resolvePlateMedia(
@@ -159,6 +172,7 @@ export async function resolvePlateMedia(
   publishing?: Partial<PublishingSettings>,
   signal?: AbortSignal,
 ): Promise<ResolvePlateMediaResult> {
+  throwIfAborted(signal)
   const images: Array<{ id: string; file: File }> = []
   const diagnostics: TypstDiagnostic[] = []
   const byNodeId = new Map<string, ResolvedAsset>()
@@ -173,6 +187,7 @@ export async function resolvePlateMedia(
     depth: 0,
     path: String(index),
   }))
+  const mediaNodes: Array<{ node: Record<string, unknown>; path: string }> = []
   let nodeCount = 0
   let mediaCount = 0
   while (pending.length > 0) {
@@ -189,6 +204,7 @@ export async function resolvePlateMedia(
     if (current.node && typeof current.node === "object") {
       const record = current.node as Record<string, unknown>
       if (record.type === "img" || record.type === "mermaid" || record.type === "drawing") {
+        mediaNodes.push({ node: record, path: current.path })
         mediaCount += 1
         if (mediaCount > MAX_MEDIA_COUNT) {
           diagnostics.push({ severity: "error", phase: "assets", blockId: typeof record.id === "string" ? record.id : undefined, message: `The document contains more than ${MAX_MEDIA_COUNT} media assets.` })
@@ -212,8 +228,7 @@ export async function resolvePlateMedia(
     throwIfAborted(signal)
     if (!node || typeof node !== "object") return node
     const el = node as Record<string, unknown>
-    if (!el.id || typeof el.id !== "string" || !el.id.trim()) el.id = crypto.randomUUID()
-    const nodeKey = el.id as string
+    const nodeKey = typeof el.id === "string" && el.id.trim() ? el.id : path
 
     if (el.type === "img") {
       let file = await resolveImageFile(el, signal)
@@ -244,13 +259,13 @@ export async function resolvePlateMedia(
           width: el.width ?? null,
           naturalWidth: el.naturalWidth ?? null,
           compression: publishing?.imageCompression ?? null,
+          contentWidth: getContentArea(publishing).width,
         })
         const cacheKey = `image:${nodeKey}:${originalHash}:${await sha256(settingsKey)}`
         const cachedMedia = getProcessedMedia(cacheKey)
         if (cachedMedia) {
           const id = mediaId("img", nodeKey, await sha256(cacheKey))
           addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
-          if (Array.isArray(el.children)) await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
           return el
         }
         if (el.crop && typeof (el.crop as any).x === "number") {
@@ -298,8 +313,7 @@ export async function resolvePlateMedia(
           if (cachedMedia) {
             const id = mediaId("mermaid", nodeKey, await sha256(mermaidKey))
             addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
-            if (Array.isArray(el.children)) await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
-            return el
+              return el
           }
           const rendered = await renderMermaid(source, el.theme as any)
           throwIfAborted(signal)
@@ -311,7 +325,7 @@ export async function resolvePlateMedia(
               file = new File([pngBlob], "diagram.png", { type: "image/png" })
               ext = "png"
             } catch {
-              file = mermaidSvgToFile(rendered.svg)
+              throw new Error("The diagram contains HTML labels that could not be converted for PDF export.")
             }
           } else {
             file = mermaidSvgToFile(rendered.svg)
@@ -333,8 +347,7 @@ export async function resolvePlateMedia(
           if (cachedMedia) {
             const id = mediaId("drawing", nodeKey, await sha256(drawingKey))
             addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
-            if (Array.isArray(el.children)) await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
-            return el
+              return el
           }
           let file: File
           let ext = "svg"
@@ -355,13 +368,11 @@ export async function resolvePlateMedia(
       }
     }
 
-    if (Array.isArray(el.children)) {
-      await mapWithConcurrency(el.children, (child, index) => processNode(child, `${path}.${index}`))
-    }
 
     return el
   }
 
-  await mapWithConcurrency(value, (node, index) => processNode(node, String(index)))
+  await mapWithConcurrency(mediaNodes.reverse(), ({ node, path }) => processNode(node, path))
+  throwIfAborted(signal)
   return { assetManifest: { byNodeId, diagnostics, transferables: [] }, images }
 }

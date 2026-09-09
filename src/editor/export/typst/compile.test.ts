@@ -165,3 +165,16 @@ describe("Plate to Typst compilation", { timeout: 120_000 }, () => {
     },
   )
 })
+
+it("compiles ragged rows with rowspans at their original coordinates", async () => {
+  const cell = (text: string, extra = {}) => ({ type: "td", ...extra, children: [{ type: "p", children: [{ text }] }] })
+  const { source } = plateToTypst([{ id: "table", type: "table", children: [
+    { type: "tr", children: [cell("A", { rowSpan: 2 }), cell("B")] },
+    { type: "tr", children: [cell("C")] },
+    { type: "tr", children: [cell("D")] },
+    { type: "tr", children: [cell("E"), cell("F")] },
+  ] }] as any)
+  const outcome = await compileWithRealTypst(source)
+  expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
+  expect(pdfHasMagic(outcome.pdf)).toBe(true)
+}, 120_000)

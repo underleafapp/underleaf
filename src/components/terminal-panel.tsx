@@ -32,6 +32,7 @@ export interface RunResultPayload {
 }
 
 export interface RunState {
+  draftId: string
   blockId: string
   runId: string
   command: string

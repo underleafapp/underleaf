@@ -89,17 +89,6 @@ const InlineCombobox = ({
   const hasValueProp = valueProp !== undefined;
   const value = hasValueProp ? valueProp : valueState;
 
-  // Check if current user is the creator of this element (for Yjs collaboration)
-  const isCreator = React.useMemo(() => {
-    const elementUserId = (element as any).userId;
-    const currentUserId = editor.meta.userId;
-
-    // If no userId (backwards compatibility or non-Yjs), allow
-    if (!elementUserId) return true;
-
-    return elementUserId === currentUserId;
-  }, [editor.meta.userId, element]);
-
   const setValue = React.useCallback(
     (newValue: string) => {
       setValueProp?.(newValue);
@@ -143,7 +132,7 @@ const InlineCombobox = ({
   const { props: inputProps, removeInput } = useComboboxInput({
     cancelInputOnBlur: true,
     cursorState,
-    autoFocus: isCreator,
+    autoFocus: true,
     ref: inputRef,
     onCancelInput: (cause) => {
       if (cause !== 'backspace') {

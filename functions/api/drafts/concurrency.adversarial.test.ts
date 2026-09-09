@@ -295,4 +295,38 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
     const body = await res.json()
     expect(body.code).toBe("DRAFT_TRASHED")
   })
+
+  it("cleans an immutable R2 version when the D1 pointer write fails", async () => {
+    const db = {
+      prepare: vi.fn((query: string) => ({
+        bind: vi.fn(() => ({
+          first: vi.fn(async () => {
+            if (query.includes("draft_save_receipts")) return null
+            if (query.includes("UPDATE drafts SET")) throw new Error("D1 unavailable")
+            if (query.includes("object_key = ?")) return null
+            if (query.includes("FROM drafts WHERE id = ?")) {
+              return { user_id: "user-1", document_version: 2, version: 1, trashed_at: null }
+            }
+            return null
+          }),
+          run: vi.fn(async () => {
+            if (query.includes("UPDATE drafts SET")) throw new Error("D1 unavailable")
+            return { meta: { changes: 1 } }
+          }),
+        })),
+      })),
+    } as unknown as D1Database
+    const bucket = { put: vi.fn().mockResolvedValue(undefined), delete: vi.fn().mockResolvedValue(undefined) } as unknown as R2Bucket
+    const response = await onRequestPut({
+      request: new Request("https://example.com/api/drafts/draft-concurrency", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...baseDocument, clientVersion: 1, mutationId: "mutation-d1-failure-1234" }),
+      }),
+      env: { DB: db, DATA_BUCKET: bucket }, data: { logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }, params: { id: "draft-concurrency" },
+    } as any)
+
+    expect(response.status).toBe(500)
+    expect(bucket.delete).toHaveBeenCalledWith(expect.stringContaining("mutation-d1-failure-1234"))
+  })
 })

@@ -24,7 +24,7 @@ import {
   DropdownMenuCheckboxItem,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
-import { FONT_CATALOG, resolveFontFamily, DEFAULT_FONT_FAMILY } from '@/lib/fonts';
+import { FONT_CATALOG, resolveFontFamily, fontIdForStoredValue, DEFAULT_FONT_FAMILY } from '@/lib/fonts';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 
@@ -39,6 +39,7 @@ const PAPER_SIZES = [
   { id: 'a4', label: 'A4', desc: '210 × 297 mm' },
   { id: 'us-letter', label: 'US Letter', desc: '8.5 × 11 in' },
   { id: 'legal', label: 'Legal', desc: '8.5 × 14 in' },
+  { id: 'a3', label: 'A3', desc: '297 × 420 mm' },
   { id: 'a5', label: 'A5', desc: '148 × 210 mm' },
   { id: 'b5', label: 'B5', desc: '176 × 250 mm' },
 ];
@@ -69,6 +70,7 @@ export function DocumentSettingsMenu({
   const setPublishing = useDocumentStore((s) => s.setPublishing);
 
   const currentFont = resolveFontFamily(publishing.fontFamily) ?? DEFAULT_FONT_FAMILY;
+  const currentFontId = fontIdForStoredValue(currentFont);
   const currentPaper = publishing.paperSize || 'a4';
   const currentMargin = publishing.margin || 'normal';
   const currentFontSize = publishing.fontSize || 11;
@@ -123,13 +125,13 @@ export function DocumentSettingsMenu({
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-56 max-h-72 overflow-y-auto">
               <DropdownMenuRadioGroup
-                value={currentFont}
+                value={currentFontId}
                 onValueChange={(val) =>
                   setPublishing((prev) => ({ ...prev, fontFamily: val }))
                 }
               >
                 {FONT_CATALOG.map((font) => (
-                  <DropdownMenuRadioItem key={font.id} value={font.family} className="text-xs">
+                  <DropdownMenuRadioItem key={font.id} value={font.id} className="text-xs">
                     <span className="truncate">{font.family}</span>
                     <span className="ml-auto text-[10px] text-muted-foreground">{font.category}</span>
                   </DropdownMenuRadioItem>
@@ -307,7 +309,3 @@ export function DocumentSettingsMenu({
     </DropdownMenu>
   );
 }
-
-// Backward-compatible alias for existing imports
-export const DocumentSettingsSheet = DocumentSettingsMenu;
-export type DocumentSettingsSheetProps = DocumentSettingsMenuProps;

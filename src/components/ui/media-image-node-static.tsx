@@ -2,15 +2,16 @@
 import type { TCaptionProps, TImageElement, TResizableProps } from 'platejs';
 import type { SlateElementProps } from 'platejs/static';
 
-import { NodeApi } from 'platejs';
 import { SlateElement } from 'platejs/static';
 
 import { cn } from '@/lib/utils';
+import { mediaCaptionText } from './media-caption-text';
 
 export function ImageElementStatic(
   props: SlateElementProps<TImageElement & TCaptionProps & TResizableProps>
 ) {
   const { align = 'center', caption, url, width } = props.element;
+  const captionText = mediaCaptionText(caption);
 
   return (
     <SlateElement {...props} className="py-2.5">
@@ -29,12 +30,12 @@ export function ImageElementStatic(
               src={url}
             />
           </div>
-          {caption && (
+          {captionText && (
             <figcaption
               className="mx-auto mt-2 h-[24px] max-w-full"
               style={{ textAlign: 'center' }}
             >
-              {NodeApi.string(caption[0])}
+              {captionText}
             </figcaption>
           )}
         </div>

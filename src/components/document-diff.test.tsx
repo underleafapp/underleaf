@@ -6,9 +6,13 @@ import { loadDocumentSnapshots, type DocumentVersionSnapshot } from "@/editor/do
 import { useDocumentStore } from "@/editor/document/store"
 import { DocumentDiff } from "./document-diff"
 
-vi.mock("@/editor/document/storage", () => ({
-  loadDocumentSnapshots: vi.fn(),
-}))
+vi.mock("@/editor/document/storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/editor/document/storage")>()
+  return {
+    ...actual,
+    loadDocumentSnapshots: vi.fn(),
+  }
+})
 
 const loadSnapshotsMock = vi.mocked(loadDocumentSnapshots)
 
@@ -136,5 +140,53 @@ describe("DocumentDiff", () => {
 
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Compare with snapshot" })).toBeInTheDocument())
     expect(screen.getAllByText(/Before AI: Add introductory section/).length).toBeGreaterThanOrEqual(1)
+  })
+
+  it("queries snapshots using local filePath when store contains both UUID and desktop filePath", async () => {
+    useDocumentStore.setState({
+      id: "uuid-123",
+      filePath: "/Users/test/Documents/report.underleaf",
+    })
+    loadSnapshotsMock.mockResolvedValue([])
+
+    render(<DocumentDiff editor={makeEditor()} documentId="uuid-123" />)
+
+    await waitFor(() => expect(loadSnapshotsMock).toHaveBeenCalledTimes(1))
+    expect(loadSnapshotsMock).toHaveBeenCalledWith("/Users/test/Documents/report.underleaf")
+  })
+
+  it("reacts and reloads snapshots when filePath becomes available on the store", async () => {
+    useDocumentStore.setState({
+      id: "new-doc-uuid",
+      filePath: null,
+    })
+    loadSnapshotsMock.mockResolvedValue([])
+
+    render(<DocumentDiff editor={makeEditor()} documentId="new-doc-uuid" />)
+
+    await waitFor(() => expect(loadSnapshotsMock).toHaveBeenCalledTimes(1))
+    expect(loadSnapshotsMock).toHaveBeenLastCalledWith("new-doc-uuid")
+
+    // Simulate first local save assigning a filePath
+    act(() => {
+      useDocumentStore.setState({
+        filePath: "/Users/test/Documents/created.underleaf",
+      })
+    })
+
+    await waitFor(() => expect(loadSnapshotsMock).toHaveBeenCalledTimes(2))
+    expect(loadSnapshotsMock).toHaveBeenLastCalledWith("/Users/test/Documents/created.underleaf")
+  })
+
+  it("uses explicitly passed filePath prop if provided", async () => {
+    useDocumentStore.setState({
+      id: "doc-prop-uuid",
+      filePath: null,
+    })
+    loadSnapshotsMock.mockResolvedValue([])
+
+    render(<DocumentDiff editor={makeEditor()} documentId="doc-prop-uuid" filePath="/Users/test/Documents/prop.underleaf" />)
+
+    await waitFor(() => expect(loadSnapshotsMock).toHaveBeenCalledWith("/Users/test/Documents/prop.underleaf"))
   })
 })

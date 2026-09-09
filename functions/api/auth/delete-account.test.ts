@@ -152,6 +152,20 @@ describe("delete-account onRequestPost", () => {
     fetchSpy.mockRestore()
   })
 
+  it("does not deactivate an account with a renewable subscription when Dodo is unavailable", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "User", plan: "premium" },
+    } as any)
+    const { db, batchMock } = mockChainableDb({
+      activeSub: { id: "sub_1", dodo_subscription_id: "dodo_sub_1", status: "active" },
+    })
+
+    const response = await onRequestPost(makeContext({ env: { DB: db, AGENT_SESSIONS: {} as KVNamespace } }))
+
+    expect(response.status).toBe(503)
+    expect(batchMock).not.toHaveBeenCalled()
+  })
+
   it("tolerates 404 from Dodo if subscription was already cancelled", async () => {
     vi.mocked(getSessionUser).mockResolvedValueOnce({
       user: { id: "u1", email: "a@b.com", name: "User", plan: "premium" },

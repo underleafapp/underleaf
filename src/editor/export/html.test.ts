@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
 
 // @platejs/math ships an ESM chunk whose top-level katex CSS import cannot be
-// loaded natively by Node under Vitest (see compose.test.tsx).
+// loaded natively by Node under Vitest (see the editor-route smoke tests).
 vi.mock("@platejs/math", async () => {
   const { createSlatePlugin } = await import("platejs")
-  const stub = (key: string) => createSlatePlugin({ key })
+  const stub = (key: string) => createSlatePlugin({ key, node: { isElement: true } })
   return {
     BaseEquationPlugin: stub("equation"),
     BaseInlineEquationPlugin: stub("inline_equation"),
@@ -52,6 +52,7 @@ const testDocumentValue = [
   {
     id: "test-table",
     type: "table",
+    caption: [{ text: "Table caption" }],
     children: [{
       id: "test-row-1",
       type: "tr",
@@ -83,6 +84,15 @@ describe("plateToHtml", () => {
     expect(html).toContain('src="https://underleaf.dev/assets/figure.png"')
     expect(html).toContain("save")
     expect(html).toContain("children")
+    expect(html).toContain("Table caption")
+  })
+
+  it("preserves block equation captions in static HTML", async () => {
+    const html = await plateToHtml([
+      { id: "equation", type: "equation", texExpression: "x^2", caption: "Equation caption", children: [{ text: "" }] },
+    ] as any)
+
+    expect(html).toContain("Equation caption")
   })
 
   it("strips editor internals but keeps block identity", async () => {
@@ -90,6 +100,24 @@ describe("plateToHtml", () => {
     expect(html).not.toContain("data-slate")
     expect(html).not.toContain('class="')
     expect(html).toContain('data-block-id="test-h1"')
+  })
+
+  it("renders captions for every static media node and tolerates legacy image text", async () => {
+    const html = await plateToHtml([
+      { id: "image", type: "img", url: "https://underleaf.dev/image.png", caption: "Legacy image caption", children: [{ text: "" }] },
+      { id: "video", type: "video", url: "https://underleaf.dev/video.mp4", caption: [{ text: "Video " }, { text: "caption", bold: true }], children: [{ text: "" }] },
+      { id: "audio", type: "audio", url: "https://underleaf.dev/audio.mp3", caption: [{ text: "Audio caption" }], children: [{ text: "" }] },
+      { id: "file", type: "file", name: "report.pdf", url: "https://underleaf.dev/report.pdf", caption: [{ text: "File caption" }], children: [{ text: "" }] },
+      { id: "embed", type: "media_embed", url: "https://www.youtube.com/embed/example", caption: [{ text: "Embed caption" }], children: [{ text: "" }] },
+    ] as any)
+
+    expect(html).toContain("Legacy image caption")
+    expect(html).toContain("Video caption")
+    expect(html).toContain("Audio caption")
+    expect(html).toContain("File caption")
+    expect(html).toContain('iframe')
+    expect(html).toContain("https://www.youtube.com/embed/example")
+    expect(html).toContain("Embed caption")
   })
 })
 

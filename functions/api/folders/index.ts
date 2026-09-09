@@ -87,7 +87,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const userId = sessionUser.user.id
 
   try {
-    const parsed = await readJsonBody<Record<string, unknown>>(request, 10_000)
+    const parsed = await readJsonBody<Record<string, unknown>>(request, 10_000, cors)
     if (!parsed.ok) return parsed.response
     const body = parsed.body
 
@@ -117,7 +117,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           return json({ error: "Folder hierarchy contains a cycle" }, 400, cors)
         }
         visited.add(currentParentId)
-        const parentRow = await env.DB.prepare(
+        const parentRow: { id: string; parent_id: string | null; user_id: string } | null = await env.DB.prepare(
           "SELECT id, parent_id, user_id FROM folders WHERE id = ?"
         ).bind(currentParentId).first<{ id: string; parent_id: string | null; user_id: string }>()
 

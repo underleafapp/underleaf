@@ -22,11 +22,28 @@ export interface DocumentArtifact {
 /** Backward-compatible name for callers being migrated to DocumentArtifact. */
 export type PreparedPlateDocument = DocumentArtifact
 
+// Plate content and metadata may change while media awaits network/Canvas.
+// Copy JSON structure while retaining immutable binary handles.
+function copyCompilationInput<T>(value: T, depth = 0): T {
+  if (depth > 220) throw new CompileError("Document nesting is too deep", { kind: "validation" })
+  if (typeof Blob !== "undefined" && value instanceof Blob) return value
+  if (Array.isArray(value)) return value.map((item) => copyCompilationInput(item, depth + 1)) as T
+  if (!value || typeof value !== "object") return value
+  const copy = Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copyCompilationInput(child, depth + 1)]))
+  // Nested media IDs are optional in V2. Give the private compilation copy an
+  // identity shared by the asset manifest and serializer, without editing Plate.
+  if (depth > 1 && ["img", "mermaid", "drawing"].includes(copy.type) && !copy.id) copy.id = crypto.randomUUID()
+  return copy as T
+}
+
 export async function buildDocumentArtifact(
   value: Value,
   options: TypstSerializeOptions = {},
   signal?: AbortSignal,
 ): Promise<DocumentArtifact> {
+  if (signal?.aborted) throw new DOMException("Compilation aborted", "AbortError")
+  value = copyCompilationInput(value)
+  options = copyCompilationInput(options)
   if (hasUploadingImages(useUploadStore.getState().uploads)) {
     throw new CompileError("Uploads are still in progress", {
       kind: "validation",
@@ -94,30 +111,41 @@ function mergeSerializerDiagnostics<T extends { diagnostics: import("@/lib/compi
   return diagnostics.length > 0 ? { ...result, diagnostics: [...diagnostics, ...result.diagnostics] } : result
 }
 
-export async function compilePreparedPlateToPdf(
-  prepared: PreparedPlateDocument,
-  signal?: AbortSignal,
-): Promise<CompileResult> {
+let activeCompilations = 0
+let latestCompilation = 0
+
+async function withCompileState(compile: () => Promise<CompileResult>): Promise<CompileResult> {
   const store = useCompileStore.getState()
+  const compilation = ++latestCompilation
+  activeCompilations += 1
   store.setIsCompiling(true)
   try {
-    const result = await compileInWorker(prepared.source, prepared.images, prepared.sourceMap, signal)
-    const merged = mergeSerializerDiagnostics(result, prepared.diagnostics)
-    store.setError(null)
-    store.setCompileDiagnostics(merged.diagnostics)
-    store.setCompileElapsedMs(merged.elapsedMs)
+    const merged = await compile()
+    if (compilation === latestCompilation) {
+      store.setError(null)
+      store.setCompileDiagnostics(merged.diagnostics)
+      store.setCompileElapsedMs(merged.elapsedMs)
+    }
     return merged
   } catch (error) {
-    if ((error as Error)?.name !== "AbortError") {
+    if (compilation === latestCompilation && (error as Error)?.name !== "AbortError") {
       store.setError(error instanceof Error ? error.message : String(error))
-      if (error instanceof CompileError) {
-        store.setCompileDiagnostics(error.diagnostics)
-      }
+      store.setCompileDiagnostics(error instanceof CompileError ? error.diagnostics : [])
     }
     throw error
   } finally {
-    store.setIsCompiling(false)
+    activeCompilations -= 1
+    store.setIsCompiling(activeCompilations > 0)
   }
+}
+
+async function compileArtifact(prepared: PreparedPlateDocument, signal?: AbortSignal): Promise<CompileResult> {
+  const result = await compileInWorker(prepared.source, prepared.images, prepared.sourceMap, signal)
+  return mergeSerializerDiagnostics(result, prepared.diagnostics)
+}
+
+export function compilePreparedPlateToPdf(prepared: PreparedPlateDocument, signal?: AbortSignal): Promise<CompileResult> {
+  return withCompileState(() => compileArtifact(prepared, signal))
 }
 
 export async function compilePlateToPdf(
@@ -125,8 +153,10 @@ export async function compilePlateToPdf(
   options: TypstSerializeOptions = {},
   signal?: AbortSignal,
 ): Promise<CompileResult> {
-  const prepared = await buildDocumentArtifact(value, options, signal)
-  return compilePreparedPlateToPdf(prepared, signal)
+  return withCompileState(async () => {
+    const prepared = await buildDocumentArtifact(value, options, signal)
+    return compileArtifact(prepared, signal)
+  })
 }
 
 export { plateToTypst } from "./serialize-document"

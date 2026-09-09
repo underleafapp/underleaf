@@ -4,7 +4,7 @@ import * as React from "react"
 import type { PlateEditor } from "platejs/react"
 import { ArrowsClockwiseIcon, ArrowsDownUpIcon, CheckCircleIcon, CircleNotchIcon, GitDiffIcon, WarningCircleIcon } from "@phosphor-icons/react"
 
-import { loadDocumentSnapshots, type DocumentVersionSnapshot } from "@/editor/document/storage"
+import { getDocumentSnapshotKey, loadDocumentSnapshots, type DocumentVersionSnapshot } from "@/editor/document/storage"
 import { createDocumentDiff, type DocumentBlockChange, type DiffTextToken, type DocumentMetadataChange } from "@/editor/document/diff"
 import { useDocumentStore } from "@/editor/document/store"
 import { Button } from "@/components/ui/button"
@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils"
 
 interface DocumentDiffProps {
   editor: PlateEditor
-  documentId: string
+  documentId?: string
+  filePath?: string | null
   active?: boolean
 }
 
@@ -143,12 +144,20 @@ function Summary({ summary }: { summary: { added: number; removed: number; modif
   )
 }
 
-export function DocumentDiff({ editor, documentId, active = true }: DocumentDiffProps) {
+export function DocumentDiff({ editor, documentId, filePath, active = true }: DocumentDiffProps) {
   const revision = useDocumentStore((state) => state.globalRevision)
   const title = useDocumentStore((state) => state.title)
   const publishing = useDocumentStore((state) => state.publishing)
   const variables = useDocumentStore((state) => state.variables)
   const snapshotRevision = useDocumentStore((state) => state.snapshotRevision)
+  const storeFilePath = useDocumentStore((state) => state.filePath)
+  const storeId = useDocumentStore((state) => state.id)
+
+  const isStoreDoc = !documentId || documentId === storeId
+  const effectiveFilePath = filePath !== undefined ? filePath : (isStoreDoc ? storeFilePath : null)
+  const effectiveId = documentId ?? (isStoreDoc ? storeId : undefined)
+  const snapshotKey = getDocumentSnapshotKey(effectiveFilePath, effectiveId)
+
   const [snapshots, setSnapshots] = React.useState<DocumentVersionSnapshot[]>([])
   const [selectedSnapshotId, setSelectedSnapshotId] = React.useState("")
   const [loading, setLoading] = React.useState(false)
@@ -156,11 +165,11 @@ export function DocumentDiff({ editor, documentId, active = true }: DocumentDiff
   const [refreshIndex, setRefreshIndex] = React.useState(0)
 
   React.useEffect(() => {
-    if (!active || !documentId) return
+    if (!active || !snapshotKey) return
     let cancelled = false
     setLoading(true)
     setError(null)
-    void loadDocumentSnapshots(documentId)
+    void loadDocumentSnapshots(snapshotKey)
       .then((nextSnapshots) => {
         if (cancelled) return
         setSnapshots(nextSnapshots)
@@ -181,7 +190,7 @@ export function DocumentDiff({ editor, documentId, active = true }: DocumentDiff
         if (!cancelled) setLoading(false)
       })
     return () => { cancelled = true }
-  }, [active, documentId, snapshotRevision, refreshIndex])
+  }, [active, snapshotKey, snapshotRevision, refreshIndex])
 
   const currentData = React.useMemo(() => ({
     content: editor.children,
@@ -249,7 +258,7 @@ export function DocumentDiff({ editor, documentId, active = true }: DocumentDiff
             <div className="grid justify-items-center gap-2 rounded-md border border-dashed border-border p-8 text-center">
               <GitDiffIcon className="size-5 text-muted-foreground/70" />
               <p className="text-xs font-medium text-foreground">No saved snapshots yet</p>
-              <p className="max-w-xs text-[11px] leading-relaxed text-muted-foreground">A snapshot is created after the document is saved. Save a version to start reviewing changes.</p>
+              <p className="max-w-xs text-[11px] leading-relaxed text-muted-foreground">Snapshots are created automatically while editing, or press Save to create a version snapshot.</p>
             </div>
           )}
 

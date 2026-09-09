@@ -23,11 +23,23 @@ function getUserScopedKey(baseKey: string): string {
   }
 }
 
+function mayReadLegacyLocalState(): boolean {
+  try {
+    // The unscoped key predates account-scoped storage. It is safe only for an
+    // anonymous session; using it after sign-in exposes the previous local
+    // browser user's folder names and hierarchy.
+    return !useAuthStore.getState().user?.id
+  } catch {
+    return true
+  }
+}
+
 function getLocalFolders(): Folder[] {
   if (typeof localStorage === "undefined") return []
   try {
     const scopedKey = getUserScopedKey(LOCAL_FOLDERS_KEY)
-    const raw = localStorage.getItem(scopedKey) ?? (scopedKey !== LOCAL_FOLDERS_KEY ? localStorage.getItem(LOCAL_FOLDERS_KEY) : null)
+    const raw = localStorage.getItem(scopedKey)
+      ?? (scopedKey !== LOCAL_FOLDERS_KEY && mayReadLegacyLocalState() ? localStorage.getItem(LOCAL_FOLDERS_KEY) : null)
     if (!raw) return []
     return JSON.parse(raw) as Folder[]
   } catch {
@@ -203,26 +215,37 @@ export async function updateFolder(id: string, input: UpdateFolderInput): Promis
   }
 }
 
-export async function deleteFolder(id: string, action: "move_to_root" | "move_to_trash" = "move_to_root"): Promise<void> {
+export async function deleteFolder(id: string, action: "move_to_root" | "move_to_parent" = "move_to_root"): Promise<void> {
   if (isDesktop()) {
     const current = getLocalFolders()
-    saveLocalFolders(current.filter((f) => f.id !== id))
-    if (action === "move_to_root") {
-      const metas = await loadLocalDocumentMetas().catch(() => [])
-      const draftsInFolder = metas.filter((m) => m.folderId === id)
-      for (const draft of draftsInFolder) {
-        if (isLocalDocumentPath(draft.id)) {
-          try {
-            const doc = await loadLocalDocumentV2(draft.id)
-            if (doc.ok && doc.document.folderId === id) {
-              await saveLocalDocumentV2({
-                ...doc.document,
-                folderId: null,
-              })
-            }
-          } catch {
-            // best-effort
+    const deleted = current.find((folder) => folder.id === id)
+    if (!deleted) throw new StorageError("Folder not found")
+    const targetParentId = action === "move_to_parent" ? deleted.parentId : null
+
+    // Match the cloud endpoint: deleting a folder preserves its direct
+    // children and documents by reparenting both before removing it.
+    const now = Date.now()
+    saveLocalFolders(current
+      .filter((folder) => folder.id !== id)
+      .map((folder) => folder.parentId === id
+        ? { ...folder, parentId: targetParentId, updatedAt: now }
+        : folder))
+
+    const metas = await loadLocalDocumentMetas().catch(() => [])
+    const draftsInFolder = metas.filter((m) => m.folderId === id)
+    for (const draft of draftsInFolder) {
+      if (isLocalDocumentPath(draft.id)) {
+        try {
+          const doc = await loadLocalDocumentV2(draft.id)
+          if (doc.ok && doc.document.folderId === id) {
+            await saveLocalDocumentV2({
+              ...doc.document,
+              folderId: targetParentId,
+            })
           }
+        } catch {
+          // Best effort matches the former desktop behavior for unavailable
+          // local files; the folder topology is still repaired.
         }
       }
     }

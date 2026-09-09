@@ -216,6 +216,12 @@ function getIpcHandler(): (event: { sender: unknown }, cmd: unknown, args: unkno
   return call[1] as (event: { sender: unknown }, cmd: unknown, args: unknown) => Promise<unknown>
 }
 
+function getAuthListenerReadyHandler(): (event: { sender: unknown }) => void {
+  const call = mocks.ipcMain.handle.mock.calls.find(([channel]) => channel === "desktop:auth-listener-ready")
+  if (!call) throw new Error("Auth listener-ready handler was never registered")
+  return call[1] as (event: { sender: unknown }) => void
+}
+
 function fire(event: string, ...args: unknown[]) {
   const handler = mocks.appHandlers[event]
   if (!handler) throw new Error(`No handler registered for "${event}"`)
@@ -751,6 +757,30 @@ describe("startup files, deep links, and second instances", () => {
     await flush()
     win().emit("did-finish-load")
     expect(win().webContents.send).toHaveBeenCalledWith("menu-action", "new-draft")
+  })
+
+  it("forwards a validated desktop auth callback to the renderer", async () => {
+    await readyApp()
+    mocks.app.isReady.mockImplementation(() => true)
+    const code = "a".repeat(43)
+    const state = "b".repeat(43)
+    fire("open-url", { preventDefault: vi.fn() }, `underleaf://auth?code=${code}&state=${state}`)
+    win().emit("did-finish-load")
+    getAuthListenerReadyHandler()({ sender: win().webContents })
+    expect(win().webContents.send).toHaveBeenCalledWith("auth-complete", { code, state })
+  })
+
+  it("holds callbacks until the renderer installs its auth listener", async () => {
+    await readyApp()
+    mocks.app.isReady.mockImplementation(() => true)
+    const code = "a".repeat(43)
+    const state = "b".repeat(43)
+    fire("open-url", { preventDefault: vi.fn() }, `underleaf://auth?code=${code}&state=${state}`)
+    win().emit("did-finish-load")
+    expect(win().webContents.send).not.toHaveBeenCalledWith("auth-complete", expect.anything())
+
+    getAuthListenerReadyHandler()({ sender: win().webContents })
+    expect(win().webContents.send).toHaveBeenCalledWith("auth-complete", { code, state })
   })
 
   it("rejects deep links that point outside authorized directories", async () => {

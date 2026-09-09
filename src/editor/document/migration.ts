@@ -99,6 +99,46 @@ function migrateNode(value: unknown): unknown[] {
 
   const canonicalType = TYPE_ALIASES[type] ?? type
 
+  if (canonicalType === "img" || canonicalType === "video" || canonicalType === "audio" || canonicalType === "file" || canonicalType === "media_embed") {
+    const rawCaption = value.caption
+    let normalizedCaption: unknown
+    if (typeof rawCaption === "string") {
+      const trimmed = rawCaption.trim()
+      normalizedCaption = trimmed.length > 0 ? [{ text: trimmed }] : undefined
+    } else if (Array.isArray(rawCaption)) {
+      if (rawCaption.length === 0) {
+        normalizedCaption = undefined
+      } else {
+        const isAlreadyValid = rawCaption.every((item) =>
+          isRecord(item) && (typeof item.text === "string" || Array.isArray(item.children))
+        )
+        if (isAlreadyValid) {
+          normalizedCaption = rawCaption
+        } else {
+          const text = rawCaption
+            .map((item) => {
+              if (typeof item === "string") return item
+              if (isRecord(item) && typeof item.text === "string") return item.text
+              return ""
+            })
+            .join("")
+            .trim()
+          normalizedCaption = text.length > 0 ? [{ text }] : undefined
+        }
+      }
+    } else {
+      normalizedCaption = undefined
+    }
+
+    const { caption: _caption, ...rest } = value
+    return [{
+      ...rest,
+      type: canonicalType,
+      ...(normalizedCaption !== undefined ? { caption: normalizedCaption } : {}),
+      children,
+    }]
+  }
+
   if (canonicalType === "equation" || canonicalType === "inline_equation") {
     let texExpression = typeof value.texExpression === "string"
       ? value.texExpression
@@ -140,6 +180,13 @@ export function migrateDocumentContent(value: unknown): Value {
 /** Returns a fresh canonical document object without mutating the caller. */
 export function migrateDocumentToCurrent(value: unknown): unknown {
   if (!isRecord(value)) return value
+  // Never reinterpret a document written by a newer client. Doing so would
+  // relabel unknown structure as the current revision and let a subsequent
+  // save discard data this build cannot understand. The persistence schema
+  // will reject the unchanged revision and surface it as invalid instead.
+  if (typeof value.schemaRevision === "number" && value.schemaRevision > CURRENT_DOCUMENT_SCHEMA_REVISION) {
+    return { ...value }
+  }
   return {
     ...value,
     schemaRevision: CURRENT_DOCUMENT_SCHEMA_REVISION,

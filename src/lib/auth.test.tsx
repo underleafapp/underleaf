@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import { AuthProvider, useAuth, getInitialAuthCheck, resetInitialAuthCheck } from "./auth"
 import { useAuthStore } from "./auth-store"
@@ -81,6 +81,10 @@ describe("getInitialAuthCheck", () => {
     vi.restoreAllMocks()
   })
 
+  afterEach(() => {
+    delete (window as any).underleafDesktop
+  })
+
   it("returns the user for a successful response", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
@@ -127,5 +131,19 @@ describe("getInitialAuthCheck", () => {
     await expect(getInitialAuthCheck()).resolves.toBeNull()
     await expect(getInitialAuthCheck()).resolves.toMatchObject({ id: "456" })
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("uses the configured API origin and includes cookies in desktop mode", async () => {
+    ;(window as any).underleafDesktop = {}
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ user: null }),
+    } as any)
+
+    await getInitialAuthCheck()
+
+    expect(fetchMock).toHaveBeenCalledWith("https://underleaf.xyz/api/auth/me", {
+      credentials: "include",
+    })
   })
 })

@@ -1,6 +1,6 @@
 import { deleteSession, parseCookies } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
-import { json } from "../utils/cors"
+import { getCorsHeaders, json } from "../utils/cors"
 
 interface Env {
   DB: D1Database
@@ -9,11 +9,12 @@ interface Env {
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited } = await isRateLimited(env.DB, ip, 10, 60, "auth")
   if (limited) {
-    return json({ error: "Too many attempts" }, 429)
+    return json({ error: "Too many attempts" }, 429, cors)
   }
 
   const cookie = parseCookies(request.headers.get("Cookie"))
@@ -26,16 +27,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
   }
   return json({ ok: true }, 200, {
+    ...cors,
     "Set-Cookie": "__session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
   })
 }
 
-export const onRequestOptions: PagesFunction<Env> = async () => {
-  return new Response(null, {
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
-    },
-  })
-}
+export const onRequestOptions: PagesFunction<Env> = async (context) => new Response(null, {
+  headers: getCorsHeaders(context.request.headers.get("Origin")),
+})

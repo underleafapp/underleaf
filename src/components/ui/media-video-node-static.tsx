@@ -2,13 +2,14 @@
 import type { TCaptionElement, TResizableProps, TVideoElement } from 'platejs';
 import type { SlateElementProps } from 'platejs/static';
 
-import { NodeApi } from 'platejs';
 import { SlateElement } from 'platejs/static';
+import { mediaCaptionText } from './media-caption-text';
 
 export function VideoElementStatic(
   props: SlateElementProps<TVideoElement & TCaptionElement & TResizableProps>
 ) {
   const { align = 'center', caption, url, width } = props.element;
+  const captionText = mediaCaptionText(caption);
 
   return (
     <SlateElement className="py-2.5" {...props}>
@@ -24,7 +25,7 @@ export function VideoElementStatic(
               controls
             />
           </div>
-          {caption && <figcaption>{NodeApi.string(caption[0])}</figcaption>}
+          {captionText && <figcaption>{captionText}</figcaption>}
         </figure>
       </div>
       {props.children}

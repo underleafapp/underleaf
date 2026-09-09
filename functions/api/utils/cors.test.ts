@@ -17,8 +17,21 @@ describe("cors", () => {
     expect(getCorsHeaders("")["Access-Control-Allow-Origin"]).toBe("*")
   })
 
-  it("getCorsHeaders echoes the supplied origin", () => {
-    expect(getCorsHeaders("https://x.com")["Access-Control-Allow-Origin"]).toBe("https://x.com")
+  it("enables credentialed CORS only for the desktop and first-party origins", () => {
+    expect(getCorsHeaders("null")).toMatchObject({
+      "Access-Control-Allow-Origin": "null",
+      "Access-Control-Allow-Credentials": "true",
+      Vary: "Origin",
+    })
+    expect(getCorsHeaders("https://underleaf.xyz")).toMatchObject({
+      "Access-Control-Allow-Origin": "https://underleaf.xyz",
+      "Access-Control-Allow-Credentials": "true",
+    })
+    expect(getCorsHeaders("https://x.com")).toEqual(expect.not.objectContaining({
+      "Access-Control-Allow-Credentials": "true",
+    }))
+    expect(getCorsHeaders("https://x.com")["Access-Control-Allow-Origin"]).toBe("*")
+    expect(getCorsHeaders("https://x.com").Vary).toBeUndefined()
   })
 
   it("getCorsHeaders keeps methods and allowed headers aligned with static defaults", () => {

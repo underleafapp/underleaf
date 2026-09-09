@@ -2,7 +2,10 @@ import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import { DndContext } from "react-dnd"
 import { useContext } from "react"
-import { PlateDndProvider, getGlobalDragDropManager } from "./dnd-kit"
+import { createPlateEditor } from "platejs/react"
+import { PlaceholderPlugin } from "@platejs/media/react"
+import { DndPlugin } from "@platejs/dnd"
+import { DndKit, PlateDndProvider, getGlobalDragDropManager } from "./dnd-kit"
 
 function Consumer({ label }: { label: string }) {
   const { dragDropManager } = useContext(DndContext)
@@ -64,5 +67,31 @@ describe("PlateDndProvider", () => {
     const manager2 = getGlobalDragDropManager()
     expect(manager1).toBe(manager2)
     expect(manager1).not.toBeNull()
+  })
+
+  it("inserts UUID-identified placeholders and registers uploading files on drop", () => {
+    const editor = createPlateEditor({
+      plugins: [PlaceholderPlugin, ...DndKit],
+    })
+    const file = new File(["test-img"], "photo.png", { type: "image/png" })
+    const onDropFiles = editor.getOptions(DndPlugin).onDropFiles
+
+    expect(typeof onDropFiles).toBe("function")
+
+    onDropFiles!({
+      dragItem: { files: [file] },
+      editor,
+      target: [0],
+    } as any)
+
+    const placeholderNode = editor.children.find((n: any) => n.type === "placeholder") as any
+    expect(placeholderNode).toBeDefined()
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    expect(UUID_RE.test(placeholderNode.id)).toBe(true)
+    expect(placeholderNode.mediaType).toBe("img")
+
+    const api = editor.getApi(PlaceholderPlugin)
+    const storedFile = api.placeholder.getUploadingFile(placeholderNode.id)
+    expect(storedFile).toBe(file)
   })
 })
