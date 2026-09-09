@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
+import { DOCUMENT_SNAPSHOT_DATA_SCHEMA } from "@/editor/document/schema"
+import { formatAgentCompileDiagnostics } from "@/lib/agent-compile-diagnostics"
 import { computeDocumentDigest } from "@/lib/document-digest"
 import { Button } from "@/components/ui/button"
 import { ChatInput, type InputAttachment } from "@/components/chat-input"
@@ -25,6 +27,8 @@ import { MODEL_REGISTRY, type ReasoningEffort } from "@/types/models"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { useDocumentStore } from "@/editor/document/store"
 import { applyAgentSnapshot } from "@/editor/document/apply-agent-snapshot"
+import { saveDocumentSnapshot } from "@/editor/document/storage"
+import { logger } from "@/lib/client-logger"
 import { useAgentQueue } from "@/hooks/use-agent-queue"
 import { AgentQueueTray } from "@/components/agent-queue-tray"
 import { toast } from "sonner"
@@ -145,8 +149,10 @@ export function AgentChat({
     baseDraftDigest: string
   } | null>(null)
 
+  const contextGenerationRef = useRef(0)
   const activeTurnAbortRef = useRef<AbortController | null>(null)
-  const isExecutingCompileRef = useRef(false)
+  const executingCompileTokenRef = useRef<string | null>(null)
+  const [compileRetryNeeded, setCompileRetryNeeded] = useState(false)
   const ackTurnRef = useRef<{ resolve: (ok: boolean) => void } | null>(null)
   const prevSessionIdRef = useRef<string | null | undefined>(undefined)
   const sessionRef = useRef(sessionId)
@@ -204,7 +210,9 @@ export function AgentChat({
   // Poll recovery endpoint if connection dropped
   const pollTurnRecovery = useCallback(
     async (sid: string, tid: string): Promise<AgentTurnRecoveryPayload | null> => {
+      const generation = contextGenerationRef.current
       for (let attempt = 0; attempt < 30; attempt += 1) {
+        if (generation !== contextGenerationRef.current || sessionRef.current !== sid) return null
         try {
           const res = await fetch(
             getApiUrl(`/api/sessions/${sid}/turns/${tid}?includeSnapshot=true`),
@@ -215,6 +223,7 @@ export function AgentChat({
           )
           if (res.ok) {
             const recovery = (await res.json()) as AgentTurnRecoveryPayload
+            if (generation !== contextGenerationRef.current || sessionRef.current !== sid) return null
             dispatch({ type: "APPLY_RECOVERY", payload: recovery })
             if (
               recovery.status === "completed" ||
@@ -230,6 +239,9 @@ export function AgentChat({
         } catch {}
         await new Promise((resolve) => setTimeout(resolve, 2000))
       }
+      if (generation === contextGenerationRef.current && sessionRef.current === sid) {
+        dispatch({ type: "REQUEST_FAILED", code: "STREAM_INTERRUPTED", message: "The connection ended before completion could be confirmed. Reload the turn to recover its latest state." })
+      }
       return null
     },
     [effectiveUserId],
@@ -241,6 +253,9 @@ export function AgentChat({
     if (suppliedSessionId === prevSessionIdRef.current) return
     prevSessionIdRef.current = suppliedSessionId
 
+    const generation = ++contextGenerationRef.current
+    executingCompileTokenRef.current = null
+    setCompileRetryNeeded(false)
     serverConfirmedSessionRef.current = Boolean(suppliedSessionId)
     activeTurnAbortRef.current?.abort()
     activeTurnAbortRef.current = null
@@ -271,6 +286,7 @@ export function AgentChat({
             activeTurnStatus?: string
             status?: string
           }
+          if (generation !== contextGenerationRef.current) return
           if (Array.isArray(data.messages)) {
             const mapped: AgentChatMessage[] = data.messages
               .filter((m) => {
@@ -278,7 +294,7 @@ export function AgentChat({
                 return text !== "heartbeat" && m.id !== "heartbeat" && m.displayKind !== "heartbeat"
               })
               .map((m) => {
-                const text = typeof m.content === "string" ? m.content : JSON.stringify(m.content)
+                const text = typeof m.content === "string" ? m.content : typeof m.content.question === "string" ? m.content.question : JSON.stringify(m.content)
                 const isQuestion = m.displayKind === "question"
                 return {
                   id: m.id,
@@ -309,6 +325,7 @@ export function AgentChat({
   // Clean up on unmount
   useEffect(() => {
     return () => {
+      contextGenerationRef.current += 1
       activeTurnAbortRef.current?.abort()
       useDocumentStore.getState().setMutationLocked(false)
     }
@@ -322,6 +339,10 @@ export function AgentChat({
       stagedSnapshot: DocumentSnapshotV2 & { cloudVersion: number },
       baseDraftDigest: string,
     ) => {
+      if (sessionRef.current !== sid) return
+      const generation = contextGenerationRef.current
+      const parsed = DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(stagedSnapshot)
+      if (!parsed.success) throw new Error("The agent returned an invalid document snapshot.")
       const ed = editorRef.current
       const store = useDocumentStore.getState()
 
@@ -337,7 +358,8 @@ export function AgentChat({
         variables: currentVariables,
       })
 
-      if (baseDraftDigest && currentDigest !== baseDraftDigest) {
+      const alreadyApplied = currentDigest === computeDocumentDigest(parsed.data as Parameters<typeof computeDocumentDigest>[0])
+      if (baseDraftDigest && currentDigest !== baseDraftDigest && !alreadyApplied) {
         // Document was modified locally or by another tab while turn was running
         setConflictState({ stagedSnapshot, baseDraftDigest })
         useDocumentStore.getState().setMutationLocked(false)
@@ -345,15 +367,12 @@ export function AgentChat({
       }
 
       // Apply snapshot in one Plate history batch with metadata
-      if (ed) {
-        applyAgentSnapshot(ed, stagedSnapshot as any, { cloudVersion: stagedSnapshot.cloudVersion })
-      } else {
+      if (ed && !alreadyApplied) {
+        applyAgentSnapshot(ed, stagedSnapshot as any)
+      } else if (!ed && !alreadyApplied) {
         store.setTitle(stagedSnapshot.title)
         store.setPublishing(stagedSnapshot.publishing)
         store.setVariables(stagedSnapshot.variables as any)
-        if (stagedSnapshot.cloudVersion !== undefined) {
-          store.setCloudVersion(stagedSnapshot.cloudVersion)
-        }
       }
       let saveOk = true
       if (saveBarrierRef.current) {
@@ -363,11 +382,10 @@ export function AgentChat({
         await saveNowRef.current?.()
       }
 
+      if (generation !== contextGenerationRef.current) return
       if (!saveOk) {
         useDocumentStore.getState().setMutationLocked(false)
-        dispatch({ type: "SETTLE_TURN" })
-        toast.error("Failed to save changes from AI turn. Your edits remain in the editor.")
-        void queueRef.current?.promoteNext(undefined, true)
+        dispatch({ type: "REQUEST_FAILED", code: "SNAPSHOT_SAVE_FAILED", message: "Failed to save changes from AI turn. Your edits remain in the editor. Reload the turn to retry saving." })
         return
       }
 
@@ -380,15 +398,20 @@ export function AgentChat({
       onTitleChange?.(stagedSnapshot.title)
       onPublishingChange?.(stagedSnapshot.publishing)
       onVariablesChange?.(stagedSnapshot.variables as any)
-      await onComplete?.(stagedSnapshot.title, stagedSnapshot.publishing)
+      await onComplete?.(stagedSnapshot.title, stagedSnapshot.publishing, stagedSnapshot.content as Value, stagedSnapshot.variables)
+      if (generation !== contextGenerationRef.current) return
 
       // Acknowledge turn only after final save succeeds
-      await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), {
+      const acknowledgement = await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId },
         body: JSON.stringify({ acknowledged: true }),
-      }).catch(() => undefined)
+      })
+      if (!acknowledgement.ok) throw new Error("Your edits were saved, but the turn could not be acknowledged. Reload the turn to retry.")
+      const acknowledged = await acknowledgement.json().catch(() => ({}))
+      if (acknowledged.acknowledged === false) throw new Error("Your edits were saved, but the turn could not be acknowledged. Reload the turn to retry.")
+      if (generation !== contextGenerationRef.current) return
 
       useDocumentStore.getState().setMutationLocked(false)
       setConflictState(null)
@@ -411,6 +434,8 @@ export function AgentChat({
       const sid = requestPayload.sessionId
       let currentTurnId = "turnId" in requestPayload ? requestPayload.turnId : ""
 
+      const generation = contextGenerationRef.current
+      const isCurrent = () => generation === contextGenerationRef.current && sessionRef.current === sid
       const controller = new AbortController()
       activeTurnAbortRef.current = controller
 
@@ -426,6 +451,7 @@ export function AgentChat({
           signal: controller.signal,
         })
 
+        if (!isCurrent() || controller.signal.aborted) return false
         if (!response.ok) {
           const errData = (await response.json().catch(() => ({}))) as {
             code?: string
@@ -433,21 +459,11 @@ export function AgentChat({
             error?: string
           }
           const msg = friendlyError(errData.code, errData.message || errData.error, response.status)
+          toast.error(msg)
           ackTurnRef.current?.resolve(false)
           ackTurnRef.current = null
-          dispatch({
-            type: "APPLY_SSE_EVENT",
-            event: {
-              protocolVersion: AGENT_PROTOCOL_VERSION,
-              sessionId: sid,
-              turnId: currentTurnId,
-              eventId: 1,
-              type: "turn_failed",
-              code: errData.code || "REQUEST_FAILED",
-              message: msg,
-              retryable: false,
-            },
-          })
+          if (!isCurrent()) return false
+          dispatch({ type: "REQUEST_FAILED", code: errData.code || "REQUEST_FAILED", message: msg })
           useDocumentStore.getState().setMutationLocked(false)
           if (requestPayload.type !== "start" && requestPayload.type !== "start_queued" && currentTurnId) {
             await pollTurnRecovery(sid, currentTurnId)
@@ -480,6 +496,7 @@ export function AgentChat({
 
             while (true) {
               const { done, value } = await reader.read()
+              if (!isCurrent() || controller.signal.aborted) { await reader.cancel(); return }
               if (done) break
 
               const text = textDecoder.decode(value, { stream: true })
@@ -487,7 +504,7 @@ export function AgentChat({
 
               for (const record of records) {
                 const event = decodeAgentEvent(record.data)
-                if (!event) continue
+                if (!event || event.sessionId !== sid || (currentTurnId && event.turnId !== currentTurnId)) continue
 
                 if (event.turnId) {
                   currentTurnId = event.turnId
@@ -517,9 +534,12 @@ export function AgentChat({
             }
 
             // Flush remaining buffer
-            for (const record of sseParser.flush()) {
+            if (!isCurrent() || controller.signal.aborted) return
+            const finalRecords = [...sseParser.feed(textDecoder.decode()), ...sseParser.flush()]
+            reader.releaseLock()
+            for (const record of finalRecords) {
               const event = decodeAgentEvent(record.data)
-              if (!event) continue
+              if (!event || event.sessionId !== sid || (currentTurnId && event.turnId !== currentTurnId)) continue
               if (event.turnId) currentTurnId = event.turnId
               if (event.type === "turn_started") {
                 serverConfirmedSessionRef.current = true
@@ -546,9 +566,10 @@ export function AgentChat({
               await pollTurnRecovery(sid, currentTurnId)
             }
           } catch (err: unknown) {
-            if (controller.signal.aborted) return
+            if (!isCurrent() || controller.signal.aborted) return
             if (currentTurnId) await pollTurnRecovery(sid, currentTurnId)
           } finally {
+            if (!isCurrent() || activeTurnAbortRef.current !== controller) return
             ackTurnRef.current?.resolve(false)
             ackTurnRef.current = null
             activeTurnAbortRef.current = null
@@ -557,7 +578,7 @@ export function AgentChat({
 
         return true
       } catch (err: unknown) {
-        if (controller.signal.aborted) return false
+        if (!isCurrent() || controller.signal.aborted) return false
         ackTurnRef.current?.resolve(false)
         ackTurnRef.current = null
         activeTurnAbortRef.current = null
@@ -619,6 +640,34 @@ export function AgentChat({
       })
       turnBaseDigestRef.current = baseDigest
 
+      const targetDraftId = store.filePath ?? store.id ?? draftId
+      if (targetDraftId) {
+        const trimmed = text.trim()
+        const snapshotLabel = trimmed
+          ? `Before AI: ${trimmed.slice(0, 50)}${trimmed.length > 50 ? "…" : ""}`
+          : "Before AI edit"
+        void saveDocumentSnapshot(
+          targetDraftId,
+          {
+            content: currentContent as any,
+            title: currentTitle,
+            publishing: currentPublishing,
+            variables: currentVariables as any,
+          },
+          {
+            type: "manual_save",
+            label: snapshotLabel,
+            agentSessionId: sid,
+          },
+        ).then((snapId) => {
+          if (snapId) {
+            useDocumentStore.getState().bumpSnapshotRevision()
+          }
+        }).catch((err) => {
+          logger.warn("[agent-chat] pre-turn snapshot failed", { error: err instanceof Error ? err.message : String(err) })
+        })
+      }
+
       const canonicalAttachments: CanonicalAttachment[] = (inputAttachments ?? []).map((att) => ({
         url: att.preview,
         contentType: att.contentType,
@@ -638,6 +687,7 @@ export function AgentChat({
         })),
       }
 
+      contextGenerationRef.current += 1
       dispatch({ type: "START_TURN", turnId: tid, userMessage })
 
       const startRequest: AgentStartRequest = {
@@ -725,6 +775,34 @@ export function AgentChat({
       })
       turnBaseDigestRef.current = baseDigest
 
+      const targetDraftId = store.filePath ?? store.id ?? draftId
+      if (targetDraftId) {
+        const queuedText = targetSubmission?.message?.trim() ?? ""
+        const snapshotLabel = queuedText
+          ? `Before AI: ${queuedText.slice(0, 50)}${queuedText.length > 50 ? "…" : ""}`
+          : "Before AI edit"
+        void saveDocumentSnapshot(
+          targetDraftId,
+          {
+            content: currentContent as any,
+            title: currentTitle,
+            publishing: currentPublishing,
+            variables: currentVariables as any,
+          },
+          {
+            type: "manual_save",
+            label: snapshotLabel,
+            agentSessionId: sid,
+          },
+        ).then((snapId) => {
+          if (snapId) {
+            useDocumentStore.getState().bumpSnapshotRevision()
+          }
+        }).catch((err) => {
+          logger.warn("[agent-chat] queued pre-turn snapshot failed", { error: err instanceof Error ? err.message : String(err) })
+        })
+      }
+
       if (targetSubmission) {
         const userMessage: AgentChatMessage = {
           id: `msg-user-queued-${targetSubmission.id}`,
@@ -738,6 +816,7 @@ export function AgentChat({
             text: "",
           })),
         }
+        contextGenerationRef.current += 1
         dispatch({ type: "START_QUEUED_TURN", userMessage })
       }
 
@@ -779,9 +858,11 @@ export function AgentChat({
     if (state.phase !== "waiting_compile" || !state.activeCompileRequest || !state.activeTurnId || !sessionId) {
       return
     }
-    if (isExecutingCompileRef.current) return
-    isExecutingCompileRef.current = true
+    if (executingCompileTokenRef.current === state.activeCompileRequest.resumeToken) return
+    executingCompileTokenRef.current = state.activeCompileRequest.resumeToken
+    setCompileRetryNeeded(false)
 
+    const generation = contextGenerationRef.current
     const req = state.activeCompileRequest
     const tid = state.activeTurnId
     const sid = sessionId
@@ -799,35 +880,17 @@ export function AgentChat({
         if (!recoveryRes.ok) throw new Error("Failed to load staged snapshot for compilation")
         const recoveryData = (await recoveryRes.json()) as AgentTurnRecoveryPayload
         const staged = recoveryData.stagedSnapshot
-
-        let ok = true
-        let diagnostics: string[] = []
-
-        if (staged && onComplete) {
-          const compResult = await onComplete(
-            staged.title,
-            staged.publishing,
-            staged.content as Value,
-            staged.variables,
-          )
-          ok = compResult.success
-          diagnostics = compResult.diagnostics?.map(String) ?? (compResult.error ? [compResult.error] : [])
-        } else if (onComplete) {
-          const store = useDocumentStore.getState()
-          const ed = editorRef.current
-          const currentContent = (ed?.children ?? content) as Value
-          const currentTitle = store.title || title
-          const currentPublishing = store.publishing || publishing
-          const currentVariables = store.variables || variables
-          const compResult = await onComplete(
-            currentTitle,
-            currentPublishing,
-            currentContent,
-            currentVariables,
-          )
-          ok = compResult.success
-          diagnostics = compResult.diagnostics?.map(String) ?? (compResult.error ? [compResult.error] : [])
-        }
+        if (!staged) throw new Error("The staged document is unavailable; compilation could not be verified.")
+        if (!onComplete) throw new Error("PDF compilation is unavailable in this editor.")
+        const parsed = DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(staged)
+        if (!parsed.success) throw new Error(`Invalid staged document: ${parsed.error.issues[0]?.message}`)
+        const digest = computeDocumentDigest(parsed.data as Parameters<typeof computeDocumentDigest>[0])
+        if (req.snapshot && digest !== req.snapshot.digest) throw new Error("The staged document changed before compilation. Please retry.")
+        if (generation !== contextGenerationRef.current || sessionRef.current !== sid) return
+        const compResult = await onComplete(staged.title, staged.publishing, staged.content as Value, staged.variables)
+        const ok = compResult.success
+        const diagnostics = formatAgentCompileDiagnostics(compResult)
+        if (generation !== contextGenerationRef.current || sessionRef.current !== sid) return
 
         dispatch({ type: "CLEAR_ACTIVE_COMPILE" })
 
@@ -842,8 +905,11 @@ export function AgentChat({
           diagnostics,
         }
 
-        await executeAgentRequest(compileResultRequest)
-      } catch {
+        const accepted = await executeAgentRequest(compileResultRequest)
+        if (!accepted && generation === contextGenerationRef.current) setCompileRetryNeeded(true)
+      } catch (error) {
+        if (generation !== contextGenerationRef.current || sessionRef.current !== sid) return
+        dispatch({ type: "CLEAR_ACTIVE_COMPILE" })
         // Failed to compile; report false
         const compileResultRequest: AgentCompileResultRequest = {
           protocolVersion: AGENT_PROTOCOL_VERSION,
@@ -853,11 +919,10 @@ export function AgentChat({
           draftId: draftIdRef.current,
           resumeToken: req.resumeToken,
           ok: false,
-          diagnostics: ["Direct compilation request failed"],
+          diagnostics: [error instanceof Error ? error.message.slice(0, 10_000) : "Direct compilation request failed"],
         }
-        await executeAgentRequest(compileResultRequest)
-      } finally {
-        isExecutingCompileRef.current = false
+        const accepted = await executeAgentRequest(compileResultRequest)
+        if (!accepted && generation === contextGenerationRef.current) setCompileRetryNeeded(true)
       }
     })()
   }, [content, effectiveUserId, executeAgentRequest, onComplete, publishing, sessionId, state.activeCompileRequest, state.activeTurnId, state.phase, title, variables])
@@ -877,6 +942,7 @@ export function AgentChat({
       return
     }
     committingTurnIdRef.current = tid
+    const generation = contextGenerationRef.current
 
     void (async () => {
       try {
@@ -904,6 +970,7 @@ export function AgentChat({
           }
         }
 
+        if (generation !== contextGenerationRef.current) return
         if (snapshotToCommit) {
           await commitTurnSnapshot(
             sid,
@@ -912,20 +979,13 @@ export function AgentChat({
             baseDigestToVerify,
           )
         } else {
-          useDocumentStore.getState().setMutationLocked(false)
-          await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId },
-            body: JSON.stringify({ acknowledged: true }),
-          }).catch(() => undefined)
-          dispatch({ type: "SETTLE_TURN" })
-          void queueRef.current?.promoteNext(undefined, true)
+          throw new Error("The completed document could not be loaded. Reopen this conversation to retry retrieving your edits.")
         }
-      } catch {
+      } catch (error) {
+        if (generation !== contextGenerationRef.current) return
         useDocumentStore.getState().setMutationLocked(false)
-        dispatch({ type: "SETTLE_TURN" })
-        void queueRef.current?.promoteNext(undefined, true)
+        committingTurnIdRef.current = null
+        dispatch({ type: "REQUEST_FAILED", code: "SNAPSHOT_COMMIT_FAILED", message: error instanceof Error ? error.message : "Could not apply the agent's edits. Reopen this conversation to retry." })
       }
     })()
   }, [commitTurnSnapshot, effectiveUserId, sessionId, state.activeTurnId, state.phase, state.terminalDocument])
@@ -975,7 +1035,7 @@ export function AgentChat({
       id: crypto.randomUUID(),
       type: "img",
       url: attachment.preview,
-      caption: attachment.filename || "",
+      ...(attachment.filename ? { caption: [{ text: attachment.filename }] } : {}),
       children: [{ text: "" }],
     }
     const ed = editorRef.current
@@ -1016,6 +1076,9 @@ export function AgentChat({
     const tid = state.activeTurnId
     if (!tid) return
 
+    contextGenerationRef.current += 1
+    executingCompileTokenRef.current = null
+    setCompileRetryNeeded(false)
     activeTurnAbortRef.current?.abort()
     activeTurnAbortRef.current = null
 
@@ -1042,9 +1105,13 @@ export function AgentChat({
 
   // Conflict resolution handlers
   const handleApplyConflict = useCallback(async () => {
-    if (!conflictState || !sessionId || !state.activeTurnId || !editorRef.current) return
+    const sid = sessionId
+    const tid = state.activeTurnId
+    const generation = contextGenerationRef.current
+    const isCurrent = () => generation === contextGenerationRef.current && sessionRef.current === sid
+    if (!conflictState || !sid || !tid || !editorRef.current || !isCurrent()) return
     const { stagedSnapshot } = conflictState
-    applyAgentSnapshot(editorRef.current, stagedSnapshot as any, { cloudVersion: stagedSnapshot.cloudVersion })
+    applyAgentSnapshot(editorRef.current, stagedSnapshot as any)
     let saveSucceeded = false
     if (saveBarrierRef.current) {
       saveSucceeded = (await saveBarrierRef.current()).success
@@ -1053,26 +1120,55 @@ export function AgentChat({
       const store = useDocumentStore.getState()
       saveSucceeded = store.globalRevision === store.savedRevision && store.saveStatus === "saved"
     }
+    if (!isCurrent()) return
     if (!saveSucceeded) return
-    await fetch(getApiUrl(`/api/sessions/${sessionId}/turns/${state.activeTurnId}`), {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId },
-      body: JSON.stringify({ acknowledged: true }),
-    }).catch(() => undefined)
+    try {
+      const acknowledgement = await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId },
+        body: JSON.stringify({ acknowledged: true }),
+      })
+      if (!isCurrent()) return
+      if (!acknowledgement.ok) throw new Error("Your edits were saved, but the turn could not be acknowledged.")
+      const acknowledged = await acknowledgement.json().catch(() => ({}))
+      if (!isCurrent()) return
+      if (acknowledged.acknowledged === false) throw new Error("Your edits were saved, but the turn could not be acknowledged.")
+    } catch (error) {
+      if (!isCurrent()) return
+      dispatch({ type: "REQUEST_FAILED", code: "ACKNOWLEDGEMENT_FAILED", message: error instanceof Error ? error.message : "Your edits were saved, but the turn could not be acknowledged." })
+      return
+    }
+    if (!isCurrent()) return
     setConflictState(null)
     dispatch({ type: "SETTLE_TURN" })
     void queueRef.current?.promoteNext(undefined, true)
   }, [conflictState, effectiveUserId, sessionId, state.activeTurnId])
 
   const handleDiscardConflict = useCallback(async () => {
-    if (!conflictState || !sessionId || !state.activeTurnId) return
-    await fetch(getApiUrl(`/api/sessions/${sessionId}/turns/${state.activeTurnId}`), {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId },
-      body: JSON.stringify({ acknowledged: true }),
-    }).catch(() => undefined)
+    const sid = sessionId
+    const tid = state.activeTurnId
+    const generation = contextGenerationRef.current
+    const isCurrent = () => generation === contextGenerationRef.current && sessionRef.current === sid
+    if (!conflictState || !sid || !tid || !isCurrent()) return
+    try {
+      const acknowledgement = await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId },
+        body: JSON.stringify({ acknowledged: true }),
+      })
+      if (!isCurrent()) return
+      if (!acknowledgement.ok) throw new Error("The turn could not be acknowledged. Please retry before starting another turn.")
+      const acknowledged = await acknowledgement.json().catch(() => ({}))
+      if (!isCurrent()) return
+      if (acknowledged.acknowledged === false) throw new Error("The turn could not be acknowledged. Please retry before starting another turn.")
+    } catch (error) {
+      if (!isCurrent()) return
+      dispatch({ type: "REQUEST_FAILED", code: "ACKNOWLEDGEMENT_FAILED", message: error instanceof Error ? error.message : "The turn could not be acknowledged. Please retry before starting another turn." })
+      return
+    }
+    if (!isCurrent()) return
     setConflictState(null)
     dispatch({ type: "SETTLE_TURN" })
     void queueRef.current?.promoteNext(undefined, true)
@@ -1133,6 +1229,16 @@ export function AgentChat({
             </Button>
           </div>
         </div>
+      )}
+      {(compileRetryNeeded || state.error) && state.activeTurnId && sessionId && (
+        <Button variant="outline" size="xs" onClick={() => {
+          executingCompileTokenRef.current = null
+          setCompileRetryNeeded(false)
+          committingTurnIdRef.current = null
+          void pollTurnRecovery(sessionId, state.activeTurnId!)
+        }}>
+          {compileRetryNeeded ? "Retry PDF verification" : "Reload turn"}
+        </Button>
       )}
       {state.error && (
         <p role="alert" className="text-xs text-destructive">

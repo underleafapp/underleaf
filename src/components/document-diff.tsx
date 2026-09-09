@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import type { PlateEditor } from "platejs/react"
-import { ArrowsDownUpIcon, CheckCircleIcon, CircleNotchIcon, GitDiffIcon, WarningCircleIcon } from "@phosphor-icons/react"
+import { ArrowsClockwiseIcon, ArrowsDownUpIcon, CheckCircleIcon, CircleNotchIcon, GitDiffIcon, WarningCircleIcon } from "@phosphor-icons/react"
 
 import { loadDocumentSnapshots, type DocumentVersionSnapshot } from "@/editor/document/storage"
 import { createDocumentDiff, type DocumentBlockChange, type DiffTextToken, type DocumentMetadataChange } from "@/editor/document/diff"
@@ -134,9 +134,9 @@ function MetadataChange({ change }: { change: DocumentMetadataChange }) {
 
 function Summary({ summary }: { summary: { added: number; removed: number; modified: number; moved: number } }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground" aria-label="Diff summary">
-      <span className="text-emerald-700 dark:text-emerald-300">{summary.added} added</span>
-      <span className="text-red-700 dark:text-red-300">{summary.removed} deleted</span>
+    <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
+      <span className="text-emerald-700 dark:text-emerald-300">+{summary.added} added</span>
+      <span className="text-rose-700 dark:text-rose-300">-{summary.removed} removed</span>
       <span className="text-sky-700 dark:text-sky-300">{summary.modified} changed</span>
       {summary.moved > 0 && <span className="text-amber-700 dark:text-amber-300">{summary.moved} moved</span>}
     </div>
@@ -148,10 +148,12 @@ export function DocumentDiff({ editor, documentId, active = true }: DocumentDiff
   const title = useDocumentStore((state) => state.title)
   const publishing = useDocumentStore((state) => state.publishing)
   const variables = useDocumentStore((state) => state.variables)
+  const snapshotRevision = useDocumentStore((state) => state.snapshotRevision)
   const [snapshots, setSnapshots] = React.useState<DocumentVersionSnapshot[]>([])
   const [selectedSnapshotId, setSelectedSnapshotId] = React.useState("")
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [refreshIndex, setRefreshIndex] = React.useState(0)
 
   React.useEffect(() => {
     if (!active || !documentId) return
@@ -168,13 +170,18 @@ export function DocumentDiff({ editor, documentId, active = true }: DocumentDiff
         if (cancelled) return
         setSnapshots([])
         setSelectedSnapshotId("")
-        setError(reason instanceof Error ? reason.message : "Could not load document snapshots")
+        const message = reason instanceof Error ? reason.message : "Could not load document snapshots"
+        if (message.includes("401") || message.toLowerCase().includes("authentication")) {
+          setError("Sign in to view and compare saved document snapshots.")
+        } else {
+          setError(message)
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
     return () => { cancelled = true }
-  }, [active, documentId])
+  }, [active, documentId, snapshotRevision, refreshIndex])
 
   const currentData = React.useMemo(() => ({
     content: editor.children,
@@ -188,12 +195,24 @@ export function DocumentDiff({ editor, documentId, active = true }: DocumentDiff
   return (
     <div className="flex h-full min-h-0 flex-col bg-background" data-testid="document-diff">
       <header className="shrink-0 border-b border-border/60 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <GitDiffIcon className="size-4 text-muted-foreground" />
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-foreground">Diff</h2>
-            <p className="text-[11px] text-muted-foreground">Review working changes against a saved snapshot.</p>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <GitDiffIcon className="size-4 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-foreground">Diff</h2>
+              <p className="text-[11px] text-muted-foreground">Review working changes against a saved snapshot.</p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setRefreshIndex((i) => i + 1)}
+            disabled={loading}
+            title="Refresh snapshots"
+            aria-label="Refresh snapshots"
+            className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50 transition-colors"
+          >
+            <ArrowsClockwiseIcon className={loading ? "size-4 animate-spin" : "size-4"} />
+          </button>
         </div>
       </header>
 
