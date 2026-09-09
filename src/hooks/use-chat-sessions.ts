@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { getApiUrl } from "@/lib/api-url"
+import { isDesktop } from "@/lib/desktop-env"
 import { useAuth } from "@/lib/auth"
 import type { SessionListItem } from "@/types/session"
 
@@ -8,7 +9,7 @@ async function loadChatSessions(draftId?: string): Promise<SessionListItem[]> {
     ? `/api/sessions?draftId=${encodeURIComponent(draftId)}&limit=500`
     : "/api/sessions?limit=500"
   const response = await fetch(getApiUrl(url), {
-    credentials: "same-origin",
+    credentials: isDesktop() ? "include" : "same-origin",
   })
   if (!response.ok) {
     throw new Error(`Failed to load sessions: ${response.status} ${response.statusText}`)

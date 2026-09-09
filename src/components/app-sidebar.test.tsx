@@ -168,7 +168,6 @@ describe("AppSidebar", () => {
 
   it("filters documents and guides by search query", async () => {
     renderSidebar()
-    fireEvent.click(screen.getByRole("button", { name: "Search" }))
     const input = screen.getByRole("textbox", { name: /Search documents and guides/i })
     fireEvent.change(input, { target: { value: "proposal" } })
     await waitFor(() => {
@@ -185,7 +184,6 @@ describe("AppSidebar", () => {
 
   it("shows children when the search has no matches", async () => {
     renderSidebar(<div data-testid="children-content">blocks list</div>)
-    fireEvent.click(screen.getByRole("button", { name: "Search" }))
     const input = screen.getByRole("textbox", { name: /Search documents and guides/i })
     fireEvent.change(input, { target: { value: "zzz-no-match" } })
     await waitFor(() => {
@@ -197,7 +195,6 @@ describe("AppSidebar", () => {
 
   it("navigates to a draft from search results", async () => {
     const { onClose } = renderSidebar()
-    fireEvent.click(screen.getByRole("button", { name: "Search" }))
     const input = screen.getByRole("textbox", { name: /Search documents and guides/i })
     fireEvent.change(input, { target: { value: "meeting" } })
     fireEvent.click(await screen.findByText("Meeting Notes"))
@@ -207,7 +204,6 @@ describe("AppSidebar", () => {
 
   it("navigates to a guide from search results", async () => {
     renderSidebar()
-    fireEvent.click(screen.getByRole("button", { name: "Search" }))
     const input = screen.getByRole("textbox", { name: /Search documents and guides/i })
     fireEvent.change(input, { target: { value: "getting" } })
     fireEvent.click(await screen.findByText("Getting Started"))
@@ -219,13 +215,28 @@ describe("AppSidebar", () => {
 
   it("clears the search query after navigating", async () => {
     renderSidebar()
-    fireEvent.click(screen.getByRole("button", { name: "Search" }))
     const input = screen.getByRole("textbox", { name: /Search documents and guides/i })
     fireEvent.change(input, { target: { value: "meeting" } })
     fireEvent.click(await screen.findByText("Meeting Notes"))
     await waitFor(() => {
       expect(input.getAttribute("value")).toBe("")
     })
+  })
+
+  it("clears search query when clear button or escape is pressed", async () => {
+    renderSidebar()
+    const input = screen.getByRole("textbox", { name: /Search documents and guides/i })
+    fireEvent.change(input, { target: { value: "meeting" } })
+    expect(input.getAttribute("value")).toBe("meeting")
+
+    const clearBtn = screen.getByRole("button", { name: /Clear search/i })
+    fireEvent.click(clearBtn)
+    expect(input.getAttribute("value")).toBe("")
+
+    fireEvent.change(input, { target: { value: "notes" } })
+    expect(input.getAttribute("value")).toBe("notes")
+    fireEvent.keyDown(input, { key: "Escape" })
+    expect(input.getAttribute("value")).toBe("")
   })
 
   it("shows a sign in button when there is no user", () => {
@@ -308,6 +319,14 @@ describe("AppSidebar", () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it("renders a pill search bar right above the New document button", () => {
+    renderSidebar()
+    const searchInput = screen.getByRole("textbox", { name: /Search documents and guides/i })
+    const newDocButton = screen.getByRole("button", { name: /New document/i })
+    expect(searchInput.className).toContain("rounded-full")
+    expect(searchInput.compareDocumentPosition(newDocButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it("renders recent documents in the sidebar and allows navigating to them", async () => {
     const { onClose } = renderSidebar()
     await waitFor(() => {
@@ -348,14 +367,22 @@ describe("AppSidebar", () => {
     expect(onToggleCollapse).toHaveBeenCalled()
   })
 
-  it("pins a document to favorites and unpins it", async () => {
+  it("pins a document to favorites and unpins it via ellipsis menu", async () => {
     renderSidebar()
     await waitFor(() => {
       expect(screen.getByText("Project Proposal")).toBeDefined()
     })
 
-    const pinBtn = screen.getByRole("button", { name: /Pin Project Proposal/i })
-    fireEvent.click(pinBtn)
+    // Direct pin button should not be on the row
+    expect(screen.queryByRole("button", { name: /Pin Project Proposal/i })).toBeNull()
+
+    // Open options dropdown menu for Project Proposal
+    const optionsBtn = screen.getByRole("button", { name: /Options for Project Proposal/i })
+    fireEvent.click(optionsBtn)
+
+    const pinMenuItem = screen.getByRole("menuitem", { name: /^Pin$/i })
+    fireEvent.click(pinMenuItem)
+
     await waitFor(() => {
       expect(mocks.updateDraftMetadata).toHaveBeenCalledWith({ ids: ["d1"], starred: true })
     })
@@ -365,9 +392,12 @@ describe("AppSidebar", () => {
       expect(screen.getByText("Starred")).toBeDefined()
     })
 
-    // Click to unpin
-    const unpinBtn = screen.getByRole("button", { name: /Unpin Project Proposal/i })
-    fireEvent.click(unpinBtn)
+    // Click to unpin from Starred section via ellipsis menu
+    const starredOptionsBtn = screen.getAllByRole("button", { name: /Options for Project Proposal/i })[0]
+    fireEvent.click(starredOptionsBtn)
+
+    const unpinMenuItem = screen.getByRole("menuitem", { name: /^Unpin$/i })
+    fireEvent.click(unpinMenuItem)
 
     await waitFor(() => {
       expect(screen.queryByText("Project Proposal")).toBeDefined()

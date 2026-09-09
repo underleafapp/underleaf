@@ -7,9 +7,9 @@
     "noUnusedParameters": false
   },
   "include": [
-    "functions/api/agent/**/*.ts",
-    "functions/api/sessions/**/*.ts",
-    "src/types/agent-protocol.ts"
+    "functions/**/*.ts",
+    "src/types/agent-protocol.ts",
+    "src/vite-env.d.ts"
   ],
   "exclude": ["functions/**/*.test.ts", "functions/**/*.test.tsx"]
 }

@@ -181,11 +181,12 @@ describe("durable agent turns v3", () => {
   })
 
   it("renews lease before expiry", async () => {
-    const { db, run } = makeDb({ runValues: [{ meta: { changes: 1 } }] })
+    const { db, run, prepare } = makeDb({ runValues: [{ meta: { changes: 1 } }] })
 
     const renewed = await renewAgentTurnLease(db, "user-1", "turn-1", "lease-1")
     expect(renewed).toBe(true)
     expect(run).toHaveBeenCalledOnce()
+    expect(prepare.mock.calls[0]?.[0]).toContain("cancel_requested = 0")
   })
 
   it("transitions turn to waiting_user and clears lease", async () => {
@@ -246,11 +247,23 @@ describe("durable agent turns v3", () => {
   })
 
   it("acknowledges turn completion", async () => {
-    const { db, run } = makeDb({ runValues: [{ meta: { changes: 1 } }] })
+    const { db, run, prepare } = makeDb({ runValues: [{ meta: { changes: 1 } }] })
 
     const ack = await acknowledgeAgentTurn(db, "user-1", "session-1", "turn-1")
     expect(ack).toBe(true)
     expect(run).toHaveBeenCalledOnce()
+    expect(prepare.mock.calls[0]?.[0]).toContain("status = 'completed'")
+    expect(prepare.mock.calls[0]?.[0]).toContain("COALESCE(acknowledged_at, unixepoch())")
+  })
+
+  it("rejects an early acknowledgement without mutating a non-completed turn", async () => {
+    const { db, run, prepare } = makeDb({ runValues: [{ meta: { changes: 0 } }] })
+
+    const ack = await acknowledgeAgentTurn(db, "user-1", "session-1", "turn-1")
+
+    expect(ack).toBe(false)
+    expect(run).toHaveBeenCalledOnce()
+    expect(prepare.mock.calls[0]?.[0]).toContain("AND status = 'completed'")
   })
 
   it("queries active turn for session", async () => {
@@ -261,4 +274,11 @@ describe("durable agent turns v3", () => {
     expect(active?.status).toBe("waiting_user")
     expect(active?.turnId).toBe("turn-1")
   })
+})
+
+it("keeps completed but unacknowledged edits recoverable and blocks a successor", async () => {
+  const { db, prepare } = makeDb({ firstValues: [{ ...baseRow, status: "completed", acknowledged_at: null }] })
+  const turn = await getActiveSessionTurn(db, "user-1", "session-1")
+  expect(turn?.status).toBe("completed")
+  expect(prepare.mock.calls[0][0]).toContain("status = 'completed' AND acknowledged_at IS NULL")
 })

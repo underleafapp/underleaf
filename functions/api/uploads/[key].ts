@@ -17,7 +17,7 @@ const SAFE_IMAGE_TYPES = new Set([
 ])
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const CLIENT_KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^[a-zA-Z0-9_-]{21}$/i
 
 function isValidUploadType(val: string | null): val is UploadType {
   return UPLOAD_TYPES.includes(val as UploadType)
@@ -70,7 +70,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 
   const clientKey = params.key as string
   if (!clientKey) return json({ error: "Missing upload key" }, 400, cors)
-  if (!UUID_RE.test(clientKey)) {
+  if (!CLIENT_KEY_RE.test(clientKey)) {
     return json({ error: "Invalid upload key" }, 400, cors)
   }
 
@@ -114,6 +114,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 
   const rawFilename = request.headers.get("x-filename")
   let decodedFilename = rawFilename ?? ""
+  let newlyCreatedObjectKey: string | null = null
   try {
     decodedFilename = decodeURIComponent(decodedFilename)
   } catch {}
@@ -155,6 +156,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     }
 
     await env.DATA_BUCKET.put(storageKey, blob, { httpMetadata })
+    if (!existing) newlyCreatedObjectKey = storageKey
 
     if (!existing) {
       const insert = await env.DB.prepare(
@@ -176,6 +178,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
         // winner's object so the latest content wins and future retries
         // converge on the same key.
         await env.DATA_BUCKET.delete(storageKey).catch(() => undefined)
+        newlyCreatedObjectKey = null
         const winner = await env.DB.prepare(
           "SELECT id, r2_key FROM uploads WHERE user_id = ? AND type = ? AND (draft_id = ? OR (draft_id IS NULL AND ? IS NULL)) AND client_key = ?"
         ).bind(ownerId, uploadType, draftId || null, draftId || null, clientKey).first<UploadRow>()
@@ -189,8 +192,16 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       }
     }
 
+    // The row is the authoritative reachability record for a freshly minted
+    // object. Once it exists, a later response error must not delete the
+    // upload; before that, cleanup in the catch block prevents an R2 leak.
+    newlyCreatedObjectKey = null
+
     return json({ success: true, url: `/api/uploads/${serverKey}`, contentType, size: blob.size, key: serverKey }, 200, cors)
   } catch (err) {
+    if (newlyCreatedObjectKey) {
+      await env.DATA_BUCKET.delete(newlyCreatedObjectKey).catch(() => undefined)
+    }
     logger.error("Failed to upload file", { error: err, clientKey, uploadType })
     return json({ error: "Internal server error" }, 500, cors)
   }

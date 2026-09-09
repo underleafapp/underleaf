@@ -48,7 +48,7 @@ import {
   type DraftMeta,
 } from "@/editor/document/repository"
 import { genDraftId, cn } from "@/lib/utils"
-import { saveDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
+import { deleteLocalDocumentV2, saveDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
 import { toIsoTimestamp, UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "@/editor/document/schema"
 import { isDesktop } from "@/lib/desktop-env"
 import { importModelToPlateValue, materializeImportedPlateImages } from "@/lib/import-model-to-plate"
@@ -200,6 +200,7 @@ function DocumentsPage() {
   const [marketCategory, setMarketCategory] = useState("all")
   const [marketSort, setMarketSort] = useState<"top" | "upvotes" | "usage" | "newest" | "name">("top")
   const [marketSearch, setMarketSearch] = useState("")
+  const marketRequestIdRef = useRef(0)
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateDefinition | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [pdfImport, setPdfImport] = useState<{ file: File; result: DocumentImportResult } | null>(null)
@@ -627,7 +628,6 @@ function DocumentsPage() {
               id: blockId,
               type: "img",
               url: result.url,
-              caption: "",
               children: [{ text: "" }],
             },
           ]
@@ -761,6 +761,7 @@ function DocumentsPage() {
 
   // Marketplace data fetching
   const fetchMarketTemplates = async (append = false, overrideSearch?: string) => {
+    const requestId = ++marketRequestIdRef.current
     setMarketLoading(true)
     setMarketError(null)
     const activeSearch = overrideSearch !== undefined ? overrideSearch : marketSearch
@@ -771,6 +772,7 @@ function DocumentsPage() {
         search: activeSearch || undefined,
         cursor: append ? marketCursor ?? undefined : undefined,
       })
+      if (requestId !== marketRequestIdRef.current) return
       if (append) {
         setMarketTemplates((prev) => [...prev, ...result.templates])
       } else {
@@ -778,11 +780,12 @@ function DocumentsPage() {
       }
       setMarketCursor(result.nextCursor)
     } catch (err) {
+      if (requestId !== marketRequestIdRef.current) return
       logger.warn(`[home] fetchMarketTemplates failed: ${err instanceof Error ? err.message : String(err)}`)
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "fetchMarketTemplates" })
       setMarketError("Failed to load templates")
     } finally {
-      setMarketLoading(false)
+      if (requestId === marketRequestIdRef.current) setMarketLoading(false)
     }
   }
 
@@ -1624,14 +1627,19 @@ function DocumentsPage() {
           try {
             await materializeImportedPlateImages(content, newId)
             if (isDesktop()) {
-              await saveLocalDocumentV2({ ...doc, content: content as any, updatedAt: toIsoTimestamp() })
+              await saveLocalDocumentV2(
+                { ...doc, content: content as any, updatedAt: toIsoTimestamp() },
+                { filePath: savedDraftId },
+              )
             } else {
               await saveDocumentV2({ ...doc, content: content as any, updatedAt: toIsoTimestamp() }, { clientVersion: saved.version })
             }
             void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
           } catch (err) {
             captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
-            if (!isDesktop()) {
+            if (isDesktop()) {
+              await deleteLocalDocumentV2(savedDraftId).catch(() => {})
+            } else {
               await deleteDrafts([newId]).catch(() => {})
             }
             throw err

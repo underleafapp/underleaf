@@ -97,6 +97,7 @@ export const initialAgentState: AgentControllerState = {
 }
 
 export type AgentControllerAction =
+  | { type: "REQUEST_FAILED"; code: string; message: string }
   | { type: "START_TURN"; turnId: string; userMessage?: AgentChatMessage }
   | { type: "START_QUEUED_TURN"; userMessage?: AgentChatMessage }
   | { type: "QUEUE_MESSAGE"; message: QueuedTurnMessage }
@@ -116,6 +117,19 @@ export function agentReducer(
   action: AgentControllerAction,
 ): AgentControllerState {
   switch (action.type) {
+    case "REQUEST_FAILED":
+      return {
+        ...state,
+        phase: "failed",
+        activeQuestion: null,
+        activeCompileRequest: null,
+        activeContinuation: null,
+        currentActivity: null,
+        currentStatusMessage: null,
+        error: { code: action.code, message: action.message, retryable: true },
+        messages: [...state.messages, { id: `request-error-${state.activeTurnId}-${state.lastEventId}`, turnId: state.activeTurnId ?? undefined, role: "assistant", kind: "error", text: action.message }],
+      }
+
     case "START_TURN": {
       const messages = action.userMessage
         ? [...state.messages, action.userMessage]
@@ -133,6 +147,8 @@ export function agentReducer(
         activeCompileRequest: null,
         activeContinuation: null,
         terminalSnapshot: null,
+        terminalSnapshotMetadata: null,
+        terminalDocument: null,
         error: null,
       }
     }
@@ -154,6 +170,8 @@ export function agentReducer(
         activeCompileRequest: null,
         activeContinuation: null,
         terminalSnapshot: null,
+        terminalSnapshotMetadata: null,
+        terminalDocument: null,
         error: null,
       }
     }
@@ -253,6 +271,10 @@ export function agentReducer(
             ...state,
             activeTurnId: event.turnId,
             phase: "running",
+            activeQuestion: null,
+            activeCompileRequest: null,
+            activeContinuation: null,
+            error: null,
             lastEventId: nextLastEventId,
             messages: state.messages.map((m) => (!m.turnId ? { ...m, turnId: event.turnId } : m)),
           }
@@ -270,6 +292,13 @@ export function agentReducer(
           return {
             ...state,
             currentActivity: { kind: event.kind, message: event.message },
+            lastEventId: nextLastEventId,
+          }
+        }
+
+        case "title_updated": {
+          return {
+            ...state,
             lastEventId: nextLastEventId,
           }
         }
@@ -342,6 +371,9 @@ export function agentReducer(
           return {
             ...state,
             phase: event.outcome,
+            activeQuestion: event.outcome === "waiting_user" ? state.activeQuestion : null,
+            activeCompileRequest: event.outcome === "waiting_compile" ? state.activeCompileRequest : null,
+            activeContinuation: event.outcome === "waiting_continue" ? state.activeContinuation : null,
             terminalSnapshot: event.snapshot ?? null,
             terminalSnapshotMetadata: event.snapshot ?? null,
             terminalDocument: (event as any).document ?? null,
@@ -364,7 +396,9 @@ export function agentReducer(
             ...state,
             phase: "failed",
             activeTurnId: null,
-            error: {
+            activeQuestion: null,
+            activeCompileRequest: null,
+            activeContinuation: null,            error: {
               code: event.code,
               message: event.message,
               retryable: event.retryable,
@@ -389,7 +423,9 @@ export function agentReducer(
             ...state,
             phase: "cancelled",
             activeTurnId: null,
-            currentActivity: null,
+            activeQuestion: null,
+            activeCompileRequest: null,
+            activeContinuation: null,            currentActivity: null,
             currentStatusMessage: null,
             messages: [...state.messages, cancelMessage],
             lastEventId: nextLastEventId,
@@ -428,11 +464,13 @@ export function agentReducer(
       const resolvedStatus = (payload.status || (payload as any).turn?.status || state.phase) as AgentTurnPhase
       const resolvedTurnId = payload.turnId || (payload as any).turnId || (payload as any).turn?.turnId || state.activeTurnId
 
-      let activeQuestion = state.activeQuestion
-      let activeCompileRequest = state.activeCompileRequest
-      let activeContinuation = state.activeContinuation
+      if (state.activeTurnId && resolvedTurnId !== state.activeTurnId) return state
+      if (resolvedTurnId === state.activeTurnId && payload.lastEventId < state.lastEventId) return state
+      let activeQuestion: AgentControllerState["activeQuestion"] = null
+      let activeCompileRequest: AgentControllerState["activeCompileRequest"] = null
+      let activeContinuation: AgentControllerState["activeContinuation"] = null
 
-      if (payload.resumeState) {
+      if (payload.resumeState && ["waiting_user", "waiting_compile", "waiting_continue"].includes(resolvedStatus)) {
         if (payload.resumeState.kind === "answer" && payload.resumeState.questionId && payload.resumeState.question) {
           activeQuestion = {
             questionId: payload.resumeState.questionId,
@@ -456,7 +494,7 @@ export function agentReducer(
             expiresAt: Date.now() + 60_000,
           }
         }
-      } else if ((payload as any).turn?.activeQuestion) {
+      } else if (resolvedStatus === "waiting_user" && (payload as any).turn?.activeQuestion) {
         const q = (payload as any).turn.activeQuestion
         activeQuestion = {
           questionId: q.questionId,
@@ -473,7 +511,7 @@ export function agentReducer(
           return text !== "heartbeat" && m.id !== "heartbeat" && m.displayKind !== "heartbeat"
         })
         .map((m) => {
-          const text = typeof m.content === "string" ? m.content : typeof m.text === "string" ? m.text : JSON.stringify(m.content ?? "")
+          const text = typeof m.content === "string" ? m.content : typeof m.text === "string" ? m.text : typeof m.content?.question === "string" ? m.content.question : JSON.stringify(m.content ?? "")
           const isQuestion = m.displayKind === "question" || m.kind === "question"
           return {
             id: m.id,
@@ -510,6 +548,7 @@ export function agentReducer(
         eventSequenceGap: false,
         error: resolvedError ?? null,
         currentActivity: null,
+        currentStatusMessage: null,
       }
     }
 

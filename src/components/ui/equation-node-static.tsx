@@ -8,6 +8,7 @@ import { SlateElement } from 'platejs/static';
 
 import { cn } from '@/lib/utils';
 import { inlineSuggestionVariants } from '@/lib/plate/suggestion';
+import { mediaCaptionText } from './media-caption-text';
 
 export function EquationElementStatic(
   props: SlateElementProps<TEquationElement>
@@ -20,6 +21,7 @@ export function EquationElementStatic(
     texExpression === props.element.texExpression
       ? props.element
       : { ...props.element, texExpression };
+  const captionText = mediaCaptionText((props.element as TEquationElement & { caption?: unknown }).caption);
 
   const html = getEquationHtml({
     element,
@@ -57,6 +59,7 @@ export function EquationElementStatic(
           </div>
         )}
       </div>
+      {captionText && <div className="text-center text-xs text-muted-foreground italic">{captionText}</div>}
       {props.children}
     </SlateElement>
   );

@@ -71,6 +71,9 @@ const pendingDeepLinks: string[] = []
 // guarantee nothing is dropped when a file or action arrives at that point.
 const pendingRendererFiles: string[] = []
 const pendingMenuActions: string[] = []
+const pendingAuthCallbacks: Array<{ code: string; state: string }> = []
+const MAX_PENDING_AUTH_CALLBACKS = 4
+let authListenerReady = false
 
 // ── Recents ──────────────────────────────────────────────────
 
@@ -343,6 +346,16 @@ function handleDeepLink(raw: string): void {
     sendMenuAction("new-draft")
     return
   }
+  if (link.kind === "auth" && link.code && link.state) {
+    windowPort.showAndFocus()
+    if (!mainWindow || !authListenerReady) {
+      if (pendingAuthCallbacks.length >= MAX_PENDING_AUTH_CALLBACKS) pendingAuthCallbacks.shift()
+      pendingAuthCallbacks.push({ code: link.code, state: link.state })
+    } else {
+      mainWindow.webContents.send("auth-complete", { code: link.code, state: link.state })
+    }
+    return
+  }
   void processOpenPath(link.path, { trust: false })
 }
 
@@ -453,6 +466,12 @@ function createWindow(): void {
   })
   mainWindow = win
   rendererReady = false
+  authListenerReady = false
+  win.webContents.on("did-start-loading", () => {
+    // A reload tears down preload listeners before React can install them
+    // again. Keep callbacks queued until the new renderer acknowledges it.
+    if (mainWindow === win) authListenerReady = false
+  })
 
   // Never let an untrusted page replace the renderer that owns the native
   // preload bridge.  A top-level document link still opens in the user's
@@ -497,6 +516,7 @@ function createWindow(): void {
   win.on("closed", () => {
     if (mainWindow === win) mainWindow = null
     rendererReady = false
+    authListenerReady = false
   })
 
   // Native right-click menu for editable surfaces. The renderer suppresses
@@ -594,6 +614,13 @@ if (!hasSingleInstanceLock) {
       runsDir: path.join(app.getPath("documents"), "Underleaf", "Runs"),
     }
     registerIpcHandlers(ipcMain, commandContext, () => mainWindow?.webContents ?? null)
+    ipcMain.handle("desktop:auth-listener-ready", (event) => {
+      if (!mainWindow || event.sender !== mainWindow.webContents) return
+      authListenerReady = true
+      for (const callback of pendingAuthCallbacks.splice(0)) {
+        mainWindow.webContents.send("auth-complete", callback)
+      }
+    })
 
     // In dev the app binary is electron itself; registering would hijack
     // underleaf:// links for every dev checkout.

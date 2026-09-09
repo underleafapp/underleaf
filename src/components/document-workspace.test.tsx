@@ -47,4 +47,42 @@ describe("DocumentWorkspace", () => {
     expect(screen.getByRole("button", { name: "Diff" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "AI Agent" })).not.toBeInTheDocument()
   })
+
+  it("hides the plus button when all tabs are opened", () => {
+    render(
+      <DocumentWorkspace
+        panels={[
+          { id: "right-sidebar", tabs: ["editor", "preview", "diff"], activeTab: "editor" },
+        ]}
+        onAddPanel={vi.fn()}
+        onAddTab={vi.fn()}
+        onRemoveTab={vi.fn()}
+        onActiveTabChange={vi.fn()}
+        onClose={vi.fn()}
+        open
+        renderView={(view) => <div>{view}</div>}
+      />,
+    )
+
+    expect(screen.queryByRole("button", { name: "Open new tool tab" })).not.toBeInTheDocument()
+  })
+
+  it("shows the plus button when at least one tab is not yet opened", () => {
+    render(
+      <DocumentWorkspace
+        panels={[
+          { id: "right-sidebar", tabs: ["editor", "preview"], activeTab: "editor" },
+        ]}
+        onAddPanel={vi.fn()}
+        onAddTab={vi.fn()}
+        onRemoveTab={vi.fn()}
+        onActiveTabChange={vi.fn()}
+        onClose={vi.fn()}
+        open
+        renderView={(view) => <div>{view}</div>}
+      />,
+    )
+
+    expect(screen.getByRole("button", { name: "Open new tool tab" })).toBeInTheDocument()
+  })
 })

@@ -106,6 +106,11 @@ export async function renameDraft(id: string, title: string): Promise<void> {
   const activeState = activeStore.getState()
   if (activeState.id === id) {
     activeState.setTitle(cleanTitle)
+    // The live Plate value belongs to useDocumentAutosave. A repository
+    // mutation only has a separately loaded server copy, so writing it here
+    // could overwrite text edited since that load. The title setter schedules
+    // the normal full-document save with the current optimistic version.
+    return
   }
 
   const current = await loadForMutation(id)

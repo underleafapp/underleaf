@@ -20,7 +20,7 @@ interface SaveReceipt {
 }
 
 function apiError(
-  cors: HeadersInit,
+  cors: Record<string, string>,
   status: number,
   code: string,
   error: string,
@@ -58,7 +58,7 @@ async function replayReceipt(
   draftId: string,
   mutationId: string,
   hash: string,
-  cors: HeadersInit,
+  cors: Record<string, string>,
 ): Promise<Response | null> {
   const receipt = await db.prepare(
     "SELECT request_hash, version FROM draft_save_receipts WHERE user_id = ? AND draft_id = ? AND mutation_id = ?",
@@ -151,10 +151,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       ...validation.data,
       _version: version,
       folderId,
-      starred: Boolean(draftRow.starred_at),
-      trashed: Boolean(draftRow.trashed_at),
-      starredAt: draftRow.starred_at ?? null,
-      trashedAt: draftRow.trashed_at ?? null,
+      starred: Boolean(draftRow?.starred_at),
+      trashed: Boolean(draftRow?.trashed_at),
+      starredAt: draftRow?.starred_at ?? null,
+      trashedAt: draftRow?.trashed_at ?? null,
     }, 200, cors)
     response.headers.set("ETag", `\"draft-${version}\"`)
     return response
@@ -181,8 +181,10 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
   const draftId = decodeURIComponent(rawDraftId)
 
+  let uncommittedObjectKey: string | null = null
+
   try {
-    const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_DRAFT_BODY)
+    const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_DRAFT_BODY, cors)
     if (!parsed.ok) return parsed.response
     const body = parsed.body
     const mutationId = body.mutationId
@@ -246,6 +248,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     await env.DATA_BUCKET.put(objectKey, JSON.stringify(document), {
       httpMetadata: { contentType: "application/json" },
     })
+    uncommittedObjectKey = objectKey
 
     // A first save must be a strict INSERT. If two tabs race to create the
     // same draft id, only one can win; the loser cleans up its immutable R2
@@ -286,10 +289,16 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 
     if (!updated) {
       await deleteUnreferencedObject(env.DB, env.DATA_BUCKET, objectKey, logger, draftId)
+      uncommittedObjectKey = null
       const racedReplay = await replayReceipt(env.DB, userId, draftId, mutationId, hash, cors)
       if (racedReplay) return racedReplay
       return apiError(cors, 409, "VERSION_CONFLICT", "Version conflict")
     }
+
+    // The durable pointer now references this immutable object. Receipt
+    // persistence is useful for retries but must not make a committed save
+    // look uncommitted if it happens to fail afterwards.
+    uncommittedObjectKey = null
 
     try {
       await storeReceipt(env.DB, userId, draftId, mutationId, hash, updated.version)
@@ -300,6 +309,9 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     logger.info("Draft saved", { draftId, mutationId, version: updated.version, mode: "put" })
     return json({ success: true, version: updated.version, replayed: false }, 200, cors)
   } catch (err) {
+    if (uncommittedObjectKey) {
+      await deleteUnreferencedObject(env.DB, env.DATA_BUCKET, uncommittedObjectKey, logger, draftId)
+    }
     logger.error("Failed to save draft", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)
   }

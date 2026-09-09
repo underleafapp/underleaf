@@ -3,6 +3,7 @@ import { renderHook, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 import { useSubscription, SubscriptionError } from "./use-subscription"
+import { useAuthStore } from "@/lib/auth-store"
 
 function createWrapper() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -13,6 +14,7 @@ function createWrapper() {
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  useAuthStore.getState().setUser({ id: "user-1", email: "user@example.com", name: null, avatar_url: null, plan: "free" })
 })
 
 describe("useSubscription", () => {

@@ -1,4 +1,6 @@
 import ky from "ky"
+import { getApiUrl } from "@/lib/api-url"
+import { isDesktop } from "@/lib/desktop-env"
 
 const OCR_MAX_RETRIES = 2
 const OCR_BASE_DELAY_MS = 1_000
@@ -41,10 +43,11 @@ export async function postOcr<T>(file: Blob, options: OcrRequestOptions = {}): P
   if (options.mode) body.append("mode", options.mode)
 
   try {
-    // Ky constructs a Request before calling fetch, which requires an absolute
-    // URL outside a browser's native fetch implementation (notably in tests).
-    const url = new URL("/api/ocr", globalThis.location.origin).toString()
-    const response = await ocrClient.post(url, { body, signal: options.signal })
+    const response = await ocrClient.post(getApiUrl("/api/ocr"), {
+      body,
+      signal: options.signal,
+      credentials: isDesktop() ? "include" : "same-origin",
+    })
     return await response.json() as T
   } catch {
     return null

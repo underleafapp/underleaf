@@ -9,6 +9,10 @@ interface Env {
   DB: D1Database
 }
 
+const MAX_SNAPSHOT_ID_LENGTH = 128
+const MAX_SNAPSHOT_LABEL_LENGTH = 500
+const MAX_AGENT_SESSION_ID_LENGTH = 128
+
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
@@ -93,12 +97,29 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     ).bind(draftId, userId).first<{ document_version: number }>()
     if (!draft || draft.document_version !== 2) return json({ error: "V2 document not found" }, 404, cors)
 
-    const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_SNAPSHOT_DATA + 64 * 1024)
+    const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_SNAPSHOT_DATA + 64 * 1024, cors)
     if (!parsed.ok) return parsed.response
     const body = parsed.body
 
-    if (typeof body.id !== "string" || !body.id || !body.data) {
+    if (typeof body.id !== "string" || !body.id || body.id.length > MAX_SNAPSHOT_ID_LENGTH || !body.data) {
       return json({ error: "Missing required fields: id, data", code: "SNAPSHOT_VALIDATION_FAILED" }, 400, cors)
+    }
+
+    const agentSessionId = body.agentSessionId
+    if (agentSessionId !== undefined && (typeof agentSessionId !== "string" || agentSessionId.length > MAX_AGENT_SESSION_ID_LENGTH)) {
+      return json({ error: "Invalid agentSessionId", code: "SNAPSHOT_VALIDATION_FAILED" }, 400, cors)
+    }
+    const parentSnapshotId = body.parentSnapshotId
+    if (parentSnapshotId !== undefined && (typeof parentSnapshotId !== "string" || parentSnapshotId.length > MAX_SNAPSHOT_ID_LENGTH)) {
+      return json({ error: "Invalid parentSnapshotId", code: "SNAPSHOT_VALIDATION_FAILED" }, 400, cors)
+    }
+    const label = body.label
+    if (label !== undefined && (typeof label !== "string" || label.length > MAX_SNAPSHOT_LABEL_LENGTH)) {
+      return json({ error: "Invalid snapshot label", code: "SNAPSHOT_VALIDATION_FAILED" }, 400, cors)
+    }
+    const agentTurnIndex = body.agentTurnIndex
+    if (agentTurnIndex !== undefined && (typeof agentTurnIndex !== "number" || !Number.isSafeInteger(agentTurnIndex) || agentTurnIndex < 0)) {
+      return json({ error: "Invalid agentTurnIndex", code: "SNAPSHOT_VALIDATION_FAILED" }, 400, cors)
     }
 
     const snapshotValidation = documentSnapshotDataSchema.safeParse(body.data)
@@ -133,10 +154,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       snapshotValidation.data.title,
       snapshotValidation.data.content.length,
       body.type === "manual_save" ? "manual_save" : "auto_save",
-      body.agentSessionId ? String(body.agentSessionId) : null,
-      typeof body.agentTurnIndex === "number" ? body.agentTurnIndex : null,
-      body.parentSnapshotId ? String(body.parentSnapshotId) : null,
-      body.label ? String(body.label) : null,
+      agentSessionId || null,
+      typeof agentTurnIndex === "number" ? agentTurnIndex : null,
+      parentSnapshotId || null,
+      label || null,
       JSON.stringify(snapshotValidation.data),
       now,
     ).run()
@@ -195,9 +216,12 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   const draftId = decodeURIComponent(rawDraftId)
 
   try {
-    const body = await request.json() as Record<string, unknown>
-    const snapshotId = body.id as string
-    if (!snapshotId) return json({ error: "Missing snapshot id" }, 400, cors)
+    const parsed = await readJsonBody<{ id?: unknown }>(request, 10_000, cors)
+    if (!parsed.ok) return parsed.response
+    const snapshotId = parsed.body?.id
+    if (typeof snapshotId !== "string" || snapshotId.length === 0 || snapshotId.length > MAX_SNAPSHOT_ID_LENGTH) {
+      return json({ error: "A valid snapshot id is required" }, 400, cors)
+    }
 
     await env.DB.prepare(
       "DELETE FROM version_snapshots WHERE user_id = ? AND id = ? AND draft_id = ?"

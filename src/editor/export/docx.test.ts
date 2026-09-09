@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 // @platejs/math ships an ESM chunk whose top-level katex CSS import cannot be
-// loaded natively by Node under Vitest (see compose.test.tsx).
+// loaded natively by Node under Vitest (see the editor-route smoke tests).
 vi.mock("@platejs/math", async () => {
   const { createSlatePlugin } = await import("platejs")
   const stub = (key: string) => createSlatePlugin({ key })
@@ -87,5 +87,39 @@ describe("plateToDocxBlob", () => {
     expect(serialized).toContain("Imported heading")
     expect(serialized).toContain("Imported paragraph")
     expect(value.every((node: any) => typeof node.id === "string" && node.id.length > 0)).toBe(true)
+  })
+
+  it("uses Word-compatible inline code styling instead of preview-only classes", async () => {
+    const blob = await plateToDocxBlob([
+      {
+        id: "code-block",
+        type: "code_block",
+        lang: "ts",
+        children: [{ type: "code_line", children: [{ text: "const answer = 42" }] }],
+      },
+    ] as any)
+
+    const zip = await JSZip.loadAsync(await blobToArrayBuffer(blob))
+    const documentXml = await zip.file("word/document.xml")!.async("string")
+
+    expect(documentXml).toContain("Courier New")
+    expect(documentXml).toContain("const answer = 42")
+  })
+
+  it("retains an embedded media URL as a DOCX-readable fallback link", async () => {
+    const blob = await plateToDocxBlob([
+      {
+        id: "embed",
+        type: "media_embed",
+        url: "https://www.youtube.com/embed/example",
+        caption: [{ text: "Demo video" }],
+        children: [{ text: "" }],
+      },
+    ] as any)
+
+    const zip = await JSZip.loadAsync(await blobToArrayBuffer(blob))
+    const documentXml = await zip.file("word/document.xml")!.async("string")
+    expect(documentXml).toContain("https://www.youtube.com/embed/example")
+    expect(documentXml).toContain("Demo video")
   })
 })

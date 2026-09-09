@@ -39,10 +39,13 @@ export function useUploadFile(uploadKey?: string): UseUploadFileResult {
   const setUploadProgress = useUploadStore((s) => s.setProgress)
   const removeUpload = useUploadStore((s) => s.removeUpload)
 
-  React.useEffect(() => () => {
-    mountedRef.current = false
-    controllerRef.current?.abort()
-    if (activeUploadIdRef.current) removeUpload(activeUploadIdRef.current)
+  React.useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      controllerRef.current?.abort()
+      if (activeUploadIdRef.current) removeUpload(activeUploadIdRef.current)
+    }
   }, [removeUpload])
 
   const uploadFile = React.useCallback((file: File) => {
@@ -88,7 +91,11 @@ export function useUploadFile(uploadKey?: string): UseUploadFileResult {
       setIsUploading(false)
       setUploadStatus(uploadId, 'done')
     }).catch((err: unknown) => {
-      if (!mountedRef.current || isAbortError(err)) return
+      if (!mountedRef.current) return
+      if (isAbortError(err)) {
+        setIsUploading(false)
+        return
+      }
       const message = err instanceof Error ? err.message : 'Image upload failed'
       setError(message)
       setUploadStatus(uploadId, 'error', message)

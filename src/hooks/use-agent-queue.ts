@@ -102,10 +102,83 @@ export function useAgentQueue({
     } catch {}
   }, [])
 
-  const prevTurnPhaseRef = useRef<TurnPhase>(turnPhase)
+  const contextRef = useRef({ key: "" })
+  const contextKey = `${effectiveUserId ?? ""}:${sessionId ?? ""}`
+  if (contextRef.current.key !== contextKey) {
+    contextRef.current = { key: contextKey }
+  }
+  const promotingRef = useRef(false)
+  const fetchSequenceRef = useRef(0)
+  const prevTurnPhaseRef = useRef<TurnPhase | null>(null)
   const channelRef = useRef<BroadcastChannel | null>(null)
 
-  // BroadcastChannel for cross-tab queue sync
+  useEffect(() => {
+    setSubmissions([])
+    setQueueRevision(0)
+    setIsLoading(false)
+    setPendingSteers([])
+    setLastRemovedItem(null)
+    setIsDrainingPaused(false)
+    setPauseReason(null)
+    setIsPromoting(false)
+    promotingRef.current = false
+    prevTurnPhaseRef.current = null
+  }, [sessionId, effectiveUserId])
+
+  const notifyBroadcast = useCallback(() => {
+    if (channelRef.current && sessionId) {
+      channelRef.current.postMessage({ type: "queue_updated", sessionId })
+    }
+  }, [sessionId])
+
+  // Fetch queue from server
+  const fetchQueue = useCallback(async () => {
+    const requestContextKey = `${effectiveUserId ?? ""}:${sessionId ?? ""}`
+    if (contextRef.current.key !== requestContextKey) return
+
+    const context = contextRef.current
+    const sequence = ++fetchSequenceRef.current
+    const isCurrent = () =>
+      context === contextRef.current && sequence === fetchSequenceRef.current
+
+    if (!sessionId) {
+      setSubmissions([])
+      setQueueRevision(0)
+      setIsLoading(false)
+      return
+    }
+
+    try {
+      setIsLoading(true)
+      const res = await fetch(getApiUrl(`/api/sessions/${sessionId}/queue`), {
+        credentials: "same-origin",
+        headers: effectiveUserId ? { "x-user-id": effectiveUserId } : {},
+      })
+
+      if (!isCurrent()) return
+      if (!res.ok) {
+        if (res.status === 404) {
+          setSubmissions([])
+          setQueueRevision(0)
+        }
+        return
+      }
+
+      const data = (await res.json()) as { queueRevision: number; submissions: QueuedSubmission[] }
+      if (!isCurrent()) return
+      if (typeof data.queueRevision === "number" && Array.isArray(data.submissions)) {
+        setSubmissions(data.submissions)
+        setQueueRevision(data.queueRevision)
+      }
+    } catch (err) {
+      if (isCurrent()) console.warn("Failed to fetch agent queue:", err)
+    } finally {
+      if (isCurrent()) setIsLoading(false)
+    }
+  }, [effectiveUserId, sessionId])
+
+  // BroadcastChannel for cross-tab queue sync. Keep this listener tied to the
+  // current fetch callback so an account switch cannot leave it using stale auth.
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return
     const channel = new BroadcastChannel("underleaf-agent-queue")
@@ -121,48 +194,7 @@ export function useAgentQueue({
       channel.close()
       channelRef.current = null
     }
-  }, [sessionId])
-
-  const notifyBroadcast = useCallback(() => {
-    if (channelRef.current && sessionId) {
-      channelRef.current.postMessage({ type: "queue_updated", sessionId })
-    }
-  }, [sessionId])
-
-  // Fetch queue from server
-  const fetchQueue = useCallback(async () => {
-    if (!sessionId) {
-      setSubmissions([])
-      setQueueRevision(0)
-      return
-    }
-
-    try {
-      setIsLoading(true)
-      const res = await fetch(getApiUrl(`/api/sessions/${sessionId}/queue`), {
-        credentials: "same-origin",
-        headers: effectiveUserId ? { "x-user-id": effectiveUserId } : {},
-      })
-
-      if (!res.ok) {
-        if (res.status === 404) {
-          setSubmissions([])
-          setQueueRevision(0)
-        }
-        return
-      }
-
-      const data = (await res.json()) as { queueRevision: number; submissions: QueuedSubmission[] }
-      if (typeof data.queueRevision === "number" && Array.isArray(data.submissions)) {
-        setSubmissions(data.submissions)
-        setQueueRevision(data.queueRevision)
-      }
-    } catch (err) {
-      console.warn("Failed to fetch agent queue:", err)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [effectiveUserId, sessionId])
+  }, [fetchQueue, sessionId])
 
   // Initial fetch and session change
   useEffect(() => {
@@ -221,6 +253,13 @@ export function useAgentQueue({
         return { ok: false, error: "Session required to enqueue" }
       }
 
+      const requestContextKey = `${effectiveUserId ?? ""}:${sessionId}`
+      if (contextRef.current.key !== requestContextKey) {
+        return { ok: false, error: "Conversation changed" }
+      }
+      const context = contextRef.current
+      const isCurrent = () => context === contextRef.current
+
       const clientMessageId = `qm_${crypto.randomUUID()}`
       const optimisticItem: QueuedSubmission = {
         id: clientMessageId,
@@ -256,9 +295,11 @@ export function useAgentQueue({
           }),
         })
 
+        if (!isCurrent()) return { ok: false, error: "Conversation changed" }
         if (!res.ok) {
           const errData = (await res.json().catch(() => ({}))) as { error?: string }
           // Revert optimistic update
+          if (!isCurrent()) return { ok: false, error: "Conversation changed" }
           setSubmissions((prev) => prev.filter((item) => item.clientMessageId !== clientMessageId))
           return { ok: false, error: errData.error || "Failed to enqueue submission" }
         }
@@ -267,6 +308,7 @@ export function useAgentQueue({
           submission?: QueuedSubmission
           queueRevision?: number
         }
+        if (!isCurrent()) return { ok: false, error: "Conversation changed" }
         const finalSubmission: QueuedSubmission = data?.submission ?? optimisticItem
         setSubmissions((prev) =>
           prev.map((item) => (item.clientMessageId === clientMessageId ? finalSubmission : item)),
@@ -277,6 +319,7 @@ export function useAgentQueue({
         notifyBroadcast()
         return { ok: true, submission: finalSubmission }
       } catch (err) {
+        if (!isCurrent()) return { ok: false, error: "Conversation changed" }
         setSubmissions((prev) => prev.filter((item) => item.clientMessageId !== clientMessageId))
         return { ok: false, error: String(err) }
       }
@@ -297,7 +340,14 @@ export function useAgentQueue({
     ): Promise<boolean> => {
       if (!sessionId) return false
 
-      const previous = submissions
+      const targetSubmission = submissions.find((item) => item.id === submissionId)
+      if (!targetSubmission || targetSubmission.sessionId !== sessionId) return false
+
+      const requestContextKey = `${effectiveUserId ?? ""}:${sessionId}`
+      if (contextRef.current.key !== requestContextKey) return false
+      const context = contextRef.current
+      const isCurrent = () => context === contextRef.current
+
       setSubmissions((prev) =>
         prev.map((item) => (item.id === submissionId ? { ...item, ...updates, updatedAt: Date.now() } : item)),
       )
@@ -313,22 +363,25 @@ export function useAgentQueue({
           body: JSON.stringify(updates),
         })
 
+        if (!isCurrent()) return false
         if (!res.ok) {
-          setSubmissions(previous)
+          await fetchQueue()
           return false
         }
 
         const data = (await res.json()) as { submission: QueuedSubmission; queueRevision: number }
+        if (!isCurrent()) return false
         setSubmissions((prev) => prev.map((item) => (item.id === submissionId ? data.submission : item)))
         setQueueRevision(data.queueRevision)
         notifyBroadcast()
         return true
       } catch {
-        setSubmissions(previous)
+        if (!isCurrent()) return false
+        await fetchQueue()
         return false
       }
     },
-    [effectiveUserId, notifyBroadcast, sessionId, submissions],
+    [effectiveUserId, fetchQueue, notifyBroadcast, sessionId, submissions],
   )
 
   // Remove a pending submission
@@ -337,11 +390,15 @@ export function useAgentQueue({
       if (!sessionId) return false
 
       const itemToRemove = submissions.find((s) => s.id === submissionId)
-      if (itemToRemove) {
-        setLastRemovedItem(itemToRemove)
-      }
+      if (!itemToRemove || itemToRemove.sessionId !== sessionId) return false
 
-      const previous = submissions
+      const requestContextKey = `${effectiveUserId ?? ""}:${sessionId}`
+      if (contextRef.current.key !== requestContextKey) return false
+      const context = contextRef.current
+      const isCurrent = () => context === contextRef.current
+
+      setLastRemovedItem(itemToRemove)
+
       setSubmissions((prev) => prev.filter((s) => s.id !== submissionId))
 
       try {
@@ -351,27 +408,44 @@ export function useAgentQueue({
           headers: effectiveUserId ? { "x-user-id": effectiveUserId } : {},
         })
 
+        if (!isCurrent()) return false
         if (!res.ok) {
-          setSubmissions(previous)
+          await fetchQueue()
           return false
         }
 
         const data = (await res.json()) as { ok: boolean; queueRevision: number }
+        if (!isCurrent()) return false
         setQueueRevision(data.queueRevision)
         notifyBroadcast()
         return true
       } catch {
-        setSubmissions(previous)
+        if (!isCurrent()) return false
+        await fetchQueue()
         return false
       }
     },
-    [effectiveUserId, notifyBroadcast, sessionId, submissions],
+    [effectiveUserId, fetchQueue, notifyBroadcast, sessionId, submissions],
   )
 
   // Restore a removed submission (undo)
   const restoreSubmission = useCallback(
     async (submissionId: string): Promise<boolean> => {
       if (!sessionId) return false
+
+      const removedItem = lastRemovedItem
+      if (
+        !removedItem ||
+        removedItem.id !== submissionId ||
+        removedItem.sessionId !== sessionId
+      ) {
+        return false
+      }
+
+      const requestContextKey = `${effectiveUserId ?? ""}:${sessionId}`
+      if (contextRef.current.key !== requestContextKey) return false
+      const context = contextRef.current
+      const isCurrent = () => context === contextRef.current
 
       try {
         const res = await fetch(getApiUrl(`/api/sessions/${sessionId}/queue/${submissionId}`), {
@@ -380,9 +454,11 @@ export function useAgentQueue({
           headers: effectiveUserId ? { "x-user-id": effectiveUserId } : {},
         })
 
+        if (!isCurrent()) return false
         if (!res.ok) return false
 
         const data = (await res.json()) as { ok: boolean; submission: QueuedSubmission; queueRevision: number }
+        if (!isCurrent()) return false
         setSubmissions((prev) => {
           const exists = prev.some((s) => s.id === data.submission.id)
           if (exists) return prev
@@ -395,6 +471,7 @@ export function useAgentQueue({
         notifyBroadcast()
         return true
       } catch {
+        if (!isCurrent()) return false
         return false
       }
     },
@@ -406,7 +483,22 @@ export function useAgentQueue({
     async (orderedSubmissionIds: string[]): Promise<boolean> => {
       if (!sessionId) return false
 
-      const previous = submissions
+      const currentSubmissions = submissions.filter((submission) => submission.sessionId === sessionId)
+      const currentIds = new Set(currentSubmissions.map((submission) => submission.id))
+      if (
+        currentSubmissions.length !== submissions.length ||
+        orderedSubmissionIds.length !== currentSubmissions.length ||
+        new Set(orderedSubmissionIds).size !== currentIds.size ||
+        orderedSubmissionIds.some((id) => !currentIds.has(id))
+      ) {
+        return false
+      }
+
+      const requestContextKey = `${effectiveUserId ?? ""}:${sessionId}`
+      if (contextRef.current.key !== requestContextKey) return false
+      const context = contextRef.current
+      const isCurrent = () => context === contextRef.current
+
       const idToSub = new Map(submissions.map((s) => [s.id, s]))
       const optimistic = orderedSubmissionIds
         .map((id, index) => {
@@ -431,6 +523,7 @@ export function useAgentQueue({
           }),
         })
 
+        if (!isCurrent()) return false
         if (!res.ok) {
           // If conflict (e.g. 409), reload authoritative queue
           void fetchQueue()
@@ -438,12 +531,14 @@ export function useAgentQueue({
         }
 
         const data = (await res.json()) as { ok: boolean; queueRevision: number; submissions: QueuedSubmission[] }
+        if (!isCurrent()) return false
         setSubmissions(data.submissions)
         setQueueRevision(data.queueRevision)
         notifyBroadcast()
         return true
       } catch {
-        setSubmissions(previous)
+        if (!isCurrent()) return false
+        await fetchQueue()
         return false
       }
     },
@@ -465,6 +560,13 @@ export function useAgentQueue({
         return { ok: false, rejectionReason: "NO_ACTIVE_TURN", error: "No active turn to steer" }
       }
 
+      const requestContextKey = `${effectiveUserId ?? ""}:${sessionId}`
+      if (contextRef.current.key !== requestContextKey) {
+        return { ok: false, error: "Conversation changed" }
+      }
+      const context = contextRef.current
+      const isCurrent = () => context === contextRef.current
+
       const clientMessageId = `steer_${crypto.randomUUID()}`
       try {
         const res = await fetch(getApiUrl(`/api/agent/${sessionId}/turns/${activeTurnId}/steer`), {
@@ -481,6 +583,8 @@ export function useAgentQueue({
           }),
         })
 
+        if (!isCurrent()) return { ok: false, error: "Conversation changed" }
+
         if (res.status === 409) {
           const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string }
           return {
@@ -496,9 +600,11 @@ export function useAgentQueue({
         }
 
         const data = (await res.json()) as { steer: TurnSteer }
+        if (!isCurrent()) return { ok: false, error: "Conversation changed" }
         setPendingSteers((prev) => [...prev, data.steer])
         return { ok: true, steer: data.steer }
       } catch (err) {
+        if (!isCurrent()) return { ok: false, error: "Conversation changed" }
         return { ok: false, error: String(err) }
       }
     },
@@ -518,26 +624,41 @@ export function useAgentQueue({
   // Promote next item from queue (settlement promotion or user "Run next")
   const promoteNext = useCallback(
     async (submissionId?: string, force = false): Promise<boolean> => {
-      if (!sessionId || !draftId || isPromoting) {
+      if (!sessionId || !draftId || promotingRef.current || hasDocumentConflict) {
         return false
       }
       if (activeTurnId && !force) {
         return false
       }
 
+      const requestContextKey = `${effectiveUserId ?? ""}:${sessionId}`
+      if (contextRef.current.key !== requestContextKey) return false
+      const context = contextRef.current
+      const isCurrent = () => context === contextRef.current
+
       const targetSubmission = submissionId
-        ? submissions.find((s) => s.id === submissionId && s.status === "pending")
-        : submissions.find((s) => s.status === "pending")
+        ? submissions.find(
+            (submission) =>
+              submission.id === submissionId &&
+              submission.sessionId === sessionId &&
+              submission.status === "pending",
+          )
+        : submissions.find(
+            (submission) => submission.sessionId === sessionId && submission.status === "pending",
+          )
 
       if (!targetSubmission) return false
 
+      promotingRef.current = true
       setIsPromoting(true)
       try {
         const ok = await onStartQueuedTurn(targetSubmission.id)
+        if (!isCurrent()) return false
         if (ok) {
           setSubmissions((prev) => prev.filter((s) => s.id !== targetSubmission.id))
           // Refresh queue immediately
           await fetchQueue()
+          if (!isCurrent()) return false
           notifyBroadcast()
           return true
         }
@@ -546,10 +667,23 @@ export function useAgentQueue({
         console.error("Failed to promote queued submission:", err)
         return false
       } finally {
-        setIsPromoting(false)
+        if (isCurrent()) {
+          promotingRef.current = false
+          setIsPromoting(false)
+        }
       }
     },
-    [activeTurnId, draftId, fetchQueue, isPromoting, notifyBroadcast, onStartQueuedTurn, sessionId, submissions],
+    [
+      activeTurnId,
+      draftId,
+      effectiveUserId,
+      fetchQueue,
+      hasDocumentConflict,
+      notifyBroadcast,
+      onStartQueuedTurn,
+      sessionId,
+      submissions,
+    ],
   )
 
   // Automatic settlement promotion when turn completes and conditions are met

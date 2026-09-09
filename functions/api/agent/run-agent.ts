@@ -3,10 +3,12 @@ import type { BudgetReservation } from "../utils/budget"
 import type { Logger } from "../utils/logger"
 import { sanitizeMessages, boundProviderMessages, buildDocumentManifest } from "./messages"
 import { streamOpenAI, streamGemini, resolveAgentModelCandidates, normalizeAgentModelError } from "./model"
-import { TOOL_DEFINITIONS, executeTool, validateToolBatch, applyAgentResume, type AgentResumeInput } from "./tools"
+import { TOOL_DEFINITIONS, executeTool, validateToolBatch, applyAgentResume, type AgentResumeInput, type ToolResult } from "./tools"
 import { computeAgentDocumentDigest, validateAgentState } from "./document"
 import { hydrateImageReferences } from "./media"
 import { insertChatMessageV3 } from "./messages"
+import { generateDocumentTitleWithGemini } from "./title-generator"
+import { isDefaultTitle } from "../../../src/lib/document-title"
 import {
   acquireAgentTurnLease,
   finishAgentTurn,
@@ -29,6 +31,10 @@ export interface StagedSnapshotPayload {
   variables: VariableDefinition[]
   cloudVersion: number
   digest: string
+  initialContent?: DocumentContent
+  initialDigest?: string
+  compiledDigest?: string
+  compileAttempts?: number
 }
 
 export async function saveStagedSnapshotToR2(
@@ -277,7 +283,12 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       providerMessages = loadedProviderContext
       // Apply resume input to tool result in place
       const pseudoSession: any = { messages: providerMessages }
-      applyAgentResume(pseudoSession, resumeInput)
+      if (!applyAgentResume(pseudoSession, resumeInput)) {
+        throw new Error("The saved provider context has no matching tool call for this resume request.")
+      }
+      if (resumeInput.type === "compile_result") {
+        stagedSnapshot.compiledDigest = resumeInput.ok ? stagedSnapshot.digest : undefined
+      }
       providerMessages = pseudoSession.messages
     } else {
       await finishAgentTurn(env.DB, {
@@ -325,7 +336,42 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
     // New turn: initialize staged snapshot
     const initialContent = validatedInitial.data.content as DocumentContent
-    const initialTitle = validatedInitial.data.title ?? "Untitled document"
+    let initialTitle = validatedInitial.data.title ?? "Untitled document"
+
+    // Auto-title document using Gemini after the first message if document is untitled
+    if (isDefaultTitle(initialTitle) && userPrompt) {
+      const turnsCount = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM chat_turns_v3 WHERE user_id = ? AND session_id = ?",
+      ).bind(userId, sessionId).first<{ count?: number }>().then((r) => r?.count ?? 0).catch(() => 0)
+
+      if (turnsCount <= 1) {
+        try {
+          const autoTitle = await generateDocumentTitleWithGemini(
+            env,
+            userPrompt,
+            initialContent,
+            logger,
+          )
+          if (autoTitle) {
+            initialTitle = autoTitle
+            // Also update conversation_title in chat_sessions_v3 if it was default
+            await env.DB.prepare(
+              "UPDATE chat_sessions_v3 SET conversation_title = ?, updated_at = unixepoch() WHERE user_id = ? AND id = ? AND conversation_title IN ('New Chat', 'Untitled Chat')",
+            ).bind(autoTitle, userId, sessionId).run().catch(() => undefined)
+
+            // Broadcast title_updated event and activity to client immediately
+            await writer.sendEvent("title_updated", { title: autoTitle }).catch(() => undefined)
+            await writer.sendEvent("activity", {
+              kind: "title",
+              message: `Titled document "${autoTitle}"`,
+            }).catch(() => undefined)
+          }
+        } catch (err) {
+          logger.warn("[agent worker] auto-titling failed", { error: err instanceof Error ? err.message : String(err) })
+        }
+      }
+    }
+
     const initialPublishing = validatedInitial.data.publishing as PublishingSettings
     const initialVariables = validatedInitial.data.variables as VariableDefinition[]
     const digest = computeAgentDocumentDigest({
@@ -342,6 +388,8 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       variables: initialVariables,
       cloudVersion: baseDraftVersion,
       digest,
+      initialDigest: digest,
+      initialContent: initialContent,
     }
 
     await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
@@ -723,15 +771,25 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
         // Execute mutations on snapshot
         const pseudoSession: any = {
-          content: stagedSnapshot.content,
+          content: structuredClone(stagedSnapshot.content),
           title: stagedSnapshot.title,
-          publishing: stagedSnapshot.publishing,
-          variables: stagedSnapshot.variables,
+          publishing: structuredClone(stagedSnapshot.publishing),
+          variables: structuredClone(stagedSnapshot.variables),
           status: "active",
         }
 
+        let batchFailed = false
         for (const call of validation.calls) {
-          const res = executeTool(call.name, call.args, pseudoSession, JSON.stringify(stagedSnapshot.content))
+          const currentDigest = computeAgentDocumentDigest({ content: pseudoSession.content, title: pseudoSession.title, publishing: pseudoSession.publishing, variables: pseudoSession.variables })
+          const needsCompile = call.name === "complete"
+            && currentDigest !== (stagedSnapshot.initialDigest ?? baseDraftDigest)
+            && currentDigest !== stagedSnapshot.compiledDigest
+          const res: ToolResult = batchFailed
+            ? { toolName: call.name, success: false, error: "An earlier operation in this batch failed. Read the document and retry the remaining operations." }
+            : needsCompile
+              ? { toolName: call.name, success: false, error: "Compile the edited document with compileDocument and fix any errors before calling complete." }
+              : executeTool(call.name, call.args, pseudoSession, JSON.stringify(stagedSnapshot.initialContent ?? stagedSnapshot.content))
+          if (!res.success) batchFailed = true
           toolResults.push({
             type: "tool-result",
             toolCallId: call.toolCallId,
@@ -777,6 +835,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
         if (validatedNextState.success) {
           stagedSnapshot = {
+            ...stagedSnapshot,
             title: validatedNextState.data.title,
             content: validatedNextState.data.content,
             publishing: validatedNextState.data.publishing,
@@ -813,7 +872,13 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
         }
 
         // Boundary 3: Check for steering after applied tool batch
-        await applyPendingSteersToWorker(env, userId, sessionId, turnId, providerMessages, writer)
+        const steeredAfterTools = await applyPendingSteersToWorker(env, userId, sessionId, turnId, providerMessages, writer)
+        if (steeredAfterTools && controlCallRequested) {
+          const result = toolResults.find((item) => item.toolCallId === controlCallRequested?.call.toolCallId)
+          if (result) result.output = { type: "json", value: { ok: false, error: "A new steering instruction arrived. Handle it before asking, compiling, or completing." } }
+          controlCallRequested = null
+        }
+        if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) continue
 
         // Handle control calls
         if (controlCallRequested) {
@@ -846,6 +911,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
               checkpointDigest: stagedSnapshot.digest,
             })
             if (!waitingSet) {
+              if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) continue
               logger.warn("[agent worker] lost lease before waiting_user transition", { turnId })
               await writer.close()
               return
@@ -885,6 +951,9 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
           }
 
           if (controlCallRequested.type === "compileDocument") {
+            const attempt = (stagedSnapshot.compileAttempts ?? 0) + 1
+            if (attempt > 5) throw new Error("The document could not be verified after five compilation attempts. Please inspect the compilation errors and retry.")
+            stagedSnapshot.compileAttempts = attempt
             const resumeToken = crypto.randomUUID()
             const checkpointKey = await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
             await saveProviderContextToR2(env.DATA_BUCKET, userId, sessionId, turnId, providerMessages)
@@ -898,7 +967,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
               resumeToken,
               resumeKind: "compile_result",
               resumePayload: {
-                attempt: 1,
+                attempt,
               },
               lastEventId: writer.lastEventId + 2,
               r2CheckpointKey: checkpointKey,
@@ -906,6 +975,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
               checkpointDigest: stagedSnapshot.digest,
             })
             if (!waitingSet) {
+              if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) continue
               logger.warn("[agent worker] lost lease before waiting_compile transition", { turnId })
               await writer.close()
               return
@@ -913,7 +983,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
             await writer.sendEvent("compile_requested", {
               resumeToken,
-              attempt: 1,
+              attempt,
               snapshot: { version: baseDraftVersion, digest: stagedSnapshot.digest },
             })
             await writer.sendEvent("turn_finished", {
@@ -950,6 +1020,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             })
 
             if (!finishSuccess) {
+              if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) continue
               if (await hasPendingSteers(env.DB, userId, sessionId, turnId)) {
                 logger.info("[agent worker] steer arrived before complete commit; continuing turn", { turnId })
                 await applyPendingSteersToWorker(env, userId, sessionId, turnId, providerMessages, writer)
@@ -1018,6 +1089,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       turnId,
       leaseId,
       status: "waiting_continue",
+      lastEventId: writer.lastEventId + 2,
       resumeToken,
       resumeKind: "continue",
       r2CheckpointKey: checkpointKey,
@@ -1025,6 +1097,10 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       checkpointDigest: stagedSnapshot.digest,
     })
     if (!waitingSet) {
+      if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) {
+        const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled", lastEventId: writer.lastEventId + 1 })
+        if (cancelled) await writer.sendEvent("turn_cancelled", { message: "Agent turn cancelled by user." })
+      }
       logger.warn("[agent worker] lost lease before waiting_continue transition", { turnId })
       await writer.close()
       return

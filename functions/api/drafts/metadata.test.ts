@@ -42,14 +42,14 @@ describe("draft metadata endpoint", () => {
     ])
     const request = new Request("https://example.com/api/drafts/metadata", {
       method: "PATCH",
-      headers: { Origin: "https://app.example.com", Cookie: "__session=session" },
+      headers: { Origin: "https://app.underleaf.xyz", Cookie: "__session=session" },
       body: JSON.stringify({ ids: ["draft-1", "draft-1", "draft-2"], starred: true }),
     })
     const response = await onRequestPatch(makeContext(db, request))
     expect(response.status).toBe(200)
     expect((await response.json()).updated).toBe(2)
     expect(db.prepare).toHaveBeenCalledTimes(3)
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://app.example.com")
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://app.underleaf.xyz")
   })
 
   it("rejects malformed partial updates", async () => {

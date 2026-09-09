@@ -111,6 +111,16 @@ describe("onRequestGet", () => {
     expect(body[1].draftId).toBeUndefined()
   })
 
+  it("clamps a hostile offset before binding it into the D1 query", async () => {
+    const { db, bindMock } = chainableDb()
+    const response = await onRequestGet(makeContext({
+      env: { DB: db },
+      request: new Request("https://example.com/api/sessions?limit=99999&offset=999999999"),
+    }))
+    expect(response.status).toBe(200)
+    expect(bindMock).toHaveBeenCalledWith("u1", 500, 10_000)
+  })
+
   it("rejects a caller-selected x-user-id", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue(null)
     const { db, allMock } = chainableDb()

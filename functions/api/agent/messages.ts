@@ -126,7 +126,7 @@ export function buildDocumentManifest(content: unknown[], maxNodes = 500, previe
  * older turn. The newest user turn is always retained, even if its attachment
  * data is larger than the nominal budget.
  */
-export function boundProviderMessages<T extends { role?: string; content?: unknown }>(
+export function boundProviderMessages<T extends { role?: string; content?: unknown; turnId?: string }>(
   messages: T[],
   options: { maxBytes?: number; maxMessages?: number } = {},
 ): T[] {
@@ -158,17 +158,20 @@ export function boundProviderMessages<T extends { role?: string; content?: unkno
   const selected: T[][] = []
   let bytes = 0
   let count = 0
-  // Always retain the newest unit: it contains the active user request and
-  // may legally exceed the nominal budget because dropping it would execute a
-  // different request. Then fill older complete units backwards.
-  const newest = units[units.length - 1]
-  if (newest) {
-    selected.push(newest)
-    bytes += sizeOf(newest)
-    count += newest.length
+  // Preserve both the latest tool results and the request that authorized
+  // this work. The newest unit is usually a tool group, not a user prompt.
+  const latestTurnId = messages[messages.length - 1]?.turnId
+  const latestUser = [...units].reverse().find((unit) => unit[0]?.role === "user")
+  const initialUser = latestTurnId ? units.find((unit) => unit[0]?.role === "user" && unit[0]?.turnId === latestTurnId) : undefined
+  for (const unit of [units[units.length - 1], initialUser, latestUser]) {
+    if (!unit || selected.includes(unit)) continue
+    selected.push(unit)
+    bytes += sizeOf(unit)
+    count += unit.length
   }
   for (let index = units.length - 2; index >= 0; index--) {
     const unit = units[index]
+    if (selected.includes(unit)) continue
     if (count + unit.length > maxMessages) continue
     const unitBytes = sizeOf(unit)
     if (bytes + unitBytes > maxBytes) continue

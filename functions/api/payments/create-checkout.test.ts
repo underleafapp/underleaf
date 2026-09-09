@@ -101,6 +101,23 @@ describe("create-checkout onRequestPost", () => {
     expect(callBody.subscription_data.trial_period_days).toBe(7)
   })
 
+  it("uses the test API for the deployed test_mode environment name", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: null },
+      session: { id: "s1" },
+    })
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ checkout_url: "https://dodo.test/checkout/test", session_id: "sess_test" }), { status: 200 }),
+    )
+
+    const response = await onRequestPost(mockContext({
+      env: { DB: mockContext().env.DB, DODO_API_KEY: "k", DODO_USD_MONTHLY_PRODUCT_ID: "p", DODO_ENVIRONMENT: "test_mode" },
+    }))
+
+    expect(response.status).toBe(200)
+    expect(mockFetch.mock.calls[0][0]).toBe("https://test.dodopayments.com/checkouts")
+  })
+
   it("omits trial for users who previously had a subscription", async () => {
     vi.mocked(getSessionUser).mockResolvedValueOnce({
       user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: null },

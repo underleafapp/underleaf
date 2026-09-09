@@ -299,10 +299,11 @@ export function FolderTreeItem({
           ))}
 
           {/* Documents inside this folder */}
-          {draftsInFolder.map((doc) => (
+          {draftsInFolder.map((doc, index) => (
             <div key={doc.id} style={{ paddingLeft: `${(item.depth + 1) * 12 + 6}px` }}>
               <SidebarDocItem
                 doc={doc}
+                colorIndex={index}
                 isSelected={activeDraftId === doc.id}
                 isPinned={pinnedIdSet.has(doc.id)}
                 onSelect={() => onSelectDraft(doc.id)}

@@ -75,6 +75,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
   useEffect(() => {
     if (!draftId) {
+      document.title = DEFAULT_PAGE_TITLE
       setBusy(null)
       setError({
         heading: "No document specified",
@@ -89,6 +90,9 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
     setError(null)
     setTitle("")
     setPdfUrl(null)
+    // A failed replacement preview must not leave the previously opened
+    // document's title in the browser tab.
+    document.title = DEFAULT_PAGE_TITLE
     pdfBytesRef.current = null
     if (urlRef.current) {
       URL.revokeObjectURL(urlRef.current)

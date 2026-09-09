@@ -380,18 +380,26 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   let mode = "text"
 
   if (contentType.includes("multipart/form-data")) {
-    const formData = await request.formData()
-    const file = formData.get("file") as File | null
-    if (!file) {
+    let formData: FormData
+    try {
+      formData = await request.formData()
+    } catch {
+      return json({ error: "Invalid multipart form data" }, 400, cors)
+    }
+    const file = formData.get("file")
+    if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
       return json({ error: "No file provided" }, 400, cors)
     }
     if (file.size > MAX_FILE_SIZE) {
       return json({ error: "File too large (max 10MB)" }, 413, cors)
     }
+    mimeType = file.type.split(";", 1)[0].trim().toLowerCase()
+    if (!isSupportedMime(mimeType)) {
+      return json({ error: "Content-Type must be an image or PDF" }, 400, cors)
+    }
     const modeField = formData.get("mode")
     if (typeof modeField === "string" && modeField === "blocks") mode = "blocks"
     const bytes = await file.arrayBuffer()
-    mimeType = file.type
     imageData = arrayBufferToBase64(bytes)
   } else {
     mimeType = contentType.split(";")[0].trim()

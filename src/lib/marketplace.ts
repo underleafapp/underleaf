@@ -2,6 +2,7 @@ import type { TemplateDefinition } from "@/types/template"
 import { getApiUrl } from "@/lib/api-url"
 import { useAuthStore } from "@/lib/auth-store"
 import { getUserId } from "@/lib/utils"
+import { isDesktop } from "@/lib/desktop-env"
 
 export interface MarketplaceListParams {
   category?: string
@@ -41,7 +42,7 @@ export async function listMarketplaceTemplates(
 
   const res = await fetch(url.toString(), {
     headers: apiHeaders(),
-    credentials: "same-origin",
+    credentials: isDesktop() ? "include" : "same-origin",
   })
 
   if (!res.ok) {
@@ -64,7 +65,7 @@ export async function getMarketplaceTemplate(
 ): Promise<{ template: TemplateDefinition; hasUpvoted: boolean }> {
   const res = await fetch(getApiUrl(`/api/templates/marketplace/${id}`), {
     headers: apiHeaders(),
-    credentials: "same-origin",
+    credentials: isDesktop() ? "include" : "same-origin",
   })
   if (!res.ok) {
     if (res.status === 404) throw new Error("Template not found")
@@ -86,7 +87,7 @@ export async function publishMarketplaceTemplate(
   const res = await fetch(getApiUrl("/api/templates/marketplace"), {
     method: "POST",
     headers: apiHeaders(),
-    credentials: "same-origin",
+    credentials: isDesktop() ? "include" : "same-origin",
     body: JSON.stringify({
       id: template.id,
       name: template.name,
@@ -113,7 +114,7 @@ export async function deleteMarketplaceTemplate(id: string): Promise<void> {
   const res = await fetch(getApiUrl(`/api/templates/marketplace/${id}`), {
     method: "DELETE",
     headers: apiHeaders(),
-    credentials: "same-origin",
+    credentials: isDesktop() ? "include" : "same-origin",
   })
   if (!res.ok && res.status !== 404) {
     throw new Error("Failed to delete marketplace template")
@@ -126,7 +127,7 @@ export async function toggleUpvote(
   const res = await fetch(getApiUrl(`/api/templates/marketplace/${id}/upvote`), {
     method: "POST",
     headers: apiHeaders(),
-    credentials: "same-origin",
+    credentials: isDesktop() ? "include" : "same-origin",
   })
   if (!res.ok) {
     let body: Record<string, unknown> | undefined

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { onRequestPost } from "./index"
+import { onRequestDelete, onRequestPost } from "./index"
 
 vi.mock("../../../utils/auth", () => ({ getSessionUser: vi.fn() }))
 vi.mock("../../../utils/rate-limit", () => ({ isRateLimited: vi.fn() }))
@@ -15,6 +15,28 @@ beforeEach(() => {
 })
 
 describe("V2 snapshot endpoint", () => {
+  it("rejects unbounded snapshot metadata rather than storing arbitrary request-sized strings", async () => {
+    const db = {
+      prepare: vi.fn(() => ({
+        bind: vi.fn(() => ({ first: vi.fn().mockResolvedValue({ document_version: 2 }), run: vi.fn() })),
+      })),
+    } as unknown as D1Database
+    const response = await onRequestPost({
+      request: new Request("https://example.test/api/drafts/draft-1/snapshots", {
+        method: "POST",
+        body: JSON.stringify({
+          id: "snapshot-1",
+          label: "x".repeat(501),
+          data: { title: "Snapshot", content: [], publishing: {}, variables: [] },
+        }),
+      }),
+      env: { DB: db }, params: { id: "draft-1" }, data: { logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } },
+    } as any)
+
+    expect(response.status).toBe(400)
+    expect((await response.json()).code).toBe("SNAPSHOT_VALIDATION_FAILED")
+  })
+
   it("uses validated snapshot data as the source of title and node count", async () => {
     const statements: string[] = []
     const bindings: unknown[][] = []
@@ -65,5 +87,15 @@ describe("V2 snapshot endpoint", () => {
     expect(insertBindings).toContain(2)
     expect(insertBindings).not.toContain("untrusted title")
     expect(insertBindings).not.toContain(999)
+  })
+
+  it("returns a client error for malformed snapshot-delete bodies before issuing D1 writes", async () => {
+    const db = { prepare: vi.fn() } as unknown as D1Database
+    const response = await onRequestDelete({
+      request: new Request("https://example.test/api/drafts/draft-1/snapshots", { method: "DELETE", body: JSON.stringify({ id: { bad: true } }) }),
+      env: { DB: db }, params: { id: "draft-1" }, data: { logger: { error: vi.fn() } },
+    } as any)
+    expect(response.status).toBe(400)
+    expect(db.prepare).not.toHaveBeenCalled()
   })
 })

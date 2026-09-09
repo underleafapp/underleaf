@@ -172,6 +172,16 @@ describe("onRequest POST", () => {
     expect(body.error).toBe("No file provided")
   })
 
+  it("rejects a text multipart field named file without attempting file methods", async () => {
+    const formData = new FormData()
+    formData.set("file", "not-a-file")
+    const response = await onRequest(makeContext({
+      request: new Request("https://example.com/api/ocr", { method: "POST", body: formData }),
+    }))
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toBe("No file provided")
+  })
+
   it("returns 413 when file exceeds max size", async () => {
     const file = new File([new Uint8Array(11 * 1024 * 1024)], "test.png", { type: "image/png" })
     const formData = new FormData()

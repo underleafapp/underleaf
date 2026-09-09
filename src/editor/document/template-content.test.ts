@@ -12,6 +12,7 @@ vi.mock("@platejs/math", async () => {
 
 import { createTemplateContent } from "./template-content"
 import { getBuiltInTemplates } from "@/lib/template-registry"
+import { plateToMarkdown } from "@/editor/export/markdown"
 
 describe("template content producers", () => {
   it("creates heading and body nodes for section seeds", () => {
@@ -53,5 +54,15 @@ describe("template content producers", () => {
     expect(welcome.content.some((node: any) => node.type === "callout" && node.children[0].children.some((child: any) => child.bold))).toBe(true)
     expect(technical.content.some((node: any) => node.type === "callout" && node.variant === "info")).toBe(true)
     expect(lab.content.some((node: any) => node.type === "table" && node.caption === "Experimental results")).toBe(true)
+  })
+
+  it("normalizes image seed captions into Plate children for export", () => {
+    const value = createTemplateContent("test", [{
+      type: "image",
+      overrides: { url: "https://underleaf.dev/figure.png", caption: "A figure" },
+    }]) as Array<Record<string, any>>
+
+    expect(value[0].caption).toEqual([{ text: "A figure" }])
+    expect(() => plateToMarkdown(value as any)).not.toThrow()
   })
 })

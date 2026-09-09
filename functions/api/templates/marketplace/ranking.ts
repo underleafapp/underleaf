@@ -26,13 +26,13 @@ export interface MarketplaceCursor {
 
 export function decodeMarketplaceCursor(cursor: string): MarketplaceCursor | null {
   try {
-    const decoded = JSON.parse(atob(cursor)) as { id?: unknown; value?: unknown }
+    const decoded = JSON.parse(atob(cursor)) as { id?: unknown; value?: unknown; featured?: unknown }
     if (
       typeof decoded.id !== "string" ||
       (typeof decoded.value !== "number" && typeof decoded.value !== "string")
     ) {
-    return null
-  }
+      return null
+    }
     const featured = decoded.featured
     if (featured !== undefined && (typeof featured !== "number" || !Number.isInteger(featured))) return null
     return { id: decoded.id, value: decoded.value, ...(featured === undefined ? {} : { featured }) }

@@ -57,7 +57,7 @@ describe("onRequestGet", () => {
       cookie: "__session=sess_123; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
     })
 
-    kv.get.mockResolvedValue("browser-binding")
+    kv.get.mockResolvedValue(JSON.stringify({ browserBinding: "browser-binding" }))
     kv.delete.mockResolvedValue(undefined)
 
     // Mock global fetch for token exchange and user info
@@ -162,6 +162,36 @@ describe("onRequestGet", () => {
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(302)
     expect(kv.delete).toHaveBeenCalledWith("auth_state:xyz789")
+  })
+
+  it("hands desktop OAuth back as a one-time code and never creates a browser session", async () => {
+    const challenge = "a".repeat(43)
+    const desktopState = "b".repeat(43)
+    kv.get.mockResolvedValueOnce(JSON.stringify({ browserBinding: "browser-binding", desktopChallenge: challenge, desktopState }))
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ access_token: "tok_123" }) } as any)
+      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ id: "google_desktop", email: "desktop@example.com", name: "Desktop", picture: "" }) } as any)
+    const db = makeMockDb(null)
+
+    const response = await onRequestGet(makeContext({ env: { ...makeContext().env, DB: db } }))
+
+    expect(response.status).toBe(302)
+    const handoff = new URL(response.headers.get("Location") ?? "")
+    expect(handoff.protocol).toBe("underleaf:")
+    expect(handoff.searchParams.get("state")).toBe(desktopState)
+    expect(handoff.searchParams.get("code")).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(auth.createSession).not.toHaveBeenCalled()
+    expect(findDbCall(db, "INSERT INTO desktop_auth_codes")).toBeDefined()
+  })
+
+  it("does not exchange an OAuth code when the single-use state cannot be consumed", async () => {
+    kv.delete.mockRejectedValueOnce(new Error("KV unavailable"))
+
+    const response = await onRequestGet(makeContext())
+
+    expect(response.status).toBe(500)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(auth.createSession).not.toHaveBeenCalled()
   })
 
   it("redirects with auth_error when token exchange fails", async () => {

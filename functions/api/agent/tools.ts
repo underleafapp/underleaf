@@ -103,10 +103,10 @@ export function validateSingleToolArgs(name: string, args: Record<string, unknow
       if (!Array.isArray(args.nodeIds) || args.nodeIds.length === 0 || args.nodeIds.some((id) => typeof id !== "string")) {
         return { valid: false, error: "moveNodes: nodeIds must be a non-empty array of strings" }
       }
-      if (args.beforeId && typeof args.beforeId !== "string") {
+      if (args.beforeId !== undefined && (typeof args.beforeId !== "string" || !args.beforeId)) {
         return { valid: false, error: "moveNodes: beforeId must be a string" }
       }
-      if (args.afterId && typeof args.afterId !== "string") {
+      if (args.afterId !== undefined && (typeof args.afterId !== "string" || !args.afterId)) {
         return { valid: false, error: "moveNodes: afterId must be a string" }
       }
       if (args.beforeId && args.afterId) {
@@ -152,7 +152,7 @@ export function validateSingleToolArgs(name: string, args: Record<string, unknow
       return { valid: true }
     }
     case "complete": {
-      if (!Array.isArray(args.changesMade)) {
+      if (!Array.isArray(args.changesMade) || args.changesMade.some((item) => typeof item !== "string")) {
         return { valid: false, error: "complete: changesMade must be an array of strings" }
       }
       if (typeof args.validation !== "string") {
@@ -174,6 +174,7 @@ export function validateToolBatch(rawCalls: unknown[]): ValidateToolBatchResult 
   }
 
   const parsedCalls: ParsedToolCall[] = []
+  const callIds = new Set<string>()
   let controlCallCount = 0
   let controlCallIndex = -1
 
@@ -184,12 +185,17 @@ export function validateToolBatch(rawCalls: unknown[]): ValidateToolBatchResult 
     }
     const candidate = raw as Record<string, unknown>
     const id = String(candidate.toolCallId || candidate.id || `call_${i}`)
+    if (callIds.has(id)) return { valid: false, error: `Duplicate tool call ID: ${id}` }
+    callIds.add(id)
     const name = String(candidate.toolName || candidate.name || "")
     if (!name) {
       return { valid: false, error: `Missing tool name at index ${i}` }
     }
 
     const rawArgs = candidate.input ?? candidate.args ?? candidate.parameters ?? {}
+    if (!rawArgs || typeof rawArgs !== "object" || Array.isArray(rawArgs)) {
+      return { valid: false, error: `Tool arguments for ${name} must be an object` }
+    }
     const args = (typeof rawArgs === "object" && rawArgs !== null && !Array.isArray(rawArgs))
       ? rawArgs as Record<string, unknown>
       : {}
@@ -306,6 +312,25 @@ function isDocumentEmpty(content: DocumentContent): boolean {
   return false
 }
 
+function normalizeAgentNode(node: unknown): unknown {
+  if (!node || typeof node !== "object" || Array.isArray(node)) return node
+  const record = node as Record<string, unknown>
+  const type = record.type
+  if (type === "img" || type === "video" || type === "audio" || type === "file" || type === "media_embed" || type === "image") {
+    const rawCaption = record.caption
+    if (typeof rawCaption === "string") {
+      const trimmed = rawCaption.trim()
+      const { caption: _, ...rest } = record
+      return trimmed.length > 0 ? { ...rest, caption: [{ text: trimmed }] } : rest
+    }
+    if (Array.isArray(rawCaption) && rawCaption.length === 0) {
+      const { caption: _, ...rest } = record
+      return rest
+    }
+  }
+  return node
+}
+
 function validateNode(node: unknown): string | null {
   const error = validateAgentContent([node])
   return error.success ? null : error.message
@@ -383,8 +408,9 @@ export function executeTool(
         return { ...result(name, session), state: stateFor(session, nodes) }
       }
       case "insertNodes": {
-        const rawNodes = input.nodes
-        if (!Array.isArray(rawNodes) || rawNodes.length === 0) return { toolName: name, success: false, error: "insertNodes requires a non-empty nodes array" }
+        const rawInputNodes = input.nodes
+        if (!Array.isArray(rawInputNodes) || rawInputNodes.length === 0) return { toolName: name, success: false, error: "insertNodes requires a non-empty nodes array" }
+        const rawNodes = rawInputNodes.map(normalizeAgentNode)
         const nodeError = rawNodes.map(validateNode).find(Boolean)
         if (nodeError) return { toolName: name, success: false, error: nodeError }
         const nodes = rawNodes as DocumentContent
@@ -407,8 +433,9 @@ export function executeTool(
       }
       case "replaceNode": {
         const nodeId = typeof input.nodeId === "string" ? input.nodeId : ""
-        const node = input.node
-        if (!nodeId || !node || typeof node !== "object" || (node as { id?: unknown }).id !== nodeId) return { toolName: name, success: false, error: "Replacement node must retain nodeId" }
+        const rawNode = input.node
+        if (!nodeId || !rawNode || typeof rawNode !== "object" || (rawNode as { id?: unknown }).id !== nodeId) return { toolName: name, success: false, error: "Replacement node must retain nodeId" }
+        const node = normalizeAgentNode(rawNode)
         const nodeError = validateNode(node)
         if (nodeError) return { toolName: name, success: false, error: nodeError }
         const index = session.content.findIndex((candidate) => candidate.id === nodeId)

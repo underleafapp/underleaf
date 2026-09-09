@@ -1,4 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
+import { getApiUrl } from "@/lib/api-url"
+import { isDesktop } from "@/lib/desktop-env"
+import { useAuthStore } from "@/lib/auth-store"
 
 export type UsageDay = {
   date: string
@@ -42,7 +45,9 @@ export class UsageError extends Error {
 }
 
 async function fetchUsageHistory(): Promise<UsageHistory> {
-  const res = await fetch("/api/usage/history")
+  const res = await fetch(getApiUrl("/api/usage/history"), {
+    credentials: isDesktop() ? "include" : "same-origin",
+  })
   if (!res.ok) {
     if (res.status === 401) throw new UsageError("Authentication required", 401)
     if (res.status === 429) throw new UsageError("Rate limited", 429)
@@ -56,9 +61,13 @@ async function fetchUsageHistory(): Promise<UsageHistory> {
 }
 
 export function useUsageHistory() {
+  const userId = useAuthStore((state) => state.user?.id)
   return useQuery({
-    queryKey: ["usage-history"],
+    // Usage is private. Keeping it under one shared key can briefly show the
+    // prior account's token history while auth is changing.
+    queryKey: ["usage-history", userId ?? "anonymous"],
     queryFn: fetchUsageHistory,
+    enabled: Boolean(userId),
     refetchInterval: 60_000,
     staleTime: 30_000,
   })

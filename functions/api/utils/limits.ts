@@ -37,12 +37,12 @@ function utf8ByteLength(value: string): number {
  * Prefers the Content-Length header for a cheap early rejection; falls back
  * to reading the text when the header is missing (chunked bodies).
  */
-export async function readJsonBody<T>(request: Request, maxBytes: number): Promise<JsonResult<T>> {
+export async function readJsonBody<T>(request: Request, maxBytes: number, headers?: Record<string, string>): Promise<JsonResult<T>> {
   const contentLength = request.headers.get("Content-Length")
   if (contentLength) {
     const parsed = Number(contentLength)
     if (Number.isFinite(parsed) && parsed > maxBytes) {
-      return { ok: false, response: json({ error: "Request body too large" }, 413) }
+      return { ok: false, response: json({ error: "Request body too large" }, 413, headers) }
     }
   }
 
@@ -50,17 +50,17 @@ export async function readJsonBody<T>(request: Request, maxBytes: number): Promi
   try {
     text = await request.text()
   } catch {
-    return { ok: false, response: json({ error: "Invalid request body" }, 400) }
+    return { ok: false, response: json({ error: "Invalid request body" }, 400, headers) }
   }
 
   if (utf8ByteLength(text) > maxBytes) {
-    return { ok: false, response: json({ error: "Request body too large" }, 413) }
+    return { ok: false, response: json({ error: "Request body too large" }, 413, headers) }
   }
 
   try {
     return { ok: true, body: JSON.parse(text) as T }
   } catch {
-    return { ok: false, response: json({ error: "Invalid JSON body" }, 400) }
+    return { ok: false, response: json({ error: "Invalid JSON body" }, 400, headers) }
   }
 }
 

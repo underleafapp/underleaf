@@ -19,7 +19,7 @@ describe("Hono API catch-all", () => {
   it("preserves CORS and auth contracts on mounted dynamic routes", async () => {
     const response = await app.request("https://example.com/api/drafts/metadata", {
       method: "PATCH",
-      headers: { Origin: "https://app.example.com", "Content-Type": "application/json" },
+      headers: { Origin: "https://app.underleaf.xyz", "Content-Type": "application/json" },
       body: JSON.stringify({ ids: ["draft-1"], starred: true }),
     }, {
       DB: { prepare: () => ({ bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) }) },
@@ -27,7 +27,7 @@ describe("Hono API catch-all", () => {
 
     expect(response.status).toBe(401)
     expect(await response.json()).toEqual({ error: "Authentication required" })
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://app.example.com")
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://app.underleaf.xyz")
   })
 
   it("mounts session queue, turns, and agent cancellation routes", async () => {

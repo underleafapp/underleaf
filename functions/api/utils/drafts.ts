@@ -34,7 +34,7 @@ export async function deleteDraftResources(
     do {
       const listed = await bucket.list({ prefix: draftPrefix, cursor, limit: 1000 })
       objectKeys.push(...listed.objects.map((object) => object.key))
-      cursor = listed.cursor
+      cursor = listed.truncated ? listed.cursor : undefined
     } while (cursor)
   }
 

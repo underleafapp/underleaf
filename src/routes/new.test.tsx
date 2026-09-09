@@ -111,7 +111,7 @@ function seededDocument(): UnderleafDocument {
 }
 
 // With autoCodeSplitting the router plugin rewrites `component` into a loader
-// returning `{ component }`; resolve it like compose.test.tsx does.
+// returning `{ component }`; resolve it like the other route smoke tests do.
 let NewPage: React.ComponentType
 
 beforeAll(async () => {
@@ -188,10 +188,10 @@ describe("/new route", () => {
     })
   })
 
-  it("renders the title input after hydration", async () => {
+  it("renders the hydrated document", async () => {
     renderPage()
-    const title = await screen.findByLabelText("Document title")
-    expect(title).toHaveValue("Untitled document")
+    await screen.findByRole("status", { name: "Document status: Saved" })
+    expect(screen.getByText("Untitled document")).toBeInTheDocument()
     expect(loadDocumentV2Mock).toHaveBeenCalledWith("test-1", expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
@@ -212,7 +212,7 @@ describe("/new route", () => {
     loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "legacy-format" })
     renderPage()
     expect(await screen.findByText("Unsupported legacy format")).toBeInTheDocument()
-    expect(screen.queryByLabelText("Document title")).not.toBeInTheDocument()
+    expect(screen.queryByRole("status", { name: /Document status/ })).not.toBeInTheDocument()
   })
 
   it("shows the error notice for unloadable documents", async () => {
@@ -224,8 +224,7 @@ describe("/new route", () => {
   it("creates and persists a fresh document when the draft is not found", async () => {
     loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "not-found" })
     renderPage()
-    const title = await screen.findByLabelText("Document title")
-    expect(title).toBeInTheDocument()
+    await screen.findByRole("status", { name: /Document status/ })
     await waitFor(() => {
       expect(saveDocumentV2Mock).toHaveBeenCalledTimes(1)
     })
@@ -241,8 +240,7 @@ describe("/new route", () => {
     window.history.replaceState({}, "", "/new?draft=fresh-1&isNew=true")
     loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "not-found" })
     renderPage()
-    const title = await screen.findByLabelText("Document title")
-    expect(title).toBeInTheDocument()
+    await screen.findByRole("status", { name: /Document status/ })
     await waitFor(() => {
       expect(saveDocumentV2Mock).toHaveBeenCalledTimes(1)
     })
@@ -263,7 +261,7 @@ describe("/new route", () => {
 
     renderPage(true)
 
-    await screen.findByLabelText("Document title")
+    await screen.findByRole("status", { name: /Document status/ })
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({
       to: "/new",
       replace: true,

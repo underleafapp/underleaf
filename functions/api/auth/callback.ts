@@ -16,6 +16,40 @@ interface Env {
 
 const AUTH_STATE_PREFIX = "auth_state:"
 const OAUTH_STATE_COOKIE = "__oauth_state"
+const DESKTOP_AUTH_TTL_MS = 2 * 60 * 1000
+
+interface StoredOAuthState {
+  browserBinding: string
+  desktopChallenge?: string | null
+  desktopState?: string | null
+}
+
+function parseStoredState(value: string): StoredOAuthState | null {
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>
+    return typeof parsed.browserBinding === "string"
+      ? {
+          browserBinding: parsed.browserBinding,
+          desktopChallenge: typeof parsed.desktopChallenge === "string" ? parsed.desktopChallenge : null,
+          desktopState: typeof parsed.desktopState === "string" ? parsed.desktopState : null,
+        }
+      : null
+  } catch {
+    return null
+  }
+}
+
+function randomBase64Url(bytesLength: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(bytesLength))
+  let binary = ""
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
 
 function frontendUrl(env: Env, requestUrl: URL): string {
   return env.FRONTEND_URL || `${requestUrl.protocol}//${requestUrl.host}`
@@ -64,7 +98,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       logger.error("OAuth state lookup failed", { error: err })
       return new Response("Internal server error", { status: 500 })
     }
-    if (!storedState || storedState !== browserBinding) {
+    const stored = storedState ? parseStoredState(storedState) : null
+    if (!stored || stored.browserBinding !== browserBinding) {
       return errorRedirect(env, url, "invalid_state")
     }
 
@@ -73,7 +108,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       await env.AGENT_SESSIONS.delete(`${AUTH_STATE_PREFIX}${state}`)
     } catch (err) {
       logger.error("OAuth state delete failed", { error: err })
-      // The KV TTL will expire the key; continue with the flow.
+      // Continuing here turns a transient KV failure into a replayable OAuth
+      // callback for the remainder of the state TTL. Do not exchange the
+      // provider code until the single-use claim has been consumed.
+      return new Response("Internal server error", { status: 500 })
     }
 
     // Exchange authorization code for tokens
@@ -139,6 +177,21 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       await env.DB.prepare(
         "INSERT INTO users (id, email, name, avatar_url, google_sub, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'free', ?, ?)"
       ).bind(dbUserId, googleUser.email, googleUser.name, googleUser.picture, googleUser.id, now, now).run()
+    }
+
+    if (stored.desktopChallenge && stored.desktopState) {
+      const desktopCode = randomBase64Url(32)
+      const now = Date.now()
+      await env.DB.prepare(
+        "INSERT INTO desktop_auth_codes (code_hash, user_id, code_challenge, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
+      ).bind(await sha256Hex(desktopCode), dbUserId, stored.desktopChallenge, now + DESKTOP_AUTH_TTL_MS, now).run()
+
+      const handoff = new URL("underleaf://auth")
+      handoff.searchParams.set("code", desktopCode)
+      handoff.searchParams.set("state", stored.desktopState)
+      const headers = new Headers({ Location: handoff.toString(), "Cache-Control": "no-store" })
+      headers.append("Set-Cookie", `${OAUTH_STATE_COOKIE}=; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=0${url.protocol === "https:" ? "; Secure" : ""}`)
+      return new Response(null, { status: 302, headers })
     }
 
     // Create the session; the returned cookie is set on this origin so the

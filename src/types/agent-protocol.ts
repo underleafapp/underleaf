@@ -271,6 +271,10 @@ export const agentEventSchema = z.discriminatedUnion("type", [
     message: z.string().min(1),
   }),
   protocolHeaderSchema.extend({
+    type: z.literal("title_updated"),
+    title: z.string().min(1),
+  }),
+  protocolHeaderSchema.extend({
     type: z.literal("heartbeat"),
   }),
 ])

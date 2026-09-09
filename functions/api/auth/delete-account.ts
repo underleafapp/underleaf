@@ -41,8 +41,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     "SELECT id, dodo_subscription_id, status FROM subscriptions WHERE user_id = ? AND status IN ('active', 'on_hold', 'trialing') AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1"
   ).bind(user.id).first<{ id: string; dodo_subscription_id: string; status: string }>()
 
-  if (activeSub?.dodo_subscription_id && env.DODO_API_KEY) {
-    const isTestMode = env.DODO_ENVIRONMENT === "test_mode" || !env.DODO_ENVIRONMENT
+  if (activeSub?.dodo_subscription_id) {
+    // Do not locally mark an account cancelled while a provider subscription
+    // can still renew. This can happen during a deployment configuration
+    // incident, and previously left the customer unable to manage an
+    // orphaned charge from the deleted account.
+    if (!env.DODO_API_KEY) {
+      return json({ error: "Payment service is unavailable. Please try again after cancelling your subscription." }, 503, cors)
+    }
+
+    // `test_mode` was used by the original delete endpoint while checkout and
+    // portal used `test`. Accept both during the deployment-config migration.
+    const isTestMode = env.DODO_ENVIRONMENT === "test" || env.DODO_ENVIRONMENT === "test_mode"
     const baseUrl = isTestMode
       ? "https://test.dodopayments.com"
       : "https://live.dodopayments.com"
@@ -99,4 +109,3 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
     headers: getCorsHeaders(origin),
   })
 }
-

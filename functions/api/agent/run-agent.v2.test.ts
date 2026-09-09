@@ -29,6 +29,12 @@ vi.mock("./session", () => ({
   updateSessionProviderContextRef: vi.fn(async () => undefined),
 }))
 
+vi.mock("./title-generator", () => ({
+  generateDocumentTitleWithGemini: vi.fn(async () => null),
+}))
+
+import { generateDocumentTitleWithGemini } from "./title-generator"
+
 vi.mock("./messages", async () => {
   const actual = await vi.importActual("./messages")
   return {
@@ -276,3 +282,140 @@ describe("runAgentTurnWorker V3 lifecycle", () => {
   })
 })
 
+
+const completeCall = { id: "finish", name: "complete", args: { changesMade: [], validation: "valid", message: "Done" } }
+const compileCall = { id: "compile", name: "compileDocument", args: {} }
+const modelResult = (toolCalls: any[]) => ({ textContent: "", toolCalls, usage: { totalTokens: 10 }, finishReason: "stop" })
+function workerParams(ctx: ReturnType<typeof makeWorkerContext>) {
+  return { env: { DB: ctx.db, DATA_BUCKET: ctx.bucket } as any, userId: "user-1", userPlan: "free", sessionId: "session-1", turnId: "turn-1", draftId: "draft-1", modelPreference: "auto", writer: ctx.sseWriter, logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as any, initialSnapshot: initialDoc, baseDraftVersion: 1, baseDraftDigest: "1234abcd", userPrompt: "Edit document" }
+}
+
+describe("agent execution audit regressions", () => {
+  beforeEach(() => { vi.mocked(streamOpenAI).mockReset() })
+  it("blocks completion of edited content until that exact snapshot compiles", async () => {
+    const ctx = makeWorkerContext()
+    vi.mocked(streamOpenAI)
+      .mockResolvedValueOnce(modelResult([{ id: "edit", name: "setTitle", args: { title: "Edited" } }, completeCall]))
+      .mockResolvedValueOnce(modelResult([compileCall]))
+    await runAgentTurnWorker(workerParams(ctx))
+    expect(ctx.events.find((event) => event.type === "turn_finished")?.outcome).toBe("waiting_compile")
+    const feedback = JSON.stringify(vi.mocked(streamOpenAI).mock.calls[1][0].messages)
+    expect(feedback).toContain("fix any errors before calling complete")
+  })
+  it("does not execute a completion after a preceding tool fails", async () => {
+    const ctx = makeWorkerContext()
+    vi.mocked(streamOpenAI)
+      .mockResolvedValueOnce(modelResult([{ id: "bad-edit", name: "removeNodes", args: { nodeIds: ["missing"] } }, completeCall]))
+      .mockResolvedValueOnce(modelResult([{ id: "question", name: "askUser", args: { question: "Which section?" } }]))
+    await runAgentTurnWorker(workerParams(ctx))
+    expect(ctx.events.find((event) => event.type === "turn_finished")?.outcome).toBe("waiting_user")
+    expect(JSON.stringify(vi.mocked(streamOpenAI).mock.calls[1][0].messages)).toContain("earlier operation in this batch failed")
+  })
+  it("retains compile attempt counts and successful verification across resume", async () => {
+    const ctx = makeWorkerContext()
+    const saved = new Map<string, string>()
+    vi.mocked(ctx.bucket.put).mockImplementation(async (key: string, body: any) => { saved.set(key, body); return {} as any })
+    vi.mocked(ctx.bucket.get).mockImplementation(async (key: string) => saved.has(key) ? { text: async () => saved.get(key)! } as any : null)
+    vi.mocked(streamOpenAI).mockResolvedValueOnce(modelResult([{ id: "edit", name: "setTitle", args: { title: "Edited" } }, compileCall]))
+    const params = workerParams(ctx)
+    await runAgentTurnWorker(params)
+    const resumed = makeWorkerContext()
+    vi.mocked(streamOpenAI).mockResolvedValueOnce(modelResult([completeCall]))
+    await runAgentTurnWorker({ ...params, initialSnapshot: undefined, writer: resumed.sseWriter, resumeInput: { type: "compile_result", resumeToken: "token", ok: true, diagnostics: [] } })
+    expect(resumed.events.find((event) => event.type === "turn_finished")?.outcome).toBe("completed")
+    expect(JSON.parse(saved.get("agent-checkpoints/user-1/session-1/turn-1/staged.json")!).compileAttempts).toBe(1)
+  })
+  it("does not accept a successful compile after another edit", async () => {
+    const ctx = makeWorkerContext()
+    const saved = new Map<string, string>()
+    vi.mocked(ctx.bucket.put).mockImplementation(async (key: string, body: any) => { saved.set(key, body); return {} as any })
+    vi.mocked(ctx.bucket.get).mockImplementation(async (key: string) => saved.has(key) ? { text: async () => saved.get(key)! } as any : null)
+    vi.mocked(streamOpenAI).mockResolvedValueOnce(modelResult([compileCall]))
+    const params = workerParams(ctx)
+    await runAgentTurnWorker(params)
+    const resumed = makeWorkerContext()
+    vi.mocked(streamOpenAI)
+      .mockResolvedValueOnce(modelResult([{ id: "edit", name: "setTitle", args: { title: "Changed after verification" } }, completeCall]))
+      .mockResolvedValueOnce(modelResult([compileCall]))
+    await runAgentTurnWorker({ ...params, initialSnapshot: undefined, writer: resumed.sseWriter, resumeInput: { type: "compile_result", resumeToken: "token", ok: true, diagnostics: [] } })
+    expect(resumed.events.find((event) => event.type === "compile_requested")?.attempt).toBe(2)
+  })
+
+  it("auto-titles untitled document with Gemini on the first message", async () => {
+    const ctx = makeWorkerContext()
+    vi.mocked(generateDocumentTitleWithGemini).mockResolvedValueOnce("Quantum Teleportation")
+    vi.mocked(streamOpenAI).mockResolvedValueOnce(modelResult([completeCall]))
+
+    await runAgentTurnWorker({
+      ...workerParams(ctx),
+      initialSnapshot: {
+        title: "Untitled document",
+        content: [{ id: "n-1", type: "p", children: [{ text: "Quantum states correlation" }] }],
+        publishing: {},
+        variables: [],
+      },
+      userPrompt: "Write an essay about quantum teleportation",
+    })
+
+    // Emits title_updated and activity events
+    const titleEvent = ctx.events.find((e) => e.type === "title_updated")
+    expect(titleEvent).toBeDefined()
+    expect(titleEvent?.title).toBe("Quantum Teleportation")
+
+    const activityEvent = ctx.events.find((e) => e.type === "activity" && e.kind === "title")
+    expect(activityEvent?.message).toBe('Titled document "Quantum Teleportation"')
+
+    // Saves stagedSnapshot with the new title
+    const putCalls = vi.mocked(ctx.bucket.put).mock.calls
+    const firstPut = putCalls.find((c) => (c[0] as string).includes("staged.json"))
+    expect(firstPut).toBeDefined()
+    const parsedSnapshot = JSON.parse(firstPut![1] as string)
+    expect(parsedSnapshot.title).toBe("Quantum Teleportation")
+  })
+
+  it("does not auto-title when document already has a custom title", async () => {
+    const ctx = makeWorkerContext()
+    vi.mocked(generateDocumentTitleWithGemini).mockResolvedValueOnce("Should Not Use")
+    vi.mocked(streamOpenAI).mockResolvedValueOnce(modelResult([completeCall]))
+
+    await runAgentTurnWorker({
+      ...workerParams(ctx),
+      initialSnapshot: {
+        title: "My Custom Research Paper",
+        content: [{ id: "n-1", type: "p", children: [{ text: "Hello" }] }],
+        publishing: {},
+        variables: [],
+      },
+      userPrompt: "Fix spelling",
+    })
+
+    expect(generateDocumentTitleWithGemini).not.toHaveBeenCalled()
+    expect(ctx.events.find((e) => e.type === "title_updated")).toBeUndefined()
+  })
+
+  it("does not auto-title when it is a subsequent turn in the session", async () => {
+    const ctx = makeWorkerContext()
+    // Simulate turnsCount > 1
+    vi.mocked(ctx.db.prepare).mockReturnValueOnce({
+      bind: vi.fn(() => ({
+        first: vi.fn().mockResolvedValue({ count: 2 }),
+      })),
+    } as any)
+
+    vi.mocked(streamOpenAI).mockResolvedValueOnce(modelResult([completeCall]))
+
+    await runAgentTurnWorker({
+      ...workerParams(ctx),
+      initialSnapshot: {
+        title: "Untitled document",
+        content: [{ id: "n-1", type: "p", children: [{ text: "Hello" }] }],
+        publishing: {},
+        variables: [],
+      },
+      userPrompt: "Second turn prompt",
+    })
+
+    expect(generateDocumentTitleWithGemini).not.toHaveBeenCalled()
+    expect(ctx.events.find((e) => e.type === "title_updated")).toBeUndefined()
+  })
+})

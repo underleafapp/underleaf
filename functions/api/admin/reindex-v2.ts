@@ -2,6 +2,7 @@ import { getContextSessionUser, isAdminUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { validateDocument } from "../utils/document-validation"
 import { migrateDocumentToCurrent } from "../../../src/editor/document/migration"
+import { readJsonBody } from "../utils/limits"
 
 interface Env {
   DB: D1Database
@@ -11,8 +12,13 @@ interface Env {
 }
 
 const PAGE_SIZE = 100
+const MAX_R2_CURSOR_LENGTH = 2048
 
-const CANONICAL_OBJECT = /^drafts\/([^/]+)\/([^/]+)\/(draft\.json|versions\/[^/]+\.json)$/
+// `pre-schema2-*` objects are forensic snapshots made by the canonicalizer,
+// not live document candidates. Reindexing one would restore a deliberately
+// retired representation after an index loss. Other immutable versions,
+// including completed `schema2-*` migrations, remain recoverable.
+const CANONICAL_OBJECT = /^drafts\/([^/]+)\/([^/]+)\/(draft\.json|versions\/(?!pre-schema2-)[^/]+\.json)$/
 
 async function latestCanonicalObject(
   bucket: R2Bucket,
@@ -45,11 +51,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const session = await getContextSessionUser(context).catch(() => null)
   if (!session || !isAdminUser(session.user, context.env)) return json({ error: "Not found" }, 404, cors)
 
-  let cursor: string | undefined
-  try {
-    const body = await context.request.json().catch(() => ({})) as { cursor?: unknown }
-    if (typeof body.cursor === "string" && body.cursor) cursor = body.cursor
-  } catch {}
+  const parsedBody = await readJsonBody<{ cursor?: unknown }>(context.request, 4 * 1024, cors)
+  if (!parsedBody.ok) return parsedBody.response
+  const cursor = typeof parsedBody.body.cursor === "string" && parsedBody.body.cursor.length > 0 && parsedBody.body.cursor.length <= MAX_R2_CURSOR_LENGTH
+    ? parsedBody.body.cursor
+    : undefined
 
   const listed = await context.env.DATA_BUCKET.list({ prefix: "drafts/", cursor, limit: PAGE_SIZE })
   let indexed = 0

@@ -167,7 +167,8 @@ describe("resolvePlateMedia", () => {
 
     mocks.svgToPngBlob.mockRejectedValueOnce(new Error("canvas unavailable"))
     const svgFallback = await resolvePlateMedia([{ id: "flow-raster-fallback", type: "mermaid", source: "flowchart LR\nA-->B" }] as any)
-    expect(svgFallback.assetManifest.byNodeId.get("flow-raster-fallback")?.ext).toBe("svg")
+    expect(svgFallback.images).toEqual([])
+    expect(svgFallback.assetManifest.diagnostics[0]).toMatchObject({ severity: "error" })
 
     const cached = await resolvePlateMedia([{ ...value[0], id: "flow-raster" }] as any)
     expect(cached.images).toHaveLength(1)
@@ -235,5 +236,43 @@ describe("resolvePlateMedia", () => {
     expect(result.images).toHaveLength(65)
     const repeat = await resolvePlateMedia([{ ...value[0] }] as any)
     expect(repeat.images).toHaveLength(1)
+  })
+})
+
+describe("media audit regressions", () => {
+  beforeEach(() => { resetProcessedMediaCache(); vi.clearAllMocks() })
+  afterEach(() => vi.unstubAllGlobals())
+  it("does not write IDs into frozen Plate text leaves or containers", async () => {
+    const leaf = Object.freeze({ text: "Text" })
+    const value = Object.freeze([Object.freeze({ id: "p", type: "p", children: Object.freeze([leaf]) })])
+    await expect(resolvePlateMedia(value as any)).resolves.toMatchObject({ images: [] })
+    expect(leaf).toEqual({ text: "Text" })
+  })
+  it("bounds concurrency across nested containers, not separately inside each branch", async () => {
+    let active = 0, maximum = 0
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      active++; maximum = Math.max(maximum, active)
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      active--
+      return { ok: true, blob: async () => new Blob(["image"], { type: "image/png" }) }
+    }))
+    const value = Array.from({ length: 6 }, (_, outer) => ({ id: `group${outer}`, type: "column", children: Array.from({ length: 6 }, (_, inner) => ({ id: `image${outer}-${inner}`, type: "img", url: `https://media.invalid/${outer}/${inner}` })) }))
+    const result = await resolvePlateMedia(value as any)
+    expect(result.images).toHaveLength(36)
+    expect(maximum).toBeLessThanOrEqual(3)
+  })
+  it("cancels promptly while sharing a remote fetch with a later revision", async () => {
+    let finish!: (value: any) => void
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { finish = resolve })))
+    const value = [{ id: "img", type: "img", url: "https://media.invalid/shared" }]
+    const controller = new AbortController()
+    const first = resolvePlateMedia(value as any, undefined, controller.signal)
+    const rejected = expect(first).rejects.toMatchObject({ name: "AbortError" })
+    controller.abort()
+    await rejected
+    const second = resolvePlateMedia(value as any)
+    finish({ ok: true, blob: async () => new Blob(["image"], { type: "image/png" }) })
+    expect((await second).images).toHaveLength(1)
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 })

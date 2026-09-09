@@ -328,7 +328,7 @@ describe("TerminalPanel", () => {
 
   it("shows a running chip with the command and a Kill button", async () => {
     const onKillRun = vi.fn()
-    const runState: RunState = { blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "running" }
+    const runState: RunState = { draftId: "draft-1", blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "running" }
     renderPanel({ runState, onKillRun })
     expect(screen.getByText("python3 blk.py")).toBeInTheDocument()
     const kill = screen.getByText("Kill")
@@ -339,7 +339,7 @@ describe("TerminalPanel", () => {
   })
 
   it("streams run-output into the buffer with a command header", async () => {
-    const runState: RunState = { blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "running" }
+    const runState: RunState = { draftId: "draft-1", blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "running" }
     renderPanel({ runState })
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("start_terminal")
@@ -354,7 +354,7 @@ describe("TerminalPanel", () => {
   })
 
   it("ignores run-output for unknown run ids", async () => {
-    const runState: RunState = { blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "running" }
+    const runState: RunState = { draftId: "draft-1", blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "running" }
     renderPanel({ runState })
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("start_terminal")
@@ -368,7 +368,7 @@ describe("TerminalPanel", () => {
   })
 
   it("prints the exit line when a run completes", async () => {
-    const runState: RunState = { blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "running" }
+    const runState: RunState = { draftId: "draft-1", blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "running" }
     const { rerender } = renderPanel({ runState })
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("start_terminal")
@@ -383,7 +383,7 @@ describe("TerminalPanel", () => {
   })
 
   it("prints full output + exit line when the panel missed the stream", async () => {
-    const runState: RunState = { blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "running" }
+    const runState: RunState = { draftId: "draft-1", blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "running" }
     const { rerender } = renderPanel({ runState })
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("start_terminal")
@@ -399,7 +399,7 @@ describe("TerminalPanel", () => {
     const onInsertOutput = vi.fn()
     const onInsertFigures = vi.fn()
     const result = runResultPayload({ artifacts: [{ name: "f.png", dataUrl: "data:image/png;base64,x" }] })
-    const runState: RunState = { blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "done", result }
+    const runState: RunState = { draftId: "draft-1", blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "done", result }
     renderPanel({ runState, onInsertOutput, onInsertFigures })
     expect(screen.getByText(/exit 0/)).toBeInTheDocument()
     const insertOutput = screen.getByText("Insert output")
@@ -413,7 +413,7 @@ describe("TerminalPanel", () => {
   })
 
   it("does not offer figure insertion without artifacts", async () => {
-    const runState: RunState = { blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "done", result: runResultPayload() }
+    const runState: RunState = { draftId: "draft-1", blockId: "b1", runId: "run-1", command: "python3 blk.py", status: "done", result: runResultPayload() }
     renderPanel({ runState })
     expect(screen.queryByText("Insert figures")).toBeNull()
   })

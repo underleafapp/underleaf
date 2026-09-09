@@ -2,7 +2,7 @@
 
 Audited 2026-08-27 on branch `plate-native` at `b86dd20`.
 
-Scope: the Plate-native `/new` and `/compose` editor, text and block selection, keyboard input, block creation and reordering, Markdown behavior, fixed/floating toolbars, scrolling, responsive layouts, dialogs/menus/popovers, focus and accessibility, save feedback, outline behavior, and PDF/split mode.
+Scope: the Plate-native `/new` editor, text and block selection, keyboard input, block creation and reordering, Markdown behavior, fixed/floating toolbars, scrolling, responsive layouts, dialogs/menus/popovers, focus and accessibility, save feedback, outline behavior, and PDF/split mode.
 
 This audit reflects the current implementation after the earlier editor cleanup commits. It distinguishes current defects from issues already fixed.
 

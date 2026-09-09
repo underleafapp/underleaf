@@ -22,6 +22,7 @@ import * as agentTurnCancel from "./agent/[sessionId]/turns/[turnId]/cancel"
 import * as agentTurnSteer from "./agent/[sessionId]/turns/[turnId]/steer"
 import * as authCallback from "./auth/callback"
 import * as authDelete from "./auth/delete-account"
+import * as authDesktopExchange from "./auth/desktop-exchange"
 import * as authGoogle from "./auth/google"
 import * as authMe from "./auth/me"
 import * as authOnboarding from "./auth/onboarding-complete"
@@ -57,7 +58,6 @@ import * as templates from "./templates/index"
 import * as marketplaceTemplate from "./templates/marketplace/[id]/index"
 import * as marketplaceTemplates from "./templates/marketplace/index"
 import * as marketplaceUpvote from "./templates/marketplace/[id]/upvote"
-import * as testFetch from "./test_fetch"
 import * as title from "./title"
 import * as upload from "./uploads/[key]"
 import * as usageHistory from "./usage/history"
@@ -206,12 +206,12 @@ app.use("*", async (c, next) => {
 // Static routes are registered before parameter routes, including metadata
 // before /drafts/:id, so the Hono router cannot interpret "metadata" as an ID.
 mount("/api/health", health)
-mount("/api/test_fetch", testFetch)
 mount("/api/agent/:sessionId/turns/:turnId/cancel", agentTurnCancel, ["POST", "OPTIONS"])
 mount("/api/agent/:sessionId/turns/:turnId/steer", agentTurnSteer, ["POST", "OPTIONS"])
 mount("/api/agent", agent, ["POST", "OPTIONS"])
 mount("/api/auth/callback", authCallback, ["GET"])
 mount("/api/auth/delete-account", authDelete, ["POST", "OPTIONS"])
+mount("/api/auth/desktop-exchange", authDesktopExchange, ["POST", "OPTIONS"])
 mount("/api/auth/google", authGoogle, ["GET"])
 mount("/api/auth/me", authMe, ["GET"])
 mount("/api/auth/onboarding-complete", authOnboarding, ["POST", "OPTIONS"])

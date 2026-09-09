@@ -113,6 +113,11 @@ describe("agent protocol v3", () => {
     })
     expect(agentEventSchema.parse(finished)).toEqual(finished)
 
+    const titleUpdated = createAgentEvent("session-1", "turn-1", 4, "title_updated", {
+      title: "Photosynthesis Overview",
+    })
+    expect(agentEventSchema.parse(titleUpdated)).toEqual(titleUpdated)
+
     // Reject assistant_delta (token streaming removed in v3)
     expect(safeParseAgentEvent({
       protocolVersion: AGENT_PROTOCOL_VERSION,

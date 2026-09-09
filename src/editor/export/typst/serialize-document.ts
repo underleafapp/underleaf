@@ -205,7 +205,7 @@ function renderCoverPageSetup(options: TypstSerializeOptions): string {
 }
 
   const parts: string[] = []
-  const blockOutputs: Array<{ blockIds: string[]; output: string }> = []
+  const partBlockIds: string[][] = []
 
   // Document Cover Page if enabled
   if (coverConfig?.enabled) {
@@ -214,12 +214,13 @@ function renderCoverPageSetup(options: TypstSerializeOptions): string {
     if (rawCover) {
       const coverSetup = renderCoverPageSetup(options)
       const coverOut = `${coverSetup}\n${applyBlockFont(rawCover, resolvedCover.fontFamily)}\n#counter(page).update(1)`
-      blockOutputs.push({ blockIds: [COVER_SOURCE_ID], output: coverOut })
+      partBlockIds.push([COVER_SOURCE_ID])
       parts.push(coverOut)
     }
   }
 
   parts.push(renderPageSetup(resolvedTitle, options))
+  partBlockIds.push([])
 
   // Top-level Plate nodes
   for (let index = 0; index < value.length;) {
@@ -251,7 +252,7 @@ function renderCoverPageSetup(options: TypstSerializeOptions): string {
       out = renderNode(el, renderContext)
     }
     if (out && out.trim()) {
-      blockOutputs.push({ blockIds: ids, output: out })
+      partBlockIds.push(ids)
       parts.push(out)
     }
   }
@@ -268,12 +269,12 @@ function renderCoverPageSetup(options: TypstSerializeOptions): string {
       line += 2
     }
     const part = parts[index]
-    const block = index > 0 ? blockOutputs[index - 1] : undefined
+    const blockIds = partBlockIds[index]
     const startLine = line
     source += part
     line += part.split("\n").length - 1
-    if (block) {
-      for (const blockId of block.blockIds) {
+    if (blockIds) {
+      for (const blockId of blockIds) {
         sourceMap.push({ blockId, startLine, endLine: line })
       }
     }

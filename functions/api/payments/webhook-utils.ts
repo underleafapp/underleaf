@@ -234,8 +234,17 @@ export async function activateSubscription(env: Env, event: WebhookPayload, logg
        last_event_id = excluded.last_event_id,
        updated_at = ?
      WHERE excluded.last_event_at > COALESCE(subscriptions.last_event_at, -1)
-        OR (excluded.last_event_at = subscriptions.last_event_at
-          AND (excluded.last_event_id IS NULL OR excluded.last_event_id = subscriptions.last_event_id OR subscriptions.status != 'active'))`
+       OR (excluded.last_event_at = subscriptions.last_event_at
+          AND (
+            subscriptions.last_event_id IS NULL
+            OR excluded.last_event_id IS NULL
+            OR excluded.last_event_id = subscriptions.last_event_id
+            OR CASE subscriptions.status
+              WHEN 'pending' THEN 0 WHEN 'active' THEN 1 WHEN 'on_hold' THEN 2
+              WHEN 'past_due' THEN 3 WHEN 'failed' THEN 4
+              WHEN 'cancelled' THEN 5 WHEN 'expired' THEN 5 ELSE 6
+            END <= 1
+          ))`
   ).bind(
     crypto.randomUUID(), userId, dodoSubId, dodoCustomerIdOrNull,
     data.product_id ?? null, data.currency ?? null, data.recurring_pre_tax_amount ?? null,
@@ -243,9 +252,14 @@ export async function activateSubscription(env: Env, event: WebhookPayload, logg
     previousBilling, nextBilling, nextBilling, now,
   )
 
+  // D1 executes batch statements in order. Gate the entitlement write on the
+  // subscription state written by this event so an older webhook that loses
+  // the optimistic event-order check cannot still re-upgrade the user.
   const userStatement = env.DB.prepare(
-    "UPDATE users SET plan = 'premium', dodo_customer_id = COALESCE(?, dodo_customer_id), updated_at = ? WHERE id = ? AND deleted_at IS NULL"
-  ).bind(dodoCustomerIdOrNull, now, userId)
+    `UPDATE users SET plan = 'premium', dodo_customer_id = COALESCE(?, dodo_customer_id), updated_at = ?
+     WHERE id = ? AND deleted_at IS NULL
+       AND EXISTS (SELECT 1 FROM subscriptions WHERE dodo_subscription_id = ? AND user_id = ? AND status = 'active' AND last_event_at = ?)`
+  ).bind(dodoCustomerIdOrNull, now, userId, dodoSubId, userId, eventAt)
 
   const results = await runBatch(env.DB, [subStatement, userStatement])
   const subChanges = results[0]?.meta?.changes ?? 0
@@ -276,12 +290,23 @@ export async function deactivateSubscription(env: Env, event: WebhookPayload, su
     const eventAt = eventTimeMillis(event, now)
 
     const subStatement = env.DB.prepare(
-      "UPDATE subscriptions SET status = ?, grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ? WHERE dodo_subscription_id = ? AND (last_event_at IS NULL OR last_event_at <= ?)"
-    ).bind(subStatus, stillEntitled ? accessUntil : null, eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt)
+      `UPDATE subscriptions SET status = ?, grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ?
+       WHERE dodo_subscription_id = ?
+         AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND (
+           last_event_id IS NULL OR ? IS NULL OR last_event_id = ? OR
+           CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 WHEN 'on_hold' THEN 2 WHEN 'past_due' THEN 3 WHEN 'failed' THEN 4 WHEN 'cancelled' THEN 5 WHEN 'expired' THEN 5 ELSE 6 END <= ?
+         )))`
+    ).bind(subStatus, stillEntitled ? accessUntil : null, eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt, eventAt, event.webhook_id ?? null, event.webhook_id ?? null, 5)
 
     const userStatement = env.DB.prepare(
-      "UPDATE users SET plan = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
-    ).bind(stillEntitled ? "premium" : "free", now, sub.user_id)
+      `UPDATE users SET plan = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
+       AND EXISTS (SELECT 1 FROM subscriptions WHERE dodo_subscription_id = ? AND user_id = ? AND status = ? AND last_event_at = ?)
+       AND (? = 'premium' OR NOT EXISTS (
+         SELECT 1 FROM subscriptions AS other WHERE other.user_id = ? AND other.deleted_at IS NULL
+           AND other.dodo_subscription_id <> ? AND other.status IN ('active', 'on_hold', 'past_due')
+           AND MAX(COALESCE(other.paid_through, 0), COALESCE(other.current_period_end, 0), COALESCE(other.grace_ends_at, 0)) > ?
+       ))`
+    ).bind(stillEntitled ? "premium" : "free", now, sub.user_id, dodoSubId, sub.user_id, subStatus, eventAt, stillEntitled ? "premium" : "free", sub.user_id, dodoSubId, nowSeconds)
 
     const results = await runBatch(env.DB, [subStatement, userStatement])
     if ((results[0]?.meta?.changes ?? 0) === 0) {
@@ -305,6 +330,7 @@ export async function deactivateSubscription(env: Env, event: WebhookPayload, su
 export async function handleSubscriptionFailed(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
   const dodoSubId = getSubscriptionId(event)
   const now = Date.now()
+  const nowSeconds = Math.floor(now / 1000)
   if (!dodoSubId) {
     logger.error("Cannot handle subscription.failed without subscription_id")
     throw new Error("Cannot handle subscription.failed without subscription_id")
@@ -315,12 +341,23 @@ export async function handleSubscriptionFailed(env: Env, event: WebhookPayload, 
   if (sub) {
     const eventAt = eventTimeMillis(event, now)
     const subStatement = env.DB.prepare(
-      "UPDATE subscriptions SET status = 'failed', grace_ends_at = NULL, last_event_at = ?, last_event_id = ?, updated_at = ? WHERE dodo_subscription_id = ? AND (last_event_at IS NULL OR last_event_at <= ?)"
-    ).bind(eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt)
+      `UPDATE subscriptions SET status = 'failed', grace_ends_at = NULL, last_event_at = ?, last_event_id = ?, updated_at = ?
+       WHERE dodo_subscription_id = ?
+         AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND (
+           last_event_id IS NULL OR ? IS NULL OR last_event_id = ? OR
+           CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 WHEN 'on_hold' THEN 2 WHEN 'past_due' THEN 3 WHEN 'failed' THEN 4 WHEN 'cancelled' THEN 5 WHEN 'expired' THEN 5 ELSE 6 END <= ?
+         )))`
+    ).bind(eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt, eventAt, event.webhook_id ?? null, event.webhook_id ?? null, 4)
 
     const userStatement = env.DB.prepare(
-      "UPDATE users SET plan = 'free', updated_at = ? WHERE id = ? AND deleted_at IS NULL"
-    ).bind(now, sub.user_id)
+      `UPDATE users SET plan = 'free', updated_at = ? WHERE id = ? AND deleted_at IS NULL
+       AND EXISTS (SELECT 1 FROM subscriptions WHERE dodo_subscription_id = ? AND user_id = ? AND status = 'failed' AND last_event_at = ?)
+       AND NOT EXISTS (
+         SELECT 1 FROM subscriptions AS other WHERE other.user_id = ? AND other.deleted_at IS NULL
+           AND other.dodo_subscription_id <> ? AND other.status IN ('active', 'on_hold', 'past_due')
+           AND MAX(COALESCE(other.paid_through, 0), COALESCE(other.current_period_end, 0), COALESCE(other.grace_ends_at, 0)) > ?
+       )`
+    ).bind(now, sub.user_id, dodoSubId, sub.user_id, eventAt, sub.user_id, dodoSubId, nowSeconds)
 
     const results = await runBatch(env.DB, [subStatement, userStatement])
     if ((results[0]?.meta?.changes ?? 0) === 0) {
@@ -363,12 +400,23 @@ export async function handleSubscriptionOnHold(env: Env, event: WebhookPayload, 
     const eventAt = eventTimeMillis(event, now)
 
     const subStatement = env.DB.prepare(
-      "UPDATE subscriptions SET status = 'on_hold', grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ? WHERE dodo_subscription_id = ? AND (last_event_at IS NULL OR last_event_at <= ?)"
-    ).bind(graceEndsAt, eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt)
+      `UPDATE subscriptions SET status = 'on_hold', grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ?
+       WHERE dodo_subscription_id = ?
+         AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND (
+           last_event_id IS NULL OR ? IS NULL OR last_event_id = ? OR
+           CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 WHEN 'on_hold' THEN 2 WHEN 'past_due' THEN 3 WHEN 'failed' THEN 4 WHEN 'cancelled' THEN 5 WHEN 'expired' THEN 5 ELSE 6 END <= ?
+         )))`
+    ).bind(graceEndsAt, eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt, eventAt, event.webhook_id ?? null, event.webhook_id ?? null, 2)
 
     const userStatement = env.DB.prepare(
-      "UPDATE users SET plan = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
-    ).bind(stillEntitled ? "premium" : "free", now, sub.user_id)
+      `UPDATE users SET plan = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
+       AND EXISTS (SELECT 1 FROM subscriptions WHERE dodo_subscription_id = ? AND user_id = ? AND status = 'on_hold' AND last_event_at = ?)
+       AND (? = 'premium' OR NOT EXISTS (
+         SELECT 1 FROM subscriptions AS other WHERE other.user_id = ? AND other.deleted_at IS NULL
+           AND other.dodo_subscription_id <> ? AND other.status IN ('active', 'on_hold', 'past_due')
+           AND MAX(COALESCE(other.paid_through, 0), COALESCE(other.current_period_end, 0), COALESCE(other.grace_ends_at, 0)) > ?
+       ))`
+    ).bind(stillEntitled ? "premium" : "free", now, sub.user_id, dodoSubId, sub.user_id, eventAt, stillEntitled ? "premium" : "free", sub.user_id, dodoSubId, nowSeconds)
 
     const results = await runBatch(env.DB, [subStatement, userStatement])
     if ((results[0]?.meta?.changes ?? 0) === 0) {
@@ -419,17 +467,21 @@ export async function handlePaymentSucceeded(env: Env, event: WebhookPayload, lo
          last_event_id = ?,
          updated_at = ?
      WHERE dodo_subscription_id = ?
-       AND (last_event_at IS NULL OR last_event_at <= ?)`
+       AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND (
+         last_event_id IS NULL OR ? IS NULL OR last_event_id = ? OR
+         CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 WHEN 'on_hold' THEN 2 WHEN 'past_due' THEN 3 WHEN 'failed' THEN 4 WHEN 'cancelled' THEN 5 WHEN 'expired' THEN 5 ELSE 6 END <= ?
+       )))`
   ).bind(
     nowSeconds, nextPeriodEnd,
     nowSeconds, nextPeriodEnd,
     totalAmount, currency,
-    eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt
+    eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt, eventAt, event.webhook_id ?? null, event.webhook_id ?? null, 1
   )
 
   const userStatement = env.DB.prepare(
-    "UPDATE users SET plan = 'premium', updated_at = ? WHERE id = ? AND deleted_at IS NULL"
-  ).bind(now, sub.user_id)
+    `UPDATE users SET plan = 'premium', updated_at = ? WHERE id = ? AND deleted_at IS NULL
+     AND EXISTS (SELECT 1 FROM subscriptions WHERE dodo_subscription_id = ? AND user_id = ? AND status = 'active' AND last_event_at = ?)`
+  ).bind(now, sub.user_id, dodoSubId, sub.user_id, eventAt)
 
   const results = await runBatch(env.DB, [subStatement, userStatement])
   if ((results[0]?.meta?.changes ?? 0) === 0) {
@@ -473,12 +525,23 @@ export async function handlePaymentFailed(env: Env, event: WebhookPayload, logge
   const eventAt = eventTimeMillis(event, now)
 
   const subStatement = env.DB.prepare(
-    "UPDATE subscriptions SET status = 'past_due', grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ? WHERE dodo_subscription_id = ? AND (last_event_at IS NULL OR last_event_at <= ?)"
-  ).bind(graceEndsAt, eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt)
+    `UPDATE subscriptions SET status = 'past_due', grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ?
+     WHERE dodo_subscription_id = ?
+       AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND (
+         last_event_id IS NULL OR ? IS NULL OR last_event_id = ? OR
+         CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 WHEN 'on_hold' THEN 2 WHEN 'past_due' THEN 3 WHEN 'failed' THEN 4 WHEN 'cancelled' THEN 5 WHEN 'expired' THEN 5 ELSE 6 END <= ?
+       )))`
+  ).bind(graceEndsAt, eventAt, event.webhook_id ?? null, now, dodoSubId, eventAt, eventAt, event.webhook_id ?? null, event.webhook_id ?? null, 3)
 
   const userStatement = env.DB.prepare(
-    "UPDATE users SET plan = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
-  ).bind(stillEntitled ? "premium" : "free", now, sub.user_id)
+    `UPDATE users SET plan = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
+     AND EXISTS (SELECT 1 FROM subscriptions WHERE dodo_subscription_id = ? AND user_id = ? AND status = 'past_due' AND last_event_at = ?)
+     AND (? = 'premium' OR NOT EXISTS (
+       SELECT 1 FROM subscriptions AS other WHERE other.user_id = ? AND other.deleted_at IS NULL
+         AND other.dodo_subscription_id <> ? AND other.status IN ('active', 'on_hold', 'past_due')
+         AND MAX(COALESCE(other.paid_through, 0), COALESCE(other.current_period_end, 0), COALESCE(other.grace_ends_at, 0)) > ?
+     ))`
+  ).bind(stillEntitled ? "premium" : "free", now, sub.user_id, dodoSubId, sub.user_id, eventAt, stillEntitled ? "premium" : "free", sub.user_id, dodoSubId, nowSeconds)
 
   const results = await runBatch(env.DB, [subStatement, userStatement])
   if ((results[0]?.meta?.changes ?? 0) === 0) {
@@ -522,8 +585,13 @@ export async function handleSubscriptionUpdated(env: Env, event: WebhookPayload,
       if (sub) {
         const eventAt = eventTimeMillis(event, Date.now())
         const write = await env.DB.prepare(
-          "UPDATE subscriptions SET status = 'pending', last_event_at = ?, last_event_id = ?, updated_at = ? WHERE dodo_subscription_id = ? AND (last_event_at IS NULL OR last_event_at <= ?)"
-        ).bind(eventAt, event.webhook_id ?? null, Date.now(), dodoSubId, eventAt).run()
+          `UPDATE subscriptions SET status = 'pending', last_event_at = ?, last_event_id = ?, updated_at = ?
+           WHERE dodo_subscription_id = ?
+             AND (last_event_at IS NULL OR last_event_at < ? OR (last_event_at = ? AND (
+               last_event_id IS NULL OR ? IS NULL OR last_event_id = ? OR
+               CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 WHEN 'on_hold' THEN 2 WHEN 'past_due' THEN 3 WHEN 'failed' THEN 4 WHEN 'cancelled' THEN 5 WHEN 'expired' THEN 5 ELSE 6 END <= ?
+             )))`
+        ).bind(eventAt, event.webhook_id ?? null, Date.now(), dodoSubId, eventAt, eventAt, event.webhook_id ?? null, event.webhook_id ?? null, 0).run()
         if ((write.meta.changes ?? 0) > 0) {
           logger.info("Subscription marked pending", { userId: sub.user_id, subscriptionId: dodoSubId })
         } else {

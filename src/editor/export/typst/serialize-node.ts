@@ -287,6 +287,8 @@ function renderTable(node: TElement, ctx: TypstRenderContext): string {
   const rows = Array.isArray(node.children) ? node.children : []
   let colCount = 0
   const cellStrings: string[] = []
+  const occupiedUntil: number[] = []
+  let rowIndex = 0
   for (const row of rows) {
     const r = row as Record<string, unknown>
     if (!((r.type === "tr" || r.type === "table_row") && Array.isArray(r.children))) continue
@@ -297,16 +299,23 @@ function renderTable(node: TElement, ctx: TypstRenderContext): string {
       const cellText = tableCellContent(cell, ctx)
       const rawColSpan = Number(cell.colSpan)
       const rawRowSpan = Number(cell.rowSpan)
-      const colSpan = Number.isInteger(rawColSpan) && rawColSpan > 1 ? rawColSpan : 1
-      const rowSpan = Number.isInteger(rawRowSpan) && rawRowSpan > 1 ? rawRowSpan : 1
+      const colSpan = Number.isInteger(rawColSpan) && rawColSpan > 1 ? Math.min(rawColSpan, 100) : 1
+      const rowSpan = Number.isInteger(rawRowSpan) && rawRowSpan > 1 ? Math.min(rawRowSpan, 100) : 1
+      if (rawColSpan > 100 || rawRowSpan > 100) addDiagnostic(ctx, "Table spans above 100 were limited for PDF export.")
+      // Explicit coordinates preserve ragged rows and skip cells occupied by
+      // a preceding rowspan; implicit placement would pull the next row up.
+      while (Array.from({ length: colSpan }, (_, offset) => occupiedUntil[currentRowCols + offset] ?? 0).some((until) => until > rowIndex)) currentRowCols++
+      const columnIndex = currentRowCols
+      for (let offset = 0; offset < colSpan; offset++) occupiedUntil[columnIndex + offset] = rowIndex + rowSpan
       currentRowCols += colSpan
-      const args = tableCellStyle(cell, ctx)
+      const args = [`x: ${columnIndex}`, `y: ${rowIndex}`, ...tableCellStyle(cell, ctx)]
       if (colSpan > 1) args.push(`colspan: ${colSpan}`)
       if (rowSpan > 1) args.push(`rowspan: ${rowSpan}`)
       const content = isHeader ? `#strong[${cellText}]` : cellText
       cellStrings.push(args.length ? `table.cell(${args.join(", ")})[${content}]` : `[${content}]`)
     }
     colCount = Math.max(colCount, currentRowCols)
+    rowIndex++
   }
   if (cellStrings.length === 0) {
     addDiagnostic(ctx, "Empty table rendered as a visible placeholder.")

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 // @platejs/math ships an ESM chunk whose top-level katex CSS import cannot be
-// loaded natively by Node under Vitest (see compose.test.tsx). The markdown
+// loaded natively by Node under Vitest (see the editor-route smoke tests). The markdown
 // rules stub keeps that chunk out of the graph; these tests do not exercise
 // math rendering beyond serialization metadata.
 vi.mock("@platejs/math", async () => {

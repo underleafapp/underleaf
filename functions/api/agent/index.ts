@@ -83,6 +83,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const req: AgentRequest = parsedRequest.data
 
+  if (!env.DATA_BUCKET) {
+    return new Response(JSON.stringify({ error: "Document checkpoint storage is unavailable", code: "DOCUMENT_STORAGE_UNAVAILABLE" }), {
+      status: 503,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
+  }
+
   // Verify attachment URLs and content types if start request
   if (req.type === "start") {
     for (const attachment of req.attachments) {
@@ -156,6 +163,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     try {
       await releaseBudget(env, reservation, userPlan, userId)
     } catch {}
+  }
+
+  const loadContextForLaunch = async (reservation: Awaited<ReturnType<typeof reserveBudget>>) => {
+    try {
+      return (await getSessionV3(env.DB, userId, sessionId))?.providerContextRef
+    } catch (error) {
+      await finishAgentTurn(env.DB, { userId, sessionId, turnId, status: "failed", errorCode: "SESSION_LOAD_FAILED", errorMessage: "Could not load the conversation for this turn." }).catch(() => false)
+      await safelyReleaseBudget(reservation)
+      throw error
+    }
   }
 
   if (req.type === "start_queued") {
@@ -240,8 +257,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const { readable, writable } = new TransformStream()
     const sseWriter = createAgentSseWriter(writable.getWriter(), { sessionId, turnId }, 0)
 
-    const sessionRow = await getSessionV3(env.DB, userId, sessionId)
-    const providerContextRef = sessionRow?.providerContextRef
+    const providerContextRef = await loadContextForLaunch(budgetReservation)
 
     context.waitUntil(
       runAgentTurnWorker({
@@ -305,7 +321,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     // start below repeats this check to close the concurrent-request race.
     const existingTurn = await getAgentTurn(env.DB, userId, req.turnId)
     if (existingTurn) {
-      if (existingTurn.inputHash !== inputHash) {
+      if (existingTurn.inputHash !== inputHash || existingTurn.sessionId !== req.sessionId || existingTurn.draftId !== req.draftId) {
         return new Response(JSON.stringify({
           error: "A turn with this turnId already exists with a different request payload.",
           code: "IDEMPOTENCY_MISMATCH",
@@ -428,8 +444,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const { readable, writable } = new TransformStream()
     const sseWriter = createAgentSseWriter(writable.getWriter(), { sessionId, turnId }, 0)
 
-    const sessionRow = await getSessionV3(env.DB, userId, sessionId)
-    const providerContextRef = sessionRow?.providerContextRef
+    const providerContextRef = await loadContextForLaunch(budgetReservation)
 
     // Background execution via context.waitUntil
     context.waitUntil(
@@ -467,7 +482,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   // Resuming waiting turn (answer, compile_result, continue)
   const existingTurn = await getSessionTurn(env.DB, userId, sessionId, turnId)
-  if (!existingTurn) {
+  if (!existingTurn || (existingTurn.draftId && existingTurn.draftId !== draftId)) {
     return new Response(JSON.stringify({ error: "Turn not found", code: "TURN_NOT_FOUND" }), {
       status: 404,
       headers: { "Content-Type": "application/json", ...corsHeaders },
@@ -494,13 +509,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
-  const resumeResult = await resumeAgentTurn(env.DB, {
-    userId,
-    sessionId,
-    turnId,
-    resumeToken: req.resumeToken,
-    resumeKind: req.type,
-  })
+  let resumeResult: Awaited<ReturnType<typeof resumeAgentTurn>>
+  try {
+    resumeResult = await resumeAgentTurn(env.DB, {
+      userId,
+      sessionId,
+      turnId,
+      resumeToken: req.resumeToken,
+      resumeKind: req.type,
+    })
+  } catch (error) {
+    await safelyReleaseBudget(budgetReservation)
+    throw error
+  }
 
   if (!resumeResult.ok) {
     await safelyReleaseBudget(budgetReservation)
@@ -543,8 +564,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   // Monotonic sequence continues from existingTurn.lastEventId
   const sseWriter = createAgentSseWriter(writable.getWriter(), { sessionId, turnId }, existingTurn.lastEventId)
 
-  const sessionRow = await getSessionV3(env.DB, userId, sessionId)
-  const providerContextRef = sessionRow?.providerContextRef
+  const providerContextRef = await loadContextForLaunch(budgetReservation)
 
   const resumeInput = req.type === "answer"
     ? { type: "answer" as const, questionId: req.questionId, resumeToken: req.resumeToken, answer: req.answer }

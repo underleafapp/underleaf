@@ -101,3 +101,18 @@ describe("agent SSE lifecycle", () => {
     expect(writer.write).toHaveBeenCalledTimes(1)
   })
 })
+
+it("continues background execution when a client stops consuming SSE", async () => {
+  vi.useFakeTimers()
+  try {
+    const writer = { write: vi.fn(() => new Promise(() => {})), abort: vi.fn(async () => {}), close: vi.fn(async () => {}) } as any
+    const stream = createAgentSseWriter(writer, { sessionId: "s", turnId: "t" })
+    const sending = stream.sendEvent("turn_started", { acceptedAt: 1 })
+    await vi.advanceTimersByTimeAsync(10_000)
+    await sending
+    expect(stream.open).toBe(false)
+    await stream.sendEvent("turn_finished", { outcome: "completed" })
+    expect(stream.lastEventId).toBe(2)
+    expect(writer.write).toHaveBeenCalledTimes(1)
+  } finally { vi.useRealTimers() }
+})

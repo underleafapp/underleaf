@@ -529,27 +529,24 @@ describe("runCodeBlock", () => {
 
   it("starts a captured run and returns run_id + file_path + short command", () => {
     const ctx = makeBlockCtx()
-    const result = runCodeBlock(ctx, { blockId: "my block!", code: "print(1)", language: "python", args: "", draftTitle: "Lab Report", blockName: "Plot" })
+    const result = runCodeBlock(ctx, { draftId: "draft-1", blockId: "my block!", code: "print(1)", language: "python", args: "" })
     expect(ctx.runs.start).toHaveBeenCalledTimes(1)
     const request = ctx.runs.start.mock.calls[0][0]
-    expect(request.command).toBe("python3 'Plot.py'")
-    expect(request.cwd).toBe(path.join(ctx.runsDir, "Lab_Report", "Plot"))
+    expect(request.command).toBe("python3 'my_block_.py'")
+    expect(request.cwd).toBe(path.join(ctx.runsDir, "draft-1", "my_block_"))
     expect(request.shell).toBe("/bin/zsh")
     expect(request.timeoutMs).toBe(60_000)
     expect(request.onOutput).toBeTypeOf("function")
     expect(request.onResult).toBeTypeOf("function")
     expect(typeof result.run_id).toBe("string")
-    expect(result.file_path).toContain("Plot.py")
-    expect(result.command).toBe("python3 'Plot.py'")
+    expect(result.file_path).toContain("my_block_.py")
+    expect(result.command).toBe("python3 'my_block_.py'")
     expect(ctx.pty.write).not.toHaveBeenCalled()
   })
 
-  it("falls back to untitled/blockId slugs when draftTitle/blockName are missing", () => {
+  it("requires an immutable draft id", () => {
     const ctx = makeBlockCtx()
-    runCodeBlock(ctx, { blockId: "b2", code: "x", language: "python", args: "" })
-    const request = ctx.runs.start.mock.calls[0][0]
-    expect(request.cwd).toBe(path.join(ctx.runsDir, "untitled", "b2"))
-    expect(request.command).toBe("python3 'b2.py'")
+    expect(() => runCodeBlock(ctx, { blockId: "b2", code: "x", language: "python", args: "" })).toThrow('Missing or invalid "draftId" argument')
   })
 
   it("uses immutable draft and block ids when supplied", () => {
@@ -566,14 +563,15 @@ describe("runCodeBlock", () => {
     expect(ctx.runs.start.mock.calls[0][0].cwd).toBe(path.join(ctx.runsDir, "draft-a", "block-a"))
   })
 
-  it("streams output and results to the renderer via the send port", () => {
+  it("streams output, cleans its workspace, then reports the result", async () => {
     const ctx = makeBlockCtx()
-    const { run_id } = runCodeBlock(ctx, { blockId: "b", code: "print(1)", language: "python", args: "" })
+    const { run_id } = runCodeBlock(ctx, { draftId: "draft", blockId: "b", code: "print(1)", language: "python", args: "" })
     const request = ctx.runs.start.mock.calls[0][0]
     request.onOutput("hello\n")
     expect(ctx.send).toHaveBeenCalledWith("run-output", { run_id, data: Buffer.from("hello\n").toString("base64") })
     const result = { exitCode: 0, timedOut: false, stdout: "hello\n", stderr: "", durationMs: 12, artifacts: [] }
-    request.onResult(result)
+    await request.onResult(result)
+    expect(ctx.fs.rm).toHaveBeenCalledWith(path.join(ctx.runsDir, "draft", "b"), { recursive: true, force: true })
     expect(ctx.send).toHaveBeenCalledWith("run-result", { run_id, language: "python", ...result })
   })
 
@@ -582,21 +580,21 @@ describe("runCodeBlock", () => {
     ctx.runs.start.mockImplementation(() => {
       throw new Error("A code run is already in progress")
     })
-    expect(() => runCodeBlock(ctx, { blockId: "b", code: "x", language: "python", args: "" })).toThrow(
+    expect(() => runCodeBlock(ctx, { draftId: "draft", blockId: "b", code: "x", language: "python", args: "" })).toThrow(
       "A code run is already in progress",
     )
   })
 
   it("validates code/language/args arguments", () => {
     const ctx = makeBlockCtx()
-    expect(() => runCodeBlock(ctx, { blockId: "b", code: "x" })).toThrow('Missing or invalid "code"/"language"/"args" arguments')
-    expect(() => runCodeBlock(ctx, { blockId: "b", language: "python", args: "" })).toThrow('Missing or invalid "code"/"language"/"args" arguments')
+    expect(() => runCodeBlock(ctx, { draftId: "draft", blockId: "b", code: "x" })).toThrow('Missing or invalid "code"/"language"/"args" arguments')
+    expect(() => runCodeBlock(ctx, { draftId: "draft", blockId: "b", language: "python", args: "" })).toThrow('Missing or invalid "code"/"language"/"args" arguments')
     expect(ctx.runs.start).not.toHaveBeenCalled()
   })
 
   it("keeps the sanitized block dir inside runsDir", () => {
     const ctx = makeBlockCtx()
-    const { file_path } = runCodeBlock(ctx, { blockId: "../evil", code: "x", language: "python", args: "" })
+    const { file_path } = runCodeBlock(ctx, { draftId: "draft", blockId: "../evil", code: "x", language: "python", args: "" })
     const resolved = path.resolve(file_path)
     expect(resolved.startsWith(path.resolve(ctx.runsDir) + path.sep)).toBe(true)
     expect(path.basename(path.dirname(file_path))).toBe(".._evil")
@@ -622,20 +620,19 @@ describe("killCodeBlockRun", () => {
 describe("cleanupCodeBlock", () => {
   it("removes the run workspace recursively", async () => {
     const ctx = makeCtx()
-    await cleanupCodeBlock(ctx, { blockId: "b1", draftTitle: "Lab", blockName: "Plot" })
-    expect(ctx.fs.rm).toHaveBeenCalledWith(path.join("/Documents/Underleaf/Runs", "Lab", "Plot"), { recursive: true, force: true })
+    await cleanupCodeBlock(ctx, { draftId: "draft", blockId: "b1" })
+    expect(ctx.fs.rm).toHaveBeenCalledWith(path.join("/Documents/Underleaf/Runs", "draft", "b1"), { recursive: true, force: true })
   })
 
-  it("falls back to untitled/blockId slugs when names are missing", async () => {
+  it("rejects cleanup without an immutable draft id", async () => {
     const ctx = makeCtx()
-    await cleanupCodeBlock(ctx, { blockId: "b1" })
-    expect(ctx.fs.rm).toHaveBeenCalledWith(path.join("/Documents/Underleaf/Runs", "untitled", "b1"), { recursive: true, force: true })
+    await expect(cleanupCodeBlock(ctx, { blockId: "b1" })).rejects.toThrow('Missing or invalid "draftId" argument')
   })
 
   it("wraps fs errors", async () => {
     const ctx = makeCtx()
     ctx.fs.rm.mockRejectedValue(new Error("EPERM"))
-    await expect(cleanupCodeBlock(ctx, { blockId: "b1" })).rejects.toThrow("Failed to clean up code block: EPERM")
+    await expect(cleanupCodeBlock(ctx, { draftId: "draft", blockId: "b1" })).rejects.toThrow("Failed to clean up code block: EPERM")
   })
 })
 
@@ -1148,7 +1145,7 @@ describe("dispatch", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "code-blocks-dispatch-"))
     try {
       ctx.runsDir = dir
-      const result = await dispatch(ctx, "run_code_block", { blockId: "b", code: "x", language: "python", args: "" })
+      const result = await dispatch(ctx, "run_code_block", { draftId: "draft", blockId: "b", code: "x", language: "python", args: "" })
       expect(result).toMatchObject({ run_id: expect.any(String), file_path: expect.any(String), command: expect.stringContaining("python3") })
     } finally {
       rmSync(dir, { recursive: true, force: true })

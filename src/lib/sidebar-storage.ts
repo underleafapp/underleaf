@@ -20,6 +20,14 @@ function getUserScopedKey(baseKey: string): string {
   }
 }
 
+function mayReadLegacyLocalState(): boolean {
+  try {
+    return !useAuthStore.getState().user?.id
+  } catch {
+    return true
+  }
+}
+
 export function useSidebarWidth() {
   const [width, setWidthState] = useState<number>(() => getSidebarWidth())
 
@@ -53,7 +61,8 @@ function safeLocalStorageGet<T>(key: string, fallback: T): T {
   if (typeof localStorage === "undefined") return fallback
   try {
     const scopedKey = getUserScopedKey(key)
-    const raw = localStorage.getItem(scopedKey) ?? (scopedKey !== key ? localStorage.getItem(key) : null)
+    const raw = localStorage.getItem(scopedKey)
+      ?? (scopedKey !== key && mayReadLegacyLocalState() ? localStorage.getItem(key) : null)
     if (!raw) return fallback
     return JSON.parse(raw) as T
   } catch {

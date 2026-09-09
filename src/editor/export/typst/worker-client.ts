@@ -1,4 +1,5 @@
 import type { CompileResult } from "@/lib/typst"
+import { useCompileStore, type EngineStatus } from "@/lib/compile-store"
 import { CompileError } from "@/lib/compile-errors"
 import type { Value, TypstSerializeOptions } from "./types"
 import type { SerializeDocumentResult } from "./serialize-document"
@@ -35,7 +36,7 @@ interface WorkerResponse {
   id: number
   ok: boolean
   result?: CompileResult | SerializeDocumentResult | { pdf: Uint8Array<ArrayBuffer> }
-  error?: { name: string; message: string; kind?: string; details?: string; diagnostics?: CompileResult["diagnostics"] }
+  error?: { name: string; message: string; kind?: string; details?: string; sourceMap?: SourceMapEntry[]; elapsedMs?: number; initWaitMs?: number; engineWasReady?: boolean; diagnostics?: CompileResult["diagnostics"] }
 }
 
 let worker: Worker | null = null
@@ -45,7 +46,11 @@ const pending = new Map<number, {
   reject: (reason: unknown) => void
 }>()
 
+const watchdogs = new Map<number, ReturnType<typeof setTimeout>>()
+
 function failPending(error: Error): void {
+  for (const timer of watchdogs.values()) clearTimeout(timer)
+  watchdogs.clear()
   for (const request of pending.values()) request.reject(error)
   pending.clear()
 }
@@ -54,8 +59,28 @@ function getWorker(): Worker {
   if (typeof Worker === "undefined") throw new Error("Worker unavailable")
   if (worker) return worker
   worker = new Worker(new URL("./compile-worker.ts", import.meta.url), { type: "module" })
-  worker.addEventListener("message", (event: MessageEvent<WorkerResponse>) => {
+  const instance = worker
+  worker.addEventListener("message", (event: MessageEvent<WorkerResponse | { type: "engine_state"; status: EngineStatus; progress: number | null } | { type: "started"; id: number }>) => {
+    if (worker !== instance) return
     const message = event.data
+    if ("type" in message) {
+      if (message.type === "engine_state") {
+        useCompileStore.setState({ engineStatus: message.status, engineProgress: message.progress })
+      } else if (message.type === "started") {
+        if (!watchdogs.has(message.id)) {
+          watchdogs.set(message.id, setTimeout(() => {
+            if (worker !== instance) return
+            instance.terminate()
+            worker = null
+            failPending(new CompileError("The PDF engine stopped responding. Please retry.", { kind: "timeout" }))
+            useCompileStore.setState({ engineStatus: "idle", engineProgress: null })
+          }, 120_000))
+        }
+      }
+      return
+    }
+    clearTimeout(watchdogs.get(message.id))
+    watchdogs.delete(message.id)
     const request = pending.get(message?.id)
     if (!request) return
     pending.delete(message.id)
@@ -63,9 +88,11 @@ function getWorker(): Worker {
     else request.reject(errorFromWorker(message.error ?? { name: "Error", message: "Typst worker failed" }))
   })
   worker.addEventListener("error", () => {
+    if (worker !== instance) return
     failPending(new Error("Typst worker failed"))
     worker?.terminate()
     worker = null
+    useCompileStore.setState({ engineStatus: "idle", engineProgress: null })
   })
   return worker
 }
@@ -76,6 +103,10 @@ function errorFromWorker(error: NonNullable<WorkerResponse["error"]>): Error {
       kind: error.kind as CompileError["kind"],
       details: error.details,
       diagnostics: error.diagnostics,
+      sourceMap: error.sourceMap,
+      elapsedMs: error.elapsedMs,
+      initWaitMs: error.initWaitMs,
+      engineWasReady: error.engineWasReady,
     })
   }
   if (error.name === "AbortError") return new DOMException(error.message, "AbortError")
@@ -85,6 +116,7 @@ function errorFromWorker(error: NonNullable<WorkerResponse["error"]>): Error {
 }
 
 function request<T>(message: WorkerRequest, transfer: Transferable[] = [], signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) return Promise.reject(new DOMException("Compilation aborted", "AbortError"))
   let instance: Worker
   try {
     instance = getWorker()
@@ -92,18 +124,22 @@ function request<T>(message: WorkerRequest, transfer: Transferable[] = [], signa
     return Promise.reject(error)
   }
   return new Promise<T>((resolve, reject) => {
+    const cleanup = () => {
+      signal?.removeEventListener("abort", onAbort)
+    }
     const onAbort = () => {
       if (!pending.delete(message.id)) return
-      instance.postMessage({ type: "cancel", id: message.id } satisfies WorkerRequest)
+      cleanup()
+      try { instance.postMessage({ type: "cancel", id: message.id } satisfies WorkerRequest) } catch { /* already stopped */ }
       reject(new DOMException("Compilation aborted", "AbortError"))
     }
     pending.set(message.id, {
       resolve: (result) => {
-        signal?.removeEventListener("abort", onAbort)
+        cleanup()
         resolve(result as T)
       },
       reject: (error) => {
-        signal?.removeEventListener("abort", onAbort)
+        cleanup()
         reject(error)
       },
     })
@@ -113,7 +149,7 @@ function request<T>(message: WorkerRequest, transfer: Transferable[] = [], signa
       instance.postMessage(message, transfer)
     } catch (error) {
       pending.delete(message.id)
-      signal?.removeEventListener("abort", onAbort)
+      cleanup()
       reject(error)
     }
   })
@@ -207,4 +243,5 @@ export function resetTypstWorker(): void {
   failPending(new Error("Typst worker reset"))
   worker?.terminate()
   worker = null
+  useCompileStore.setState({ engineStatus: "idle", engineProgress: null })
 }

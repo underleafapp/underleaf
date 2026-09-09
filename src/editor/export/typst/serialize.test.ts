@@ -415,3 +415,27 @@ describe("plateToTypst", () => {
     for (const type of TYPST_BLOCK_TYPES) expect(typeof typstNodeRenderers[type]).toBe("function")
   })
 })
+
+describe("source map audit regressions", () => {
+  it("maps a cover to its rendered source rather than the body page setup", () => {
+    const result = plateToTypst([{ id: "body", type: "p", children: [{ text: "Body text" }] }] as any, { publishing: { coverPage: { enabled: true, title: "Unique cover title" } } } as any)
+    const cover = result.sourceMap.find((entry) => entry.blockId === "__cover__")!
+    const lines = result.source.split("\n")
+    expect(lines.slice(cover.startLine - 1, cover.endLine).join("\n")).toContain("Unique cover title")
+    const body = result.sourceMap.find((entry) => entry.blockId === "body")!
+    expect(lines.slice(body.startLine - 1, body.endLine).join("\n")).toBe("Body text")
+  })
+})
+
+it("preserves ragged table rows and cells below rowspans", () => {
+  const cell = (text: string, extra = {}) => ({ type: "td", ...extra, children: [{ type: "p", children: [{ text }] }] })
+  const source = plateToTypst([{ id: "table", type: "table", children: [
+    { type: "tr", children: [cell("A", { rowSpan: 2 }), cell("B")] },
+    { type: "tr", children: [cell("C")] },
+    { type: "tr", children: [cell("D")] },
+    { type: "tr", children: [cell("E"), cell("F")] },
+  ] }] as any).source
+  expect(source).toContain("table.cell(x: 1, y: 1)[C]")
+  expect(source).toContain("table.cell(x: 0, y: 2)[D]")
+  expect(source).toContain("table.cell(x: 0, y: 3)[E]")
+})

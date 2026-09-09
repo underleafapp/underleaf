@@ -36,7 +36,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       await context.env.DATA_BUCKET.delete(stale)
       deleted += stale.length
     }
-    cursor = page.cursor
+    cursor = page.truncated ? page.cursor : undefined
   } while (cursor)
   return json({ success: true, deleted }, 200, cors)
 }

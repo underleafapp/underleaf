@@ -4,7 +4,7 @@ import { externalHttpUrl, isTrustedRendererNavigation } from "./navigation"
 describe("renderer navigation policy", () => {
   it("allows routes on the trusted dev origin", () => {
     expect(isTrustedRendererNavigation(
-      "http://127.0.0.1:5173/compose?draft=1#page",
+      "http://127.0.0.1:5173/new?draft=1#page",
       "http://127.0.0.1:5173",
     )).toBe(true)
   })

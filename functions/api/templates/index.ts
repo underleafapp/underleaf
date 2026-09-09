@@ -51,7 +51,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const userId = sessionUser.user.id
 
   try {
-    const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_TEMPLATE_SIZE + 64 * 1024)
+    const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_TEMPLATE_SIZE + 64 * 1024, cors)
     if (!parsed.ok) return parsed.response
     const body = parsed.body
 

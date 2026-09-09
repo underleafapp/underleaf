@@ -1,4 +1,5 @@
 import { compileEquationPreview, compileToPdf, warmTypstEngine } from "@/lib/typst"
+import { useCompileStore } from "@/lib/compile-store"
 import { CompileError } from "@/lib/compile-errors"
 import { CONTENT_SCHEMA } from "@/editor/document/schema"
 import { plateToTypst } from "./serialize-document"
@@ -41,29 +42,37 @@ interface CompileResponse {
   id: number
   ok: boolean
   result?: unknown
-  error?: { name: string; message: string; kind?: string; details?: string; diagnostics?: unknown[] }
+  error?: { name: string; message: string; kind?: string; details?: string; sourceMap?: SourceMapEntry[]; elapsedMs?: number; initWaitMs?: number; engineWasReady?: boolean; diagnostics?: unknown[] }
 }
 
 const scope = self as unknown as {
-  postMessage: (message: CompileResponse, transfer?: Transferable[]) => void
+  postMessage: (message: CompileResponse | { type: "engine_state"; status: string; progress: number | null } | { type: "started"; id: number }, transfer?: Transferable[]) => void
   onmessage: ((event: MessageEvent<WorkerMessage>) => void) | null
 }
 
 let running = false
 let activeMessage: WorkerMessage | null = null
 let activeController: AbortController | null = null
-let pendingCompile: CompileMessage | null = null
-let pendingPrepare: PrepareMessage | null = null
-let pendingEquation: EquationMessage | null = null
-const cancelled = new Set<number>()
+// Queueing preserves independent exports, but each message can retain a full
+// Typst source and transferred image buffers. Keep the backlog small so a
+// missing abort signal cannot turn into unbounded worker memory or latency.
+const MAX_QUEUE_DEPTH = 8
+const queue: Array<CompileMessage | EquationMessage | PrepareMessage> = []
+
+// A worker has its own Zustand store; forward engine state to the UI realm.
+useCompileStore.subscribe((state, previous) => {
+  if (state.engineStatus !== previous.engineStatus || state.engineProgress !== previous.engineProgress) {
+    scope.postMessage({ type: "engine_state", status: state.engineStatus, progress: state.engineProgress })
+  }
+})
 
 function send(response: CompileResponse, transfer: Transferable[] = []): void {
-  if (!cancelled.has(response.id)) scope.postMessage(response, transfer)
+  scope.postMessage(response, transfer)
 }
 
 function serializeError(error: unknown): NonNullable<CompileResponse["error"]> {
   return error instanceof CompileError
-    ? { name: error.name, message: error.message, kind: error.kind, details: error.details, diagnostics: error.diagnostics }
+    ? { name: error.name, message: error.message, kind: error.kind, details: error.details, diagnostics: error.diagnostics, sourceMap: error.sourceMap, elapsedMs: error.elapsedMs, initWaitMs: error.initWaitMs, engineWasReady: error.engineWasReady }
     : { name: error instanceof Error ? error.name : "Error", message: error instanceof Error ? error.message : String(error) }
 }
 
@@ -88,9 +97,10 @@ async function process(message: CompileMessage | EquationMessage | PrepareMessag
   activeMessage = message
   activeController = new AbortController()
   const signal = activeController.signal
+  scope.postMessage({ type: "started", id: message.id })
   try {
     if (message.type === "equation") {
-      const pdf = await compileEquationPreview(message.equation, message.isBlock)
+      const pdf = await compileEquationPreview(message.equation, message.isBlock, signal)
       send({ id: message.id, ok: true, result: { pdf } }, [pdf.buffer])
       return
     }
@@ -121,17 +131,11 @@ async function process(message: CompileMessage | EquationMessage | PrepareMessag
   } catch (error) {
     send({ id: message.id, ok: false, error: serializeError(error) })
   } finally {
-    cancelled.delete(message.id)
     running = false
     activeMessage = null
     activeController = null
-    const next = pendingCompile ?? pendingPrepare ?? pendingEquation
-    if (next) {
-      if (next.type === "compile") pendingCompile = null
-      else if (next.type === "prepare") pendingPrepare = null
-      else pendingEquation = null
-      void process(next)
-    }
+    const next = queue.shift()
+    if (next) void process(next)
   }
 }
 
@@ -139,47 +143,35 @@ scope.onmessage = (event: MessageEvent<WorkerMessage>) => {
   const message = event.data
   if (!message || typeof message.id !== "number") return
   if (message.type === "cancel") {
-    cancelled.add(message.id)
-    if (activeMessage?.id === message.id) {
-      activeController?.abort()
-    }
-    if (pendingCompile?.id === message.id) pendingCompile = null
-    if (pendingPrepare?.id === message.id) pendingPrepare = null
-    if (pendingEquation?.id === message.id) pendingEquation = null
+    if (activeMessage?.id === message.id) activeController?.abort()
+    const index = queue.findIndex((queued) => queued.id === message.id)
+    if (index !== -1) queue.splice(index, 1)
     return
   }
   if (message.type === "warm") {
+    scope.postMessage({ type: "started", id: message.id })
     void warmTypstEngine().then(
       () => send({ id: message.id, ok: true, result: undefined }),
       (error) => send({ id: message.id, ok: false, error: serializeError(error) }),
-    ).finally(() => cancelled.delete(message.id))
+    )
     return
   }
   if (running) {
-    if (message.type === "compile") {
-      if (pendingCompile) {
-        send({ id: pendingCompile.id, ok: false, error: { name: "AbortError", message: "Compilation superseded" } })
-      }
-      pendingCompile = message
-      if (activeMessage?.type === "compile") {
-        activeController?.abort()
-      }
+    // Preview callers cancel their own obsolete revisions. Independent exports,
+    // agent verification, and equation previews must all retain their results.
+    if (queue.length >= MAX_QUEUE_DEPTH) {
+      send({
+        id: message.id,
+        ok: false,
+        error: {
+          name: "QueueFullError",
+          message: "The PDF compilation queue is busy. Please wait for active exports to finish and try again.",
+        },
+      })
       return
     }
-    if (message.type === "prepare") {
-      if (pendingPrepare) {
-        send({ id: pendingPrepare.id, ok: false, error: { name: "AbortError", message: "Compilation superseded" } })
-      }
-      pendingPrepare = message
-      return
-    }
-    if (message.type === "equation") {
-      if (pendingEquation) {
-        send({ id: pendingEquation.id, ok: false, error: { name: "AbortError", message: "Compilation superseded" } })
-      }
-      pendingEquation = message
-      return
-    }
+    queue.push(message)
+    return
   }
   void process(message)
 }

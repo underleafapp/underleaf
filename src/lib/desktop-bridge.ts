@@ -20,8 +20,17 @@ export function on(channel: string, callback: (payload: unknown) => void): () =>
 export async function openExternal(url: string): Promise<void> {
   const api = getApi()
   if (!api) {
-    window.open(url, "_blank")
+    // Do not give a third-party payment/help/documentation page a handle it
+    // can use to navigate the editor tab.
+    const popup = window.open(url, "_blank", "noopener,noreferrer")
+    if (popup) popup.opener = null
     return
   }
   return api.openExternal(url)
+}
+
+/** Tell Electron that the renderer has installed its one-time auth callback listener. */
+export async function authListenerReady(): Promise<void> {
+  const api = getApi()
+  if (api) await api.authListenerReady()
 }

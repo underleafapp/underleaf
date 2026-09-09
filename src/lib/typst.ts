@@ -611,7 +611,7 @@ export async function compileToPdf(
   return compileCore(typstSource, CompileFormatEnum.pdf, images, signal, sourceMap)
 }
 
-export async function compileEquationPreview(equation: string, isBlock: boolean): Promise<Uint8Array<ArrayBuffer>> {
+export async function compileEquationPreview(equation: string, isBlock: boolean, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
   if (!equation.trim()) throw new Error("Empty equation")
   const converted = convertLatexToTypstMath(equation)
   const eq = converted.includes("//") ? `$ ${converted}\n$` : isBlock ? `$ ${converted} $` : `$${converted}$`
@@ -621,6 +621,6 @@ export async function compileEquationPreview(equation: string, isBlock: boolean)
     `#show math.equation: set text(font: ("New Computer Modern Math", "Latin Modern Math"))`,
     eq,
   ].join("\n")
-  const result = await compileToPdf(source)
+  const result = await compileToPdf(source, undefined, signal)
   return result.pdf
 }

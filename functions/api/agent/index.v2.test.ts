@@ -458,3 +458,31 @@ describe("agent endpoint v3 lifecycle", () => {
     })
   })
 })
+
+it("releases the reservation if consuming a resume token throws", async () => {
+  await expect(runRequest({ protocolVersion: 3, type: "compile_result", sessionId: "session-1", draftId: "draft-1", turnId: "turn-1", resumeToken: "resume-1", ok: false, diagnostics: [] }, {
+    configure: () => { mocks.resumeAgentTurn.mockRejectedValueOnce(new Error("D1 unavailable")) },
+  })).rejects.toThrow("D1 unavailable")
+  expect(mocks.releaseBudget).toHaveBeenCalledOnce()
+  expect(mocks.runAgentTurnWorker).not.toHaveBeenCalled()
+})
+
+it("compensates a created turn and releases budget when session loading fails", async () => {
+  await expect(runRequest({ protocolVersion: 3, type: "start", sessionId: "session-1", draftId: "draft-1", turnId: "turn-1", savedDraftVersion: 1, baseDigest: "1234abcd", message: "Hello", attachments: [], document: initialDoc }, {
+    configure: () => { mocks.getSessionV3.mockRejectedValueOnce(new Error("D1 unavailable")) },
+  })).rejects.toThrow("D1 unavailable")
+  expect(mocks.releaseBudget).toHaveBeenCalledOnce()
+  expect(mocks.finishAgentTurn).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ status: "failed", errorCode: "SESSION_LOAD_FAILED" }))
+  expect(mocks.runAgentTurnWorker).not.toHaveBeenCalled()
+})
+
+it("rejects unavailable checkpoint storage before charging or creating a turn", async () => {
+  setup()
+  const response = await onRequestPost({
+    request: request({ protocolVersion: 3, type: "start", sessionId: "session-1", draftId: "draft-1", turnId: "turn-1", savedDraftVersion: 1, baseDigest: "1234abcd", message: "Hello", document: initialDoc }),
+    env: { DB: {} }, data: { logger: {} }, waitUntil: vi.fn(),
+  } as any)
+  expect(response.status).toBe(503)
+  expect(mocks.reserveBudget).not.toHaveBeenCalled()
+  expect(mocks.startAgentTurn).not.toHaveBeenCalled()
+})

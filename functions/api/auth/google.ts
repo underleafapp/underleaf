@@ -8,6 +8,7 @@ interface Env {
 }
 
 export const OAUTH_STATE_COOKIE = "__oauth_state"
+const PKCE_S256_RE = /^[A-Za-z0-9_-]{43}$/
 
 function serializeStateCookie(value: string, request: Request): string {
   const parts = [`${OAUTH_STATE_COOKIE}=${value}`, "Path=/api/auth", "HttpOnly", "SameSite=Lax", "Max-Age=600"]
@@ -29,13 +30,25 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     return new Response("Internal server error", { status: 500 })
   }
 
+  const url = new URL(request.url)
+  const desktopChallenge = url.searchParams.get("desktop_challenge")
+  const desktopState = url.searchParams.get("desktop_state")
+  if ((desktopChallenge === null) !== (desktopState === null)
+    || (desktopChallenge !== null && (!PKCE_S256_RE.test(desktopChallenge) || !PKCE_S256_RE.test(desktopState!)))) {
+    return new Response("Invalid desktop OAuth parameters", { status: 400 })
+  }
+
   const state = crypto.randomUUID()
   // Bind the provider callback to the browser that initiated this flow. KV
   // alone is not sufficient: an attacker can otherwise start a flow for their
   // own Google account and send the callback URL to a victim.
   const browserBinding = crypto.randomUUID()
   try {
-    await env.AGENT_SESSIONS.put(`auth_state:${state}`, browserBinding, { expirationTtl: 600 })
+    await env.AGENT_SESSIONS.put(
+      `auth_state:${state}`,
+      JSON.stringify({ browserBinding, desktopChallenge, desktopState }),
+      { expirationTtl: 600 },
+    )
   } catch (err) {
     console.error("[auth/google] failed to store OAuth state:", err)
     return new Response("Internal server error", { status: 500 })
@@ -51,12 +64,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     prompt: "consent",
   })
 
-  const url = `https://accounts.google.com/o/oauth2/v2/auth?${params}`
+  const googleUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params}`
 
   return new Response(null, {
     status: 302,
     headers: {
-      Location: url,
+      Location: googleUrl,
       "Set-Cookie": serializeStateCookie(browserBinding, request),
     },
   })

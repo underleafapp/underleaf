@@ -15,6 +15,8 @@ interface SessionListItem {
   draftId?: string
 }
 
+const MAX_SESSION_OFFSET = 10_000
+
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
@@ -39,10 +41,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const url = new URL(request.url)
-    const limitParam = parseInt(url.searchParams.get("limit") || "100", 10)
-    const offsetParam = parseInt(url.searchParams.get("offset") || "0", 10)
+    const limitParam = Number(url.searchParams.get("limit") || "100")
+    const offsetParam = Number(url.searchParams.get("offset") || "0")
     const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 100, 1), 500)
-    const offset = Math.max(Number.isFinite(offsetParam) ? offsetParam : 0, 0)
+    // OFFSET forces SQLite to walk and discard preceding rows. The client
+    // never paginates this endpoint beyond its 500-session view, so cap a
+    // caller-controlled offset to keep a cheap authenticated request from
+    // becoming an unbounded D1 scan.
+    const offset = Math.min(Math.max(Number.isFinite(offsetParam) ? Math.floor(offsetParam) : 0, 0), MAX_SESSION_OFFSET)
     const draftId = url.searchParams.get("draftId")
 
     const query = draftId

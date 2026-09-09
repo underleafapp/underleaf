@@ -394,6 +394,23 @@ describe("marketplace/index onRequestPost", () => {
     expect(response.status).toBe(400)
   })
 
+  it("returns 400 for malformed JSON or non-string publish identifiers", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "a@b.com", name: "Premium User", plan: "premium" },
+    } as any)
+    const base = { env: { DB: { prepare: vi.fn() } as unknown as D1Database, AGENT_SESSIONS: {} as KVNamespace }, data: { logger: mockLogger() }, params: {}, waitUntil: vi.fn() }
+    const malformed = await onRequestPost({
+      ...base,
+      request: new Request("https://example.com/api/templates/marketplace", { method: "POST", body: "{" }),
+    } as any)
+    expect(malformed.status).toBe(400)
+    const wrongId = await onRequestPost({
+      ...base,
+      request: new Request("https://example.com/api/templates/marketplace", { method: "POST", body: JSON.stringify({ id: { nested: true }, name: "Bad", content: [] }) }),
+    } as any)
+    expect(wrongId.status).toBe(400)
+  })
+
   it("creates template for premium user", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValueOnce({
       user: { id: "u1", email: "a@b.com", name: "Premium User", plan: "premium", avatar_url: "https://avatars.com/u1" },
@@ -448,8 +465,8 @@ describe("marketplace/index onRequestPost", () => {
     } as any
 
     const response = await onRequestPost(ctx)
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(413)
     const body = await response.json()
-    expect(body.error).toContain("limit")
+    expect(body.error).toContain("too large")
   })
 })

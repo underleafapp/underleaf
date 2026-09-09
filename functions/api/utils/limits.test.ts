@@ -40,6 +40,19 @@ describe("readJsonBody", () => {
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.response.status).toBe(400)
   })
+
+  it("preserves caller CORS headers on parsing errors", async () => {
+    const req = new Request("https://example.com", { method: "POST", body: "not json" })
+    const result = await readJsonBody(req, 1024, {
+      "Access-Control-Allow-Origin": "null",
+      "Access-Control-Allow-Credentials": "true",
+    })
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.response.headers.get("Access-Control-Allow-Origin")).toBe("null")
+      expect(result.response.headers.get("Access-Control-Allow-Credentials")).toBe("true")
+    }
+  })
 })
 
 describe("serializedSize", () => {

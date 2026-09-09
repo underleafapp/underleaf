@@ -124,7 +124,8 @@ export async function getActiveSessionTurn(
   const row = await db.prepare(
     `SELECT * FROM chat_turns_v3
      WHERE user_id = ? AND session_id = ?
-       AND status IN ('queued', 'running', 'waiting_user', 'waiting_compile', 'waiting_continue')
+       AND (status IN ('queued', 'running', 'waiting_user', 'waiting_compile', 'waiting_continue')
+         OR (status = 'completed' AND acknowledged_at IS NULL))
      ORDER BY updated_at DESC LIMIT 1`,
   ).bind(userId, sessionId).first<Record<string, unknown>>()
   return row ? mapAgentTurnRowV3(row) : null
@@ -316,7 +317,8 @@ export async function renewAgentTurnLease(
      WHERE user_id = ?
        AND turn_id = ?
        AND lease_id = ?
-       AND status = 'running'`,
+       AND status = 'running'
+       AND cancel_requested = 0`,
   ).bind(expiresSec, userId, turnId, leaseId).run()
 
   const changes = (res as { meta?: { changes?: number } } | undefined)?.meta?.changes
@@ -360,6 +362,7 @@ export async function setAgentTurnWaiting(
        AND session_id = ?
        AND turn_id = ?
        AND status = 'running'
+       AND cancel_requested = 0
        AND lease_id = ?`,
   ).bind(
     input.status,
@@ -493,10 +496,10 @@ export async function finishAgentTurn(
           AND (
             ? != 'completed'
             OR
-            NOT EXISTS (
+            (cancel_requested = 0 AND NOT EXISTS (
               SELECT 1 FROM chat_turn_steers_v3
               WHERE user_id = ? AND session_id = ? AND target_turn_id = ? AND status = 'accepted'
-            )
+            ))
           )`,
     ).bind(
       input.status,
@@ -699,9 +702,10 @@ export async function acknowledgeAgentTurn(
 ): Promise<boolean> {
   const res = await db.prepare(
     `UPDATE chat_turns_v3
-     SET acknowledged_at = unixepoch(),
-         updated_at = unixepoch()
-     WHERE user_id = ? AND session_id = ? AND turn_id = ?`,
+     SET acknowledged_at = COALESCE(acknowledged_at, unixepoch()),
+         updated_at = CASE WHEN acknowledged_at IS NULL THEN unixepoch() ELSE updated_at END
+     WHERE user_id = ? AND session_id = ? AND turn_id = ?
+       AND status = 'completed'`,
   ).bind(userId, sessionId, turnId).run()
 
   const changes = (res as { meta?: { changes?: number } } | undefined)?.meta?.changes

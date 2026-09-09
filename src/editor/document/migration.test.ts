@@ -105,5 +105,42 @@ describe("V2 schema revision migration", () => {
     expect(twice).toEqual(once)
     expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse(once).success).toBe(false)
   })
-})
 
+  it("does not downgrade documents from a newer schema revision", () => {
+    const future = {
+      ...base,
+      schemaRevision: CURRENT_DOCUMENT_SCHEMA_REVISION + 1,
+      content: [{ id: "future-paragraph", type: "p", children: [{ text: "Kept intact" }] }],
+      futureOnlyField: { preserve: true },
+    }
+
+    const migrated = migrateDocumentToCurrent(future)
+
+    expect(migrated).toEqual(future)
+    expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse(migrated).success).toBe(false)
+  })
+
+  it("normalizes media string captions to Plate text node arrays and strips empty captions", () => {
+    const source = {
+      ...base,
+      content: [
+        { id: "img-str", type: "img", url: "https://example.com/a.png", caption: "Diagram A", children: [{ text: "" }] },
+        { id: "img-empty", type: "img", url: "https://example.com/b.png", caption: "   ", children: [{ text: "" }] },
+        { id: "img-valid", type: "img", url: "https://example.com/c.png", caption: [{ text: "Valid" }], children: [{ text: "" }] },
+        { id: "vid-str", type: "video", url: "https://example.com/v.mp4", caption: "Video 1", children: [{ text: "" }] },
+        { id: "file-empty-arr", type: "file", url: "https://example.com/doc.pdf", caption: [], children: [{ text: "" }] },
+      ],
+    }
+
+    const migrated = migrateDocumentToCurrent(source)
+    const parsed = UNDERLEAF_DOCUMENT_SCHEMA.parse(migrated)
+
+    expect(parsed.content[0]).toMatchObject({ id: "img-str", type: "img", caption: [{ text: "Diagram A" }] })
+    expect(parsed.content[1]).toMatchObject({ id: "img-empty", type: "img" })
+    expect((parsed.content[1] as any).caption).toBeUndefined()
+    expect(parsed.content[2]).toMatchObject({ id: "img-valid", type: "img", caption: [{ text: "Valid" }] })
+    expect(parsed.content[3]).toMatchObject({ id: "vid-str", type: "video", caption: [{ text: "Video 1" }] })
+    expect(parsed.content[4]).toMatchObject({ id: "file-empty-arr", type: "file" })
+    expect((parsed.content[4] as any).caption).toBeUndefined()
+  })
+})

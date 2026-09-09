@@ -48,3 +48,18 @@ describe("agent media and provider failures", () => {
     expect(normalizeAgentModelError({ name: "AbortError", message: "aborted" }).code).toBe("AGENT_ABORTED")
   })
 })
+
+it("retains the initiating request and latest steering when tool output fills the context budget", () => {
+  const messages = [
+    { role: "user", turnId: "old", content: "Old task" },
+    { role: "user", turnId: "current", content: "Keep all customer data unchanged" },
+    { role: "user", turnId: "current", content: "Use blue headings" },
+    { role: "assistant", turnId: "current", content: [{ type: "tool-call", toolCallId: "read", toolName: "readDocument", input: {} }] },
+    { role: "tool", turnId: "current", content: [{ type: "tool-result", toolCallId: "read", output: "x".repeat(500) }] },
+  ]
+  const bounded = boundProviderMessages(messages, { maxBytes: 100, maxMessages: 2 })
+  expect(bounded.map((message) => message.content)).toContain("Keep all customer data unchanged")
+  expect(bounded.map((message) => message.content)).toContain("Use blue headings")
+  expect(bounded.slice(-2).map((message) => message.role)).toEqual(["assistant", "tool"])
+  expect(bounded).not.toContain(messages[0])
+})

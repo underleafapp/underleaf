@@ -127,4 +127,43 @@ describe("V2 draft endpoint", () => {
       undefined,
     )
   })
+
+  it("successfully persists a document save on valid PUT with mutationId", async () => {
+    const db = {
+      prepare: vi.fn((query: string) => ({
+        bind: vi.fn(() => ({
+          first: vi.fn(async () => {
+            if (query.includes("draft_save_receipts")) return null
+            if (query.includes("FROM drafts WHERE id = ?")) return null // new draft
+            if (query.includes("INSERT INTO drafts") || query.includes("UPDATE drafts SET")) return { version: 1 }
+            return null
+          }),
+          run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }),
+          all: vi.fn().mockResolvedValue({ results: [] }),
+        })),
+      })),
+    } as unknown as D1Database
+    const bucket = {
+      get: vi.fn(),
+      put: vi.fn().mockResolvedValue(undefined),
+      delete: vi.fn().mockResolvedValue(undefined),
+    }
+
+    const request = new Request("https://example.com/api/drafts/draft-1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...document,
+        mutationId: "mutation-save-success-1234",
+      }),
+    })
+
+    const ctx = makeContext({ request, env: { DB: db, DATA_BUCKET: bucket } })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const jsonBody = await response.json()
+    expect(jsonBody).toEqual({ success: true, version: 1, replayed: false })
+    expect(bucket.put).toHaveBeenCalledTimes(1)
+    expect(bucket.delete).not.toHaveBeenCalled()
+  })
 })

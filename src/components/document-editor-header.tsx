@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import { Link } from '@tanstack/react-router';
 import {
   CursorIcon,
   DotsThreeIcon,
@@ -22,8 +21,6 @@ import {
 import { useThemeStore } from '@/lib/theme-store';
 import { DocumentSettingsMenu } from '@/components/document-settings-sheet';
 import { useDocumentStore } from '@/editor/document/store';
-import { useFolders } from '@/hooks/use-folders';
-import { getFolderBreadcrumbs } from '@/types/folder';
 import { cn } from '@/lib/utils';
 
 export interface DocumentEditorHeaderProps {
@@ -54,11 +51,6 @@ export function DocumentEditorHeader({
   onDocumentSettingsOpenChange,
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
-  const folderId = useDocumentStore((s) => s.folderId);
-  const saveStatus = useDocumentStore((s) => s.saveStatus);
-
-  const { data: folders = [] } = useFolders();
-  const folderBreadcrumbs = React.useMemo(() => getFolderBreadcrumbs(folders, folderId ?? null), [folders, folderId]);
 
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
@@ -66,28 +58,14 @@ export function DocumentEditorHeader({
   const settingsOpen = documentSettingsOpen ?? internalSettingsOpen;
   const setSettingsOpen = onDocumentSettingsOpenChange ?? setInternalSettingsOpen;
 
-  const lastFolder = folderBreadcrumbs.length > 0 ? folderBreadcrumbs[folderBreadcrumbs.length - 1] : null;
-  const statusLabel = saveStatus === 'saved'
-    ? 'Saved'
-    : saveStatus === 'saving'
-      ? 'Saving'
-      : saveStatus === 'error'
-        ? 'Save failed'
-        : saveStatus === 'conflict'
-          ? 'Save conflict'
-          : 'Unsaved changes';
-
   return (
     <>
       <header
         data-translucent="true"
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150"
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-background dark:bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150"
       >
-        <div role="status" aria-label={`Document status: ${statusLabel}`} className="sr-only">
-          {statusLabel}
-        </div>
-        {/* Left: Sidebar Toggle, Breadcrumbs & Document Title */}
-        <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 mr-1 sm:mr-2">
+        {/* Left: Sidebar Toggle */}
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {onToggleAppSidebar && !showAppSidebar && (
             <Button
               variant="ghost"
@@ -116,88 +94,16 @@ export function DocumentEditorHeader({
               <ListIcon className="size-4" />
             </Button>
           )}
-
-          {/* Breadcrumb Navigation */}
-          <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 px-0.5 sm:px-1">
-            <Link
-              to="/home"
-              title="Back to documents"
-              className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0"
-            >
-              Documents
-            </Link>
-
-            {/* Desktop: Full Breadcrumbs */}
-            <div className="hidden md:flex items-center gap-1.5 min-w-0 shrink-0">
-              {folderBreadcrumbs.map((fb) => (
-                <React.Fragment key={fb.id}>
-                  <span className="text-muted-foreground/40 text-xs select-none">/</span>
-                  <Link
-                    to="/home"
-                    search={{ folder: fb.id }}
-                    title={`Folder: ${fb.name}`}
-                    className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0 max-w-[100px] truncate"
-                  >
-                    {fb.name}
-                  </Link>
-                </React.Fragment>
-              ))}
-            </div>
-
-            {/* Mobile: Truncated Breadcrumb trail */}
-            {folderBreadcrumbs.length > 1 && (
-              <div className="md:hidden flex items-center gap-1 min-w-0 shrink-0">
-                <span className="text-muted-foreground/40 text-xs select-none">/</span>
-                <span className="text-muted-foreground/50 text-xs select-none">…</span>
-                <span className="text-muted-foreground/40 text-xs select-none">/</span>
-                <Link
-                  to="/home"
-                  search={{ folder: lastFolder!.id }}
-                  title={`Folder: ${lastFolder!.name}`}
-                  className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0 max-w-[65px] truncate"
-                >
-                  {lastFolder!.name}
-                </Link>
-              </div>
-            )}
-
-            {folderBreadcrumbs.length === 1 && (
-              <div className="md:hidden flex items-center gap-1 min-w-0 shrink-0">
-                <span className="text-muted-foreground/40 text-xs select-none">/</span>
-                <Link
-                  to="/home"
-                  search={{ folder: folderBreadcrumbs[0].id }}
-                  title={`Folder: ${folderBreadcrumbs[0].name}`}
-                  className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0 max-w-[75px] truncate"
-                >
-                  {folderBreadcrumbs[0].name}
-                </Link>
-              </div>
-            )}
-
-            <span className="text-muted-foreground/40 text-xs select-none">/</span>
-            <span className="truncate text-xs sm:text-sm font-semibold text-foreground max-w-[100px] xs:max-w-[140px] sm:max-w-[220px] md:max-w-xs">
-              {title}
-            </span>
-          </div>
-
         </div>
+
+        {/* Center: Document Title */}
+        <span className="absolute left-1/2 -translate-x-1/2 truncate text-xs sm:text-sm font-semibold text-foreground max-w-[200px] sm:max-w-[340px] md:max-w-md pointer-events-none select-none">
+          {title}
+        </span>
+
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-1 sm:ml-2">
-          <span
-            role="status"
-            title={statusLabel}
-            className={cn(
-              "hidden sm:inline-flex rounded-full px-2 py-1 text-[11px] font-medium",
-              saveStatus === "saved" && "text-muted-foreground",
-              saveStatus === "saving" && "bg-primary/10 text-primary",
-              (saveStatus === "error" || saveStatus === "conflict") && "bg-destructive/10 text-destructive",
-              saveStatus === "idle" && "text-muted-foreground",
-            )}
-          >
-            {statusLabel}
-          </span>
           {onOpenMobileBlocksNav && (
             <Button
               variant="ghost"

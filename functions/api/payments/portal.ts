@@ -56,7 +56,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    const isTest = env.DODO_ENVIRONMENT === "test"
+    // Keep this in sync with checkout and account deletion. Both spellings
+    // exist in deployed configuration.
+    const isTest = env.DODO_ENVIRONMENT === "test" || env.DODO_ENVIRONMENT === "test_mode"
     const baseUrl = isTest ? DODO_TEST_API : DODO_LIVE_API
 
     const lookupCustomerByEmail = async (): Promise<string | null> => {

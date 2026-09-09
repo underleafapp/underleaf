@@ -41,26 +41,38 @@ export function sanitizeStrokes(strokes: unknown): Stroke[] {
 
 // drawesome assigns stroke ids from a module-level counter that resets to 0 on
 // every page load, while stored strokes keep the ids they were saved with.
-// After a reload the first fresh stroke would therefore be handed an id that
-// an existing stroke already carries (ids are React keys inside Draw), so the
-// counter is advanced past the highest stored id once per mount, keeping the
-// two ranges disjoint. Returns 0 when there is nothing to advance past.
+// Keep a module-level floor for ids that have already been reserved. Drawing
+// components call this after every edit, so replaying the full stored maximum
+// would make id allocation grow quadratically as a drawing grows.
+let reservedStrokeIdHighWatermark = 0
+const MAX_STROKE_ID_ADVANCE = 1_000_000
+
+// Returns the greatest positive integer id that Drawesome's sequential
+// counter must be advanced past. Fractional stroke ids cannot collide with
+// Drawesome ids and are intentionally ignored.
 export function strokeIdAdvanceCount(strokes: unknown): number {
   if (!Array.isArray(strokes)) return 0
   let maxId = 0
   for (const s of strokes) {
     const id = typeof s === "object" && s !== null ? (s as { id?: unknown }).id : undefined
-    if (typeof id === "number" && Number.isFinite(id) && id > maxId) maxId = id
+    if (typeof id === "number" && Number.isSafeInteger(id) && id > maxId) maxId = id
   }
-  // Sanity bound: walking the counter is O(maxId); ids beyond this are
-  // pathological data, and skipping keeps a corrupt block from hanging.
-  if (maxId <= 0 || maxId > 1_000_000) return 0
   return maxId
 }
 
 export function advanceStrokeIdCounter(strokes: unknown): void {
-  const advance = strokeIdAdvanceCount(strokes)
-  for (let i = 0; i < advance; i++) drawesomeNextId()
+  const highestStoredId = strokeIdAdvanceCount(strokes)
+  if (highestStoredId <= reservedStrokeIdHighWatermark || highestStoredId > MAX_STROKE_ID_ADVANCE) return
+
+  // Drawesome exposes only nextId, so reserve exactly the missing range. The
+  // returned value can jump ahead when the drawing surface has allocated IDs
+  // between effects, so use it as the next loop boundary rather than a
+  // separately incremented counter.
+  while (reservedStrokeIdHighWatermark < highestStoredId) {
+    const allocatedId = drawesomeNextId()
+    if (!Number.isSafeInteger(allocatedId) || allocatedId <= reservedStrokeIdHighWatermark) return
+    reservedStrokeIdHighWatermark = allocatedId
+  }
 }
 
 // Eraser passes are rendered as SVG <mask>s (and multiply-blend layers for

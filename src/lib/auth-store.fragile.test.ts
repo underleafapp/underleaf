@@ -10,7 +10,8 @@ vi.mock("@/lib/onboarding", () => ({ applyUserOnboardingState: vi.fn() }))
 vi.mock("@/lib/sentry", () => ({ captureSentryException: vi.fn() }))
 vi.mock("@/lib/client-logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 
-import { clearMigrateFailureReports, useAuthStore } from "./auth-store"
+import { useAuthStore } from "./auth-store"
+import { queryClient } from "./query-client"
 
 const USER = {
   id: "user-1",
@@ -33,8 +34,8 @@ beforeEach(() => {
   vi.unstubAllGlobals()
   mockGetUserId.mockReturnValue("anon-1")
   useAuthStore.setState({ user: null, loading: false, effectiveUserId: "anon-1" })
+  queryClient.clear()
   window.history.replaceState({}, "", "/")
-  clearMigrateFailureReports()
 })
 
 describe("effectiveUserId synchronization", () => {
@@ -59,5 +60,17 @@ describe("effectiveUserId synchronization", () => {
 
     expect(useAuthStore.getState().user).toBeNull()
     expect(useAuthStore.getState().effectiveUserId).toBe("anon-1")
+  })
+
+  it("removes account-owned query data when the authenticated identity changes", () => {
+    queryClient.setQueryData(["draft-metas"], [{ id: "private-draft" }])
+    queryClient.setQueryData(["folders", "anon-1"], [{ id: "private-folder" }])
+    queryClient.setQueryData(["usage-history", "anon-1"], { history: [] })
+
+    useAuthStore.getState().setUser(USER)
+
+    expect(queryClient.getQueryData(["draft-metas"])).toBeUndefined()
+    expect(queryClient.getQueryData(["folders", "anon-1"])).toBeUndefined()
+    expect(queryClient.getQueryData(["usage-history", "anon-1"])).toBeUndefined()
   })
 })

@@ -36,6 +36,7 @@ describe("preload bridge", () => {
       invoke: (cmd: string, args?: unknown) => Promise<unknown>
       on: (channel: string, cb: (payload: unknown) => void) => () => void
       openExternal: (url: string) => Promise<unknown>
+      authListenerReady: () => Promise<unknown>
     }
     ipcRenderer.invoke.mockResolvedValue("result")
     await expect(api.invoke("run_code_block", { code: "x" })).resolves.toBe("result")
@@ -57,12 +58,12 @@ describe("preload bridge", () => {
 
   it("allows only whitelisted channels", () => {
     const api = exposed[1] as { on: (channel: string, cb: (payload: unknown) => void) => () => void }
-    for (const channel of ["pty-output", "pty-close", "menu-action", "open-file-request"]) {
+    for (const channel of ["pty-output", "pty-close", "menu-action", "open-file-request", "auth-complete"]) {
       expect(() => api.on(channel, () => {})).not.toThrow()
     }
     expect(() => api.on("desktop:invoke", () => {})).toThrow("Blocked channel: desktop:invoke")
     expect(() => api.on("", () => {})).toThrow("Blocked channel: ")
-    expect(ipcRenderer.on).toHaveBeenCalledTimes(4)
+    expect(ipcRenderer.on).toHaveBeenCalledTimes(5)
   })
 
   it("rejects non-string channels", () => {
@@ -93,5 +94,11 @@ describe("preload bridge", () => {
     const api = exposed[1] as { openExternal: (url: string) => Promise<unknown> }
     await api.openExternal("https://example.com")
     expect(ipcRenderer.invoke).toHaveBeenCalledWith("desktop:invoke", "open_external", { url: "https://example.com" })
+  })
+
+  it("acknowledges auth listener installation over its dedicated IPC channel", async () => {
+    const api = exposed[1] as { authListenerReady: () => Promise<unknown> }
+    await api.authListenerReady()
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith("desktop:auth-listener-ready")
   })
 })

@@ -86,7 +86,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     ).bind(user.id).first<{ id: string }>().catch(() => null)
     const hasHadTrial = !!priorSub
 
-    const isTest = env.DODO_ENVIRONMENT === "test"
+    // Preserve the deployed `test_mode` spelling while accepting the shorter
+    // spelling used by newer configuration. A test key sent to the live API
+    // otherwise fails checkout creation (and can obscure configuration bugs).
+    const isTest = env.DODO_ENVIRONMENT === "test" || env.DODO_ENVIRONMENT === "test_mode"
     const baseUrl = isTest ? DODO_TEST_API : DODO_LIVE_API
     const frontendUrl = env.FRONTEND_URL || `${new URL(request.url).protocol}//${new URL(request.url).host}`
 

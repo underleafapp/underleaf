@@ -120,7 +120,15 @@ export function createTemplateContent(templateId: string, seeds: TemplateNodeSee
       case "chart": return { id, type: "barchart", ...label, title: String(data.title ?? ""), labels: Array.isArray(data.labels) ? data.labels.map(String) : [], datasets: Array.isArray(data.datasets) ? data.datasets : [], caption: data.caption, children: [{ text: "" }] }
       case "drawing": return { id, type: "drawing", ...label, strokes: Array.isArray(data.strokes) ? data.strokes : [], caption: data.caption, children: [{ text: "" }] }
       case "img":
-      case "image": return { id, type: "img", ...label, url: typeof data.url === "string" ? data.url : "", caption: data.caption, width: data.width, children: [{ text: "" }] }
+      case "image": return {
+        id,
+        type: "img",
+        ...label,
+        url: typeof data.url === "string" ? data.url : "",
+        ...(typeof data.caption === "string" ? { caption: [{ text: data.caption }] } : {}),
+        width: data.width,
+        children: [{ text: "" }],
+      }
       case "hr": return { id, type: "hr", ...label, children: [{ text: "" }] }
       case "pagebreak": return { id, type: "pagebreak", ...label, children: [{ text: "" }] }
       default: throw new Error(`Unsupported template seed type: ${seed.type}`)

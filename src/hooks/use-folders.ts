@@ -10,12 +10,19 @@ import type { Folder, CreateFolderInput, UpdateFolderInput } from "@/types/folde
 import type { DraftMeta } from "@/editor/document/repository"
 import { toast } from "sonner"
 import { useDocumentStore } from "@/editor/document/store"
+import { useAuthStore } from "@/lib/auth-store"
 
 export const FOLDERS_QUERY_KEY = ["folders"] as const
 
+function useFolderQueryKey() {
+  const effectiveUserId = useAuthStore((state) => state.effectiveUserId)
+  return [...FOLDERS_QUERY_KEY, effectiveUserId] as const
+}
+
 export function useFolders(options?: { enabled?: boolean }) {
+  const queryKey = useFolderQueryKey()
   return useQuery({
-    queryKey: FOLDERS_QUERY_KEY,
+    queryKey,
     queryFn: loadFolders,
     staleTime: 30_000,
     enabled: options?.enabled ?? true,
@@ -24,12 +31,13 @@ export function useFolders(options?: { enabled?: boolean }) {
 
 export function useCreateFolder() {
   const queryClient = useQueryClient()
+  const queryKey = useFolderQueryKey()
 
   return useMutation({
     mutationFn: (input: CreateFolderInput) => createFolder(input),
     onSuccess: (newFolder) => {
-      queryClient.setQueryData<Folder[]>(FOLDERS_QUERY_KEY, (prev = []) => [...prev, newFolder])
-      void queryClient.invalidateQueries({ queryKey: FOLDERS_QUERY_KEY })
+      queryClient.setQueryData<Folder[]>(queryKey, (prev = []) => [...prev, newFolder])
+      void queryClient.invalidateQueries({ queryKey })
       toast.success(`Folder "${newFolder.name}" created`)
     },
     onError: (err) => {
@@ -40,14 +48,15 @@ export function useCreateFolder() {
 
 export function useUpdateFolder() {
   const queryClient = useQueryClient()
+  const queryKey = useFolderQueryKey()
 
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateFolderInput }) => updateFolder(id, input),
     onMutate: async ({ id, input }) => {
-      await queryClient.cancelQueries({ queryKey: FOLDERS_QUERY_KEY })
-      const previousFolders = queryClient.getQueryData<Folder[]>(FOLDERS_QUERY_KEY)
+      await queryClient.cancelQueries({ queryKey })
+      const previousFolders = queryClient.getQueryData<Folder[]>(queryKey)
 
-      queryClient.setQueryData<Folder[]>(FOLDERS_QUERY_KEY, (prev = []) =>
+      queryClient.setQueryData<Folder[]>(queryKey, (prev = []) =>
         prev.map((f) =>
           f.id === id
             ? {
@@ -66,24 +75,25 @@ export function useUpdateFolder() {
     },
     onError: (err, _variables, context) => {
       if (context?.previousFolders) {
-        queryClient.setQueryData(FOLDERS_QUERY_KEY, context.previousFolders)
+        queryClient.setQueryData(queryKey, context.previousFolders)
       }
       toast.error(err instanceof Error ? err.message : "Failed to update folder")
     },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: FOLDERS_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey })
     },
   })
 }
 
 export function useDeleteFolder() {
   const queryClient = useQueryClient()
+  const queryKey = useFolderQueryKey()
 
   return useMutation({
-    mutationFn: ({ id, action }: { id: string; action?: "move_to_root" | "move_to_trash" }) =>
+    mutationFn: ({ id, action }: { id: string; action?: "move_to_root" | "move_to_parent" }) =>
       deleteFolder(id, action),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: FOLDERS_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey })
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
       toast.success("Folder deleted")
     },
@@ -95,16 +105,17 @@ export function useDeleteFolder() {
 
 export function useMoveDraftsToFolder() {
   const queryClient = useQueryClient()
+  const folderQueryKey = useFolderQueryKey()
 
   return useMutation({
     mutationFn: ({ draftIds, folderId }: { draftIds: string[]; folderId: string | null }) =>
       moveDraftsToFolder(draftIds, folderId),
     onMutate: async ({ draftIds, folderId }) => {
       await queryClient.cancelQueries({ queryKey: ["draft-metas"] })
-      await queryClient.cancelQueries({ queryKey: FOLDERS_QUERY_KEY })
+      await queryClient.cancelQueries({ queryKey: folderQueryKey })
 
       const previousDrafts = queryClient.getQueryData<DraftMeta[]>(["draft-metas"])
-      const previousFolders = queryClient.getQueryData<Folder[]>(FOLDERS_QUERY_KEY)
+      const previousFolders = queryClient.getQueryData<Folder[]>(folderQueryKey)
       const activeDocument = useDocumentStore.getState()
       const activeDocumentWasMoved = draftIds.includes(activeDocument.id)
       const previousActiveFolderId = activeDocument.folderId
@@ -130,7 +141,7 @@ export function useMoveDraftsToFolder() {
         queryClient.setQueryData(["draft-metas"], context.previousDrafts)
       }
       if (context?.previousFolders) {
-        queryClient.setQueryData(FOLDERS_QUERY_KEY, context.previousFolders)
+        queryClient.setQueryData(folderQueryKey, context.previousFolders)
       }
       if (context?.activeDocumentWasMoved) {
         useDocumentStore.getState().setFolderId(context.previousActiveFolderId)
@@ -146,7 +157,7 @@ export function useMoveDraftsToFolder() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
-      void queryClient.invalidateQueries({ queryKey: FOLDERS_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: folderQueryKey })
     },
   })
 }

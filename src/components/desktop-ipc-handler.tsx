@@ -1,12 +1,15 @@
 import { useEffect } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { isDesktop } from "@/lib/desktop-env"
-import { on, invoke } from "@/lib/desktop-bridge"
+import { authListenerReady, on, invoke } from "@/lib/desktop-bridge"
+import { completeDesktopAuth } from "@/lib/desktop-auth"
+import { useAuth } from "@/lib/auth"
 import { toast } from "sonner"
 import type { MenuAction } from "@/lib/desktop-menu-actions"
 
 export function DesktopIpcHandler() {
   const navigate = useNavigate()
+  const { refreshUser } = useAuth()
 
   useEffect(() => {
     if (!isDesktop()) return
@@ -66,11 +69,21 @@ export function DesktopIpcHandler() {
       }
     })
 
+    const unsubAuth = on("auth-complete", (payload: unknown) => {
+      void completeDesktopAuth(payload, refreshUser).catch((err) => {
+        toast.error(err instanceof Error ? err.message : "Sign-in could not be completed. Please try again.")
+      })
+    })
+    // `did-finish-load` precedes React effects. Let the main process know the
+    // listener exists before it releases callbacks queued during a cold start.
+    void authListenerReady()
+
     return () => {
       unsubOpenFile()
       unsubMenu()
+      unsubAuth()
     }
-  }, [navigate])
+  }, [navigate, refreshUser])
 
   return null
 }

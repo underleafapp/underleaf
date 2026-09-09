@@ -1,6 +1,8 @@
+import { getApiUrl } from "@/lib/api-url"
+import { isDesktop } from "@/lib/desktop-env"
+
 const TOUR_COMPLETED_KEY = "underleaf:tour-completed"
 const NEW_SIGNUP_PENDING_KEY = "underleaf:new-signup-pending"
-const ONBOARDING_COMPLETE_URL = "/api/auth/onboarding-complete"
 
 export const TOUR_BLOCK_ADDED_EVENT = "underleaf:onboarding:block-added"
 export const TOUR_COMPILE_EVENT = "underleaf:onboarding:compiled"
@@ -61,9 +63,9 @@ export function consumeNewSignupPending(): boolean {
  */
 export function persistTourCompletion(user?: { onboarding_completed_at?: number | null } | null): void {
   if (!user || user.onboarding_completed_at) return
-  fetch(ONBOARDING_COMPLETE_URL, {
+  fetch(getApiUrl("/api/auth/onboarding-complete"), {
     method: "POST",
-    credentials: "same-origin",
+    credentials: isDesktop() ? "include" : "same-origin",
   }).catch(() => {})
 }
 

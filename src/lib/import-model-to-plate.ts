@@ -57,12 +57,13 @@ interface NormalizedTable {
   rows: string[][]
 }
 
-function normalizeImportTable(rawHeaders: string[], rawRows: string[][]): NormalizedTable | null {
-  const headersSource = rawHeaders
-    .map((header) => sanitizeImportText(header, MAX_IMPORT_CELL_CHARS).trim())
+function normalizeImportTable(rawHeaders: unknown, rawRows: unknown): NormalizedTable | null {
+  const headersSource = (Array.isArray(rawHeaders) ? rawHeaders : [])
+    .map((header) => typeof header === "string" ? sanitizeImportText(header, MAX_IMPORT_CELL_CHARS).trim() : "")
     .slice(0, MAX_IMPORT_TABLE_COLS)
-  let rows = rawRows
-    .map((row) => row.map((cell) => sanitizeImportText(cell, MAX_IMPORT_CELL_CHARS).trim()))
+  let rows = (Array.isArray(rawRows) ? rawRows : [])
+    .filter(Array.isArray)
+    .map((row) => row.map((cell) => typeof cell === "string" ? sanitizeImportText(cell, MAX_IMPORT_CELL_CHARS).trim() : ""))
     .map((row) => row.slice(0, MAX_IMPORT_TABLE_COLS))
     .filter((row) => row.some(Boolean))
     .slice(0, MAX_IMPORT_TABLE_ROWS)
@@ -79,7 +80,7 @@ function normalizeImportTable(rawHeaders: string[], rawRows: string[][]): Normal
 export function importModelToPlateValue(items: ImportItem[], options: ImportModelToPlateOptions = {}): Value {
   const insertPageBreaks = options.insertPageBreaks ?? DEFAULT_INSERT_PAGE_BREAKS
   const value: Value = []
-  let lastPage = 0
+  let lastRenderedPage: number | null = null
   let sequence = 0
   const text = (content: string) => [{ text: content }]
   const idFor = (item: ImportItem, suffix: string) => `${item.id || `${item.source || "import"}-${sequence}`}-${suffix}`
@@ -92,7 +93,13 @@ export function importModelToPlateValue(items: ImportItem[], options: ImportMode
 
   for (const item of [...items].sort((a, b) => a.page - b.page)) {
     const page = Math.max(1, Math.floor(item.page) || 1)
-    if (insertPageBreaks && lastPage > 0 && page > lastPage) pushPageBreak(item)
+    // Explicit page-break items already encode the page transition. Adding an
+    // automatic break before them produces two blank separators. Likewise,
+    // malformed/empty items must not establish a page boundary by themselves.
+    if (insertPageBreaks && item.kind !== "pagebreak" && lastRenderedPage !== null && page > lastRenderedPage) {
+      pushPageBreak(item)
+    }
+    const outputBeforeItem = value.length
     const id = idFor(item, `${item.kind}-${sequence++}`)
     switch (item.kind) {
       case "heading": {
@@ -147,16 +154,18 @@ export function importModelToPlateValue(items: ImportItem[], options: ImportMode
         })
         break
       }
-      case "image":
+      case "image": {
+        const caption = item.caption ? sanitizeImportText(item.caption, MAX_IMPORT_CAPTION_CHARS).trim() : ""
         if (item.file) push({
           id,
           type: "img",
           url: item.preview ?? "",
-          caption: item.caption ? sanitizeImportText(item.caption, MAX_IMPORT_CAPTION_CHARS).trim() : "",
+          ...(caption ? { caption: text(caption) } : {}),
           file: item.file,
           children: [{ text: "" }],
         })
         break
+      }
       case "blockquote": {
         const quote = sanitizeImportText(item.text, MAX_IMPORT_BLOCKQUOTE_CHARS).trim()
         if (quote) push({ id, type: "blockquote", children: [{ id: `${id}-text`, type: "p", children: text(quote) }] })
@@ -174,7 +183,7 @@ export function importModelToPlateValue(items: ImportItem[], options: ImportMode
         pushPageBreak(item)
         break
     }
-    lastPage = Math.max(lastPage, page)
+    if (value.length > outputBeforeItem) lastRenderedPage = page
   }
   return value
 }

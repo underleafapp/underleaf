@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
+import { DatabaseSync } from "node:sqlite"
 import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handlePaymentSucceeded, handlePaymentFailed, handleSubscriptionUpdated } from "./webhook-utils"
 import type { Env, WebhookPayload } from "./webhook-utils"
 
@@ -19,6 +20,50 @@ function mockEnv(overrides?: Partial<Env>): Env {
 
 function mockLogger() {
   return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
+}
+
+function sqliteD1(): { db: D1Database; sql: DatabaseSync } {
+  const sql = new DatabaseSync(":memory:")
+  sql.exec(`
+    CREATE TABLE users (id TEXT PRIMARY KEY, plan TEXT NOT NULL, dodo_customer_id TEXT, updated_at INTEGER, deleted_at INTEGER);
+    CREATE TABLE subscriptions (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, dodo_subscription_id TEXT UNIQUE NOT NULL,
+      dodo_customer_id TEXT, provider_product_id TEXT, currency TEXT, amount_minor INTEGER,
+      status TEXT NOT NULL, plan TEXT NOT NULL, current_period_start INTEGER, current_period_end INTEGER,
+      paid_through INTEGER, grace_ends_at INTEGER, last_event_at INTEGER, last_event_id TEXT,
+      created_at INTEGER, updated_at INTEGER, deleted_at INTEGER
+    );
+  `)
+
+  const db = {
+    prepare(query: string) {
+      return {
+        bind(...values: unknown[]) {
+          return {
+            async first<T>() { return (sql.prepare(query).get(...values) ?? null) as T | null },
+            async run() {
+              sql.prepare(query).run(...values)
+              const changed = sql.prepare("SELECT changes() AS count").get() as { count: number }
+              return { meta: { changes: changed.count } }
+            },
+          }
+        },
+      }
+    },
+    async batch(statements: Array<{ run: () => Promise<{ meta: { changes: number } }> }>) {
+      sql.exec("BEGIN")
+      try {
+        const results = []
+        for (const statement of statements) results.push(await statement.run())
+        sql.exec("COMMIT")
+        return results
+      } catch (error) {
+        sql.exec("ROLLBACK")
+        throw error
+      }
+    },
+  } as unknown as D1Database
+  return { db, sql }
 }
 
 function makeEvent(overrides?: Partial<WebhookPayload>): WebhookPayload {
@@ -201,6 +246,49 @@ describe("activateSubscription", () => {
     expect(logger.info).toHaveBeenCalledWith("Subscription activated", expect.objectContaining({ userId: "uid_1" }))
   })
 
+  it("gates the entitlement update on the subscription state written by this event", async () => {
+    const batch = vi.fn().mockResolvedValue([{ meta: { changes: 1 } }, { meta: { changes: 1 } }])
+    const db = {
+      prepare: vi.fn((sql: string) => ({
+        sql,
+        bind: vi.fn(() => ({ sql, run: vi.fn(), first: vi.fn() })),
+      })),
+      batch,
+    } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+
+    await activateSubscription(env, makeEvent({
+      timestamp: freshTs(),
+      data: { ...makeEvent().data, metadata: { user_id: "uid_1" } },
+    }), mockLogger())
+
+    const statements = batch.mock.calls[0][0] as Array<{ sql: string }>
+    expect(statements[1].sql).toContain("EXISTS (SELECT 1 FROM subscriptions")
+    expect(statements[1].sql).toContain("status = 'active'")
+    expect(statements[1].sql).toContain("last_event_at = ?")
+  })
+
+  it("does not let a different webhook ID at the same timestamp overwrite a lifecycle state", async () => {
+    const prepared: string[] = []
+    const db = {
+      prepare: vi.fn((sql: string) => {
+        prepared.push(sql)
+        return { bind: vi.fn(() => ({ run: vi.fn(), first: vi.fn() })) }
+      }),
+      batch: vi.fn().mockResolvedValue([{ meta: { changes: 0 } }, { meta: { changes: 0 } }]),
+    } as unknown as D1Database
+
+    await activateSubscription(mockEnv({ DB: db }), makeEvent({
+      webhook_id: "delivery-new",
+      timestamp: freshTs(),
+      data: { ...makeEvent().data, metadata: { user_id: "uid_1" } },
+    }), mockLogger())
+
+    const transition = prepared[0]
+    expect(transition).toContain("excluded.last_event_id = subscriptions.last_event_id")
+    expect(transition).not.toContain("subscriptions.status != 'active'")
+  })
+
   it("logs error when user cannot be resolved", async () => {
     const env = mockEnv()
     const logger = mockLogger()
@@ -268,6 +356,34 @@ describe("deactivateSubscription", () => {
 
     await deactivateSubscription(env, event, "cancelled", logger)
     expect(logger.info).toHaveBeenCalledWith("Subscription deactivated via user resolution", expect.objectContaining({ userId: "uid_from_email" }))
+  })
+})
+
+describe("subscription lifecycle equal-timestamp ordering", () => {
+  it("keeps cancellation precedence when deliveries with the same provider timestamp arrive out of order", async () => {
+    const { db, sql } = sqliteD1()
+    sql.prepare("INSERT INTO users (id, plan, deleted_at) VALUES (?, ?, NULL)").run("uid_1", "free")
+    const logger = mockLogger()
+    const timestamp = freshTs()
+
+    await activateSubscription(mockEnv({ DB: db }), makeEvent({
+      timestamp,
+      webhook_id: "delivery-active-1",
+      data: { ...makeEvent().data, metadata: { user_id: "uid_1" } },
+    }), logger)
+    await deactivateSubscription(mockEnv({ DB: db }), makeEvent({
+      timestamp,
+      webhook_id: "delivery-cancelled-1",
+    }), "cancelled", logger)
+    await activateSubscription(mockEnv({ DB: db }), makeEvent({
+      timestamp,
+      webhook_id: "delivery-active-late",
+      data: { ...makeEvent().data, metadata: { user_id: "uid_1" } },
+    }), logger)
+
+    expect(sql.prepare("SELECT status, last_event_id FROM subscriptions WHERE dodo_subscription_id = ?").get("sub_123"))
+      .toMatchObject({ status: "cancelled", last_event_id: "delivery-cancelled-1" })
+    expect(sql.prepare("SELECT plan FROM users WHERE id = ?").get("uid_1")).toMatchObject({ plan: "free" })
   })
 })
 
