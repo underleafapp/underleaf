@@ -77,6 +77,28 @@ const localStorageMock: Storage = {
 Object.defineProperty(globalThis, "localStorage", { value: localStorageMock })
 
 if (typeof window !== "undefined") {
+  if (typeof window.PointerEvent === "undefined") {
+    class PointerEventMock extends MouseEvent {
+      pointerId = 1
+      pointerType = "mouse"
+      constructor(type: string, params: PointerEventInit = {}) {
+        super(type, params)
+        if (params.pointerId !== undefined) this.pointerId = params.pointerId
+        if (params.pointerType !== undefined) this.pointerType = params.pointerType
+      }
+    }
+    Object.defineProperty(window, "PointerEvent", {
+      value: PointerEventMock,
+      configurable: true,
+      writable: true,
+    })
+    Object.defineProperty(globalThis, "PointerEvent", {
+      value: PointerEventMock,
+      configurable: true,
+      writable: true,
+    })
+  }
+
   Object.defineProperty(window, "matchMedia", {
     value: vi.fn().mockImplementation((query: string) => ({
       matches: false,
@@ -125,6 +147,19 @@ if (typeof window !== "undefined") {
     Object.defineProperty(Element.prototype, "getAnimations", {
       value: () => [],
       configurable: true,
+    })
+  }
+
+  if (typeof Element.prototype.setPointerCapture === "undefined") {
+    Object.defineProperty(Element.prototype, "setPointerCapture", {
+      value: () => {},
+      configurable: true,
+      writable: true,
+    })
+    Object.defineProperty(Element.prototype, "releasePointerCapture", {
+      value: () => {},
+      configurable: true,
+      writable: true,
     })
   }
 

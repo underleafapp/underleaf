@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react"
 import { ArrowsLeftRightIcon, FilePdfIcon, PencilSimpleIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
+import { SidebarResizer } from "@/components/sidebar/sidebar-resizer"
+import { DEFAULT_WORKSPACE_WIDTH, MIN_WORKSPACE_WIDTH, MAX_WORKSPACE_WIDTH } from "@/lib/sidebar-storage"
 import type { WorkspacePanel, WorkspaceView } from "@/lib/editor-ui-store"
 import { cn } from "@/lib/utils"
 
@@ -30,6 +32,8 @@ export interface DocumentWorkspaceProps {
   open: boolean
   onClose: () => void
   renderView: (view: WorkspaceView, context: { panelId: string; active: boolean }) => ReactNode
+  width?: number
+  onWidthChange?: (width: number) => void
 }
 
 /**
@@ -45,6 +49,8 @@ export function DocumentWorkspace({
   open,
   onClose,
   renderView,
+  width,
+  onWidthChange,
 }: DocumentWorkspaceProps) {
   const [launcherOpen, setLauncherOpen] = useState(false)
   const toolPanels = panels
@@ -57,7 +63,26 @@ export function DocumentWorkspace({
   if (!open) return null
 
   return (
-    <aside className="relative flex min-h-0 w-full shrink-0 flex-col bg-muted/20 dark:bg-background md:w-[min(32rem,42vw)]" aria-label="Workspace sidebar" data-slot="document-workspace">
+    <aside
+      style={width ? { width: `${width}px` } : undefined}
+      className={cn(
+        "relative flex min-h-0 w-full shrink-0 flex-col bg-muted/20 dark:bg-background md:border-l md:border-border/60 max-md:!w-full",
+        !width && "md:w-[min(32rem,42vw)]"
+      )}
+      aria-label="Workspace sidebar"
+      data-slot="document-workspace"
+    >
+      {onWidthChange && (
+        <SidebarResizer
+          side="left"
+          onWidthChange={onWidthChange}
+          minWidth={MIN_WORKSPACE_WIDTH}
+          maxWidth={() => (typeof window !== "undefined" ? Math.max(MIN_WORKSPACE_WIDTH, window.innerWidth - 360) : MAX_WORKSPACE_WIDTH)}
+          defaultWidth={DEFAULT_WORKSPACE_WIDTH}
+          ariaLabel="Resize workspace panel"
+          className="hidden md:flex"
+        />
+      )}
       {toolPanels.length > 0 ? (
         toolPanels.map((panel) => (
           <WorkspacePanelView

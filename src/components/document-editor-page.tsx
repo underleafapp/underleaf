@@ -22,7 +22,7 @@ import {
   useDocumentAutosave,
   type UseDocumentResult,
 } from '@/editor/document/use-document';
-import { useSidebarWidth } from '@/lib/sidebar-storage';
+import { useSidebarWidth, useWorkspaceWidth } from '@/lib/sidebar-storage';
 import { cn } from '@/lib/utils';
 import { CurrentBlockSourceSheet } from '@/components/current-block-source-sheet';
 import { useDocumentStore } from '@/editor/document/store';
@@ -134,6 +134,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
     }
   });
   const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
+  const [workspaceWidth, setWorkspaceWidth] = useWorkspaceWidth();
   const [mobileAppSidebarOpen, setMobileAppSidebarOpen] = useState(false);
   const [showBlocksNav, setShowBlocksNav] = useState(true);
   const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
@@ -540,14 +541,16 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
                     </Suspense>
                   </section>
                   <DocumentWorkspace
-                  open={workspaceSidebarOpen}
-                  onClose={() => setWorkspaceSidebarOpen(false)}
-                  panels={workspacePanels}
-                  onAddPanel={showWorkspaceView}
-                  onAddTab={addWorkspaceTab}
-                  onRemoveTab={removeWorkspaceTab}
-                  onActiveTabChange={setActiveWorkspaceTab}
-                  renderView={(view, { active }) => {
+                    open={workspaceSidebarOpen}
+                    onClose={() => setWorkspaceSidebarOpen(false)}
+                    panels={workspacePanels}
+                    onAddPanel={showWorkspaceView}
+                    onAddTab={addWorkspaceTab}
+                    onRemoveTab={removeWorkspaceTab}
+                    onActiveTabChange={setActiveWorkspaceTab}
+                    width={workspaceWidth}
+                    onWidthChange={setWorkspaceWidth}
+                    renderView={(view, { active }) => {
                     if (view === 'editor') {
                       return (
                         <DocumentEditorCanvas
