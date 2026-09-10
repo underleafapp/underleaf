@@ -11,40 +11,57 @@ describe("editor workspace state", () => {
     useEditorUIStore.setState({ workspacePanels: defaultPanels() })
   })
 
-  it("defaults to AI Agent and PDF Preview tabs in the right sidebar", () => {
-    expect(useEditorUIStore.getState().workspacePanels).toEqual(defaultPanels())
+  it("defaults to middle panel with agent and right sidebar with editor and preview", () => {
+    expect(useEditorUIStore.getState().workspacePanels).toEqual([
+      { id: "middle", tabs: ["agent"], activeTab: "agent" },
+      { id: "right-sidebar", tabs: ["editor", "preview"], activeTab: "editor" },
+    ])
+    expect(useEditorUIStore.getState().rightPanelOpen).toBe(true)
   })
 
-  it("adds the editor as a new panel", () => {
-    useEditorUIStore.getState().addWorkspacePanel("editor")
+  it("adds a new view exclusively by removing it from the other panel", () => {
+    // Agent is in middle panel. If we add agent to right-sidebar, it moves from middle to right-sidebar.
+    useEditorUIStore.getState().addWorkspaceTab("right-sidebar", "agent")
 
-    expect(useEditorUIStore.getState().workspacePanels).toEqual(expect.arrayContaining([
-      expect.objectContaining({ tabs: ["editor"], activeTab: "editor" }),
-    ]))
+    const panels = useEditorUIStore.getState().workspacePanels
+    const middle = panels.find((p) => p.id === "middle")
+    const right = panels.find((p) => p.id === "right-sidebar")
+
+    expect(middle?.tabs).not.toContain("agent")
+    expect(right?.tabs).toContain("agent")
+    expect(right?.activeTab).toBe("agent")
   })
 
-  it("activates a view in the shared sidebar without duplicating it", () => {
+  it("activates an existing view without duplicating it", () => {
     useEditorUIStore.getState().addWorkspaceTab("right-sidebar", "preview")
 
-    expect(useEditorUIStore.getState().workspacePanels).toEqual([
-      { id: "right-sidebar", tabs: ["agent", "preview"], activeTab: "preview" },
-    ])
+    const right = useEditorUIStore.getState().workspacePanels.find((p) => p.id === "right-sidebar")
+    expect(right?.tabs).toEqual(["editor", "preview"])
+    expect(right?.activeTab).toBe("preview")
   })
 
-  it("adds the diff view to the shared sidebar once", () => {
+  it("adds the diff view once to right-sidebar", () => {
     useEditorUIStore.getState().addWorkspaceTab("right-sidebar", "diff")
     useEditorUIStore.getState().addWorkspaceTab("right-sidebar", "diff")
 
-    expect(useEditorUIStore.getState().workspacePanels).toEqual([
-      { id: "right-sidebar", tabs: ["agent", "preview", "diff"], activeTab: "diff" },
-    ])
+    const right = useEditorUIStore.getState().workspacePanels.find((p) => p.id === "right-sidebar")
+    expect(right?.tabs).toEqual(["editor", "preview", "diff"])
+    expect(right?.activeTab).toBe("diff")
   })
 
-  it("removes only the requested tab and collapses an empty panel", () => {
-    useEditorUIStore.getState().removeWorkspaceTab("right-sidebar", "preview")
+  it("removes tab and keeps empty panel in store for empty state", () => {
+    useEditorUIStore.getState().removeWorkspaceTab("middle", "agent")
 
-    expect(useEditorUIStore.getState().workspacePanels).toEqual([
-      { id: "right-sidebar", tabs: ["agent"], activeTab: "agent" },
-    ])
+    const middle = useEditorUIStore.getState().workspacePanels.find((p) => p.id === "middle")
+    expect(middle).toBeDefined()
+    expect(middle?.tabs).toEqual([])
+  })
+
+  it("toggles and sets right panel open state", () => {
+    useEditorUIStore.getState().toggleRightPanel()
+    expect(useEditorUIStore.getState().rightPanelOpen).toBe(false)
+
+    useEditorUIStore.getState().setRightPanelOpen(true)
+    expect(useEditorUIStore.getState().rightPanelOpen).toBe(true)
   })
 })
