@@ -11,16 +11,20 @@ export interface WorkspacePanel {
 }
 
 export const DEFAULT_WORKSPACE_PANELS: readonly WorkspacePanel[] = [
-  { id: "right-sidebar", tabs: ["agent", "preview"], activeTab: "agent" },
+  { id: "middle", tabs: ["agent"], activeTab: "agent" },
+  { id: "right-sidebar", tabs: ["editor", "preview"], activeTab: "editor" },
 ]
 
 export interface EditorUIState {
   workspacePanels: WorkspacePanel[]
+  rightPanelOpen: boolean
 
   addWorkspacePanel: (view: WorkspaceView) => void
   addWorkspaceTab: (panelId: string, view: WorkspaceView) => void
   removeWorkspaceTab: (panelId: string, view: WorkspaceView) => void
   setActiveWorkspaceTab: (panelId: string, view: WorkspaceView) => void
+  setRightPanelOpen: (open: boolean) => void
+  toggleRightPanel: () => void
   resetWorkspace: () => void
 }
 
@@ -32,16 +36,12 @@ function copyDefaultWorkspace(): WorkspacePanel[] {
   return DEFAULT_WORKSPACE_PANELS.map((panel) => ({ ...panel, tabs: [...panel.tabs] }))
 }
 
-function newPanel(view: WorkspaceView): WorkspacePanel {
-  return { id: crypto.randomUUID(), tabs: [view], activeTab: view }
-}
-
 function normalizeWorkspacePanels(value: unknown): WorkspacePanel[] | null {
   if (!Array.isArray(value)) return null
 
   const usedViews = new Set<WorkspaceView>()
   const usedIds = new Set<string>()
-  const panels: WorkspacePanel[] = []
+  const rawPanels: WorkspacePanel[] = []
 
   for (const candidate of value) {
     if (typeof candidate !== "object" || candidate === null) continue
@@ -49,18 +49,57 @@ function normalizeWorkspacePanels(value: unknown): WorkspacePanel[] | null {
     if (typeof panel.id !== "string" || panel.id.length === 0 || usedIds.has(panel.id) || !Array.isArray(panel.tabs)) continue
 
     const tabs = panel.tabs.filter((tab): tab is WorkspaceView => isWorkspaceView(tab) && !usedViews.has(tab))
-    if (tabs.length === 0) continue
+    if (tabs.length === 0 && panel.id !== "middle" && panel.id !== "right-sidebar") continue
 
     tabs.forEach((tab) => usedViews.add(tab))
     usedIds.add(panel.id)
-    panels.push({
+    rawPanels.push({
       id: panel.id,
       tabs,
-      activeTab: isWorkspaceView(panel.activeTab) && tabs.includes(panel.activeTab) ? panel.activeTab : tabs[0],
+      activeTab: isWorkspaceView(panel.activeTab) && tabs.includes(panel.activeTab) ? panel.activeTab : (tabs[0] ?? ("agent" as WorkspaceView)),
     })
   }
 
-  return panels
+  let middlePanel = rawPanels.find((p) => p.id === "middle")
+  let rightPanel = rawPanels.find((p) => p.id === "right-sidebar")
+
+  // If right-sidebar has agent, move agent to middle panel
+  if (rightPanel?.tabs.includes("agent")) {
+    rightPanel.tabs = rightPanel.tabs.filter((t) => t !== "agent")
+    if (rightPanel.activeTab === "agent") {
+      rightPanel.activeTab = rightPanel.tabs[0] ?? "editor"
+    }
+    if (!middlePanel) {
+      middlePanel = { id: "middle", tabs: ["agent"], activeTab: "agent" }
+    } else if (!middlePanel.tabs.includes("agent")) {
+      middlePanel.tabs.unshift("agent")
+      middlePanel.activeTab = "agent"
+    }
+  }
+
+  if (!middlePanel) {
+    middlePanel = {
+      id: "middle",
+      tabs: ["agent"],
+      activeTab: "agent",
+    }
+  }
+
+  if (middlePanel.tabs.length === 0 && !rightPanel?.tabs.includes("agent")) {
+    middlePanel.tabs = ["agent"]
+    middlePanel.activeTab = "agent"
+  }
+
+  if (!rightPanel) {
+    const defaultRightTabs: WorkspaceView[] = (["editor", "preview"] as WorkspaceView[]).filter((t) => !middlePanel!.tabs.includes(t))
+    rightPanel = {
+      id: "right-sidebar",
+      tabs: defaultRightTabs,
+      activeTab: defaultRightTabs[0] ?? "editor",
+    }
+  }
+
+  return [middlePanel, rightPanel]
 }
 
 function removeView(panels: WorkspacePanel[], view: WorkspaceView): WorkspacePanel[] {
@@ -68,17 +107,20 @@ function removeView(panels: WorkspacePanel[], view: WorkspaceView): WorkspacePan
     .map((panel) => {
       if (!panel.tabs.includes(view)) return panel
       const tabs = panel.tabs.filter((tab) => tab !== view)
-      return { ...panel, tabs, activeTab: panel.activeTab === view ? tabs[0] : panel.activeTab }
+      return {
+        ...panel,
+        tabs,
+        activeTab: panel.activeTab === view ? (tabs[0] ?? ("" as WorkspaceView)) : panel.activeTab,
+      }
     })
-    .filter((panel) => panel.tabs.length > 0)
+    .filter((panel) => panel.tabs.length > 0 || panel.id === "middle" || panel.id === "right-sidebar")
 }
 
 export const useEditorUIStore = create<EditorUIState>()(
   persist(
     (set) => ({
-      // The agent is the main surface. Keep the preview available in the
-      // shared sidebar while the editor remains opt-in.
       workspacePanels: copyDefaultWorkspace(),
+      rightPanelOpen: true,
 
       addWorkspacePanel: (view) => set((state) => {
         const existing = state.workspacePanels.find((panel) => panel.tabs.includes(view))
@@ -87,13 +129,27 @@ export const useEditorUIStore = create<EditorUIState>()(
             workspacePanels: state.workspacePanels.map((panel) => panel.id === existing.id ? { ...panel, activeTab: view } : panel),
           }
         }
-        return { workspacePanels: [...state.workspacePanels, newPanel(view)] }
+        // If right panel exists, add to right panel
+        const rightPanel = state.workspacePanels.find((p) => p.id === "right-sidebar")
+        if (rightPanel) {
+          const withoutView = removeView(state.workspacePanels, view)
+          return {
+            workspacePanels: withoutView.map((panel) => panel.id === "right-sidebar"
+              ? { ...panel, tabs: panel.tabs.includes(view) ? panel.tabs : [...panel.tabs, view], activeTab: view }
+              : panel),
+            rightPanelOpen: true,
+          }
+        }
+        return {
+          workspacePanels: [...state.workspacePanels, { id: crypto.randomUUID(), tabs: [view], activeTab: view }],
+        }
       }),
 
       addWorkspaceTab: (panelId, view) => set((state) => {
         const target = state.workspacePanels.find((panel) => panel.id === panelId)
         if (!target) return state
 
+        // Ensure exclusivity: remove view from any panel currently containing it
         const withoutView = removeView(state.workspacePanels, view)
         const targetAfterRemoval = withoutView.find((panel) => panel.id === panelId)
         if (!targetAfterRemoval) return state
@@ -102,6 +158,7 @@ export const useEditorUIStore = create<EditorUIState>()(
           workspacePanels: withoutView.map((panel) => panel.id === panelId
             ? { ...panel, tabs: panel.tabs.includes(view) ? panel.tabs : [...panel.tabs, view], activeTab: view }
             : panel),
+          rightPanelOpen: panelId === "right-sidebar" ? true : state.rightPanelOpen,
         }
       }),
 
@@ -110,9 +167,13 @@ export const useEditorUIStore = create<EditorUIState>()(
           .map((panel) => {
             if (panel.id !== panelId || !panel.tabs.includes(view)) return panel
             const tabs = panel.tabs.filter((tab) => tab !== view)
-            return { ...panel, tabs, activeTab: panel.activeTab === view ? tabs[0] : panel.activeTab }
+            return {
+              ...panel,
+              tabs,
+              activeTab: panel.activeTab === view ? (tabs[0] ?? ("" as WorkspaceView)) : panel.activeTab,
+            }
           })
-          .filter((panel) => panel.tabs.length > 0),
+          .filter((panel) => panel.tabs.length > 0 || panel.id === "middle" || panel.id === "right-sidebar"),
       })),
 
       setActiveWorkspaceTab: (panelId, view) => set((state) => ({
@@ -121,39 +182,34 @@ export const useEditorUIStore = create<EditorUIState>()(
           : panel),
       })),
 
-      resetWorkspace: () => set({ workspacePanels: copyDefaultWorkspace() }),
+      setRightPanelOpen: (open) => set({ rightPanelOpen: open }),
+      toggleRightPanel: () => set((state) => ({ rightPanelOpen: !state.rightPanelOpen })),
+
+      resetWorkspace: () => set({ workspacePanels: copyDefaultWorkspace(), rightPanelOpen: true }),
     }),
     {
       name: "editor-ui",
-      version: 9,
+      version: 11,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<EditorUIState>
         const panels = normalizeWorkspacePanels(state.workspacePanels)
 
-        // The secondary tools now share one browser-style sidebar. Preserve an
-        // existing editor panel while folding old standalone agent/preview
-        // panels into the new sidebar on upgrade.
         if (panels) {
-          const toolTabs = panels.flatMap((panel) => panel.tabs.filter((tab) => tab === "editor" || tab === "preview" || tab === "diff"))
-          const activeTool = panels.find((panel) => panel.activeTab === "editor" || panel.activeTab === "preview" || panel.activeTab === "diff")?.activeTab
-          const sidebarActive = activeTool === "editor" || activeTool === "preview" || activeTool === "diff" ? activeTool : toolTabs[0]
-
           return {
-            workspacePanels: [
-              ...(toolTabs.length > 0 ? [{
-                id: "right-sidebar",
-                tabs: toolTabs,
-                activeTab: sidebarActive,
-              }] : []),
-            ],
+            workspacePanels: panels,
+            rightPanelOpen: state.rightPanelOpen ?? true,
           } as EditorUIState
         }
 
         return {
           workspacePanels: copyDefaultWorkspace(),
+          rightPanelOpen: true,
         } as EditorUIState
       },
-      partialize: (state) => ({ workspacePanels: state.workspacePanels }),
+      partialize: (state) => ({
+        workspacePanels: state.workspacePanels,
+        rightPanelOpen: state.rightPanelOpen,
+      }),
     },
   ),
 )

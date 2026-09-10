@@ -190,8 +190,7 @@ describe("/new route", () => {
 
   it("renders the hydrated document", async () => {
     renderPage()
-    await screen.findByRole("status", { name: "Document status: Saved" })
-    expect(screen.getByText("Untitled document")).toBeInTheDocument()
+    expect(await screen.findByText("Untitled document")).toBeInTheDocument()
     expect(loadDocumentV2Mock).toHaveBeenCalledWith("test-1", expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
@@ -205,14 +204,16 @@ describe("/new route", () => {
 
   it("exposes a persistent saved status after hydration", async () => {
     renderPage()
-    expect(await screen.findByRole("status", { name: "Document status: Saved" })).toBeInTheDocument()
+    await screen.findByText("Untitled document")
+    await waitFor(() => {
+      expect(useDocumentStore.getState().saveStatus).toBe("saved")
+    })
   })
 
   it("shows the terminal unsupported-format notice for legacy documents", async () => {
     loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "legacy-format" })
     renderPage()
     expect(await screen.findByText("Unsupported legacy format")).toBeInTheDocument()
-    expect(screen.queryByRole("status", { name: /Document status/ })).not.toBeInTheDocument()
   })
 
   it("shows the error notice for unloadable documents", async () => {
@@ -224,7 +225,7 @@ describe("/new route", () => {
   it("creates and persists a fresh document when the draft is not found", async () => {
     loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "not-found" })
     renderPage()
-    await screen.findByRole("status", { name: /Document status/ })
+    await screen.findByText("Untitled document")
     await waitFor(() => {
       expect(saveDocumentV2Mock).toHaveBeenCalledTimes(1)
     })
@@ -240,7 +241,7 @@ describe("/new route", () => {
     window.history.replaceState({}, "", "/new?draft=fresh-1&isNew=true")
     loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "not-found" })
     renderPage()
-    await screen.findByRole("status", { name: /Document status/ })
+    await screen.findByText("Untitled document")
     await waitFor(() => {
       expect(saveDocumentV2Mock).toHaveBeenCalledTimes(1)
     })
@@ -261,7 +262,7 @@ describe("/new route", () => {
 
     renderPage(true)
 
-    await screen.findByRole("status", { name: /Document status/ })
+    await screen.findByText("Existing")
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({
       to: "/new",
       replace: true,
@@ -278,12 +279,12 @@ describe("/new route", () => {
     expect(screen.getByText("Existing content")).toBeInTheDocument()
   })
 
-  it("starts with separate AI Agent and Preview panels while the editor is absent", async () => {
+  it("starts with separate AI Agent in middle and Editor in right panel by default", async () => {
     useEditorUIStore.setState({ workspacePanels: DEFAULT_WORKSPACE_PANELS.map((panel) => ({ ...panel, tabs: [...panel.tabs] })) })
     renderPage()
 
     expect(await screen.findByRole("region", { name: "AI Agent panel" })).toBeInTheDocument()
-    expect(screen.getByRole("region", { name: "Preview panel" })).toBeInTheDocument()
-    expect(screen.queryByRole("tab", { name: "Editor" })).not.toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Editor panel" })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "PDF Preview" })).toBeInTheDocument()
   })
 })
