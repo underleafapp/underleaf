@@ -1,5 +1,5 @@
-import { escapeTypstString, normalizeColor } from "@/lib/templates/escape-typst"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
+import { typstWriter } from "./typst-writer"
 
 export type PublishingMargin = "compact" | "normal" | "wide"
 
@@ -39,7 +39,7 @@ export function getContentArea(options?: {
 export function applyBlockFont(output: string, fontFamily?: string): string {
   const family = resolveFontFamily(fontFamily)
   return family
-    ? `#block[\n  #set text(font: "${escapeTypstString(family)}")\n  ${output.replace(/\n/g, "\n  ")}\n]`
+    ? `#block[\n  #set text(font: "${typstWriter.string(family)}")\n  ${output.replace(/\n/g, "\n  ")}\n]`
     : output
 }
 
@@ -48,5 +48,5 @@ export function resolveDocumentFont(fontFamily: unknown): string {
 }
 
 export function normalizePublishingColor(color: unknown): string | null {
-  return typeof color === "string" ? normalizeColor(color) ?? null : null
+  return typstWriter.color(color) ?? null
 }

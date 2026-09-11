@@ -1,5 +1,4 @@
 import type { Value, TElement } from "platejs"
-import { escapeTypst, escapeTypstString, normalizeColor } from "@/lib/templates/escape-typst"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 import { renderCover } from "@/lib/templates/cover-styles"
 import { applyBlockFont } from "./settings"
@@ -19,8 +18,9 @@ type CoverPageConfig = {
   fontFamily?: string
   [key: string]: unknown
 }
-import { isListNode, renderNode, serializeBlockChildren, serializeListRun } from "./serialize-node"
+import { isListNode, renderNode, serializeBlockChildren, serializeListRun, typstRenderServices } from "./serialize-node"
 import type { SourceMapEntry, TypstHeadingNumbering, TypstRenderContext, TypstSerializeOptions } from "./types"
+import { typstWriter } from "./typst-writer"
 
 export const COVER_SOURCE_ID = "__cover__"
 
@@ -60,7 +60,7 @@ function renderPageSetup(title: string, options: TypstSerializeOptions): string 
   const fontFamily = resolveFontFamily(pub.fontFamily) ?? DEFAULT_FONT_FAMILY
   const fontSize = typeof pub.fontSize === "number" && Number.isFinite(pub.fontSize) && pub.fontSize > 0 ? pub.fontSize : 11
   const lineSpacing = typeof pub.lineSpacing === "number" && Number.isFinite(pub.lineSpacing) && pub.lineSpacing > 0 ? pub.lineSpacing : 0.65
-  const accentColor = typeof pub.accentColor === "string" ? normalizeColor(pub.accentColor) : null
+  const accentColor = typstWriter.color(pub.accentColor) ?? null
 
   const settings: string[] = [
     `#set page(`,
@@ -69,7 +69,7 @@ function renderPageSetup(title: string, options: TypstSerializeOptions): string 
   ]
 
   if (header) {
-    settings.push(`  header: align(left)[${escapeTypst(title)}],`)
+    settings.push(`  header: align(left)[${typstWriter.text(title)}],`)
   } else {
     settings.push(`  header: none,`)
   }
@@ -88,7 +88,7 @@ function renderPageSetup(title: string, options: TypstSerializeOptions): string 
   }
   settings.push(`)`)
 
-  settings.push(`#set text(font: "${escapeTypstString(fontFamily)}", size: ${fontSize}pt)`)
+  settings.push(`#set text(font: "${typstWriter.string(fontFamily)}", size: ${fontSize}pt)`)
   settings.push(`#show math.equation: set text(font: ("New Computer Modern Math", "Latin Modern Math"))`)
   settings.push(`#set par(leading: ${lineSpacing}em)`)
   if (pub.justify === true) settings.push(`#set par(justify: true)`)
@@ -167,6 +167,7 @@ export function plateToTypst(
     footnotes: new Map(),
     assets: options.assets ?? new Map(),
     variableContext: context,
+    services: typstRenderServices,
   }
 
   const definitions = collectFootnoteNodes(value)

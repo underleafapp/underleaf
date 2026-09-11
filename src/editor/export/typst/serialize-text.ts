@@ -1,7 +1,7 @@
-import { escapeTypst, escapeTypstString, normalizeColor, normalizeTypstUrl, sanitizeTypstText } from "@/lib/templates/escape-typst"
 import { resolveFontFamily } from "@/lib/fonts"
 import { resolveVariables } from "@/lib/templates/variables"
 import type { TText, TypstRenderContext } from "./types"
+import { typstWriter } from "./typst-writer"
 
 const VARIABLE_RE = /\{\{([a-zA-Z0-9_.-]+)\}\}/g
 
@@ -32,7 +32,7 @@ function escapeRawBackticks(text: string): number {
 }
 
 function rawInline(text: string): string {
-  text = sanitizeTypstText(text)
+  text = typstWriter.raw(text)
   const ticks = "`".repeat(escapeRawBackticks(text))
   const leadPad = text.startsWith("`") ? " " : ""
   const trailPad = text.endsWith("`") ? " " : ""
@@ -76,8 +76,8 @@ function safeTextSize(value: unknown): string | undefined {
 
 function wrapTextStyle(inner: string, leaf: TText, ctx: TypstRenderContext): string {
   const record = leaf as Record<string, unknown>
-  const color = normalizeColor(typeof record.color === "string" ? record.color : undefined)
-  const backgroundColor = normalizeColor(typeof record.backgroundColor === "string" ? record.backgroundColor : undefined)
+  const color = typstWriter.color(record.color)
+  const backgroundColor = typstWriter.color(record.backgroundColor)
   const fontSize = safeTextSize(record.fontSize)
   const fontFamily = typeof record.fontFamily === "string" ? resolveFontFamily(record.fontFamily) : undefined
   if (typeof record.color === "string" && !color) ctx.diagnostics.push({ severity: "warning", message: "Invalid text color was ignored." })
@@ -92,7 +92,7 @@ function wrapTextStyle(inner: string, leaf: TText, ctx: TypstRenderContext): str
   if (color) inner = `#text(fill: rgb("${color}"))[${inner}]`
   if (backgroundColor) inner = `#highlight(fill: rgb("${backgroundColor}"))[${inner}]`
   if (fontSize) inner = `#text(size: ${fontSize})[${inner}]`
-  if (fontFamily) inner = `#text(font: "${escapeTypstString(fontFamily)}")[${inner}]`
+  if (fontFamily) inner = `#text(font: "${typstWriter.string(fontFamily)}")[${inner}]`
   if (record.fontWeight === "bold" || record.fontWeight === 600 || record.fontWeight === 700) {
     inner = `#strong[${inner}]`
   }
@@ -103,7 +103,7 @@ function renderLeaf(leaf: TText, ctx: TypstRenderContext): string {
   const text = applyContextVariables(typeof leaf.text === "string" ? leaf.text : "", ctx)
   const record = leaf as Record<string, unknown>
   const marks = MARK_ORDER.filter((m) => record[m] === true)
-  let inner = leaf.code ? rawInline(text) : escapeTypst(text)
+  let inner = leaf.code ? rawInline(text) : typstWriter.text(text)
   for (let i = marks.length - 1; i >= 0; i--) {
     inner = wrapMark(marks[i], inner)
   }
@@ -126,12 +126,12 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
     switch (node.type) {
       case "a": {
         const rawUrl = typeof node.url === "string" ? node.url : ""
-        const url = normalizeTypstUrl(rawUrl)
+        const url = typstWriter.url(rawUrl)
         if (rawUrl.trim() && !url) {
           ctx.diagnostics.push({ severity: "warning", message: "Unsafe link URL was rendered as plain text." })
         }
         const label = serializeInline(node.children as unknown[], ctx)
-        out += url ? `#link("${escapeTypstString(url)}")[${label}]` : label
+        out += url ? `#link("${typstWriter.string(url)}")[${label}]` : label
         break
       }
       case "inline_equation": {
@@ -141,14 +141,14 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
           if (converted) {
             out += converted.includes("//") ? `$ ${converted.replace(/\/\/[^\n]*/g, "").trim()} $` : `$${converted}$`
           } else {
-            out += escapeTypst(tex)
+            out += typstWriter.text(tex)
           }
         }
         break
       }
       case "date": {
         const dateStr = typeof node.date === "string" ? node.date : typeof node.rawDate === "string" ? node.rawDate : ""
-        out += dateStr ? escapeTypst(dateStr) : serializeInline((node.children ?? []) as unknown[], ctx)
+        out += dateStr ? typstWriter.text(dateStr) : serializeInline((node.children ?? []) as unknown[], ctx)
         break
       }
       case "footnote": {
@@ -160,7 +160,7 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
         } else if (definition === undefined) {
           ctx.diagnostics.push({ severity: "warning", message: `Footnote reference ${identifier} has no definition.` })
         }
-        out += `#footnote[${inner || escapeTypst(identifier) || "Missing footnote"}]`
+        out += `#footnote[${inner || typstWriter.text(identifier) || "Missing footnote"}]`
         break
       }
       case "footnoteReference": {
@@ -171,7 +171,7 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
         } else if (definition === undefined) {
           ctx.diagnostics.push({ severity: "warning", message: `Footnote reference ${identifier} has no definition.` })
         }
-        out += `#footnote[${definition || escapeTypst(identifier) || "Missing footnote"}]`
+        out += `#footnote[${definition || typstWriter.text(identifier) || "Missing footnote"}]`
         break
       }
       case "footnoteInput": {
@@ -182,7 +182,7 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
       default:
         if (typeof node.type === "string") {
           ctx.diagnostics.push({ severity: "warning", message: `Inline node type ${node.type} has no Typst mapping; its children were preserved.` })
-          out += `#text(fill: luma(115), size: 8pt)[${escapeTypst(`Unsupported inline ${node.type}`)}]`
+          out += `#text(fill: luma(115), size: 8pt)[${typstWriter.text(`Unsupported inline ${node.type}`)}]`
         }
         out += serializeInline((node.children ?? []) as unknown[], ctx)
     }
@@ -191,7 +191,7 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
 }
 
 function typstLabel(label: string): string {
-  return escapeTypst(label)
+  return typstWriter.text(label)
 }
 
 // Re-exported here so every renderer shares one conversion entry point.

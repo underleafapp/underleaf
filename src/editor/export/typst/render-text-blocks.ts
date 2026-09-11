@@ -1,0 +1,142 @@
+import type { TElement } from "platejs"
+import { resolveCalloutEmoji } from "@/lib/callout-icons"
+import { convertLatexMathSafely, serializeInline } from "./serialize-text"
+import { CALLOUT_VARIANTS, normalizeCalloutVariant } from "./contract"
+import { applyBlockStyles, addDiagnostic, captionText, visibleFallback } from "./render-common"
+import { renderListRun } from "./render-lists"
+import type { TypstRenderContext } from "./types"
+import { typstWriter } from "./typst-writer"
+
+export function renderParagraph(node: TElement, ctx: TypstRenderContext): string {
+  const record = node as Record<string, unknown>
+  const inline = serializeInline(Array.isArray(record.children) ? record.children : [], ctx)
+  if (typeof record.listStyleType === "string" && record.listStyleType) return renderListRun([node], ctx)
+  return inline
+}
+
+export function renderHeading(node: TElement, ctx: TypstRenderContext): string {
+  const record = node as Record<string, unknown>
+  const inline = serializeInline(Array.isArray(record.children) ? record.children : [], ctx)
+  const type = record.type
+  const level = type === "h1" ? 1 : type === "h2" ? 2 : type === "h3" ? 3 : type === "h4" ? 4 : type === "h5" ? 5 : 6
+  return `${"=".repeat(level)} ${inline}`
+}
+
+export function renderBlockquote(node: TElement, ctx: TypstRenderContext): string {
+  const inner = ctx.services?.serializeBlockChildren(node, { ...ctx, inContainer: true }) || `#text(fill: luma(115))[Empty quote]`
+  return `#block(
+  fill: luma(248),
+  inset: (x: 12pt, y: 8pt),
+  stroke: (left: 2.5pt + rgb("#3b82f6")),
+  radius: (right: 4pt),
+)[\n  ${inner.replace(/\n/g, "\n  ")}\n]`
+}
+
+export function renderHr(node: TElement, ctx: TypstRenderContext): string {
+  const record = node as Record<string, unknown>
+  const variant = typeof record.variant === "string" ? record.variant : typeof record.style === "string" ? record.style : "line"
+  if (variant === "spacer" || variant === "space" || variant === "invisible") return `#v(1em)`
+  if (!["line", "dashed", "dotted", "thick"].includes(variant)) {
+    if (variant !== "") addDiagnostic(ctx, `Unknown divider style ${variant}; using line.`)
+    return `#line(length: 100%, stroke: 0.5pt + luma(180))`
+  }
+  const thickness = variant === "thick" ? "1.5pt" : "0.5pt"
+  const dash = variant === "dashed" ? `, dash: "dashed"` : variant === "dotted" ? `, dash: "dotted"` : ""
+  return `#line(length: 100%, stroke: (paint: luma(180), thickness: ${thickness}${dash}))`
+}
+
+export function renderCodeBlock(node: TElement, ctx: TypstRenderContext): string {
+  const record = node as Record<string, unknown>
+  const lang = typeof record.lang === "string" ? record.lang.replace(/[^A-Za-z0-9_+#.-]/g, "") : ""
+  const lines: string[] = []
+  if (Array.isArray(record.children)) {
+    for (const child of record.children) {
+      const childRecord = child as Record<string, unknown>
+      if ((childRecord.type === "code_line" || childRecord.type === "code_syntax") && Array.isArray(childRecord.children)) {
+        lines.push(childRecord.children.map((leaf) => {
+          const text = (leaf as Record<string, unknown>).text
+          return typeof text === "string" ? text : ""
+        }).join(""))
+      } else if (typeof childRecord.text === "string") {
+        lines.push(childRecord.text)
+      }
+    }
+  }
+  const rawCode = typstWriter.raw(lines.join("\n"))
+  let longestRun = 0
+  for (const match of rawCode.matchAll(/`+/g)) longestRun = Math.max(longestRun, match[0].length)
+  const fence = "`".repeat(Math.max(3, longestRun + 1))
+  if (!rawCode && !Array.isArray(record.children)) addDiagnostic(ctx, "Code block has no readable content.")
+  return `${fence}${lang}\n${rawCode}\n${fence}`
+}
+
+export function renderEquation(node: TElement, ctx: TypstRenderContext): string {
+  const record = node as Record<string, unknown>
+  const tex = typeof record.texExpression === "string" ? record.texExpression : ""
+  if (!tex.trim()) {
+    addDiagnostic(ctx, "Empty equation rendered as a visible placeholder.")
+    return `#text(fill: luma(115))[Empty equation]`
+  }
+  const converted = convertLatexMathSafely(tex)
+  if (!converted) {
+    addDiagnostic(ctx, "Equation syntax could not be converted to Typst math; showing escaped source.")
+    return typstWriter.text(tex)
+  }
+  const caption = captionText(record.caption, ctx)
+  const equation = converted.includes("//") ? `$ ${converted}\n$` : `$ ${converted} $`
+  return caption ? `#figure(\n  ${equation},\n  caption: [${caption}],\n  supplement: [Equation],\n)` : equation
+}
+
+export function renderCallout(node: TElement, ctx: TypstRenderContext): string {
+  const record = node as Record<string, unknown>
+  const variantName = typeof record.variant === "string" ? record.variant : "note"
+  const variant = normalizeCalloutVariant(variantName)
+  if (variantName !== variant && variantName !== "danger") addDiagnostic(ctx, `Unknown callout variant ${variantName}; using note.`)
+  const palette = CALLOUT_VARIANTS[variant]
+  const customBackground = typstWriter.color(record.backgroundColor)
+  const fill = customBackground ?? palette.fill
+  if (record.backgroundColor && !customBackground) addDiagnostic(ctx, "Invalid callout background color was ignored.")
+  const icon = resolveCalloutEmoji(record.icon)
+  const inner = ctx.services?.serializeBlockChildren(node, { ...ctx, inContainer: true }) || `#text(fill: luma(115))[Empty callout]`
+  return `#block(
+  fill: rgb("${fill}"),
+  stroke: (left: 3pt + rgb("${palette.accent}"), rest: 0.5pt + rgb("${palette.fill}")),
+  inset: 10pt,
+  radius: 6pt,
+)[
+  #grid(
+    columns: (auto, 1fr),
+    gutter: 8pt,
+    [${typstWriter.text(icon)}],
+    [${inner.replace(/\n/g, "\n    ")}]
+  )
+]`
+}
+
+export function renderToc(node: TElement): string {
+  const title = (node as Record<string, unknown>).title
+  return `#outline(title: [${typstWriter.text(typeof title === "string" ? title : "Table of Contents")}])`
+}
+
+export function renderPageBreak(_node: TElement, ctx: TypstRenderContext): string {
+  if (ctx.inColumns) return "#colbreak()"
+  if (ctx.inContainer) {
+    addDiagnostic(ctx, "Page breaks are not allowed inside containers; ignored.")
+    return ""
+  }
+  return `#pagebreak()`
+}
+
+export function renderPassthroughNode(node: TElement, ctx: TypstRenderContext): string {
+  return ctx.services?.serializeBlockChildren(node, ctx) ?? ""
+}
+
+export function renderFootnoteDefinition(): string {
+  return ""
+}
+
+export function renderFootnoteInput(node: TElement, ctx: TypstRenderContext): string {
+  return visibleFallback(node, ctx, "Footnote input unavailable in PDF")
+}
+
+export { applyBlockStyles, visibleFallback }
