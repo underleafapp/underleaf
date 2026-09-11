@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { fireEvent, render, screen } from "@testing-library/react"
 
-import { DocumentWorkspace, WorkspacePanelView, getAvailableViewsForPanel } from "./document-workspace"
+import { DocumentWorkspace, LeftDocumentWorkspace, WorkspacePanelView, getAvailableViewsForPanel } from "./document-workspace"
 
 describe("DocumentWorkspace", () => {
   it("renders document tools as tabs in the open right sidebar", () => {
@@ -47,6 +47,7 @@ describe("DocumentWorkspace", () => {
     expect(screen.getByRole("button", { name: "Editor" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "PDF Preview" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Diff" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Blocks" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "AI Agent" })).not.toBeInTheDocument()
   })
 
@@ -70,14 +71,15 @@ describe("DocumentWorkspace", () => {
     expect(screen.getByRole("button", { name: "Editor" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "PDF Preview" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Diff" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Blocks" })).toBeInTheDocument()
   })
 
   it("hides the plus button when all available views are opened across panels", () => {
     render(
       <DocumentWorkspace
         panels={[
-          { id: "middle", tabs: ["agent"], activeTab: "agent" },
-          { id: "right-sidebar", tabs: ["editor", "preview", "diff"], activeTab: "editor" },
+          { id: "left", tabs: ["agent"], activeTab: "agent" },
+          { id: "right-sidebar", tabs: ["editor", "preview", "diff", "blocks"], activeTab: "editor" },
         ]}
         onAddTab={vi.fn()}
         onRemoveTab={vi.fn()}
@@ -217,10 +219,10 @@ describe("DocumentWorkspace", () => {
         { id: "right-sidebar", tabs: ["editor" as const, "preview" as const], activeTab: "editor" as const },
       ]
       const availableForMiddle = getAvailableViewsForPanel("middle", panels).map((v) => v.view)
-      expect(availableForMiddle).toEqual(["editor", "preview", "diff"])
+      expect(availableForMiddle).toEqual(["editor", "preview", "diff", "blocks"])
 
       const availableForRight = getAvailableViewsForPanel("right-sidebar", panels).map((v) => v.view)
-      expect(availableForRight).toEqual(["diff"])
+      expect(availableForRight).toEqual(["diff", "blocks"])
     })
 
     it("does not offer agent to right panel when agent is in middle panel", () => {
@@ -230,7 +232,7 @@ describe("DocumentWorkspace", () => {
       ]
       const available = getAvailableViewsForPanel("right-sidebar", panels).map((v) => v.view)
       expect(available).not.toContain("agent")
-      expect(available).toEqual(["editor", "preview", "diff"])
+      expect(available).toEqual(["editor", "preview", "diff", "blocks"])
     })
 
     it("offers agent when agent is not in any panel", () => {
@@ -245,3 +247,57 @@ describe("DocumentWorkspace", () => {
     })
   })
 })
+
+describe("LeftDocumentWorkspace", () => {
+  it("renders left workspace panel with resizer and collapse button", () => {
+    const onClose = vi.fn()
+    render(
+      <LeftDocumentWorkspace
+        panels={[
+          { id: "left", tabs: ["agent"], activeTab: "agent" },
+        ]}
+        onAddTab={vi.fn()}
+        onRemoveTab={vi.fn()}
+        onActiveTabChange={vi.fn()}
+        onClose={onClose}
+        open
+        renderView={(view) => <div>{view} content</div>}
+      />,
+    )
+
+    expect(screen.getByRole("complementary", { name: "Left workspace panel" })).toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "AI Agent panel" })).toHaveTextContent("agent content")
+    expect(screen.getByRole("tab", { name: "AI Agent" })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Toggle workspace sidebar" }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it("renders centered pill-shaped tabs and a separate floating plus button on the right", () => {
+    const panels = [
+      { id: "middle", tabs: ["editor" as const, "preview" as const], activeTab: "editor" as const },
+    ]
+
+    render(
+      <WorkspacePanelView
+        panel={panels[0]}
+        allPanels={panels}
+        onAddTab={vi.fn()}
+        onRemoveTab={vi.fn()}
+        onActiveTabChange={vi.fn()}
+        renderView={(view) => <div>View: {view}</div>}
+      />,
+    )
+
+    const tablist = screen.getByRole("tablist", { name: "Workspace tabs" })
+    expect(tablist).toBeInTheDocument()
+    expect(tablist).toHaveClass("rounded-full")
+
+    const plusBtn = screen.getByRole("button", { name: "Open new tool tab" })
+    expect(plusBtn).toBeInTheDocument()
+    expect(plusBtn).toHaveClass("rounded-full")
+    // Ensure the plus button is separate from the tablist (not a child of tablist)
+    expect(tablist).not.toContainElement(plusBtn)
+  })
+})
+

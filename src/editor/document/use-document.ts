@@ -58,7 +58,6 @@ function isSingleEmptyParagraph(content: unknown): boolean {
  * capture metadata and must not turn a duplicate create/save into a conflict. */
 function samePersistedDocument(a: UnderleafDocument, b: UnderleafDocument): boolean {
   if (a.id !== b.id || a.title !== b.title) return false
-  if ((a.folderId ?? null) !== (b.folderId ?? null)) return false
   if (!deepEqual(a.content, b.content) && (!isSingleEmptyParagraph(a.content) || !isSingleEmptyParagraph(b.content))) {
     return false
   }
@@ -71,7 +70,6 @@ function samePersistedDocument(a: UnderleafDocument, b: UnderleafDocument): bool
 export interface UseDocumentOptions {
   selectedDraftId?: string
   templateId?: string
-  folderId?: string
   isNew?: boolean
   onDraftIdChange?: (draftId: string) => void
 }
@@ -103,7 +101,6 @@ export interface UseDocumentResult {
 export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult {
   const requestedId = options.selectedDraftId
   const templateId = options.templateId
-  const folderId = options.folderId ?? null
   const creationRequested = options.isNew === true
   const onDraftIdChange = options.onDraftIdChange
 
@@ -124,7 +121,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     title: string
     content: Value | null
     createdAt: string | null
-    folderId?: string | null
     filePath?: string | null
     publishing?: UnderleafDocument["publishing"]
     variables?: UnderleafDocument["variables"]
@@ -136,9 +132,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     useDocumentStore.getState().setFilePath(loaded.filePath ?? null)
     useDocumentStore.getState().setCloudVersion(loaded.cloudVersion)
     useDocumentStore.getState().setTitle(loaded.title)
-    if (loaded.folderId !== undefined) {
-      useDocumentStore.getState().setFolderId(loaded.folderId)
-    }
     if (loaded.publishing !== undefined) {
       useDocumentStore.getState().setPublishing(loaded.publishing)
     }
@@ -154,7 +147,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
 
       initialContentRef.current = contentNodes
       const now = toIsoTimestamp()
-      const docFolderId = loaded.folderId !== undefined ? loaded.folderId : folderId
 
       const docPublishing: PublishingSettings = loaded.publishing ?? (def?.pdfDefaults ? {
         margin: def.pdfDefaults.margin as PublishingSettings["margin"],
@@ -175,7 +167,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
         id: loaded.id,
         title: docTitle,
         content: toDocumentContent(contentNodes),
-        folderId: docFolderId,
         variables: loaded.variables ?? [],
         publishing: docPublishing,
         createdAt: now,
@@ -183,9 +174,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       }
       useDocumentStore.getState().setDocumentIdentity(loaded.id, now)
       useDocumentStore.getState().setTitle(docTitle)
-      if (docFolderId) {
-        useDocumentStore.getState().setFolderId(docFolderId)
-      }
       if (docPublishing) {
         useDocumentStore.getState().setPublishing(docPublishing)
       }
@@ -224,7 +212,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
               ...state,
               id: remote.document.id,
               title: remote.document.title,
-              folderId: remote.document.folderId ?? null,
               publishing: remote.document.publishing,
               variables: remote.document.variables,
               createdAt: remote.document.createdAt,
@@ -250,7 +237,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       useDocumentStore.getState().setSaveStatus("saved")
     }
     if (isCurrent()) useDocumentStore.getState().setIsLoaded(true)
-  }, [folderId, onDraftIdChange, templateId])
+  }, [onDraftIdChange, templateId])
 
   useEffect(() => {
     const state = useDocumentStore.getState()
@@ -276,7 +263,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
           id: requestedId || crypto.randomUUID(),
           title: "Untitled document",
           content: null,
-          folderId,
           createdAt: null,
         }, isCurrent)
         if (!isCurrent()) return
@@ -289,7 +275,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
         await hydrate({
           id: result.document.id,
           title: result.document.title,
-          folderId: result.document.folderId ?? null,
           content: result.document.content as unknown as Value,
           createdAt: result.document.createdAt,
           filePath: result.filePath,
@@ -309,7 +294,6 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
             id: requestedId || crypto.randomUUID(),
             title: "Untitled document",
             content: null,
-            folderId,
             createdAt: null,
           }, isCurrent)
           break
@@ -344,7 +328,7 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
       }
     })
     return () => controller.abort()
-  }, [creationRequested, folderId, hydrate, requestedId])
+  }, [creationRequested, hydrate, requestedId])
 
   return {
     isLoaded,
@@ -406,7 +390,6 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
       id: s.id,
       title: s.title,
       content: toDocumentContent(editorRef.current.children),
-      folderId: s.folderId,
       variables: s.variables,
       publishing: s.publishing,
       createdAt: s.createdAt ?? now,
@@ -615,7 +598,6 @@ export function useDocumentAutosave(editor: PlateEditor): UseDocumentAutosaveRes
         state.title !== previous.title
         || state.publishing !== previous.publishing
         || state.variables !== previous.variables
-        || state.folderId !== previous.folderId
       )) {
         void debouncedSave()
       }

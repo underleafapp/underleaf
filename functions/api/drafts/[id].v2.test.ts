@@ -56,7 +56,7 @@ beforeEach(() => {
 
 describe("V2 draft endpoint", () => {
   it("accepts and returns a native Plate document", async () => {
-    const { db } = makeDb([{ version: 3, user_id: "user-1", folder_id: null, document_version: 2 }])
+    const { db } = makeDb([{ version: 3, user_id: "user-1", document_version: 2 }])
     const ctx = makeContext({ env: { DB: db, DATA_BUCKET: { get: vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue(document) }) } } })
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(200)
@@ -98,7 +98,7 @@ describe("V2 draft endpoint", () => {
         { id: "node-1", type: "equation", children: [{ text: "E = mc^2" }] },
       ],
     }
-    const { db } = makeDb([{ version: 3, user_id: "user-1", folder_id: null, document_version: 2 }])
+    const { db } = makeDb([{ version: 3, user_id: "user-1", document_version: 2 }])
     const ctx = makeContext({ env: { DB: db, DATA_BUCKET: { get: vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue(legacyDoc) }) } } })
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(200)

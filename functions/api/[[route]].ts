@@ -31,11 +31,8 @@ import * as draft from "./drafts/[id]"
 import * as draftMetadata from "./drafts/metadata"
 import * as draftSnapshots from "./drafts/[id]/snapshots/index"
 import * as drafts from "./drafts/index"
-import * as draftMove from "./drafts/move"
 import * as docx from "./exports/docx"
 import * as fixWithAi from "./fix-with-ai"
-import * as folder from "./folders/[id]"
-import * as folders from "./folders/index"
 import * as health from "./health"
 import * as inlineAi from "./inline-ai"
 import * as log from "./log"
@@ -217,13 +214,10 @@ mount("/api/auth/me", authMe, ["GET"])
 mount("/api/auth/onboarding-complete", authOnboarding, ["POST", "OPTIONS"])
 mount("/api/auth/signout", authSignout, ["POST", "OPTIONS"])
 mount("/api/drafts/metadata", draftMetadata, ["PATCH", "OPTIONS"])
-mount("/api/drafts/move", draftMove, ["POST", "OPTIONS"])
 mount("/api/drafts", drafts, ["GET", "DELETE", "OPTIONS"])
 mount("/api/drafts/:id/snapshots", draftSnapshots, ["GET", "POST", "DELETE", "OPTIONS"])
 mount("/api/drafts/:id", draft, ["GET", "PUT", "DELETE", "OPTIONS"])
 mount("/api/exports/docx", docx, ["POST", "OPTIONS"])
-mount("/api/folders", folders, ["GET", "POST", "OPTIONS"])
-mount("/api/folders/:id", folder, ["GET", "PUT", "DELETE", "OPTIONS"])
 mount("/api/fix-with-ai", fixWithAi)
 mount("/api/inline-ai", inlineAi)
 mount("/api/log", log)

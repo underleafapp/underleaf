@@ -64,13 +64,11 @@ describe("effectiveUserId synchronization", () => {
 
   it("removes account-owned query data when the authenticated identity changes", () => {
     queryClient.setQueryData(["draft-metas"], [{ id: "private-draft" }])
-    queryClient.setQueryData(["folders", "anon-1"], [{ id: "private-folder" }])
     queryClient.setQueryData(["usage-history", "anon-1"], { history: [] })
 
     useAuthStore.getState().setUser(USER)
 
     expect(queryClient.getQueryData(["draft-metas"])).toBeUndefined()
-    expect(queryClient.getQueryData(["folders", "anon-1"])).toBeUndefined()
     expect(queryClient.getQueryData(["usage-history", "anon-1"])).toBeUndefined()
   })
 })

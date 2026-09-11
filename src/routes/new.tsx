@@ -6,11 +6,10 @@ import { ErrorBoundary } from "@/components/error-boundary"
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
-    const result: { draft?: string; template?: string; upgrade?: string; folder?: string; session?: string; isNew?: boolean } = {}
+    const result: { draft?: string; template?: string; upgrade?: string; session?: string; isNew?: boolean } = {}
     if (typeof search.draft === "string") result.draft = search.draft
     if (typeof search.template === "string") result.template = search.template
     if (typeof search.upgrade === "string") result.upgrade = search.upgrade
-    if (typeof search.folder === "string") result.folder = search.folder
     if (typeof search.session === "string") result.session = search.session
     if (search.isNew === true || search.isNew === "true" || search.isNew === 1 || search.isNew === "1") result.isNew = true
     return result
@@ -47,7 +46,6 @@ function NewAssignment() {
     <DocumentEditorPage
       selectedDraftId={search.draft}
       templateId={search.template}
-      folderId={search.folder}
       sessionId={search.session ?? null}
       isNew={search.isNew}
       onDraftIdChange={handleDraftIdChange}

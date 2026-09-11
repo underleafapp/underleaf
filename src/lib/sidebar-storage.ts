@@ -75,6 +75,29 @@ export function useWorkspaceWidth() {
   return [width, setWidth] as const
 }
 
+export const LEFT_WORKSPACE_WIDTH_KEY = "underleaf:left-workspace-width"
+
+export function useLeftWorkspaceWidth() {
+  const [width, setWidthState] = useState<number>(() => getLeftWorkspaceWidth())
+
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === LEFT_WORKSPACE_WIDTH_KEY) {
+        setWidthState(getLeftWorkspaceWidth())
+      }
+    }
+    window.addEventListener("storage", handleStorage)
+    return () => window.removeEventListener("storage", handleStorage)
+  }, [])
+
+  const setWidth = useCallback((newWidth: number) => {
+    setLeftWorkspaceWidth(newWidth)
+    setWidthState(newWidth)
+  }, [])
+
+  return [width, setWidth] as const
+}
+
 export interface TrashedDraftMeta {
   id: string
   title: string
@@ -148,6 +171,29 @@ export function setWorkspaceWidth(width: number): void {
   try {
     const clamped = Math.min(MAX_WORKSPACE_WIDTH, Math.max(MIN_WORKSPACE_WIDTH, Math.round(width)))
     localStorage.setItem(WORKSPACE_WIDTH_KEY, String(clamped))
+  } catch {
+    // ignore
+  }
+}
+
+export function getLeftWorkspaceWidth(): number {
+  if (typeof localStorage === "undefined") return DEFAULT_WORKSPACE_WIDTH
+  try {
+    const stored = Number(localStorage.getItem(LEFT_WORKSPACE_WIDTH_KEY))
+    if (Number.isFinite(stored) && stored >= MIN_WORKSPACE_WIDTH && stored <= MAX_WORKSPACE_WIDTH) {
+      return stored
+    }
+  } catch {
+    // fallback
+  }
+  return DEFAULT_WORKSPACE_WIDTH
+}
+
+export function setLeftWorkspaceWidth(width: number): void {
+  if (typeof localStorage === "undefined") return
+  try {
+    const clamped = Math.min(MAX_WORKSPACE_WIDTH, Math.max(MIN_WORKSPACE_WIDTH, Math.round(width)))
+    localStorage.setItem(LEFT_WORKSPACE_WIDTH_KEY, String(clamped))
   } catch {
     // ignore
   }
@@ -243,35 +289,3 @@ export function setSectionState(sectionKey: string, open: boolean): void {
   safeLocalStorageSet(SIDEBAR_SECTIONS_KEY, state)
 }
 
-// ---------------- Expanded Folders ----------------
-const SIDEBAR_EXPANDED_FOLDERS_KEY = "underleaf:sidebar-expanded-folders"
-
-export function getExpandedFolderIds(): string[] {
-  return safeLocalStorageGet<string[]>(SIDEBAR_EXPANDED_FOLDERS_KEY, [])
-}
-
-export function isFolderExpanded(folderId: string): boolean {
-  return getExpandedFolderIds().includes(folderId)
-}
-
-export function setFolderExpanded(folderId: string, expanded: boolean): void {
-  const ids = new Set(getExpandedFolderIds())
-  if (expanded) {
-    ids.add(folderId)
-  } else {
-    ids.delete(folderId)
-  }
-  safeLocalStorageSet(SIDEBAR_EXPANDED_FOLDERS_KEY, Array.from(ids))
-}
-
-export function toggleFolderExpanded(folderId: string): boolean {
-  const ids = new Set(getExpandedFolderIds())
-  const willExpand = !ids.has(folderId)
-  if (willExpand) {
-    ids.add(folderId)
-  } else {
-    ids.delete(folderId)
-  }
-  safeLocalStorageSet(SIDEBAR_EXPANDED_FOLDERS_KEY, Array.from(ids))
-  return willExpand
-}

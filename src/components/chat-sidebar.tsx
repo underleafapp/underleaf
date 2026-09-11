@@ -212,8 +212,31 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
   )
 
   if (contentOnly) return (
-    <div className={cn("flex h-full w-full flex-col p-2", className)}>
-      {render(Boolean(mobileOpen))}
+    <div className={cn("flex h-full w-full min-h-0 flex-col overflow-hidden bg-transparent", className)}>
+      <AgentChat
+        editor={editor}
+        saveNow={saveNow}
+        saveBarrier={saveBarrier}
+        sessionId={sessionId}
+        onSessionIdChange={handleSessionIdChange}
+        content={editor.children as Value}
+        title={title}
+        publishing={publishing}
+        variables={variables}
+        onOperation={applyOperation}
+        onStateSnapshot={applySnapshot}
+        onTitleChange={setTitle}
+        onPublishingChange={setPublishing}
+        onVariablesChange={setVariables}
+        documentRevision={contentRevision}
+        documentCloudVersion={cloudVersion}
+        onStatusChange={handleAgentStatusChange}
+        onComplete={(nextTitle, nextPublishing, nextContent, nextVariables) => compile(nextTitle, nextPublishing, nextContent, nextVariables)}
+        draftId={draftId}
+        embedded
+        active={open}
+        hideTrigger
+      />
     </div>
   )
   return <>

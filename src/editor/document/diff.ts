@@ -34,6 +34,7 @@ export interface DocumentBlockChange {
   oldText?: string
   newText?: string
   textDiff?: InlineTextDiff
+  sectionHeading?: string
 }
 
 export interface DocumentMetadataChange {
@@ -88,6 +89,74 @@ function nodeText(node: unknown): string {
 
 function tokenizeText(text: string): string[] {
   return text.match(/\s+|[^\s]+/g) ?? []
+}
+
+/** Human-friendly name for a Plate AST element type. */
+export function humanizeBlockType(type?: string): string {
+  if (!type) return "Block"
+  switch (type) {
+    case "p":
+      return "Paragraph"
+    case "h1":
+      return "Heading 1"
+    case "h2":
+      return "Heading 2"
+    case "h3":
+      return "Heading 3"
+    case "h4":
+      return "Heading 4"
+    case "h5":
+      return "Heading 5"
+    case "h6":
+      return "Heading 6"
+    case "code_block":
+      return "Code Block"
+    case "blockquote":
+      return "Quote"
+    case "callout":
+      return "Callout"
+    case "table":
+      return "Table"
+    case "tr":
+      return "Table Row"
+    case "th":
+    case "td":
+      return "Table Cell"
+    case "ul":
+    case "ol":
+      return "List"
+    case "li":
+    case "lic":
+      return "List Item"
+    case "hr":
+      return "Divider"
+    case "img":
+    case "media_embed":
+      return "Media"
+    case "equation":
+      return "Math Equation"
+    case "mermaid":
+      return "Diagram"
+    case "chart":
+      return "Chart"
+    default:
+      return type.charAt(0).toUpperCase() + type.slice(1).replace(/_/g, " ")
+  }
+}
+
+function findNearestHeading(content: DocumentContent, index?: number): string | undefined {
+  if (typeof index !== "number" || index < 0) return undefined
+  for (let i = index; i >= 0; i--) {
+    const node = content[i]
+    if (node && typeof node === "object" && "type" in node) {
+      const type = (node as { type?: string }).type
+      if (type === "h1" || type === "h2" || type === "h3") {
+        const text = nodeText(node).trim()
+        if (text) return text
+      }
+    }
+  }
+  return undefined
 }
 
 /**
@@ -180,8 +249,9 @@ export function createDocumentDiff(current: DiffableDocumentData, baseline: Diff
 
   currentContent.forEach((node, newIndex) => {
     const previous = baselineById.get(node.id)
+    const sectionHeading = findNearestHeading(currentContent, newIndex) ?? findNearestHeading(baselineContent, previous?.index)
     if (!previous) {
-      changes.push({ id: node.id, kind: "added", moved: false, newIndex, newNode: node, newText: nodeText(node) })
+      changes.push({ id: node.id, kind: "added", moved: false, newIndex, newNode: node, newText: nodeText(node), sectionHeading })
       return
     }
 
@@ -202,13 +272,15 @@ export function createDocumentDiff(current: DiffableDocumentData, baseline: Diff
       newNode: node,
       oldText,
       newText,
+      sectionHeading,
       ...(changed && oldText !== newText ? { textDiff: diffInlineText(oldText, newText) } : {}),
     })
   })
 
   baselineContent.forEach((node, oldIndex) => {
     if (seen.has(node.id)) return
-    changes.push({ id: node.id, kind: "removed", moved: false, oldIndex, oldNode: node, oldText: nodeText(node) })
+    const sectionHeading = findNearestHeading(baselineContent, oldIndex)
+    changes.push({ id: node.id, kind: "removed", moved: false, oldIndex, oldNode: node, oldText: nodeText(node), sectionHeading })
   })
 
   const metadataChanges: DocumentMetadataChange[] = []

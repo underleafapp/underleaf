@@ -14,8 +14,8 @@ export function useDraftMetas(options: UseDraftMetasOptions = {}) {
   const trashedOnly = options.trashedOnly ?? false
 
   return useQuery({
-    // Preserve the long-standing key for the normal list so existing folder
-    // and home mutations can update it directly. Trash uses a separate cache
+    // Preserve the long-standing key for the normal list so home and sidebar
+    // mutations can update it directly. Trash uses a separate cache
     // and a server-side filter, so a long active document list cannot hide
     // older trashed documents behind the list limit.
     queryKey: trashedOnly

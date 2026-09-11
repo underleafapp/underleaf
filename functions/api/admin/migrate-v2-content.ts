@@ -65,11 +65,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       await context.env.DATA_BUCKET.put(targetKey, JSON.stringify(parsed.data), { httpMetadata: { contentType: "application/json" } })
       targetWritten = true
       const updated = await context.env.DB.prepare(
-        "UPDATE drafts SET title = ?, updated_at = ?, folder_id = ?, node_count = ?, object_key = ?, version = version + 1 WHERE id = ? AND user_id = ? AND version = ? RETURNING version",
+        "UPDATE drafts SET title = ?, updated_at = ?, node_count = ?, object_key = ?, version = version + 1 WHERE id = ? AND user_id = ? AND version = ? RETURNING version",
       ).bind(
         parsed.data.title,
         Date.now(),
-        parsed.data.folderId ?? null,
         parsed.data.content.length,
         targetKey,
         row.id,

@@ -25,7 +25,6 @@ describe("Document Concurrency & Race Condition Adversarial Tests", () => {
     useDocumentStore.setState({
       id: "doc-concurrency",
       title: "Concurrent Document",
-      folderId: null,
       variables: [],
       publishing: {},
       isLoaded: true,

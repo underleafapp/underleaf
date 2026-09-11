@@ -22,7 +22,6 @@ export interface DraftMeta {
   updatedAt: number
   nodeCount: number
   version?: number
-  folderId?: string | null
   /** Server-backed sidebar metadata. */
   starred?: boolean
   trashed?: boolean

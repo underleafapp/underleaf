@@ -142,7 +142,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Keep Documents Organized",
         content: [
-          { type: "p", text: "Use headings to create a useful outline and keep related content together. Folders, search, and version snapshots help organize larger document collections." },
+          { type: "p", text: "Use headings to create a useful outline and keep related content together. Search, favorites, and version snapshots help organize larger document collections." },
           { type: "ul", items: [
             "Use descriptive document titles",
             "Choose consistent heading levels for a clean table of contents",

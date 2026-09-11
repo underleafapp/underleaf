@@ -1,4 +1,5 @@
 import type { TElement } from "platejs"
+import { resolveCalloutEmoji } from "@/lib/callout-icons"
 import { escapeTypst, escapeTypstString, normalizeColor, normalizeTypstUrl, sanitizeTypstText, typstStr } from "@/lib/templates/escape-typst"
 import { applyBlockFont } from "./settings"
 import { convertLatexMathSafely, serializeInline } from "./serialize-text"
@@ -365,7 +366,7 @@ function renderCallout(node: TElement, ctx: TypstRenderContext): string {
   const customBackground = typeof node.backgroundColor === "string" ? normalizeColor(node.backgroundColor) : undefined
   const fill = customBackground ?? palette.fill
   if (node.backgroundColor && !customBackground) addDiagnostic(ctx, "Invalid callout background color was ignored.")
-  const icon = typeof node.icon === "string" ? node.icon : "💡"
+  const icon = resolveCalloutEmoji(node.icon)
   const inner = serializeBlockChildren(node, { ...ctx, inContainer: true }) || `#text(fill: luma(115))[Empty callout]`
   return `#block(
   fill: rgb("${fill}"),

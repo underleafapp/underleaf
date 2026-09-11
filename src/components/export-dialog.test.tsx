@@ -46,7 +46,6 @@ describe('ExportDialog', () => {
     useDocumentStore.setState({
       title: 'Quarterly Report',
       id: 'document-1',
-      folderId: null,
       createdAt: '2026-01-01T00:00:00.000Z',
       publishing: { paperSize: 'a4', margin: 'normal', fontFamily: 'Inter', pageNumbers: true },
       variables: [],

@@ -21,7 +21,6 @@ interface DraftListRow {
   node_count: number
   version: number
   document_version: number
-  folder_id: string | null
   starred_at: number | null
   trashed_at: number | null
 }
@@ -76,34 +75,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
     const url = new URL(request.url)
     const cursor = decodeCursor(url.searchParams.get("cursor"))
-    const folderIdParam = url.searchParams.get("folder_id")
     const trashPredicate = trashClause(request)
-    let rows
-    if (folderIdParam === "root") {
-      rows = cursor
-        ? await env.DB.prepare(
-          `SELECT id, title, updated_at, node_count, version, document_version, folder_id, starred_at, trashed_at FROM drafts WHERE user_id = ? AND document_version = 2 AND (folder_id IS NULL OR folder_id = '')${trashPredicate} AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?`
-        ).bind(userId, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<DraftListRow>()
-        : await env.DB.prepare(
-          `SELECT id, title, updated_at, node_count, version, document_version, folder_id, starred_at, trashed_at FROM drafts WHERE user_id = ? AND document_version = 2 AND (folder_id IS NULL OR folder_id = '')${trashPredicate} ORDER BY updated_at DESC, id DESC LIMIT ?`
-        ).bind(userId, MAX_DRAFT_LIST).all<DraftListRow>()
-    } else if (folderIdParam) {
-      rows = cursor
-        ? await env.DB.prepare(
-          `SELECT id, title, updated_at, node_count, version, document_version, folder_id, starred_at, trashed_at FROM drafts WHERE user_id = ? AND document_version = 2 AND folder_id = ?${trashPredicate} AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?`
-        ).bind(userId, folderIdParam, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<DraftListRow>()
-        : await env.DB.prepare(
-          `SELECT id, title, updated_at, node_count, version, document_version, folder_id, starred_at, trashed_at FROM drafts WHERE user_id = ? AND document_version = 2 AND folder_id = ?${trashPredicate} ORDER BY updated_at DESC, id DESC LIMIT ?`
-        ).bind(userId, folderIdParam, MAX_DRAFT_LIST).all<DraftListRow>()
-    } else {
-      rows = cursor
-        ? await env.DB.prepare(
-          `SELECT id, title, updated_at, node_count, version, document_version, folder_id, starred_at, trashed_at FROM drafts WHERE user_id = ? AND document_version = 2${trashPredicate} AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?`
-        ).bind(userId, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<DraftListRow>()
-        : await env.DB.prepare(
-          `SELECT id, title, updated_at, node_count, version, document_version, folder_id, starred_at, trashed_at FROM drafts WHERE user_id = ? AND document_version = 2${trashPredicate} ORDER BY updated_at DESC, id DESC LIMIT ?`
-        ).bind(userId, MAX_DRAFT_LIST).all<DraftListRow>()
-    }
+    const rows = cursor
+      ? await env.DB.prepare(
+        `SELECT id, title, updated_at, node_count, version, document_version, starred_at, trashed_at FROM drafts WHERE user_id = ? AND document_version = 2${trashPredicate} AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT ?`
+      ).bind(userId, cursor.updatedAt, cursor.updatedAt, cursor.id, MAX_DRAFT_LIST).all<DraftListRow>()
+      : await env.DB.prepare(
+        `SELECT id, title, updated_at, node_count, version, document_version, starred_at, trashed_at FROM drafts WHERE user_id = ? AND document_version = 2${trashPredicate} ORDER BY updated_at DESC, id DESC LIMIT ?`
+      ).bind(userId, MAX_DRAFT_LIST).all<DraftListRow>()
 
     const drafts = (rows.results ?? []).filter((r) => r.document_version === 2).map(r => ({
       id: r.id,
@@ -111,7 +90,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       updatedAt: r.updated_at,
       nodeCount: r.node_count,
       version: r.version ?? 1,
-      folderId: r.folder_id ?? null,
       starred: Boolean(r.starred_at),
       trashed: Boolean(r.trashed_at),
       starredAt: r.starred_at ?? null,

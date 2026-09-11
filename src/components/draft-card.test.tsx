@@ -38,7 +38,6 @@ function renderCard(overrides: Partial<React.ComponentProps<typeof DraftCard>> =
     onOpen: vi.fn(),
     onToggleSelect: vi.fn(),
     onRename: vi.fn(),
-    onMoveToFolder: vi.fn(),
     onDuplicate: vi.fn(),
     onDelete: vi.fn(),
     ...overrides,
@@ -81,28 +80,12 @@ describe("DraftCard", () => {
     const { props } = renderCard()
 
     await user.click(screen.getByRole("button", { name: "Rename" }))
-    await user.click(screen.getByRole("button", { name: "Move to..." }))
     await user.click(screen.getByRole("button", { name: "Duplicate" }))
     await user.click(screen.getByRole("button", { name: "Delete" }))
 
     expect(props.onRename).toHaveBeenCalledTimes(1)
-    expect(props.onMoveToFolder).toHaveBeenCalledTimes(1)
     expect(props.onDuplicate).toHaveBeenCalledTimes(1)
     expect(props.onDelete).toHaveBeenCalledTimes(1)
-  })
-
-  it("emits the draft id for folder drag and drop", () => {
-    const { container } = renderCard()
-    const card = container.querySelector('[draggable="true"]')
-    expect(card).not.toBeNull()
-    const dataTransfer = { setData: vi.fn(), effectAllowed: "" }
-
-    const event = createEvent.dragStart(card!)
-    Object.defineProperty(event, "dataTransfer", { value: dataTransfer })
-    fireEvent(card!, event)
-
-    expect(dataTransfer.setData).toHaveBeenCalledWith("application/x-underleaf-draft-id", "draft-1")
-    expect(dataTransfer.effectAllowed).toBe("move")
   })
 
   it("does not trigger onOpen when keyboard events bubble from child buttons", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { createDocumentDiff, diffInlineText } from "./diff"
+import { createDocumentDiff, diffInlineText, humanizeBlockType } from "./diff"
 
 function paragraph(id: string, text: string) {
   return { id, type: "p", children: [{ text }] }
@@ -68,4 +68,23 @@ describe("document diff", () => {
     expect(result.valid).toBe(false)
     expect(result.error).toContain("Snapshot is invalid")
   })
+
+  it("humanizes Plate block types for clear non-slop labeling", () => {
+    expect(humanizeBlockType("p")).toBe("Paragraph")
+    expect(humanizeBlockType("h1")).toBe("Heading 1")
+    expect(humanizeBlockType("code_block")).toBe("Code Block")
+    expect(humanizeBlockType("table")).toBe("Table")
+    expect(humanizeBlockType("callout")).toBe("Callout")
+    expect(humanizeBlockType("unknown_custom")).toBe("Unknown custom")
+  })
+
+  it("extracts nearest section heading context for changed blocks", () => {
+    const heading = { id: "h1", type: "h1", children: [{ text: "System Architecture" }] }
+    const result = createDocumentDiff(
+      documentData({ content: [heading, paragraph("two", "Modified text in section")] }),
+      documentData({ content: [heading, paragraph("two", "Old text in section")] }),
+    )
+    expect(result.changes[0]?.sectionHeading).toBe("System Architecture")
+  })
 })
+

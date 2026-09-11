@@ -20,9 +20,6 @@ import {
   SquaresFourIcon,
   XIcon,
   ListIcon,
-  FolderPlusIcon,
-  ArrowsLeftRightIcon,
-  HouseSimpleIcon,
   SidebarSimpleIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
@@ -32,14 +29,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AppSidebar } from "@/components/app-sidebar"
 import { useSidebarWidth } from "@/lib/sidebar-storage"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
-import {
-  useFolders,
-  useMoveDraftsToFolder,
-} from "@/hooks/use-folders"
-import { FolderCard } from "@/components/folder/folder-card"
-import { MoveToFolderDialog } from "@/components/folder/move-to-folder-dialog"
-import { FolderCrudDialogs, useFolderCrud } from "@/components/folder/folder-crud-dialogs"
-import { getFolderBreadcrumbs, type Folder, type BreadcrumbFolder } from "@/types/folder"
 import {
   deleteDrafts,
   renameDraft,
@@ -89,11 +78,7 @@ import { TemplateDetailSheet } from "@/components/template-detail-sheet"
 import { listMarketplaceTemplates, toggleUpvote } from "@/lib/marketplace"
 
 export const Route = createFileRoute("/home")({
-  validateSearch: (search: Record<string, unknown>) => {
-    const result: { folder?: string } = {}
-    if (typeof search.folder === "string") result.folder = search.folder
-    return result
-  },
+  validateSearch: () => ({}),
   component: DocumentsPage,
 })
 
@@ -115,14 +100,10 @@ type HomeTab = "documents" | "templates"
 function DocumentsPage() {
   const navigate = useNavigate()
   const [sidebarWidth] = useSidebarWidth()
-  const search = typeof Route.useSearch === "function" ? Route.useSearch() : {}
-  const currentFolderId = (search as { folder?: string })?.folder ?? null
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const { data: queryDrafts, isError, error, isLoading } = useDraftMetas()
   const drafts = queryDrafts ?? []
-  const { data: folders = [] } = useFolders()
-  const moveDraftsMutation = useMoveDraftsToFolder()
 
   const loadErrorReportedRef = useRef(false)
   const [dragOver, setDragOver] = useState(false)
@@ -131,16 +112,6 @@ function DocumentsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null)
   const [renameTitle, setRenameTitle] = useState("")
-
-  const [moveToFolderDraftIds, setMoveToFolderDraftIds] = useState<string[] | null>(null)
-
-  const folderCrud = useFolderCrud({
-    onDeleted: (folderId) => {
-      if (currentFolderId === folderId) {
-        void navigate({ to: "/home", search: { folder: undefined } })
-      }
-    },
-  })
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragCounterRef = useRef(0)
@@ -155,21 +126,6 @@ function DocumentsPage() {
       return true
     }
   })
-
-  const currentSubfolders = useMemo(
-    () => folders.filter((f) => f.parentId === (currentFolderId ?? null)),
-    [folders, currentFolderId]
-  )
-
-  const breadcrumbs = useMemo(
-    () => getFolderBreadcrumbs(folders, currentFolderId),
-    [folders, currentFolderId]
-  )
-
-  const currentFolder = useMemo(
-    () => (currentFolderId ? folders.find((f) => f.id === currentFolderId) : null),
-    [folders, currentFolderId]
-  )
 
   const [sortBy, setSortBy] = useState<SortOption>(() => {
     if (typeof localStorage === "undefined") return "updated-desc"
@@ -207,11 +163,6 @@ function DocumentsPage() {
 
   const [isDeleting, setIsDeleting] = useState(false)
   const [upvotingIds, setUpvotingIds] = useState<Set<string>>(new Set())
-
-  useEffect(() => {
-    setSelectionMode(false)
-    setSelected(new Set())
-  }, [currentFolderId])
 
   useEffect(() => {
     return () => {
@@ -271,7 +222,6 @@ function DocumentsPage() {
         title: template.name || "Untitled",
         content: cloneWithFreshIds(template.content) as any,
         publishing: template.pdfDefaults ? { ...template.pdfDefaults } : {},
-        folderId: currentFolderId ?? null,
         variables: [],
         createdAt: now,
         updatedAt: now,
@@ -296,9 +246,7 @@ function DocumentsPage() {
 
       navigate({
         to: "/new",
-        search: currentFolderId
-          ? { draft: newId, template: tid, folder: currentFolderId, isNew: true }
-          : { draft: newId, template: tid, isNew: true },
+        search: { draft: newId, template: tid, isNew: true },
       })
     }
 
@@ -434,7 +382,6 @@ function DocumentsPage() {
             id: newId,
             title,
             content: content as any,
-            folderId: currentFolderId ?? null,
             variables: [],
             publishing: {},
             createdAt: now,
@@ -484,7 +431,6 @@ function DocumentsPage() {
             id: newId,
             title,
             content: content as any,
-            folderId: currentFolderId ?? null,
             variables: [],
             publishing: {},
             createdAt: now,
@@ -585,7 +531,6 @@ function DocumentsPage() {
           id: newId,
           title,
           content: content as any,
-          folderId: currentFolderId ?? null,
           variables: [],
           publishing: {},
           createdAt: now,
@@ -637,7 +582,6 @@ function DocumentsPage() {
             id: newId,
             title,
             content: content as any,
-            folderId: currentFolderId ?? null,
             variables: [],
             publishing: {},
             createdAt: now,
@@ -726,13 +670,6 @@ function DocumentsPage() {
     "flask": FlaskIcon,
   }
 
-  const filteredDrafts = useMemo(() => {
-    if (currentFolderId) {
-      return drafts.filter((d) => d.folderId === currentFolderId)
-    }
-    return drafts.filter((d) => !d.folderId)
-  }, [drafts, currentFolderId])
-
   const sortedDrafts = useMemo(() => {
     const toTime = (val: unknown): number => {
       if (typeof val === "number") return Number.isFinite(val) ? val : 0
@@ -742,7 +679,7 @@ function DocumentsPage() {
       }
       return 0
     }
-    const sorted = [...filteredDrafts]
+    const sorted = [...drafts]
     switch (sortBy) {
       case "updated-desc": return sorted.sort((a, b) => toTime(b.updatedAt) - toTime(a.updatedAt))
       case "updated-asc": return sorted.sort((a, b) => toTime(a.updatedAt) - toTime(b.updatedAt))
@@ -751,7 +688,7 @@ function DocumentsPage() {
       case "nodes-desc": return sorted.sort((a, b) => (b.nodeCount || 0) - (a.nodeCount || 0))
       case "nodes-asc": return sorted.sort((a, b) => (a.nodeCount || 0) - (b.nodeCount || 0))
     }
-  }, [filteredDrafts, sortBy])
+  }, [drafts, sortBy])
 
   const visibleDrafts = useMemo(() => {
     const query = documentSearch.trim().toLocaleLowerCase()
@@ -986,15 +923,6 @@ function DocumentsPage() {
                       <FileTextIcon className="size-4 text-muted-foreground" />
                       New document
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => {
-                        folderCrud.openCreateFolder(currentFolderId)
-                      }}
-                      className="gap-2 text-xs"
-                    >
-                      <FolderPlusIcon className="size-4 text-muted-foreground" />
-                      New folder
-                    </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       onClick={() => {
@@ -1037,17 +965,6 @@ function DocumentsPage() {
                   </DropdownMenu>
                 )}
                 <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5 text-xs rounded-full h-8.5"
-                  onClick={() => {
-                    folderCrud.openCreateFolder(currentFolderId)
-                  }}
-                >
-                  <FolderPlusIcon weight="regular" className="size-3.5" />
-                  New folder
-                </Button>
-                <Button
                   size="sm"
                   className="gap-1.5 text-xs rounded-full h-8.5"
                   onClick={() => handleNewDraft()}
@@ -1062,84 +979,12 @@ function DocumentsPage() {
           <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-6">
             {activeTab === "documents" && (
               <div className="pt-6">
-                {/* Breadcrumbs Navigation */}
-                {currentFolderId && (
-                  <div className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => navigate({ to: "/home", search: { folder: undefined } })}
-                      className="hover:text-foreground transition-colors flex items-center gap-1 cursor-pointer font-medium"
-                    >
-                      <HouseSimpleIcon className="size-3.5" />
-                      <span>All Documents</span>
-                    </button>
-                    {breadcrumbs.map((b: BreadcrumbFolder, idx: number) => {
-                      const isLast = idx === breadcrumbs.length - 1
-                      return (
-                        <div key={b.id} className="flex items-center gap-1.5">
-                          <span className="text-muted-foreground/40">/</span>
-                          {isLast ? (
-                            <span className="font-semibold text-foreground">{b.name}</span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => navigate({ to: "/home", search: { folder: b.id } })}
-                              className="hover:text-foreground transition-colors cursor-pointer"
-                            >
-                              {b.name}
-                            </button>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {/* Subfolders Grid */}
-                {currentSubfolders.length > 0 && (
-                  <div className="mb-6">
-                    <div className="mb-3 flex items-center justify-between">
-                      <h2 className="text-sm font-medium text-muted-foreground">Folders</h2>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {currentSubfolders.map((folder: Folder) => {
-                        const subCount = folders.filter((f) => f.parentId === folder.id).length
-                        const docCount = drafts.filter((d) => d.folderId === folder.id).length
-                        return (
-                          <FolderCard
-                            key={folder.id}
-                            folder={folder}
-                            subfolderCount={subCount}
-                            docCount={docCount}
-                            onOpen={() => navigate({ to: "/home", search: { folder: folder.id } })}
-                            onRename={() => {
-                              folderCrud.openRenameFolder(folder)
-                            }}
-                            onChangeColor={(color) => {
-                              folderCrud.updateFolderMutation.mutate({ id: folder.id, input: { color } })
-                            }}
-                            onDelete={() => folderCrud.openDeleteFolder(folder.id)}
-                            onDropDraft={(draftId, targetFolderId) => {
-                              moveDraftsMutation.mutate({
-                                draftIds: [draftId],
-                                folderId: targetFolderId,
-                              })
-                            }}
-                          />
-                        )
-                      })}
-                    </div>
-                  </div>
-                )}
-
-              {(isLoading || sortedDrafts.length > 0 || currentSubfolders.length > 0) && (
+              {(isLoading || sortedDrafts.length > 0) && (
                 <div className="mb-6">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm text-muted-foreground">
                       {selectionMode
                         ? `${selected.size} selected`
-                        : currentFolderId
-                        ? `Documents in "${currentFolder?.name || "Folder"}"`
                         : "All documents"}
                     </h2>
                     {selectionMode ? (
@@ -1161,16 +1006,6 @@ function DocumentsPage() {
                           disabled={selected.size === 0}
                         >
                           Deselect all
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-xs gap-1.5"
-                          onClick={() => setMoveToFolderDraftIds([...selected])}
-                          disabled={selected.size === 0}
-                        >
-                          <ArrowsLeftRightIcon className="size-3.5" />
-                          Move ({selected.size})
                         </Button>
                         <Button
                           variant="destructive"
@@ -1296,7 +1131,6 @@ function DocumentsPage() {
                             onOpen={() => handleOpenDraft(draft.id)}
                             onToggleSelect={() => toggleSelect(draft.id)}
                             onRename={() => setRenameTarget({ id: draft.id, title: draft.title })}
-                            onMoveToFolder={() => setMoveToFolderDraftIds([draft.id])}
                             onDuplicate={async () => {
                               try {
                                 await duplicateDraft(draft.id)
@@ -1314,7 +1148,7 @@ function DocumentsPage() {
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground/60 italic py-2">
-                      {documentSearch ? "No documents match your search" : "No documents in this folder yet"}
+                      {documentSearch ? "No documents match your search" : "No documents yet"}
                     </p>
                   )}
                 </div>
@@ -1490,15 +1324,6 @@ function DocumentsPage() {
               <FileTextIcon className="size-4 text-muted-foreground" />
               New document
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                folderCrud.openCreateFolder(currentFolderId)
-              }}
-              className="gap-2 text-xs"
-            >
-              <FolderPlusIcon className="size-4 text-muted-foreground" />
-              New folder
-            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() => {
@@ -1616,7 +1441,6 @@ function DocumentsPage() {
             id: newId,
             title: source.result.title,
             content: content as any,
-            folderId: currentFolderId ?? null,
             variables: [],
             publishing: {},
             createdAt: now,
@@ -1658,30 +1482,6 @@ function DocumentsPage() {
         }}
       />
 
-      {/* Move To Folder Dialog */}
-      <MoveToFolderDialog
-        open={moveToFolderDraftIds !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setMoveToFolderDraftIds(null)
-            setSelected(new Set())
-            setSelectionMode(false)
-          }
-        }}
-        draftIds={moveToFolderDraftIds ?? []}
-        currentFolderId={
-          moveToFolderDraftIds?.length === 1
-            ? drafts.find((d) => d.id === moveToFolderDraftIds[0])?.folderId ?? currentFolderId
-            : currentFolderId
-        }
-        documentTitle={
-          moveToFolderDraftIds?.length === 1
-            ? drafts.find((d) => d.id === moveToFolderDraftIds[0])?.title
-            : undefined
-        }
-      />
-
-      <FolderCrudDialogs controller={folderCrud} />
     </div>
   )
 }

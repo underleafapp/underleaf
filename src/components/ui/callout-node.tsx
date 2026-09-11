@@ -10,9 +10,8 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/plate/dropdown-menu';
+import { CALLOUT_ICON_OPTIONS, resolveCalloutIcon, resolveCalloutId } from '@/lib/callout-icons';
 import { cn } from '@/lib/utils';
-
-const CALLOUT_ICONS = ['💡', '📌', '⚠️', '✅', '🔥', '❓', '📝', '🎯'];
 
 export function CalloutElement({
   attributes,
@@ -25,13 +24,16 @@ export function CalloutElement({
   const editorRef = useEditorRef();
   const [open, setOpen] = React.useState(false);
 
-  const selectIcon = (icon: string) => {
+  const selectIcon = (iconId: string) => {
     const currentPath = editorRef.api.findPath(element);
     if (currentPath) {
-      editorRef.tf.setNodes({ icon }, { at: currentPath });
+      editorRef.tf.setNodes({ icon: iconId }, { at: currentPath });
     }
     setOpen(false);
   };
+
+  const IconComponent = resolveCalloutIcon(element.icon);
+  const activeIconId = resolveCalloutId(element.icon);
 
   return (
     <PlateElement
@@ -52,31 +54,37 @@ export function CalloutElement({
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              className="size-7 select-none p-0 text-[17px] hover:bg-muted-foreground/15 rounded-md flex items-center justify-center shrink-0"
-              style={{
-                fontFamily:
-                  '"Apple Color Emoji", "Segoe UI Emoji", NotoColorEmoji, "Noto Color Emoji", "Segoe UI Symbol", "Android Emoji", EmojiSymbols',
-              }}
+              className="size-7 select-none p-0 text-muted-foreground hover:text-foreground hover:bg-muted-foreground/15 rounded-md flex items-center justify-center shrink-0 transition-colors"
+              aria-label="Change callout icon"
               contentEditable={false}
             >
-              {(element.icon as any) || '💡'}
+              <IconComponent className="size-4.5" weight="duotone" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
             side="bottom"
-            className="grid w-40 grid-cols-4 gap-1 p-1"
+            className="grid w-44 grid-cols-4 gap-1 p-1.5"
           >
-            {CALLOUT_ICONS.map((icon) => (
-              <button
-                key={icon}
-                type="button"
-                className="rounded p-1 text-lg hover:bg-muted"
-                onClick={() => selectIcon(icon)}
-              >
-                {icon}
-              </button>
-            ))}
+            {CALLOUT_ICON_OPTIONS.map((item) => {
+              const ItemIcon = item.icon;
+              const isSelected = activeIconId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  title={item.label}
+                  aria-label={item.label}
+                  className={cn(
+                    'flex size-9 items-center justify-center rounded-md p-1.5 transition-colors hover:bg-muted text-muted-foreground hover:text-foreground',
+                    isSelected && 'bg-accent text-accent-foreground ring-1 ring-border font-medium'
+                  )}
+                  onClick={() => selectIcon(item.id)}
+                >
+                  <ItemIcon className="size-4.5" weight={isSelected ? 'bold' : 'duotone'} />
+                </button>
+              );
+            })}
           </DropdownMenuContent>
         </DropdownMenu>
         <div className="w-full">{children}</div>

@@ -16,7 +16,6 @@ vi.mock("@tanstack/react-router", () => ({
         draft: params.get("draft") ?? undefined,
         template: params.get("template") ?? undefined,
         upgrade: params.get("upgrade") ?? undefined,
-        folder: params.get("folder") ?? undefined,
         isNew: params.get("isNew") === "true" || params.get("isNew") === "1",
       }
     },

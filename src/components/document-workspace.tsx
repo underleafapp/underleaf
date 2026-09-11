@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { ArrowsLeftRightIcon, CursorIcon, FilePdfIcon, PencilSimpleIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@phosphor-icons/react"
+import { ArrowsLeftRightIcon, CursorIcon, FilePdfIcon, PencilSimpleIcon, PlusIcon, SidebarSimpleIcon, SquaresFourIcon, XIcon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
 import { SidebarResizer } from "@/components/sidebar/sidebar-resizer"
@@ -14,6 +14,7 @@ export const WORKSPACE_VIEWS = [
   { view: "editor", label: "Editor", icon: PencilSimpleIcon, shortcut: "⌘⇧E" },
   { view: "preview", label: "PDF Preview", icon: FilePdfIcon, shortcut: "⌘⇧P" },
   { view: "diff", label: "Diff", icon: ArrowsLeftRightIcon, shortcut: undefined },
+  { view: "blocks", label: "Blocks", icon: SquaresFourIcon, shortcut: "⌘⇧B" },
 ] as const
 
 export function getWorkspaceView(view: WorkspaceView) {
@@ -29,7 +30,7 @@ export function getWorkspaceView(view: WorkspaceView) {
  * Calculates available views for a panel:
  * 1. A panel cannot have duplicate tabs of the same view.
  * 2. If the AI Agent panel is currently open in another panel, it cannot be opened in this panel.
- * 3. Other tool views (Editor, Preview, Diff) remain available and move between panels on selection.
+ * 3. Other tool views (Editor, Preview, Diff, Blocks) remain available and move between panels on selection.
  */
 export function getAvailableViewsForPanel(
   currentPanelId: string,
@@ -59,6 +60,7 @@ export interface WorkspacePanelViewProps {
   onActiveTabChange: (panelId: string, view: WorkspaceView) => void
   renderView: (view: WorkspaceView, context: { panelId: string; active: boolean }) => ReactNode
   onCollapse?: () => void
+  collapseIconDirection?: "left" | "right"
   sidebar?: boolean
   className?: string
 }
@@ -71,7 +73,8 @@ export function WorkspacePanelView({
   onActiveTabChange,
   renderView,
   onCollapse,
-  sidebar,
+  collapseIconDirection,
+  sidebar: _sidebar,
   className,
 }: WorkspacePanelViewProps) {
   const [launcherOpen, setLauncherOpen] = useState(false)
@@ -84,51 +87,65 @@ export function WorkspacePanelView({
   return (
     <section
       aria-label={`${panel.activeTab === "preview" ? "Preview" : activeDefinition.label} panel`}
-      className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", sidebar ? "bg-transparent" : "bg-background", className)}
+      className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col p-2 bg-transparent", className)}
     >
-      <div className="flex h-10 shrink-0 items-center justify-between gap-1 border-b border-border/40 bg-transparent px-2.5 sm:px-3">
-        <div role="tablist" aria-label="Workspace tabs" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-          {panel.tabs.map((view) => {
-            const definition = getWorkspaceView(view)
-            const Icon = definition.icon
-            const active = view === panel.activeTab
-            return (
-              <div
-                key={view}
-                className={cn(
-                  "group flex h-7 shrink-0 items-center gap-1 rounded-md px-1 text-xs transition-colors",
-                  active
-                    ? "bg-muted text-foreground shadow-xs dark:bg-muted/80"
-                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-                )}
-              >
-                <button
-                  id={`workspace-${panel.id}-tab-${view}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-controls={`workspace-${panel.id}-panel-${view}`}
-                  onClick={() => {
-                    onActiveTabChange(panel.id, view)
-                    setLauncherOpen(false)
-                  }}
-                  className="inline-flex h-full items-center gap-1.5 px-2 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40 cursor-pointer"
-                >
-                  <Icon weight={active ? "fill" : "regular"} className="size-3.5" />
-                  {definition.label}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRemoveTab(panel.id, view)}
-                  aria-label={`Close ${definition.label}`}
-                  title={`Close ${definition.label}`}
-                  className="mr-1 inline-flex size-5 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity hover:bg-background/80 hover:text-foreground group-hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 cursor-pointer"
-                >
-                  <XIcon className="size-3" />
-                </button>
-              </div>
-            )
-          })}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-background dark:bg-sidebar">
+        {/* Floating centered pill tabs */}
+        {panel.tabs.length > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 top-2.5 z-20 flex items-center justify-center px-16">
+            <div
+              role="tablist"
+              aria-label="Workspace tabs"
+              className="pointer-events-auto inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-muted/80 backdrop-blur-md dark:bg-neutral-800/80 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {panel.tabs.map((view) => {
+                const definition = getWorkspaceView(view)
+                const active = view === panel.activeTab
+                return (
+                  <div
+                    key={view}
+                    className={cn(
+                      "group relative flex h-8 min-w-20 shrink-0 items-center justify-center rounded-full px-6 text-xs transition-colors",
+                      active
+                        ? "bg-neutral-200/90 text-foreground font-medium dark:bg-neutral-700/90"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <button
+                      id={`workspace-${panel.id}-tab-${view}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      aria-controls={`workspace-${panel.id}-panel-${view}`}
+                      onClick={() => {
+                        onActiveTabChange(panel.id, view)
+                        setLauncherOpen(false)
+                      }}
+                      className="flex h-full items-center justify-center font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40 cursor-pointer select-none text-center"
+                    >
+                      <span>{definition.label}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onRemoveTab(panel.id, view)
+                      }}
+                      aria-label={`Close ${definition.label}`}
+                      title={`Close ${definition.label}`}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-4 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-foreground/15 hover:text-foreground group-hover:opacity-100 focus:opacity-100 focus:outline-none cursor-pointer"
+                    >
+                      <XIcon className="size-3" />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Floating right buttons: Plus & Collapse */}
+        <div className="pointer-events-auto absolute top-2.5 right-3 z-20 flex items-center gap-1.5">
           {canAddTab && (
             <button
               type="button"
@@ -136,63 +153,64 @@ export function WorkspacePanelView({
               aria-label="Open new tool tab"
               title="New tab"
               className={cn(
-                "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 cursor-pointer",
-                launcherOpen && "bg-muted text-foreground",
+                "flex size-8 shrink-0 items-center justify-center rounded-full bg-muted/80 text-muted-foreground backdrop-blur-md transition-all hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 cursor-pointer dark:bg-neutral-800/80",
+                launcherOpen && "bg-accent text-accent-foreground",
               )}
             >
-              <PlusIcon className="size-3.5" />
+              <PlusIcon weight="regular" className="size-4" />
+            </button>
+          )}
+
+          {onCollapse && (
+            <button
+              type="button"
+              onClick={onCollapse}
+              title="Hide panel"
+              aria-label="Toggle workspace sidebar"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted/80 text-muted-foreground backdrop-blur-md transition-all hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 cursor-pointer dark:bg-neutral-800/80"
+            >
+              <SidebarSimpleIcon className={cn("size-4", collapseIconDirection === "left" ? "" : "-scale-x-100")} />
             </button>
           )}
         </div>
 
-        {onCollapse && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={onCollapse}
-            title="Hide panel"
-            aria-label="Toggle workspace sidebar"
-            className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-          >
-            <SidebarSimpleIcon className="size-4 -scale-x-100" />
-          </Button>
-        )}
-      </div>
-
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        {panel.tabs.length === 0 ? (
-          <EmptyWorkspace
-            availableViews={availableViews}
-            onAdd={(view) => {
-              onAddTab(panel.id, view)
-              setLauncherOpen(false)
-            }}
-          />
-        ) : launcherOpen && canAddTab ? (
-          <EmptyWorkspace
-            availableViews={availableViews}
-            onAdd={(view) => {
-              onAddTab(panel.id, view)
-              setLauncherOpen(false)
-            }}
-          />
-        ) : (
-          panel.tabs.map((view) => {
-            const active = panel.activeTab === view
-            return (
-              <div
-                key={view}
-                id={`workspace-${panel.id}-panel-${view}`}
-                role="tabpanel"
-                aria-labelledby={`workspace-${panel.id}-tab-${view}`}
-                hidden={!active}
-                className={cn("absolute inset-0", !active && "pointer-events-none invisible")}
-              >
-                {renderView(view, { panelId: panel.id, active })}
-              </div>
-            )
-          })
-        )}
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          {panel.tabs.length === 0 ? (
+            <EmptyWorkspace
+              availableViews={availableViews}
+              onAdd={(view) => {
+                onAddTab(panel.id, view)
+                setLauncherOpen(false)
+              }}
+            />
+          ) : launcherOpen && canAddTab ? (
+            <div className="flex h-full w-full flex-col pt-12">
+              <EmptyWorkspace
+                availableViews={availableViews}
+                onAdd={(view) => {
+                  onAddTab(panel.id, view)
+                  setLauncherOpen(false)
+                }}
+              />
+            </div>
+          ) : (
+            panel.tabs.map((view) => {
+              const active = panel.activeTab === view
+              return (
+                <div
+                  key={view}
+                  id={`workspace-${panel.id}-panel-${view}`}
+                  role="tabpanel"
+                  aria-labelledby={`workspace-${panel.id}-tab-${view}`}
+                  hidden={!active}
+                  className={cn("absolute inset-0 top-12", !active && "pointer-events-none invisible")}
+                >
+                  {renderView(view, { panelId: panel.id, active })}
+                </div>
+              )
+            })
+          )}
+        </div>
       </div>
     </section>
   )
@@ -207,14 +225,14 @@ export function EmptyWorkspace({
 }) {
   if (availableViews.length === 0) {
     return (
-      <div className="flex h-full w-full min-h-0 items-center justify-center bg-background px-6 text-center">
+      <div className="flex h-full w-full min-h-0 items-center justify-center bg-transparent px-6 text-center">
         <p className="text-sm text-muted-foreground">All views are currently open in the workspace.</p>
       </div>
     )
   }
 
   return (
-    <div className="flex h-full w-full min-h-0 items-center justify-center bg-background px-6">
+    <div className="flex h-full w-full min-h-0 items-center justify-center bg-transparent px-6">
       <div className="flex w-full max-w-sm flex-col gap-2">
         {availableViews.map(({ view, label, icon: Icon, shortcut }) => (
           <Button
@@ -251,6 +269,66 @@ export interface DocumentWorkspaceProps {
 }
 
 /**
+ * Left workspace panel container (the third panel).
+ */
+export function LeftDocumentWorkspace({
+  panels,
+  onAddTab,
+  onRemoveTab,
+  onActiveTabChange,
+  open,
+  onClose,
+  renderView,
+  width,
+  onWidthChange,
+}: DocumentWorkspaceProps) {
+  const leftPanel =
+    panels.find((panel) => panel.id === "left") ??
+    panels.find((panel) => panel.id === "left-sidebar") ?? {
+      id: "left",
+      tabs: ["agent"] as WorkspaceView[],
+      activeTab: "agent" as WorkspaceView,
+    }
+
+  if (!open || !leftPanel) return null
+
+  return (
+    <aside
+      style={width ? { width: `${width}px` } : undefined}
+      className={cn(
+        "relative flex min-h-0 w-full shrink-0 flex-col bg-[#F5F5F5] dark:bg-background max-md:!w-full",
+        !width && "md:w-[min(28rem,36vw)]",
+      )}
+      aria-label="Left workspace panel"
+      data-slot="left-document-workspace"
+    >
+      <WorkspacePanelView
+        panel={leftPanel}
+        allPanels={panels}
+        onAddTab={onAddTab}
+        onRemoveTab={onRemoveTab}
+        onActiveTabChange={onActiveTabChange}
+        renderView={renderView}
+        onCollapse={onClose}
+        collapseIconDirection="left"
+        sidebar
+      />
+      {onWidthChange && (
+        <SidebarResizer
+          side="right"
+          onWidthChange={onWidthChange}
+          minWidth={MIN_WORKSPACE_WIDTH}
+          maxWidth={() => (typeof window !== "undefined" ? Math.max(MIN_WORKSPACE_WIDTH, window.innerWidth - 360) : MAX_WORKSPACE_WIDTH)}
+          defaultWidth={DEFAULT_WORKSPACE_WIDTH}
+          ariaLabel="Resize left workspace panel"
+          className="hidden md:flex"
+        />
+      )}
+    </aside>
+  )
+}
+
+/**
  * Secondary right workspace panel container.
  */
 export function DocumentWorkspace({
@@ -277,7 +355,7 @@ export function DocumentWorkspace({
     <aside
       style={width ? { width: `${width}px` } : undefined}
       className={cn(
-        "relative flex min-h-0 w-full shrink-0 flex-col bg-[#F5F5F5] dark:bg-background max-md:!w-full border-l border-border/40",
+        "relative flex min-h-0 w-full shrink-0 flex-col bg-[#F5F5F5] dark:bg-background max-md:!w-full",
         !width && "md:w-[min(32rem,42vw)]",
       )}
       aria-label="Workspace sidebar"

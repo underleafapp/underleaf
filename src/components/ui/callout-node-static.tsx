@@ -3,6 +3,7 @@ import type { SlateElementProps } from 'platejs/static';
 
 import { SlateElement } from 'platejs/static';
 
+import { resolveCalloutEmoji, resolveCalloutIcon } from '@/lib/callout-icons';
 import { cn } from '@/lib/utils';
 
 export function CalloutElementStatic({
@@ -10,6 +11,8 @@ export function CalloutElementStatic({
   className,
   ...props
 }: SlateElementProps) {
+  const IconComponent = resolveCalloutIcon(props.element.icon);
+
   return (
     <SlateElement
       className={cn('my-1 flex rounded-sm bg-muted p-4 pl-3', className)}
@@ -18,16 +21,10 @@ export function CalloutElementStatic({
       }}
       {...props}
     >
-      <div className="flex w-full gap-2 rounded-md">
-        <div
-          className="size-6 select-none text-[18px]"
-          style={{
-            fontFamily:
-              '"Apple Color Emoji", "Segoe UI Emoji", NotoColorEmoji, "Noto Color Emoji", "Segoe UI Symbol", "Android Emoji", EmojiSymbols',
-          }}
-        >
-          <span data-plate-prevent-deserialization>
-            {(props.element.icon as any) || '💡'}
+      <div className="flex w-full gap-2 rounded-md items-start">
+        <div className="size-6 select-none flex items-center justify-center text-muted-foreground shrink-0">
+          <span data-plate-prevent-deserialization className="inline-flex items-center justify-center">
+            <IconComponent className="size-4.5" weight="duotone" />
           </span>
         </div>
         <div className="w-full">{children}</div>
@@ -42,7 +39,7 @@ export function CalloutElementStatic({
 export function CalloutElementDocx({ children, ...props }: SlateElementProps) {
   const backgroundColor =
     (props.element.backgroundColor as string) || '#f4f4f5';
-  const icon = (props.element.icon as string) || '💡';
+  const icon = resolveCalloutEmoji(props.element.icon);
 
   return (
     <SlateElement {...props}>

@@ -1,4 +1,4 @@
-import { CloudArrowUpIcon, ClockCounterClockwiseIcon, FolderOpenIcon, PaletteIcon } from "@phosphor-icons/react"
+import { CloudArrowUpIcon, ClockCounterClockwiseIcon, FilesIcon, PaletteIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 
 const FEATURES = [
@@ -13,9 +13,9 @@ const FEATURES = [
     description: "Background snapshots and familiar undo/redo make experimentation safe, even in long documents.",
   },
   {
-    icon: FolderOpenIcon,
+    icon: FilesIcon,
     title: "A home for every draft",
-    description: "Organize documents into folders, search your workspace, and keep multiple projects moving.",
+    description: "Manage your documents, search your workspace, and keep multiple projects moving.",
   },
   {
     icon: PaletteIcon,

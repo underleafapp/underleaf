@@ -192,7 +192,6 @@ export const UNDERLEAF_DOCUMENT_SCHEMA = z.object({
   id: z.string().min(1),
   title: z.string().max(500),
   content: CONTENT_SCHEMA,
-  folderId: z.string().nullable().optional(),
   variables: z.array(VARIABLE_SCHEMA).default([]),
   publishing: PUBLISHING_SCHEMA.default({}),
   createdAt: z.string(),
