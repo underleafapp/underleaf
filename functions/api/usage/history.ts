@@ -1,9 +1,9 @@
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders } from "../utils/cors"
 import { isRateLimited } from "../utils/rate-limit"
-import { getBudgetStatus } from "../utils/budget"
 import type { ApiEnv } from "../types/environment"
 import { getLogger } from "../types/context"
+import { buildDailyUsageHistory, readEntitlementUsage, type UsageHistoryRow } from "./read-model"
 
 type Env = ApiEnv
 
@@ -43,30 +43,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     const rows = await env.DB.prepare(
       "SELECT date, tier, used_tokens FROM token_budget WHERE date >= ? ORDER BY date"
-    ).bind(since).all<{ date: string; tier: string; used_tokens: number }>()
+    ).bind(since).all<UsageHistoryRow>()
 
-    const historyMap = new Map<string, Record<string, number>>()
-    for (const row of rows.results) {
-      // Skip weekly budget rows — the daily chart shows per-day usage only
-      if (row.date.includes("-W")) continue
-      let entry = historyMap.get(row.date)
-      if (!entry) {
-        entry = {}
-        historyMap.set(row.date, entry)
-      }
-      entry[row.tier] = row.used_tokens
-    }
-
-    const history = Array.from(historyMap.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, tiers]) => ({
-        date,
-        total: tiers["total"] ?? 0,
-        free: tiers["free"] ?? 0,
-        user: tiers[`user:${userId}`] ?? 0,
-      }))
-
-    const today = await getBudgetStatus(env, userId, userPlan)
+    const history = buildDailyUsageHistory(rows.results, userId)
+    const { today } = await readEntitlementUsage(env, userId, userPlan)
 
     return new Response(JSON.stringify({ history, today }), {
       headers: { "Content-Type": "application/json", ...cors },

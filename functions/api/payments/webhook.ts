@@ -1,4 +1,6 @@
 import { verifyWebhook, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handleSubscriptionUpdated, handlePaymentSucceeded, handlePaymentFailed, type Env, type WebhookPayload } from "./webhook-utils"
+import { decodeWebhookPayload } from "./webhook-decoder"
+import { WebhookDeliveryRepository } from "./webhook-delivery"
 import { getLogger } from "../types/context"
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -31,7 +33,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   let event: WebhookPayload
   try {
-    event = JSON.parse(rawBody)
+    event = decodeWebhookPayload(rawBody)
   } catch {
     return new Response("Invalid JSON", { status: 400 })
   }
@@ -39,44 +41,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   logger.info("Webhook event received", { type: event.type, subscriptionId: event.data?.subscription_id })
 
   let claimedIdempotencyKey = false
+  const delivery = new WebhookDeliveryRepository(env.DB)
   if (whId) {
-    const now = Date.now()
-    try {
-      const result = await env.DB.prepare(
-        "INSERT OR IGNORE INTO idempotency_keys (key, created_at, status, updated_at) VALUES (?, ?, 'processing', ?)"
-      ).bind(whId, now, now).run()
-      claimedIdempotencyKey = (result.meta.changes ?? 0) > 0
-      if (!claimedIdempotencyKey) {
-        const existing = await env.DB.prepare(
-          "SELECT status, updated_at FROM idempotency_keys WHERE key = ?"
-        ).bind(whId).first<{ status: string; updated_at: number | null }>()
-        if (!existing) {
-          logger.error("[webhook] idempotency claim disappeared")
-          return new Response("Retry later", { status: 503 })
-        }
-        if (existing.status === "processed") {
-          return receivedResponse()
-        }
-
-        // A crashed worker can leave a processing claim behind. Allow a
-        // bounded takeover so the provider's retry can finish the event.
-        const staleBefore = now - 10 * 60 * 1000
-        const takeover = await env.DB.prepare(
-          "UPDATE idempotency_keys SET status = 'processing', updated_at = ? WHERE key = ? AND status IN ('failed', 'processing') AND (status = 'failed' OR updated_at IS NULL OR updated_at < ?)"
-        ).bind(now, whId, staleBefore).run()
-        if ((takeover.meta.changes ?? 0) === 0) {
-          // A concurrent delivery is still processing. A non-2xx response
-          // makes the provider retry instead of acknowledging a lost event.
-          return new Response("Webhook is already being processed", { status: 409 })
-        }
-        claimedIdempotencyKey = true
-      }
-    } catch (err) {
-      logger.error("[webhook] idempotency insert failed", { error: err })
-      // Do not process without a durable claim: otherwise a retry can apply
-      // the same entitlement transition twice or race another delivery.
+    const claim = await delivery.claim(whId)
+    if (claim.kind === "retry") {
+      logger.error("[webhook] idempotency claim failed", { error: claim.error })
       return new Response("Retry later", { status: 503 })
     }
+    if (claim.kind === "processed") {
+      return receivedResponse()
+    }
+    if (claim.kind === "in_flight") {
+      return new Response("Webhook is already being processed", { status: 409 })
+    }
+    claimedIdempotencyKey = true
   }
 
   // Pass the verified delivery ID to lifecycle handlers so they can persist
@@ -116,9 +94,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
   } catch (err) {
     if (whId && claimedIdempotencyKey) {
-      await env.DB.prepare(
-        "UPDATE idempotency_keys SET status = 'failed', updated_at = ? WHERE key = ? AND status = 'processing'"
-      ).bind(Date.now(), whId).run().catch((releaseErr) => {
+      await delivery.markFailed(whId).catch((releaseErr) => {
         logger.error("[webhook] idempotency release failed", { error: releaseErr })
       })
     }
@@ -128,9 +104,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   if (whId && claimedIdempotencyKey) {
     try {
-      const completion = await env.DB.prepare(
-        "UPDATE idempotency_keys SET status = 'processed', updated_at = ? WHERE key = ? AND status = 'processing'"
-      ).bind(Date.now(), whId).run()
+      const completion = await delivery.markProcessed(whId)
       if ((completion.meta.changes ?? 0) === 0) {
         logger.warn("[webhook] idempotency completion updated 0 rows (concurrent worker processed)")
       }

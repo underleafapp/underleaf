@@ -2,11 +2,9 @@ import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders } from "../utils/cors"
 import type { ApiEnv, PaymentsEnv } from "../types/environment"
 import { getLogger } from "../types/context"
+import { createDodoClient, readDodoJson, type DodoCustomerListResponse, type DodoPortalResponse } from "./dodo-client"
 
 type Env = ApiEnv & PaymentsEnv
-
-const DODO_LIVE_API = "https://live.dodopayments.com"
-const DODO_TEST_API = "https://test.dodopayments.com"
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -52,21 +50,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    // Keep this in sync with checkout and account deletion. Both spellings
-    // exist in deployed configuration.
-    const isTest = env.DODO_ENVIRONMENT === "test" || env.DODO_ENVIRONMENT === "test_mode"
-    const baseUrl = isTest ? DODO_TEST_API : DODO_LIVE_API
+    const dodo = createDodoClient(env)
+    if (!dodo) {
+      logger.error("DODO_API_KEY not configured")
+      return new Response(JSON.stringify({ error: "Payment service not configured" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
 
     const lookupCustomerByEmail = async (): Promise<string | null> => {
       try {
-        const listRes = await fetch(
-          `${baseUrl}/customers?email=${encodeURIComponent(user.email)}&limit=1`,
-          {
-            headers: { "Authorization": `Bearer ${env.DODO_API_KEY}` },
-          },
-        )
+        const listRes = await dodo.listCustomersByEmail(user.email)
         if (listRes.ok) {
-          const list = await listRes.json() as { items?: { customer_id: string }[] }
+          const list = await readDodoJson<DodoCustomerListResponse>(listRes)
           if (list.items?.length) {
             const resolvedId = list.items[0].customer_id
             await env.DB.prepare(
@@ -95,16 +92,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const frontendUrl = env.FRONTEND_URL || `${new URL(request.url).protocol}//${new URL(request.url).host}`
     const settingsReturnUrl = `${frontendUrl}/settings`
 
-    const createPortalFetch = (custId: string) =>
-      fetch(
-        `${baseUrl}/customers/${custId}/customer-portal/session?return_url=${encodeURIComponent(settingsReturnUrl)}`,
-        {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${env.DODO_API_KEY}`,
-          },
-        },
-      )
+    const createPortalFetch = (custId: string) => dodo.createPortalSession(custId, settingsReturnUrl)
 
     let dodoRes = await createPortalFetch(dodoCustomerId)
 
@@ -139,7 +127,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
-    const data = await dodoRes.json() as { link?: string }
+    const data = await readDodoJson<DodoPortalResponse>(dodoRes)
 
     if (!data.link) {
       logger.error("Dodo portal response missing link", { data })
