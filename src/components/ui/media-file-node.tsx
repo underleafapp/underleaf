@@ -10,6 +10,7 @@ import { FileUp } from 'lucide-react';
 import { PlateElement, useReadOnly, withHOC } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
+import { safeMediaUrl } from '@/lib/media-policy';
 import { Caption, CaptionTextarea } from './caption';
 
 export const FileElement = withHOC(
@@ -17,6 +18,7 @@ export const FileElement = withHOC(
   function FileElement(props: PlateElementProps<TFileElement>) {
     const readOnly = useReadOnly();
     const { name, unsafeUrl } = useMediaState();
+    const url = safeMediaUrl(unsafeUrl);
 
     return (
       <PlateElement className="my-px rounded-sm" {...props}>
@@ -26,7 +28,7 @@ export const FileElement = withHOC(
           )}
           contentEditable={false}
           download={name}
-          href={unsafeUrl}
+          href={url}
           rel="noopener noreferrer"
           role="button"
           target="_blank"

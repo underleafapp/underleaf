@@ -1,17 +1,21 @@
 import { SlateElement } from "platejs/static"
 import type { SlateElementProps } from "platejs/static"
 
-import { mediaCaptionText } from "./media-caption-text"
+import {
+  createMediaNodeAdapter,
+  MediaNodeShell,
+  type MediaNodeSource,
+} from "./media-node-shell"
+
+const embedNodeAdapter = createMediaNodeAdapter<MediaNodeSource>("embed")
 
 /** Portable static form for embeds: HTML keeps the frame and DOCX retains its URL. */
 export function MediaEmbedElementStatic(props: SlateElementProps) {
-  const rawUrl = typeof props.element.url === "string" ? props.element.url : ""
-  const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : ""
-  const captionText = mediaCaptionText((props.element as { caption?: unknown }).caption)
+  const { caption, url } = embedNodeAdapter(props.element as MediaNodeSource)
 
   return (
     <SlateElement {...props} className="py-2.5">
-      <figure className="m-0 max-w-full">
+      <MediaNodeShell className="m-0 max-w-full">
         {url && <iframe className="w-full border-0" src={url} title="Embedded media" />}
         {url && (
           <p>
@@ -19,8 +23,8 @@ export function MediaEmbedElementStatic(props: SlateElementProps) {
             {": "}{url}
           </p>
         )}
-        {captionText && <figcaption>{captionText}</figcaption>}
-      </figure>
+        {caption && <figcaption>{caption}</figcaption>}
+      </MediaNodeShell>
       {props.children}
     </SlateElement>
   )
@@ -28,14 +32,12 @@ export function MediaEmbedElementStatic(props: SlateElementProps) {
 
 /** DOCX conversion drops iframe/figure descendants, so use plain paragraphs. */
 export function MediaEmbedElementDocx(props: SlateElementProps) {
-  const rawUrl = typeof props.element.url === "string" ? props.element.url : ""
-  const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : ""
-  const captionText = mediaCaptionText((props.element as { caption?: unknown }).caption)
+  const { caption, url } = embedNodeAdapter(props.element as MediaNodeSource)
 
   return (
     <SlateElement {...props}>
       {url && <p>{url}</p>}
-      {captionText && <p>{captionText}</p>}
+      {caption && <p>{caption}</p>}
       {props.children}
     </SlateElement>
   )

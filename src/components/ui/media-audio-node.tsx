@@ -9,22 +9,25 @@ import { ResizableProvider } from '@platejs/resizable';
 import { PlateElement, withHOC } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
+import { safeMediaUrl } from '@/lib/media-policy';
 
 import { Caption, CaptionTextarea } from './caption';
+import { MediaNodeShell } from './media-node-shell';
 
 export const AudioElement = withHOC(
   ResizableProvider,
   function AudioElement(props: PlateElementProps<TAudioElement>) {
     const { align = 'center', readOnly, unsafeUrl } = useMediaState();
+    const url = safeMediaUrl(unsafeUrl);
 
     return (
       <PlateElement {...props} className="mb-1">
-        <figure
+        <MediaNodeShell
           className="group relative cursor-default"
           contentEditable={false}
         >
           <div className={cn('h-16 rounded-sm')}>
-            <audio className="size-full" src={unsafeUrl} controls />
+            <audio className="size-full" src={url} controls />
           </div>
 
           <Caption style={{ width: '100%' }} align={align}>
@@ -34,7 +37,7 @@ export const AudioElement = withHOC(
               placeholder="Write a caption..."
             />
           </Caption>
-        </figure>
+        </MediaNodeShell>
         {props.children}
       </PlateElement>
     );

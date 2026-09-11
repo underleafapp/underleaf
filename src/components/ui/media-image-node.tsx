@@ -10,6 +10,7 @@ import { ResizableProvider, useResizableValue } from '@platejs/resizable';
 import { PlateElement, withHOC } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
+import { safeMediaUrl } from '@/lib/media-policy';
 
 import { Caption, CaptionTextarea } from './caption';
 import { MediaToolbar } from './media-toolbar';
@@ -54,6 +55,10 @@ export const ImageElement = withHOC(
                     isDragging && 'opacity-50'
                   )}
                   alt={props.attributes.alt as string | undefined}
+                  setProps={({ src, ...imageProps }) => ({
+                    ...imageProps,
+                    src: safeMediaUrl(src) ?? '',
+                  })}
                 />
               </div>
               <ResizeHandle

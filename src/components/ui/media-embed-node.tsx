@@ -12,6 +12,7 @@ import { ResizableProvider, useResizableValue } from '@platejs/resizable';
 import { PlateElement, withHOC } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
+import { safeMediaUrl } from '@/lib/media-policy';
 
 import { Caption, CaptionTextarea } from './caption';
 import { MediaToolbar } from './media-toolbar';
@@ -38,6 +39,7 @@ export const MediaEmbedElement = withHOC(
     });
     const width = useResizableValue('width');
     const provider = embed?.provider;
+    const embedUrl = safeMediaUrl(embed?.url, 'embed');
 
     return (
       <MediaToolbar plugin={MediaEmbedPlugin}>
@@ -100,7 +102,7 @@ export const MediaEmbedElement = withHOC(
                         focused && selected && 'ring-2 ring-ring ring-offset-2'
                       )}
                       title="embed"
-                      src={embed!.url}
+                      src={embedUrl}
                       allowFullScreen
                     />
                   </div>

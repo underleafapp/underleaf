@@ -16,4 +16,3 @@ export {
   CheckIcon as CheckmarkIcon,
   ListIcon as ToggleIcon,
 }
-
