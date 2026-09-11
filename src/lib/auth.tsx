@@ -1,14 +1,9 @@
 import { useEffect, type ReactNode } from "react"
 import { useAuthStore } from "./auth-store"
 import type { User } from "./auth-store"
-import { getApiUrl } from "./api-url"
-import { isDesktop } from "./desktop-env"
+import { apiClient } from "./api-client"
 
 export type { User }
-
-interface MeResponse {
-  user: User | null
-}
 
 let _initialAuthCheck: Promise<User | null> | null = null
 
@@ -18,13 +13,7 @@ export function resetInitialAuthCheck(): void {
 
 export function getInitialAuthCheck(): Promise<User | null> {
   if (!_initialAuthCheck) {
-    const check = fetch(getApiUrl("/api/auth/me"), {
-      credentials: isDesktop() ? "include" : "same-origin",
-    })
-      .then(async (r) => {
-        if (!r.ok) return { user: null } satisfies MeResponse
-        return r.json() as Promise<MeResponse>
-      })
+    const check = apiClient.auth.me()
       .then((data) => data.user ?? null)
       .catch(() => null)
     _initialAuthCheck = check.then((user) => {
