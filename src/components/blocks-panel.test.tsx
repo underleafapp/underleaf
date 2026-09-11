@@ -172,20 +172,18 @@ describe("BlocksPanel component", () => {
     )
   }
 
-  it("renders all block cards with name, type pill, and description", () => {
+  it("renders restyled block rows with names, type metadata, and descriptions", () => {
     renderPanel({ editor })
 
-    expect(screen.getByText("Document Blocks")).toBeInTheDocument()
-    expect(screen.getByText("4 blocks")).toBeInTheDocument()
+    expect(screen.getByRole("searchbox", { name: "Filter blocks" })).toHaveAttribute("placeholder", "Filter blocks…")
 
     expect(screen.getByText("Heading 1")).toBeInTheDocument()
-    expect(screen.getByText("H1")).toBeInTheDocument()
-    expect(screen.getByText("My Document Title")).toBeInTheDocument()
+    expect(screen.getByRole("listitem", { name: "Heading 1: My Document Title" })).toBeInTheDocument()
 
-    expect(screen.getByText("First paragraph content.")).toBeInTheDocument()
-    expect(screen.getByText("Second paragraph text.")).toBeInTheDocument()
+    expect(screen.getByRole("listitem", { name: "Paragraph: First paragraph content." })).toBeInTheDocument()
+    expect(screen.getByRole("listitem", { name: "Paragraph: Second paragraph text." })).toBeInTheDocument()
     expect(screen.getByText("Code (js)")).toBeInTheDocument()
-    expect(screen.getByText("console.log('hi');")).toBeInTheDocument()
+    expect(screen.getByRole("listitem", { name: "Code (js): console.log('hi');" })).toBeInTheDocument()
   })
 
   it("filters blocks with the search input", () => {
@@ -194,9 +192,9 @@ describe("BlocksPanel component", () => {
     const searchInput = screen.getByRole("searchbox", { name: "Filter blocks" })
     fireEvent.change(searchInput, { target: { value: "Second" } })
 
-    expect(screen.getByText("Second paragraph text.")).toBeInTheDocument()
-    expect(screen.queryByText("First paragraph content.")).not.toBeInTheDocument()
-    expect(screen.queryByText("My Document Title")).not.toBeInTheDocument()
+    expect(screen.getByRole("listitem", { name: "Paragraph: Second paragraph text." })).toBeInTheDocument()
+    expect(screen.queryByRole("listitem", { name: "Paragraph: First paragraph content." })).not.toBeInTheDocument()
+    expect(screen.queryByRole("listitem", { name: "Heading 1: My Document Title" })).not.toBeInTheDocument()
   })
 
   it("scrolls to block and selects node on card click", () => {
@@ -205,24 +203,20 @@ describe("BlocksPanel component", () => {
 
     renderPanel({ editor })
 
-    const card = screen.getByText("First paragraph content.").closest("[role='listitem']")
-    expect(card).toBeInTheDocument()
-    fireEvent.click(card!)
+    const card = screen.getByRole("listitem", { name: "Paragraph: First paragraph content." })
+    fireEvent.click(card)
 
     expect(scrollToSpy).toHaveBeenCalledWith("p-1")
     expect(selectSpy).toHaveBeenCalledWith([1])
   })
 
-  it("reorders blocks using move up and move down buttons", () => {
+  it("reorders blocks from a compact overflow menu", () => {
     const touchSpy = vi.spyOn(useDocumentStore.getState(), "touchContent")
 
     renderPanel({ editor })
 
-    // Move second paragraph ("p-2" at index 2) up
-    const cards = screen.getAllByRole("listitem")
-    const moveUpButton = cards[2].querySelector("button[title='Move up']") as HTMLElement
-    expect(moveUpButton).toBeInTheDocument()
-    fireEvent.click(moveUpButton)
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions for Paragraph" })[1])
+    fireEvent.click(screen.getByText("Move up"))
 
     expect(editor.children[1]).toMatchObject(paragraph("p-2", "Second paragraph text."))
     expect(editor.children[2]).toMatchObject(paragraph("p-1", "First paragraph content."))
@@ -278,17 +272,14 @@ describe("BlocksPanel component", () => {
     const cards = screen.getAllByRole("listitem")
     expect(cards[0]).toHaveAttribute("draggable", "false")
 
-    const moveButtons = screen.getAllByRole("button", { name: /Move / })
-    for (const btn of moveButtons) {
-      expect(btn).toBeDisabled()
-    }
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions for Paragraph" })[0])
+    expect(screen.getByRole("menuitem", { name: "Move up" })).toHaveAttribute("data-disabled", "")
   })
 
   it("displays empty state when document has no blocks", () => {
     render(<BlocksPanel editor={editor} nodes={[]} />)
 
     expect(screen.getByText("No blocks in document.")).toBeInTheDocument()
-    expect(screen.getByText("0 blocks")).toBeInTheDocument()
   })
 
   it("renders image thumbnails and Phosphor icons on callout block cards", () => {
@@ -311,7 +302,7 @@ describe("BlocksPanel component", () => {
     expect(screen.queryByText("💡")).not.toBeInTheDocument()
 
     // Verify callout cards rendered with proper titles and labels
-    expect(screen.getByText("Pro tip")).toBeInTheDocument()
-    expect(screen.getByText("Caution")).toBeInTheDocument()
+    expect(screen.getByRole("listitem", { name: "Callout: Pro tip" })).toBeInTheDocument()
+    expect(screen.getByRole("listitem", { name: "Callout: Caution" })).toBeInTheDocument()
   })
 })
