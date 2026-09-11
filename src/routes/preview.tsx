@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 import { createFileRoute } from "@tanstack/react-router"
 import {
   ArrowCounterClockwiseIcon,
@@ -9,11 +9,20 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
+import {
+  FeatureLoading,
+  lazyFeature,
+  prefetchFeature,
+} from "@/components/feature-boundary"
 import { useAuth } from "@/lib/auth"
 import { logger } from "@/lib/client-logger"
 
-const PdfViewer = lazy(() => import("@/components/pdf-viewer").then((m) => ({ default: m.PdfViewer })))
-const SignInDialog = lazy(() => import("@/components/sign-in-dialog").then((m) => ({ default: m.SignInDialog })))
+const loadPdfViewer = () =>
+  import("@/components/pdf-viewer").then((m) => ({ default: m.PdfViewer }))
+const loadSignInDialog = () =>
+  import("@/components/sign-in-dialog").then((m) => ({ default: m.SignInDialog }))
+const PdfViewer = lazyFeature(loadPdfViewer)
+const SignInDialog = lazyFeature(loadSignInDialog)
 
 const DEFAULT_PAGE_TITLE = "Underleaf · Beautiful Documents"
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
@@ -254,6 +263,9 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
           variant="ghost"
           size="sm"
           onClick={handleDownload}
+          onMouseEnter={() => {
+            if (userPlan === "anonymous") prefetchFeature(loadSignInDialog)
+          }}
           disabled={!pdfUrl}
           className="gap-1 shrink-0"
           title="Download PDF"
@@ -292,7 +304,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
             </div>
           </div>
         ) : pdfUrl ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<FeatureLoading className="h-full" label="Loading PDF preview…" />}>
             <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} />
           </Suspense>
         ) : (
@@ -309,7 +321,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
       </main>
 
       {signInOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<FeatureLoading className="sr-only" label="Loading sign-in dialog…" />}>
           <SignInDialog
             open={signInOpen}
             onOpenChange={setSignInOpen}
