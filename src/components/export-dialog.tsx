@@ -38,11 +38,10 @@ import { Switch } from '@/components/ui/switch';
 import { fontStyle } from '@/components/font-family-picker';
 import { VariantPicker } from '@/components/variant-picker';
 import { buildDocumentArtifact, compilePlateToPdf } from '@/editor/export/typst/compile';
-import { plateToDocxBlob } from '@/editor/export/docx';
 import { plateToMarkdown } from '@/editor/export/markdown';
-import { plateToHtml, wrapHtmlDocument } from '@/editor/export/html';
+import { plateToHtml } from '@/editor/export/html';
+import { createExportJob } from '@/editor/export/export-job';
 import { useDocumentStore } from '@/editor/document/store';
-import type { UnderleafDocument } from '@/editor/document/schema';
 import { downloadBlob } from '@/lib/file-download';
 import { checkDocxExport } from '@/lib/payments';
 import { CompileError } from '@/lib/compile-errors';
@@ -307,14 +306,17 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   };
 
   // Export actions
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     if (!pdfBytes) return;
-    const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' });
-    const filename = `${title.replace(/\s+/g, '_') || 'document'}.pdf`;
-    downloadBlob(blob, filename);
-    Analytics.exportPdf();
-    toast.success('Downloaded PDF');
-    onOpenChange(false);
+    try {
+      const job = await createExportJob({ format: 'pdf', title, pdfBytes });
+      downloadBlob(job.blob, job.filename);
+      Analytics.exportPdf();
+      toast.success('Downloaded PDF');
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to export PDF');
+    }
   };
 
   const handleDownloadDocx = async () => {
@@ -325,15 +327,8 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
         toast.error('Your weekly DOCX export limit has been reached, or DOCX export requires an account.');
         return;
       }
-      const blob = await plateToDocxBlob(editor.children as Value, {
-        title,
-        orientation: docxOrientation,
-        fontFamily: publishing.fontFamily,
-        margin: publishing.margin,
-        variables,
-      });
-      const filename = `${title.replace(/\s+/g, '_') || 'document'}.docx`;
-      downloadBlob(blob, filename);
+      const job = await createExportJob({ format: 'docx', title, value: editor.children as Value, publishing, variables, docxOrientation });
+      downloadBlob(job.blob, job.filename);
       Analytics.exportDocx();
       toast.success('Downloaded Word document');
       onOpenChange(false);
@@ -344,55 +339,52 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     }
   };
 
-  const handleDownloadTypst = () => {
-    const blob = new Blob([typstText], { type: 'text/plain;charset=utf-8' });
-    const filename = `${title.replace(/\s+/g, '_') || 'document'}.typ`;
-    downloadBlob(blob, filename);
-    trackEvent('export_typst');
-    toast.success('Downloaded Typst source file');
-    onOpenChange(false);
+  const handleDownloadTypst = async () => {
+    try {
+      const job = await createExportJob({ format: 'typst', title, typstText });
+      downloadBlob(job.blob, job.filename);
+      trackEvent('export_typst');
+      toast.success('Downloaded Typst source file');
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to export Typst');
+    }
   };
 
-  const handleDownloadMarkdown = () => {
-    const blob = new Blob([markdownText], { type: 'text/markdown' });
-    const filename = `${title.replace(/\s+/g, '_') || 'document'}.md`;
-    downloadBlob(blob, filename);
-    Analytics.exportMarkdown();
-    toast.success('Downloaded Markdown file');
-    onOpenChange(false);
+  const handleDownloadMarkdown = async () => {
+    try {
+      const job = await createExportJob({ format: 'markdown', title, markdownText });
+      downloadBlob(job.blob, job.filename);
+      Analytics.exportMarkdown();
+      toast.success('Downloaded Markdown file');
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to export Markdown');
+    }
   };
 
-  const handleDownloadHtml = () => {
-    const fullHtml = wrapHtmlDocument(htmlText, {
-      title,
-      fontFamily: publishing.fontFamily,
-    });
-    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-    const filename = `${title.replace(/\s+/g, '_') || 'document'}.html`;
-    downloadBlob(blob, filename);
-    Analytics.exportHtml();
-    toast.success('Downloaded HTML file');
-    onOpenChange(false);
+  const handleDownloadHtml = async () => {
+    try {
+      const job = await createExportJob({ format: 'html', title, htmlText });
+      downloadBlob(job.blob, job.filename);
+      Analytics.exportHtml();
+      toast.success('Downloaded HTML file');
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to export HTML');
+    }
   };
 
-  const handleDownloadUnderleaf = () => {
-    const doc: UnderleafDocument = {
-      version: 2,
-      schemaRevision: 2,
-      id: id || crypto.randomUUID(),
-      title,
-      content: editor.children as any,
-      variables,
-      publishing,
-      createdAt: createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
-    const filename = `${title.replace(/\s+/g, '_') || 'document'}.underleaf`;
-    downloadBlob(blob, filename);
-    trackEvent('export_underleaf');
-    toast.success('Downloaded Underleaf document');
-    onOpenChange(false);
+  const handleDownloadUnderleaf = async () => {
+    try {
+      const job = await createExportJob({ format: 'underleaf', title, value: editor.children as Value, id: id || undefined, createdAt: createdAt || undefined, variables, publishing });
+      downloadBlob(job.blob, job.filename);
+      trackEvent('export_underleaf');
+      toast.success('Downloaded Underleaf document');
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to export document backup');
+    }
   };
 
   const copyToClipboard = async (text: string, format: string) => {
@@ -408,12 +400,12 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   };
 
   const handleExport = () => {
-    if (format === 'pdf') handleDownloadPdf();
+    if (format === 'pdf') void handleDownloadPdf();
     if (format === 'docx') void handleDownloadDocx();
-    if (format === 'typst') handleDownloadTypst();
-    if (format === 'markdown') handleDownloadMarkdown();
-    if (format === 'html') handleDownloadHtml();
-    if (format === 'underleaf') handleDownloadUnderleaf();
+    if (format === 'typst') void handleDownloadTypst();
+    if (format === 'markdown') void handleDownloadMarkdown();
+    if (format === 'html') void handleDownloadHtml();
+    if (format === 'underleaf') void handleDownloadUnderleaf();
   };
 
   const exportLabel = {

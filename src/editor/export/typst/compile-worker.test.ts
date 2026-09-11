@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({ compile: vi.fn(), equation: vi.fn(), warm: vi.fn(async () => {}) }))
 vi.mock("@/lib/typst", () => ({ compileToPdf: mocks.compile, compileEquationPreview: mocks.equation, warmTypstEngine: mocks.warm }))
 
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>((r) => { resolve = r }); return { promise, resolve } }
+beforeEach(() => vi.resetModules())
 afterEach(() => vi.unstubAllGlobals())
 
 describe("PDF worker scheduling", () => {
@@ -39,5 +40,14 @@ describe("PDF worker scheduling", () => {
       "preview", "export", "active", "queued-11", "queued-12", "queued-13",
       "queued-14", "queued-15", "queued-16", "queued-17", "queued-18",
     ]))
+  })
+
+  it("drops malformed inbound envelopes before they can start work", async () => {
+    const scope = { onmessage: null as any, postMessage: vi.fn() }
+    vi.stubGlobal("self", scope)
+    await import("./compile-worker")
+    scope.onmessage({ data: { type: "compile", id: "not-a-number", source: "bad", images: [] } })
+    scope.onmessage({ data: { type: "engine_state", id: 1, status: "ready" } })
+    expect(scope.postMessage).not.toHaveBeenCalled()
   })
 })

@@ -3,51 +3,17 @@ import { useCompileStore } from "@/lib/compile-store"
 import { CompileError } from "@/lib/compile-errors"
 import { CONTENT_SCHEMA } from "@/editor/document/schema"
 import { plateToTypst } from "./serialize-document"
-import type { SourceMapEntry, TypstSerializeOptions, Value } from "./types"
+import { parseWorkerRequest, TYPST_WORKER_PROTOCOL_VERSION, type WorkerRequest, type WorkerResponse } from "./worker-rpc"
+import type { Value } from "./types"
 
-interface WorkerImage {
-  id: string
-  name: string
-  type: string
-  buffer: ArrayBuffer
-}
-
-interface WorkerAsset {
-  nodeId: string
-  id: string
-  ext: string
-}
-
-type WorkerPrepareOptions = Pick<TypstSerializeOptions, "title" | "publishing" | "variables">
-
-type CompileMessage = {
-  type: "compile"
-  id: number
-  source: string
-  images: WorkerImage[]
-  sourceMap?: SourceMapEntry[]
-}
-
-type EquationMessage = { type: "equation"; id: number; equation: string; isBlock: boolean }
-type PrepareMessage = { type: "prepare"; id: number; value: Value; options: WorkerPrepareOptions; assets: WorkerAsset[] }
-
-type WorkerMessage =
-  | { type: "warm"; id: number }
-  | CompileMessage
-  | EquationMessage
-  | PrepareMessage
-  | { type: "cancel"; id: number }
-
-interface CompileResponse {
-  id: number
-  ok: boolean
-  result?: unknown
-  error?: { name: string; message: string; kind?: string; details?: string; sourceMap?: SourceMapEntry[]; elapsedMs?: number; initWaitMs?: number; engineWasReady?: boolean; diagnostics?: unknown[] }
-}
+type CompileMessage = Extract<WorkerRequest, { type: "compile" }>
+type EquationMessage = Extract<WorkerRequest, { type: "equation" }>
+type PrepareMessage = Extract<WorkerRequest, { type: "prepare" }>
+type WorkerMessage = Extract<WorkerRequest, { type: "compile" | "equation" | "prepare" }>
 
 const scope = self as unknown as {
-  postMessage: (message: CompileResponse | { type: "engine_state"; status: string; progress: number | null } | { type: "started"; id: number }, transfer?: Transferable[]) => void
-  onmessage: ((event: MessageEvent<WorkerMessage>) => void) | null
+  postMessage: (message: WorkerResponse | { type: "engine_state"; status: string; progress: number | null } | { type: "started"; id: number }, transfer?: Transferable[]) => void
+  onmessage: ((event: MessageEvent<unknown>) => void) | null
 }
 
 let running = false
@@ -66,11 +32,11 @@ useCompileStore.subscribe((state, previous) => {
   }
 })
 
-function send(response: CompileResponse, transfer: Transferable[] = []): void {
+function send(response: WorkerResponse, transfer: Transferable[] = []): void {
   scope.postMessage(response, transfer)
 }
 
-function serializeError(error: unknown): NonNullable<CompileResponse["error"]> {
+function serializeError(error: unknown): NonNullable<WorkerResponse["error"]> {
   return error instanceof CompileError
     ? { name: error.name, message: error.message, kind: error.kind, details: error.details, diagnostics: error.diagnostics, sourceMap: error.sourceMap, elapsedMs: error.elapsedMs, initWaitMs: error.initWaitMs, engineWasReady: error.engineWasReady }
     : { name: error instanceof Error ? error.name : "Error", message: error instanceof Error ? error.message : String(error) }
@@ -139,8 +105,10 @@ async function process(message: CompileMessage | EquationMessage | PrepareMessag
   }
 }
 
-scope.onmessage = (event: MessageEvent<WorkerMessage>) => {
-  const message = event.data
+scope.onmessage = (event: MessageEvent<unknown>) => {
+  const parsed = parseWorkerRequest(event.data)
+  if (!parsed) return
+  const message = parsed
   if (!message || typeof message.id !== "number") return
   if (message.type === "cancel") {
     if (activeMessage?.id === message.id) activeController?.abort()
@@ -154,6 +122,20 @@ scope.onmessage = (event: MessageEvent<WorkerMessage>) => {
       () => send({ id: message.id, ok: true, result: undefined }),
       (error) => send({ id: message.id, ok: false, error: serializeError(error) }),
     )
+    return
+  }
+  if (message.type === "version") {
+    send({ id: message.id, ok: true, result: { version: TYPST_WORKER_PROTOCOL_VERSION } })
+    return
+  }
+  if (message.type === "health") {
+    send({ id: message.id, ok: true, result: { status: useCompileStore.getState().engineStatus, progress: useCompileStore.getState().engineProgress } })
+    return
+  }
+  if (message.type === "dispose") {
+    activeController?.abort()
+    queue.length = 0
+    send({ id: message.id, ok: true })
     return
   }
   if (running) {

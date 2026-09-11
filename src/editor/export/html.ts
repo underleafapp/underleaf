@@ -1,14 +1,14 @@
 import type { Value } from "platejs"
 
 import { deserializeHtml } from "@platejs/core"
-import { createStaticEditor, serializeHtml } from "platejs/static"
+import { serializeHtml } from "platejs/static"
 
-import { StaticEditorKit } from "@/editor/static-editor-kit"
+import { createEditorCodecContext } from "./editor-codec-context"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 import { applyVariablesToValue } from "@/lib/templates/variables"
 
 function createHtmlEditor(value?: Value) {
-  return createStaticEditor({ plugins: StaticEditorKit, ...(value ? { value } : {}) })
+  return createEditorCodecContext(value).editor
 }
 
 export interface PlateToHtmlOptions {

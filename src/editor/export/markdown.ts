@@ -1,9 +1,8 @@
 import type { Value } from "platejs"
 
 import { MarkdownPlugin } from "@platejs/markdown"
-import { createStaticEditor } from "platejs/static"
 
-import { StaticEditorKit } from "@/editor/static-editor-kit"
+import { createEditorCodecContext } from "./editor-codec-context"
 import { uploadWithRetry } from "@/lib/upload-service"
 import { CONTENT_SCHEMA } from "@/editor/document/schema"
 import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
@@ -13,7 +12,7 @@ import { applyVariablesToValue } from "@/lib/templates/variables"
 export { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
 
 function createMarkdownEditor(value?: Value) {
-  return createStaticEditor({ plugins: StaticEditorKit, ...(value ? { value } : {}) })
+  return createEditorCodecContext(value).editor
 }
 
 const CUSTOM_MARKDOWN_TAG = new RegExp(

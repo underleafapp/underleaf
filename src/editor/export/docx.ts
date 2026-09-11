@@ -67,3 +67,14 @@ export async function docxToPlateValue(arrayBuffer: ArrayBuffer): Promise<Value>
   // produce source-map collisions later.
   return ensureContentIds(result.nodes as Value)
 }
+
+/** Stable adapter boundary for callers that do not need DOCX implementation details. */
+export interface DocxCodec {
+  export(value: Value, options?: UnderleafDocxExportOptions): Promise<Blob>
+  import(arrayBuffer: ArrayBuffer): Promise<Value>
+}
+
+export const docxCodec: DocxCodec = {
+  export: plateToDocxBlob,
+  import: docxToPlateValue,
+}
