@@ -17,11 +17,13 @@ import {
   withImportItemText,
 } from "@/lib/import-review-item"
 import { PdfImportReviewDialog, type PdfImportLimits } from "@/components/pdf-import-review-dialog"
+import type { ImportPipelineResult } from "@/features/imports/import-pipeline"
 
 interface DocumentImportReviewDialogProps {
   open: boolean
   file: File
   result: DocumentImportResult
+  pipeline?: ImportPipelineResult
   limits?: PdfImportLimits
   onCancel: () => void
   onNewDraft: (items: ImportItem[], options: { insertPageBreaks: boolean }) => void | Promise<void>
@@ -180,14 +182,16 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
 
 /** One review contract with source-specific previews behind a single API. */
 export function DocumentImportReviewDialog(props: DocumentImportReviewDialogProps) {
-  if (!props.open || !props.result || !props.file) return null
-  if (props.result.source !== "docx") {
+  const result = props.pipeline?.review.result ?? props.result
+  const file = props.pipeline?.file ?? props.file
+  if (!props.open || !result || !file) return null
+  const normalizedProps = { ...props, file, result }
+  if (result.source !== "docx") {
     return <PdfImportReviewDialog
-      {...props}
-      result={props.result}
-      cloudOcrPages={props.cloudOcrPages}
-      onCloudOcr={props.onCloudOcr}
+      {...normalizedProps}
+      pipeline={props.pipeline}
+      result={result}
     />
   }
-  return <DocxReview props={props} />
+  return <DocxReview props={normalizedProps} />
 }
