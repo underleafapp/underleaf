@@ -31,7 +31,6 @@ describe("ChatHistoryPanel", () => {
         draftId="draft-1"
         activeSessionId="session-1"
         onSelectSession={vi.fn()}
-        onNewChat={vi.fn()}
       />,
     )
 
@@ -40,23 +39,19 @@ describe("ChatHistoryPanel", () => {
     expect(screen.getByRole("button", { name: /^Polish introduction/ })).not.toHaveAttribute("aria-current")
   })
 
-  it("opens a selected conversation and starts a new chat", () => {
+  it("opens a selected conversation", () => {
     const onSelectSession = vi.fn()
-    const onNewChat = vi.fn()
     render(
       <ChatHistoryPanel
         draftId="draft-1"
         activeSessionId={null}
         onSelectSession={onSelectSession}
-        onNewChat={onNewChat}
       />,
     )
 
     fireEvent.click(screen.getByRole("button", { name: /^Research outline/ }))
-    fireEvent.click(screen.getByRole("button", { name: "New chat" }))
 
     expect(onSelectSession).toHaveBeenCalledWith("session-1")
-    expect(onNewChat).toHaveBeenCalledTimes(1)
   })
 
   it("shows an empty state when no conversations exist", () => {
@@ -66,7 +61,6 @@ describe("ChatHistoryPanel", () => {
       <ChatHistoryPanel
         draftId="draft-1"
         onSelectSession={vi.fn()}
-        onNewChat={vi.fn()}
       />,
     )
 
