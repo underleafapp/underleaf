@@ -1,5 +1,12 @@
-import { describe, it, expect } from "vitest"
-import { patchApiCors, API_HOSTS, type SessionPort } from "./cors-patch.ts"
+import { describe, it, expect, vi } from "vitest"
+import {
+  CORS_PATCH_PLATFORM_CONSTRAINT,
+  CORS_PATCH_REMOVAL_GATE,
+  isCorsPatchRemovalReady,
+  patchApiCors,
+  API_HOSTS,
+  type SessionPort,
+} from "./cors-patch.ts"
 
 function makeSession(): {
   session: SessionPort
@@ -40,6 +47,34 @@ describe("patchApiCors", () => {
     expect(API_HOSTS.has("example.com")).toBe(false)
   })
 
+  it("documents the Electron constraint and keeps removal gated on both checks", () => {
+    expect(CORS_PATCH_PLATFORM_CONSTRAINT).toContain("Electron defaultSession")
+    expect(CORS_PATCH_REMOVAL_GATE.minimumElectronVersion).toBe("43.3.0")
+    expect(isCorsPatchRemovalReady({
+      upstreamCredentialedCorsVerified: false,
+      runningElectronVersion: "99.0.0",
+    })).toBe(false)
+    expect(isCorsPatchRemovalReady({
+      upstreamCredentialedCorsVerified: true,
+      runningElectronVersion: "42.9.9",
+    })).toBe(false)
+    expect(isCorsPatchRemovalReady({
+      upstreamCredentialedCorsVerified: true,
+      runningElectronVersion: "43.3.0",
+    })).toBe(true)
+  })
+
+  it("does not register a session patch after the removal gate is verified", () => {
+    const s = makeSession()
+    patchApiCors(s.session, {
+      removalCheck: {
+        upstreamCredentialedCorsVerified: true,
+        runningElectronVersion: "43.3.0",
+      },
+    })
+    expect(() => s.listener({ url: "https://underleaf.xyz/api/agent" }, () => undefined)).toThrow()
+  })
+
   it("leaves non-API hosts untouched", () => {
     const s = makeSession()
     patchApiCors(s.session)
@@ -56,7 +91,8 @@ describe("patchApiCors", () => {
 
   it("echoes the app origin with credentials support for API hosts", () => {
     const s = makeSession()
-    patchApiCors(s.session)
+    const onPatched = vi.fn()
+    patchApiCors(s.session, { onPatched })
     const result = fire(s, {
       url: "https://underleaf.xyz/api/agent",
       responseHeaders: { "content-type": ["text/event-stream"] },
@@ -65,6 +101,7 @@ describe("patchApiCors", () => {
     expect(result?.["access-control-allow-origin"]).toEqual(["https://underleaf.xyz"])
     expect(result?.["access-control-allow-credentials"]).toEqual(["true"])
     expect(result?.["content-type"]).toEqual(["text/event-stream"])
+    expect(onPatched).toHaveBeenCalledWith({ host: "underleaf.xyz", origin: "https://underleaf.xyz" })
   })
 
   it("echoes a dev origin for API responses", () => {
@@ -130,6 +167,25 @@ describe("patchApiCors", () => {
       webContents: { getURL: () => "https://underleaf.xyz/new" },
     })
     expect(result?.["access-control-allow-origin"]).toEqual(["https://underleaf.xyz"])
+  })
+
+  it("replaces case-variant CORS headers without touching unrelated headers", () => {
+    const s = makeSession()
+    patchApiCors(s.session)
+    const result = fire(s, {
+      url: "https://underleaf.xyz/api/agent",
+      responseHeaders: {
+        "Access-Control-Allow-Origin": ["*"],
+        "Access-Control-Allow-Credentials": ["false"],
+        "X-Request-Id": ["request-1"],
+      },
+      webContents: { getURL: () => "https://underleaf.xyz/new" },
+    })
+    expect(result?.["Access-Control-Allow-Origin"]).toBeUndefined()
+    expect(result?.["Access-Control-Allow-Credentials"]).toBeUndefined()
+    expect(result?.["access-control-allow-origin"]).toEqual(["https://underleaf.xyz"])
+    expect(result?.["access-control-allow-credentials"]).toEqual(["true"])
+    expect(result?.["X-Request-Id"]).toEqual(["request-1"])
   })
 
   it("handles malformed request urls without crashing", () => {
