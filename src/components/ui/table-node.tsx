@@ -7,10 +7,8 @@ import {
   BlockSelectionPlugin,
   useBlockSelected,
 } from '@platejs/selection/react';
-import { resizeLengthClampStatic } from '@platejs/resizable';
 import {
   getTableColumnCount,
-  setCellBackground,
   setTableColSize,
   setTableMarginLeft,
   setTableRowSize,
@@ -18,13 +16,12 @@ import {
 import {
   TablePlugin,
   TableProvider,
-  roundCellSizeToStep,
   useCellIndices,
   useOverrideColSize,
   useOverrideMarginLeft,
   useOverrideRowSize,
-  useTableCellBorders,
   useTableBordersDropdownMenuContentState,
+  useTableCellBorders,
   useTableColSizes,
   useTableElement,
   useTableMergeState,
@@ -37,10 +34,8 @@ import {
   ArrowRight,
   ArrowUp,
   CombineIcon,
-  EraserIcon,
   Grid2X2Icon,
   GripVertical,
-  PaintBucketIcon,
   SquareSplitHorizontalIcon,
   Trash2Icon,
   XIcon,
@@ -76,7 +71,6 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuPortal,
   DropdownMenuTrigger,
 } from '@/components/ui/plate/dropdown-menu';
@@ -87,11 +81,23 @@ import {
 } from '@/components/ui/plate/popover';
 import { cn } from '@/lib/utils';
 
-import { blockSelectionVariants } from './block-selection';
 import {
-  ColorDropdownMenuItems,
-  DEFAULT_COLORS,
-} from './font-color-toolbar-button';
+  TABLE_CONTROL_COLUMN_WIDTH,
+  TABLE_DEFERRED_COLUMN_RESIZE_CELL_COUNT,
+  TABLE_DEFAULT_COLUMN_WIDTH,
+  TABLE_MULTI_SELECTION_TOOLBAR_DELAY_MS,
+  calculateAdjacentColumnResize,
+  calculateMarginResize,
+  columnBoundaryOffset,
+  resolveTableColumnSizes,
+  roundTableSizeToStep,
+  shouldDeferTableColumnResize,
+  tableColumnVariables,
+  tableWidth,
+} from '@/features/table/table-layout';
+
+import { blockSelectionVariants } from './block-selection';
+import { TableColorMenu } from '@/features/table/table-color-menu';
 import {
   BorderAllIcon,
   BorderBottomIcon,
@@ -104,7 +110,6 @@ import {
   Toolbar,
   ToolbarButton,
   ToolbarGroup,
-  ToolbarMenuGroup,
 } from './toolbar';
 
 type TableResizeDirection = 'bottom' | 'left' | 'right';
@@ -137,11 +142,6 @@ type TableResizeContextValue = {
     options: TableResizeStartOptions
   ) => void;
 };
-
-const TABLE_CONTROL_COLUMN_WIDTH = 8;
-const TABLE_DEFAULT_COLUMN_WIDTH = 120;
-const TABLE_DEFERRED_COLUMN_RESIZE_CELL_COUNT = 1200;
-const TABLE_MULTI_SELECTION_TOOLBAR_DELAY_MS = 150;
 
 const TableResizeContext = React.createContext<TableResizeContextValue | null>(
   null
@@ -182,7 +182,7 @@ function useTableResizeController({
     disableOverrides: true,
   });
   const effectiveColSizes = React.useMemo(
-    () => colSizes.map((colSize) => colSize || TABLE_DEFAULT_COLUMN_WIDTH),
+    () => resolveTableColumnSizes(colSizes, 0),
     [colSizes]
   );
   const effectiveColSizesRef = React.useRef(effectiveColSizes);
@@ -357,11 +357,12 @@ function useTableResizeController({
 
   const getColumnBoundaryOffset = React.useCallback(
     (colIndex: number, currentWidth: number) =>
-      controlColumnWidth +
-      effectiveColSizesRef.current
-        .slice(0, colIndex)
-        .reduce((total, colSize) => total + colSize, 0) +
-      currentWidth,
+      columnBoundaryOffset(
+        controlColumnWidth,
+        effectiveColSizesRef.current,
+        colIndex,
+        currentWidth
+      ),
     [controlColumnWidth]
   );
 
@@ -376,7 +377,7 @@ function useTableResizeController({
       const delta = currentPosition - dragState.initialPosition;
 
       if (dragState.direction === 'bottom') {
-        const newHeight = roundCellSizeToStep(
+        const newHeight = roundTableSizeToStep(
           dragState.initialSize + delta,
           undefined
         );
@@ -394,16 +395,13 @@ function useTableResizeController({
         const initial =
           effectiveColSizesRef.current[dragState.colIndex] ??
           dragState.initialSize;
-        const complement = (width: number) =>
-          initial + dragState.marginLeft - width;
-        const nextMarginLeft = roundCellSizeToStep(
-          resizeLengthClampStatic(dragState.marginLeft + delta, {
-            max: complement(minColumnWidth),
-            min: 0,
-          }),
-          undefined
-        );
-        const nextWidth = complement(nextMarginLeft);
+        const { marginLeft: nextMarginLeft, columnWidth: nextWidth } =
+          calculateMarginResize({
+            initialColumnWidth: initial,
+            initialMarginLeft: dragState.marginLeft,
+            delta,
+            minColumnWidth,
+          });
 
         if (finished) {
           commitMarginLeft(nextMarginLeft);
@@ -427,16 +425,12 @@ function useTableResizeController({
         effectiveColSizesRef.current[dragState.colIndex] ??
         dragState.initialSize;
       const nextInitial = effectiveColSizesRef.current[dragState.colIndex + 1];
-      const complement = (width: number) =>
-        currentInitial + nextInitial - width;
-      const currentWidth = roundCellSizeToStep(
-        resizeLengthClampStatic(currentInitial + delta, {
-          max: nextInitial ? complement(minColumnWidth) : undefined,
-          min: minColumnWidth,
-        }),
-        undefined
-      );
-      const nextWidth = nextInitial ? complement(currentWidth) : undefined;
+      const { currentWidth, nextWidth } = calculateAdjacentColumnResize({
+        currentInitial,
+        nextInitial,
+        delta,
+        minColumnWidth,
+      });
 
       if (finished) {
         commitColSize(dragState.colIndex, currentWidth);
@@ -618,9 +612,11 @@ export const TableElement = withHOC(
     const controlColumnWidth = hasControls ? TABLE_CONTROL_COLUMN_WIDTH : 0;
     const dragIndicatorRef = React.useRef<HTMLDivElement>(null);
     const hoverIndicatorRef = React.useRef<HTMLDivElement>(null);
-    const deferColumnResize =
-      colSizes.length * props.element.children.length >
-      TABLE_DEFERRED_COLUMN_RESIZE_CELL_COUNT;
+    const deferColumnResize = shouldDeferTableColumnResize(
+      colSizes.length,
+      props.element.children.length,
+      TABLE_DEFERRED_COLUMN_RESIZE_CELL_COUNT
+    );
     const tablePath = useElementSelector(([, path]) => path, [], {
       key: KEYS.table,
     });
@@ -637,37 +633,24 @@ export const TableElement = withHOC(
       tableRef,
       wrapperRef,
     });
-    const resolvedColSizes = React.useMemo(() => {
-      if (colSizes.length > 0) {
-        return colSizes.map((colSize) => colSize || TABLE_DEFAULT_COLUMN_WIDTH);
-      }
-
-      return Array.from(
-        { length: getTableColumnCount(props.element) },
-        () => TABLE_DEFAULT_COLUMN_WIDTH
-      );
-    }, [colSizes, props.element]);
+    const resolvedColSizes = React.useMemo(
+      () => resolveTableColumnSizes(
+        colSizes,
+        getTableColumnCount(props.element)
+      ),
+      [colSizes, props.element]
+    );
     const tableVariableStyle = React.useMemo(() => {
       if (resolvedColSizes.length === 0) {
         return;
       }
 
-      return {
-        ...Object.fromEntries(
-          resolvedColSizes.map((colSize, index) => [
-            `--table-col-${index}`,
-            `${colSize}px`,
-          ])
-        ),
-      } as React.CSSProperties;
+      return tableColumnVariables(resolvedColSizes) as React.CSSProperties;
     }, [resolvedColSizes]);
     const tableStyle = React.useMemo(
       () =>
         ({
-          width: `${
-            resolvedColSizes.reduce((total, colSize) => total + colSize, 0) +
-            controlColumnWidth
-          }px`,
+          width: `${tableWidth(resolvedColSizes, controlColumnWidth)}px`,
         }) as React.CSSProperties,
       [controlColumnWidth, resolvedColSizes]
     );
@@ -911,9 +894,7 @@ function TableFloatingToolbarContent({
         contentEditable={false}
       >
         <ToolbarGroup>
-          <ColorDropdownMenu tooltip="Background color">
-            <PaintBucketIcon />
-          </ColorDropdownMenu>
+          <TableColorMenu />
           {canMerge && onMerge && (
             <ToolbarButton
               onClick={onMerge}
@@ -1084,62 +1065,6 @@ function TableBordersDropdownMenuContent(
         </DropdownMenuCheckboxItem>
       </DropdownMenuGroup>
     </DropdownMenuContent>
-  );
-}
-
-function ColorDropdownMenu({
-  children,
-  tooltip,
-}: {
-  children: React.ReactNode;
-  tooltip: string;
-}) {
-  const [open, setOpen] = React.useState(false);
-
-  const editor = useEditorRef();
-
-  const onUpdateColor = React.useCallback(
-    (color: string) => {
-      setOpen(false);
-      setCellBackground(editor, {
-        color,
-        selectedCells:
-          editor.getApi(TablePlugin).table.getSelectedCells() ?? [],
-      });
-    },
-    [editor]
-  );
-
-  const onClearColor = React.useCallback(() => {
-    setOpen(false);
-    setCellBackground(editor, {
-      color: null,
-      selectedCells: editor.getApi(TablePlugin).table.getSelectedCells() ?? [],
-    });
-  }, [editor]);
-
-  return (
-    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
-      <DropdownMenuTrigger asChild>
-        <ToolbarButton tooltip={tooltip}>{children}</ToolbarButton>
-      </DropdownMenuTrigger>
-
-      <DropdownMenuContent align="start">
-        <ToolbarMenuGroup label="Colors">
-          <ColorDropdownMenuItems
-            className="px-2"
-            colors={DEFAULT_COLORS}
-            updateColor={onUpdateColor}
-          />
-        </ToolbarMenuGroup>
-        <DropdownMenuGroup>
-          <DropdownMenuItem className="p-2" onClick={onClearColor}>
-            <EraserIcon />
-            <span>Clear</span>
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 
