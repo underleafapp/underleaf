@@ -1,8 +1,7 @@
-import { publishingSchema, variableSchema } from "../utils/document-validation"
-import { createAgentTemplate } from "./templates"
 import { validateAgentContent, validateAgentState, computeAgentDocumentDigest } from "./document"
 import { buildDocumentManifest } from "./messages"
 import type { Session, DocumentContent, PublishingSettings, VariableDefinition } from "./types"
+import { applyDocumentOperation, generateDocumentOperation, type ToolAuthorizationPolicy } from "./tool-operations"
 
 const MAX_READ_DOCUMENT_BYTES = 64_000
 
@@ -295,47 +294,6 @@ export function applyAgentResume(session: Session, input: AgentResumeInput): boo
   return false
 }
 
-function topLevelIds(content: DocumentContent): Set<string> {
-  return new Set(content.map((node) => node.id))
-}
-
-function isDocumentEmpty(content: DocumentContent): boolean {
-  if (!Array.isArray(content) || content.length === 0) return true
-  if (content.length === 1) {
-    const first = content[0] as { type?: string; children?: Array<{ text?: string }> }
-    if (first && (first.type === "p" || first.type === "paragraph")) {
-      const children = first.children
-      if (!Array.isArray(children) || children.length === 0) return true
-      if (children.length === 1 && children[0]?.text === "") return true
-    }
-  }
-  return false
-}
-
-function normalizeAgentNode(node: unknown): unknown {
-  if (!node || typeof node !== "object" || Array.isArray(node)) return node
-  const record = node as Record<string, unknown>
-  const type = record.type
-  if (type === "img" || type === "video" || type === "audio" || type === "file" || type === "media_embed" || type === "image") {
-    const rawCaption = record.caption
-    if (typeof rawCaption === "string") {
-      const trimmed = rawCaption.trim()
-      const { caption: _, ...rest } = record
-      return trimmed.length > 0 ? { ...rest, caption: [{ text: trimmed }] } : rest
-    }
-    if (Array.isArray(rawCaption) && rawCaption.length === 0) {
-      const { caption: _, ...rest } = record
-      return rest
-    }
-  }
-  return node
-}
-
-function validateNode(node: unknown): string | null {
-  const error = validateAgentContent([node])
-  return error.success ? null : error.message
-}
-
 function stateFor(session: Session, selectedContent?: DocumentContent): ToolResult["state"] {
   const variables = session.variables ?? []
   return {
@@ -352,34 +310,12 @@ function result(name: string, session: Session, operation?: Operation): ToolResu
   return { toolName: name, success: true, operation, state: stateFor(session) }
 }
 
-function commitContent(session: Session, content: unknown): string | null {
-  const validated = validateAgentContent(content)
-  if (!validated.success) return validated.message
-  session.content = validated.data
-  return null
-}
-
-function commitState(session: Session, state: { content?: unknown; title?: unknown; publishing?: unknown; variables?: unknown }): string | null {
-  const validated = validateAgentState({
-    content: state.content ?? session.content,
-    title: state.title ?? session.title,
-    publishing: state.publishing ?? session.publishing,
-    variables: state.variables ?? session.variables ?? [],
-  })
-  if (!validated.success) return validated.message
-  session.content = validated.data.content
-  session.title = validated.data.title
-  session.publishing = validated.data.publishing
-  session.variables = validated.data.variables
-  return null
-}
-
 export function executeTool(
   name: string,
   args: Record<string, unknown> | null | undefined,
   session: Session,
   initialContent: string,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; authorization?: ToolAuthorizationPolicy },
 ): ToolResult {
   const input = args ?? {}
   try {
@@ -408,110 +344,68 @@ export function executeTool(
         return { ...result(name, session), state: stateFor(session, nodes) }
       }
       case "insertNodes": {
-        const rawInputNodes = input.nodes
-        if (!Array.isArray(rawInputNodes) || rawInputNodes.length === 0) return { toolName: name, success: false, error: "insertNodes requires a non-empty nodes array" }
-        const rawNodes = rawInputNodes.map(normalizeAgentNode)
-        const nodeError = rawNodes.map(validateNode).find(Boolean)
-        if (nodeError) return { toolName: name, success: false, error: nodeError }
-        const nodes = rawNodes as DocumentContent
-        const ids = nodes.map((node) => node.id)
-        const currentIds = topLevelIds(session.content)
-        if (new Set(ids).size !== ids.length || ids.some((id) => currentIds.has(id))) return { toolName: name, success: false, error: "insertNodes contains duplicate or already-used node IDs" }
-        const beforeId = typeof input.beforeId === "string" ? input.beforeId : null
-        const afterId = typeof input.afterId === "string" ? input.afterId : null
-        if (beforeId && afterId) return { toolName: name, success: false, error: "Choose beforeId or afterId, not both" }
-        let index = session.content.length
-        if (beforeId || afterId) {
-          const target = session.content.findIndex((node) => node.id === (beforeId ?? afterId))
-          if (target < 0) return { toolName: name, success: false, error: "Insertion target node was not found" }
-          index = beforeId ? target : target + 1
-        }
-        const next = [...session.content.slice(0, index), ...nodes, ...session.content.slice(index)]
-        const error = commitContent(session, next)
-        if (error) return { toolName: name, success: false, error }
-        return result(name, session, { type: name, nodes, ...(beforeId ? { beforeId } : {}), ...(afterId ? { afterId } : {}) })
+        const generated = generateDocumentOperation(name, input, session, options?.authorization)
+        if (!generated.success) return { toolName: name, success: false, error: generated.error }
+        const applied = applyDocumentOperation(session, generated.operation)
+        if (!applied.success) return { toolName: name, success: false, error: applied.error }
+        Object.assign(session, applied.state)
+        return result(name, session, generated.operation)
       }
       case "replaceNode": {
-        const nodeId = typeof input.nodeId === "string" ? input.nodeId : ""
-        const rawNode = input.node
-        if (!nodeId || !rawNode || typeof rawNode !== "object" || (rawNode as { id?: unknown }).id !== nodeId) return { toolName: name, success: false, error: "Replacement node must retain nodeId" }
-        const node = normalizeAgentNode(rawNode)
-        const nodeError = validateNode(node)
-        if (nodeError) return { toolName: name, success: false, error: nodeError }
-        const index = session.content.findIndex((candidate) => candidate.id === nodeId)
-        if (index < 0) return { toolName: name, success: false, error: "Replacement node was not found" }
-        const next = session.content.map((candidate, candidateIndex) => candidateIndex === index ? node : candidate)
-        const error = commitContent(session, next)
-        if (error) return { toolName: name, success: false, error }
-        return result(name, session, { type: name, nodeId, node })
+        const generated = generateDocumentOperation(name, input, session, options?.authorization)
+        if (!generated.success) return { toolName: name, success: false, error: generated.error }
+        const applied = applyDocumentOperation(session, generated.operation)
+        if (!applied.success) return { toolName: name, success: false, error: applied.error }
+        Object.assign(session, applied.state)
+        return result(name, session, generated.operation)
       }
       case "removeNodes": {
-        const nodeIds = Array.isArray(input.nodeIds) ? input.nodeIds.filter((id): id is string => typeof id === "string") : []
-        if (nodeIds.length === 0) return { toolName: name, success: false, error: "removeNodes requires nodeIds" }
-        const currentIds = topLevelIds(session.content)
-        if (nodeIds.some((id) => !currentIds.has(id))) return { toolName: name, success: false, error: "A node to remove was not found" }
-        const next = session.content.filter((node) => !nodeIds.includes(node.id))
-        const error = commitContent(session, next)
-        if (error) return { toolName: name, success: false, error }
-        return result(name, session, { type: name, nodeIds })
+        const generated = generateDocumentOperation(name, input, session, options?.authorization)
+        if (!generated.success) return { toolName: name, success: false, error: generated.error }
+        const applied = applyDocumentOperation(session, generated.operation)
+        if (!applied.success) return { toolName: name, success: false, error: applied.error }
+        Object.assign(session, applied.state)
+        return result(name, session, generated.operation)
       }
       case "moveNodes": {
-        const nodeIds = Array.isArray(input.nodeIds) ? input.nodeIds.filter((id): id is string => typeof id === "string") : []
-        const beforeId = typeof input.beforeId === "string" ? input.beforeId : null
-        const afterId = typeof input.afterId === "string" ? input.afterId : null
-        if (!nodeIds.length || (beforeId && afterId)) return { toolName: name, success: false, error: "moveNodes requires nodeIds and one optional target" }
-        const ids = topLevelIds(session.content)
-        if (nodeIds.some((id) => !ids.has(id)) || (beforeId && !ids.has(beforeId)) || (afterId && !ids.has(afterId))) return { toolName: name, success: false, error: "A move node or target was not found" }
-        if ((beforeId && nodeIds.includes(beforeId)) || (afterId && nodeIds.includes(afterId))) return { toolName: name, success: false, error: "A move target cannot be moved at the same time" }
-        const moving = session.content.filter((node) => nodeIds.includes(node.id))
-        const remaining = session.content.filter((node) => !nodeIds.includes(node.id))
-        let index = remaining.length
-        const targetId = beforeId ?? afterId
-        if (targetId) {
-          const target = remaining.findIndex((node) => node.id === targetId)
-          index = target + (beforeId ? 0 : 1)
-        }
-        const error = commitContent(session, [...remaining.slice(0, index), ...moving, ...remaining.slice(index)])
-        if (error) return { toolName: name, success: false, error }
-        return result(name, session, { type: name, nodeIds, ...(beforeId ? { beforeId } : {}), ...(afterId ? { afterId } : {}) })
+        const generated = generateDocumentOperation(name, input, session, options?.authorization)
+        if (!generated.success) return { toolName: name, success: false, error: generated.error }
+        const applied = applyDocumentOperation(session, generated.operation)
+        if (!applied.success) return { toolName: name, success: false, error: applied.error }
+        Object.assign(session, applied.state)
+        return result(name, session, generated.operation)
       }
       case "setTitle": {
-        if (typeof input.title !== "string" || input.title.length > 500) return { toolName: name, success: false, error: "Title must be a string of at most 500 characters" }
-        const error = commitState(session, { title: input.title })
-        if (error) return { toolName: name, success: false, error }
-        return result(name, session, { type: name, title: session.title })
+        const generated = generateDocumentOperation(name, input, session, options?.authorization)
+        if (!generated.success) return { toolName: name, success: false, error: generated.error }
+        const applied = applyDocumentOperation(session, generated.operation)
+        if (!applied.success) return { toolName: name, success: false, error: applied.error }
+        Object.assign(session, applied.state)
+        return result(name, session, generated.operation)
       }
       case "setPublishing": {
-        const publishing = input.publishing
-        if (!publishing || typeof publishing !== "object" || Array.isArray(publishing)) return { toolName: name, success: false, error: "publishing must be an object" }
-        const parsed = publishingSchema.safeParse(publishing)
-        if (!parsed.success) return { toolName: name, success: false, error: "Invalid publishing settings" }
-        const nextPublishing = { ...session.publishing, ...parsed.data }
-        const error = commitState(session, { publishing: nextPublishing })
-        if (error) return { toolName: name, success: false, error }
-        return result(name, session, { type: name, publishing: parsed.data })
+        const generated = generateDocumentOperation(name, input, session, options?.authorization)
+        if (!generated.success) return { toolName: name, success: false, error: generated.error }
+        const applied = applyDocumentOperation(session, generated.operation)
+        if (!applied.success) return { toolName: name, success: false, error: applied.error }
+        Object.assign(session, applied.state)
+        return result(name, session, generated.operation)
       }
       case "setVariables": {
-        const variables = input.variables
-        const parsed = variableSchema.array().safeParse(variables)
-        if (!parsed.success) return { toolName: name, success: false, error: "variables must be an array of {key, value} objects" }
-        const keys = new Set<string>()
-        for (const variable of parsed.data) {
-          if (keys.has(variable.key)) return { toolName: name, success: false, error: "Variable keys must be unique" }
-          keys.add(variable.key)
-        }
-        const error = commitState(session, { variables: parsed.data })
-        if (error) return { toolName: name, success: false, error }
-        return result(name, session, { type: name, variables: parsed.data })
+        const generated = generateDocumentOperation(name, input, session, options?.authorization)
+        if (!generated.success) return { toolName: name, success: false, error: generated.error }
+        const applied = applyDocumentOperation(session, generated.operation)
+        if (!applied.success) return { toolName: name, success: false, error: applied.error }
+        Object.assign(session, applied.state)
+        return result(name, session, generated.operation)
       }
       case "selectTemplate": {
-        const templateId = typeof input.templateId === "string" ? input.templateId : ""
-        if (!isDocumentEmpty(session.content)) return { toolName: name, success: false, error: "Templates can only be applied to an empty document" }
-        const template = createAgentTemplate(templateId)
-        if (!template) return { toolName: name, success: false, error: "Unknown native template" }
-        const error = commitState(session, { content: template.content, publishing: template.publishing })
-        if (error) return { toolName: name, success: false, error }
-        return result(name, session, { type: name, templateId: template.id, nodes: template.content, publishing: template.publishing })
+        const generated = generateDocumentOperation(name, input, session, options?.authorization)
+        if (!generated.success) return { toolName: name, success: false, error: generated.error }
+        const applied = applyDocumentOperation(session, generated.operation)
+        if (!applied.success) return { toolName: name, success: false, error: applied.error }
+        Object.assign(session, applied.state)
+        return result(name, session, generated.operation)
       }
       case "compileDocument":
         return result(name, session, { type: name })

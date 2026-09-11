@@ -4,9 +4,28 @@ import type {
 } from "../../../src/types/agent-protocol"
 import { computeAgentInputHash, isTerminalTurnStatus } from "../../../src/types/agent-protocol"
 import { getSessionTurn } from "./turns"
+import { isAgentTurnCancellationRequested } from "./turns"
 import { mapTurnSteerRow } from "./repositories/row-mappers"
+import { createTurnControl, type TurnControl } from "./turn-control"
 
 export { mapTurnSteerRow }
+
+/** Create the worker-facing control port without exposing D1 polling details. */
+export function createPersistentTurnControl(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+  turnId: string,
+  pollIntervalMs = 350,
+): TurnControl {
+  return createTurnControl({
+    pollIntervalMs,
+    source: {
+      isCancellationRequested: () => isAgentTurnCancellationRequested(db, userId, turnId),
+      claimPendingSteers: () => claimPendingSteers(db, userId, sessionId, turnId),
+    },
+  })
+}
 
 export interface CreateTurnSteerInput {
   userId: string
