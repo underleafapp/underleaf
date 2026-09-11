@@ -26,6 +26,7 @@ import {
 } from "@/lib/sidebar-storage"
 import { useSidebarWidth } from "@/lib/sidebar-storage"
 import { cn } from "@/lib/utils"
+import { selectDrafts } from "@/features/documents/selectors"
 
 export const Route = createFileRoute("/trash")({
   component: TrashPage,
@@ -54,10 +55,10 @@ function TrashPage() {
   })
 
   const trashed = useMemo<TrashedDraftMeta[]>(() => {
-    if (desktop) return desktopTrashedList
-    return trashedDraftMetas
-      .filter((draft) => draft.trashed === true || draft.isTrashed === true)
-      .map((draft) => ({
+    const source = desktop
+      ? desktopTrashedList.map((draft) => ({ ...draft, trashed: true }))
+      : trashedDraftMetas
+    return selectDrafts(source, { includeTrashed: true, trashedOnly: true }).map((draft) => ({
         id: draft.id,
         title: draft.title || "Untitled",
         updatedAt: draft.updatedAt,
