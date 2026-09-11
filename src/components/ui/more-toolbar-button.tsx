@@ -4,16 +4,6 @@ import * as React from 'react';
 
 import type { DropdownMenuProps } from '@radix-ui/react-dropdown-menu';
 
-import {
-  KeyboardIcon,
-  MoreHorizontalIcon,
-  Code2Icon,
-  HighlighterIcon,
-  SubscriptIcon,
-  StrikethroughIcon,
-  SuperscriptIcon,
-  UnderlineIcon,
-} from 'lucide-react';
 import { KEYS } from 'platejs';
 import { useEditorRef } from 'platejs/react';
 
@@ -27,6 +17,16 @@ import {
 } from '@/components/ui/plate/dropdown-menu';
 
 import { ToolbarButton } from './toolbar';
+import {
+  HighlightIcon,
+  InlineCodeIcon,
+  KeyboardShortcutIcon,
+  MoreOptionsIcon,
+  StrikethroughIcon,
+  SubscriptIcon,
+  SuperscriptIcon,
+  UnderlineIcon,
+} from './semantic-icons';
 
 export function MoreToolbarButton({
   includeExtended = false,
@@ -39,7 +39,7 @@ export function MoreToolbarButton({
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false} {...props}>
       <DropdownMenuTrigger asChild>
         <ToolbarButton pressed={open} tooltip="More formatting options">
-          <MoreHorizontalIcon />
+          <MoreOptionsIcon />
         </ToolbarButton>
       </DropdownMenuTrigger>
 
@@ -59,11 +59,11 @@ export function MoreToolbarButton({
                 Strikethrough
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => editor.tf.toggleMark(KEYS.code)}>
-                <Code2Icon />
+                <InlineCodeIcon />
                 Inline code
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => editor.tf.toggleMark(KEYS.highlight)}>
-                <HighlighterIcon />
+                <HighlightIcon />
                 Highlight
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -76,7 +76,7 @@ export function MoreToolbarButton({
               editor.tf.focus();
             }}
           >
-            <KeyboardIcon />
+            <KeyboardShortcutIcon />
             Keyboard input
           </DropdownMenuItem>
 

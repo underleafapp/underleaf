@@ -6,25 +6,48 @@ import {
   ArrowRightIcon,
   ArrowClockwiseIcon,
   ArrowCounterClockwiseIcon,
+  ArrowsOutLineVerticalIcon,
   CheckIcon,
+  CodeIcon,
   DownloadIcon,
+  DotsThreeIcon,
   EraserIcon,
   FileArrowUpIcon,
   FilmStripIcon,
+  HighlighterIcon,
   ImageIcon,
+  KeyboardIcon,
   LinkIcon,
+  ListBulletsIcon,
+  ListChecksIcon,
   ListIcon,
+  ListNumbersIcon,
   MinusIcon,
   PaintBucketIcon,
   PlusIcon,
   SpeakerHighIcon,
   SpinnerIcon,
+  TextAlignCenterIcon,
+  TextAlignJustifyIcon,
+  TextAlignLeftIcon,
+  TextAlignRightIcon,
+  TextIndentIcon,
+  TextOutdentIcon,
+  TextStrikethroughIcon,
+  TextSubscriptIcon,
+  TextSuperscriptIcon,
+  TextUnderlineIcon,
   TrashIcon,
   XIcon,
 } from "@phosphor-icons/react"
 
 import {
   AudioIcon,
+  AlignTextCenterIcon,
+  AlignTextJustifyIcon,
+  AlignTextLeftIcon,
+  AlignTextRightIcon,
+  BulletedListIcon,
   CheckmarkIcon,
   ClearFormattingIcon,
   CloseIcon,
@@ -32,16 +55,29 @@ import {
   DeleteIcon,
   DownloadFileIcon,
   FillColorIcon,
+  HighlightIcon,
   ImagePlaceholderIcon,
   IncreaseIcon,
+  IncreaseIndentIcon,
+  DecreaseIndentIcon,
+  InlineCodeIcon,
+  KeyboardShortcutIcon,
+  LineHeightIcon,
   LoadingIcon,
   NextIcon,
+  MoreOptionsIcon,
+  NumberedListIcon,
   OpenLinkIcon,
   PreviousIcon,
   RedoIcon,
   ToggleIcon,
+  TodoListIcon,
   UndoIcon,
   UploadFileIcon,
+  StrikethroughIcon,
+  SubscriptIcon,
+  SuperscriptIcon,
+  UnderlineIcon,
   VideoIcon,
 } from "./semantic-icons"
 
@@ -66,6 +102,24 @@ describe("semantic icon aliases", () => {
     expect(LoadingIcon).toBe(SpinnerIcon)
     expect(DeleteIcon).toBe(TrashIcon)
     expect(CloseIcon).toBe(XIcon)
+    expect(AlignTextLeftIcon).toBe(TextAlignLeftIcon)
+    expect(AlignTextCenterIcon).toBe(TextAlignCenterIcon)
+    expect(AlignTextRightIcon).toBe(TextAlignRightIcon)
+    expect(AlignTextJustifyIcon).toBe(TextAlignJustifyIcon)
+    expect(IncreaseIndentIcon).toBe(TextIndentIcon)
+    expect(DecreaseIndentIcon).toBe(TextOutdentIcon)
+    expect(BulletedListIcon).toBe(ListBulletsIcon)
+    expect(NumberedListIcon).toBe(ListNumbersIcon)
+    expect(TodoListIcon).toBe(ListChecksIcon)
+    expect(InlineCodeIcon).toBe(CodeIcon)
+    expect(HighlightIcon).toBe(HighlighterIcon)
+    expect(StrikethroughIcon).toBe(TextStrikethroughIcon)
+    expect(SubscriptIcon).toBe(TextSubscriptIcon)
+    expect(SuperscriptIcon).toBe(TextSuperscriptIcon)
+    expect(UnderlineIcon).toBe(TextUnderlineIcon)
+    expect(LineHeightIcon).toBe(ArrowsOutLineVerticalIcon)
+    expect(MoreOptionsIcon).toBe(DotsThreeIcon)
+    expect(KeyboardShortcutIcon).toBe(KeyboardIcon)
   })
 
   it("preserve labelled control accessibility when icons are rendered", () => {
