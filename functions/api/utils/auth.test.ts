@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import {
   parseCookies,
   getSessionUser,
+  AuthService,
+  AuthenticationRequiredError,
   createSession,
   deleteSession,
   cleanupExpiredSessions,
@@ -124,6 +126,39 @@ describe("getSessionUser", () => {
     })
     await getSessionUser(request, { DB: db })
     expect(runMock).toHaveBeenCalled()
+  })
+})
+
+describe("AuthService", () => {
+  it("memoizes one session lookup per request and database", async () => {
+    const { db, firstMock } = mockDb()
+    const future = Date.now() + 30 * 24 * 60 * 60 * 1000
+    firstMock
+      .mockResolvedValueOnce({ id: "sess_1", user_id: "u1", created_at: 1, expires_at: future })
+      .mockResolvedValueOnce({ id: "u1", email: "u@example.com", name: null, avatar_url: null, plan: "free", dodo_customer_id: null, created_at: 1, updated_at: 1, whitelisted: 0, invited_by: null, onboarding_completed_at: null })
+    const request = new Request("https://example.com", { headers: { Cookie: "__session=sess_1" } })
+    const service = new AuthService()
+    const first = service.optional(request, { DB: db })
+    const second = service.optional(request, { DB: db })
+    expect(second).toBe(first)
+    await expect(second).resolves.toMatchObject({ user: { id: "u1" } })
+    expect(firstMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("provides an explicit required method without changing optional null semantics", async () => {
+    const { db, firstMock } = mockDb()
+    firstMock.mockResolvedValue(null)
+    const request = new Request("https://example.com", { headers: { Cookie: "__session=missing" } })
+    const service = new AuthService()
+    await expect(service.optional(request, { DB: db })).resolves.toBeNull()
+    await expect(service.required(request, { DB: db })).rejects.toBeInstanceOf(AuthenticationRequiredError)
+  })
+
+  it("prefers the middleware session promise on context access", async () => {
+    const service = new AuthService()
+    const session = { user: { id: "u1" } } as any
+    const cached = Promise.resolve(session)
+    await expect(service.optionalContext({ request: new Request("https://example.com"), env: { DB: {} as D1Database }, data: { sessionUser: cached } })).resolves.toBe(session)
   })
 })
 

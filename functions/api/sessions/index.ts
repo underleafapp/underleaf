@@ -5,15 +5,9 @@ import { json, problem, rateLimited } from "../utils/response"
 import { parseQuery, sessionListQuerySchema } from "../utils/request-schemas"
 import type { SessionApiEnv } from "../types/environment"
 import { getLogger, type ApiFunction } from "../types/context"
+import { listSessions } from "./repository"
 
 type Env = SessionApiEnv
-
-interface SessionListItem {
-  id: string
-  title: string
-  updatedAt: number
-  draftId?: string
-}
 
 export const onRequestOptions: ApiFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -42,30 +36,11 @@ export const onRequestGet: ApiFunction<Env> = async (context) => {
     }
     const { limit, offset, draftId } = parsedQuery.data
 
-    const query = draftId
-      ? "SELECT id, conversation_title AS title, updated_at, draft_id FROM chat_sessions_v3 WHERE user_id = ? AND draft_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
-      : "SELECT id, conversation_title AS title, updated_at, draft_id FROM chat_sessions_v3 WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
-    const bindings = draftId ? [userId, draftId, limit, offset] : [userId, limit, offset]
-
-    const rows = await env.DB.prepare(query).bind(...bindings).all<SessionListRow>()
-
-    const sessions: SessionListItem[] = (rows.results ?? []).map((r) => ({
-      id: r.id,
-      title: (typeof r.title === "string" && r.title.trim()) ? r.title.trim() : "Untitled Session",
-      updatedAt: r.updated_at * 1000,
-      ...(r.draft_id ? { draftId: r.draft_id } : {}),
-    }))
+    const sessions = await listSessions(env.DB, { userId, limit, offset, draftId })
 
     return json(sessions, 200, cors)
   } catch (err: unknown) {
     logger.error("Failed to list sessions", { error: err })
     return problem("Internal server error", 500, "INTERNAL_ERROR", cors)
   }
-}
-
-interface SessionListRow {
-  id: string
-  title: string | null
-  updated_at: number
-  draft_id: string | null
 }
