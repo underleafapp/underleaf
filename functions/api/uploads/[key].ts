@@ -2,6 +2,7 @@ import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { isRateLimited } from "../utils/rate-limit"
 import { validateAttachmentSignature } from "../agent/media"
+import { withCompensatingR2Write } from "../utils/r2-compensation"
 import type { ApiEnv, ObjectStorageEnv } from "../types/environment"
 import { getLogger } from "../types/context"
 
@@ -112,7 +113,6 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 
   const rawFilename = request.headers.get("x-filename")
   let decodedFilename = rawFilename ?? ""
-  let newlyCreatedObjectKey: string | null = null
   try {
     decodedFilename = decodeURIComponent(decodedFilename)
   } catch {}
@@ -130,6 +130,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   }
 
   try {
+    return await withCompensatingR2Write(env.DATA_BUCKET, async (writes) => {
     // Idempotent: reuse an existing row for the same (owner, type, draft, clientKey)
     // so client retries overwrite the same object instead of orphaning new ones.
     const existing = await env.DB.prepare(
@@ -154,7 +155,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     }
 
     await env.DATA_BUCKET.put(storageKey, blob, { httpMetadata })
-    if (!existing) newlyCreatedObjectKey = storageKey
+    if (!existing) writes.track(storageKey)
 
     if (!existing) {
       const insert = await env.DB.prepare(
@@ -175,8 +176,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
         // client_key). Remove our just-written object and overwrite the
         // winner's object so the latest content wins and future retries
         // converge on the same key.
-        await env.DATA_BUCKET.delete(storageKey).catch(() => undefined)
-        newlyCreatedObjectKey = null
+        await writes.rollback()
         const winner = await env.DB.prepare(
           "SELECT id, r2_key FROM uploads WHERE user_id = ? AND type = ? AND (draft_id = ? OR (draft_id IS NULL AND ? IS NULL)) AND client_key = ?"
         ).bind(ownerId, uploadType, draftId || null, draftId || null, clientKey).first<UploadRow>()
@@ -187,19 +187,16 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
         serverKey = winner.id
         storageKey = winner.r2_key
         await env.DATA_BUCKET.put(storageKey, blob, { httpMetadata })
+      } else {
+        // The upload row is now the durable pointer; a later response failure
+        // must not make this reachable object look uncommitted.
+        writes.commit()
       }
     }
 
-    // The row is the authoritative reachability record for a freshly minted
-    // object. Once it exists, a later response error must not delete the
-    // upload; before that, cleanup in the catch block prevents an R2 leak.
-    newlyCreatedObjectKey = null
-
     return json({ success: true, url: `/api/uploads/${serverKey}`, contentType, size: blob.size, key: serverKey }, 200, cors)
+    }, (objectKey, error) => logger.warn("Failed to clean up unreferenced upload", { objectKey, error }))
   } catch (err) {
-    if (newlyCreatedObjectKey) {
-      await env.DATA_BUCKET.delete(newlyCreatedObjectKey).catch(() => undefined)
-    }
     logger.error("Failed to upload file", { error: err, clientKey, uploadType })
     return json({ error: "Internal server error" }, 500, cors)
   }

@@ -91,7 +91,7 @@ function serializeCookie(name: string, value: string, maxAge: number): string {
   return parts.join("; ")
 }
 
-export async function getSessionUser(
+async function resolveSessionUser(
   request: RequestLike,
   env: { DB: D1Database }
 ): Promise<{ user: User } | null> {
@@ -129,14 +129,75 @@ export async function getSessionUser(
   return { user }
 }
 
-/** Reuse the authentication promise created by the API middleware when one is
- * available; direct handler tests and local calls retain the safe fallback. */
-export async function getContextSessionUser(
-  context: { request: RequestLike; env: { DB: D1Database }; data?: ApiContextData },
+export class AuthenticationRequiredError extends Error {
+  constructor() {
+    super("Authentication required")
+    this.name = "AuthenticationRequiredError"
+  }
+}
+
+type SessionContext = { request: RequestLike; env: { DB: D1Database }; data?: ApiContextData }
+
+/**
+ * Single session boundary for Pages handlers and Hono middleware. The cache
+ * is request/DB scoped, so concurrent route consumers share one lookup while
+ * separate requests and test databases never share authentication state.
+ */
+export class AuthService {
+  private readonly requestCache = new WeakMap<object, WeakMap<object, Promise<{ user: User } | null>>>()
+
+  optional(request: RequestLike, env: { DB: D1Database }): Promise<{ user: User } | null> {
+    const requestKey = request as object
+    const dbKey = env.DB as object
+    let dbCache = this.requestCache.get(requestKey)
+    if (!dbCache) {
+      dbCache = new WeakMap<object, Promise<{ user: User } | null>>()
+      this.requestCache.set(requestKey, dbCache)
+    }
+    const cached = dbCache.get(dbKey)
+    if (cached) return cached
+    const resolved = resolveSessionUser(request, env)
+    dbCache.set(dbKey, resolved)
+    return resolved
+  }
+
+  async required(request: RequestLike, env: { DB: D1Database }): Promise<{ user: User }> {
+    const session = await this.optional(request, env)
+    if (!session) throw new AuthenticationRequiredError()
+    return session
+  }
+
+  optionalContext(context: SessionContext): Promise<{ user: User } | null> {
+    const cached = context.data ? getSessionPromise({ data: context.data }) : undefined
+    if (cached) return cached
+    return this.optional(context.request, context.env)
+  }
+
+  requiredContext(context: SessionContext): Promise<{ user: User }> {
+    const cached = context.data ? getSessionPromise({ data: context.data }) : undefined
+    if (cached) return cached.then((session) => {
+      if (!session) throw new AuthenticationRequiredError()
+      return session
+    })
+    return this.required(context.request, context.env)
+  }
+}
+
+export const authService = new AuthService()
+
+/** Backward-compatible optional access for direct Pages handlers. */
+export function getSessionUser(
+  request: RequestLike,
+  env: { DB: D1Database },
 ): Promise<{ user: User } | null> {
-  const cached = context.data ? getSessionPromise({ data: context.data }) : undefined
-  if (cached) return await cached
-  return getSessionUser(context.request, context.env)
+  return authService.optional(request, env)
+}
+
+/** Reuse middleware's promise, falling back to request-local memoization. */
+export function getContextSessionUser(
+  context: SessionContext,
+): Promise<{ user: User } | null> {
+  return authService.optionalContext(context)
 }
 
 export async function createSession(
