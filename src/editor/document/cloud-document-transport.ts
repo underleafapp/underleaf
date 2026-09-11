@@ -23,4 +23,3 @@ export async function fetchDocumentSave(url: string, init: RequestInit): Promise
 }
 
 export { getApiUrl }
-

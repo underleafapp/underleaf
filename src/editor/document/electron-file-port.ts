@@ -8,7 +8,6 @@ export interface ElectronDocumentFilePort {
   documentsDirectory(): Promise<string>
   delete(filePath: string): Promise<void>
 }
-
 export function createElectronDocumentFilePort(): ElectronDocumentFilePort {
   return {
     read: (filePath) => invoke<string>("read_underleaf_file", { path: filePath }),
@@ -18,4 +17,3 @@ export function createElectronDocumentFilePort(): ElectronDocumentFilePort {
     delete: (filePath) => invoke("delete_file", { path: filePath }),
   }
 }
-

@@ -51,4 +51,3 @@ describe("snapshot repositories", () => {
     await expect(repository.load(draftId)).resolves.toHaveLength(2)
   })
 })
-

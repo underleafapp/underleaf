@@ -12,7 +12,6 @@ export interface DocumentSnapshotData {
   publishing: UnderleafDocument["publishing"]
   variables: UnderleafDocument["variables"]
 }
-
 export interface DocumentVersionSnapshot {
   id: string
   draftId: string
@@ -233,4 +232,3 @@ export class ElectronSnapshotRepository implements SnapshotRepository {
     return sortedSnapshots(await this.read(draftId))
   }
 }
-

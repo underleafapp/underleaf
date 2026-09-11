@@ -12,7 +12,6 @@ export class DocumentStorageError extends Error {
     this.code = code
   }
 }
-
 export type DocumentSnapshotType = "manual_save" | "auto_save"
 
 export type LoadDocumentV2Result =
@@ -73,4 +72,3 @@ export interface DocumentRepository {
   updateMetadata(patch: DraftMetadataPatch): Promise<void>
   deleteMany(ids: string[]): Promise<void>
 }
-
