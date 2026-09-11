@@ -6,8 +6,8 @@ import {
   useToggleToolbarButton,
   useToggleToolbarButtonState,
 } from '@platejs/toggle/react';
-import { ListCollapseIcon } from 'lucide-react';
 
+import { ToggleIcon } from './semantic-icons';
 import { ToolbarButton } from './toolbar';
 
 export function ToggleToolbarButton(
@@ -18,7 +18,7 @@ export function ToggleToolbarButton(
 
   return (
     <ToolbarButton {...props} {...buttonProps} tooltip="Toggle">
-      <ListCollapseIcon />
+      <ToggleIcon />
     </ToolbarButton>
   );
 }
