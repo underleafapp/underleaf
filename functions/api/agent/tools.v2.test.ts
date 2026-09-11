@@ -51,6 +51,17 @@ describe("native Plate agent operations", () => {
     expect(state.content[0]).toEqual(node("a", "A"))
   })
 
+  it("enforces authorization at executeTool and leaves denied sessions unchanged", () => {
+    const state = session()
+    const before = structuredClone(state)
+    const result = executeTool("setTitle", { title: "Denied" }, state, "[]", {
+      authorization: { allowDocumentMutation: false },
+    })
+    expect(result.success).toBe(false)
+    expect(result.error).toContain("not authorized")
+    expect(state).toEqual(before)
+  })
+
   it("rejects recursive ID collisions without partially applying an insert", () => {
     const state = session()
     const original = structuredClone(state.content)
