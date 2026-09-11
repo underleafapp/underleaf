@@ -8,6 +8,7 @@ import {
   ChartBarHorizontalIcon,
   CodeSimpleIcon,
   ColumnsIcon,
+  DotsThreeIcon,
   DotsSixVerticalIcon,
   FileDashedIcon,
   ImageIcon,
@@ -32,7 +33,12 @@ import {
 import { useEditorSelector, type PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 
-import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { scrollToBlock } from "@/components/editor-blocks-nav"
 import { useDocumentStore } from "@/editor/document/store"
@@ -69,6 +75,12 @@ function getNodeId(node: unknown, index: number): string {
     if (typeof id === "string" && id.trim().length > 0) return id
   }
   return `block-${index}`
+}
+
+function formatBlockTypeLabel(typeLabel: string): string {
+  return typeLabel
+    .toLowerCase()
+    .replace(/\b\w/g, (character) => character.toUpperCase())
 }
 
 /**
@@ -350,6 +362,7 @@ export interface BlocksPanelProps {
 
 interface BlocksPanelStaticProps extends BlocksPanelProps {
   nodes: Value
+  selectedBlockId?: string | null
 }
 
 export function BlockCardIcon({ card }: { card: BlockCardData }) {
@@ -358,7 +371,7 @@ export function BlockCardIcon({ card }: { card: BlockCardData }) {
 
   if (card.imageUrl && !imageError) {
     return (
-      <div className="relative size-7 shrink-0 overflow-hidden rounded-md border border-border/60 bg-muted">
+      <div className="relative size-7 shrink-0 overflow-hidden rounded-md bg-muted">
         <img
           src={card.imageUrl}
           alt={card.name}
@@ -373,11 +386,12 @@ export function BlockCardIcon({ card }: { card: BlockCardData }) {
   return (
     <div
       className={cn(
-        "flex size-7 shrink-0 items-center justify-center rounded-md transition-colors shadow-2xs",
-        card.colorStyle
+        "flex size-6 shrink-0 items-center justify-center rounded-md transition-colors",
+        card.colorStyle,
+        "border-0"
       )}
     >
-      <Icon className="size-3.5" weight="bold" />
+      <Icon className="size-3.5" weight="regular" />
     </div>
   )
 }
@@ -388,6 +402,7 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
   active: _active = true,
   isMutationLocked = false,
   className,
+  selectedBlockId,
 }: BlocksPanelStaticProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
@@ -395,13 +410,14 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
 
   const cards = useMemo(() => extractBlockCards(nodes), [nodes])
 
-  const activeBlockId = useMemo(() => {
+  const selectionBlockId = useMemo(() => {
     const topLevelIndex = editor.selection?.anchor.path[0]
     if (typeof topLevelIndex !== "number") return null
     const activeNode = editor.children[topLevelIndex]
     const id = (activeNode as { id?: unknown } | undefined)?.id
     return typeof id === "string" ? id : `block-${topLevelIndex}`
   }, [editor])
+  const activeBlockId = selectedBlockId ?? selectionBlockId
 
   const filteredCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -496,20 +512,9 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
       }}
       onDrop={handleDrop}
     >
-      {/* Panel Header */}
-      <div className="flex shrink-0 flex-col gap-2 border-b border-border/40 p-2.5 sm:px-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-foreground">
-              Document Blocks
-            </h2>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-              {cards.length} {cards.length === 1 ? "block" : "blocks"}
-            </span>
-          </div>
-        </div>
-
-        {cards.length > 3 && (
+      {/* Keep the surrounding panel chrome stable; only block rows are restyled. */}
+      {cards.length > 3 && (
+        <div className="shrink-0 border-b border-border/40 p-2.5 sm:px-3">
           <div className="relative">
             <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -521,14 +526,14 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
               aria-label="Filter blocks"
             />
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Cards List */}
       <div
         role="list"
         aria-label="Document blocks list"
-        className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5"
+        className="flex-1 min-h-0 space-y-2 overflow-y-auto p-2"
       >
         {filteredCards.length === 0 ? (
           <div className="flex h-32 flex-col items-center justify-center text-center text-xs text-muted-foreground">
@@ -562,22 +567,22 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
                   onDragEnd={handleDragEnd}
                   onClick={() => handleCardClick(card.id, card.index)}
                   className={cn(
-                    "group relative flex w-full min-w-0 items-center gap-2 rounded-lg border p-2 transition-all cursor-pointer",
-                    "border-border/60 bg-card hover:border-border hover:bg-muted/40",
-                    isActive && "border-primary/50 bg-primary/5 ring-1 ring-primary/20",
-                    isDragging && "opacity-40 scale-[0.98] border-dashed",
-                    isMutationLocked && "cursor-default opacity-80"
+                    "group relative flex w-full min-w-0 items-center gap-2.5 rounded-xl border px-2.5 py-2.5 transition-[background-color,border-color,transform,opacity] duration-150 cursor-pointer",
+                    "border-border/65 bg-background shadow-[0_1px_1px_rgb(0_0_0/0.025)] hover:border-border hover:bg-muted/20",
+                    isActive && "border-primary bg-primary/5 ring-1 ring-primary/25",
+                    isDragging && "scale-[0.985] border-dashed opacity-40",
+                    isMutationLocked && "cursor-default opacity-75"
                   )}
                 >
                   {/* Drag Grip Handle */}
                   <div
                     title={isMutationLocked ? "Editing locked" : "Drag to reorder"}
                     className={cn(
-                      "flex size-4 shrink-0 items-center justify-center text-muted-foreground/50 transition-colors",
+                      "flex size-3.5 shrink-0 items-center justify-center text-muted-foreground/55 transition-colors",
                       !isMutationLocked && "cursor-grab active:cursor-grabbing group-hover:text-muted-foreground"
                     )}
                   >
-                    <DotsSixVerticalIcon className="size-3.5" weight="bold" />
+                    <DotsSixVerticalIcon className="size-3.5" weight="regular" />
                   </div>
 
                   {/* Block Icon / Thumbnail Badge */}
@@ -585,52 +590,43 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
 
                   {/* Block Content Info */}
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5 overflow-hidden">
-                    <div className="flex items-center gap-1.5 overflow-hidden">
-                      <span className="truncate text-xs font-medium text-foreground">
+                    <div className="flex items-center gap-1 overflow-hidden">
+                      <span className="truncate text-[13px] font-medium leading-tight text-foreground">
                         {card.name}
                       </span>
-                      <span
-                        className={cn(
-                          "shrink-0 rounded px-1.5 py-0.5 text-[9px] font-mono font-semibold uppercase tracking-wider",
-                          card.badgeStyle ?? "bg-muted text-muted-foreground"
-                        )}
-                      >
-                        {card.typeLabel}
-                      </span>
                     </div>
-                    <p className="truncate text-[11px] leading-tight text-muted-foreground">
-                      {card.description}
+                    <p className="truncate text-[11px] leading-tight text-muted-foreground/85">
+                      {formatBlockTypeLabel(card.typeLabel)} <span className="px-0.5 text-muted-foreground/55">·</span> {card.description}
                     </p>
                   </div>
 
-                  {/* Quick Action Reorder Buttons */}
-                  <div
-                    className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      title="Move up"
-                      aria-label={`Move ${card.name} up`}
-                      disabled={card.index === 0 || isMutationLocked}
-                      onClick={() => handleMoveBlock(card.index, "up")}
-                      className="size-6 rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 cursor-pointer"
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      aria-label={`Actions for ${card.name}`}
+                      onClick={(event) => event.stopPropagation()}
+                      className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                     >
-                      <CaretUpIcon className="size-3" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      title="Move down"
-                      aria-label={`Move ${card.name} down`}
-                      disabled={card.index === cards.length - 1 || isMutationLocked}
-                      onClick={() => handleMoveBlock(card.index, "down")}
-                      className="size-6 rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 cursor-pointer"
-                    >
-                      <CaretDownIcon className="size-3" />
-                    </Button>
-                  </div>
+                      <DotsThreeIcon className="size-4" weight="bold" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-32">
+                      <DropdownMenuItem
+                        disabled={card.index === 0 || isMutationLocked}
+                        onClick={() => handleMoveBlock(card.index, "up")}
+                        className="gap-2 text-xs"
+                      >
+                        <CaretUpIcon className="size-3.5" />
+                        Move up
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={card.index === cards.length - 1 || isMutationLocked}
+                        onClick={() => handleMoveBlock(card.index, "down")}
+                        className="gap-2 text-xs"
+                      >
+                        <CaretDownIcon className="size-3.5" />
+                        Move down
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
 
                 {/* Drop Indicator Bottom */}
@@ -651,7 +647,16 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
 
 function LiveBlocksPanel(props: BlocksPanelProps) {
   const children = useEditorSelector((currentEditor) => currentEditor.children, []) as Value
-  return <BlocksPanelStatic {...props} nodes={children} />
+  const selection = useEditorSelector((currentEditor) => currentEditor.selection, [])
+  const selectedBlockId = useMemo(() => {
+    const topLevelIndex = selection?.anchor.path[0]
+    if (typeof topLevelIndex !== "number") return null
+    const node = children[topLevelIndex]
+    const id = (node as { id?: unknown } | undefined)?.id
+    return typeof id === "string" ? id : `block-${topLevelIndex}`
+  }, [children, selection])
+
+  return <BlocksPanelStatic {...props} nodes={children} selectedBlockId={selectedBlockId} />
 }
 
 export const BlocksPanel = memo(function BlocksPanel(props: BlocksPanelProps) {
