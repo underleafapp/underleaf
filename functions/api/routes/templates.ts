@@ -22,4 +22,3 @@ registerRoute(templatesRouter, "/templates", {
   GET: honoHandler(templates.onRequestGet),
   POST: honoHandler(templates.onRequestPost),
 })
-

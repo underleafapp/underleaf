@@ -24,4 +24,3 @@ registerRoute(miscRouter, "/uploads/:key", {
 registerRoute(miscRouter, "/admin/cleanup-draft-versions", { POST: honoHandler(cleanup.onRequestPost) })
 registerRoute(miscRouter, "/admin/migrate-v2-content", { POST: honoHandler(migrate.onRequestPost) })
 registerRoute(miscRouter, "/admin/reindex-v2", { POST: honoHandler(reindex.onRequestPost) })
-

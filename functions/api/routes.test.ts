@@ -1,6 +1,12 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { createApiTestApp, createFakeR2 } from "./testing"
+import { Logger } from "./utils/logger"
+
+const apiWithFailureRoute = createApiTestApp()
+apiWithFailureRoute.app.get("/api/__test-error", () => {
+  throw new Error("test failure")
+})
 
 describe("native Hono API routing", () => {
   it("answers preflight once at the shared CORS boundary", async () => {
@@ -33,5 +39,15 @@ describe("native Hono API routing", () => {
     expect(response.headers.get("x-trace-id")).toMatch(/^[0-9a-f]{32}$/)
     expect(await response.json()).toMatchObject({ error: "Not Found", code: "NOT_FOUND" })
   })
-})
 
+  it("ends the request span exactly once when a handler throws", async () => {
+    const endSpan = vi.spyOn(Logger.prototype, "endSpan")
+
+    const response = await apiWithFailureRoute.request("https://example.com/api/__test-error")
+
+    expect(response.status).toBe(500)
+    expect(response.headers.get("x-trace-id")).toMatch(/^[0-9a-f]{32}$/)
+    expect(endSpan).toHaveBeenCalledTimes(1)
+    endSpan.mockRestore()
+  })
+})

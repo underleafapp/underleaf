@@ -30,4 +30,3 @@ export const cors: MiddlewareHandler<ApiHonoEnv> = async (c, next) => {
 }
 
 export { withCors }
-

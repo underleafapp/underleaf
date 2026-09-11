@@ -23,4 +23,3 @@ registerRoute(draftsRouter, "/drafts/:id", {
   PUT: honoHandler(draft.onRequestPut),
   DELETE: honoHandler(draft.onRequestDelete),
 })
-

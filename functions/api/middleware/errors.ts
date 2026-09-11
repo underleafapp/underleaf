@@ -14,11 +14,9 @@ export const onError: ErrorHandler<ApiHonoEnv> = (error, c) => {
   } else {
     logger.warn("request rejected", { error, statusCode: status })
   }
-  logger.endSpan(status >= 400 ? "error" : "ok", {
-    "http.status_code": status,
-    "http.duration_ms": Date.now() - c.get("requestStart"),
-    ...(status >= 500 ? { error } : {}),
-  })
+  // The observability middleware resumes after Hono converts the exception
+  // into this response and owns the single span completion. Ending it here as
+  // well produces duplicate lifecycle calls and can flush the same span twice.
   const response = error instanceof HTTPException
     ? error.getResponse()
     : problem("Internal server error", 500, "INTERNAL_ERROR")

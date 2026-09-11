@@ -16,4 +16,3 @@ registerRoute(authRouter, "/auth/delete-account", { POST: honoHandler(deleteAcco
 registerRoute(authRouter, "/auth/desktop-exchange", { POST: honoHandler(desktopExchange.onRequestPost) })
 registerRoute(authRouter, "/auth/onboarding-complete", { POST: honoHandler(onboarding.onRequestPost) })
 registerRoute(authRouter, "/auth/signout", { POST: honoHandler(signout.onRequestPost) })
-
