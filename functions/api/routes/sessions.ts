@@ -30,4 +30,3 @@ registerRoute(sessionsRouter, "/sessions/:id", {
   DELETE: honoHandler(session.onRequestDelete),
   PATCH: honoHandler(session.onRequestPatch),
 })
-

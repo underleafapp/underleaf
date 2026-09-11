@@ -10,4 +10,3 @@ registerRoute(paymentsRouter, "/payments/create-checkout", { POST: honoHandler(c
 registerRoute(paymentsRouter, "/payments/portal", { POST: honoHandler(portal.onRequestPost) })
 registerRoute(paymentsRouter, "/payments/subscription", { GET: honoHandler(subscription.onRequestGet) })
 registerRoute(paymentsRouter, "/payments/webhook", { POST: honoHandler(webhook.onRequestPost) })
-

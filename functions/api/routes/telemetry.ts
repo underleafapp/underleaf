@@ -12,4 +12,3 @@ registerRoute(telemetryRouter, "/log", { POST: honoHandler(log.onRequest) })
 registerRoute(telemetryRouter, "/log-error", { POST: honoHandler(logError.onRequest) })
 registerRoute(telemetryRouter, "/log-vitals", { POST: honoHandler(logVitals.onRequest) })
 registerRoute(telemetryRouter, "/usage/history", { GET: honoHandler(usageHistory.onRequestGet) })
-

@@ -8,4 +8,3 @@ export const agentRouter = createRouter()
 registerRoute(agentRouter, "/agent/:sessionId/turns/:turnId/cancel", { POST: honoHandler(cancel.onRequestPost) })
 registerRoute(agentRouter, "/agent/:sessionId/turns/:turnId/steer", { POST: honoHandler(steer.onRequestPost) })
 registerRoute(agentRouter, "/agent", { POST: honoHandler(agent.onRequestPost) })
-
