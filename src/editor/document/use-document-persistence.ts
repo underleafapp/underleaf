@@ -1,0 +1,428 @@
+import { useCallback, useEffect, useRef } from "react"
+import type { PlateEditor } from "platejs/react"
+import { toast } from "sonner"
+
+import { logger } from "@/lib/client-logger"
+import { captureSentryExceptionDeferred } from "@/lib/report-error"
+import { markPerformance } from "@/lib/performance"
+import {
+  CURRENT_DOCUMENT_SCHEMA_REVISION,
+  toIsoTimestamp,
+  type UnderleafDocument,
+} from "./schema"
+import { useDocumentStore } from "./store"
+import {
+  DocumentStorageError,
+  loadDocumentV2,
+  saveDocumentV2,
+  saveLocalDocumentV2,
+} from "./storage"
+import { samePersistedDocument, toDocumentContent } from "./document-persistence-utils"
+import { useDocumentSnapshots } from "./use-document-snapshots"
+import {
+  AUTOSAVE_RETRY_MAX_MS,
+  createAutosaveState,
+  reduceAutosave,
+  type AutosaveEvent,
+  type AutosaveState,
+} from "./autosave-state-machine"
+import type { DocumentPageLifecycleOptions } from "./use-document-page-lifecycle"
+
+export const CLOUD_SYNC_IDLE_MS = 3_000
+export const MAX_CLOUD_SYNC_INTERVAL_MS = 60_000
+
+export interface DocumentSaveOptions {
+  keepalive?: boolean
+  manualSnapshot?: boolean
+  /** Internal page-lifecycle marker; unlike keepalive it also covers large bodies. */
+  flush?: boolean
+}
+
+export interface UseDocumentAutosaveResult {
+  onValueChange: () => void
+  saveNow: (options?: DocumentSaveOptions) => Promise<void>
+  saveBarrier: () => Promise<{ success: boolean; version: number }>
+  discardPendingChanges: () => void
+}
+
+export interface UseDocumentPersistenceResult extends UseDocumentAutosaveResult {
+  pageLifecycle: DocumentPageLifecycleOptions
+}
+
+function isOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false
+}
+
+function failureKind(error: unknown): "retryable" | "offline" | "conflict" | "fatal" {
+  if (error instanceof DocumentStorageError && error.status === 409) return "conflict"
+  if (isOffline()) return "offline"
+  if (error instanceof DOMException && error.name === "AbortError") return "fatal"
+  if (error instanceof DocumentStorageError && error.status !== undefined && error.status < 500 && error.status !== 429) {
+    return "fatal"
+  }
+  // Transport failures often surface as a TypeError (for example a dropped
+  // connection while the browser still reports itself online). Treat unknown
+  // transport errors as retryable; adapters already normalize permanent HTTP
+  // failures into a status-bearing DocumentStorageError above.
+  return "retryable"
+}
+
+function messageFor(error: unknown): string {
+  return error instanceof Error ? error.message : "Failed to save document"
+}
+
+/**
+ * Persistence owner for a live Plate editor. The editor value is captured
+ * only when an autosave starts; metadata and revision bookkeeping stay in the
+ * document store. The reducer in autosave-state-machine models every save
+ * transition while this hook owns timers and repository effects.
+ */
+export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersistenceResult {
+  const editorRef = useRef(editor)
+  editorRef.current = editor
+  const boundDocumentIdRef = useRef(useDocumentStore.getState().id)
+  const machineRef = useRef<AutosaveState | null>(null)
+  const inFlightRef = useRef(false)
+  const saveGenerationRef = useRef(0)
+  const currentMutationIdRef = useRef<string>(crypto.randomUUID())
+  const lastDirtyRevisionRef = useRef(0)
+  const firstInputReportedRef = useRef(false)
+  const lastToastAtRef = useRef(0)
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const maxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const scheduleSaveRef = useRef<((options?: { keepalive?: boolean; flush?: boolean; immediate?: boolean }) => void) | null>(null)
+
+  const { captureSnapshot, shouldCaptureAutoSnapshot } = useDocumentSnapshots()
+
+  const syncMachine = useCallback((): AutosaveState => {
+    const state = useDocumentStore.getState()
+    const machine = machineRef.current
+    if (!machine) {
+      machineRef.current = createAutosaveState(state.globalRevision, state.savedRevision)
+    } else if (machine.inFlightRevision === null) {
+      machineRef.current = {
+        ...machine,
+        dirtyRevision: state.globalRevision,
+        savedRevision: state.savedRevision,
+        phase: state.globalRevision === state.savedRevision
+          ? "clean"
+          : (machine.phase === "clean" ? "scheduled" : machine.phase),
+      }
+    }
+    return machineRef.current!
+  }, [])
+
+  const transition = useCallback((event: AutosaveEvent): AutosaveState => {
+    const next = reduceAutosave(syncMachine(), event)
+    machineRef.current = next
+    return next
+  }, [syncMachine])
+
+  const clearScheduledTimers = useCallback(() => {
+    if (idleTimerRef.current !== null) clearTimeout(idleTimerRef.current)
+    if (maxTimerRef.current !== null) clearTimeout(maxTimerRef.current)
+    if (retryTimerRef.current !== null) clearTimeout(retryTimerRef.current)
+    idleTimerRef.current = null
+    maxTimerRef.current = null
+    retryTimerRef.current = null
+  }, [])
+
+  const currentDocument = useCallback((): UnderleafDocument | null => {
+    const state = useDocumentStore.getState()
+    if (!state.id || state.id !== boundDocumentIdRef.current) return null
+    const now = toIsoTimestamp()
+    return {
+      version: 2,
+      schemaRevision: CURRENT_DOCUMENT_SCHEMA_REVISION,
+      id: state.id,
+      title: state.title,
+      content: toDocumentContent(editorRef.current.children),
+      variables: state.variables,
+      publishing: state.publishing,
+      createdAt: state.createdAt ?? now,
+      updatedAt: now,
+    }
+  }, [])
+
+  const canUseKeepalive = useCallback((): boolean => {
+    const document = currentDocument()
+    if (!document) return false
+    const body = JSON.stringify({
+      ...document,
+      clientVersion: useDocumentStore.getState().cloudVersion,
+      mutationId: "m".repeat(36),
+    })
+    return new Blob([body]).size <= 60_000
+  }, [currentDocument])
+
+  const saveNow = useCallback(async (options: DocumentSaveOptions = {}): Promise<void> => {
+    const state = useDocumentStore.getState()
+    if (!state.id || state.id !== boundDocumentIdRef.current) return
+
+    const machine = syncMachine()
+    const revision = state.globalRevision
+    if (revision === state.savedRevision) {
+      state.setSaveStatus("saved")
+      transition({ type: "reset", dirtyRevision: revision, savedRevision: revision })
+      if (options.manualSnapshot) {
+        const document = currentDocument()
+        if (document) captureSnapshot(document, "manual_save")
+      }
+      return
+    }
+
+    if (inFlightRef.current) {
+      transition({ type: "schedule", keepalive: options.keepalive, flush: options.flush || options.keepalive })
+      return
+    }
+
+    // A direct/manual save supersedes a pending retry timer. Offline edits
+    // remain local and transition back to scheduled when `online` fires.
+    if (machine.phase === "retrying" || machine.phase === "error" || machine.phase === "conflict") {
+      if (retryTimerRef.current !== null) clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+      transition({ type: "schedule", keepalive: options.keepalive, flush: options.flush || options.keepalive })
+    }
+    if (isOffline() && !options.keepalive) {
+      const offlineState = transition({ type: "failed", kind: "offline", message: "You are offline" })
+      if (offlineState.phase === "offline") useDocumentStore.getState().setSaveStatus("error")
+      return
+    }
+
+    clearScheduledTimers()
+    const latestState = useDocumentStore.getState()
+    const currentRevision = latestState.globalRevision
+    const currentGeneration = ++saveGenerationRef.current
+    if (lastDirtyRevisionRef.current !== currentRevision) {
+      lastDirtyRevisionRef.current = currentRevision
+      currentMutationIdRef.current = crypto.randomUUID()
+    }
+    const mutationId = currentMutationIdRef.current
+    const document = currentDocument()
+    if (!document) return
+
+    transition({ type: "begin", revision: currentRevision, flush: options.flush || options.keepalive })
+    inFlightRef.current = true
+    latestState.setSaveStatus("saving")
+    const captureStarted = typeof performance !== "undefined" ? performance.now() : 0
+    const captureMs = captureStarted > 0 ? Math.round(performance.now() - captureStarted) : null
+    markPerformance("underleaf.save-snapshot-captured", {
+      captureMs,
+      nodeCount: document.content.length,
+      revision: currentRevision,
+    })
+
+    try {
+      let result: { version: number; filePath?: string }
+      let reconciledConflict = false
+      try {
+        result = latestState.filePath
+          ? await saveLocalDocumentV2(document, { filePath: latestState.filePath })
+          : await saveDocumentV2(document, {
+            clientVersion: latestState.cloudVersion,
+            getClientVersion: () => useDocumentStore.getState().cloudVersion,
+            mutationId,
+            keepalive: options.keepalive === true,
+          })
+      } catch (error) {
+        if (!(error instanceof DocumentStorageError && error.status === 409)) throw error
+        const remote = await loadDocumentV2(document.id, { retryNotFound: true })
+        if (!remote.ok || !samePersistedDocument(document, remote.document)) throw error
+        result = await saveDocumentV2(document, {
+          clientVersion: remote.cloudVersion,
+          getClientVersion: () => remote.cloudVersion,
+          mutationId,
+          keepalive: options.keepalive === true,
+        })
+        reconciledConflict = true
+      }
+
+      if (saveGenerationRef.current !== currentGeneration) return
+      if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
+
+      const current = useDocumentStore.getState()
+      if (result.filePath) current.setFilePath(result.filePath)
+      current.setCloudVersion(result.version)
+      current.markSaved(currentRevision)
+      const next = transition({ type: "succeeded", revision: currentRevision })
+      if (next.phase === "clean" && useDocumentStore.getState().globalRevision === currentRevision) {
+        useDocumentStore.getState().setSaveStatus("saved")
+      } else if (useDocumentStore.getState().globalRevision !== currentRevision) {
+        useDocumentStore.getState().setSaveStatus("idle")
+      }
+
+      logger.info("[document] save acknowledged", {
+        mode: current.filePath ? "local" : "put",
+        version: result.version,
+        changedNodeCount: document.content.length,
+        reconciledConflict,
+      })
+
+      if (options.manualSnapshot) {
+        captureSnapshot(document, "manual_save")
+      } else if (shouldCaptureAutoSnapshot()) {
+        captureSnapshot(document, "auto_save")
+      }
+    } catch (error) {
+      if (saveGenerationRef.current !== currentGeneration) return
+      if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
+      const kind = failureKind(error)
+      const next = transition({ type: "failed", kind, message: messageFor(error), now: Date.now() })
+      useDocumentStore.getState().setSaveStatus(kind === "conflict" ? "conflict" : "error")
+      logger.warn("[document] autosave failed", {
+        message: messageFor(error),
+        status: error instanceof DocumentStorageError ? error.status : undefined,
+        code: error instanceof DocumentStorageError ? error.code : undefined,
+        phase: next.phase,
+      })
+      captureSentryExceptionDeferred(error instanceof Error ? error : new Error(String(error)), { context: "documentAutosave" })
+      if (kind !== "conflict" && kind !== "offline" && Date.now() - lastToastAtRef.current > 10_000) {
+        lastToastAtRef.current = Date.now()
+        toast.error(messageFor(error))
+      }
+      if (next.phase === "retrying" && next.retryAt !== null) {
+        const delay = Math.min(AUTOSAVE_RETRY_MAX_MS, Math.max(0, next.retryAt - Date.now()))
+        retryTimerRef.current = setTimeout(() => {
+          retryTimerRef.current = null
+          const due = transition({ type: "retry-due", now: Date.now() })
+          if (due.phase === "scheduled" || due.phase === "flushing") {
+            scheduleSaveRef.current?.({ keepalive: due.flushRequested, flush: due.flushRequested, immediate: true })
+          }
+        }, delay)
+      }
+    } finally {
+      inFlightRef.current = false
+      if (saveGenerationRef.current === currentGeneration && useDocumentStore.getState().id === boundDocumentIdRef.current) {
+        const after = syncMachine()
+        if (after.phase === "scheduled" || after.phase === "flushing") {
+          scheduleSaveRef.current?.({ keepalive: after.pendingKeepalive, flush: after.flushRequested })
+        }
+      }
+    }
+  }, [captureSnapshot, clearScheduledTimers, currentDocument, shouldCaptureAutoSnapshot, syncMachine, transition])
+
+  const scheduleSave = useCallback((options: { keepalive?: boolean; flush?: boolean; immediate?: boolean } = {}) => {
+    const state = useDocumentStore.getState()
+    if (!state.id || state.id !== boundDocumentIdRef.current || state.globalRevision === state.savedRevision) return
+    const next = transition({ type: "schedule", keepalive: options.keepalive, flush: options.flush })
+    if (options.immediate) {
+      clearScheduledTimers()
+      void saveNow({ keepalive: options.keepalive === true, flush: options.flush === true })
+      return
+    }
+    if (options.keepalive || options.flush) {
+      clearScheduledTimers()
+      void saveNow({ keepalive: options.keepalive === true, flush: options.flush === true })
+      return
+    }
+    if (next.phase === "offline" || next.phase === "retrying") return
+    // Debounce the idle window while the max timer remains anchored to the
+    // first edit in this burst.
+    if (idleTimerRef.current !== null) clearTimeout(idleTimerRef.current)
+    idleTimerRef.current = setTimeout(() => {
+      idleTimerRef.current = null
+      void saveNow()
+    }, CLOUD_SYNC_IDLE_MS)
+    if (maxTimerRef.current === null) {
+      maxTimerRef.current = setTimeout(() => {
+        maxTimerRef.current = null
+        void saveNow()
+      }, MAX_CLOUD_SYNC_INTERVAL_MS)
+    }
+  }, [clearScheduledTimers, saveNow, transition])
+  scheduleSaveRef.current = scheduleSave
+
+  const onValueChange = useCallback(() => {
+    const state = useDocumentStore.getState()
+    if (state.isApplyingRemote || state.id !== boundDocumentIdRef.current) return
+    if (!firstInputReportedRef.current) {
+      firstInputReportedRef.current = true
+      markPerformance("underleaf.first-input")
+    }
+    state.touchContent()
+    transition({ type: "edit", revision: useDocumentStore.getState().globalRevision })
+    scheduleSaveRef.current?.()
+  }, [transition])
+
+  const discardPendingChanges = useCallback(() => {
+    clearScheduledTimers()
+    saveGenerationRef.current += 1
+    const state = useDocumentStore.getState()
+    const revision = state.globalRevision
+    const documentId = state.id
+    transition({ type: "discard", revision })
+    queueMicrotask(() => {
+      const current = useDocumentStore.getState()
+      if (current.id === documentId) current.markSaved(revision)
+    })
+  }, [clearScheduledTimers, transition])
+
+  useEffect(() => {
+    let previous = useDocumentStore.getState()
+    const unsubscribe = useDocumentStore.subscribe((state, prev) => {
+      if (state.globalRevision !== prev.globalRevision && (
+        state.title !== previous.title
+        || state.publishing !== previous.publishing
+        || state.variables !== previous.variables
+      )) {
+        transition({ type: "edit", revision: state.globalRevision })
+        scheduleSaveRef.current?.()
+      }
+      previous = state
+    })
+    return unsubscribe
+  }, [transition])
+
+  const cancelScheduledSave = useCallback(() => {
+    if (idleTimerRef.current !== null) clearTimeout(idleTimerRef.current)
+    if (maxTimerRef.current !== null) clearTimeout(maxTimerRef.current)
+    if (retryTimerRef.current !== null) clearTimeout(retryTimerRef.current)
+    idleTimerRef.current = null
+    maxTimerRef.current = null
+    retryTimerRef.current = null
+  }, [])
+
+  const saveBarrier = useCallback(async (): Promise<{ success: boolean; version: number }> => {
+    cancelScheduledSave()
+    let state = useDocumentStore.getState()
+    if (state.globalRevision === state.savedRevision && state.saveStatus === "saved") {
+      return { success: true, version: state.cloudVersion ?? 0 }
+    }
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      await saveNow()
+      state = useDocumentStore.getState()
+      if (state.globalRevision === state.savedRevision && state.saveStatus === "saved") {
+        return { success: true, version: state.cloudVersion ?? 0 }
+      }
+      if (state.saveStatus === "error" || state.saveStatus === "conflict") {
+        return { success: false, version: state.cloudVersion ?? 0 }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    state = useDocumentStore.getState()
+    return {
+      success: state.globalRevision === state.savedRevision && state.saveStatus === "saved",
+      version: state.cloudVersion ?? 0,
+    }
+  }, [cancelScheduledSave, saveNow])
+
+  const pageLifecycle: DocumentPageLifecycleOptions = {
+    hasPendingChanges: () => {
+      const state = useDocumentStore.getState()
+      return state.id === boundDocumentIdRef.current && state.globalRevision !== state.savedRevision
+    },
+    canUseKeepalive,
+    cancelScheduledSave,
+    flush: saveNow,
+    isSaveInFlight: () => inFlightRef.current,
+    onOnline: () => {
+      const next = transition({ type: "online" })
+      if (next.phase === "scheduled" || next.phase === "flushing") {
+        scheduleSaveRef.current?.({ keepalive: next.flushRequested, flush: next.flushRequested })
+      }
+    },
+  }
+
+  return { onValueChange, saveNow, saveBarrier, discardPendingChanges, pageLifecycle }
+}

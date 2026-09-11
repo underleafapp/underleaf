@@ -1,0 +1,235 @@
+import { useCallback, useEffect, useRef, type MutableRefObject } from "react"
+import type { Value } from "platejs"
+import { toast } from "sonner"
+
+import { logger } from "@/lib/client-logger"
+import { captureSentryExceptionDeferred } from "@/lib/report-error"
+import { isDesktop } from "@/lib/desktop-env"
+import {
+  createEmptyContent,
+  CURRENT_DOCUMENT_SCHEMA_REVISION,
+  toIsoTimestamp,
+  type PublishingSettings,
+  type UnderleafDocument,
+} from "./schema"
+import { resetDocumentStore, useDocumentStore } from "./store"
+import { DocumentStorageError, loadDocumentV2, saveDocumentV2, saveLocalDocumentV2 } from "./storage"
+import { samePersistedDocument, toDocumentContent } from "./document-persistence-utils"
+import { getStartingTemplate } from "@/lib/template-registry"
+import { templateToPlateValue } from "./template-content"
+
+export interface DocumentLoaderOptions {
+  requestedId?: string
+  templateId?: string
+  creationRequested: boolean
+  onDraftIdChange?: (draftId: string) => void
+  initialContentRef: MutableRefObject<Value | null>
+}
+
+interface HydratedDocument {
+  id: string
+  title: string
+  content: Value | null
+  createdAt: string | null
+  filePath?: string | null
+  publishing?: UnderleafDocument["publishing"]
+  variables?: UnderleafDocument["variables"]
+  cloudVersion?: number
+}
+
+/** Owns identity, hydration, and first-save document creation. */
+export function useDocumentLoader(options: DocumentLoaderOptions): void {
+  const {
+    requestedId,
+    templateId,
+    creationRequested,
+    onDraftIdChange,
+    initialContentRef,
+  } = options
+  const loadGenerationRef = useRef(0)
+
+  const hydrate = useCallback(async (loaded: HydratedDocument, isCurrent: () => boolean = () => true) => {
+    if (!isCurrent()) return
+    initialContentRef.current = loaded.content
+    const store = useDocumentStore.getState()
+    store.setDocumentIdentity(loaded.id, loaded.createdAt)
+    store.setFilePath(loaded.filePath ?? null)
+    store.setCloudVersion(loaded.cloudVersion)
+    store.setTitle(loaded.title)
+    if (loaded.publishing !== undefined) store.setPublishing(loaded.publishing)
+    if (loaded.variables !== undefined) store.setVariables(loaded.variables)
+    store.setErrorReason(null)
+
+    if (loaded.content === null) {
+      const template = templateId ? getStartingTemplate(templateId) : null
+      const contentNodes = template ? templateToPlateValue(template) : createEmptyContent()
+      initialContentRef.current = contentNodes
+      const now = toIsoTimestamp()
+      const publishing: PublishingSettings = loaded.publishing ?? (template?.pdfDefaults ? {
+        margin: template.pdfDefaults.margin as PublishingSettings["margin"],
+        paperSize: typeof template.pdfDefaults.paperSize === "string" ? template.pdfDefaults.paperSize : undefined,
+        pageNumbers: typeof template.pdfDefaults.pageNumbers === "boolean" ? template.pdfDefaults.pageNumbers : undefined,
+        header: typeof template.pdfDefaults.header === "boolean" ? template.pdfDefaults.header : undefined,
+        footer: typeof template.pdfDefaults.footer === "boolean" ? template.pdfDefaults.footer : undefined,
+        coverPage: template.pdfDefaults.coverPage as Record<string, unknown> | undefined,
+      } : {})
+      const title = loaded.title && loaded.title !== "Untitled document"
+        ? loaded.title
+        : (template && template.id !== "blank" && template.id !== "welcome" ? template.name : loaded.title || "Untitled document")
+      const document: UnderleafDocument = {
+        version: 2,
+        schemaRevision: CURRENT_DOCUMENT_SCHEMA_REVISION,
+        id: loaded.id,
+        title,
+        content: toDocumentContent(contentNodes),
+        variables: loaded.variables ?? [],
+        publishing,
+        createdAt: now,
+        updatedAt: now,
+      }
+      const currentStore = useDocumentStore.getState()
+      currentStore.setDocumentIdentity(loaded.id, now)
+      currentStore.setTitle(title)
+      currentStore.setPublishing(publishing)
+      currentStore.setSaveStatus("saving")
+      try {
+        const result = isDesktop()
+          ? await saveLocalDocumentV2(document)
+          : await saveDocumentV2(document, {
+            clientVersion: loaded.cloudVersion,
+            getClientVersion: () => useDocumentStore.getState().cloudVersion,
+          })
+        if (!isCurrent()) return
+        if (result.filePath) {
+          useDocumentStore.getState().setFilePath(result.filePath)
+          onDraftIdChange?.(result.filePath)
+        } else {
+          onDraftIdChange?.(loaded.id)
+        }
+        useDocumentStore.getState().setCloudVersion(result.version)
+        useDocumentStore.getState().markSaved()
+        useDocumentStore.getState().setSaveStatus("saved")
+      } catch (error) {
+        if (!isCurrent()) return
+        if (error instanceof DocumentStorageError && error.status === 409) {
+          // Another tab or a dev reload may have won the create. Adopt the
+          // remote version when every persisted field is equivalent.
+          const remote = await loadDocumentV2(loaded.id, { retryNotFound: true })
+          if (isCurrent() && remote.ok && samePersistedDocument(document, remote.document)) {
+            initialContentRef.current = remote.document.content as unknown as Value
+            useDocumentStore.setState((state) => ({
+              ...state,
+              id: remote.document.id,
+              title: remote.document.title,
+              publishing: remote.document.publishing,
+              variables: remote.document.variables,
+              createdAt: remote.document.createdAt,
+              cloudVersion: remote.cloudVersion,
+              savedRevision: state.globalRevision,
+              saveStatus: "saved",
+              errorReason: null,
+            }))
+            onDraftIdChange?.(remote.document.id)
+            return
+          }
+        }
+        useDocumentStore.getState().setSaveStatus("error")
+        logger.warn(`[document] initial save failed: ${error instanceof Error ? error.message : String(error)}`)
+        captureSentryExceptionDeferred(error instanceof Error ? error : new Error(String(error)), { context: "initialDocumentSave" })
+      }
+    } else {
+      onDraftIdChange?.(loaded.filePath ?? loaded.id)
+      // Hydration is not an edit. Metadata setters increment the revision, so
+      // acknowledge the resulting revision before Plate reports changes.
+      useDocumentStore.getState().markSaved()
+      useDocumentStore.getState().setSaveStatus("saved")
+    }
+    if (isCurrent()) useDocumentStore.getState().setIsLoaded(true)
+  }, [initialContentRef, onDraftIdChange, templateId])
+
+  useEffect(() => {
+    const store = useDocumentStore.getState()
+    if (store.id && store.id === requestedId && initialContentRef.current !== null) {
+      store.setIsLoaded(true)
+      return
+    }
+    if (store.id && requestedId && store.id !== requestedId) resetDocumentStore()
+
+    const controller = new AbortController()
+    const generation = ++loadGenerationRef.current
+    const isCurrent = () => generation === loadGenerationRef.current && !controller.signal.aborted
+
+    void (async () => {
+      // Desktop creation uses a temporary UUID until the native file is
+      // written. Cloud creation keeps a concrete route id when supplied.
+      if (!requestedId || (isDesktop() && creationRequested)) {
+        await hydrate({
+          id: requestedId || crypto.randomUUID(),
+          title: "Untitled document",
+          content: null,
+          createdAt: null,
+        }, isCurrent)
+        return
+      }
+
+      const result = await loadDocumentV2(requestedId, {
+        signal: controller.signal,
+        retryNotFound: !creationRequested,
+      })
+      if (!isCurrent()) return
+      if (result.ok) {
+        await hydrate({
+          id: result.document.id,
+          title: result.document.title,
+          content: result.document.content as unknown as Value,
+          createdAt: result.document.createdAt,
+          filePath: result.filePath,
+          publishing: result.document.publishing,
+          variables: result.document.variables,
+          cloudVersion: result.cloudVersion,
+        }, isCurrent)
+        return
+      }
+      switch (result.reason) {
+        case "not-found":
+          if (!creationRequested) toast.error("Document not found — opening a new document")
+          await hydrate({
+            id: requestedId || crypto.randomUUID(),
+            title: "Untitled document",
+            content: null,
+            createdAt: null,
+          }, isCurrent)
+          break
+        case "legacy-format":
+          useDocumentStore.getState().setErrorReason("legacy-format")
+          useDocumentStore.getState().setFilePath(null)
+          useDocumentStore.getState().setDocumentIdentity(requestedId, null)
+          useDocumentStore.getState().setIsLoaded(true)
+          break
+        case "invalid":
+          toast.error("This document has an invalid format")
+          useDocumentStore.getState().setErrorReason("invalid")
+          useDocumentStore.getState().setFilePath(null)
+          useDocumentStore.getState().setDocumentIdentity(requestedId, null)
+          useDocumentStore.getState().setIsLoaded(true)
+          break
+        default:
+          toast.error(result.reason === "network" ? result.message : "Failed to load document")
+          useDocumentStore.getState().setErrorReason("network")
+          useDocumentStore.getState().setFilePath(null)
+          useDocumentStore.getState().setDocumentIdentity(requestedId, null)
+          useDocumentStore.getState().setIsLoaded(true)
+          break
+      }
+    })().catch((error) => {
+      if (error instanceof DOMException && error.name === "AbortError") return
+      if (!isCurrent()) return
+      logger.warn(`[document] hydration failed: ${error instanceof Error ? error.message : String(error)}`)
+      useDocumentStore.getState().setErrorReason("network")
+      useDocumentStore.getState().setFilePath(null)
+      useDocumentStore.getState().setIsLoaded(true)
+    })
+
+    return () => controller.abort()
+  }, [creationRequested, hydrate, initialContentRef, requestedId])
+}
