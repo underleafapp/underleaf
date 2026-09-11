@@ -20,6 +20,7 @@ const NAV_ITEMS = [
 export interface SidebarProjectControlsProps {
   contentOnly: boolean
   searchQuery: string
+  importAccept: string
   fileInputRef: RefObject<HTMLInputElement | null>
   onSearchChange: (value: string) => void
   onCreateNewDraft: () => void
@@ -33,6 +34,7 @@ export interface SidebarProjectControlsProps {
 export function SidebarProjectControls({
   contentOnly,
   searchQuery,
+  importAccept,
   fileInputRef,
   onSearchChange,
   onCreateNewDraft,
@@ -88,7 +90,7 @@ export function SidebarProjectControls({
             <span>{label}</span>
           </button>
         ))}
-        <input ref={fileInputRef} type="file" accept=".docx,.typ,.md,.tex,.pdf,.txt" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) onImportFile(file); event.target.value = "" }} />
+        <input ref={fileInputRef} type="file" accept={importAccept} className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) onImportFile(file); event.target.value = "" }} />
       </div>
       <div className="border-t border-border/40 mx-3 my-1" />
     </>

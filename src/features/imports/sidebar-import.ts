@@ -18,7 +18,7 @@ export async function importSidebarFile(file: File, options: ImportRegistryOptio
   if (imported.pipeline) {
     return (await commitImportReview(imported.pipeline, imported.result.items, {
       desktop: options.desktop,
-      insertPageBreaks: imported.format === "pdf",
+      insertPageBreaks: imported.metadata.insertPageBreaks,
     })).draftId
   }
 

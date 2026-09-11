@@ -61,8 +61,8 @@ import type { TemplateDefinition } from "@/types/template"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { TemplateDetailSheet } from "@/components/template-detail-sheet"
 import { useMarketplaceTemplates } from "./use-marketplace-templates"
-import { importFileWithRegistry, HOME_IMPORT_ACCEPT } from "@/features/imports/import-registry"
-import { updateImportReview, type ImportPipelineResult } from "@/features/imports/import-pipeline"
+import { importFileWithRegistry, HOME_IMPORT_ACCEPT, type HomeImportResult } from "@/features/imports/import-registry"
+import { updateImportReview } from "@/features/imports/import-pipeline"
 import { selectDrafts } from "@/features/documents/selectors"
 import { useHomeDisplaySettings } from "./use-home-display-settings"
 import { HomeDocumentView } from "./home-document-view"
@@ -106,7 +106,8 @@ function DocumentsPage() {
   const [marketSearch, setMarketSearch] = useState("")
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateDefinition | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
-  const [pdfImport, setPdfImport] = useState<{ file: File; result: DocumentImportResult; pipeline?: ImportPipelineResult } | null>(null)
+  type ReviewImport = Extract<HomeImportResult, { kind: "review" }>
+  const [reviewImport, setReviewImport] = useState<ReviewImport | null>(null)
 
   const [isDeleting, setIsDeleting] = useState(false)
 
@@ -130,11 +131,11 @@ function DocumentsPage() {
 
   useEffect(() => {
     return () => {
-      if (pdfImport) {
-        releaseImportPreviews(pdfImport.result.items)
+      if (reviewImport) {
+        releaseImportPreviews(reviewImport.result.items)
       }
     }
-  }, [pdfImport])
+  }, [reviewImport])
 
   useEffect(() => {
     if (!isError) {
@@ -279,18 +280,18 @@ function DocumentsPage() {
     }
 
   const requestCloudOcr = async (pageNumbers: number[]): Promise<void> => {
-    const source = pdfImport
-    if (!source || source.result.source !== "pdf") return
+    const source = reviewImport
+    if (!source) return
     if (!user || user.plan === "anonymous") throw new Error("Sign in to use cloud OCR")
     const { extractScannedPages } = await import("@/lib/pdf-import/vision")
     const cloud = await extractScannedPages(source.file, { pageNumbers, isAuthenticated: true })
-    setPdfImport((current) => {
+    setReviewImport((current) => {
       if (!current) return current
       const result = mergeCloudOcrResult(current.result, cloud, pageNumbers)
       return {
         ...current,
         result,
-        pipeline: current.pipeline ? updateImportReview(current.pipeline, result) : undefined,
+        pipeline: updateImportReview(current.pipeline, result),
       }
     })
   }
@@ -311,15 +312,12 @@ function DocumentsPage() {
       toast.dismiss("home-import")
 
       if (imported.kind === "review") {
-        setPdfImport({ file: imported.file, result: imported.result, pipeline: imported.pipeline })
+        setReviewImport(imported)
         Analytics.fileImported(imported.format, imported.result.items.length, {
           pageCount: imported.result.totalPages,
           warningCount: imported.result.warnings?.length ?? 0,
           durationMs: imported.result.stats?.durationMs,
-          ...(imported.format === "pdf" ? {
-            partial: imported.result.pages.some((page) => page.engine === "failed"),
-            localOcr: true,
-          } : {}),
+          ...imported.metadata.analytics,
         })
         return
       }
@@ -463,15 +461,15 @@ function DocumentsPage() {
       <TemplateDetailSheet template={selectedTemplate} open={detailOpen} onOpenChange={(open) => { setDetailOpen(open); if (!open) setSelectedTemplate(null) }} onUse={handleUseTemplate} onUpvote={handleUpvote} hasUpvoted={selectedTemplate?.hasUpvoted} isUpvoting={selectedTemplate ? upvotingIds.has(selectedTemplate.id) : false} />
       <Dialog open={!!deleteTargets} onOpenChange={(open) => { if (!open) setDeleteTargets(null) }}><DialogContent className="sm:max-w-sm"><DialogHeader><DialogTitle>{deleteTargets?.length === 1 ? "Delete document" : "Delete " + (deleteTargets?.length ?? "") + " documents"}</DialogTitle><DialogDescription>{deleteTargets?.length === 1 ? "Are you sure you want to delete this document? This action cannot be undone." : "Are you sure you want to delete these " + deleteTargets?.length + " documents? This action cannot be undone."}</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setDeleteTargets(null)}>Cancel</Button><Button variant="destructive" disabled={isDeleting} onClick={() => deleteTargets && handleDeleteDrafts(deleteTargets)}><TrashIcon data-icon="inline-start" />{isDeleting ? "Deleting…" : deleteTargets?.length === 1 ? "Delete" : "Delete (" + deleteTargets?.length + ")"}</Button></DialogFooter></DialogContent></Dialog>
       <Dialog open={!!renameTarget} onOpenChange={(open) => { if (!open) setRenameTarget(null) }}><DialogContent className="sm:max-w-sm"><DialogHeader><DialogTitle>Rename document</DialogTitle><DialogDescription>Enter a new name for this document.</DialogDescription></DialogHeader><div className="px-6 pb-4"><Input value={renameTitle} onChange={(event) => setRenameTitle(event.target.value)} placeholder="Document title" className="w-full" onKeyDown={(event) => { if (event.key === "Enter" && renameTarget) void handleRenameDraft(renameTarget.id, renameTitle) }} autoFocus /></div><DialogFooter><Button variant="outline" onClick={() => setRenameTarget(null)}>Cancel</Button><Button onClick={() => renameTarget && void handleRenameDraft(renameTarget.id, renameTitle)}><PencilIcon data-icon="inline-start" />Rename</Button></DialogFooter></DialogContent></Dialog>
-      <DocumentImportReviewDialog pipeline={pdfImport?.pipeline} open={pdfImport !== null} file={pdfImport?.file as File} result={pdfImport?.result as DocumentImportResult} limits={getPdfImportLimits(user?.plan)} onCancel={() => { if (pdfImport) releaseImportPreviews(pdfImport.result.items); setPdfImport(null) }} cloudOcrPages={pdfImport?.result.source === "pdf" ? pdfImport.result.pages.filter((page) => page.engine === "failed").map((page) => page.number) : []} onCloudOcr={Boolean(user && user.plan !== "anonymous") ? requestCloudOcr : undefined} onNewDraft={async (items, options) => {
-        const source = pdfImport
+      <DocumentImportReviewDialog pipeline={reviewImport?.pipeline} open={reviewImport !== null} file={reviewImport?.file as File} result={reviewImport?.result as DocumentImportResult} limits={getPdfImportLimits(user?.plan)} onCancel={() => { if (reviewImport) releaseImportPreviews(reviewImport.result.items); setReviewImport(null) }} cloudOcrPages={reviewImport?.metadata.cloudOcr ? reviewImport.result.pages.filter((page) => page.engine === "failed").map((page) => page.number) : []} onCloudOcr={reviewImport?.metadata.cloudOcr && user && user.plan !== "anonymous" ? requestCloudOcr : undefined} onNewDraft={async (items, options) => {
+        const source = reviewImport
         if (!source) throw new Error("Import session expired. Please select the file again.")
         await completeImportReview({
           source,
           items,
           insertPageBreaks: options.insertPageBreaks,
           invalidateDrafts: () => { void queryClient.invalidateQueries({ queryKey: ["draft-metas"] }) },
-          clearImport: () => setPdfImport(null),
+          clearImport: () => setReviewImport(null),
           releasePreviews: () => releaseImportPreviews(source.result.items),
           navigateToDraft: (draft) => navigate({ to: "/new", search: { draft } }),
         })

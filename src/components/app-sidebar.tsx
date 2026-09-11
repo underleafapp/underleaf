@@ -35,6 +35,7 @@ import { SidebarShell } from "./sidebar/sidebar-shell"
 import type { SidebarShellActions } from "./sidebar/sidebar-view-model"
 import { createSidebarViewModel } from "./sidebar/sidebar-view-model"
 import { importSidebarFile } from "@/features/imports/sidebar-import"
+import { HOME_IMPORT_ACCEPT } from "@/features/imports/import-registry"
 import { selectDrafts, selectPinnedDrafts, selectRecentDrafts } from "@/features/documents/selectors"
 // The picker and its template data are only needed after an explicit user
 // action. Keeping this import lazy prevents template UI from contributing to
@@ -365,6 +366,7 @@ export function AppSidebar({
       viewModel={viewModel}
       actions={actions}
       fileInputRef={fileInputRef}
+      importAccept={HOME_IMPORT_ACCEPT}
       onWidthChange={onWidthChange}
       className={className}
       overlays={(

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import type { DocumentImportResult } from "@/lib/import-model"
+import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-model"
 import { commitImportReview, runImportPipeline } from "./import-pipeline"
 
 vi.mock("@/lib/document-import", () => ({
@@ -9,6 +9,7 @@ vi.mock("@/lib/import-validation", () => ({
   validateImportFile: vi.fn(async () => ({ source: "pdf", error: null })),
 }))
 vi.mock("@/editor/document/repository", () => ({ deleteDrafts: vi.fn() }))
+vi.mock("@/lib/import-model", () => ({ releaseImportPreviews: vi.fn() }))
 vi.mock("@/editor/document/storage", () => ({
   deleteLocalDocumentV2: vi.fn(),
   saveDocumentV2: vi.fn(),
@@ -47,5 +48,6 @@ describe("ImportPipeline", () => {
     await expect(commitImportReview(pipeline, result.items, { desktop: true, saveLocal, materialize, deleteLocal })).rejects.toThrow("upload failed")
     expect(saveLocal).toHaveBeenCalledWith(expect.objectContaining({ version: 2, schemaRevision: 2 }))
     expect(deleteLocal).toHaveBeenCalledWith("/docs/report.underleaf")
+    expect(vi.mocked(releaseImportPreviews)).toHaveBeenCalledOnce()
   })
 })
