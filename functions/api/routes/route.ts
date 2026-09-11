@@ -6,6 +6,13 @@ type RouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
 export type PageRouteDefinition = Partial<Record<RouteMethod, ApiHandler>>
 
+interface RouteRegistration {
+  path: string
+  methods: RouteMethod[]
+}
+
+const routeRegistrations: RouteRegistration[] = []
+
 /**
  * Run an existing Pages handler at the Hono edge.
  *
@@ -43,23 +50,71 @@ export function honoHandler<Env extends object, Params extends string = string>(
   }
 }
 
-/**
- * Register a route with an explicit method set and one shared 405 fallback.
- * Keeping the Allow value beside the route makes unsupported methods
- * deterministic without repeating catchalls inside endpoint files.
- */
+/** Register a route with an explicit method set for root metadata discovery. */
 export function registerRoute(
   router: HonoType<ApiHonoEnv>,
   path: string,
   handlers: PageRouteDefinition,
 ): void {
   const methods = (Object.keys(handlers) as RouteMethod[]).filter((method) => Boolean(handlers[method]))
+  routeRegistrations.push({ path, methods })
   for (const method of methods) {
     const handler = handlers[method]
     if (handler) router.on(method, path, handler)
   }
-  const allow = methods.join(", ")
-  router.all(path, () => methodNotAllowed(allow))
+}
+
+function normalizedSegments(path: string): string[] {
+  const normalized = path.replace(/\/+/g, "/").replace(/\/$/, "") || "/"
+  return normalized === "/" ? [] : normalized.split("/").filter(Boolean)
+}
+
+function routePathMatches(pattern: string, path: string): boolean {
+  const patternSegments = normalizedSegments(pattern)
+  const pathSegments = normalizedSegments(path)
+  if (patternSegments.length !== pathSegments.length) return false
+  return patternSegments.every((segment, index) => {
+    return segment.startsWith(":") || segment === "*" || segment === pathSegments[index]
+  })
+}
+
+function allowedMethods(path: string, prefix: string): RouteMethod[] {
+  const matches = routeRegistrations
+    .filter(({ path: routePath }) => routePathMatches(`${prefix}${routePath}`, path))
+    .map((registration) => ({
+      ...registration,
+      specificity: normalizedSegments(registration.path).filter(
+        (segment) => !segment.startsWith(":") && segment !== "*",
+      ).length,
+    }))
+  const highestSpecificity = Math.max(-1, ...matches.map(({ specificity }) => specificity))
+  return [
+    ...new Set(
+      matches
+        .filter(({ specificity }) => specificity === highestSpecificity)
+        .flatMap(({ methods }) => methods),
+    ),
+  ]
+}
+
+/**
+ * Install the one root fallback for unsupported methods. Hono's router only
+ * matches the requested method, so the fallback consults the registration
+ * metadata to distinguish a known path (405 + Allow) from a true 404 while
+ * preserving static-before-dynamic route precedence.
+ */
+export function methodNotAllowedHandler(prefix = "/api"): ApiHandler {
+  return async (c, next) => {
+    const methods = allowedMethods(c.req.path, prefix)
+    if (methods.some((method) => method === c.req.method)) {
+      await next()
+      return
+    }
+    if (methods.length > 0) return methodNotAllowed(methods.join(", "))
+    // Keep this fallback composable for characterization tests and legacy
+    // mounts that register an additional route after the root is assembled.
+    await next()
+  }
 }
 
 /** A typed alias for subrouters, useful to prevent accidental broad contexts. */
