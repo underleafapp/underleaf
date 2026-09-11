@@ -11,6 +11,7 @@ export interface SidebarShellProps {
   viewModel: SidebarViewModel
   actions: SidebarShellActions
   fileInputRef: RefObject<HTMLInputElement | null>
+  importAccept: string
   onWidthChange?: (width: number) => void
   className?: string
   children?: ReactNode
@@ -21,6 +22,7 @@ export function SidebarShell({
   viewModel,
   actions,
   fileInputRef,
+  importAccept,
   onWidthChange,
   className,
   children,
@@ -62,6 +64,7 @@ export function SidebarShell({
       <SidebarProjectControls
         contentOnly={viewModel.contentOnly}
         searchQuery={viewModel.searchQuery}
+        importAccept={importAccept}
         fileInputRef={fileInputRef}
         onSearchChange={actions.onSearchChange}
         onCreateNewDraft={actions.onCreateNewDraft}
