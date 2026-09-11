@@ -1,5 +1,6 @@
 import { getApiUrl } from "@/lib/api-url"
 import { isDesktop } from "@/lib/desktop-env"
+import { createSessionStoragePort, createStoragePort, type StoragePort } from "@/lib/browser-ports"
 
 const TOUR_COMPLETED_KEY = "underleaf:tour-completed"
 const NEW_SIGNUP_PENDING_KEY = "underleaf:new-signup-pending"
@@ -8,23 +9,31 @@ export const TOUR_BLOCK_ADDED_EVENT = "underleaf:onboarding:block-added"
 export const TOUR_COMPILE_EVENT = "underleaf:onboarding:compiled"
 export const TOUR_CHAT_SENT_EVENT = "underleaf:onboarding:chat-sent"
 
-export function isTourCompleted(): boolean {
+function localPreferences(storage?: StoragePort): StoragePort {
+  return storage ?? createStoragePort()
+}
+
+function sessionPreferences(storage?: StoragePort): StoragePort {
+  return storage ?? createSessionStoragePort()
+}
+
+export function isTourCompleted(storage?: StoragePort): boolean {
   try {
-    return localStorage.getItem(TOUR_COMPLETED_KEY) === "true"
+    return localPreferences(storage).getItem(TOUR_COMPLETED_KEY) === "true"
   } catch {
     return false
   }
 }
 
-export function markTourCompleted(): void {
+export function markTourCompleted(storage?: StoragePort): void {
   try {
-    localStorage.setItem(TOUR_COMPLETED_KEY, "true")
+    localPreferences(storage).setItem(TOUR_COMPLETED_KEY, "true")
   } catch {}
 }
 
-export function resetTourCompleted(): void {
+export function resetTourCompleted(storage?: StoragePort): void {
   try {
-    localStorage.removeItem(TOUR_COMPLETED_KEY)
+    localPreferences(storage).removeItem(TOUR_COMPLETED_KEY)
   } catch {}
 }
 
@@ -33,25 +42,25 @@ export function resetTourCompleted(): void {
  * through the landing page and into the editor. Session storage prevents the
  * offer from resurfacing in a later browser session.
  */
-export function markNewSignupPending(): void {
+export function markNewSignupPending(storage?: StoragePort): void {
   try {
-    sessionStorage.setItem(NEW_SIGNUP_PENDING_KEY, "true")
+    sessionPreferences(storage).setItem(NEW_SIGNUP_PENDING_KEY, "true")
   } catch {}
 }
 
-export function hasNewSignupPending(): boolean {
+export function hasNewSignupPending(storage?: StoragePort): boolean {
   try {
-    return sessionStorage.getItem(NEW_SIGNUP_PENDING_KEY) === "true"
+    return sessionPreferences(storage).getItem(NEW_SIGNUP_PENDING_KEY) === "true"
   } catch {
     return false
   }
 }
 
 /** Consumes the pending signup offer exactly once. */
-export function consumeNewSignupPending(): boolean {
-  if (!hasNewSignupPending()) return false
+export function consumeNewSignupPending(storage?: StoragePort): boolean {
+  if (!hasNewSignupPending(storage)) return false
   try {
-    sessionStorage.removeItem(NEW_SIGNUP_PENDING_KEY)
+    sessionPreferences(storage).removeItem(NEW_SIGNUP_PENDING_KEY)
   } catch {}
   return true
 }
@@ -77,16 +86,16 @@ export function persistTourCompletion(user?: { onboarding_completed_at?: number 
  * - server has no record but the flag is set (completed while anonymous) →
  *   migrate the completion to the account and keep the flag
  */
-export function applyUserOnboardingState(user: { onboarding_completed_at?: number | null } | null): void {
+export function applyUserOnboardingState(user: { onboarding_completed_at?: number | null } | null, storage?: StoragePort): void {
   if (!user) {
-    resetTourCompleted()
+    resetTourCompleted(storage)
     return
   }
   if (user.onboarding_completed_at) {
-    markTourCompleted()
+    markTourCompleted(storage)
     return
   }
-  if (isTourCompleted()) {
+  if (isTourCompleted(storage)) {
     persistTourCompletion(user)
   }
 }

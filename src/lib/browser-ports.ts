@@ -45,6 +45,19 @@ export function createStoragePort(storage?: StorageLike | null): StoragePort {
   }
 }
 
+/** Create a safe adapter for sessionStorage without exposing it to features. */
+export function createSessionStoragePort(): StoragePort {
+  let storage: StorageLike | null = null
+  if (typeof window !== "undefined") {
+    try {
+      storage = window.sessionStorage
+    } catch {
+      storage = null
+    }
+  }
+  return createStoragePort(storage)
+}
+
 export interface OnlinePort {
   isOnline(): boolean
   subscribe(listener: () => void): () => void

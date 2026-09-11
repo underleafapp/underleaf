@@ -1,20 +1,27 @@
+import { createStoragePort, type StoragePort } from "./browser-ports"
+
 const ANALYTICS_OPT_OUT_KEY = "underleaf:analytics-opt-out"
 const NOTICE_DISMISSED_KEY = "underleaf:cookie-notice-dismissed"
 
-export function isAnalyticsOptedOut(): boolean {
+function consentStorage(storage?: StoragePort): StoragePort {
+  return storage ?? createStoragePort()
+}
+
+export function isAnalyticsOptedOut(storage?: StoragePort): boolean {
   try {
-    return localStorage.getItem(ANALYTICS_OPT_OUT_KEY) === "true"
+    return consentStorage(storage).getItem(ANALYTICS_OPT_OUT_KEY) === "true"
   } catch {
     return false
   }
 }
 
-export function setAnalyticsOptOut(optedOut: boolean): void {
+export function setAnalyticsOptOut(optedOut: boolean, storage?: StoragePort): void {
   try {
+    const target = consentStorage(storage)
     if (optedOut) {
-      localStorage.setItem(ANALYTICS_OPT_OUT_KEY, "true")
+      target.setItem(ANALYTICS_OPT_OUT_KEY, "true")
     } else {
-      localStorage.removeItem(ANALYTICS_OPT_OUT_KEY)
+      target.removeItem(ANALYTICS_OPT_OUT_KEY)
     }
   } catch {}
   if (typeof window !== "undefined") {
@@ -22,16 +29,16 @@ export function setAnalyticsOptOut(optedOut: boolean): void {
   }
 }
 
-export function isNoticeDismissed(): boolean {
+export function isNoticeDismissed(storage?: StoragePort): boolean {
   try {
-    return localStorage.getItem(NOTICE_DISMISSED_KEY) === "true"
+    return consentStorage(storage).getItem(NOTICE_DISMISSED_KEY) === "true"
   } catch {
     return false
   }
 }
 
-export function dismissNotice(): void {
+export function dismissNotice(storage?: StoragePort): void {
   try {
-    localStorage.setItem(NOTICE_DISMISSED_KEY, "true")
+    consentStorage(storage).setItem(NOTICE_DISMISSED_KEY, "true")
   } catch {}
 }

@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { DraftViewMode } from "@/components/draft-card"
 import { normalizeDraftSearchState, type DraftSortOption } from "@/features/documents/selectors"
-import { createStoragePort } from "@/lib/browser-ports"
+import { createStoragePort, type StoragePort } from "@/lib/browser-ports"
 import { captureSentryException } from "@/lib/sentry"
 import { logger } from "@/lib/client-logger"
 
-function readSort(): DraftSortOption {
-  const storage = createStoragePort()
+function readSort(storage: StoragePort): DraftSortOption {
   try {
     const stored = storage.getItem("underleaf:document-sort")
     return normalizeDraftSearchState({ sortBy: stored }).sortBy
@@ -15,8 +14,7 @@ function readSort(): DraftSortOption {
   }
 }
 
-function readView(): DraftViewMode {
-  const storage = createStoragePort()
+function readView(storage: StoragePort): DraftViewMode {
   try {
     return storage.getItem("underleaf:document-view") === "list" ? "list" : "grid"
   } catch {
@@ -24,26 +22,27 @@ function readView(): DraftViewMode {
   }
 }
 
-function persist(key: string, value: string, context: string): void {
+function persist(storage: StoragePort, key: string, value: string, context: string): void {
   try {
-    createStoragePort().setItem(key, value)
+    storage.setItem(key, value)
   } catch (error) {
     logger.warn("[home] localStorage write failed", { error: error instanceof Error ? error.message : String(error) })
     captureSentryException(error instanceof Error ? error : new Error(String(error)), { context })
   }
 }
 
-export function useHomeDisplaySettings() {
-  const [sortBy, setSortBy] = useState<DraftSortOption>(readSort)
-  const [documentView, setDocumentView] = useState<DraftViewMode>(readView)
+export function useHomeDisplaySettings(storage?: StoragePort) {
+  const storagePort = useMemo(() => storage ?? createStoragePort(), [storage])
+  const [sortBy, setSortBy] = useState<DraftSortOption>(() => readSort(storagePort))
+  const [documentView, setDocumentView] = useState<DraftViewMode>(() => readView(storagePort))
 
   useEffect(() => {
-    persist("underleaf:document-sort", sortBy, "localStorage_write_sort")
-  }, [sortBy])
+    persist(storagePort, "underleaf:document-sort", sortBy, "localStorage_write_sort")
+  }, [sortBy, storagePort])
 
   useEffect(() => {
-    persist("underleaf:document-view", documentView, "localStorage_write_view")
-  }, [documentView])
+    persist(storagePort, "underleaf:document-view", documentView, "localStorage_write_view")
+  }, [documentView, storagePort])
 
   return { sortBy, setSortBy, documentView, setDocumentView }
 }
