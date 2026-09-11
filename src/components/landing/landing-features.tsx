@@ -1,4 +1,5 @@
 import { CloudArrowUpIcon, ClockCounterClockwiseIcon, FilesIcon, PaletteIcon } from "@phosphor-icons/react"
+import { landingFeatureCardVariants } from "@/components/landing/landing-card"
 import { SectionHeading } from "@/components/landing/section-heading"
 
 const FEATURES = [
@@ -34,7 +35,7 @@ export function LandingFeatures() {
 
       <div className="mt-10 md:mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {FEATURES.map((feature) => (
-          <div key={feature.title} className="rounded-2xl bg-muted/40 p-6 space-y-3 transition-colors hover:bg-muted/60">
+          <div key={feature.title} className={landingFeatureCardVariants()}>
             <feature.icon className="size-5 text-primary" weight="regular" />
             <h3 className="text-base font-semibold text-foreground">{feature.title}</h3>
             <p className="text-xs text-muted-foreground leading-relaxed">{feature.description}</p>

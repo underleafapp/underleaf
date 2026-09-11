@@ -17,6 +17,8 @@ describe("motion system", () => {
 
   it("exposes shared duration and easing tokens", () => {
     expect(motionTokens.duration.standard).toBe(0.3)
+    expect(motionTokens.easing.inOut).toBe("easeInOut")
+    expect(motionTokens.easing.out).toEqual([0.25, 0.46, 0.45, 0.94])
     expect(motionTokens.easing.standard).toEqual([0.16, 1, 0.3, 1])
   })
 

@@ -4,6 +4,7 @@ import { Children, useEffect, useState } from "react"
 import type { Transition, Variants } from "motion/react"
 import { AnimatePresence, motion } from "motion/react"
 
+import { motionTokens, useReducedMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 const defaultVariants: Variants = {
@@ -45,7 +46,15 @@ export function TextFlip({
   onIndexChange,
 }: TextFlipProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
+  const reducedMotion = useReducedMotion()
   const items = Children.toArray(children)
+  const effectiveVariants = reducedMotion
+    ? {
+        ...variants,
+        initial: variants.animate,
+        exit: variants.animate,
+      }
+    : variants
 
   useEffect(() => {
     if (!play) return
@@ -66,11 +75,11 @@ export function TextFlip({
       <Component
         key={currentIndex}
         className={cn("inline-block", className)}
-        initial="initial"
+        initial={reducedMotion ? false : "initial"}
         animate="animate"
-        exit="exit"
-        transition={transition}
-        variants={variants}
+        exit={reducedMotion ? "animate" : "exit"}
+        transition={reducedMotion ? { duration: motionTokens.duration.instant } : transition}
+        variants={effectiveVariants}
       >
         {items[currentIndex]}
       </Component>

@@ -4,6 +4,7 @@ import * as React from "react"
 import type { Variants } from "motion/react"
 import { motion } from "motion/react"
 
+import { motionTokens, useReducedMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 export type ShimmeringTextProps = Omit<
@@ -29,6 +30,8 @@ export function ShimmeringText({
   className,
   ...props
 }: ShimmeringTextProps) {
+  const reducedMotion = useReducedMotion()
+  const animationStopped = isStopped || reducedMotion
   const createCharVariants = 
     (charIndex: number): Variants => ({
       running: {
@@ -39,14 +42,14 @@ export function ShimmeringText({
           repeatType: "loop" as const,
           repeatDelay: text.length * 0.05,
           delay: (charIndex * duration) / text.length,
-          ease: "easeInOut",
+          ease: motionTokens.easing.inOut,
         },
       },
       stopped: {
         color: "var(--color)",
         transition: {
-          duration: duration * 0.5,
-          ease: "easeOut",
+          duration: reducedMotion ? motionTokens.duration.instant : duration * 0.5,
+          ease: motionTokens.easing.out,
         },
       },
     })
@@ -65,7 +68,7 @@ export function ShimmeringText({
           key={i}
           className="inline-block whitespace-pre"
           initial="stopped"
-          animate={isStopped ? "stopped" : "running"}
+          animate={animationStopped ? "stopped" : "running"}
           variants={createCharVariants(i)}
           aria-hidden
         >
