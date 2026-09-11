@@ -113,7 +113,7 @@ export function createAgentEventStream(
     ): Promise<void> {
       if (terminalSent) return
       const event = createAgentEvent(context.sessionId, context.turnId, eventSeq + 1, type, payload)
-      await this.emit(event)
+      await this.send(event)
     },
 
     async heartbeat(): Promise<void> {
