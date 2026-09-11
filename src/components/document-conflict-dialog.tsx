@@ -11,7 +11,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { loadDocumentV2 } from '@/editor/document/storage'
 import { useDocumentStore } from '@/editor/document/store'
 import { plateToMarkdown } from '@/editor/export/markdown'
-import type { UnderleafDocument } from '@/editor/document/schema'
+import {
+  CURRENT_DOCUMENT_SCHEMA_REVISION,
+  toIsoTimestamp,
+  type UnderleafDocument,
+} from '@/editor/document/schema'
+import {
+  createDocumentConflict,
+  documentConflictCommands,
+  resolveDraftConflict,
+} from '@/editor/document/repository'
 import { copyText } from '@/lib/clipboard'
 
 interface DocumentConflictDialogProps {
@@ -20,10 +29,38 @@ interface DocumentConflictDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onReloadRemote: (document: UnderleafDocument, version: number) => void
+  onForkDraftIdChange?: (draftId: string) => void
 }
 
-export function DocumentConflictDialog({ editor, documentId, open, onOpenChange, onReloadRemote }: DocumentConflictDialogProps) {
+export function DocumentConflictDialog({ editor, documentId, open, onOpenChange, onReloadRemote, onForkDraftIdChange }: DocumentConflictDialogProps) {
   const [loading, setLoading] = React.useState(false)
+  const storedConflict = useDocumentStore((state) => state.documentConflict)
+
+  const getConflict = async () => {
+    const state = useDocumentStore.getState()
+    const local: UnderleafDocument = {
+      version: 2,
+      schemaRevision: CURRENT_DOCUMENT_SCHEMA_REVISION,
+      id: documentId,
+      title: state.title,
+      content: editor.children as UnderleafDocument['content'],
+      variables: state.variables,
+      publishing: state.publishing,
+      createdAt: state.createdAt ?? toIsoTimestamp(),
+      updatedAt: toIsoTimestamp(),
+    }
+    if (storedConflict?.documentId === documentId && storedConflict.remoteVersion !== undefined) return storedConflict
+    const remote = await loadDocumentV2(documentId, { retryNotFound: true })
+    return createDocumentConflict({
+      local: storedConflict?.documentId === documentId ? storedConflict.local : local,
+      ...(storedConflict?.documentId === documentId && storedConflict.localRevision !== undefined
+        ? { localRevision: storedConflict.localRevision }
+        : { localRevision: state.globalRevision }),
+      expectedVersion: storedConflict?.documentId === documentId ? storedConflict.expectedVersion : state.cloudVersion,
+      ...(remote.ok ? { remote: remote.document, remoteVersion: remote.cloudVersion } : {}),
+      source: 'dialog',
+    })
+  }
 
   const copyLocal = async () => {
     const ok = await copyText(plateToMarkdown(editor.children as Value))
@@ -47,9 +84,11 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
   const reloadRemote = async () => {
     setLoading(true)
     try {
-      const result = await loadDocumentV2(documentId)
-      if (!result.ok) throw new Error('The remote document could not be loaded.')
-      onReloadRemote(result.document, result.cloudVersion)
+      const conflict = await getConflict()
+      const result = await resolveDraftConflict(conflict, documentConflictCommands.reload())
+      if (result.type !== 'reloaded') throw new Error('The remote document could not be loaded.')
+      onReloadRemote(result.document, result.version)
+      useDocumentStore.getState().setDocumentConflict(null)
       onOpenChange(false)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not load the remote document')
@@ -58,16 +97,41 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
     }
   }
 
-  const keepEditingLocally = async () => {
+  const overwriteIfCurrent = async () => {
     setLoading(true)
     try {
-      const result = await loadDocumentV2(documentId)
-      if (result.ok) {
-        useDocumentStore.getState().setCloudVersion(result.cloudVersion)
-      }
+      const conflict = await getConflict()
+      if (conflict.remoteVersion === undefined) throw new Error('The current remote version could not be established.')
+      const result = await resolveDraftConflict(conflict, documentConflictCommands.overwriteIfCurrent(conflict.remoteVersion))
+      if (result.type !== 'overwritten') throw new Error('The local document could not be saved.')
+      const state = useDocumentStore.getState()
+      state.setCloudVersion(result.version)
+      state.markSaved(conflict.localRevision)
+      const afterSave = useDocumentStore.getState()
+      if (afterSave.globalRevision !== afterSave.savedRevision) afterSave.setSaveStatus('idle')
+      state.setDocumentConflict(null)
+      toast.success('Local changes saved over the remote version')
       onOpenChange(false)
-    } catch {
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not overwrite the remote document')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const forkLocalCopy = async () => {
+    setLoading(true)
+    try {
+      const conflict = await getConflict()
+      const result = await resolveDraftConflict(conflict, documentConflictCommands.fork())
+      if (result.type !== 'forked') throw new Error('The local copy could not be saved.')
+      // The original remains conflicted until the route switches to the new
+      // draft. The callback is the canonical route/identity handoff.
+      onForkDraftIdChange?.(result.filePath ?? result.document.id)
+      toast.success('Saved a local copy of the document')
       onOpenChange(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save a local copy')
     } finally {
       setLoading(false)
     }
@@ -85,7 +149,8 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
           <Button variant="outline" onClick={downloadLocal} className="justify-start gap-2"><DownloadSimpleIcon className="size-4" />Download local copy</Button>
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={keepEditingLocally} disabled={loading}>Keep editing locally</Button>
+          <Button variant="ghost" onClick={forkLocalCopy} disabled={loading}>Save local copy</Button>
+          <Button variant="outline" onClick={overwriteIfCurrent} disabled={loading}>Overwrite remote</Button>
           <Button onClick={reloadRemote} disabled={loading} className="gap-2"><ArrowClockwiseIcon className="size-4" />{loading ? 'Loading…' : 'Use remote version'}</Button>
         </DialogFooter>
       </DialogContent>

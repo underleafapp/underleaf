@@ -2,6 +2,7 @@ import { getApiUrl } from "@/lib/api-url"
 import { apiHeaders } from "@/editor/document/repository"
 import { isDesktop } from "@/lib/desktop-env"
 import { isLocalDocumentPath, loadLocalDocumentV2 } from "@/editor/document/storage"
+import { extractDraftText } from "@/editor/document/draft-meta"
 
 export type DraftPreviewKind = "heading" | "body" | "code" | "table" | "media" | "divider" | "meta"
 
@@ -16,10 +17,7 @@ export interface DraftPreview {
 }
 
 function textOf(node: unknown): string {
-  if (!node || typeof node !== "object") return ""
-  const value = node as { text?: unknown; children?: unknown }
-  if (typeof value.text === "string") return value.text
-  return Array.isArray(value.children) ? value.children.map(textOf).join("") : ""
+  return extractDraftText(node)
 }
 
 export async function loadDraftPreview(id: string): Promise<DraftPreview | null> {

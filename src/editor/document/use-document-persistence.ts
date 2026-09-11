@@ -6,6 +6,7 @@ import { logger } from "@/lib/client-logger"
 import { createOnlinePort } from "@/lib/browser-ports"
 import { captureSentryExceptionDeferred } from "@/lib/report-error"
 import { markPerformance } from "@/lib/performance"
+import { Analytics } from "@/lib/analytics"
 import {
   CURRENT_DOCUMENT_SCHEMA_REVISION,
   toIsoTimestamp,
@@ -28,6 +29,7 @@ import {
   type AutosaveState,
 } from "./autosave-state-machine"
 import type { DocumentPageLifecycleOptions } from "./use-document-page-lifecycle"
+import { createDocumentConflict } from "./document-conflict"
 
 export const CLOUD_SYNC_IDLE_MS = 3_000
 export const MAX_CLOUD_SYNC_INTERVAL_MS = 60_000
@@ -216,6 +218,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       revision: currentRevision,
     })
 
+    let remoteConflict: { document: UnderleafDocument; version: number } | undefined
     try {
       let result: { version: number; filePath?: string }
       let reconciledConflict = false
@@ -231,7 +234,10 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       } catch (error) {
         if (!(error instanceof DocumentStorageError && error.status === 409)) throw error
         const remote = await loadDocumentV2(document.id, { retryNotFound: true })
-        if (!remote.ok || !samePersistedDocument(document, remote.document)) throw error
+        if (!remote.ok || !samePersistedDocument(document, remote.document)) {
+          if (remote.ok) remoteConflict = { document: remote.document, version: remote.cloudVersion }
+          throw error
+        }
         result = await saveDocumentV2(document, {
           clientVersion: remote.cloudVersion,
           getClientVersion: () => remote.cloudVersion,
@@ -245,6 +251,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
 
       const current = useDocumentStore.getState()
+      current.setDocumentConflict(null)
       if (result.filePath) current.setFilePath(result.filePath)
       current.setCloudVersion(result.version)
       current.markSaved(currentRevision)
@@ -271,6 +278,17 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       if (saveGenerationRef.current !== currentGeneration) return
       if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
       const kind = failureKind(error)
+      if (kind === "conflict") {
+        const state = useDocumentStore.getState()
+        state.setDocumentConflict(createDocumentConflict({
+          local: document,
+          localRevision: currentRevision,
+          expectedVersion: state.cloudVersion,
+          ...(remoteConflict ? { remote: remoteConflict.document, remoteVersion: remoteConflict.version } : {}),
+          source: "save",
+        }))
+        Analytics.saveConflict()
+      }
       const next = transition({ type: "failed", kind, message: messageFor(error), now: Date.now() })
       useDocumentStore.getState().setSaveStatus(kind === "conflict" ? "conflict" : "error")
       logger.warn("[document] autosave failed", {

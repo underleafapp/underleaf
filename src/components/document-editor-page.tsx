@@ -113,20 +113,20 @@ export function DocumentEditorPage(props: DocumentEditorPageProps = {}) {
 
   return (
     <PlateDndProvider>
-      <DocumentEditor key={document.id} document={document} sessionId={props.sessionId} />
+      <DocumentEditor key={document.id} document={document} sessionId={props.sessionId} onDraftIdChange={props.onDraftIdChange} />
     </PlateDndProvider>
   );
 }
 
-function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; sessionId?: string | null }) {
+function DocumentEditor({ document, sessionId, onDraftIdChange }: { document: UseDocumentResult; sessionId?: string | null; onDraftIdChange?: (draftId: string) => void }) {
   return (
     <DocumentWorkspaceProvider>
-      <DocumentEditorSurface document={document} sessionId={sessionId} />
+      <DocumentEditorSurface document={document} sessionId={sessionId} onDraftIdChange={onDraftIdChange} />
     </DocumentWorkspaceProvider>
   );
 }
 
-function DocumentEditorSurface({ document, sessionId }: { document: UseDocumentResult; sessionId?: string | null }) {
+function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { document: UseDocumentResult; sessionId?: string | null; onDraftIdChange?: (draftId: string) => void }) {
   const navigate = useNavigate();
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
@@ -535,6 +535,7 @@ function DocumentEditorSurface({ document, sessionId }: { document: UseDocumentR
                 }
               }}
               onReloadRemote={handleReloadRemote}
+              onForkDraftIdChange={onDraftIdChange}
             />
           </Suspense>
         )}

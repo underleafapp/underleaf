@@ -6,6 +6,7 @@ import { KeyedOperationQueue } from "./operation-queue"
 import { CloudSnapshotRepository, type SnapshotRepository } from "./snapshot-repository"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "./schema"
 import { migrateDocumentToCurrent } from "./migration"
+import { mapDraftMeta } from "./draft-meta"
 
 const MAX_DOCUMENT_BODY_BYTES = 60_000
 
@@ -137,8 +138,11 @@ export class CloudDocumentRepository implements DocumentRepository {
     if (options.trashedOnly) url.searchParams.set("trash", "only")
     const response = await fetch(url.toString(), { headers: apiHeaders(), credentials: "same-origin" })
     if (!response.ok) return []
-    const data = await response.json() as { drafts?: DraftMeta[] }
-    return (data.drafts ?? []).sort((a, b) => b.updatedAt - a.updatedAt)
+    const data = await response.json() as { drafts?: unknown[] }
+    return (data.drafts ?? [])
+      .map(mapDraftMeta)
+      .filter((draft): draft is DraftMeta => draft !== null)
+      .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
   }
 
   async updateMetadata({ ids, starred, trashed }: DraftMetadataPatch): Promise<void> {

@@ -5,12 +5,28 @@ import type {
   DraftMetadataPatch,
   DocumentRepository,
 } from "./document-storage-types"
+import {
+  cloneWithFreshIds,
+  resolveDocumentConflict,
+  type DocumentConflict,
+  type DocumentConflictCommand,
+  type DocumentConflictResolution,
+} from "./document-conflict"
 
 export { apiHeaders } from "./cloud-document-transport"
 export type { DraftMeta, DraftMetaListOptions, DraftMetadataPatch, DocumentRepository } from "./document-storage-types"
+export { DRAFT_META_SCHEMA, deriveDraftPreviewText, draftMetaFromDocument, mapDraftMeta } from "./draft-meta"
 export { CloudDocumentRepository } from "./cloud-document-repository"
 export { ElectronFileDocumentRepository } from "./electron-file-document-repository"
 export { getDocumentRepository } from "./storage"
+export {
+  createDocumentConflict,
+  documentConflictCommands,
+  DocumentConflictResolutionError,
+  type DocumentConflict,
+  type DocumentConflictCommand,
+  type DocumentConflictResolution,
+} from "./document-conflict"
 
 export class DocumentRepositoryError extends Error {
   constructor(message: string, public readonly cause?: unknown) {
@@ -36,14 +52,14 @@ async function loadForMutation(repository: DocumentRepository, id: string) {
   throw new DocumentRepositoryError("Failed to load document")
 }
 
-export function cloneWithFreshIds(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(cloneWithFreshIds)
-  if (!value || typeof value !== "object") return value
-  const record = value as Record<string, unknown>
-  return Object.fromEntries(Object.entries(record).map(([key, child]) => [
-    key,
-    key === "id" && typeof child === "string" ? crypto.randomUUID() : cloneWithFreshIds(child),
-  ]))
+export { cloneWithFreshIds }
+
+/** Resolve a conflict through the selected repository's compare-and-swap boundary. */
+export async function resolveDraftConflict(
+  conflict: DocumentConflict,
+  command: DocumentConflictCommand,
+): Promise<DocumentConflictResolution> {
+  return resolveDocumentConflict(getDocumentRepository(), conflict, command)
 }
 
 export async function renameDraft(id: string, title: string): Promise<void> {
