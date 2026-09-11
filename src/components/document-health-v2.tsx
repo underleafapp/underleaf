@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { PlateEditor } from 'platejs/react'
 import {
   CheckCircleIcon,
@@ -13,33 +13,20 @@ import { Separator } from '@/components/ui/separator'
 import { useCompileStore } from '@/lib/compile-store'
 import { useDocumentStore } from '@/editor/document/store'
 import { cn } from '@/lib/utils'
-
-function useOnlineStatus(): boolean {
-  const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine)
-
-  useEffect(() => {
-    const handleOnline = () => setOnline(true)
-    const handleOffline = () => setOnline(false)
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
-    return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
-    }
-  }, [])
-
-  return online
-}
+import { useOnlineStatus } from '@/hooks/use-online-status'
+import type { OnlinePort } from '@/lib/browser-ports'
 
 export function DocumentHealthV2({
   editor,
   onRetrySave,
+  onlinePort,
 }: {
   editor: PlateEditor
   onRetrySave: () => void
+  onlinePort?: OnlinePort
 }) {
   const [open, setOpen] = useState(false)
-  const online = useOnlineStatus()
+  const online = useOnlineStatus(onlinePort)
   const saveStatus = useDocumentStore((state) => state.saveStatus)
   const isDirty = useDocumentStore((state) => state.globalRevision !== state.savedRevision)
   const compileError = useCompileStore((state) => state.error)

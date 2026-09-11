@@ -1,20 +1,23 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, beforeEach } from "vitest"
 import { render, screen } from "@testing-library/react"
 import { OfflineBanner } from "./offline-banner"
+import { createFakeOnlinePort } from "@/test/fake-online-port"
 
 describe("OfflineBanner", () => {
+  const onlinePort = createFakeOnlinePort(true)
+
   beforeEach(() => {
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true)
+    onlinePort.setOnline(true)
   })
 
   it("does not render when online", () => {
-    const { container } = render(<OfflineBanner />)
+    const { container } = render(<OfflineBanner onlinePort={onlinePort} />)
     expect(container.firstChild).toBeNull()
   })
 
   it("renders when offline", () => {
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-    render(<OfflineBanner />)
+    onlinePort.setOnline(false)
+    render(<OfflineBanner onlinePort={onlinePort} />)
     expect(screen.getByText(/offline/i)).toBeInTheDocument()
   })
 })
