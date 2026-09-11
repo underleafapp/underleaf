@@ -3,8 +3,9 @@
 import * as React from "react"
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
-import { CursorIcon, XIcon } from "@phosphor-icons/react"
+import { ArrowLeftIcon, ClockCounterClockwiseIcon, CursorIcon, PlusIcon, XIcon } from "@phosphor-icons/react"
 import { AgentChat, type PlateAgentOperation } from "@/components/agent-chat"
+import { ChatHistoryPanel } from "@/components/chat-history-panel"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { useDocumentStore } from "@/editor/document/store"
@@ -44,6 +45,7 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
   const cloudVersion = useDocumentStore((state) => state.cloudVersion)
   const [status, setStatus] = React.useState<"idle" | "thinking" | "waiting" | "compiling">("idle")
   const [sessionId, setSessionId] = React.useState<string | null>(requestedSessionId ?? null)
+  const [historyOpen, setHistoryOpen] = React.useState(false)
 
   React.useEffect(() => {
     if (requestedSessionId === undefined) return
@@ -62,6 +64,16 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
       void queryClient.invalidateQueries({ queryKey: ["chat-sessions"] })
     }
   }, [queryClient])
+
+  const handleNewChat = React.useCallback(() => {
+    setHistoryOpen(false)
+    handleSessionIdChange(null)
+  }, [handleSessionIdChange])
+
+  const handleSelectHistory = React.useCallback((nextSessionId: string) => {
+    setHistoryOpen(false)
+    handleSessionIdChange(nextSessionId)
+  }, [handleSessionIdChange])
 
   const applyOperation = React.useCallback((operation: PlateAgentOperation) => {
     const topLevel = editor.children as Value
@@ -183,60 +195,74 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
 
   const render = (isMobile = false) => (
     <div className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl bg-background dark:bg-sidebar">
-      {!contentOnly && <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2.5"><div className="flex items-center gap-2"><CursorIcon weight="fill" className="size-4 text-primary" /><span className="text-xs font-semibold">AI Agent</span><span className="text-[10px] text-muted-foreground">{status === "thinking" ? "Thinking…" : status === "compiling" ? "Compiling…" : ""}</span></div><Button variant="ghost" size="icon-xs" onClick={() => isMobile ? onMobileOpenChange?.(false) : onOpenChange(false)} aria-label="Close AI agent"><XIcon className="size-3.5" /></Button></div>}
-      <AgentChat
-        editor={editor}
-        saveNow={saveNow}
-        saveBarrier={saveBarrier}
-        sessionId={sessionId}
-        onSessionIdChange={handleSessionIdChange}
-        content={editor.children as Value}
-        title={title}
-        publishing={publishing}
-        variables={variables}
-        onOperation={applyOperation}
-        onStateSnapshot={applySnapshot}
-        onTitleChange={setTitle}
-        onPublishingChange={setPublishing}
-        onVariablesChange={setVariables}
-        documentRevision={contentRevision}
-        documentCloudVersion={cloudVersion}
-        onStatusChange={handleAgentStatusChange}
-        onComplete={(nextTitle, nextPublishing, nextContent, nextVariables) => compile(nextTitle, nextPublishing, nextContent, nextVariables)}
-        draftId={draftId}
-        embedded
-        active={isMobile ? Boolean(mobileOpen) : open}
-        hideTrigger
-      />
+      <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-3 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          {historyOpen ? (
+            <Button type="button" variant="ghost" size="icon-xs" onClick={() => setHistoryOpen(false)} aria-label="Back to chat" title="Back to chat">
+              <ArrowLeftIcon className="size-3.5" />
+            </Button>
+          ) : (
+            <CursorIcon weight="fill" className="size-4 shrink-0 text-primary" />
+          )}
+          <span className="truncate text-xs font-semibold">{historyOpen ? "Chat history" : "AI Agent"}</span>
+          {!historyOpen && <span className="text-[10px] text-muted-foreground">{status === "thinking" ? "Thinking…" : status === "compiling" ? "Compiling…" : ""}</span>}
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {!historyOpen && (
+            <Button type="button" variant="ghost" size="icon-xs" onClick={() => setHistoryOpen(true)} aria-label="Chat history" title="Chat history">
+              <ClockCounterClockwiseIcon className="size-3.5" />
+            </Button>
+          )}
+          <Button type="button" variant="ghost" size="icon-xs" onClick={handleNewChat} aria-label="New chat" title="New chat">
+            <PlusIcon className="size-3.5" />
+          </Button>
+          {!contentOnly && (
+            <Button type="button" variant="ghost" size="icon-xs" onClick={() => isMobile ? onMobileOpenChange?.(false) : onOpenChange(false)} aria-label="Close AI agent" title="Close AI agent">
+              <XIcon className="size-3.5" />
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className={cn("min-h-0 flex-1", historyOpen ? "hidden" : "flex")}>
+        <AgentChat
+          editor={editor}
+          saveNow={saveNow}
+          saveBarrier={saveBarrier}
+          sessionId={sessionId}
+          onSessionIdChange={handleSessionIdChange}
+          content={editor.children as Value}
+          title={title}
+          publishing={publishing}
+          variables={variables}
+          onOperation={applyOperation}
+          onStateSnapshot={applySnapshot}
+          onTitleChange={setTitle}
+          onPublishingChange={setPublishing}
+          onVariablesChange={setVariables}
+          documentRevision={contentRevision}
+          documentCloudVersion={cloudVersion}
+          onStatusChange={handleAgentStatusChange}
+          onComplete={(nextTitle, nextPublishing, nextContent, nextVariables) => compile(nextTitle, nextPublishing, nextContent, nextVariables)}
+          draftId={draftId}
+          embedded
+          active={isMobile ? Boolean(mobileOpen) : open}
+          hideTrigger
+        />
+      </div>
+      <div className={cn("min-h-0 flex-1", historyOpen ? "flex" : "hidden")}>
+        <ChatHistoryPanel
+          draftId={draftId}
+          activeSessionId={sessionId}
+          onSelectSession={handleSelectHistory}
+          onNewChat={handleNewChat}
+        />
+      </div>
     </div>
   )
 
   if (contentOnly) return (
     <div className={cn("flex h-full w-full min-h-0 flex-col overflow-hidden bg-transparent", className)}>
-      <AgentChat
-        editor={editor}
-        saveNow={saveNow}
-        saveBarrier={saveBarrier}
-        sessionId={sessionId}
-        onSessionIdChange={handleSessionIdChange}
-        content={editor.children as Value}
-        title={title}
-        publishing={publishing}
-        variables={variables}
-        onOperation={applyOperation}
-        onStateSnapshot={applySnapshot}
-        onTitleChange={setTitle}
-        onPublishingChange={setPublishing}
-        onVariablesChange={setVariables}
-        documentRevision={contentRevision}
-        documentCloudVersion={cloudVersion}
-        onStatusChange={handleAgentStatusChange}
-        onComplete={(nextTitle, nextPublishing, nextContent, nextVariables) => compile(nextTitle, nextPublishing, nextContent, nextVariables)}
-        draftId={draftId}
-        embedded
-        active={open}
-        hideTrigger
-      />
+      {render()}
     </div>
   )
   return <>
