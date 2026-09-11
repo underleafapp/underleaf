@@ -35,4 +35,33 @@ describe("agent recovery transitions", () => {
     const result = agentReducer(waiting, { type: "APPLY_RECOVERY", payload: { ...recovery("waiting_user"), messages: [{ id: "q", role: "assistant", displayKind: "question", content: { question: "Which font?" } }] } })
     expect(result.messages[0].text).toBe("Which font?")
   })
+
+  it("holds completion text until the document commit settles", () => {
+    const finished = agentReducer(
+      { ...initialAgentState, phase: "running", activeTurnId: "turn", lastEventId: 1 },
+      {
+        type: "APPLY_SSE_EVENT",
+        event: {
+          protocolVersion: 3,
+          sessionId: "session",
+          turnId: "turn",
+          eventId: 2,
+          type: "turn_finished",
+          outcome: "completed",
+          message: "Added the code",
+        },
+      },
+    )
+    expect(finished.messages).toHaveLength(0)
+    expect(finished.pendingCompletionMessage?.text).toBe("Added the code")
+
+    const committing = agentReducer(finished, { type: "BEGIN_COMMIT" })
+    expect(committing.phase).toBe("committing")
+    expect(committing.currentActivity?.message).toMatch(/Applying and saving/)
+
+    const settled = agentReducer(committing, { type: "SETTLE_TURN" })
+    expect(settled.phase).toBe("idle")
+    expect(settled.messages.at(-1)?.text).toBe("Added the code")
+    expect(settled.pendingCompletionMessage).toBeNull()
+  })
 })

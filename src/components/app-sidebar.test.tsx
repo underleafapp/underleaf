@@ -119,6 +119,7 @@ describe("AppSidebar", () => {
     renderSidebar()
     expect(screen.getByText("Underleaf")).toBeDefined()
     expect(screen.getByRole("button", { name: /All Documents/i })).toBeDefined()
+    expect(screen.getByRole("button", { name: /^Trash$/i })).toBeDefined()
     expect(screen.getByRole("link", { name: /Help Center/i })).toBeDefined()
     expect(screen.getByRole("link", { name: /Privacy/i })).toBeDefined()
     expect(screen.getByRole("button", { name: /Templates/i })).toBeDefined()
@@ -341,6 +342,25 @@ describe("AppSidebar", () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it("labels the section Recents and limits it to five documents", async () => {
+    mocks.loadDraftMetas.mockResolvedValueOnce([
+      { id: "d1", title: "Document 1", updatedAt: 600, nodeCount: 0 },
+      { id: "d2", title: "Document 2", updatedAt: 500, nodeCount: 0 },
+      { id: "d3", title: "Document 3", updatedAt: 400, nodeCount: 0 },
+      { id: "d4", title: "Document 4", updatedAt: 300, nodeCount: 0 },
+      { id: "d5", title: "Document 5", updatedAt: 200, nodeCount: 0 },
+      { id: "d6", title: "Document 6", updatedAt: 100, nodeCount: 0 },
+    ])
+
+    renderSidebar()
+
+    await waitFor(() => {
+      expect(screen.getByText("Recents")).toBeDefined()
+      expect(screen.getByText("Document 5")).toBeDefined()
+    })
+    expect(screen.queryByText("Document 6")).toBeNull()
+  })
+
   it("highlights the active draft when activeDraftId matches", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
@@ -413,7 +433,7 @@ describe("AppSidebar", () => {
     })
   })
 
-  it("moves a document to trash and restores it", async () => {
+  it("moves a document to trash and links to the dedicated trash page", async () => {
     renderSidebar()
     await waitFor(() => {
       expect(screen.getByText("Meeting Notes")).toBeDefined()
@@ -429,24 +449,11 @@ describe("AppSidebar", () => {
       expect(mocks.updateDraftMetadata).toHaveBeenCalledWith({ ids: ["d2"], starred: false, trashed: true })
     })
 
-    // Should appear in Trash section
-    await waitFor(() => {
-      const trashSection = screen.getByRole("button", { name: /^Trash/i })
-      expect(trashSection).toBeDefined()
-    })
-
-    // Expand trash section
-    const trashSectionBtn = screen.getByRole("button", { name: /^Trash/i })
-    fireEvent.click(trashSectionBtn)
-
-    // Find restore button
-    const restoreBtn = await screen.findByRole("button", { name: /Restore Meeting Notes/i })
-    fireEvent.click(restoreBtn)
-
-    // Meeting Notes should be back in recent documents
-    await waitFor(() => {
-      expect(screen.getByText("Meeting Notes")).toBeDefined()
-    })
+    // Trash is a dedicated page, not an inline sidebar section.
+    expect(screen.getByRole("button", { name: /^Trash$/i })).toBeDefined()
+    expect(screen.queryByRole("button", { name: /Restore Meeting Notes/i })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: /^Trash$/i }))
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/trash" })
   })
 
   it("resizes sidebar when resizer is dragged and resets on double click", () => {

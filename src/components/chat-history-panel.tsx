@@ -36,7 +36,7 @@ function SessionRow({ session, active, onSelect }: { session: SessionListItem; a
       onClick={onSelect}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer",
+        "flex min-w-0 w-full items-center gap-3 overflow-hidden rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer",
         active
           ? "bg-accent text-foreground"
           : "text-foreground/80 hover:bg-accent/60 hover:text-foreground",
@@ -55,13 +55,13 @@ export function ChatHistoryPanel({ draftId, activeSessionId, onSelectSession }: 
   const { data: sessions = [], isLoading, isError, refetch } = useChatSessions(draftId)
 
   return (
-    <section aria-label="Chat history" className="flex min-h-0 flex-1 flex-col">
+    <section aria-label="Chat history" className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
       <div className="shrink-0 px-4 pb-3 pt-3">
         <h2 className="text-sm font-semibold text-foreground">Chat history</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Conversations for this document</p>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+      <div className="min-h-0 w-full min-w-0 flex-1 overflow-y-auto px-2 pb-3">
         {isLoading ? (
           <div className="flex items-center justify-center gap-2 px-3 py-8 text-xs text-muted-foreground" role="status">
             <SpinnerGapIcon className="size-3.5 animate-spin" />
@@ -82,7 +82,7 @@ export function ChatHistoryPanel({ draftId, activeSessionId, onSelectSession }: 
             <p className="max-w-[18rem] text-xs leading-relaxed text-muted-foreground">Start a conversation with the agent and it will appear here.</p>
           </div>
         ) : (
-          <div className="space-y-0.5">
+          <div className="min-w-0 space-y-0.5">
             {sessions.map((session) => (
               <SessionRow
                 key={session.id}

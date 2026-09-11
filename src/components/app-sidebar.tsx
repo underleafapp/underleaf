@@ -9,6 +9,7 @@ import {
   QuestionIcon,
   FileTextIcon,
   HouseSimpleIcon,
+  TrashIcon,
   ShieldIcon,
   GearSixIcon,
   PlusIcon,
@@ -45,7 +46,6 @@ import {
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import { useChatSessions } from "@/hooks/use-chat-sessions"
 import {
-  deleteDrafts,
   renameDraft,
   duplicateDraft,
   updateDraftMetadata,
@@ -61,15 +61,10 @@ import {
   toggleDraftPinned,
   getTrashedDrafts,
   moveToTrash as moveToTrashStorage,
-  restoreFromTrash as restoreFromTrashStorage,
-  removeFromTrash as removeFromTrashStorage,
-  emptyTrash as emptyTrashStorage,
-  type TrashedDraftMeta,
 } from "@/lib/sidebar-storage"
 import { SidebarResizer } from "./sidebar/sidebar-resizer"
 import { SidebarSection } from "./sidebar/sidebar-section"
 import { SidebarDocItem, getDocIconColor } from "./sidebar/sidebar-doc-item"
-import { SidebarTrash } from "./sidebar/sidebar-trash"
 import type { SessionListItem } from "@/types/session"
 import type { ReactNode } from "react"
 import { lazy, Suspense, useMemo, useState, useRef, useCallback, useEffect } from "react"
@@ -93,6 +88,7 @@ export interface AppSidebarProps {
 
 const NAV_ITEMS = [
   { to: "/home" as const, label: "All Documents", icon: HouseSimpleIcon },
+  { to: "/trash" as const, label: "Trash", icon: TrashIcon },
 ]
 
 export function AppSidebar({
@@ -125,14 +121,14 @@ export function AppSidebar({
   // web state below comes exclusively from the draft metadata query.
   const desktop = isDesktop()
   const [desktopPinnedIds, setDesktopPinnedIds] = useState<string[]>(() => desktop ? getPinnedDraftIds() : [])
-  const [desktopTrashedList, setDesktopTrashedList] = useState<TrashedDraftMeta[]>(() => desktop ? getTrashedDrafts() : [])
+  const [desktopTrashedIds, setDesktopTrashedIds] = useState<string[]>(() => desktop ? getTrashedDrafts().map((draft) => draft.id) : [])
 
   // Refresh desktop-only metadata on focus.
   useEffect(() => {
     const handleFocus = () => {
       if (desktop) {
         setDesktopPinnedIds(getPinnedDraftIds())
-        setDesktopTrashedList(getTrashedDrafts())
+        setDesktopTrashedIds(getTrashedDrafts().map((draft) => draft.id))
       }
     }
     window.addEventListener("focus", handleFocus)
@@ -141,28 +137,9 @@ export function AppSidebar({
 
   const { data: draftMetas = [] } = useDraftMetas()
   const { data: chatSessions = [] } = useChatSessions()
-  const { data: trashedDraftMetas = [] } = useDraftMetas({ trashedOnly: true, enabled: !desktop })
-
-  const trashedList = useMemo<TrashedDraftMeta[]>(() => {
-    if (desktop) return desktopTrashedList
-    return trashedDraftMetas
-      .filter((draft) => draft.trashed === true || draft.isTrashed === true)
-      .map((draft) => ({
-        id: draft.id,
-        title: draft.title || "Untitled",
-        updatedAt: draft.updatedAt,
-        nodeCount: draft.nodeCount,
-        deletedAt: draft.deletedAt ?? draft.trashedAt ?? draft.updatedAt,
-      }))
-  }, [desktop, desktopTrashedList, trashedDraftMetas])
-
-  // The ordinary web list excludes trashed rows server-side. Keep this guard
-  // so the sidebar remains correct while an optimistic metadata update is in
-  // flight and for older desktop listing responses.
-  const trashedIdSet = useMemo(() => new Set(trashedList.map((t) => t.id)), [trashedList])
   const activeDrafts = useMemo(
-    () => draftMetas.filter((d) => !trashedIdSet.has(d.id) && d.trashed !== true && d.isTrashed !== true),
-    [draftMetas, trashedIdSet]
+    () => draftMetas.filter((d) => !desktopTrashedIds.includes(d.id) && d.trashed !== true && d.isTrashed !== true),
+    [desktopTrashedIds, draftMetas]
   )
   const chatSessionsByDraftId = useMemo(() => {
     const map = new Map<string, SessionListItem[]>()
@@ -346,7 +323,7 @@ export function AppSidebar({
     if (desktop) {
       moveToTrashStorage(d)
       setDesktopPinnedIds(getPinnedDraftIds())
-      setDesktopTrashedList(getTrashedDrafts())
+      setDesktopTrashedIds(getTrashedDrafts().map((draft) => draft.id))
       toast.success("Document moved to trash")
     } else {
       metadataMutation.mutate({ ids: [d.id], starred: false, trashed: true })
@@ -354,50 +331,6 @@ export function AppSidebar({
     }
     if (currentDraftId === d.id) {
       navigate({ to: "/home" })
-    }
-  }
-
-  const handleRestoreFromTrash = (id: string) => {
-    if (desktop) {
-      const restored = restoreFromTrashStorage(id)
-      setDesktopTrashedList(getTrashedDrafts())
-      if (restored) toast.success("Document restored")
-      return
-    }
-    metadataMutation.mutate({ ids: [id], trashed: false })
-    toast.success("Document restored")
-  }
-
-  const handlePermanentDelete = async (id: string) => {
-    try {
-      if (desktop) {
-        removeFromTrashStorage(id)
-        setDesktopTrashedList(getTrashedDrafts())
-      }
-      await deleteDrafts([id])
-      queryClient.setQueryData<DraftMeta[]>(["draft-metas"], (prev) =>
-        prev?.filter((item) => item.id !== id) ?? prev
-      )
-      void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
-      toast.success("Document deleted permanently")
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete document")
-    }
-  }
-
-  const handleEmptyTrash = async () => {
-    const ids = desktop ? emptyTrashStorage() : trashedList.map((draft) => draft.id)
-    if (desktop) setDesktopTrashedList([])
-    if (ids.length === 0) return
-    try {
-      await deleteDrafts(ids)
-      queryClient.setQueryData<DraftMeta[]>(["draft-metas"], (prev) =>
-        prev?.filter((item) => !ids.includes(item.id)) ?? prev
-      )
-      void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
-      toast.success("Trash emptied")
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to empty trash")
     }
   }
 
@@ -687,7 +620,7 @@ export function AppSidebar({
 
       <div className="border-t border-border/40 mx-3 my-1" />
 
-      {/* Scrollable Center Section: Search Results OR Favorites, Recents, Trash & Children */}
+      {/* Scrollable Center Section: Search Results OR Favorites, Recents & Children */}
       <div className="flex-1 overflow-y-auto space-y-2 px-3 pt-1">
         {showGlobalResults ? (
           <div className="py-1 space-y-3">
@@ -771,11 +704,11 @@ export function AppSidebar({
             )}
 
 
-            {/* 📄 Documents are the project-level items; chats live beneath them. */}
+            {/* 📄 Recent documents are the project-level items; chats live beneath them. */}
             {recentDrafts.length > 0 && (
               <SidebarSection
                 id="recents"
-                title="Documents"
+                title="Recents"
                 defaultOpen={true}
                 action={
                   <button
@@ -789,7 +722,7 @@ export function AppSidebar({
                   </button>
                 }
               >
-                {recentDrafts.slice(0, 20).map((d, index) => (
+                {recentDrafts.slice(0, 5).map((d, index) => (
                   <SidebarDocItem
                     key={d.id}
                     doc={d}
@@ -814,14 +747,6 @@ export function AppSidebar({
                 ))}
               </SidebarSection>
             )}
-
-            {/* 🗑️ Trash & Recovery Section */}
-            <SidebarTrash
-              trashed={trashedList}
-              onRestore={handleRestoreFromTrash}
-              onPermanentDelete={handlePermanentDelete}
-              onEmptyTrash={handleEmptyTrash}
-            />
 
             {children}
           </>

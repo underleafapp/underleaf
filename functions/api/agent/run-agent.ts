@@ -2,7 +2,7 @@ import type { Env, StreamChunk, DocumentContent, PublishingSettings, VariableDef
 import type { BudgetReservation } from "../utils/budget"
 import type { Logger } from "../utils/logger"
 import { sanitizeMessages, boundProviderMessages, buildDocumentManifest } from "./messages"
-import { streamOpenAI, streamGemini, resolveAgentModelCandidates, normalizeAgentModelError } from "./model"
+import { streamOpenAI, streamGemini, resolveAgentModelCandidates, normalizeAgentModelError, verifyDocumentState } from "./model"
 import { TOOL_DEFINITIONS, executeTool, validateToolBatch, applyAgentResume, type AgentResumeInput, type ToolResult } from "./tools"
 import { computeAgentDocumentDigest, validateAgentState } from "./document"
 import { hydrateImageReferences } from "./media"
@@ -21,6 +21,7 @@ import { settleBudget } from "../utils/budget"
 import { SYSTEM_PROMPT } from "./prompts"
 import type { AgentSseWriter } from "./stream"
 import type { CanonicalAttachment, DocumentSnapshotV2 } from "../../../src/types/agent-protocol"
+import { hasExplicitNoChangeOutcome, isLikelyMutationRequest, summarizeDocumentDiff, type DocumentDiff } from "./integrity"
 
 const MAX_STEPS = 16
 
@@ -32,9 +33,45 @@ export interface StagedSnapshotPayload {
   cloudVersion: number
   digest: string
   initialContent?: DocumentContent
+  initialTitle?: string
+  initialPublishing?: PublishingSettings
+  initialVariables?: VariableDefinition[]
+  userRequest?: string
   initialDigest?: string
   compiledDigest?: string
   compileAttempts?: number
+}
+
+function initialStateForSnapshot(snapshot: StagedSnapshotPayload): {
+  content: DocumentContent
+  title: string
+  publishing: PublishingSettings
+  variables: VariableDefinition[]
+} {
+  return {
+    content: snapshot.initialContent ?? snapshot.content,
+    title: snapshot.initialTitle ?? snapshot.title,
+    publishing: snapshot.initialPublishing ?? snapshot.publishing,
+    variables: snapshot.initialVariables ?? snapshot.variables,
+  }
+}
+
+function currentStateForSnapshot(snapshot: StagedSnapshotPayload): {
+  content: DocumentContent
+  title: string
+  publishing: PublishingSettings
+  variables: VariableDefinition[]
+} {
+  return {
+    content: snapshot.content,
+    title: snapshot.title,
+    publishing: snapshot.publishing,
+    variables: snapshot.variables,
+  }
+}
+
+function diffForSnapshot(snapshot: StagedSnapshotPayload): DocumentDiff {
+  return summarizeDocumentDiff(initialStateForSnapshot(snapshot), currentStateForSnapshot(snapshot))
 }
 
 export async function saveStagedSnapshotToR2(
@@ -221,6 +258,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
   let stagedSnapshot: StagedSnapshotPayload
   let providerMessages: any[] = []
+  let turnUserRequest = userPrompt || ""
 
   // 2. Hydrate or initialize staged snapshot & provider messages
   if (resumeInput) {
@@ -270,6 +308,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       return
     }
     stagedSnapshot = loadedSnapshot
+    turnUserRequest = userPrompt || loadedSnapshot.userRequest || ""
 
     // Waiting turns always resume from their own checkpoint. The session-level
     // provider reference belongs to the previously completed turn and is only
@@ -390,6 +429,10 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       digest,
       initialDigest: digest,
       initialContent: initialContent,
+      initialTitle,
+      initialPublishing,
+      initialVariables,
+      userRequest: userPrompt || "",
     }
 
     await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
@@ -438,6 +481,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
     const loadedFromR2 = await loadStagedSnapshotFromR2(env.DATA_BUCKET, userId, sessionId, turnId)
     if (loadedFromR2) {
       stagedSnapshot = loadedFromR2
+      turnUserRequest = userPrompt || loadedFromR2.userRequest || ""
       if (params.providerContextRef) {
         const pastContext = await loadProviderContextFromR2(env.DATA_BUCKET, params.providerContextRef)
         if (pastContext && Array.isArray(pastContext)) {
@@ -784,8 +828,22 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
           const needsCompile = call.name === "complete"
             && currentDigest !== (stagedSnapshot.initialDigest ?? baseDraftDigest)
             && currentDigest !== stagedSnapshot.compiledDigest
+          const completeChanges = call.name === "complete" && Array.isArray(call.args.changesMade)
+            ? call.args.changesMade.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+            : []
+          const isNoOpCompletion = call.name === "complete"
+            && currentDigest === (stagedSnapshot.initialDigest ?? baseDraftDigest)
+          const noOpCompletionError = isNoOpCompletion && completeChanges.length > 0
+            ? "complete claimed changes, but the staged document digest is unchanged. Retry the requested edit and only call complete after a successful mutation."
+            : isNoOpCompletion
+              && isLikelyMutationRequest(turnUserRequest)
+              && !hasExplicitNoChangeOutcome(call.args)
+              ? "complete would finish a mutation request with no document changes. Retry the edit, or explicitly state in validation/message that no change was necessary."
+              : undefined
           const res: ToolResult = batchFailed
             ? { toolName: call.name, success: false, error: "An earlier operation in this batch failed. Read the document and retry the remaining operations." }
+            : noOpCompletionError
+              ? { toolName: call.name, success: false, error: noOpCompletionError }
             : needsCompile
               ? { toolName: call.name, success: false, error: "Compile the edited document with compileDocument and fix any errors before calling complete." }
               : executeTool(call.name, call.args, pseudoSession, JSON.stringify(stagedSnapshot.initialContent ?? stagedSnapshot.content))
@@ -810,7 +868,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             } else {
               await writer.sendEvent("activity", {
                 kind: "edit",
-                message: `Applied ${call.name} to document`,
+                message: `Prepared ${call.name} in the staged document`,
               })
             }
           }
@@ -849,6 +907,56 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             }),
           }
           await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
+
+          // Deterministic digest checks above prevent false-success no-ops.
+          // The existing critic is a secondary request-vs-document check for
+          // semantic misses (wrong section, omitted code, etc.); it fails open
+          // on provider errors and can never replace the digest guard.
+          if (controlCallRequested?.type === "complete" && turnUserRequest.trim()) {
+            const candidate = modelCandidates[0]
+            if (candidate?.apiKeys[0]) {
+              const diff = diffForSnapshot(stagedSnapshot)
+              await writer.sendEvent("activity", {
+                kind: "status",
+                message: "Verifying the staged document...",
+              }).catch(() => undefined)
+
+              let verification: { ok: boolean; issues: string[] } | null = null
+              try {
+                verification = await verifyDocumentState(
+                  candidate.provider,
+                  env,
+                  turnUserRequest,
+                  diff.summary,
+                  buildDocumentManifest(stagedSnapshot.content),
+                  candidate.apiKeys[0],
+                  undefined,
+                  (usedTokens) => { tokens += usedTokens },
+                )
+              } catch (error) {
+                logger.warn("[agent worker] final document critic failed open", {
+                  turnId,
+                  error: error instanceof Error ? error.message : String(error),
+                })
+              }
+
+              if (verification && !verification.ok) {
+                const issues = verification.issues.join("; ") || "The final document did not satisfy the request."
+                const result = toolResults.find((item) => item.toolCallId === controlCallRequested?.call.toolCallId)
+                if (result) {
+                  result.output = {
+                    type: "json",
+                    value: { ok: false, error: `Final document verification failed: ${issues}` },
+                  }
+                }
+                controlCallRequested = null
+                await writer.sendEvent("activity", {
+                  kind: "warning",
+                  message: "The final document needs another edit; asking the agent to repair it.",
+                }).catch(() => undefined)
+              }
+            }
+          }
         } else {
           // Revert pseudoSession to previous valid stagedSnapshot
           pseudoSession.content = JSON.parse(JSON.stringify(stagedSnapshot.content))
@@ -996,7 +1104,13 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
           if (controlCallRequested.type === "complete") {
             const completeArgs = controlCallRequested.call.args
-            const message = String(completeArgs.message || "Edits completed successfully.")
+            const modelMessage = String(completeArgs.message || "Edits completed successfully.")
+            const actualDiff = diffForSnapshot(stagedSnapshot)
+            const message = actualDiff.changed
+              ? `${modelMessage}\n\nVerified changes: ${actualDiff.summary}`
+              : /^no document changes were applied\b/i.test(modelMessage.trim())
+                ? modelMessage
+                : `No document changes were applied. ${modelMessage}`
             const checkpointKey = await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
             const providerContextKey = await saveProviderContextToR2(env.DATA_BUCKET, userId, sessionId, turnId, providerMessages)
 
