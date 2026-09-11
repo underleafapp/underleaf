@@ -1,8 +1,11 @@
 import { useState, useCallback, useEffect } from "react"
 import { mapDraftMeta, type DraftMeta } from "@/editor/document/repository"
 import { useAuthStore } from "@/lib/auth-store"
+import { createStoragePort, type StoragePort } from "@/lib/browser-ports"
 
 const SIDEBAR_WIDTH_KEY = "underleaf:sidebar-width"
+const WORKSPACE_WIDTH_KEY = "underleaf:workspace-width"
+const LEFT_WORKSPACE_WIDTH_KEY = "underleaf:left-workspace-width"
 const SIDEBAR_FAVORITES_KEY = "underleaf:sidebar-favorites"
 const SIDEBAR_TRASH_KEY = "underleaf:sidebar-trash"
 const SIDEBAR_SECTIONS_KEY = "underleaf:sidebar-sections"
@@ -14,7 +17,6 @@ export const DEFAULT_SIDEBAR_WIDTH = 260
 export const MIN_SIDEBAR_WIDTH = 220
 export const MAX_SIDEBAR_WIDTH = 420
 
-export const WORKSPACE_WIDTH_KEY = "underleaf:workspace-width"
 export const DEFAULT_WORKSPACE_WIDTH = 512
 export const MIN_WORKSPACE_WIDTH = 340
 export const MAX_WORKSPACE_WIDTH = 1200
@@ -23,7 +25,11 @@ export type SidebarStorageScope =
   | { kind: "account"; id: string }
   | { kind: "anonymous"; id: string }
 
-/** Resolve identity once at the storage boundary; consumers never build keys. */
+export type TrashedDraftMeta = Pick<DraftMeta, "id" | "title" | "updatedAt" | "nodeCount"> & {
+  deletedAt: number
+}
+
+/** Resolve identity once at the storage boundary; callers never construct keys. */
 export function resolveSidebarStorageScope(): SidebarStorageScope {
   try {
     const state = useAuthStore.getState()
@@ -34,64 +40,183 @@ export function resolveSidebarStorageScope(): SidebarStorageScope {
   }
 }
 
-function scopedKey(baseKey: string, scope: SidebarStorageScope): string {
-  return `${baseKey}:${SIDEBAR_STORAGE_VERSION}:${scope.kind}:${scope.id}`
+type SidebarStorageValues = {
+  sidebarWidth: number
+  workspaceWidth: number
+  leftWorkspaceWidth: number
+  pinnedDraftIds: string[]
+  trashedDrafts: TrashedDraftMeta[]
+  sectionState: Record<string, boolean>
+  sidebarVisibility: boolean
 }
 
-function migrateLegacyValue(baseKey: string, scope: SidebarStorageScope): string | null {
-  if (typeof localStorage === "undefined") return null
+type SidebarStorageKey<Name extends keyof SidebarStorageValues> = {
+  readonly name: Name
+  readonly legacyKey: string
+  readonly decode: (raw: string) => SidebarStorageValues[Name] | null
+}
+
+const STORAGE_KEY_NAMES = [
+  "sidebarWidth",
+  "workspaceWidth",
+  "leftWorkspaceWidth",
+  "pinnedDraftIds",
+  "trashedDrafts",
+  "sectionState",
+  "sidebarVisibility",
+] as const satisfies readonly (keyof SidebarStorageValues)[]
+
+function parseJson(raw: string): unknown {
   try {
-    const scoped = scopedKey(baseKey, scope)
-    if (localStorage.getItem(scoped) !== null) return localStorage.getItem(scoped)
-    const legacyScoped = localStorage.getItem(`${baseKey}:${scope.id}`)
-    if (legacyScoped !== null) {
-      localStorage.setItem(scoped, legacyScoped)
-      return legacyScoped
-    }
-    if (scope.kind !== "anonymous") return null
-    const marker = localStorage.getItem(SIDEBAR_STORAGE_MIGRATION_KEY)
-    const legacy = localStorage.getItem(baseKey)
-    if (marker !== SIDEBAR_STORAGE_VERSION && legacy !== null) {
-      localStorage.setItem(scoped, legacy)
-      localStorage.setItem(SIDEBAR_STORAGE_MIGRATION_KEY, SIDEBAR_STORAGE_VERSION)
-      return legacy
-    }
-    if (marker !== SIDEBAR_STORAGE_VERSION) {
-      localStorage.setItem(SIDEBAR_STORAGE_MIGRATION_KEY, SIDEBAR_STORAGE_VERSION)
-    }
+    return JSON.parse(raw)
   } catch {
-    // Private browsing and quota failures fall back to the in-memory default.
+    return undefined
   }
-  return null
+}
+
+function parseFiniteNumber(raw: string): number | null {
+  const parsed = parseJson(raw)
+  const value = typeof parsed === "number" ? parsed : typeof parsed === "string" ? Number(parsed) : Number.NaN
+  return Number.isFinite(value) ? value : null
+}
+
+function parseBoolean(raw: string): boolean | null {
+  const parsed = parseJson(raw)
+  return typeof parsed === "boolean" ? parsed : null
+}
+
+function parsePinnedDraftIds(raw: string): string[] | null {
+  const parsed = parseJson(raw)
+  if (!Array.isArray(parsed) || !parsed.every((id): id is string => typeof id === "string" && id.length > 0)) return null
+  return Array.from(new Set(parsed))
+}
+
+function parseSectionState(raw: string): Record<string, boolean> | null {
+  const parsed = parseJson(raw)
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
+  const entries = Object.entries(parsed)
+  if (!entries.every(([, value]) => typeof value === "boolean")) return null
+  return Object.fromEntries(entries) as Record<string, boolean>
+}
+
+function parseTrashedDrafts(raw: string): TrashedDraftMeta[] | null {
+  const parsed = parseJson(raw)
+  if (!Array.isArray(parsed)) return null
+
+  return parsed.flatMap((entry): TrashedDraftMeta[] => {
+    const mapped = mapDraftMeta(entry)
+    if (!mapped || !entry || typeof entry !== "object" || typeof (entry as { deletedAt?: unknown }).deletedAt !== "number") return []
+    const deletedAt = (entry as { deletedAt: number }).deletedAt
+    return Number.isFinite(deletedAt)
+      ? [{ id: mapped.id, title: mapped.title, updatedAt: mapped.updatedAt, nodeCount: mapped.nodeCount, deletedAt: Math.max(0, deletedAt) }]
+      : []
+  })
+}
+
+const STORAGE_KEYS = {
+  sidebarWidth: { name: "sidebarWidth", legacyKey: SIDEBAR_WIDTH_KEY, decode: parseFiniteNumber },
+  workspaceWidth: { name: "workspaceWidth", legacyKey: WORKSPACE_WIDTH_KEY, decode: parseFiniteNumber },
+  leftWorkspaceWidth: { name: "leftWorkspaceWidth", legacyKey: LEFT_WORKSPACE_WIDTH_KEY, decode: parseFiniteNumber },
+  pinnedDraftIds: { name: "pinnedDraftIds", legacyKey: SIDEBAR_FAVORITES_KEY, decode: parsePinnedDraftIds },
+  trashedDrafts: { name: "trashedDrafts", legacyKey: SIDEBAR_TRASH_KEY, decode: parseTrashedDrafts },
+  sectionState: { name: "sectionState", legacyKey: SIDEBAR_SECTIONS_KEY, decode: parseSectionState },
+  sidebarVisibility: { name: "sidebarVisibility", legacyKey: SIDEBAR_VISIBILITY_KEY, decode: parseBoolean },
+} as const satisfies { [Name in keyof SidebarStorageValues]: SidebarStorageKey<Name> }
+
+function scopedStorageKey<Name extends keyof SidebarStorageValues>(key: SidebarStorageKey<Name>, scope: SidebarStorageScope): string {
+  return `${key.legacyKey}:${SIDEBAR_STORAGE_VERSION}:${scope.kind}:${scope.id}`
+}
+
+function legacyScopedStorageKey<Name extends keyof SidebarStorageValues>(key: SidebarStorageKey<Name>, scope: SidebarStorageScope): string {
+  return `${key.legacyKey}:${scope.id}`
+}
+
+function readDecoded<Name extends keyof SidebarStorageValues>(key: SidebarStorageKey<Name>, raw: string | null): SidebarStorageValues[Name] | null {
+  if (raw === null) return null
+  return key.decode(raw)
+}
+
+function writeMigratedValue<Name extends keyof SidebarStorageValues>(storage: StoragePort, key: SidebarStorageKey<Name>, target: string, raw: string): boolean {
+  const value = readDecoded(key, raw)
+  if (value === null) return true
+  const serialized = JSON.stringify(value)
+  try {
+    storage.setItem(target, serialized)
+    return storage.getItem(target) === serialized
+  } catch {
+    // StoragePort normally absorbs this; keep migration safe for injected ports too.
+    return false
+  }
+}
+
+/**
+ * Migrate old sidebar values at the repository boundary. Anonymous unscoped
+ * values are eligible once; account-scoped values from the prior format are
+ * always eligible because the anonymous marker must not block a later account.
+ */
+function migrateLegacyValues(storage: StoragePort, scope: SidebarStorageScope): void {
+  const marker = storage.getItem(SIDEBAR_STORAGE_MIGRATION_KEY)
+  const migrateUnscoped = scope.kind === "anonymous" && marker !== SIDEBAR_STORAGE_VERSION
+  let migrationComplete = true
+
+  for (const name of STORAGE_KEY_NAMES) {
+    const key = STORAGE_KEYS[name]
+    if (storage.getItem(scopedStorageKey(key, scope)) !== null) continue
+
+    const legacyScoped = storage.getItem(legacyScopedStorageKey(key, scope))
+    if (legacyScoped !== null) {
+      if (!writeMigratedValue(storage, key, scopedStorageKey(key, scope), legacyScoped)) migrationComplete = false
+      continue
+    }
+
+    if (migrateUnscoped) {
+      const legacyUnscoped = storage.getItem(key.legacyKey)
+      if (legacyUnscoped !== null && !writeMigratedValue(storage, key, scopedStorageKey(key, scope), legacyUnscoped)) {
+        migrationComplete = false
+      }
+    }
+  }
+
+  if (migrateUnscoped && migrationComplete) {
+    try {
+      storage.setItem(SIDEBAR_STORAGE_MIGRATION_KEY, SIDEBAR_STORAGE_VERSION)
+    } catch {
+      // Ignore unavailable storage; reads continue to use defaults.
+    }
+  }
 }
 
 export interface SidebarStorageRepository {
   readonly scope: SidebarStorageScope
-  read<T>(baseKey: string, fallback: T): T
-  write(baseKey: string, value: unknown): void
+  read<Key extends keyof SidebarStorageValues>(key: Key, fallback: SidebarStorageValues[Key]): SidebarStorageValues[Key]
+  write<Key extends keyof SidebarStorageValues>(key: Key, value: SidebarStorageValues[Key]): void
+  storageKey<Key extends keyof SidebarStorageValues>(key: Key): string
 }
 
-/** Versioned repository for sidebar state, including the one-time v1 migration. */
-export function createSidebarStorageRepository(scope = resolveSidebarStorageScope()): SidebarStorageRepository {
+/** Versioned, typed repository for every sidebar preference and metadata value. */
+export function createSidebarStorageRepository(
+  scope = resolveSidebarStorageScope(),
+  storage: StoragePort = createStoragePort(),
+): SidebarStorageRepository {
+  const safeStorage = createStoragePort(storage)
+  migrateLegacyValues(safeStorage, scope)
+
   return {
     scope,
-    read<T>(baseKey: string, fallback: T): T {
-      if (typeof localStorage === "undefined") return fallback
+    read<Key extends keyof SidebarStorageValues>(key: Key, fallback: SidebarStorageValues[Key]): SidebarStorageValues[Key] {
+      const descriptor = STORAGE_KEYS[key] as SidebarStorageKey<Key>
+      return readDecoded(descriptor, safeStorage.getItem(scopedStorageKey(descriptor, scope))) ?? fallback
+    },
+    write<Key extends keyof SidebarStorageValues>(key: Key, value: SidebarStorageValues[Key]): void {
+      const descriptor = STORAGE_KEYS[key] as SidebarStorageKey<Key>
       try {
-        const raw = localStorage.getItem(scopedKey(baseKey, scope))
-          ?? migrateLegacyValue(baseKey, scope)
-        return raw === null ? fallback : JSON.parse(raw) as T
+        safeStorage.setItem(scopedStorageKey(descriptor, scope), JSON.stringify(value))
       } catch {
-        return fallback
+        // Ignore quota/private-browsing failures.
       }
     },
-    write(baseKey: string, value: unknown): void {
-      if (typeof localStorage === "undefined") return
-      try {
-        localStorage.setItem(scopedKey(baseKey, scope), JSON.stringify(value))
-      } catch {
-        // ignore storage quota or private browsing errors
-      }
+    storageKey<Key extends keyof SidebarStorageValues>(key: Key): string {
+      return scopedStorageKey(STORAGE_KEYS[key] as SidebarStorageKey<Key>, scope)
     },
   }
 }
@@ -100,22 +225,27 @@ function getRepository(): SidebarStorageRepository {
   return createSidebarStorageRepository()
 }
 
+function clampSidebarWidth(width: number): number {
+  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)))
+}
+
+function clampWorkspaceWidth(width: number): number {
+  return Math.min(MAX_WORKSPACE_WIDTH, Math.max(MIN_WORKSPACE_WIDTH, Math.round(width)))
+}
+
 export function useSidebarWidth() {
   const [width, setWidthState] = useState<number>(() => getSidebarWidth())
 
   useEffect(() => {
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === SIDEBAR_WIDTH_KEY) {
-        setWidthState(getSidebarWidth())
-      }
-    }
+    const handleStorage = () => setWidthState(getSidebarWidth())
     window.addEventListener("storage", handleStorage)
     return () => window.removeEventListener("storage", handleStorage)
   }, [])
 
   const setWidth = useCallback((newWidth: number) => {
-    setSidebarWidth(newWidth)
-    setWidthState(newWidth)
+    const normalized = clampSidebarWidth(newWidth)
+    setSidebarWidth(normalized)
+    setWidthState(normalized)
   }, [])
 
   return [width, setWidth] as const
@@ -125,180 +255,109 @@ export function useWorkspaceWidth() {
   const [width, setWidthState] = useState<number>(() => getWorkspaceWidth())
 
   useEffect(() => {
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === WORKSPACE_WIDTH_KEY) {
-        setWidthState(getWorkspaceWidth())
-      }
-    }
+    const handleStorage = () => setWidthState(getWorkspaceWidth())
     window.addEventListener("storage", handleStorage)
     return () => window.removeEventListener("storage", handleStorage)
   }, [])
 
   const setWidth = useCallback((newWidth: number) => {
-    setWorkspaceWidth(newWidth)
-    setWidthState(newWidth)
+    const normalized = clampWorkspaceWidth(newWidth)
+    setWorkspaceWidth(normalized)
+    setWidthState(normalized)
   }, [])
 
   return [width, setWidth] as const
 }
-
-export const LEFT_WORKSPACE_WIDTH_KEY = "underleaf:left-workspace-width"
 
 export function useLeftWorkspaceWidth() {
   const [width, setWidthState] = useState<number>(() => getLeftWorkspaceWidth())
 
   useEffect(() => {
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === LEFT_WORKSPACE_WIDTH_KEY) {
-        setWidthState(getLeftWorkspaceWidth())
-      }
-    }
+    const handleStorage = () => setWidthState(getLeftWorkspaceWidth())
     window.addEventListener("storage", handleStorage)
     return () => window.removeEventListener("storage", handleStorage)
   }, [])
 
   const setWidth = useCallback((newWidth: number) => {
-    setLeftWorkspaceWidth(newWidth)
-    setWidthState(newWidth)
+    const normalized = clampWorkspaceWidth(newWidth)
+    setLeftWorkspaceWidth(normalized)
+    setWidthState(normalized)
   }, [])
 
   return [width, setWidth] as const
 }
 
-export type TrashedDraftMeta = Pick<DraftMeta, "id" | "title" | "updatedAt" | "nodeCount"> & {
-  deletedAt: number
-}
-
-function safeLocalStorageGet<T>(key: string, fallback: T): T {
-  return getRepository().read(key, fallback)
-}
-
-function safeLocalStorageSet(key: string, value: unknown): void {
-  getRepository().write(key, value)
-}
-
 // ---------------- Width ----------------
 export function getSidebarWidth(): number {
-  if (typeof localStorage === "undefined") return DEFAULT_SIDEBAR_WIDTH
-  try {
-    const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
-    if (Number.isFinite(stored) && stored >= MIN_SIDEBAR_WIDTH && stored <= MAX_SIDEBAR_WIDTH) {
-      return stored
-    }
-  } catch {
-    // fallback
-  }
-  return DEFAULT_SIDEBAR_WIDTH
+  const stored = getRepository().read("sidebarWidth", DEFAULT_SIDEBAR_WIDTH)
+  return Number.isFinite(stored) && stored >= MIN_SIDEBAR_WIDTH && stored <= MAX_SIDEBAR_WIDTH
+    ? stored
+    : DEFAULT_SIDEBAR_WIDTH
 }
 
 export function setSidebarWidth(width: number): void {
-  if (typeof localStorage === "undefined") return
-  try {
-    const clamped = Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)))
-    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped))
-  } catch {
-    // ignore
-  }
+  getRepository().write("sidebarWidth", clampSidebarWidth(width))
 }
 
 export function getWorkspaceWidth(): number {
-  if (typeof localStorage === "undefined") return DEFAULT_WORKSPACE_WIDTH
-  try {
-    const stored = Number(localStorage.getItem(WORKSPACE_WIDTH_KEY))
-    if (Number.isFinite(stored) && stored >= MIN_WORKSPACE_WIDTH && stored <= MAX_WORKSPACE_WIDTH) {
-      return stored
-    }
-  } catch {
-    // fallback
-  }
-  return DEFAULT_WORKSPACE_WIDTH
+  const stored = getRepository().read("workspaceWidth", DEFAULT_WORKSPACE_WIDTH)
+  return Number.isFinite(stored) && stored >= MIN_WORKSPACE_WIDTH && stored <= MAX_WORKSPACE_WIDTH
+    ? stored
+    : DEFAULT_WORKSPACE_WIDTH
 }
 
 export function setWorkspaceWidth(width: number): void {
-  if (typeof localStorage === "undefined") return
-  try {
-    const clamped = Math.min(MAX_WORKSPACE_WIDTH, Math.max(MIN_WORKSPACE_WIDTH, Math.round(width)))
-    localStorage.setItem(WORKSPACE_WIDTH_KEY, String(clamped))
-  } catch {
-    // ignore
-  }
+  getRepository().write("workspaceWidth", clampWorkspaceWidth(width))
 }
 
 export function getLeftWorkspaceWidth(): number {
-  if (typeof localStorage === "undefined") return DEFAULT_WORKSPACE_WIDTH
-  try {
-    const stored = Number(localStorage.getItem(LEFT_WORKSPACE_WIDTH_KEY))
-    if (Number.isFinite(stored) && stored >= MIN_WORKSPACE_WIDTH && stored <= MAX_WORKSPACE_WIDTH) {
-      return stored
-    }
-  } catch {
-    // fallback
-  }
-  return DEFAULT_WORKSPACE_WIDTH
+  const stored = getRepository().read("leftWorkspaceWidth", DEFAULT_WORKSPACE_WIDTH)
+  return Number.isFinite(stored) && stored >= MIN_WORKSPACE_WIDTH && stored <= MAX_WORKSPACE_WIDTH
+    ? stored
+    : DEFAULT_WORKSPACE_WIDTH
 }
 
 export function setLeftWorkspaceWidth(width: number): void {
-  if (typeof localStorage === "undefined") return
-  try {
-    const clamped = Math.min(MAX_WORKSPACE_WIDTH, Math.max(MIN_WORKSPACE_WIDTH, Math.round(width)))
-    localStorage.setItem(LEFT_WORKSPACE_WIDTH_KEY, String(clamped))
-  } catch {
-    // ignore
-  }
+  getRepository().write("leftWorkspaceWidth", clampWorkspaceWidth(width))
 }
 
 // ---------------- Favorites ----------------
 export function getPinnedDraftIds(): string[] {
-  return safeLocalStorageGet<string[]>(SIDEBAR_FAVORITES_KEY, [])
+  return getRepository().read("pinnedDraftIds", [])
 }
 
 export function isDraftPinned(id: string): boolean {
-  const ids = getPinnedDraftIds()
-  return ids.includes(id)
+  return getPinnedDraftIds().includes(id)
 }
 
 export function setDraftPinned(id: string, pinned: boolean): void {
   const ids = new Set(getPinnedDraftIds())
-  if (pinned) {
-    ids.add(id)
-  } else {
-    ids.delete(id)
-  }
-  safeLocalStorageSet(SIDEBAR_FAVORITES_KEY, Array.from(ids))
+  if (pinned) ids.add(id)
+  else ids.delete(id)
+  getRepository().write("pinnedDraftIds", Array.from(ids))
 }
 
 export function toggleDraftPinned(id: string): boolean {
   const ids = new Set(getPinnedDraftIds())
   const willPin = !ids.has(id)
-  if (willPin) {
-    ids.add(id)
-  } else {
-    ids.delete(id)
-  }
-  safeLocalStorageSet(SIDEBAR_FAVORITES_KEY, Array.from(ids))
+  if (willPin) ids.add(id)
+  else ids.delete(id)
+  getRepository().write("pinnedDraftIds", Array.from(ids))
   return willPin
 }
 
 // ---------------- Trash ----------------
 export function getTrashedDrafts(): TrashedDraftMeta[] {
-  const raw = safeLocalStorageGet<unknown>(SIDEBAR_TRASH_KEY, [])
-  const stored = Array.isArray(raw) ? raw : []
-  return stored.flatMap((entry): TrashedDraftMeta[] => {
-    const mapped = mapDraftMeta(entry)
-    if (!mapped || !entry || typeof entry !== "object" || typeof (entry as { deletedAt?: unknown }).deletedAt !== "number") return []
-    return [{ ...mapped, deletedAt: Math.max(0, (entry as { deletedAt: number }).deletedAt) }]
-  })
+  return getRepository().read("trashedDrafts", [])
 }
 
 export function isDraftTrashed(id: string): boolean {
-  const trashed = getTrashedDrafts()
-  return trashed.some(d => d.id === id)
+  return getTrashedDrafts().some((draft) => draft.id === id)
 }
 
 export function moveToTrash(draft: DraftMeta): void {
-  // Remove from favorites if pinned
   setDraftPinned(draft.id, false)
-  const trashed = getTrashedDrafts().filter(d => d.id !== draft.id)
+  const trashed = getTrashedDrafts().filter((entry) => entry.id !== draft.id)
   trashed.unshift({
     id: draft.id,
     title: draft.title || "Untitled",
@@ -306,47 +365,41 @@ export function moveToTrash(draft: DraftMeta): void {
     nodeCount: draft.nodeCount,
     deletedAt: Date.now(),
   })
-  safeLocalStorageSet(SIDEBAR_TRASH_KEY, trashed)
+  getRepository().write("trashedDrafts", trashed)
 }
 
 export function restoreFromTrash(id: string): TrashedDraftMeta | null {
   const trashed = getTrashedDrafts()
-  const target = trashed.find(d => d.id === id) || null
-  if (target) {
-    const remaining = trashed.filter(d => d.id !== id)
-    safeLocalStorageSet(SIDEBAR_TRASH_KEY, remaining)
-  }
+  const target = trashed.find((entry) => entry.id === id) || null
+  if (target) getRepository().write("trashedDrafts", trashed.filter((entry) => entry.id !== id))
   return target
 }
 
 export function removeFromTrash(id: string): void {
-  const trashed = getTrashedDrafts().filter(d => d.id !== id)
-  safeLocalStorageSet(SIDEBAR_TRASH_KEY, trashed)
+  getRepository().write("trashedDrafts", getTrashedDrafts().filter((entry) => entry.id !== id))
 }
 
 export function emptyTrash(): string[] {
   const trashed = getTrashedDrafts()
-  const ids = trashed.map(d => d.id)
-  safeLocalStorageSet(SIDEBAR_TRASH_KEY, [])
-  return ids
+  getRepository().write("trashedDrafts", [])
+  return trashed.map((entry) => entry.id)
 }
 
 // ---------------- Section Accordions ----------------
 export function getSectionState(sectionKey: string, defaultOpen = true): boolean {
-  const state = safeLocalStorageGet<Record<string, boolean>>(SIDEBAR_SECTIONS_KEY, {})
-  return state[sectionKey] ?? defaultOpen
+  return getRepository().read("sectionState", {})[sectionKey] ?? defaultOpen
 }
 
 export function setSectionState(sectionKey: string, open: boolean): void {
-  const state = safeLocalStorageGet<Record<string, boolean>>(SIDEBAR_SECTIONS_KEY, {})
+  const state = { ...getRepository().read("sectionState", {}) }
   state[sectionKey] = open
-  safeLocalStorageSet(SIDEBAR_SECTIONS_KEY, state)
+  getRepository().write("sectionState", state)
 }
 
 export function getSidebarVisibility(defaultVisible = true): boolean {
-  return safeLocalStorageGet<boolean>(SIDEBAR_VISIBILITY_KEY, defaultVisible)
+  return getRepository().read("sidebarVisibility", defaultVisible)
 }
 
 export function setSidebarVisibility(visible: boolean): void {
-  safeLocalStorageSet(SIDEBAR_VISIBILITY_KEY, visible)
+  getRepository().write("sidebarVisibility", visible)
 }
