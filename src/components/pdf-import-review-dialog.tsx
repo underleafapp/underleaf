@@ -36,6 +36,7 @@ import {
   withImportItemText,
 } from "@/lib/import-review-item"
 import { ensurePdfjsWorker } from "@/lib/pdfjs-setup"
+import type { ImportPipelineResult } from "@/features/imports/import-pipeline"
 
 ensurePdfjsWorker()
 
@@ -48,6 +49,7 @@ interface PdfImportReviewDialogProps {
   open: boolean
   file: File
   result: PdfImportResult
+  pipeline?: ImportPipelineResult
   limits?: PdfImportLimits
   onCancel: () => void
   onNewDraft: (items: ImportItem[], options: { insertPageBreaks: boolean }) => void | Promise<void>
@@ -130,10 +132,12 @@ const PageStrip = memo(function PageStrip({
   )
 })
 
-export function PdfImportReviewDialog({
+export function PdfImportReviewDialog(props: PdfImportReviewDialogProps) {
+  const {
   open,
-  file,
-  result,
+  file: propFile,
+  result: propResult,
+  pipeline,
   limits,
   onCancel,
   onNewDraft,
@@ -141,7 +145,9 @@ export function PdfImportReviewDialog({
   onRetryPage,
   cloudOcrPages = [],
   onCloudOcr,
-}: PdfImportReviewDialogProps) {
+  } = props
+  const file = pipeline?.file ?? propFile
+  const result = pipeline?.review.result ?? propResult
   const [excluded, setExcluded] = useState<Set<number>>(new Set())
   const [editedItems, setEditedItems] = useState<Map<number, ImportItem>>(new Map())
   const [editingIndex, setEditingIndex] = useState<number | null>(null)

@@ -9,7 +9,7 @@ import {
   UNDERLEAF_DOCUMENT_SCHEMA,
   type UnderleafDocument,
 } from "@/editor/document/schema"
-import { importDocument, type ImportProgress } from "@/lib/document-import"
+import { runImportPipeline, type ImportPipelineProgress, type ImportPipelineResult } from "./import-pipeline"
 import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-model"
 import { genDraftId } from "@/lib/utils"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
@@ -23,11 +23,11 @@ export type ImportKind = "underleaf" | "markdown" | "html" | "pdf" | "docx" | "c
 
 export type HomeImportResult =
   | { kind: "draft"; draftId: string; format: ImportKind; nodeCount: number }
-  | { kind: "review"; format: "pdf" | "docx"; file: File; result: DocumentImportResult }
+  | { kind: "review"; format: "pdf" | "docx"; file: File; result: DocumentImportResult; pipeline: ImportPipelineResult }
 
 export interface ImportRegistryOptions {
   desktop: boolean
-  onProgress?: (progress: ImportProgress) => void
+  onProgress?: (progress: ImportPipelineProgress) => void
 }
 
 interface DraftPlan {
@@ -117,22 +117,18 @@ const registry: readonly ImportAdapter[] = [
   {
     kind: "pdf",
     matches: (file) => file.type === "application/pdf" || extension(file) === "pdf",
-    prepare: async (file, _draftId, options) => ({
-      kind: "review",
-      format: "pdf",
-      file,
-      result: await importDocument(file, { localOcr: true, onProgress: options.onProgress }),
-    }),
+    prepare: async (file, _draftId, options) => {
+      const pipeline = await runImportPipeline(file, { localOcr: true, onProgress: options.onProgress })
+      return { kind: "review", format: "pdf", file, result: pipeline.review.result, pipeline }
+    },
   },
   {
     kind: "docx",
     matches: (file) => file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || extension(file) === "docx",
-    prepare: async (file, _draftId, options) => ({
-      kind: "review",
-      format: "docx",
-      file,
-      result: await importDocument(file, { localOcr: false, onProgress: options.onProgress }),
-    }),
+    prepare: async (file, _draftId, options) => {
+      const pipeline = await runImportPipeline(file, { localOcr: false, onProgress: options.onProgress })
+      return { kind: "review", format: "docx", file, result: pipeline.review.result, pipeline }
+    },
   },
   {
     kind: "code",

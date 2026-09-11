@@ -9,10 +9,18 @@ import { importModelToPlateValue, materializeImportedPlateImages } from "@/lib/i
 import { releaseImportPreviews } from "@/lib/import-model"
 import { genDraftId } from "@/lib/utils"
 import { importFileWithRegistry, type ImportRegistryOptions } from "./import-registry"
+import { commitImportReview } from "./import-pipeline"
 
 export async function importSidebarFile(file: File, options: ImportRegistryOptions): Promise<string> {
   const imported = await importFileWithRegistry(file, options)
   if (imported.kind === "draft") return imported.draftId
+
+  if (imported.pipeline) {
+    return (await commitImportReview(imported.pipeline, imported.result.items, {
+      desktop: options.desktop,
+      insertPageBreaks: imported.format === "pdf",
+    })).draftId
+  }
 
   const source = imported.result
   const nodes = importModelToPlateValue(source.items, { insertPageBreaks: imported.format === "pdf" })
