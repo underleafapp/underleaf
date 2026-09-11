@@ -26,9 +26,15 @@ import {
   PathApi,
 } from 'platejs';
 import { createCustomDocumentNode } from '@/editor/document/node-registry';
+import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 
 const ACTION_THREE_COLUMNS = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
+
+const insertCustomNode = (editor: PlateEditor, type: 'mermaid' | 'drawing' | 'barchart') => {
+  const node = createCustomDocumentNode(type);
+  insertDocumentNodes(editor, [node], { select: true });
+};
 
 const insertList = (editor: PlateEditor, type: string) => {
   editor.tf.insertNodes(
@@ -82,19 +88,17 @@ const insertBlockMap: Record<
   [KEYS.toc]: (editor) => insertToc(editor, { select: true }),
   [KEYS.video]: (editor) => insertVideoPlaceholder(editor, { select: true }),
   pagebreak: (editor) => {
-    editor.tf.insertNodes(
-      { type: 'pagebreak', children: [{ text: '' }] },
-      { select: true }
-    );
+    const node = { type: 'pagebreak', children: [{ text: '' }] };
+    insertDocumentNodes(editor, [node], { select: true });
   },
   mermaid: (editor) => {
-    editor.tf.insertNodes(createCustomDocumentNode('mermaid') as any, { select: true });
+    insertCustomNode(editor, 'mermaid');
   },
   drawing: (editor) => {
-    editor.tf.insertNodes(createCustomDocumentNode('drawing') as any, { select: true });
+    insertCustomNode(editor, 'drawing');
   },
   barchart: (editor) => {
-    editor.tf.insertNodes(createCustomDocumentNode('barchart') as any, { select: true });
+    insertCustomNode(editor, 'barchart');
   },
 };
 

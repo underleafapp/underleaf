@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { EDITOR_ACTIONS, EDITOR_SHORTCUTS } from './action-registry'
+import {
+  DOCUMENT_ACTIONS,
+  EDITOR_ACTIONS,
+  EDITOR_ACTION_REGISTRY,
+  EDITOR_SHORTCUTS,
+  createDocumentCommand,
+  findEditorAction,
+  searchEditorActions,
+} from './action-registry'
 
 describe('editor action registry', () => {
   it('keeps action ids unique', () => {
@@ -21,5 +29,25 @@ describe('editor action registry', () => {
       keys: 'mod+shift+m',
       label: '⌘+⇧+M',
     })
+  })
+
+  it('includes typed document commands in the searchable catalog', () => {
+    const action = DOCUMENT_ACTIONS.insertNodes
+    expect(findEditorAction(action.id)).toBe(action)
+    expect(createDocumentCommand(action, { nodes: [{ type: 'p', children: [{ text: 'New' }] }] })).toEqual({
+      type: 'insertNodes',
+      nodes: [{ type: 'p', children: [{ text: 'New' }] }],
+    })
+    expect(searchEditorActions('delete', 'selection').map((entry) => entry.id)).toContain('editor.document.remove-nodes')
+    expect(searchEditorActions('insert', 'workspace').map((entry) => entry.id)).not.toContain('editor.document.insert-nodes')
+  })
+
+  it('keeps every catalog action ID unique and documents command metadata', () => {
+    const actions = EDITOR_ACTION_REGISTRY
+    expect(new Set(actions.map((action) => action.id)).size).toBe(actions.length)
+    for (const action of Object.values(DOCUMENT_ACTIONS)) {
+      expect(action.commandType).toBeDefined()
+      expect(action.createCommand).toBeTypeOf('function')
+    }
   })
 })
