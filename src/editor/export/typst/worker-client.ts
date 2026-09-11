@@ -2,45 +2,28 @@ import type { CompileResult } from "@/lib/typst"
 import { useCompileStore, type EngineStatus } from "@/lib/compile-store"
 import { CompileError } from "@/lib/compile-errors"
 import type { Value, TypstSerializeOptions } from "./types"
-import type { SerializeDocumentResult } from "./serialize-document"
 import type { SourceMapEntry } from "./types"
+import type { SerializeDocumentResult } from "./serialize-document"
+import {
+  parseWorkerNotification,
+  parseWorkerResponse,
+  TYPST_WORKER_PROTOCOL_VERSION,
+  type WorkerRequest,
+  type WorkerResponse,
+  type WorkerAsset,
+} from "./worker-rpc"
+import type { CompilerHealth, CompilerLifecycleState, TypstCompilerClient } from "./compiler-contract"
 
 interface PreparedImage {
   id: string
   file: File
 }
 
-interface WorkerImage {
-  id: string
-  name: string
-  type: string
-  buffer: ArrayBuffer
-}
-
-export interface WorkerAsset {
-  nodeId: string
-  id: string
-  ext: string
-}
-
-type WorkerPrepareOptions = Pick<TypstSerializeOptions, "title" | "publishing" | "variables">
-
-type WorkerRequest =
-  | { type: "warm"; id: number }
-  | { type: "compile"; id: number; source: string; images: WorkerImage[]; sourceMap?: SourceMapEntry[] }
-  | { type: "prepare"; id: number; value: Value; options: WorkerPrepareOptions; assets: WorkerAsset[] }
-  | { type: "equation"; id: number; equation: string; isBlock: boolean }
-  | { type: "cancel"; id: number }
-
-interface WorkerResponse {
-  id: number
-  ok: boolean
-  result?: CompileResult | SerializeDocumentResult | { pdf: Uint8Array<ArrayBuffer> }
-  error?: { name: string; message: string; kind?: string; details?: string; sourceMap?: SourceMapEntry[]; elapsedMs?: number; initWaitMs?: number; engineWasReady?: boolean; diagnostics?: CompileResult["diagnostics"] }
-}
+export type { WorkerAsset }
 
 let worker: Worker | null = null
 let nextId = 0
+let lifecycle: CompilerLifecycleState = "idle"
 const pending = new Map<number, {
   resolve: (value: WorkerResponse["result"]) => void
   reject: (reason: unknown) => void
@@ -60,25 +43,28 @@ function getWorker(): Worker {
   if (worker) return worker
   worker = new Worker(new URL("./compile-worker.ts", import.meta.url), { type: "module" })
   const instance = worker
-  worker.addEventListener("message", (event: MessageEvent<WorkerResponse | { type: "engine_state"; status: EngineStatus; progress: number | null } | { type: "started"; id: number }>) => {
+  worker.addEventListener("message", (event: MessageEvent<unknown>) => {
     if (worker !== instance) return
-    const message = event.data
-    if ("type" in message) {
-      if (message.type === "engine_state") {
-        useCompileStore.setState({ engineStatus: message.status, engineProgress: message.progress })
-      } else if (message.type === "started") {
-        if (!watchdogs.has(message.id)) {
-          watchdogs.set(message.id, setTimeout(() => {
+    const notification = parseWorkerNotification(event.data)
+    if (notification) {
+      if (notification.type === "engine_state") {
+        useCompileStore.setState({ engineStatus: notification.status, engineProgress: notification.progress })
+      } else if (notification.type === "started") {
+        if (!watchdogs.has(notification.id)) {
+          watchdogs.set(notification.id, setTimeout(() => {
             if (worker !== instance) return
             instance.terminate()
             worker = null
             failPending(new CompileError("The PDF engine stopped responding. Please retry.", { kind: "timeout" }))
+            lifecycle = "failed"
             useCompileStore.setState({ engineStatus: "idle", engineProgress: null })
           }, 120_000))
         }
       }
       return
     }
+    const message = parseWorkerResponse(event.data)
+    if (!message) return
     clearTimeout(watchdogs.get(message.id))
     watchdogs.delete(message.id)
     const request = pending.get(message?.id)
@@ -92,6 +78,7 @@ function getWorker(): Worker {
     failPending(new Error("Typst worker failed"))
     worker?.terminate()
     worker = null
+    lifecycle = "failed"
     useCompileStore.setState({ engineStatus: "idle", engineProgress: null })
   })
   return worker
@@ -155,8 +142,21 @@ function request<T>(message: WorkerRequest, transfer: Transferable[] = [], signa
   })
 }
 
-export function warmTypstWorker(): Promise<void> {
-  return request<void>({ type: "warm", id: ++nextId })
+export function warmTypstWorker(signal?: AbortSignal): Promise<void> {
+  return request<void>({ type: "warm", id: ++nextId }, [], signal)
+}
+
+export interface WorkerHealth {
+  status: EngineStatus
+  progress: number | null
+}
+
+export function getTypstWorkerHealth(): Promise<WorkerHealth> {
+  return request<WorkerHealth>({ type: "health", id: ++nextId })
+}
+
+export function getTypstWorkerVersion(): Promise<number> {
+  return request<{ version: number }>({ type: "version", id: ++nextId }).then((result) => result.version)
 }
 
 function isBinaryFile(value: unknown): boolean {
@@ -243,5 +243,99 @@ export function resetTypstWorker(): void {
   failPending(new Error("Typst worker reset"))
   worker?.terminate()
   worker = null
+  lifecycle = "idle"
   useCompileStore.setState({ engineStatus: "idle", engineProgress: null })
+}
+
+/** Gracefully reject worker requests before disposing the isolated compiler. */
+export async function disposeTypstWorker(): Promise<void> {
+  if (!worker) {
+    lifecycle = "disposed"
+    return
+  }
+  try {
+    await request<void>({ type: "dispose", id: ++nextId })
+  } finally {
+    resetTypstWorker()
+    lifecycle = "disposed"
+  }
+}
+
+export { TYPST_WORKER_PROTOCOL_VERSION }
+
+async function warmCompiler(signal?: AbortSignal): Promise<void> {
+  lifecycle = "warming"
+  try {
+    await warmTypstWorker(signal)
+    lifecycle = "ready"
+  } catch (error) {
+    lifecycle = "failed"
+    throw error
+  }
+}
+
+async function prepareWithCompiler(
+  value: Value,
+  options: TypstSerializeOptions,
+  assets: WorkerAsset[] = [],
+  signal?: AbortSignal,
+): Promise<SerializeDocumentResult> {
+  try {
+    const result = await prepareDocumentInWorker(value, options, assets, signal)
+    lifecycle = "ready"
+    return result
+  } catch (error) {
+    lifecycle = "failed"
+    throw error
+  }
+}
+
+async function compileWithCompiler(
+  source: string,
+  images: PreparedImage[] = [],
+  sourceMap?: SourceMapEntry[],
+  signal?: AbortSignal,
+): Promise<CompileResult> {
+  lifecycle = "compiling"
+  try {
+    const result = await compileInWorker(source, images, sourceMap, signal)
+    lifecycle = "ready"
+    return result
+  } catch (error) {
+    lifecycle = "failed"
+    throw error
+  }
+}
+
+async function equationWithCompiler(equation: string, isBlock: boolean, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  lifecycle = "compiling"
+  try {
+    const result = await compileEquationInWorker(equation, isBlock, signal)
+    lifecycle = "ready"
+    return result
+  } catch (error) {
+    lifecycle = "failed"
+    throw error
+  }
+}
+
+async function healthWithCompiler(): Promise<CompilerHealth> {
+  const health = await getTypstWorkerHealth()
+  return {
+    lifecycle,
+    engineStatus: health.status,
+    progress: health.progress,
+    protocolVersion: TYPST_WORKER_PROTOCOL_VERSION,
+  }
+}
+
+/** Stable compiler boundary used by export and preview services. */
+export const typstCompilerClient: TypstCompilerClient = {
+  protocolVersion: TYPST_WORKER_PROTOCOL_VERSION,
+  warm: warmCompiler,
+  prepare: prepareWithCompiler,
+  compile: compileWithCompiler,
+  equation: equationWithCompiler,
+  health: healthWithCompiler,
+  dispose: disposeTypstWorker,
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { compileInWorker, prepareDocumentInWorker, resetTypstWorker, warmTypstWorker } from "./worker-client"
+import { compileInWorker, disposeTypstWorker, getTypstWorkerHealth, getTypstWorkerVersion, prepareDocumentInWorker, resetTypstWorker, warmTypstWorker } from "./worker-client"
 import { useCompileStore } from "@/lib/compile-store"
 import { CompileError } from "@/lib/compile-errors"
 
@@ -26,6 +26,34 @@ describe("isolated PDF worker client", () => {
     expect(useCompileStore.getState()).toMatchObject({ engineStatus: "loading", engineProgress: 0.5 })
     instance.emit({ id, ok: true })
     await warming
+  })
+
+  it("correlates typed health/version responses and ignores malformed notifications", async () => {
+    const versionRequest = getTypstWorkerVersion()
+    const instance = latest()
+    const versionId = instance.postMessage.mock.calls[0][0].id
+    instance.emit({ type: "engine_state", status: "corrupted", progress: 0.5 })
+    expect(useCompileStore.getState().engineStatus).toBe("idle")
+    instance.emit({ id: versionId, ok: true, result: { version: 1 } })
+    await expect(versionRequest).resolves.toBe(1)
+
+    const healthRequest = getTypstWorkerHealth()
+    const healthId = instance.postMessage.mock.calls[1][0].id
+    instance.emit({ id: healthId, ok: true, result: { status: "ready", progress: null } })
+    await expect(healthRequest).resolves.toEqual({ status: "ready", progress: null })
+  })
+
+  it("disposes the worker through the RPC envelope and rejects future state", async () => {
+    const warming = warmTypstWorker()
+    const instance = latest()
+    const warmId = instance.postMessage.mock.calls[0][0].id
+    instance.emit({ id: warmId, ok: true })
+    await warming
+    const disposing = disposeTypstWorker()
+    const disposeId = instance.postMessage.mock.calls[1][0].id
+    instance.emit({ id: disposeId, ok: true })
+    await disposing
+    expect(instance.terminate).toHaveBeenCalledOnce()
   })
 
   it("keeps source locations and timing on worker compilation errors", async () => {
