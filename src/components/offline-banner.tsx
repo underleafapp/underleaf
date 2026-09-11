@@ -1,22 +1,10 @@
-import { useState, useEffect } from "react"
 import { WifiSlashIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { useOnlineStatus } from "@/hooks/use-online-status"
+import type { OnlinePort } from "@/lib/browser-ports"
 
-export function OfflineBanner() {
-  const [isOffline, setIsOffline] = useState(!navigator.onLine)
-
-  useEffect(() => {
-    const handleOnline = () => setIsOffline(false)
-    const handleOffline = () => setIsOffline(true)
-
-    window.addEventListener("online", handleOnline)
-    window.addEventListener("offline", handleOffline)
-
-    return () => {
-      window.removeEventListener("online", handleOnline)
-      window.removeEventListener("offline", handleOffline)
-    }
-  }, [])
+export function OfflineBanner({ onlinePort }: { onlinePort?: OnlinePort }) {
+  const isOffline = !useOnlineStatus(onlinePort)
 
   if (!isOffline) return null
 
