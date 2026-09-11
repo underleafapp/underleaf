@@ -22,7 +22,6 @@ import {
   useDocumentAutosave,
   type UseDocumentResult,
 } from '@/editor/document/use-document';
-import { useWorkspaceWidth, useLeftWorkspaceWidth } from '@/lib/sidebar-storage';
 import { cn } from '@/lib/utils';
 import { useDocumentStore } from '@/editor/document/store';
 import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
@@ -32,11 +31,15 @@ import { EDITOR_ACTIONS } from '@/editor/action-registry';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { moveSelectedBlocks } from '@/components/editor/transforms';
 import { DocumentWorkspace, LeftDocumentWorkspace, WorkspacePanelView } from '@/components/document-workspace';
-import { useEditorUIStore, type WorkspaceView } from '@/lib/editor-ui-store';
+import type { WorkspaceView } from '@/lib/editor-ui-store';
+import { DocumentWorkspaceProvider, useDocumentWorkspace } from '@/features/document-workspace/workspace-provider';
 import { CodeRunContext, type CodeRunRequest } from '@/components/code-run-context';
 import { TerminalPanel, parseRunResult, type RunState } from '@/components/terminal-panel';
 import { invoke, on } from '@/lib/desktop-bridge';
 import { isDesktop } from '@/lib/desktop-env';
+import { createCommandBus, PLATFORM_COMMAND_IDS, type CommandBus } from '@/features/commands/command-bus';
+import { installKeyboardCommandAdapter, type KeyboardCommandBinding } from '@/features/commands/keyboard-adapter';
+import { installMenuCommandAdapter } from '@/features/commands/menu-adapter';
 const ExportDialog = lazy(() => import('@/components/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
@@ -116,6 +119,14 @@ export function DocumentEditorPage(props: DocumentEditorPageProps = {}) {
 }
 
 function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; sessionId?: string | null }) {
+  return (
+    <DocumentWorkspaceProvider>
+      <DocumentEditorSurface document={document} sessionId={sessionId} />
+    </DocumentWorkspaceProvider>
+  );
+}
+
+function DocumentEditorSurface({ document, sessionId }: { document: UseDocumentResult; sessionId?: string | null }) {
   const navigate = useNavigate();
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
@@ -123,21 +134,27 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
   const { onValueChange, saveNow, saveBarrier, discardPendingChanges } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [documentSettingsOpen, setDocumentSettingsOpen] = useState(false);
-  const leftPanelOpen = useEditorUIStore((state) => state.leftPanelOpen);
-  const setLeftPanelOpen = useEditorUIStore((state) => state.setLeftPanelOpen);
-  const toggleLeftPanel = useEditorUIStore((state) => state.toggleLeftPanel);
-  const [leftWorkspaceWidth, setLeftWorkspaceWidth] = useLeftWorkspaceWidth();
-  const [workspaceWidth, setWorkspaceWidth] = useWorkspaceWidth();
+  const {
+    leftPanelOpen,
+    setLeftPanelOpen,
+    toggleLeftPanel,
+    leftWorkspaceWidth,
+    setLeftWorkspaceWidth,
+    workspaceWidth,
+    setWorkspaceWidth,
+    workspacePanels,
+    rightPanelOpen,
+    setRightPanelOpen,
+    toggleRightPanel,
+    addWorkspaceTab,
+    removeWorkspaceTab,
+    setActiveWorkspaceTab,
+    middlePanel,
+    panelForView,
+    showWorkspaceView,
+  } = useDocumentWorkspace();
   const [showBlocksNav, setShowBlocksNav] = useState(true);
   const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
-  const workspacePanels = useEditorUIStore((state) => state.workspacePanels);
-  const rightPanelOpen = useEditorUIStore((state) => state.rightPanelOpen);
-  const setRightPanelOpen = useEditorUIStore((state) => state.setRightPanelOpen);
-  const toggleRightPanel = useEditorUIStore((state) => state.toggleRightPanel);
-  const addWorkspacePanel = useEditorUIStore((state) => state.addWorkspacePanel);
-  const addWorkspaceTab = useEditorUIStore((state) => state.addWorkspaceTab);
-  const removeWorkspaceTab = useEditorUIStore((state) => state.removeWorkspaceTab);
-  const setActiveWorkspaceTab = useEditorUIStore((state) => state.setActiveWorkspaceTab);
   const saveStatus = useDocumentStore((state) => state.saveStatus);
   const isMutationLocked = useDocumentStore((state) => state.isMutationLocked);
   const commandMenu = useOptionalCommandMenu();
@@ -145,6 +162,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
   const [runState, setRunState] = useState<RunState | null>(null);
   const runStartingRef = useRef(false);
   const earlyResultsRef = useRef(new Map<string, ReturnType<typeof parseRunResult>>());
+  const commandBus = useMemo(() => createCommandBus(), []);
 
   const runCodeBlock = useCallback((request: CodeRunRequest) => {
     if (!isDesktop() || runStartingRef.current || runState?.status === 'running') return;
@@ -201,31 +219,6 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
     if (node) editor.setOption(DndPlugin, 'scrollerProps', { containerRef: scrollContainerRef });
   }, [editor]);
 
-  const middlePanel = useMemo(() => (
-    workspacePanels.find((panel) => panel.id === 'middle') ?? { id: 'middle', tabs: ['agent'] as WorkspaceView[], activeTab: 'agent' as WorkspaceView }
-  ), [workspacePanels]);
-
-  const panelForView = useCallback((view: WorkspaceView) => (
-    workspacePanels.find((panel) => panel.tabs.includes(view))
-  ), [workspacePanels]);
-
-  const showWorkspaceView = useCallback((view: WorkspaceView) => {
-    const panel = panelForView(view);
-    if (panel) {
-      setActiveWorkspaceTab(panel.id, view);
-      if (panel.id === 'right-sidebar') setRightPanelOpen(true);
-      if (panel.id === 'left' || panel.id === 'left-sidebar') setLeftPanelOpen(true);
-      return;
-    }
-    const rightPanel = workspacePanels.find((p) => p.id === 'right-sidebar');
-    if (rightPanel) {
-      addWorkspaceTab(rightPanel.id, view);
-      setRightPanelOpen(true);
-      return;
-    }
-    addWorkspacePanel(view);
-  }, [addWorkspacePanel, addWorkspaceTab, panelForView, setActiveWorkspaceTab, setLeftPanelOpen, setRightPanelOpen, workspacePanels]);
-
   const toggleChatSidebar = useCallback(() => {
     toggleRightPanel();
   }, [toggleRightPanel]);
@@ -238,151 +231,93 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
     markPerformance('underleaf.editor-ready', { nodeCount: editor.children.length });
   }, [editor]);
   useEffect(() => {
-    const handleMenuAction = (event: Event) => {
-      const action = (event as CustomEvent<string>).detail;
-      switch (action) {
-        case 'save':
-          if (!useDocumentStore.getState().isMutationLocked) void saveNow({ manualSnapshot: true });
-          break;
-        case 'undo':
-          editor.undo();
-          break;
-        case 'redo':
-          editor.redo();
-          break;
-        case 'export-pdf':
-          setExportOpen(true);
-          break;
-        case 'toggle-preview':
-          showWorkspaceView('preview');
-          break;
-        case 'show-agent-tab':
-          showWorkspaceView('agent');
-          break;
-      }
-    };
-    window.addEventListener('underleaf:menu-action', handleMenuAction);
-    return () => window.removeEventListener('underleaf:menu-action', handleMenuAction);
-  }, [editor, saveNow, showWorkspaceView]);
-
-  useEffect(() => {
-    const handleGlobalShortcuts = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest('input, textarea, [contenteditable="false"]')) return;
-
-      const isMod = event.metaKey || event.ctrlKey;
-      const isAlt = event.altKey;
-      const isShift = event.shiftKey;
-      const key = event.key.toLowerCase();
-
-      if (useDocumentStore.getState().isMutationLocked) {
-        if ((isMod && key === 'd') || (((isAlt && isShift) || (isMod && isShift)) && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) || (event.key === 'Enter')) {
-          event.preventDefault();
-          return;
-        }
-      }
-
-      // Save / Snapshot: Mod+S
-      if (isMod && key === 's' && !isShift && !isAlt) {
-        event.preventDefault();
-        if (!useDocumentStore.getState().isMutationLocked) {
-          void saveNow({ manualSnapshot: true });
-        }
-        return;
-      }
-
-      // Toggle Left Navigation Sidebar: Mod+\ or Mod+B
-      if ((isMod && key === '\\' && !isShift && !isAlt) || (isMod && key === 'b' && !isShift && !isAlt)) {
-        event.preventDefault();
-        toggleLeftPanel();
-        return;
-      }
-
-      if (isMod && isShift && !isAlt && key === 'e') {
-        event.preventDefault();
-        showWorkspaceView('editor');
-        return;
-      }
-
-      if (isMod && isShift && !isAlt && key === 'p') {
-        event.preventDefault();
-        showWorkspaceView('preview');
-        return;
-      }
-
-      if (isMod && isShift && !isAlt && key === 'b') {
-        event.preventDefault();
-        showWorkspaceView('blocks');
-        return;
-      }
-
-      // Duplicate: Mod+D
-      if (isMod && key === 'd' && !isShift && !isAlt) {
-        const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
-        if (selection.getNodes({ sort: true }).length > 0) {
-          event.preventDefault();
+    const isLocked = () => useDocumentStore.getState().isMutationLocked;
+    const registrations = [
+      commandBus.register({
+        id: PLATFORM_COMMAND_IDS.save,
+        execute: () => {
+          if (!isLocked()) void saveNow({ manualSnapshot: true });
+          return true;
+        },
+      }),
+      commandBus.register({ id: PLATFORM_COMMAND_IDS.undo, execute: () => { editor.undo(); return true; } }),
+      commandBus.register({ id: PLATFORM_COMMAND_IDS.redo, execute: () => { editor.redo(); return true; } }),
+      commandBus.register({ id: PLATFORM_COMMAND_IDS.exportPdf, execute: () => { setExportOpen(true); return true; } }),
+      commandBus.register({ id: PLATFORM_COMMAND_IDS.togglePreview, execute: () => { showWorkspaceView('preview'); return true; } }),
+      commandBus.register({ id: PLATFORM_COMMAND_IDS.showAgent, execute: () => { showWorkspaceView('agent'); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.focusEditor.id, execute: () => { editor.tf.focus(); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.showEditor.id, execute: () => { showWorkspaceView('editor'); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.showBlocksPanel.id, execute: () => { showWorkspaceView('blocks'); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.toggleBlocksOutline.id, execute: () => { setShowBlocksNav((current) => !current); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.toggleLeftPanel.id, execute: () => { toggleLeftPanel(); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.toggleChatSidebar.id, execute: () => { toggleChatSidebar(); return true; } }),
+      commandBus.register({
+        id: EDITOR_ACTIONS.duplicateBlocks.id,
+        execute: () => {
+          if (isLocked()) return true;
+          const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
+          if (selection.getNodes({ sort: true }).length === 0) return false;
           editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate();
           editor.tf.focus();
-        }
-        return;
-      }
-
-      // Move selected blocks: Alt+Shift+ArrowUp / Alt+Shift+ArrowDown or Mod+Shift+ArrowUp/Down
-      if ((isAlt && isShift) || (isMod && isShift)) {
-        if (event.key === 'ArrowUp') {
-          event.preventDefault();
-          moveSelectedBlocks(editor, 'up');
-          return;
-        }
-        if (event.key === 'ArrowDown') {
-          event.preventDefault();
-          moveSelectedBlocks(editor, 'down');
-          return;
-        }
-      }
-
-      // Toggle AI Agent sidebar: Mod+J or Mod+Shift+A
-      if ((isMod && key === 'j' && !isShift && !isAlt) || (isMod && isShift && key === 'a' && !isAlt)) {
-        event.preventDefault();
-        toggleChatSidebar();
-        return;
-      }
-
-      // Escape to select current block (Block mode)
-      if (event.key === 'Escape' && !isMod && !isAlt && !isShift) {
-        const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
-        if (blockSelection.getNodes({ sort: true }).length === 0 && editor.selection) {
+          return true;
+        },
+      }),
+      commandBus.register({ id: EDITOR_ACTIONS.moveBlockUp.id, execute: () => { if (!isLocked()) moveSelectedBlocks(editor, 'up'); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.moveBlockDown.id, execute: () => { if (!isLocked()) moveSelectedBlocks(editor, 'down'); return true; } }),
+      commandBus.register({
+        id: 'editor.select-current-block',
+        execute: () => {
+          if (isLocked()) return true;
+          const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
+          if (blockSelection.getNodes({ sort: true }).length > 0 || !editor.selection) return false;
           const topLevelIndex = editor.selection.anchor.path[0];
           const activeNode = editor.children[topLevelIndex] as { id?: string } | undefined;
-          if (activeNode?.id) {
-            event.preventDefault();
-            blockSelection.set(activeNode.id);
-          }
-        }
-        return;
-      }
-
-      // Enter to edit selected block (Text mode)
-      if (event.key === 'Enter' && !isMod && !isAlt && !isShift) {
-        const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
-        const selectedNodes = blockSelection.getNodes({ sort: true });
-        if (selectedNodes.length > 0) {
-          event.preventDefault();
+          if (!activeNode?.id) return false;
+          blockSelection.set(activeNode.id);
+          return true;
+        },
+      }),
+      commandBus.register({
+        id: 'editor.edit-selected-block',
+        execute: () => {
+          if (isLocked()) return true;
+          const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
+          const selectedNodes = blockSelection.getNodes({ sort: true });
+          if (selectedNodes.length === 0) return false;
           const firstPath = selectedNodes[0][1];
           blockSelection.unselect();
           const startPoint = editor.api.start(firstPath);
-          if (startPoint) {
-            editor.tf.select(startPoint);
-          }
+          if (startPoint) editor.tf.select(startPoint);
           editor.tf.focus();
-        }
-        return;
-      }
-    };
+          return true;
+        },
+      }),
+    ];
+    return () => registrations.forEach((dispose) => dispose());
+  }, [commandBus, editor, saveNow, showWorkspaceView, toggleChatSidebar, toggleLeftPanel]);
 
-    window.document.addEventListener('keydown', handleGlobalShortcuts);
-    return () => window.document.removeEventListener('keydown', handleGlobalShortcuts);
-  }, [editor, showWorkspaceView, toggleChatSidebar]);
+  const keyboardBindings = useMemo<KeyboardCommandBinding[]>(() => [
+    { id: PLATFORM_COMMAND_IDS.save, key: 's', mod: true, alt: false, shift: false },
+    { id: EDITOR_ACTIONS.toggleLeftPanel.id, key: '\\', mod: true, alt: false, shift: false },
+    { id: EDITOR_ACTIONS.toggleLeftPanel.id, key: 'b', mod: true, alt: false, shift: false },
+    { id: EDITOR_ACTIONS.showEditor.id, key: 'e', mod: true, alt: false, shift: true },
+    { id: PLATFORM_COMMAND_IDS.togglePreview, key: 'p', mod: true, alt: false, shift: true },
+    { id: EDITOR_ACTIONS.showBlocksPanel.id, key: 'b', mod: true, alt: false, shift: true },
+    { id: EDITOR_ACTIONS.duplicateBlocks.id, key: 'd', mod: true, alt: false, shift: false },
+    { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: true, alt: false, shift: true },
+    { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: false, shift: true },
+    { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: false, alt: true, shift: true },
+    { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: false, alt: true, shift: true },
+    { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: true, alt: true, shift: true },
+    { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: true, shift: true },
+    { id: EDITOR_ACTIONS.toggleChatSidebar.id, key: 'j', mod: true, alt: false, shift: false },
+    { id: EDITOR_ACTIONS.toggleChatSidebar.id, key: 'a', mod: true, alt: false, shift: true },
+    { id: 'editor.select-current-block', key: 'Escape', mod: false, alt: false, shift: false },
+    { id: 'editor.edit-selected-block', key: 'Enter', mod: false, alt: false, shift: false },
+  ], []);
+
+  useEffect(() => installMenuCommandAdapter(commandBus), [commandBus]);
+  useEffect(() => installKeyboardCommandAdapter({ bus: commandBus, bindings: keyboardBindings }), [commandBus, keyboardBindings]);
 
   const handleReloadRemote = useCallback((remote: import('@/editor/document/schema').UnderleafDocument, version: number) => {
     discardPendingChanges();
@@ -497,6 +432,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
           <Plate editor={editor} readOnly={isMutationLocked} onValueChange={onValueChange}>
               <DocumentEditorCommands
                 editor={editor}
+                commandBus={commandBus}
                 showBlocksNav={showBlocksNav}
                 hasPreview={Boolean(panelForView('preview'))}
                 hasAgent={Boolean(panelForView('agent'))}
@@ -619,6 +555,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
 
 function DocumentEditorCommands({
   editor,
+  commandBus,
   showBlocksNav,
   hasPreview,
   hasAgent,
@@ -630,6 +567,7 @@ function DocumentEditorCommands({
   onToggleLeftPanel,
 }: {
   editor: ReturnType<typeof useUnderleafEditor>;
+  commandBus: CommandBus;
   showBlocksNav: boolean;
   hasPreview: boolean;
   hasAgent: boolean;
@@ -665,62 +603,56 @@ function DocumentEditorCommands({
       keywords: [...EDITOR_ACTIONS.duplicateBlocks.keywords],
       disabled: selectedBlockIds.length === 0,
       onSelect: () => {
-        if (selectedBlockIds.length === 0) return;
-        editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate();
-        editor.tf.focus();
+        commandBus.execute(EDITOR_ACTIONS.duplicateBlocks.id);
       },
     },
     {
       ...EDITOR_ACTIONS.moveBlockUp,
       keywords: [...EDITOR_ACTIONS.moveBlockUp.keywords],
       disabled: selectedBlockIds.length === 0,
-      onSelect: () => {
-        moveSelectedBlocks(editor, 'up');
-      },
+      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.moveBlockUp.id); },
     },
     {
       ...EDITOR_ACTIONS.moveBlockDown,
       keywords: [...EDITOR_ACTIONS.moveBlockDown.keywords],
       disabled: selectedBlockIds.length === 0,
-      onSelect: () => {
-        moveSelectedBlocks(editor, 'down');
-      },
+      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.moveBlockDown.id); },
     },
     {
       ...EDITOR_ACTIONS.focusEditor,
       keywords: [...EDITOR_ACTIONS.focusEditor.keywords],
-      onSelect: () => editor.tf.focus(),
+      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.focusEditor.id); },
     },
     {
       ...EDITOR_ACTIONS.showPdf,
       keywords: [...EDITOR_ACTIONS.showPdf.keywords],
       description: hasPreview ? 'Focus the PDF preview panel' : 'Add a PDF preview panel',
-      onSelect: onOpenPreview,
+      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.showPdf.id); },
     },
     ...(onOpenBlocks ? [{
       ...EDITOR_ACTIONS.showBlocksPanel,
       keywords: [...EDITOR_ACTIONS.showBlocksPanel.keywords],
-      onSelect: onOpenBlocks,
+      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.showBlocksPanel.id); },
     }] : []),
     {
       ...EDITOR_ACTIONS.toggleBlocksOutline,
       keywords: [...EDITOR_ACTIONS.toggleBlocksOutline.keywords],
       description: `${showBlocksNav ? 'Hide' : 'Show'} document block navigation`,
-      onSelect: onToggleBlocksNav,
+      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleBlocksOutline.id); },
     },
     {
       ...EDITOR_ACTIONS.toggleChatSidebar,
       keywords: [...EDITOR_ACTIONS.toggleChatSidebar.keywords],
       description: `${hasAgent ? 'Hide' : 'Show'} the AI agent workspace panel`,
-      onSelect: onToggleChatSidebar,
+      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleChatSidebar.id); },
     },
     ...(onToggleLeftPanel ? [{
       ...EDITOR_ACTIONS.toggleLeftPanel,
       keywords: [...EDITOR_ACTIONS.toggleLeftPanel.keywords],
       description: `${showLeftPanel ? 'Hide' : 'Show'} the left workspace panel`,
-      onSelect: onToggleLeftPanel,
+      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleLeftPanel.id); },
     }] : []),
-  ], [editor, hasAgent, hasPreview, onOpenBlocks, onOpenPreview, onToggleLeftPanel, onToggleBlocksNav, onToggleChatSidebar, selectedBlockIds, showLeftPanel, showBlocksNav]);
+  ], [commandBus, editor, hasAgent, hasPreview, onOpenBlocks, onOpenPreview, onToggleLeftPanel, onToggleBlocksNav, onToggleChatSidebar, selectedBlockIds, showLeftPanel, showBlocksNav]);
 
   useRegisterCommands('Editor', commands);
   return null;
