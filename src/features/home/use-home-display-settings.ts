@@ -1,24 +1,15 @@
 import { useEffect, useState } from "react"
 import type { DraftViewMode } from "@/components/draft-card"
-import type { DraftSortOption } from "@/features/documents/selectors"
+import { normalizeDraftSearchState, type DraftSortOption } from "@/features/documents/selectors"
 import { createStoragePort } from "@/lib/browser-ports"
 import { captureSentryException } from "@/lib/sentry"
 import { logger } from "@/lib/client-logger"
-
-const SORT_OPTIONS: readonly DraftSortOption[] = [
-  "updated-desc",
-  "updated-asc",
-  "title-asc",
-  "title-desc",
-  "nodes-desc",
-  "nodes-asc",
-]
 
 function readSort(): DraftSortOption {
   const storage = createStoragePort()
   try {
     const stored = storage.getItem("underleaf:document-sort")
-    return SORT_OPTIONS.includes(stored as DraftSortOption) ? stored as DraftSortOption : "updated-desc"
+    return normalizeDraftSearchState({ sortBy: stored }).sortBy
   } catch {
     return "updated-desc"
   }
