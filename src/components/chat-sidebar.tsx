@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
-import { ArrowLeftIcon, ClockCounterClockwiseIcon, CursorIcon, PlusIcon, XIcon } from "@phosphor-icons/react"
+import { ArrowLeftIcon, ClockCounterClockwiseIcon, PlusIcon, XIcon } from "@phosphor-icons/react"
 import { AgentChat, type PlateAgentOperation } from "@/components/agent-chat"
 import { ChatHistoryPanel } from "@/components/chat-history-panel"
 import { Button } from "@/components/ui/button"
@@ -43,7 +43,6 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
   const variables = useDocumentStore((state) => state.variables)
   const contentRevision = useDocumentStore((state) => state.globalRevision)
   const cloudVersion = useDocumentStore((state) => state.cloudVersion)
-  const [status, setStatus] = React.useState<"idle" | "thinking" | "waiting" | "compiling">("idle")
   const [sessionId, setSessionId] = React.useState<string | null>(requestedSessionId ?? null)
   const [historyOpen, setHistoryOpen] = React.useState(false)
 
@@ -58,8 +57,7 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
     void queryClient.invalidateQueries({ queryKey: ["chat-sessions"] })
   }, [onRequestedSessionIdChange, queryClient])
 
-  const handleAgentStatusChange = React.useCallback((nextStatus: typeof status) => {
-    setStatus(nextStatus)
+  const handleAgentStatusChange = React.useCallback((nextStatus: "idle" | "thinking" | "waiting" | "compiling") => {
     if (nextStatus === "idle" || nextStatus === "waiting") {
       void queryClient.invalidateQueries({ queryKey: ["chat-sessions"] })
     }
@@ -194,21 +192,14 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
   }, [editor])
 
   const render = (isMobile = false) => (
-    <div className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl bg-background dark:bg-sidebar">
-      <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
+    <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl bg-background dark:bg-sidebar">
+      <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center px-16">
+        <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full bg-muted/80 p-1 shadow-sm backdrop-blur-md dark:bg-neutral-800/80">
           {historyOpen ? (
             <Button type="button" variant="ghost" size="icon-xs" onClick={() => setHistoryOpen(false)} aria-label="Back to chat" title="Back to chat">
               <ArrowLeftIcon className="size-3.5" />
             </Button>
           ) : (
-            <CursorIcon weight="fill" className="size-4 shrink-0 text-primary" />
-          )}
-          <span className="truncate text-xs font-semibold">{historyOpen ? "Chat history" : "AI Agent"}</span>
-          {!historyOpen && <span className="text-[10px] text-muted-foreground">{status === "thinking" ? "Thinking…" : status === "compiling" ? "Compiling…" : ""}</span>}
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          {!historyOpen && (
             <Button type="button" variant="ghost" size="icon-xs" onClick={() => setHistoryOpen(true)} aria-label="Chat history" title="Chat history">
               <ClockCounterClockwiseIcon className="size-3.5" />
             </Button>
@@ -223,7 +214,7 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
           )}
         </div>
       </div>
-      <div className={cn("min-h-0 flex-1", historyOpen ? "hidden" : "flex")}>
+      <div className={cn("min-h-0 flex-1 pt-12", historyOpen ? "hidden" : "flex")}>
         <AgentChat
           editor={editor}
           saveNow={saveNow}
@@ -249,12 +240,11 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
           hideTrigger
         />
       </div>
-      <div className={cn("min-h-0 flex-1", historyOpen ? "flex" : "hidden")}>
+      <div className={cn("min-h-0 flex-1 pt-12", historyOpen ? "flex" : "hidden")}>
         <ChatHistoryPanel
           draftId={draftId}
           activeSessionId={sessionId}
           onSelectSession={handleSelectHistory}
-          onNewChat={handleNewChat}
         />
       </div>
     </div>

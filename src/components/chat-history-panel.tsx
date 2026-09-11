@@ -10,7 +10,6 @@ export interface ChatHistoryPanelProps {
   draftId?: string
   activeSessionId?: string | null
   onSelectSession: (sessionId: string) => void
-  onNewChat: () => void
 }
 
 function formatSessionDate(timestamp: number): string {
@@ -52,21 +51,14 @@ function SessionRow({ session, active, onSelect }: { session: SessionListItem; a
   )
 }
 
-export function ChatHistoryPanel({ draftId, activeSessionId, onSelectSession, onNewChat }: ChatHistoryPanelProps) {
+export function ChatHistoryPanel({ draftId, activeSessionId, onSelectSession }: ChatHistoryPanelProps) {
   const { data: sessions = [], isLoading, isError, refetch } = useChatSessions(draftId)
 
   return (
     <section aria-label="Chat history" className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 px-4 pb-3 pt-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground">Chat history</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">Conversations for this document</p>
-          </div>
-          <Button type="button" variant="outline" size="xs" onClick={onNewChat}>
-            New chat
-          </Button>
-        </div>
+        <h2 className="text-sm font-semibold text-foreground">Chat history</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">Conversations for this document</p>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
