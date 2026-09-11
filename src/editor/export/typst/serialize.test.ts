@@ -3,6 +3,7 @@ import { plateToTypst } from "./serialize-document"
 import { renderNode, typstNodeRenderers } from "./serialize-node"
 import { applyVariables, convertLatexMathSafely, serializeInline } from "./serialize-text"
 import { CALLOUT_VARIANTS, TYPST_BLOCK_TYPES, normalizeCalloutVariant } from "./contract"
+import { normalizeChartData, chartColor } from "@/lib/chart-model"
 
 const ctx = { options: {}, variables: [], diagnostics: [], footnotes: new Map<string, string>(), assets: new Map() }
 
@@ -392,6 +393,27 @@ describe("plateToTypst", () => {
     expect(result.diagnostics.map((diagnostic) => diagnostic.message).join("\n")).toMatch(/unsafe link|color|font size|font family|width|background/i)
     expect(result.source).toContain("#pad(left: 3em)")
     expect(result.source).toContain("#set par(leading: 1.5em)")
+  })
+
+  it("keeps the shared chart model aligned with the Typst renderer", () => {
+    const model = normalizeChartData({
+      title: " Results ",
+      labels: [null, " B "],
+      datasets: [{ label: "Series", data: [1, "bad"], color: "#ABCDEF" }, { data: [2, 3] }],
+    })
+    expect(model).toMatchObject({
+      title: " Results ",
+      labels: ["", " B "],
+      datasets: [
+        { label: "Series", data: [1, 0], color: "#abcdef" },
+        { label: "Series", data: [2, 3] },
+      ],
+    })
+    expect(chartColor(model.datasets[0], 0)).toBe("#abcdef")
+    expect(chartColor(model.datasets[1], 1)).toBe("#EF4444")
+    const { source } = plateToTypst([{ type: "barchart", ...model, children: [{ text: "" }] }] as any)
+    expect(source).toContain('rgb("#abcdef")')
+    expect(source).toContain('rgb("#EF4444")')
   })
 
   it("honors publishing justification and keeps caption descendant arrays rich", () => {

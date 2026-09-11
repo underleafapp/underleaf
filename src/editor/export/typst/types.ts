@@ -58,6 +58,16 @@ export interface TypstRenderContext {
   variableContext?: VariableContext
   inContainer?: boolean
   inColumns?: boolean
+  /** Recursive services are injected by the central renderer dispatcher. */
+  services?: TypstRenderServices
+}
+
+export interface TypstRenderServices {
+  renderNode: TypstRenderer
+  serializeBlockChildren: (node: TElement, ctx: TypstRenderContext) => string
+  serializeBlockSequence: (children: TElement[], ctx: TypstRenderContext) => string
+  serializeListRun: (nodes: TElement[], ctx: TypstRenderContext) => string
+  renderListCluster: (nodes: TElement[], ctx: TypstRenderContext) => { output: string; count: number }
 }
 
 /**

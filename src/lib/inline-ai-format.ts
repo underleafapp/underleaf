@@ -1,3 +1,5 @@
+import { normalizeChartFields } from "./chart-model"
+
 type TableData = { headers: string[]; rows: string[][] }
 type ChartData = { title: string; labels: string[]; datasets: Array<{ label: string; data: number[] }> }
 
@@ -41,21 +43,7 @@ export function normalizeStructuredData(
       : data.rows
     return { headers, rows }
   }
-  const title = typeof data.title === "string" ? data.title.trim() : data.title
-  const labels = Array.isArray(data.labels)
-    ? data.labels.map((l) => (typeof l === "string" ? l.trim() : l))
-    : data.labels
-  const datasets = Array.isArray(data.datasets)
-    ? data.datasets.map((ds) => {
-        if (typeof ds !== "object" || ds === null || Array.isArray(ds)) return ds
-        const record = ds as Record<string, unknown>
-        return {
-          ...record,
-          label: typeof record.label === "string" ? record.label.trim() : record.label,
-        }
-      })
-    : data.datasets
-  return { title, labels, datasets }
+  return normalizeChartFields(data)
 }
 
 function escapeTableCell(value: string): string {

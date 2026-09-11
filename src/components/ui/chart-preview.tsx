@@ -1,30 +1,11 @@
-export interface ChartDataset {
-  label?: string
-  data: number[]
-  color?: string
-  [key: string]: unknown
-}
+import { chartColor, normalizeChartData, type ChartDataset } from '@/lib/chart-model'
 
-const COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308']
-
-export function chartColor(dataset: ChartDataset, index: number): string {
-  return dataset.color || COLORS[index % COLORS.length]
-}
+export type { ChartDataset }
+export { chartColor }
 
 /** Keep the editable table and both renderer surfaces on the same data. */
 export function readChartData(element: Record<string, unknown>): { labels: string[]; datasets: ChartDataset[] } {
-  const labels = Array.isArray(element.labels) ? element.labels.map(String) : []
-  const datasets = (Array.isArray(element.datasets) ? element.datasets : []).map((value) => {
-    const record = value && typeof value === 'object' ? value : {}
-    return {
-      ...record,
-      label: typeof record.label === 'string' ? record.label : 'Series',
-      data: labels.map((_, index) => {
-        const number = Number(record.data?.[index] ?? 0)
-        return Number.isFinite(number) ? number : 0
-      }),
-    } as ChartDataset
-  })
+  const { labels, datasets } = normalizeChartData(element)
   return { labels, datasets }
 }
 
