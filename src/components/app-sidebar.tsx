@@ -1,41 +1,8 @@
-import { useNavigate, useLocation, Link } from "@tanstack/react-router"
-import {
-  CheckIcon,
-  MagnifyingGlassIcon,
-  SunIcon,
-  MoonIcon,
-  MonitorIcon,
-  SignInIcon,
-  QuestionIcon,
-  FileTextIcon,
-  HouseSimpleIcon,
-  TrashIcon,
-  ShieldIcon,
-  GearSixIcon,
-  PlusIcon,
-  SidebarSimpleIcon,
-  XIcon,
-  SquaresFourIcon,
-  UploadSimpleIcon,
-} from "@phosphor-icons/react"
+import { useNavigate, useLocation } from "@tanstack/react-router"
 import { toast } from "sonner"
-import { createCheckoutSession } from "@/lib/payments"
-import { Analytics } from "@/lib/analytics"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { SignInDialog } from "@/components/sign-in-dialog"
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
-import { useAuth } from "@/lib/auth"
-import { useTheme } from "@/lib/theme-provider"
-import { useBreakpoint } from "@/lib/use-media-query"
 import { genDraftId, cn } from "@/lib/utils"
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
 import {
   Dialog,
   DialogContent,
@@ -54,8 +21,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import { guides } from "@/lib/help-content"
-import { logger } from "@/lib/client-logger"
-import { isDesktop, isMacOS } from "@/lib/desktop-env"
+import { isDesktop } from "@/lib/desktop-env"
 import {
   getPinnedDraftIds,
   toggleDraftPinned,
@@ -63,12 +29,14 @@ import {
   moveToTrash as moveToTrashStorage,
 } from "@/lib/sidebar-storage"
 import { SidebarResizer } from "./sidebar/sidebar-resizer"
-import { SidebarSection } from "./sidebar/sidebar-section"
-import { SidebarDocItem, getDocIconColor } from "./sidebar/sidebar-doc-item"
 import type { SessionListItem } from "@/types/session"
 import type { ReactNode } from "react"
 import { lazy, Suspense, useMemo, useState, useRef, useCallback, useEffect } from "react"
-
+import { SidebarDocumentTree } from "./sidebar/sidebar-document-tree"
+import { SidebarProjectControls } from "./sidebar/sidebar-project-controls"
+import { SidebarAccountFooter } from "./sidebar/sidebar-account-footer"
+import { importSidebarFile } from "@/features/imports/sidebar-import"
+import { selectDrafts, selectPinnedDrafts, selectRecentDrafts } from "@/features/documents/selectors"
 // The picker and its template data are only needed after an explicit user
 // action. Keeping this import lazy prevents template UI from contributing to
 // every editor's startup path while retaining the complete picker behavior.
@@ -86,11 +54,6 @@ export interface AppSidebarProps {
   onWidthChange?: (width: number) => void
 }
 
-const NAV_ITEMS = [
-  { to: "/home" as const, label: "All Documents", icon: HouseSimpleIcon },
-  { to: "/trash" as const, label: "Trash", icon: TrashIcon },
-]
-
 export function AppSidebar({
   children,
   onClose,
@@ -105,15 +68,10 @@ export function AppSidebar({
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
-  const { user, signOut } = useAuth()
-  const { theme, setTheme } = useTheme()
-  const isMobile = useBreakpoint("mobile")
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [searchQuery, setSearchQuery] = useState("")
-  const [signInOpen, setSignInOpen] = useState(false)
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
-  const [upgrading, setUpgrading] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
 
   // Native desktop documents do not have a server metadata endpoint. Keep the
@@ -138,7 +96,7 @@ export function AppSidebar({
   const { data: draftMetas = [] } = useDraftMetas()
   const { data: chatSessions = [] } = useChatSessions()
   const activeDrafts = useMemo(
-    () => draftMetas.filter((d) => !desktopTrashedIds.includes(d.id) && d.trashed !== true && d.isTrashed !== true),
+    () => selectDrafts(draftMetas.filter((d) => !desktopTrashedIds.includes(d.id))),
     [desktopTrashedIds, draftMetas]
   )
   const chatSessionsByDraftId = useMemo(() => {
@@ -151,19 +109,20 @@ export function AppSidebar({
     }
     return map
   }, [chatSessions])
-  const pinnedIdSet = useMemo(() => desktop
-    ? new Set(desktopPinnedIds)
-    : new Set(activeDrafts.filter((draft) => draft.starred === true || draft.isPinned === true).map((draft) => draft.id)),
-    [activeDrafts, desktop, desktopPinnedIds])
-
-  // Separate pinned vs recent drafts
   const pinnedDrafts = useMemo(
-    () => activeDrafts.filter((d) => pinnedIdSet.has(d.id)),
-    [activeDrafts, pinnedIdSet]
+    () => desktop
+      ? activeDrafts.filter((draft) => desktopPinnedIds.includes(draft.id))
+      : selectPinnedDrafts(activeDrafts),
+    [activeDrafts, desktop, desktopPinnedIds]
+  )
+
+  const pinnedIdSet = useMemo(
+    () => new Set(pinnedDrafts.map((draft) => draft.id)),
+    [pinnedDrafts]
   )
 
   const recentDrafts = useMemo(
-    () => (pinnedDrafts.length > 0 ? activeDrafts.filter((d) => !pinnedIdSet.has(d.id)) : activeDrafts),
+    () => selectRecentDrafts(activeDrafts, pinnedIdSet),
     [activeDrafts, pinnedDrafts.length, pinnedIdSet]
   )
 
@@ -237,8 +196,6 @@ export function AppSidebar({
   const matchingGuides = hasQuery
     ? filterWithFallback(guides, guideSearchIndex, searchQuery, (g) => [g.title, g.description])
     : []
-
-  const showGlobalResults = hasQuery && (matchingDrafts.length > 0 || matchingGuides.length > 0)
 
   const handleCreateNewDraft = () => {
     const newId = genDraftId()
@@ -338,138 +295,17 @@ export function AppSidebar({
   const handleImportFile = async (file: File) => {
     const loadingToast = toast.loading(`Importing "${file.name}"...`)
     try {
-      const newId = genDraftId()
-      let savedDraftId = newId
-      const title = file.name.replace(/\.[^.]+$/, "")
-
-      const { saveDocumentV2, saveLocalDocumentV2 } = await import("@/editor/document/storage")
-      const { deleteDrafts } = await import("@/editor/document/repository")
-      const now = new Date().toISOString()
-
-      if (file.name.endsWith(".underleaf")) {
-        const text = await file.text()
-        const parsed = JSON.parse(text) as unknown
-        const { UNDERLEAF_DOCUMENT_SCHEMA } = await import("@/editor/document/schema")
-        const validation = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(parsed)
-        if (!validation.success) throw new Error("unsupported legacy format")
-        const json = validation.data
-        const doc = { ...json, id: newId, createdAt: json.createdAt || now, updatedAt: now }
-        const saved = desktop ? await saveLocalDocumentV2(doc as any) : await saveDocumentV2(doc as any)
-        savedDraftId = saved.filePath ?? newId
-      } else if (file.name.endsWith(".docx") || file.name.endsWith(".pdf")) {
-        const { importDocument } = await import("@/lib/document-import")
-        const { importModelToPlateValue, materializeImportedPlateImages } = await import("@/lib/import-model-to-plate")
-        const { releaseImportPreviews } = await import("@/lib/import-model")
-        const result = await importDocument(file, { localOcr: false })
-        try {
-          const plateNodes = importModelToPlateValue(result.items, { insertPageBreaks: file.name.endsWith(".pdf") })
-          const content = plateNodes.length > 0 ? plateNodes : [{ id: crypto.randomUUID(), type: "p", children: [{ text: `Imported ${file.name}` }] }]
-          const doc = {
-            version: 2 as const,
-            schemaRevision: 2 as const,
-            id: newId,
-            title,
-            content: content as any,
-            variables: [],
-            publishing: {},
-            createdAt: now,
-            updatedAt: now,
-          }
-          if (desktop) {
-            const saved = await saveLocalDocumentV2(doc as any)
-            savedDraftId = saved.filePath ?? newId
-            await materializeImportedPlateImages(plateNodes, newId)
-            await saveLocalDocumentV2({ ...doc, content: plateNodes as any, updatedAt: new Date().toISOString() } as any)
-          } else {
-            const saved = await saveDocumentV2(doc as any)
-            savedDraftId = saved.filePath ?? newId
-            try {
-              await materializeImportedPlateImages(plateNodes, newId)
-              await saveDocumentV2({ ...doc, content: plateNodes as any, updatedAt: new Date().toISOString() } as any, { clientVersion: saved.version })
-            } catch (matErr) {
-              await deleteDrafts([newId]).catch(() => {})
-              throw matErr
-            }
-          }
-        } finally {
-          releaseImportPreviews(result.items)
-        }
-      } else if (file.name.endsWith(".md") || file.name.endsWith(".markdown")) {
-        const { importMarkdownToPlateValue, materializeMarkdownImages } = await import("@/editor/export/markdown")
-        const text = await file.text()
-        const content = await importMarkdownToPlateValue(text, newId, undefined, { materialize: false })
-        const draft = {
-          version: 2 as const,
-          schemaRevision: 2 as const,
-          id: newId,
-          title,
-          content: content as any,
-          variables: [],
-          publishing: {},
-          createdAt: now,
-          updatedAt: now,
-        }
-        if (desktop) {
-          const saved = await saveLocalDocumentV2(draft as any)
-          savedDraftId = saved.filePath ?? newId
-          await materializeMarkdownImages(content, newId)
-          await saveLocalDocumentV2({ ...draft, content: content as any, updatedAt: new Date().toISOString() } as any)
-        } else {
-          const saved = await saveDocumentV2(draft as any)
-          savedDraftId = saved.filePath ?? newId
-          try {
-            await materializeMarkdownImages(content, newId)
-            await saveDocumentV2({ ...draft, content: content as any, updatedAt: new Date().toISOString() } as any, { clientVersion: saved.version })
-          } catch (matErr) {
-            await deleteDrafts([newId]).catch(() => {})
-            throw matErr
-          }
-        }
-      } else if (file.name.endsWith(".html") || file.name.endsWith(".htm")) {
-        const { htmlToPlateValue } = await import("@/editor/export/html")
-        const text = await file.text()
-        const content = htmlToPlateValue(text)
-        const doc = {
-          version: 2 as const,
-          schemaRevision: 2 as const,
-          id: newId,
-          title,
-          content: content as any,
-          variables: [],
-          publishing: {},
-          createdAt: now,
-          updatedAt: now,
-        }
-        const saved = desktop ? await saveLocalDocumentV2(doc as any) : await saveDocumentV2(doc as any)
-        savedDraftId = saved.filePath ?? newId
-      } else {
-        const text = await file.text()
-        const doc = {
-          version: 2 as const,
-          schemaRevision: 2 as const,
-          id: newId,
-          title,
-          content: [{ id: crypto.randomUUID(), type: "p", children: [{ text }] }],
-          variables: [],
-          publishing: {},
-          createdAt: now,
-          updatedAt: now,
-        }
-        const saved = desktop ? await saveLocalDocumentV2(doc as any) : await saveDocumentV2(doc as any)
-        savedDraftId = saved.filePath ?? newId
-      }
-
+      const draftId = await importSidebarFile(file, { desktop })
       toast.dismiss(loadingToast)
       toast.success(`Imported "${file.name}"`)
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
       onClose?.()
-      navigate({ to: "/new", search: { draft: savedDraftId } })
-    } catch (err) {
+      navigate({ to: "/new", search: { draft: draftId } })
+    } catch (error) {
       toast.dismiss(loadingToast)
-      toast.error(err instanceof Error ? err.message : "Failed to import file")
+      toast.error(error instanceof Error ? error.message : "Failed to import file")
     }
   }
-
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -495,19 +331,6 @@ export function AppSidebar({
     []
   )
 
-  const handleUpgrade = async () => {
-    setUpgrading(true)
-    try {
-      Analytics.upgradeClicked()
-      const url = await createCheckoutSession("monthly")
-      window.location.href = url
-    } catch (err) {
-      logger.warn(`[app-sidebar] upgrade checkout failed: ${err instanceof Error ? err.message : String(err)}`)
-      toast.error(err instanceof Error ? err.message : "Failed to start checkout")
-      setUpgrading(false)
-    }
-  }
-
   return (
     <div
       onDragOver={handleDragOver}
@@ -519,327 +342,47 @@ export function AppSidebar({
         className
       )}
     >
-      {/* Brand Header */}
-      {!contentOnly && (
-        <div data-drag-region={isMacOS() ? true : undefined} className="flex items-center justify-between pl-4 pr-3 h-13 shrink-0 mac:pl-[76px]">
-          <Link
-            to="/home"
-            onClick={() => { setSearchQuery(""); onClose?.() }}
-            className="flex items-center gap-2.5 rounded-lg px-1 py-1 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors group cursor-pointer"
-          >
-            <img src="/underleaf-icon.png" alt="Underleaf" className="size-5.5 transition-transform group-hover:scale-105" />
-            <span className="text-sm font-semibold tracking-tight text-foreground">Underleaf</span>
-          </Link>
-
-          {onToggleCollapse && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={onToggleCollapse}
-              title="Collapse sidebar (⌘\)"
-              aria-label="Collapse sidebar"
-              className="size-7 rounded-lg text-muted-foreground hover:text-foreground hidden md:flex cursor-pointer"
-            >
-              <SidebarSimpleIcon className="size-4" />
-            </Button>
-          )}
-        </div>
-      )}
-
-      {/* Quick Action: Search + New Document */}
-      <div className={cn("px-3 pb-0 shrink-0 space-y-2", contentOnly ? "pt-2" : "pt-1")}>
-        <div className="relative">
-          <MagnifyingGlassIcon className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search..."
-            aria-label="Search documents and guides"
-            className="h-8.5 pl-8 pr-7 text-xs rounded-full border border-border/40 bg-input/30 dark:bg-neutral-800/60 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setSearchQuery("")
-              }
-            }}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              title="Clear search"
-              aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <XIcon className="size-3" />
-            </button>
-          )}
-        </div>
-
-        <Button
-          onClick={() => handleCreateNewDraft()}
-          variant="ghost"
-          className="w-full h-8.5 items-center justify-start gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium text-foreground/80 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer mac-sb-row"
-          size="sm"
-        >
-          <PlusIcon className="size-3.5 shrink-0 mac-sb-icon text-muted-foreground" weight="bold" />
-          <span>New document</span>
-        </Button>
-      </div>
-
-      {/* Main Navigation Links */}
-      <div className="px-3 pb-1 shrink-0 space-y-0.5 pt-0">
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-          <button
-            type="button"
-            key={to}
-            onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to }) }}
-            className={cn(
-              "flex w-full h-8.5 items-center gap-2.5 px-2.5 rounded-lg transition-colors cursor-pointer text-left text-xs font-medium text-foreground/80 mac-sb-row",
-              isActive(to) ? "bg-neutral-200/70 dark:bg-neutral-800/80 text-foreground mac-sb-row-active" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
-            )}
-          >
-            <Icon className="size-3.5 shrink-0 mac-sb-icon text-muted-foreground" />
-            <span>{label}</span>
-          </button>
-        ))}
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".docx,.typ,.md,.tex,.pdf,.txt"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            if (file) {
-              void handleImportFile(file)
-            }
-            e.target.value = ""
-          }}
-        />
-      </div>
-
-      <div className="border-t border-border/40 mx-3 my-1" />
-
-      {/* Scrollable Center Section: Search Results OR Favorites, Recents & Children */}
-      <div className="flex-1 overflow-y-auto space-y-2 px-3 pt-1">
-        {showGlobalResults ? (
-          <div className="py-1 space-y-3">
-            {matchingDrafts.length > 0 && (
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground mb-1.5 px-1">Documents</p>
-                <div className="space-y-0.5">
-                  {matchingDrafts.map((d, index) => (
-                    <button
-                      type="button"
-                      key={d.id}
-                      onClick={() => handleOpenDraft(d.id)}
-                      className={cn(
-                        "flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors group cursor-pointer mac-sb-row",
-                        currentDraftId === d.id
-                          ? "bg-neutral-200/70 dark:bg-neutral-800/80 font-medium text-foreground mac-sb-row-active"
-                          : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-foreground/80"
-                      )}
-                    >
-                      <FileTextIcon
-                        weight={currentDraftId === d.id ? "fill" : "regular"}
-                        className={cn("size-3.5 shrink-0 mac-sb-icon", getDocIconColor(index, d.id))}
-                      />
-                      <span className="truncate flex-1">{d.title || "Untitled"}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {matchingGuides.length > 0 && (
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground mb-1.5 px-1">Guides</p>
-                <div className="space-y-0.5">
-                  {matchingGuides.map((g) => (
-                    <button
-                      type="button"
-                      key={g.slug}
-                      onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to: "/help/$topic", params: { topic: g.slug } }) }}
-                      className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer mac-sb-row text-foreground/80"
-                    >
-                      <QuestionIcon className="size-3.5 shrink-0 text-muted-foreground mac-sb-icon" />
-                      <span className="truncate flex-1">{g.title}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            {pinnedDrafts.length > 0 && (
-              <SidebarSection
-                id="favorites"
-                title="Starred"
-                defaultOpen={true}
-              >
-                {pinnedDrafts.map((d, index) => (
-                  <SidebarDocItem
-                    key={d.id}
-                    doc={d}
-                    colorIndex={index}
-                    isSelected={currentDraftId === d.id}
-                    isPinned={true}
-                    onSelect={() => handleOpenDraft(d.id)}
-                    onTogglePin={(e) => handleTogglePin(d.id, e)}
-                    onRename={() => {
-                      setRenameTarget(d)
-                      setRenameTitle(d.title || "")
-                    }}
-                    onDuplicate={() => handleDuplicate(d)}
-                    onDelete={() => handleMoveToTrash(d)}
-                    chats={chatSessionsByDraftId.get(d.id) ?? []}
-                    activeChatId={activeChatId}
-                    isExpanded={expandedDocumentIds.has(d.id)}
-                    onToggleExpand={() => handleToggleDocumentExpanded(d.id)}
-                    onSelectChat={(chatId) => handleOpenChat(d.id, chatId)}
-                    onNewChat={() => handleNewChat(d.id)}
-                  />
-                ))}
-              </SidebarSection>
-            )}
-
-
-            {/* 📄 Recent documents are the project-level items; chats live beneath them. */}
-            {recentDrafts.length > 0 && (
-              <SidebarSection
-                id="recents"
-                title="Recents"
-                defaultOpen={true}
-                action={
-                  <button
-                    type="button"
-                    onClick={() => handleCreateNewDraft()}
-                    title="Create new document"
-                    aria-label="Create new document"
-                    className="size-5 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                  >
-                    <PlusIcon className="size-3" weight="bold" />
-                  </button>
-                }
-              >
-                {recentDrafts.slice(0, 5).map((d, index) => (
-                  <SidebarDocItem
-                    key={d.id}
-                    doc={d}
-                    colorIndex={index}
-                    isSelected={currentDraftId === d.id}
-                    isPinned={pinnedIdSet.has(d.id)}
-                    onSelect={() => handleOpenDraft(d.id)}
-                    onTogglePin={(e) => handleTogglePin(d.id, e)}
-                    onRename={() => {
-                      setRenameTarget(d)
-                      setRenameTitle(d.title || "")
-                    }}
-                    onDuplicate={() => handleDuplicate(d)}
-                    onDelete={() => handleMoveToTrash(d)}
-                    chats={chatSessionsByDraftId.get(d.id) ?? []}
-                    activeChatId={activeChatId}
-                    isExpanded={expandedDocumentIds.has(d.id)}
-                    onToggleExpand={() => handleToggleDocumentExpanded(d.id)}
-                    onSelectChat={(chatId) => handleOpenChat(d.id, chatId)}
-                    onNewChat={() => handleNewChat(d.id)}
-                  />
-                ))}
-              </SidebarSection>
-            )}
-
-            {children}
-          </>
-        )}
-      </div>
-
-      {/* Footer actions and profile */}
-      <div className="shrink-0 border-t border-border/40 p-3">
-        {user && user.plan !== "premium" && (
-          <Button
-            variant="secondary"
-            onClick={handleUpgrade}
-            disabled={upgrading}
-            className="w-full h-8.5 mb-2 text-xs font-medium rounded-lg"
-          >
-            {upgrading ? "Opening checkout…" : "Start Free Trial"}
-          </Button>
-        )}
-        <div className="flex items-center justify-between gap-1">
-        <div className="flex items-center gap-1">
-          <button type="button" onClick={() => fileInputRef.current?.click()} title="Import document" aria-label="Import document" className="size-8 flex items-center justify-center rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
-            <UploadSimpleIcon className="size-4" />
-          </button>
-          <button type="button" onClick={() => setTemplatePickerOpen(true)} title="Templates" aria-label="Templates" className="size-8 flex items-center justify-center rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
-            <SquaresFourIcon className="size-4" />
-          </button>
-          <Link to="/help" title="Help Center" aria-label="Help Center" className={cn("size-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors", isActive("/help") && "bg-neutral-200/70 dark:bg-neutral-800/80 text-foreground")}>
-            <QuestionIcon className="size-4" />
-          </Link>
-          <Link to="/privacy" title="Privacy" aria-label="Privacy" className={cn("size-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors", isActive("/privacy") && "bg-neutral-200/70 dark:bg-neutral-800/80 text-foreground")}>
-            <ShieldIcon className="size-4" />
-          </Link>
-        </div>
-        {user ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger title="Profile" aria-label="Profile" className="size-8 flex items-center justify-center rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 cursor-pointer transition-colors outline-none">
-              <Avatar className="size-6 shrink-0">
-                {user.avatar_url ? (
-                  <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
-                ) : (
-                  <AvatarFallback className="text-xs">
-                    {(user.name ?? user.email).charAt(0).toUpperCase()}
-                  </AvatarFallback>
-                )}
-              </Avatar>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" side={isMobile ? "top" : "right"} className="w-48">
-              <DropdownMenuItem onClick={() => navigate({ to: "/settings" })} className="gap-2 text-xs">
-                <GearSixIcon className="size-3.5 text-muted-foreground" />
-                Settings
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <div className="px-2 py-1.5 text-xs text-muted-foreground font-medium">Theme</div>
-              {([
-                { value: "light" as const, label: "Light", icon: SunIcon },
-                { value: "dark" as const, label: "Dark", icon: MoonIcon },
-                { value: "system" as const, label: "System", icon: MonitorIcon },
-              ]).map(({ value, label, icon: Icon }) => (
-                <DropdownMenuItem key={value} onClick={() => setTheme(value)} className="gap-2 text-xs">
-                  <Icon className={cn("size-3.5", theme === value && "text-primary")} />
-                  <span className={cn(theme === value && "font-medium")}>{label}</span>
-                  {theme === value && <CheckIcon className="ml-auto size-3.5 text-primary" />}
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={async () => {
-                  await signOut()
-                  window.location.reload()
-                }}
-                className="gap-2 text-xs text-destructive focus:text-destructive"
-              >
-                <SignInIcon className="size-3.5 rotate-180" />
-                Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 text-xs w-full h-8.5 rounded-lg"
-            onClick={() => { setSearchQuery(""); onClose?.(); setSignInOpen(true) }}
-          >
-            <SignInIcon data-icon="inline-start" className="size-3.5" />
-            Sign in
-          </Button>
-        )}
-        </div>
-      </div>
-
-      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" description="Sign in to sync your drafts and unlock more features." />
-
+      <SidebarProjectControls
+        contentOnly={contentOnly}
+        searchQuery={searchQuery}
+        fileInputRef={fileInputRef}
+        onSearchChange={setSearchQuery}
+        onCreateNewDraft={handleCreateNewDraft}
+        onImportFile={(file) => void handleImportFile(file)}
+        onNavigate={(to) => navigate({ to })}
+        onClose={onClose}
+        onToggleCollapse={onToggleCollapse}
+        isActive={isActive}
+      />
+      <SidebarDocumentTree
+        hasQuery={hasQuery}
+        matchingDrafts={matchingDrafts}
+        matchingGuides={matchingGuides}
+        pinnedDrafts={pinnedDrafts}
+        recentDrafts={recentDrafts}
+        pinnedIdSet={pinnedIdSet}
+        currentDraftId={currentDraftId}
+        activeChatId={activeChatId}
+        chatSessionsByDraftId={chatSessionsByDraftId}
+        expandedDocumentIds={expandedDocumentIds}
+        children={children}
+        onOpenDraft={handleOpenDraft}
+        onOpenGuide={(slug) => { setSearchQuery(""); onClose?.(); navigate({ to: "/help/$topic", params: { topic: slug } }) }}
+        onTogglePin={handleTogglePin}
+        onRename={(draft) => { setRenameTarget(draft); setRenameTitle(draft.title || "") }}
+        onDuplicate={(draft) => void handleDuplicate(draft)}
+        onDelete={handleMoveToTrash}
+        onToggleExpanded={handleToggleDocumentExpanded}
+        onOpenChat={handleOpenChat}
+        onNewChat={handleNewChat}
+        onCreateNewDraft={handleCreateNewDraft}
+      />
+      <SidebarAccountFooter
+        onImport={() => fileInputRef.current?.click()}
+        onOpenTemplates={() => setTemplatePickerOpen(true)}
+        onClose={onClose}
+        isActive={isActive}
+      />
       {/* Template Picker Dialog. Do not mount or load it until requested. */}
       {templatePickerOpen && (
         <Suspense fallback={null}>

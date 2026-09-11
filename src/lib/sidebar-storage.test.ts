@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { useAuthStore } from "@/lib/auth-store"
-import { getPinnedDraftIds, getSectionState, getTrashedDrafts } from "./sidebar-storage"
+import { getPinnedDraftIds, getSectionState, getSidebarVisibility, getTrashedDrafts, setSidebarVisibility } from "./sidebar-storage"
 
 beforeEach(() => {
   localStorage.clear()
@@ -26,6 +26,16 @@ describe("account-scoped sidebar storage", () => {
     localStorage.setItem("underleaf:sidebar-favorites", JSON.stringify(["legacy-draft"]))
 
     expect(getPinnedDraftIds()).toEqual(["legacy-draft"])
+  })
+
+  it("scopes sidebar visibility and migrates the legacy boolean for anonymous sessions", () => {
+    useAuthStore.setState({ user: null, effectiveUserId: "anonymous-a" })
+    localStorage.setItem("underleaf:show-home-sidebar", "false")
+
+    expect(getSidebarVisibility()).toBe(false)
+    setSidebarVisibility(true)
+    expect(getSidebarVisibility()).toBe(true)
+    expect(localStorage.getItem("underleaf:show-home-sidebar:v2:anonymous:anonymous-a")).toBe("true")
   })
 })
 

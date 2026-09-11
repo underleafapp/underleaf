@@ -6,6 +6,9 @@ const SIDEBAR_WIDTH_KEY = "underleaf:sidebar-width"
 const SIDEBAR_FAVORITES_KEY = "underleaf:sidebar-favorites"
 const SIDEBAR_TRASH_KEY = "underleaf:sidebar-trash"
 const SIDEBAR_SECTIONS_KEY = "underleaf:sidebar-sections"
+const SIDEBAR_VISIBILITY_KEY = "underleaf:show-home-sidebar"
+const SIDEBAR_STORAGE_MIGRATION_KEY = "underleaf:sidebar-storage:migration"
+const SIDEBAR_STORAGE_VERSION = "v2"
 
 export const DEFAULT_SIDEBAR_WIDTH = 260
 export const MIN_SIDEBAR_WIDTH = 220
@@ -16,21 +19,85 @@ export const DEFAULT_WORKSPACE_WIDTH = 512
 export const MIN_WORKSPACE_WIDTH = 340
 export const MAX_WORKSPACE_WIDTH = 1200
 
-function getUserScopedKey(baseKey: string): string {
+export type SidebarStorageScope =
+  | { kind: "account"; id: string }
+  | { kind: "anonymous"; id: string }
+
+/** Resolve identity once at the storage boundary; consumers never build keys. */
+export function resolveSidebarStorageScope(): SidebarStorageScope {
   try {
-    const uid = useAuthStore.getState().effectiveUserId
-    return uid ? `${baseKey}:${uid}` : baseKey
+    const state = useAuthStore.getState()
+    if (state.user?.id) return { kind: "account", id: state.user.id }
+    return { kind: "anonymous", id: state.effectiveUserId || "anonymous" }
   } catch {
-    return baseKey
+    return { kind: "anonymous", id: "anonymous" }
   }
 }
 
-function mayReadLegacyLocalState(): boolean {
+function scopedKey(baseKey: string, scope: SidebarStorageScope): string {
+  return `${baseKey}:${SIDEBAR_STORAGE_VERSION}:${scope.kind}:${scope.id}`
+}
+
+function migrateLegacyValue(baseKey: string, scope: SidebarStorageScope): string | null {
+  if (typeof localStorage === "undefined") return null
   try {
-    return !useAuthStore.getState().user?.id
+    const scoped = scopedKey(baseKey, scope)
+    if (localStorage.getItem(scoped) !== null) return localStorage.getItem(scoped)
+    const legacyScoped = localStorage.getItem(`${baseKey}:${scope.id}`)
+    if (legacyScoped !== null) {
+      localStorage.setItem(scoped, legacyScoped)
+      return legacyScoped
+    }
+    if (scope.kind !== "anonymous") return null
+    const marker = localStorage.getItem(SIDEBAR_STORAGE_MIGRATION_KEY)
+    const legacy = localStorage.getItem(baseKey)
+    if (marker !== SIDEBAR_STORAGE_VERSION && legacy !== null) {
+      localStorage.setItem(scoped, legacy)
+      localStorage.setItem(SIDEBAR_STORAGE_MIGRATION_KEY, SIDEBAR_STORAGE_VERSION)
+      return legacy
+    }
+    if (marker !== SIDEBAR_STORAGE_VERSION) {
+      localStorage.setItem(SIDEBAR_STORAGE_MIGRATION_KEY, SIDEBAR_STORAGE_VERSION)
+    }
   } catch {
-    return true
+    // Private browsing and quota failures fall back to the in-memory default.
   }
+  return null
+}
+
+export interface SidebarStorageRepository {
+  readonly scope: SidebarStorageScope
+  read<T>(baseKey: string, fallback: T): T
+  write(baseKey: string, value: unknown): void
+}
+
+/** Versioned repository for sidebar state, including the one-time v1 migration. */
+export function createSidebarStorageRepository(scope = resolveSidebarStorageScope()): SidebarStorageRepository {
+  return {
+    scope,
+    read<T>(baseKey: string, fallback: T): T {
+      if (typeof localStorage === "undefined") return fallback
+      try {
+        const raw = localStorage.getItem(scopedKey(baseKey, scope))
+          ?? migrateLegacyValue(baseKey, scope)
+        return raw === null ? fallback : JSON.parse(raw) as T
+      } catch {
+        return fallback
+      }
+    },
+    write(baseKey: string, value: unknown): void {
+      if (typeof localStorage === "undefined") return
+      try {
+        localStorage.setItem(scopedKey(baseKey, scope), JSON.stringify(value))
+      } catch {
+        // ignore storage quota or private browsing errors
+      }
+    },
+  }
+}
+
+function getRepository(): SidebarStorageRepository {
+  return createSidebarStorageRepository()
 }
 
 export function useSidebarWidth() {
@@ -107,26 +174,11 @@ export interface TrashedDraftMeta {
 }
 
 function safeLocalStorageGet<T>(key: string, fallback: T): T {
-  if (typeof localStorage === "undefined") return fallback
-  try {
-    const scopedKey = getUserScopedKey(key)
-    const raw = localStorage.getItem(scopedKey)
-      ?? (scopedKey !== key && mayReadLegacyLocalState() ? localStorage.getItem(key) : null)
-    if (!raw) return fallback
-    return JSON.parse(raw) as T
-  } catch {
-    return fallback
-  }
+  return getRepository().read(key, fallback)
 }
 
 function safeLocalStorageSet(key: string, value: unknown): void {
-  if (typeof localStorage === "undefined") return
-  try {
-    const scopedKey = getUserScopedKey(key)
-    localStorage.setItem(scopedKey, JSON.stringify(value))
-  } catch {
-    // ignore storage quota or private browsing errors
-  }
+  getRepository().write(key, value)
 }
 
 // ---------------- Width ----------------
@@ -289,3 +341,10 @@ export function setSectionState(sectionKey: string, open: boolean): void {
   safeLocalStorageSet(SIDEBAR_SECTIONS_KEY, state)
 }
 
+export function getSidebarVisibility(defaultVisible = true): boolean {
+  return safeLocalStorageGet<boolean>(SIDEBAR_VISIBILITY_KEY, defaultVisible)
+}
+
+export function setSidebarVisibility(visible: boolean): void {
+  safeLocalStorageSet(SIDEBAR_VISIBILITY_KEY, visible)
+}

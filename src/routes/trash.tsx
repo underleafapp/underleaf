@@ -20,6 +20,8 @@ import {
   getTrashedDrafts,
   removeFromTrash as removeFromTrashStorage,
   restoreFromTrash as restoreFromTrashStorage,
+  getSidebarVisibility,
+  setSidebarVisibility,
   type TrashedDraftMeta,
 } from "@/lib/sidebar-storage"
 import { useSidebarWidth } from "@/lib/sidebar-storage"
@@ -34,13 +36,7 @@ function TrashPage() {
   const [sidebarWidth] = useSidebarWidth()
   const desktop = isDesktop()
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [showSidebar, setShowSidebar] = useState(() => {
-    try {
-      return localStorage.getItem("underleaf:show-home-sidebar") !== "false"
-    } catch {
-      return true
-    }
-  })
+  const [showSidebar, setShowSidebar] = useState(() => getSidebarVisibility())
   const [hoveredSidebar, setHoveredSidebar] = useState(false)
   const [desktopTrashedList, setDesktopTrashedList] = useState<TrashedDraftMeta[]>(() => desktop ? getTrashedDrafts() : [])
 
@@ -116,11 +112,9 @@ function TrashPage() {
     }
   }
 
-  const setSidebarVisibility = (visible: boolean) => {
+  const handleSidebarVisibility = (visible: boolean) => {
     setShowSidebar(visible)
-    try {
-      localStorage.setItem("underleaf:show-home-sidebar", String(visible))
-    } catch {}
+    setSidebarVisibility(visible)
   }
 
   return (
@@ -147,7 +141,7 @@ function TrashPage() {
             {(showSidebar || hoveredSidebar) && (
               <AppSidebar
                 onClose={() => setSheetOpen(false)}
-                onToggleCollapse={() => setSidebarVisibility(false)}
+                onToggleCollapse={() => handleSidebarVisibility(false)}
               />
             )}
           </aside>
@@ -162,7 +156,7 @@ function TrashPage() {
                 {!showSidebar && (
                   <button
                     type="button"
-                    onClick={() => setSidebarVisibility(true)}
+                    onClick={() => handleSidebarVisibility(true)}
                     aria-label="Show sidebar"
                     title="Show sidebar"
                     className="hidden md:flex size-8 items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 shrink-0"
