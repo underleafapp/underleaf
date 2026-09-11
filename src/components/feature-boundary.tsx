@@ -9,6 +9,11 @@ export function lazyFeature<TComponent extends ComponentType<any>>(
   return lazy(loader)
 }
 
+/** Warm a feature chunk without making prefetch failures user-visible. */
+export function prefetchFeature(loader: () => Promise<unknown>) {
+  void loader().catch(() => undefined)
+}
+
 /** Accessible loading state that can preserve a caller's layout placeholder. */
 export function FeatureLoading({
   label = "Loading feature…",

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react"
 import { motion } from "motion/react"
 import { CursorIcon, EyeIcon, QuotesIcon } from "@phosphor-icons/react"
+import { landingFeatureCardVariants } from "@/components/landing/landing-card"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { MultiStepLoader } from "@/components/ui/multi-step-loader"
+import { motionTokens, useReducedMotion } from "@/lib/motion"
 
 const AGENT_POINTS = [
   {
@@ -25,6 +27,7 @@ const AGENT_POINTS = [
 export function AiAgent() {
   const [agentInView, setAgentInView] = useState(false)
   const [agentLoading, setAgentLoading] = useState(false)
+  const reducedMotion = useReducedMotion()
   const agentRef = (node: HTMLDivElement | null) => {
     if (!node) return
     const observer = new IntersectionObserver(
@@ -59,9 +62,12 @@ export function AiAgent() {
           <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-[oklch(0.97_0_0)] dark:from-[oklch(0.12_0_0)] to-transparent z-10 pointer-events-none" />
           <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-[oklch(0.97_0_0)] dark:to-[oklch(0.12_0_0)] z-10 pointer-events-none" />
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: agentInView ? 1 : 0 }}
-            transition={{ duration: 0.5, ease: "easeOut" }}
+            initial={{ opacity: reducedMotion ? 1 : 0 }}
+            animate={{ opacity: reducedMotion || agentInView ? 1 : 0 }}
+            transition={{
+              duration: reducedMotion ? motionTokens.duration.instant : motionTokens.duration.slow,
+              ease: motionTokens.easing.out,
+            }}
           >
             <MultiStepLoader
               loadingStates={[
@@ -80,7 +86,10 @@ export function AiAgent() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
         {AGENT_POINTS.map((point) => (
-          <div key={point.title} className="rounded-2xl bg-muted/40 p-6 md:p-8 space-y-3 transition-colors hover:bg-muted/60">
+          <div
+            key={point.title}
+            className={landingFeatureCardVariants({ size: "spacious" })}
+          >
             <point.icon className="size-6 md:size-7 text-primary" weight="regular" />
             <h3 className="font-display text-base md:text-lg font-medium text-foreground">{point.title}</h3>
             <p className="text-sm md:text-base text-muted-foreground leading-relaxed">{point.description}</p>

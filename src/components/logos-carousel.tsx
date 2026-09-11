@@ -7,9 +7,9 @@ import {
   motion,
   useInView,
   usePageInView,
-  useReducedMotion,
 } from "motion/react"
 
+import { motionTokens, useReducedMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 const DEFAULT_COLUMN_COUNT = 4
@@ -22,8 +22,6 @@ const CYCLE_INTERVAL = 1600
  * the enter/exit duration so neighbouring transitions overlap into a ripple.
  */
 const STAGGER_DELAY = 125
-
-const EASE_OUT_QUAD = [0.25, 0.46, 0.45, 0.94] as const
 
 /** Direction the wave sweeps across the columns. */
 type WaveDirection = "ltr" | "rtl"
@@ -52,7 +50,7 @@ export function LogosCarousel({
 }: LogosCarouselProps) {
   const columns = distributeLogos(Children.toArray(children), columnCount)
 
-  const reduceMotion = useReducedMotion() ?? false
+  const reduceMotion = useReducedMotion()
 
   const containerRef = useRef<HTMLDivElement>(null)
   const isPageInView = usePageInView()
@@ -142,8 +140,8 @@ const LogoColumn = memo(function LogoColumn({
         reduceMotion
           ? { duration: 0 }
           : {
-              ease: EASE_OUT_QUAD,
-              duration: 0.5,
+              ease: motionTokens.easing.out,
+              duration: motionTokens.duration.slow,
               delay: swapDelay,
             }
       }
@@ -168,7 +166,11 @@ const LogoColumn = memo(function LogoColumn({
             filter: "blur(0px)",
             transition: reduceMotion
               ? { duration: 0 }
-              : { ease: EASE_OUT_QUAD, duration: 0.5, delay: swapDelay },
+              : {
+                  ease: motionTokens.easing.out,
+                  duration: motionTokens.duration.slow,
+                  delay: swapDelay,
+                },
           }}
           exit={
             reduceMotion
@@ -178,8 +180,8 @@ const LogoColumn = memo(function LogoColumn({
                   opacity: 0,
                   filter: "blur(3px)",
                   transition: {
-                    ease: EASE_OUT_QUAD,
-                    duration: 0.5,
+                    ease: motionTokens.easing.out,
+                    duration: motionTokens.duration.slow,
                     delay: swapDelay,
                   },
                 }
