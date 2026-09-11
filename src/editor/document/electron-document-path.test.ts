@@ -27,4 +27,3 @@ describe("Electron document path policy", () => {
       .toBe("/Documents/Underleaf/report.underleaf.versions")
   })
 })
-
