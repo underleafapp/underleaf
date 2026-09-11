@@ -1,26 +1,13 @@
 import path from "node:path"
 import type { MenuItemConstructorOptions } from "electron"
 import {
-  DESKTOP_MENU_ACTION_IDS,
-  MENU_INSERT_BLOCK_TYPES,
+  DESKTOP_MENU_ACTION_CATALOG,
+  MENU_INSERT_BLOCK_CATALOG,
+  type DesktopMenuAction,
+  type DesktopMenuSection,
   type MenuAction,
   type MenuInsertBlockType,
 } from "../src/lib/desktop-menu-actions.ts"
-
-const INSERT_LABELS: Record<MenuInsertBlockType, string> = {
-  toc: "Table of Contents",
-  section: "Section",
-  appendix: "Appendix",
-  pagebreak: "Page Break",
-  hr: "Divider",
-  code: "Code Block",
-  image: "Image",
-  table: "Table",
-  math: "Math",
-  barchart: "Bar Chart",
-  mermaid: "Mermaid Diagram",
-  drawing: "Drawing",
-}
 
 export type MenuActionId = MenuAction | `insert-${MenuInsertBlockType}`
 
@@ -33,49 +20,109 @@ export interface MenuTemplateOptions {
   onClearRecents?: () => void
 }
 
+type NativeActionOptions = Pick<MenuItemConstructorOptions, "accelerator" | "role">
+type BeforeAction = (action: DesktopMenuAction) => MenuItemConstructorOptions[]
+type AfterAction = (action: DesktopMenuAction) => MenuItemConstructorOptions[]
+type IncludeAction = (action: DesktopMenuAction) => boolean
+
+/** Electron-specific presentation only; labels and IDs come from the shared catalog. */
+const NATIVE_ACCELERATORS: Partial<Record<MenuAction, string>> = {
+  "new-draft": "CmdOrCtrl+Alt+N",
+  "open-file": "CmdOrCtrl+Alt+O",
+  save: "CmdOrCtrl+S",
+  "save-as": "CmdOrCtrl+Shift+S",
+  "export-pdf": "CmdOrCtrl+Return",
+  "download-pdf": "CmdOrCtrl+Shift+Return",
+  undo: "CmdOrCtrl+Z",
+  redo: "CmdOrCtrl+Shift+Z",
+  "version-history": "CmdOrCtrl+Alt+Y",
+  "start-selection": "CmdOrCtrl+Shift+A",
+  "help-center": "CmdOrCtrl+/",
+}
+
+function actionDefinition(id: MenuAction): DesktopMenuAction {
+  const definition = DESKTOP_MENU_ACTION_CATALOG.find((entry) => entry.id === id)
+  if (!definition) throw new Error(`Unknown desktop menu action: ${id}`)
+  return definition
+}
+
+function actionItem(
+  id: MenuAction,
+  send: (action: string) => void,
+  opts: MenuTemplateOptions,
+  native: NativeActionOptions = {},
+): MenuItemConstructorOptions {
+  const action = actionDefinition(id)
+  const common = {
+    id: action.id,
+    label: action.label,
+    ...native,
+    ...(NATIVE_ACCELERATORS[action.id] ? { accelerator: NATIVE_ACCELERATORS[action.id] } : {}),
+    click: () => send(action.id),
+  }
+  if (action.kind === "checkbox") return { ...common, type: "checkbox", checked: opts.state?.[action.id] ?? false }
+  if (action.kind === "radio") return { ...common, type: "radio", checked: opts.state?.[action.id] ?? false }
+  return common
+}
+
+function sectionItems(
+  section: DesktopMenuSection,
+  send: (action: string) => void,
+  opts: MenuTemplateOptions,
+  beforeAction?: BeforeAction,
+  afterAction?: AfterAction,
+  includeAction: IncludeAction = () => true,
+): MenuItemConstructorOptions[] {
+  const items: MenuItemConstructorOptions[] = []
+  for (const action of DESKTOP_MENU_ACTION_CATALOG.filter((entry) => entry.section === section && includeAction(entry))) {
+    if ("separatorBefore" in action && action.separatorBefore) items.push({ type: "separator" })
+    if (beforeAction) items.push(...beforeAction(action))
+    items.push(actionItem(action.id, send, opts))
+    if (afterAction) items.push(...afterAction(action))
+  }
+  return items
+}
+
+function recentItems(opts: MenuTemplateOptions): MenuItemConstructorOptions[] | undefined {
+  if (!opts.recents || opts.recents.length === 0) return undefined
+  return [
+    ...opts.recents.slice(0, 5).map((filePath) => ({
+      label: path.basename(filePath),
+      click: () => opts.onOpenRecent?.(filePath),
+    })),
+    { type: "separator" as const },
+    { label: "Clear Recent Documents", click: () => opts.onClearRecents?.() },
+  ]
+}
+
 export function buildMenuTemplate(
   send: (action: string) => void,
   opts: MenuTemplateOptions = {},
 ): MenuItemConstructorOptions[] {
-  const item = (id: MenuActionId, label: string, accelerator?: string): MenuItemConstructorOptions => ({
-    id,
-    label,
-    ...(accelerator ? { accelerator } : {}),
-    click: () => send(id),
-  })
-
-  const toggle = (id: MenuActionId, label: string, accelerator?: string): MenuItemConstructorOptions => ({
-    id,
-    label,
-    type: "checkbox",
-    checked: opts.state?.[id] ?? false,
-    ...(accelerator ? { accelerator } : {}),
-    click: () => send(id),
-  })
-
-  const themeItem = (id: MenuActionId, label: string): MenuItemConstructorOptions => ({
-    id,
-    label,
-    type: "radio",
-    checked: opts.state?.[id] ?? false,
-    click: () => send(id),
-  })
-
-  const insertSubmenu: MenuItemConstructorOptions[] = MENU_INSERT_BLOCK_TYPES.map((type) =>
-    item(`insert-${type}`, INSERT_LABELS[type]),
+  const recents = recentItems(opts)
+  const fileItems = sectionItems("file", send, opts, undefined, (action) =>
+    "after" in action && action.after === "open-recent" && recents ? [{ label: "Open Recent", submenu: recents }] : [],
   )
-
-  const recentSubmenu: MenuItemConstructorOptions[] | undefined =
-    opts.recents && opts.recents.length > 0
+  const editItems = sectionItems("edit", send, opts, (action) =>
+    "beforeNativeRoles" in action && action.beforeNativeRoles === "clipboard"
       ? [
-          ...opts.recents.slice(0, 5).map((filePath) => ({
-            label: path.basename(filePath),
-            click: () => opts.onOpenRecent?.(filePath),
-          })),
-          { type: "separator" as const },
-          { label: "Clear Recent Documents", click: () => opts.onClearRecents?.() },
+          { role: "cut" },
+          { role: "copy" },
+          { role: "paste" },
+          { role: "selectAll" },
+          { type: "separator" },
         ]
-      : undefined
+      : [],
+  )
+  const themeItems = DESKTOP_MENU_ACTION_CATALOG
+    .filter((action) => action.section === "view" && "group" in action && action.group === "theme")
+    .map((action) => actionItem(action.id, send, opts))
+  const viewItems = [
+    { role: "togglefullscreen" as const },
+    { type: "separator" as const },
+    { label: "Theme", submenu: themeItems },
+    ...sectionItems("view", send, opts, undefined, undefined, (action) => !("group" in action && action.group === "theme")),
+  ]
 
   return [
     {
@@ -92,87 +139,31 @@ export function buildMenuTemplate(
     },
     {
       label: "File",
-      submenu: [
-        item("new-draft", "New Draft", "CmdOrCtrl+Alt+N"),
-        { type: "separator" },
-        item("open-file", "Open File…", "CmdOrCtrl+Alt+O"),
-        ...(recentSubmenu ? [{ label: "Open Recent", submenu: recentSubmenu }] : []),
-        { type: "separator" },
-        item("save", "Save", "CmdOrCtrl+S"),
-        item("save-as", "Save As…", "CmdOrCtrl+Shift+S"),
-        { type: "separator" },
-        item("export-pdf", "Export PDF", "CmdOrCtrl+Return"),
-        item("download-pdf", "Download PDF", "CmdOrCtrl+Shift+Return"),
-        { type: "separator" },
-        { role: "close", label: "Close Window" },
-      ],
+      submenu: [...fileItems, { type: "separator" }, { role: "close", label: "Close Window" }],
     },
     {
       label: "Edit",
-      submenu: [
-        item("undo", "Undo", "CmdOrCtrl+Z"),
-        item("redo", "Redo", "CmdOrCtrl+Shift+Z"),
-        { type: "separator" },
-        { role: "cut" },
-        { role: "copy" },
-        { role: "paste" },
-        { role: "selectAll" },
-        { type: "separator" },
-        item("version-history", "Version History", "CmdOrCtrl+Alt+Y"),
-        { type: "separator" },
-        item("start-selection", "Start Block Selection", "CmdOrCtrl+Shift+A"),
-        item("select-all", "Select All Blocks"),
-        item("deselect-all", "Deselect All Blocks"),
-        item("delete-selected", "Delete Selected Blocks"),
-      ],
+      submenu: editItems,
     },
     {
       label: "View",
-      submenu: [
-        { role: "togglefullscreen" },
-        { type: "separator" },
-        {
-          label: "Theme",
-          submenu: [
-            themeItem("theme-light", "Light"),
-            themeItem("theme-dark", "Dark"),
-            themeItem("theme-system", "System"),
-          ],
-        },
-        { type: "separator" },
-        toggle("show-blocks-toolbar", "Show Blocks Toolbar"),
-        toggle("toggle-preview", "Show PDF Preview"),
-        toggle("show-source-tab", "Show Source Tab"),
-        toggle("show-agent-tab", "Show Agent Tab"),
-      ],
+      submenu: viewItems,
     },
     {
       label: "Document",
-      submenu: [
-        toggle("page-numbers", "Page Numbers"),
-        toggle("header", "Header"),
-        toggle("footer", "Footer"),
-        toggle("syntax-highlighting", "Syntax Highlighting"),
-        toggle("line-numbers", "Line Numbers"),
-      ],
+      submenu: sectionItems("document", send, opts),
     },
     {
       label: "Insert",
-      submenu: insertSubmenu,
+      submenu: MENU_INSERT_BLOCK_CATALOG.map(({ type, label }) => ({
+        id: `insert-${type}`,
+        label,
+        click: () => send(`insert-${type}`),
+      })),
     },
     {
       label: "Help",
-      submenu: [
-        item("help-center", "Help Center", "CmdOrCtrl+/"),
-        { type: "separator" },
-        item("getting-started", "Getting Started"),
-        item("block-types", "Block Types Guide"),
-        item("keyboard-shortcuts", "Keyboard Shortcuts"),
-        { type: "separator" },
-        item("check-for-updates", "Check for Updates…"),
-        { type: "separator" },
-        item("about", "About Underleaf"),
-      ],
+      submenu: sectionItems("help", send, opts),
     },
   ]
 }
@@ -188,5 +179,5 @@ export function collectMenuActionIds(items: MenuItemConstructorOptions[]): strin
 
 /** Testable guard used by menu construction and contract checks. */
 export function isRendererMenuAction(id: string): boolean {
-  return DESKTOP_MENU_ACTION_IDS.has(id)
+  return DESKTOP_MENU_ACTION_CATALOG.some((action) => action.id === id)
 }
