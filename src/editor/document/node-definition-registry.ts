@@ -12,6 +12,8 @@ export { CANONICAL_ELEMENT_TYPES }
 export type CanonicalNodeType = (typeof CANONICAL_ELEMENT_TYPES)[number]
 
 export interface NodePluginBinding {
+  /** Feature definition that owns both runtime registrations. */
+  feature: string
   /** Named interactive plugin that owns this node's live editor behavior. */
   interactive: string
   /** Named static plugin used by viewers and codec/export surfaces. */
@@ -49,55 +51,54 @@ type NodePluginMap = Record<CanonicalNodeType, NodePluginBinding>
  * table. Its key is exhaustive over CANONICAL_ELEMENT_TYPES, so adding a
  * persisted type without choosing both editor surfaces is a type error.
  *
- * RF-048 will use these bindings to generate the actual interactive/static
- * kit arrays. Until then the existing kits remain the runtime composition
- * boundary while this registry provides the parity contract they consume.
+ * The RF-048 runtime feature registries consume these bindings to associate
+ * their ordered plugin arrays with the persisted node vocabulary.
  */
 const NODE_PLUGIN_BINDINGS: NodePluginMap = {
-  p: { interactive: "ParagraphPlugin", static: "BaseParagraphPlugin" },
-  h1: { interactive: "H1Plugin", static: "BaseH1Plugin" },
-  h2: { interactive: "H2Plugin", static: "BaseH2Plugin" },
-  h3: { interactive: "H3Plugin", static: "BaseH3Plugin" },
-  h4: { interactive: "H4Plugin", static: "BaseH4Plugin" },
-  h5: { interactive: "H5Plugin", static: "BaseH5Plugin" },
-  h6: { interactive: "H6Plugin", static: "BaseH6Plugin" },
-  blockquote: { interactive: "BlockquotePlugin", static: "BaseBlockquotePlugin" },
-  hr: { interactive: "HorizontalRulePlugin", static: "BaseHorizontalRulePlugin" },
-  pagebreak: { interactive: "PageBreakPlugin", static: "BasePageBreakPlugin" },
-  code_block: { interactive: "CodeBlockPlugin", static: "BaseCodeBlockPlugin" },
-  code_line: { interactive: "CodeLinePlugin", static: "BaseCodeLinePlugin" },
-  code_syntax: { interactive: "CodeSyntaxPlugin", static: "BaseCodeSyntaxPlugin" },
-  table: { interactive: "TablePlugin", static: "BaseTablePlugin" },
-  tr: { interactive: "TableRowPlugin", static: "BaseTableRowPlugin" },
-  table_row: { interactive: "TableRowPlugin", static: "BaseTableRowPlugin" },
-  td: { interactive: "TableCellPlugin", static: "BaseTableCellPlugin" },
-  th: { interactive: "TableCellHeaderPlugin", static: "BaseTableCellHeaderPlugin" },
-  table_cell: { interactive: "TableCellPlugin", static: "BaseTableCellPlugin" },
-  table_header_cell: { interactive: "TableCellHeaderPlugin", static: "BaseTableCellHeaderPlugin" },
-  equation: { interactive: "EquationPlugin", static: "BaseEquationPlugin" },
-  inline_equation: { interactive: "InlineEquationPlugin", static: "BaseInlineEquationPlugin" },
-  callout: { interactive: "CalloutPlugin", static: "BaseCalloutPlugin" },
-  toc: { interactive: "TocPlugin", static: "BaseTocPlugin" },
-  img: { interactive: "ImagePlugin", static: "BaseImagePlugin" },
-  video: { interactive: "VideoPlugin", static: "BaseVideoPlugin" },
-  audio: { interactive: "AudioPlugin", static: "BaseAudioPlugin" },
-  file: { interactive: "FilePlugin", static: "BaseFilePlugin" },
-  media_embed: { interactive: "MediaEmbedPlugin", static: "BaseMediaEmbedPlugin" },
-  placeholder: { interactive: "PlaceholderPlugin", static: "BasePlaceholderPlugin" },
-  mermaid: { interactive: "MermaidPlugin", static: "BaseMermaidPlugin" },
-  drawing: { interactive: "DrawingPlugin", static: "BaseDrawingPlugin" },
-  barchart: { interactive: "ChartPlugin", static: "BaseChartPlugin" },
-  toggle: { interactive: "TogglePlugin", static: "BaseTogglePlugin" },
-  column_group: { interactive: "ColumnPlugin", static: "BaseColumnPlugin" },
-  column: { interactive: "ColumnItemPlugin", static: "BaseColumnItemPlugin" },
-  footnoteDefinition: { interactive: "FootnoteDefinitionPlugin", static: "BaseFootnoteKit" },
-  footnoteReference: { interactive: "FootnoteReferencePlugin", static: "BaseFootnoteKit" },
-  footnoteInput: { interactive: "FootnoteInputPlugin", static: "BaseFootnoteKit" },
-  footnote: { interactive: "FootnotePlugin", static: "BaseFootnoteKit" },
-  li: { interactive: "ListPlugin", static: "BaseListPlugin" },
-  lic: { interactive: "ListPlugin", static: "BaseListPlugin" },
-  a: { interactive: "LinkPlugin", static: "BaseLinkPlugin" },
-  date: { interactive: "DatePlugin", static: "BaseDatePlugin" },
+  p: { feature: "basic-blocks", interactive: "ParagraphPlugin", static: "BaseParagraphPlugin" },
+  h1: { feature: "basic-blocks", interactive: "H1Plugin", static: "BaseH1Plugin" },
+  h2: { feature: "basic-blocks", interactive: "H2Plugin", static: "BaseH2Plugin" },
+  h3: { feature: "basic-blocks", interactive: "H3Plugin", static: "BaseH3Plugin" },
+  h4: { feature: "basic-blocks", interactive: "H4Plugin", static: "BaseH4Plugin" },
+  h5: { feature: "basic-blocks", interactive: "H5Plugin", static: "BaseH5Plugin" },
+  h6: { feature: "basic-blocks", interactive: "H6Plugin", static: "BaseH6Plugin" },
+  blockquote: { feature: "basic-blocks", interactive: "BlockquotePlugin", static: "BaseBlockquotePlugin" },
+  hr: { feature: "basic-blocks", interactive: "HorizontalRulePlugin", static: "BaseHorizontalRulePlugin" },
+  pagebreak: { feature: "page-break", interactive: "PageBreakPlugin", static: "BasePageBreakPlugin" },
+  code_block: { feature: "code-block", interactive: "CodeBlockPlugin", static: "BaseCodeBlockPlugin" },
+  code_line: { feature: "code-block", interactive: "CodeLinePlugin", static: "BaseCodeLinePlugin" },
+  code_syntax: { feature: "code-block", interactive: "CodeSyntaxPlugin", static: "BaseCodeSyntaxPlugin" },
+  table: { feature: "table", interactive: "TablePlugin", static: "BaseTablePlugin" },
+  tr: { feature: "table", interactive: "TableRowPlugin", static: "BaseTableRowPlugin" },
+  table_row: { feature: "table", interactive: "TableRowPlugin", static: "BaseTableRowPlugin" },
+  td: { feature: "table", interactive: "TableCellPlugin", static: "BaseTableCellPlugin" },
+  th: { feature: "table", interactive: "TableCellHeaderPlugin", static: "BaseTableCellHeaderPlugin" },
+  table_cell: { feature: "table", interactive: "TableCellPlugin", static: "BaseTableCellPlugin" },
+  table_header_cell: { feature: "table", interactive: "TableCellHeaderPlugin", static: "BaseTableCellHeaderPlugin" },
+  equation: { feature: "math", interactive: "EquationPlugin", static: "BaseEquationPlugin" },
+  inline_equation: { feature: "math", interactive: "InlineEquationPlugin", static: "BaseInlineEquationPlugin" },
+  callout: { feature: "callout", interactive: "CalloutPlugin", static: "BaseCalloutPlugin" },
+  toc: { feature: "toc", interactive: "TocPlugin", static: "BaseTocPlugin" },
+  img: { feature: "media", interactive: "ImagePlugin", static: "BaseImagePlugin" },
+  video: { feature: "media", interactive: "VideoPlugin", static: "BaseVideoPlugin" },
+  audio: { feature: "media", interactive: "AudioPlugin", static: "BaseAudioPlugin" },
+  file: { feature: "media", interactive: "FilePlugin", static: "BaseFilePlugin" },
+  media_embed: { feature: "media", interactive: "MediaEmbedPlugin", static: "BaseMediaEmbedPlugin" },
+  placeholder: { feature: "media", interactive: "PlaceholderPlugin", static: "BasePlaceholderPlugin" },
+  mermaid: { feature: "custom:mermaid", interactive: "MermaidPlugin", static: "BaseMermaidPlugin" },
+  drawing: { feature: "custom:drawing", interactive: "DrawingPlugin", static: "BaseDrawingPlugin" },
+  barchart: { feature: "custom:barchart", interactive: "ChartPlugin", static: "BaseChartPlugin" },
+  toggle: { feature: "toggle", interactive: "TogglePlugin", static: "BaseTogglePlugin" },
+  column_group: { feature: "column", interactive: "ColumnPlugin", static: "BaseColumnPlugin" },
+  column: { feature: "column", interactive: "ColumnItemPlugin", static: "BaseColumnItemPlugin" },
+  footnoteDefinition: { feature: "footnote", interactive: "FootnoteDefinitionPlugin", static: "BaseFootnoteKit" },
+  footnoteReference: { feature: "footnote", interactive: "FootnoteReferencePlugin", static: "BaseFootnoteKit" },
+  footnoteInput: { feature: "footnote", interactive: "FootnoteInputPlugin", static: "BaseFootnoteKit" },
+  footnote: { feature: "footnote", interactive: "FootnotePlugin", static: "BaseFootnoteKit" },
+  li: { feature: "list", interactive: "ListPlugin", static: "BaseListPlugin" },
+  lic: { feature: "list", interactive: "ListPlugin", static: "BaseListPlugin" },
+  a: { feature: "link", interactive: "LinkPlugin", static: "BaseLinkPlugin" },
+  date: { feature: "date", interactive: "DatePlugin", static: "BaseDatePlugin" },
 }
 
 const TYPST_NODE_TYPES = new Set<string>([
@@ -180,6 +181,7 @@ export function findNodeDefinitionParityIssues(
     }
     const missing: string[] = []
     if (!definition.schema) missing.push("schema")
+    if (!definition.plugin?.feature.trim()) missing.push("feature")
     if (!definition.plugin?.interactive.trim()) missing.push("interactive plugin")
     if (!definition.plugin?.static.trim()) missing.push("static plugin")
     if (!definition.exporter || typeof definition.exporter.typst !== "boolean") missing.push("exporter support")
