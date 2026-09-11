@@ -1,97 +1,10 @@
-import {
-  agentTurnStatusSchema,
-  type AgentTurnStatus,
-} from "../../../src/types/agent-protocol"
+import { mapAgentTurnRowV3 } from "./repositories/row-mappers"
+import type { AgentTurnRecordV3 } from "./repositories/domain"
+
+export { mapAgentTurnRowV3 }
+export type { AgentTurnRecordV3 }
 
 const DEFAULT_LEASE_MS = 4 * 60 * 1000
-
-export interface AgentTurnRecordV3 {
-  userId: string
-  turnId: string
-  sessionId: string
-  draftId: string
-  status: AgentTurnStatus
-  inputHash: string
-  baseDraftVersion: number
-  baseDraftDigest: string
-  r2CheckpointKey?: string
-  checkpointVersion?: number
-  checkpointDigest?: string
-  leaseId?: string
-  leaseExpiresAt?: number
-  resumeToken?: string
-  resumeKind?: "answer" | "compile_result" | "continue"
-  resumePayload?: Record<string, unknown>
-  lastEventId: number
-  cancelRequested: boolean
-  cancelRequestedAt?: number
-  errorCode?: string
-  errorMessage?: string
-  acknowledgedAt?: number
-  sourceQueueId?: string
-  modelPreference?: string
-  reasoningEffort?: string
-  userPrompt?: string
-  attachments?: string
-  createdAt: number
-  updatedAt: number
-}
-
-function optionalString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined
-}
-
-function optionalNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined
-}
-
-export function mapAgentTurnRowV3(row: Record<string, unknown>): AgentTurnRecordV3 {
-  const rawStatus = agentTurnStatusSchema.safeParse(row.status)
-  const status: AgentTurnStatus = rawStatus.success ? rawStatus.data : "failed"
-  const resumeKindRaw = row.resume_kind
-  const resumeKind = (resumeKindRaw === "answer" || resumeKindRaw === "compile_result" || resumeKindRaw === "continue")
-    ? resumeKindRaw
-    : undefined
-
-  let resumePayload: Record<string, unknown> | undefined
-  if (typeof row.resume_payload === "string" && row.resume_payload) {
-    try {
-      resumePayload = JSON.parse(row.resume_payload)
-    } catch {}
-  }
-
-  return {
-    userId: String(row.user_id),
-    turnId: String(row.turn_id),
-    sessionId: String(row.session_id),
-    draftId: String(row.draft_id),
-    status,
-    inputHash: String(row.input_hash ?? ""),
-    baseDraftVersion: Number(row.base_draft_version ?? 0),
-    baseDraftDigest: String(row.base_draft_digest ?? ""),
-    ...(optionalString(row.r2_checkpoint_key) ? { r2CheckpointKey: String(row.r2_checkpoint_key) } : {}),
-    ...(optionalNumber(row.checkpoint_version) !== undefined ? { checkpointVersion: Number(row.checkpoint_version) } : {}),
-    ...(optionalString(row.checkpoint_digest) ? { checkpointDigest: String(row.checkpoint_digest) } : {}),
-    ...(optionalString(row.lease_id) ? { leaseId: String(row.lease_id) } : {}),
-    ...(optionalNumber(row.lease_expires_at) !== undefined ? { leaseExpiresAt: Number(row.lease_expires_at) * 1000 } : {}),
-    ...(optionalString(row.resume_token) ? { resumeToken: String(row.resume_token) } : {}),
-    ...(resumeKind ? { resumeKind } : {}),
-    ...(resumePayload ? { resumePayload } : {}),
-    lastEventId: typeof row.last_event_id === "number" ? Number(row.last_event_id) : 0,
-    cancelRequested: row.cancel_requested === 1 || row.cancel_requested === true,
-    ...(optionalNumber(row.cancel_requested_at) !== undefined ? { cancelRequestedAt: Number(row.cancel_requested_at) * 1000 } : {}),
-    ...(optionalString(row.error_code) ? { errorCode: String(row.error_code) } : {}),
-    ...(optionalString(row.error_message) ? { errorMessage: String(row.error_message) } : {}),
-    ...(optionalNumber(row.acknowledged_at) !== undefined ? { acknowledgedAt: Number(row.acknowledged_at) * 1000 } : {}),
-    ...(optionalString(row.source_queue_id) ? { sourceQueueId: String(row.source_queue_id) } : {}),
-    ...(optionalString(row.model_preference) ? { modelPreference: String(row.model_preference) } : {}),
-    ...(optionalString(row.reasoning_effort) ? { reasoningEffort: String(row.reasoning_effort) } : {}),
-    ...(optionalString(row.user_prompt) ? { userPrompt: String(row.user_prompt) } : {}),
-    ...(optionalString(row.attachments) ? { attachments: String(row.attachments) } : {}),
-    createdAt: (optionalNumber(row.created_at) ?? 0) * 1000,
-    updatedAt: (optionalNumber(row.updated_at) ?? 0) * 1000,
-  }
-}
 
 export async function getAgentTurn(
   db: D1Database,

@@ -1,15 +1,9 @@
 import type { Logger } from "../utils/logger"
+import { mapSessionRowV3 } from "./repositories/row-mappers"
+import type { SessionV3Record } from "./repositories/domain"
 
-export interface SessionV3Record {
-  userId: string
-  id: string
-  draftId: string
-  conversationTitle: string
-  activeTurnId?: string
-  providerContextRef?: string
-  createdAt: number
-  updatedAt: number
-}
+export { mapSessionRowV3 }
+export type { SessionV3Record }
 
 export type SessionDraftValidation =
   | { ok: true; draftId?: string }
@@ -44,16 +38,7 @@ export async function getSessionV3(
 
   if (!row) return null
 
-  return {
-    userId: String(row.user_id),
-    id: String(row.id),
-    draftId: String(row.draft_id),
-    conversationTitle: String(row.conversation_title || "Untitled Chat"),
-    activeTurnId: typeof row.active_turn_id === "string" && row.active_turn_id ? row.active_turn_id : undefined,
-    providerContextRef: typeof row.provider_context_ref === "string" && row.provider_context_ref ? row.provider_context_ref : undefined,
-    createdAt: (Number(row.created_at) || 0) * 1000,
-    updatedAt: (Number(row.updated_at) || 0) * 1000,
-  }
+  return mapSessionRowV3(row)
 }
 
 export async function upsertSessionV3(
