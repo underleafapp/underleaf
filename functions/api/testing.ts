@@ -1,11 +1,42 @@
 import { app } from "./[[route]]"
 import type { ApiBindings } from "./types/hono"
+import type { User } from "./utils/auth"
 
 export interface ApiTestApp {
   app: typeof app
   env: ApiBindings
   request(input: RequestInfo | URL, init?: RequestInit, env?: Partial<ApiBindings>): Promise<Response>
   authenticatedRequest(input: RequestInfo | URL, init?: RequestInit, env?: Partial<ApiBindings>): Promise<Response>
+}
+
+/**
+ * Canonical user fixture for route tests. Keeping all required row fields here
+ * prevents tests from weakening the auth boundary with partial `as any`
+ * users. Overrides are intentionally shallow so a test has to name the field
+ * it is changing.
+ */
+export function createTestUser(overrides: Partial<User> = {}): User {
+  return {
+    id: "user-test",
+    email: "user@example.test",
+    name: "Test User",
+    avatar_url: null,
+    plan: "free",
+    dodo_customer_id: null,
+    created_at: 1_700_000_000_000,
+    updated_at: 1_700_000_000_000,
+    whitelisted: 0,
+    invited_by: null,
+    onboarding_completed_at: null,
+    ...overrides,
+  }
+}
+
+/** A typed provider transport fixture for async-iterable SDK responses. */
+export function createProviderStream<T>(chunks: readonly T[]): AsyncIterable<T> {
+  return (async function* stream() {
+    yield* chunks
+  })()
 }
 
 /** A small deterministic D1 fake suitable for route-boundary tests. */
@@ -59,17 +90,22 @@ export function createFakeR2(): R2Bucket {
   return fake as unknown as R2Bucket
 }
 
-/**
- * Build a complete-enough Worker environment and request helper. Tests can
- * override only the binding they exercise instead of casting fake contexts.
- */
-export function createApiTestApp(overrides: Partial<ApiBindings> = {}): ApiTestApp {
-  const env: ApiBindings = {
+/** Build the minimum complete edge environment used by API route tests. */
+export function createTestEnv(overrides: Partial<ApiBindings> = {}): ApiBindings {
+  return {
     DB: createFakeD1(),
     AGENT_SESSIONS: createFakeKV(),
     APP_ENV: "test",
     ...overrides,
   }
+}
+
+/**
+ * Build a complete-enough Worker environment and request helper. Tests can
+ * override only the binding they exercise instead of casting fake contexts.
+ */
+export function createApiTestApp(overrides: Partial<ApiBindings> = {}): ApiTestApp {
+  const env = createTestEnv(overrides)
   return {
     app,
     env,
