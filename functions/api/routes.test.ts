@@ -22,12 +22,21 @@ describe("native Hono API routing", () => {
     expect(response.headers.get("x-trace-id")).toMatch(/^[0-9a-f]{32}$/)
   })
 
-  it("returns one method error with route-derived Allow metadata", async () => {
+  it.each([
+    ["/api/auth/signout", "GET", "POST"],
+    ["/api/drafts", "PATCH", "GET, DELETE"],
+    ["/api/drafts/metadata", "GET", "PATCH"],
+    ["/api/drafts/draft-1", "POST", "GET, PUT, DELETE"],
+    ["/api/sessions/session-1/queue", "DELETE", "GET, POST"],
+    ["/api/sessions/session-1/queue/submission-1", "GET", "PATCH, DELETE, POST"],
+    ["/api/templates", "DELETE", "GET, POST"],
+    ["/api/agent", "GET", "POST"],
+  ])("returns one 405 with the registered Allow set for %s", async (path, method, allow) => {
     const api = createApiTestApp()
-    const response = await api.request("https://example.com/api/auth/signout", { method: "GET" })
+    const response = await api.request(`https://example.com${path}`, { method })
 
     expect(response.status).toBe(405)
-    expect(response.headers.get("Allow")).toBe("POST")
+    expect(response.headers.get("Allow")).toBe(allow)
     expect((await response.json())).toMatchObject({ code: "METHOD_NOT_ALLOWED" })
   })
 
