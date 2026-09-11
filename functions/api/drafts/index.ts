@@ -6,6 +6,7 @@ import type { DraftApiEnv } from "../types/environment"
 import { getLogger } from "../types/context"
 import { parseJsonBody } from "../utils/request"
 import { draftIdSchema } from "../utils/request-schemas"
+import { mapDraftMeta } from "../../../src/editor/document/draft-meta"
 import { z } from "zod"
 
 type Env = DraftApiEnv
@@ -85,17 +86,20 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         `SELECT id, title, updated_at, node_count, version, document_version, starred_at, trashed_at FROM drafts WHERE user_id = ? AND document_version = 2${trashPredicate} ORDER BY updated_at DESC, id DESC LIMIT ?`
       ).bind(userId, MAX_DRAFT_LIST).all<DraftListRow>()
 
-    const drafts = (rows.results ?? []).filter((r) => r.document_version === 2).map(r => ({
-      id: r.id,
-      title: r.title,
-      updatedAt: r.updated_at,
-      nodeCount: r.node_count,
-      version: r.version ?? 1,
-      starred: Boolean(r.starred_at),
-      trashed: Boolean(r.trashed_at),
-      starredAt: r.starred_at ?? null,
-      trashedAt: r.trashed_at ?? null,
-    }))
+    const drafts = (rows.results ?? [])
+      .filter((r) => r.document_version === 2)
+      .map((r) => mapDraftMeta({
+        id: r.id,
+        title: r.title,
+        updatedAt: r.updated_at,
+        nodeCount: r.node_count,
+        version: r.version ?? 1,
+        starred: Boolean(r.starred_at),
+        trashed: Boolean(r.trashed_at),
+        starredAt: r.starred_at ?? null,
+        trashedAt: r.trashed_at ?? null,
+      }))
+      .filter((draft) => draft !== null)
 
     const last = rows.results?.[rows.results.length - 1]
     return json({

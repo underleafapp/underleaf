@@ -6,6 +6,7 @@ import { KeyedOperationQueue } from "./operation-queue"
 import { ElectronSnapshotRepository, type SnapshotRepository } from "./snapshot-repository"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "./schema"
 import { migrateDocumentToCurrent } from "./migration"
+import { draftMetaFromDocument } from "./draft-meta"
 
 function parseLocalDocument(raw: string, id: string): { result: LoadDocumentV2Result; migrated: boolean; document?: UnderleafDocument } {
   let body: unknown
@@ -112,13 +113,7 @@ export class ElectronFileDocumentRepository implements DocumentRepository {
       }))
       return results.flatMap((result, index): DraftMeta[] => {
         if (!result?.ok) return []
-        return [{
-          id: files[index],
-          title: result.document.title,
-          updatedAt: Date.parse(result.document.updatedAt) || 0,
-          nodeCount: result.document.content.length,
-          version: result.cloudVersion,
-        }]
+        return [draftMetaFromDocument(result.document, { id: files[index], version: result.cloudVersion, includePreviewText: false })]
       }).sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
     } catch (error) {
       logger.warn(`[document/repository] local document listing failed: ${error instanceof Error ? error.message : String(error)}`)

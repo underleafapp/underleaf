@@ -21,6 +21,21 @@ describe("account-scoped sidebar storage", () => {
     expect(getSectionState("favorites", true)).toBe(true)
   })
 
+  it("normalizes and filters persisted trash metadata through the DraftMeta contract", () => {
+    localStorage.setItem("underleaf:sidebar-trash:v2:account:account-a", JSON.stringify([
+      { id: "draft-1", title: "Notes", updatedAt: "2026-09-01T00:00:00.000Z", nodeCount: 2, deletedAt: 10 },
+      { id: "", title: "Invalid", updatedAt: 0, nodeCount: 1, deletedAt: 11 },
+    ]))
+
+    expect(getTrashedDrafts()).toEqual([{
+      id: "draft-1",
+      title: "Notes",
+      updatedAt: Date.parse("2026-09-01T00:00:00.000Z"),
+      nodeCount: 2,
+      deletedAt: 10,
+    }])
+  })
+
   it("keeps unscoped legacy state available to anonymous sessions", () => {
     useAuthStore.setState({ user: null, effectiveUserId: "anonymous-a" })
     localStorage.setItem("underleaf:sidebar-favorites", JSON.stringify(["legacy-draft"]))

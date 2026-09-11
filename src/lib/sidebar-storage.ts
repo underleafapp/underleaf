@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react"
-import type { DraftMeta } from "@/editor/document/repository"
+import { mapDraftMeta, type DraftMeta } from "@/editor/document/repository"
 import { useAuthStore } from "@/lib/auth-store"
 
 const SIDEBAR_WIDTH_KEY = "underleaf:sidebar-width"
@@ -165,11 +165,7 @@ export function useLeftWorkspaceWidth() {
   return [width, setWidth] as const
 }
 
-export interface TrashedDraftMeta {
-  id: string
-  title: string
-  updatedAt: number
-  nodeCount: number
+export type TrashedDraftMeta = Pick<DraftMeta, "id" | "title" | "updatedAt" | "nodeCount"> & {
   deletedAt: number
 }
 
@@ -285,7 +281,13 @@ export function toggleDraftPinned(id: string): boolean {
 
 // ---------------- Trash ----------------
 export function getTrashedDrafts(): TrashedDraftMeta[] {
-  return safeLocalStorageGet<TrashedDraftMeta[]>(SIDEBAR_TRASH_KEY, [])
+  const raw = safeLocalStorageGet<unknown>(SIDEBAR_TRASH_KEY, [])
+  const stored = Array.isArray(raw) ? raw : []
+  return stored.flatMap((entry): TrashedDraftMeta[] => {
+    const mapped = mapDraftMeta(entry)
+    if (!mapped || !entry || typeof entry !== "object" || typeof (entry as { deletedAt?: unknown }).deletedAt !== "number") return []
+    return [{ ...mapped, deletedAt: Math.max(0, (entry as { deletedAt: number }).deletedAt) }]
+  })
 }
 
 export function isDraftTrashed(id: string): boolean {

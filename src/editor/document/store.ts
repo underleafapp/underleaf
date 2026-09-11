@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import type { PublishingSettings, VariableDefinition } from "./schema"
+import type { DocumentConflict } from "./document-conflict"
 
 export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict"
 
@@ -27,6 +28,8 @@ export interface DocumentState {
   createdAt: string | null
   /** Last known server-side drafts.version (conflict detection on save). */
   cloudVersion: number | undefined
+  /** Canonical local/remote state captured when a compare-and-swap save conflicts. */
+  documentConflict: DocumentConflict | null
   /** True only while conflict recovery replaces Plate's live value. */
   isApplyingRemote: boolean
   /** When true, editing is temporarily locked while an agent turn is running or committing. */
@@ -47,6 +50,7 @@ export interface DocumentActions {
   touchContent: () => void
   markSaved: (revision?: number) => void
   setCloudVersion: (version?: number) => void
+  setDocumentConflict: (conflict: DocumentConflict | null) => void
   setMutationLocked: (locked: boolean) => void
   bumpSnapshotRevision: () => void
 }
@@ -64,6 +68,7 @@ const initialState: DocumentState = {
   savedRevision: 0,
   createdAt: null,
   cloudVersion: undefined,
+  documentConflict: null,
   isApplyingRemote: false,
   isMutationLocked: false,
   snapshotRevision: 0,
@@ -98,6 +103,7 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
     saveStatus: "saved",
   })),
   setCloudVersion: (cloudVersion) => set({ cloudVersion }),
+  setDocumentConflict: (documentConflict) => set({ documentConflict }),
   setMutationLocked: (isMutationLocked) => set({ isMutationLocked }),
   bumpSnapshotRevision: () => set((s) => ({ snapshotRevision: s.snapshotRevision + 1 })),
 }))
@@ -116,6 +122,7 @@ export function resetDocumentStore(): void {
     filePath: null,
     title: "Untitled document",
     saveStatus: "idle",
+    documentConflict: null,
     globalRevision: 0,
     savedRevision: 0,
     isMutationLocked: false,

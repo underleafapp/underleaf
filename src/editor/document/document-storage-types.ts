@@ -1,5 +1,14 @@
 import type { SnapshotRepository } from "./snapshot-repository"
 import type { UnderleafDocument } from "./schema"
+import type { DraftMeta } from "./draft-meta"
+
+export {
+  DRAFT_META_SCHEMA,
+  deriveDraftPreviewText,
+  draftMetaFromDocument,
+  mapDraftMeta,
+  type DraftMeta,
+} from "./draft-meta"
 
 export class DocumentStorageError extends Error {
   public readonly status?: number
@@ -35,22 +44,6 @@ export interface SaveDocumentV2Options {
   /** A stable operation id makes network retries safe and replayable. */
   mutationId?: string
   signal?: AbortSignal
-}
-
-export interface DraftMeta {
-  id: string
-  title: string
-  updatedAt: number
-  nodeCount: number
-  version?: number
-  starred?: boolean
-  trashed?: boolean
-  starredAt?: number | null
-  trashedAt?: number | null
-  /** Legacy/local aliases retained for native desktop metadata. */
-  isPinned?: boolean
-  isTrashed?: boolean
-  deletedAt?: number
 }
 
 export interface DraftMetaListOptions {
