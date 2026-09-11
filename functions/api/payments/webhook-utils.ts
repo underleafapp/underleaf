@@ -1,5 +1,8 @@
 import type { Logger } from "../utils/logger"
 import type { ApiEnv, WebhookEnv } from "../types/environment"
+export { verifyWebhook } from "./webhook-verification"
+import { findSubscription, runBatch, resolveUserId as resolveWebhookUserId, setUserPlan } from "./webhook-repository"
+import { eventTimestampMillis } from "./webhook-lifecycle"
 
 export type Env = ApiEnv & WebhookEnv
 
@@ -37,26 +40,6 @@ export interface WebhookPayload {
 
 const GRACE_PERIOD_SECONDS = 72 * 60 * 60
 
-interface SubscriptionState {
-  user_id: string
-  paid_through: number | null
-  current_period_end: number | null
-  grace_ends_at: number | null
-  last_event_at: number | null
-  last_event_id: string | null
-}
-
-async function runBatch(db: D1Database, statements: D1PreparedStatement[]): Promise<D1Result[]> {
-  if (typeof db.batch === "function") {
-    return db.batch(statements)
-  }
-  const results: D1Result[] = []
-  for (const stmt of statements) {
-    results.push(await stmt.run())
-  }
-  return results
-}
-
 function toEpochSeconds(dateStr: string | undefined, fallback: number): number {
   if (!dateStr) return fallback
   const numeric = Number(dateStr)
@@ -71,123 +54,7 @@ function getSubscriptionId(event: WebhookPayload): string | null {
   return event.data?.subscription_id ?? null
 }
 
-function eventTimeMillis(event: WebhookPayload, fallback: number): number {
-  if (!event.timestamp) return fallback
-  const numeric = Number(event.timestamp)
-  if (Number.isFinite(numeric)) return numeric < 1_000_000_000_000 ? numeric * 1000 : numeric
-  const parsed = Date.parse(event.timestamp)
-  return Number.isFinite(parsed) ? parsed : fallback
-}
-
-async function findSubscription(env: Env, dodoSubId: string): Promise<SubscriptionState | null> {
-  return env.DB.prepare(
-    "SELECT user_id, paid_through, current_period_end, grace_ends_at, last_event_at, last_event_id FROM subscriptions WHERE dodo_subscription_id = ? AND deleted_at IS NULL"
-  ).bind(dodoSubId).first<SubscriptionState>().catch(() => null)
-}
-
-async function setUserPlan(env: Env, userId: string, plan: "free" | "premium", now: number): Promise<void> {
-  await env.DB.prepare(
-    "UPDATE users SET plan = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
-  ).bind(plan, now, userId).run()
-}
-
-function decodeBase64(str: string): ArrayBuffer | null {
-  try {
-    const binaryStr = atob(str)
-    const bytes = new Uint8Array(binaryStr.length)
-    for (let i = 0; i < binaryStr.length; i++) {
-      bytes[i] = binaryStr.charCodeAt(i)
-    }
-    return bytes.buffer
-  } catch {
-    return null
-  }
-}
-
-/**
- * Constant-time string comparison to protect against timing attacks.
- */
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false
-  let result = 0
-  for (let i = 0; i < a.length; i++) {
-    result |= a.charCodeAt(i) ^ b.charCodeAt(i)
-  }
-  return result === 0
-}
-
-export async function verifyWebhook(
-  rawBody: string,
-  webhookId: string | null,
-  webhookTimestamp: string | null,
-  webhookSignature: string | null,
-  secret: string,
-): Promise<boolean> {
-  if (!webhookId || !webhookTimestamp || !webhookSignature || !secret) return false
-
-  const ts = Number(webhookTimestamp)
-  if (!Number.isFinite(ts)) return false
-
-  const tsMillis = ts < 1_000_000_000_000 ? ts * 1000 : ts
-  if (Math.abs(Date.now() - tsMillis) > 5 * 60 * 1000) return false
-
-  const signedContent = `${webhookId}.${webhookTimestamp}.${rawBody}`
-
-  const rawKey = secret.startsWith("whsec_") ? secret.slice(6) : secret
-  const keyBytes = decodeBase64(rawKey)
-  if (!keyBytes) return false
-
-  try {
-    const encoder = new TextEncoder()
-    const key = await crypto.subtle.importKey(
-      "raw",
-      keyBytes,
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    )
-
-    const signatureBytes = await crypto.subtle.sign("HMAC", key, encoder.encode(signedContent))
-    const computedSignature = btoa(String.fromCharCode(...new Uint8Array(signatureBytes)))
-
-    const expectedSignatures = webhookSignature.split(" ").map((s) => {
-      const parts = s.split(",")
-      return parts.length === 2 ? parts[1] : null
-    }).filter(Boolean) as string[]
-
-    return expectedSignatures.some((sig) => constantTimeEqual(sig, computedSignature))
-  } catch {
-    return false
-  }
-}
-
-export async function resolveUserId(env: Env, event: WebhookPayload): Promise<string | null> {
-  const data = event.data ?? {}
-  if (data.metadata?.user_id) {
-    return String(data.metadata.user_id)
-  }
-  if (data.customer?.metadata?.user_id) {
-    return String(data.customer.metadata.user_id)
-  }
-
-  const customerId = data.customer?.customer_id ?? (typeof data.customer_id === "string" ? data.customer_id : undefined)
-  if (customerId) {
-    const user = await env.DB.prepare(
-      "SELECT id FROM users WHERE dodo_customer_id = ? AND deleted_at IS NULL"
-    ).bind(customerId).first<{ id: string }>().catch(() => null)
-    if (user) return user.id
-  }
-
-  const email = data.customer?.email
-  if (email && email.trim()) {
-    const user = await env.DB.prepare(
-      "SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND deleted_at IS NULL"
-    ).bind(email.trim()).first<{ id: string }>().catch(() => null)
-    if (user) return user.id
-  }
-
-  return null
-}
+export { resolveUserId } from "./webhook-repository"
 
 export async function activateSubscription(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
   const { data } = event
@@ -199,7 +66,7 @@ export async function activateSubscription(env: Env, event: WebhookPayload, logg
     logger.error("Subscription event missing subscription_id")
     throw new Error("Subscription event missing subscription_id")
   }
-  const userId = await resolveUserId(env, event)
+  const userId = await resolveWebhookUserId(env, event)
   if (!userId) {
     logger.error("Could not resolve user ID for subscription", { subscriptionId: dodoSubId, customerId: data.customer?.customer_id })
     return
@@ -211,7 +78,7 @@ export async function activateSubscription(env: Env, event: WebhookPayload, logg
   const previousBilling = toEpochSeconds(data.previous_billing_date, nowSeconds)
   const nextBilling = toEpochSeconds(data.next_billing_date, nowSeconds + 2592000)
 
-  const eventAt = eventTimeMillis(event, now)
+  const eventAt = eventTimestampMillis(event.timestamp, now)
   const eventId = event.webhook_id ?? null
 
   const subStatement = env.DB.prepare(
@@ -285,7 +152,7 @@ export async function deactivateSubscription(env: Env, event: WebhookPayload, su
   if (sub) {
     const accessUntil = Math.max(sub.paid_through ?? 0, sub.current_period_end ?? 0, sub.grace_ends_at ?? 0)
     const stillEntitled = accessUntil > nowSeconds
-    const eventAt = eventTimeMillis(event, now)
+    const eventAt = eventTimestampMillis(event.timestamp, now)
 
     const subStatement = env.DB.prepare(
       `UPDATE subscriptions SET status = ?, grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ?
@@ -314,7 +181,7 @@ export async function deactivateSubscription(env: Env, event: WebhookPayload, su
 
     logger.info("Subscription deactivated", { userId: sub.user_id, subscriptionId: dodoSubId, status: subStatus, stillEntitled })
   } else {
-    const userId = await resolveUserId(env, event)
+    const userId = await resolveWebhookUserId(env, event)
     if (userId) {
       await setUserPlan(env, userId, "free", now)
       logger.info("Subscription deactivated via user resolution", { userId, subscriptionId: dodoSubId })
@@ -337,7 +204,7 @@ export async function handleSubscriptionFailed(env: Env, event: WebhookPayload, 
   const sub = await findSubscription(env, dodoSubId)
 
   if (sub) {
-    const eventAt = eventTimeMillis(event, now)
+    const eventAt = eventTimestampMillis(event.timestamp, now)
     const subStatement = env.DB.prepare(
       `UPDATE subscriptions SET status = 'failed', grace_ends_at = NULL, last_event_at = ?, last_event_id = ?, updated_at = ?
        WHERE dodo_subscription_id = ?
@@ -365,7 +232,7 @@ export async function handleSubscriptionFailed(env: Env, event: WebhookPayload, 
 
     logger.info("Subscription failed (mandate creation failed)", { userId: sub.user_id, subscriptionId: dodoSubId })
   } else {
-    const userId = await resolveUserId(env, event)
+    const userId = await resolveWebhookUserId(env, event)
     if (userId) {
       await setUserPlan(env, userId, "free", now)
       logger.info("Subscription failed, user set to free", { userId, subscriptionId: dodoSubId })
@@ -395,7 +262,7 @@ export async function handleSubscriptionOnHold(env: Env, event: WebhookPayload, 
       : (baseExpiry > nowSeconds ? baseExpiry : nowSeconds) + GRACE_PERIOD_SECONDS
 
     const stillEntitled = graceEndsAt > nowSeconds && (baseExpiry >= nowSeconds - GRACE_PERIOD_SECONDS)
-    const eventAt = eventTimeMillis(event, now)
+    const eventAt = eventTimestampMillis(event.timestamp, now)
 
     const subStatement = env.DB.prepare(
       `UPDATE subscriptions SET status = 'on_hold', grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ?
@@ -445,7 +312,7 @@ export async function handlePaymentSucceeded(env: Env, event: WebhookPayload, lo
     throw new Error(`Payment succeeded for unknown subscription ${dodoSubId}`)
   }
 
-  const eventAt = eventTimeMillis(event, now)
+  const eventAt = eventTimestampMillis(event.timestamp, now)
   const totalAmount = typeof event.data?.total_amount === "number" ? event.data.total_amount : null
   const currency = typeof event.data?.currency === "string" ? event.data.currency : null
 
@@ -520,7 +387,7 @@ export async function handlePaymentFailed(env: Env, event: WebhookPayload, logge
 
   // Only entitled if previous period was active/recent, never upgrade long-expired users
   const stillEntitled = graceEndsAt > nowSeconds && (baseExpiry >= nowSeconds - GRACE_PERIOD_SECONDS)
-  const eventAt = eventTimeMillis(event, now)
+  const eventAt = eventTimestampMillis(event.timestamp, now)
 
   const subStatement = env.DB.prepare(
     `UPDATE subscriptions SET status = 'past_due', grace_ends_at = ?, last_event_at = ?, last_event_id = ?, updated_at = ?
@@ -581,7 +448,7 @@ export async function handleSubscriptionUpdated(env: Env, event: WebhookPayload,
       }
       const sub = await findSubscription(env, dodoSubId)
       if (sub) {
-        const eventAt = eventTimeMillis(event, Date.now())
+        const eventAt = eventTimestampMillis(event.timestamp, Date.now())
         const write = await env.DB.prepare(
           `UPDATE subscriptions SET status = 'pending', last_event_at = ?, last_event_id = ?, updated_at = ?
            WHERE dodo_subscription_id = ?

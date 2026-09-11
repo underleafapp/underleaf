@@ -1,47 +1,20 @@
-import { createSession } from "../utils/auth"
 import { parseCookies } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import type { AdminEnv, ApiEnv, GoogleOAuthSecretEnv, SessionStoreEnv } from "../types/environment"
 import { getLogger } from "../types/context"
+import {
+  GoogleOAuthClient,
+  GoogleOAuthProviderError,
+  OAuthIdentityService,
+  OAuthSessionIssuer,
+  OAuthStateStore,
+  issueDesktopAuthorizationCode,
+  parseStoredOAuthState,
+} from "./oauth-services"
 
 type Env = ApiEnv & SessionStoreEnv & GoogleOAuthSecretEnv & AdminEnv
 
-const AUTH_STATE_PREFIX = "auth_state:"
 const OAUTH_STATE_COOKIE = "__oauth_state"
-const DESKTOP_AUTH_TTL_MS = 2 * 60 * 1000
-
-interface StoredOAuthState {
-  browserBinding: string
-  desktopChallenge?: string | null
-  desktopState?: string | null
-}
-
-function parseStoredState(value: string): StoredOAuthState | null {
-  try {
-    const parsed = JSON.parse(value) as Record<string, unknown>
-    return typeof parsed.browserBinding === "string"
-      ? {
-          browserBinding: parsed.browserBinding,
-          desktopChallenge: typeof parsed.desktopChallenge === "string" ? parsed.desktopChallenge : null,
-          desktopState: typeof parsed.desktopState === "string" ? parsed.desktopState : null,
-        }
-      : null
-  } catch {
-    return null
-  }
-}
-
-function randomBase64Url(bytesLength: number): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(bytesLength))
-  let binary = ""
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")
-}
-
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
-}
 
 function frontendUrl(env: Env, requestUrl: URL): string {
   return env.FRONTEND_URL || `${requestUrl.protocol}//${requestUrl.host}`
@@ -83,21 +56,22 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return errorRedirect(env, url, "invalid_state")
     }
 
+    const stateStore = new OAuthStateStore(env.AGENT_SESSIONS)
     let storedState: string | null
     try {
-      storedState = await env.AGENT_SESSIONS.get(`${AUTH_STATE_PREFIX}${state}`)
+      storedState = await stateStore.get(state)
     } catch (err) {
       logger.error("OAuth state lookup failed", { error: err })
       return new Response("Internal server error", { status: 500 })
     }
-    const stored = storedState ? parseStoredState(storedState) : null
+    const stored = storedState ? parseStoredOAuthState(storedState) : null
     if (!stored || stored.browserBinding !== browserBinding) {
       return errorRedirect(env, url, "invalid_state")
     }
 
     // Single-use: consume the state immediately so the callback cannot be replayed.
     try {
-      await env.AGENT_SESSIONS.delete(`${AUTH_STATE_PREFIX}${state}`)
+      await stateStore.delete(state)
     } catch (err) {
       logger.error("OAuth state delete failed", { error: err })
       // Continuing here turns a transient KV failure into a replayable OAuth
@@ -106,77 +80,34 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return new Response("Internal server error", { status: 500 })
     }
 
-    // Exchange authorization code for tokens
-    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        code,
-        client_id: env.GOOGLE_CLIENT_ID,
-        client_secret: env.GOOGLE_CLIENT_SECRET,
-        redirect_uri: env.GOOGLE_REDIRECT_URI,
-        grant_type: "authorization_code",
-      }),
-    })
-
-    if (!tokenResponse.ok) {
-      const err = await tokenResponse.text()
-      logger.error("Token exchange failed", { error: err })
-      return errorRedirect(env, url, "provider")
-    }
-
-    const tokens = await tokenResponse.json() as { access_token: string }
-    // Fetch user info from Google
-    const userResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
-      headers: { Authorization: `Bearer ${tokens.access_token}` },
-    })
-    if (!userResponse.ok) {
-      logger.error("Failed to fetch user info", { status: userResponse.status })
-      return errorRedirect(env, url, "provider")
-    }
-
-    const googleUser = await userResponse.json() as {
-      id: string
-      email: string
-      name: string
-      picture: string
-    }
-
-    const now = Date.now()
-    const userId = crypto.randomUUID()
-
-    // Upsert user
-    const existing = await env.DB.prepare(
-      "SELECT id, deleted_at FROM users WHERE google_sub = ?"
-    ).bind(googleUser.id).first<{ id: string; deleted_at: number | null }>()
-
-    let dbUserId: string
-    let isNew = false
-    if (existing) {
-      dbUserId = existing.id
-      if (existing.deleted_at != null) {
-        await env.DB.prepare(
-          "UPDATE users SET email = ?, name = ?, avatar_url = ?, deleted_at = NULL, updated_at = ? WHERE id = ?"
-        ).bind(googleUser.email, googleUser.name, googleUser.picture, now, dbUserId).run()
+    const googleClient = new GoogleOAuthClient()
+    let googleUser
+    try {
+      const accessToken = await googleClient.exchangeCode(code, {
+        clientId: env.GOOGLE_CLIENT_ID,
+        clientSecret: env.GOOGLE_CLIENT_SECRET,
+        redirectUri: env.GOOGLE_REDIRECT_URI,
+      })
+      googleUser = await googleClient.getIdentity(accessToken)
+    } catch (err) {
+      if (err instanceof GoogleOAuthProviderError && err.stage === "token") {
+        logger.error("Token exchange failed", { error: err.providerMessage ?? err.message })
+      } else if (err instanceof GoogleOAuthProviderError) {
+        logger.error("Failed to fetch user info", { status: err.status })
       } else {
-        await env.DB.prepare(
-          "UPDATE users SET email = ?, name = ?, avatar_url = ?, updated_at = ? WHERE id = ?"
-        ).bind(googleUser.email, googleUser.name, googleUser.picture, now, dbUserId).run()
+        throw err
       }
-    } else {
-      isNew = true
-      dbUserId = userId
-      await env.DB.prepare(
-        "INSERT INTO users (id, email, name, avatar_url, google_sub, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'free', ?, ?)"
-      ).bind(dbUserId, googleUser.email, googleUser.name, googleUser.picture, googleUser.id, now, now).run()
+      return errorRedirect(env, url, "provider")
     }
+
+    const identity = new OAuthIdentityService(env.DB)
+    const { userId: dbUserId, isNew } = await identity.upsertGoogleUser(googleUser)
 
     if (stored.desktopChallenge && stored.desktopState) {
-      const desktopCode = randomBase64Url(32)
-      const now = Date.now()
-      await env.DB.prepare(
-        "INSERT INTO desktop_auth_codes (code_hash, user_id, code_challenge, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
-      ).bind(await sha256Hex(desktopCode), dbUserId, stored.desktopChallenge, now + DESKTOP_AUTH_TTL_MS, now).run()
+      const desktopCode = await issueDesktopAuthorizationCode(env.DB, {
+        userId: dbUserId,
+        codeChallenge: stored.desktopChallenge,
+      })
 
       const handoff = new URL("underleaf://auth")
       handoff.searchParams.set("code", desktopCode)
@@ -188,7 +119,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     // Create the session; the returned cookie is set on this origin so the
     // session ID never has to appear in the redirect URL.
-    const { cookie } = await createSession(env.DB, dbUserId)
+    const { cookie } = await new OAuthSessionIssuer(env.DB).issue(dbUserId)
 
     const redirectUrl = new URL(frontendUrl(env, url))
     if (isNew) {

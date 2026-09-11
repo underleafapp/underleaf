@@ -2,6 +2,7 @@ import { getSessionUser, expiredCookie } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import { json, getCorsHeaders } from "../utils/cors"
 import type { ApiEnv, OptionalPaymentsEnv } from "../types/environment"
+import { createDodoClient } from "../payments/dodo-client"
 
 type Env = ApiEnv & OptionalPaymentsEnv
 
@@ -47,22 +48,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       return json({ error: "Payment service is unavailable. Please try again after cancelling your subscription." }, 503, cors)
     }
 
-    // `test_mode` was used by the original delete endpoint while checkout and
-    // portal used `test`. Accept both during the deployment-config migration.
-    const isTestMode = env.DODO_ENVIRONMENT === "test" || env.DODO_ENVIRONMENT === "test_mode"
-    const baseUrl = isTestMode
-      ? "https://test.dodopayments.com"
-      : "https://live.dodopayments.com"
+    const dodo = createDodoClient(env)
+    if (!dodo) {
+      return json({ error: "Payment service is unavailable. Please try again after cancelling your subscription." }, 503, cors)
+    }
 
     try {
-      const dodoRes = await fetch(`${baseUrl}/subscriptions/${activeSub.dodo_subscription_id}`, {
-        method: "PATCH",
-        headers: {
-          "Authorization": `Bearer ${env.DODO_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ status: "cancelled" }),
-      })
+      const dodoRes = await dodo.cancelSubscription(activeSub.dodo_subscription_id)
 
       if (!dodoRes.ok && dodoRes.status !== 404) {
         const errText = await dodoRes.text().catch(() => "")

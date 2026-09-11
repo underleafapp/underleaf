@@ -3,12 +3,11 @@ import { getCorsHeaders } from "../utils/cors"
 import { parseJsonBody } from "../utils/request"
 import type { ApiEnv, CheckoutPaymentsEnv } from "../types/environment"
 import { getLogger } from "../types/context"
+import { createDodoClient, readDodoJson, type DodoCheckoutRequest, type DodoCheckoutResponse } from "./dodo-client"
 import { z } from "zod"
 
 type Env = ApiEnv & CheckoutPaymentsEnv
 
-const DODO_LIVE_API = "https://live.dodopayments.com"
-const DODO_TEST_API = "https://test.dodopayments.com"
 const INR_MANDATE_FLOOR_PAISE = 99_900
 const checkoutRequestSchema = z.object({ plan: z.string().optional() })
 
@@ -77,14 +76,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     ).bind(user.id).first<{ id: string }>().catch(() => null)
     const hasHadTrial = !!priorSub
 
-    // Preserve the deployed `test_mode` spelling while accepting the shorter
-    // spelling used by newer configuration. A test key sent to the live API
-    // otherwise fails checkout creation (and can obscure configuration bugs).
-    const isTest = env.DODO_ENVIRONMENT === "test" || env.DODO_ENVIRONMENT === "test_mode"
-    const baseUrl = isTest ? DODO_TEST_API : DODO_LIVE_API
+    const dodo = createDodoClient(env)
+    if (!dodo) {
+      logger.error("DODO_API_KEY not configured")
+      return new Response(JSON.stringify({ error: "Payment service not configured" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
     const frontendUrl = env.FRONTEND_URL || `${new URL(request.url).protocol}//${new URL(request.url).host}`
 
-    const buildCheckoutBody = (customer: Record<string, string>) => ({
+    const buildCheckoutBody = (customer: DodoCheckoutRequest["customer"]): DodoCheckoutRequest => ({
       product_cart: [{ product_id: productId, quantity: 1 }],
       customer,
       // The Dodo product is priced in USD. Adaptive Pricing localizes the
@@ -98,17 +100,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       metadata: { user_id: user.id },
     })
 
-    const dodoFetch = (customer: Record<string, string>) =>
-      fetch(`${baseUrl}/checkouts`, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${env.DODO_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(buildCheckoutBody(customer)),
-      })
-
-    let customerParam: Record<string, string>
+    let customerParam: DodoCheckoutRequest["customer"]
     if (user.dodo_customer_id) {
       customerParam = { customer_id: user.dodo_customer_id }
     } else {
@@ -116,7 +108,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       customerParam = { email: user.email, name: cleanName }
     }
 
-    let dodoRes = await dodoFetch(customerParam)
+    let dodoRes = await dodo.createCheckout(buildCheckoutBody(customerParam))
 
     if (!dodoRes.ok && user.dodo_customer_id) {
       const errText = await dodoRes.text()
@@ -133,7 +125,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         await env.DB.prepare("UPDATE users SET dodo_customer_id = NULL, updated_at = ? WHERE id = ?").bind(now, user.id).run()
         const cleanName = user.name?.trim() || user.email
         customerParam = { email: user.email, name: cleanName }
-        dodoRes = await dodoFetch(customerParam)
+        dodoRes = await dodo.createCheckout(buildCheckoutBody(customerParam))
       } else {
         logger.error("Dodo checkout creation failed", { status: dodoRes.status, error: errText })
         return new Response(JSON.stringify({ error: "Failed to create checkout session" }), {
@@ -152,7 +144,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
-    const data = await dodoRes.json() as { checkout_url?: string; session_id: string }
+    const data = await readDodoJson<DodoCheckoutResponse>(dodoRes)
 
     if (!data.checkout_url) {
       logger.error("Dodo checkout response missing checkout_url", { data })

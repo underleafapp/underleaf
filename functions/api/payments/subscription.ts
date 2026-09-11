@@ -1,6 +1,7 @@
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders } from "../utils/cors"
 import type { ApiEnv } from "../types/environment"
+import { buildSubscriptionEntitlement } from "../usage/read-model"
 
 type Env = ApiEnv
 
@@ -65,7 +66,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   // Lazy entitlement reconciliation: demote user if period has lapsed, or heal if active
   const now = Date.now()
   const nowSeconds = Math.floor(now / 1000)
-  const accessUntil = Math.max(sub.paid_through ?? 0, sub.current_period_end ?? 0, sub.grace_ends_at ?? 0)
+  const accessUntil = buildSubscriptionEntitlement(sub, nowSeconds).accessUntil
 
   if ((sub.status === "cancelled" || sub.status === "expired" || sub.status === "failed") && accessUntil <= nowSeconds) {
     if (sessionUser.user.plan === "premium") {

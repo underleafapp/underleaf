@@ -1,5 +1,6 @@
 import { isRateLimited } from "../utils/rate-limit"
 import type { ApiEnv, GoogleAuthEnv, SessionStoreEnv } from "../types/environment"
+import { OAuthStateStore } from "./oauth-services"
 
 type Env = ApiEnv & SessionStoreEnv & GoogleAuthEnv
 
@@ -40,10 +41,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   // own Google account and send the callback URL to a victim.
   const browserBinding = crypto.randomUUID()
   try {
-    await env.AGENT_SESSIONS.put(
-      `auth_state:${state}`,
+    await new OAuthStateStore(env.AGENT_SESSIONS).put(
+      state,
       JSON.stringify({ browserBinding, desktopChallenge, desktopState }),
-      { expirationTtl: 600 },
+      600,
     )
   } catch (err) {
     console.error("[auth/google] failed to store OAuth state:", err)
