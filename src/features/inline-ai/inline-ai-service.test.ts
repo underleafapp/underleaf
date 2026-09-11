@@ -1,0 +1,20 @@
+import { describe, expect, it, vi } from "vitest"
+import { createInlineAiService } from "./inline-ai-service"
+
+describe("inline AI service", () => {
+  it("sends the shared request contract and parses typed responses", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({ result: "rewritten" }), { status: 200 }))
+    const service = createInlineAiService({ fetchImpl, endpoint: "/inline" })
+    await expect(service.run({ text: "text", action: "rewrite", context: "text", prompt: "clearer" })).resolves.toEqual({ result: "rewritten" })
+    expect(fetchImpl).toHaveBeenCalledWith("/inline", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ text: "text", action: "rewrite", context: "text", prompt: "clearer" }),
+    }))
+  })
+
+  it("surfaces server error details", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "Rejected", detail: "bad input" }), { status: 422 }))
+    const service = createInlineAiService({ fetchImpl, endpoint: "/inline" })
+    await expect(service.run({ text: "", action: "custom", context: "math" })).rejects.toThrow("Rejected: bad input")
+  })
+})

@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useReducer, useState } from "react"
 import { ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, LightningIcon, SparkleIcon, ChatCircleTextIcon, EraserIcon, CursorIcon, SpinnerGapIcon, XIcon, CheckIcon, CaretUpIcon, CaretDownIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { Analytics } from "@/lib/analytics"
-import { getApiUrl } from "@/lib/api-url"
 import { captureSentryException } from "@/lib/sentry"
-import deepEqual from "fast-deep-equal"
 import { normalizeStructuredData } from "@/lib/inline-ai-format"
 import { renderMermaid } from "@/lib/mermaid"
 import type { MermaidTheme } from "@/lib/mermaid"
@@ -12,6 +10,9 @@ import { Button } from "@/components/ui/button"
 import { InputBorderless } from "@/components/ui/input-borderless"
 import { cn } from "@/lib/utils"
 import { diffInlineText } from "@/editor/document/diff"
+import { inlineAiService, type InlineAiResponse } from "@/features/inline-ai/inline-ai-service"
+import { mermaidProposal, structuredProposal, textProposal, type MermaidProposal, type StructuredProposal, type TextProposal } from "@/features/inline-ai/proposal-adapters"
+import { createProposalState, proposalReducer } from "@/features/inline-ai/proposal-state"
 
 const INLINE_AI_ACTIONS = [
   { id: "rewrite", label: "Rewrite", icon: ArrowsClockwiseIcon },
@@ -29,15 +30,8 @@ const CODE_AI_ACTIONS = [
 
 type AiPreset = { id: string; label: string; icon: typeof ArrowsClockwiseIcon }
 
-interface InlineAiProposal {
-  original: string
-  proposed: string
-}
-
-interface MermaidAiProposal extends InlineAiProposal {
-  /** Rendered SVG of the proposed diagram, shown in the diff review. */
-  preview: string
-}
+type InlineAiProposal = TextProposal
+type MermaidAiProposal = MermaidProposal
 
 /**
  * Shared fetch/error pipeline for all inline AI variants (text, math,
@@ -54,23 +48,11 @@ export function useInlineAiRun({ context = "text", analyticsId, sentryContext = 
   const run = async (
     action: string,
     opts: { text: string; prompt?: string },
-  ): Promise<Record<string, unknown> | null> => {
+  ): Promise<InlineAiResponse | null> => {
     Analytics.inlineAiAction(analyticsId ?? action)
     setLoading(action)
     try {
-      const body: Record<string, string> = { text: opts.text, action, context }
-      if (opts.prompt) body.prompt = opts.prompt
-      const res = await fetch(getApiUrl("/api/inline-ai"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      })
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string; detail?: string }
-        const msg = err.error || "AI request failed"
-        throw new Error(err.detail ? `${msg}: ${err.detail}` : msg)
-      }
-      return (await res.json()) as Record<string, unknown>
+      return await inlineAiService.run({ text: opts.text, action, context, prompt: opts.prompt })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       toast.error(msg)
@@ -193,20 +175,19 @@ function InlineAiLoadingState({ label }: { label: string }) {
 
 export function InlineAiActions({ text, onResult, context }: { text: string; onResult: (newText: string) => void; context?: string }) {
   const { loading, run } = useInlineAiRun({ context })
-  const [proposedChange, setProposedChange] = useState<InlineAiProposal | null>(null)
+  const [proposalState, dispatchProposal] = useReducer(proposalReducer<InlineAiProposal>, createProposalState())
+  const proposedChange = proposalState.proposal
   const hasText = text.trim().length > 0
 
   const handleAction = async (action: string, prompt?: string) => {
     if (!hasText && action !== "custom") return
     const data = await run(action, { text, prompt })
     if (!data) return
-    const result = data.result
-    if (typeof result === "string" && result) {
-      if (result !== text) {
-        setProposedChange({ original: text, proposed: result })
-      } else {
-        toast.success("No changes suggested")
-      }
+    const proposal = textProposal(text, data.result)
+    if (proposal) {
+      dispatchProposal({ type: "propose", proposal })
+    } else if (typeof data.result === "string" && data.result) {
+      toast.success("No changes suggested")
     }
   }
 
@@ -220,10 +201,10 @@ export function InlineAiActions({ text, onResult, context }: { text: string; onR
       onAccept={() => {
         if (proposedChange) {
           onResult(proposedChange.proposed)
-          setProposedChange(null)
+          dispatchProposal({ type: "clear" })
         }
       }}
-      onReject={() => setProposedChange(null)}
+      onReject={() => dispatchProposal({ type: "clear" })}
     />
   )
 }
@@ -231,7 +212,8 @@ export function InlineAiActions({ text, onResult, context }: { text: string; onR
 export function MathInlineAi({ text, onResult }: { text: string; onResult: (newText: string) => void }) {
   const { loading, run } = useInlineAiRun({ context: "math", analyticsId: "math-ai", sentryContext: "inlineAiMath" })
   const [prompt, setPrompt] = useState("")
-  const [proposedChange, setProposedChange] = useState<{ original: string; proposed: string } | null>(null)
+  const [proposalState, dispatchProposal] = useReducer(proposalReducer<InlineAiProposal>, createProposalState())
+  const proposedChange = proposalState.proposal
   const isEmpty = !text.trim()
 
   const handleSubmit = async () => {
@@ -239,13 +221,11 @@ export function MathInlineAi({ text, onResult }: { text: string; onResult: (newT
     if (!trimmed || loading || proposedChange) return
     const data = await run("custom", { text, prompt: trimmed })
     if (!data) return
-    const result = data.result
-    if (typeof result === "string" && result) {
-      if (result !== text) {
-        setProposedChange({ original: text, proposed: result })
-      } else {
-        toast.success("No changes suggested")
-      }
+    const proposal = textProposal(text, data.result)
+    if (proposal) {
+      dispatchProposal({ type: "propose", proposal })
+    } else if (typeof data.result === "string" && data.result) {
+      toast.success("No changes suggested")
     }
   }
 
@@ -280,9 +260,9 @@ export function MathInlineAi({ text, onResult }: { text: string; onResult: (newT
           proposed={proposedChange.proposed}
           onAccept={() => {
             onResult(proposedChange.proposed)
-            setProposedChange(null)
+            dispatchProposal({ type: "clear" })
           }}
-          onReject={() => setProposedChange(null)}
+          onReject={() => dispatchProposal({ type: "clear" })}
         />
       )}
     </div>
@@ -316,7 +296,8 @@ export function MermaidInlineAi({ source, theme, onResult }: {
   })
   const [pending, setPending] = useState(false)
   const [prompt, setPrompt] = useState("")
-  const [proposedChange, setProposedChange] = useState<MermaidAiProposal | null>(null)
+  const [proposalState, dispatchProposal] = useReducer(proposalReducer<MermaidAiProposal>, createProposalState())
+  const proposedChange = proposalState.proposal
   const hasSource = source.trim().length > 0
 
   const handleSubmit = async (userPrompt: string) => {
@@ -340,7 +321,8 @@ export function MermaidInlineAi({ source, theme, onResult }: {
         } else {
           try {
             const rendered = await renderMermaid(result, theme)
-            setProposedChange({ original: source, proposed: result, preview: rendered.svg })
+            const proposal = mermaidProposal(source, result, rendered.svg)
+            if (proposal) dispatchProposal({ type: "propose", proposal })
             return
           } catch (err) {
             lastAttempt = result
@@ -418,9 +400,9 @@ export function MermaidInlineAi({ source, theme, onResult }: {
           preview={proposedChange.preview}
           onAccept={() => {
             onResult(proposedChange.proposed)
-            setProposedChange(null)
+            dispatchProposal({ type: "clear" })
           }}
-          onReject={() => setProposedChange(null)}
+          onReject={() => dispatchProposal({ type: "clear" })}
         />
       )}
     </div>
@@ -455,19 +437,22 @@ export function InlineStructuredAi({
     analyticsId: `${context}-ai`,
     sentryContext: context === "table" ? "inlineAiTable" : "inlineAiChart",
   })
-  const [proposedChange, setProposedChange] = useState<{ original: string; proposed: string; data: Record<string, unknown> } | null>(null)
+  const [proposalState, dispatchProposal] = useReducer(proposalReducer<StructuredProposal>, createProposalState())
+  const proposedChange = proposalState.proposal
   const normalizedCurrent = useMemo(() => normalizeStructuredData(context, current), [context, current])
 
   const handleAction = async (action: string, prompt?: string) => {
     if (!hasData && action !== "custom") return
     const data = await run(action, { text, prompt })
     if (!data || typeof data.data !== "object" || data.data === null) return
-    const proposed = data.data as Record<string, unknown>
-    if (deepEqual(proposed, normalizedCurrent)) {
+    const proposal = structuredProposal(display, normalizedCurrent, data.data, displayProposed, (value) => normalizeStructuredData(context, value))
+    if (!proposal) {
+      if (data.data && typeof data.data === "object" && !Array.isArray(data.data)) {
       toast.success("No changes suggested")
+      }
       return
     }
-    setProposedChange({ original: display, proposed: displayProposed(proposed), data: proposed })
+    dispatchProposal({ type: "propose", proposal })
   }
 
   return (
@@ -479,10 +464,10 @@ export function InlineStructuredAi({
       onAccept={() => {
         if (proposedChange) {
           onApply(proposedChange.data)
-          setProposedChange(null)
+          dispatchProposal({ type: "clear" })
         }
       }}
-      onReject={() => setProposedChange(null)}
+      onReject={() => dispatchProposal({ type: "clear" })}
     />
   )
 }

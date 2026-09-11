@@ -1,0 +1,73 @@
+import { getApiUrl } from "@/lib/api-url"
+
+export type InlineAiContext = "text" | "code" | "math" | "table" | "chart" | "mermaid" | string
+export type InlineAiAction = "rewrite" | "grammar" | "summarize" | "formal" | "optimize" | "simplify" | "comment" | "decomment" | "custom" | string
+
+export interface InlineAiRequest {
+  text: string
+  action: InlineAiAction
+  context: InlineAiContext
+  prompt?: string
+}
+
+export interface InlineAiResponse {
+  result?: string
+  data?: Record<string, unknown>
+}
+
+export interface InlineAiService {
+  run: (request: InlineAiRequest) => Promise<InlineAiResponse>
+}
+
+function asResponse(value: unknown): InlineAiResponse {
+  if (!value || typeof value !== "object") return {}
+  const body = value as Record<string, unknown>
+  return {
+    ...(typeof body.result === "string" ? { result: body.result } : {}),
+    ...(body.data && typeof body.data === "object" && !Array.isArray(body.data)
+      ? { data: body.data as Record<string, unknown> }
+      : {}),
+  }
+}
+
+function asError(value: unknown): { error?: string; detail?: string } {
+  if (!value || typeof value !== "object") return {}
+  const body = value as Record<string, unknown>
+  return {
+    ...(typeof body.error === "string" ? { error: body.error } : {}),
+    ...(typeof body.detail === "string" ? { detail: body.detail } : {}),
+  }
+}
+
+/** The transport boundary for all inline-AI contexts. */
+export function createInlineAiService({
+  fetchImpl,
+  endpoint = getApiUrl("/api/inline-ai"),
+}: {
+  fetchImpl?: typeof fetch
+  endpoint?: string
+} = {}): InlineAiService {
+  return {
+    async run(request) {
+      const requestFetch = fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
+      const response = await requestFetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: request.text,
+          action: request.action,
+          context: request.context,
+          ...(request.prompt ? { prompt: request.prompt } : {}),
+        }),
+      })
+      if (!response.ok) {
+        const body = asError(await response.json().catch(() => ({})))
+        const message = body.error || "AI request failed"
+        throw new Error(body.detail ? `${message}: ${body.detail}` : message)
+      }
+      return asResponse(await response.json())
+    },
+  }
+}
+
+export const inlineAiService = createInlineAiService()
