@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
+import { createPlateEditor } from "platejs/react"
 
 // @platejs/math ships an ESM chunk whose top-level `import "katex/dist/katex.min.css"`
 // cannot be loaded natively by Node while the package stays externalized under
@@ -114,5 +115,45 @@ describe("EditorKit", () => {
     expect(indexOf("blockSelection")).toBeLessThan(indexOf("code_block"))
     expect(indexOf("blockSelection")).toBeLessThan(indexOf("column"))
     expect(indexOf("underleaf-block-menu")).toBeGreaterThan(indexOf("blockSelection"))
+  })
+
+  it("keeps visual Markdown blocks reversible", () => {
+    const editor = createPlateEditor({ plugins: EditorKit })
+    const plugin = (key: string) => editor.getPlugin({ key }) as any
+
+    for (const key of ["h1", "h2", "h3", "h4", "h5", "h6"]) {
+      expect(plugin(key).rules).toMatchObject({
+        break: { splitReset: true },
+        delete: { start: "reset" },
+        merge: { removeEmpty: true },
+      })
+    }
+
+    expect(plugin("toggle").rules).toMatchObject({
+      break: { empty: "reset" },
+      delete: { start: "reset" },
+    })
+    expect(plugin("code_block").rules).toMatchObject({
+      delete: { empty: "reset" },
+    })
+  })
+
+  it("removes visual block formatting with Backspace at the block start", () => {
+    for (const type of ["h1", "toggle"]) {
+      const editor = createPlateEditor({
+        plugins: EditorKit,
+        value: [{ type, children: [{ text: "Editable" }] }],
+      })
+      editor.tf.select({
+        anchor: { path: [0, 0], offset: 0 },
+        focus: { path: [0, 0], offset: 0 },
+      })
+
+      editor.tf.deleteBackward("character")
+
+      expect(editor.children).toMatchObject([
+        { type: "p", children: [{ text: "Editable" }] },
+      ])
+    }
   })
 })

@@ -24,7 +24,6 @@ import {
 } from '@/editor/document/use-document';
 import { useWorkspaceWidth, useLeftWorkspaceWidth } from '@/lib/sidebar-storage';
 import { cn } from '@/lib/utils';
-import { CurrentBlockSourceSheet } from '@/components/current-block-source-sheet';
 import { useDocumentStore } from '@/editor/document/store';
 import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
 import { markPerformance } from '@/lib/performance';
@@ -131,7 +130,6 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
   const [workspaceWidth, setWorkspaceWidth] = useWorkspaceWidth();
   const [showBlocksNav, setShowBlocksNav] = useState(true);
   const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
-  const [sourceBlockId, setSourceBlockId] = useState<string | null>(null);
   const workspacePanels = useEditorUIStore((state) => state.workspacePanels);
   const rightPanelOpen = useEditorUIStore((state) => state.rightPanelOpen);
   const setRightPanelOpen = useEditorUIStore((state) => state.setRightPanelOpen);
@@ -239,17 +237,6 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
   useEffect(() => {
     markPerformance('underleaf.editor-ready', { nodeCount: editor.children.length });
   }, [editor]);
-
-
-  useEffect(() => {
-    const handleOpenSource = (event: Event) => {
-      const id = (event as CustomEvent<{ id?: unknown }>).detail?.id;
-      if (typeof id === 'string' && id.length > 0) setSourceBlockId(id);
-    };
-    window.addEventListener('underleaf:open-block-source', handleOpenSource);
-    return () => window.removeEventListener('underleaf:open-block-source', handleOpenSource);
-  }, []);
-
   useEffect(() => {
     const handleMenuAction = (event: Event) => {
       const action = (event as CustomEvent<string>).detail;
@@ -579,12 +566,6 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
             />
           </Suspense>
         )}
-        <CurrentBlockSourceSheet
-          editor={editor}
-          blockId={sourceBlockId}
-          open={sourceBlockId !== null}
-          onOpenChange={(open) => { if (!open) setSourceBlockId(null); }}
-        />
         <Sheet open={mobileBlocksNavOpen} onOpenChange={setMobileBlocksNavOpen}>
           <SheetContent
             side="right"
@@ -703,16 +684,6 @@ function DocumentEditorCommands({
       disabled: selectedBlockIds.length === 0,
       onSelect: () => {
         moveSelectedBlocks(editor, 'down');
-      },
-    },
-    {
-      ...EDITOR_ACTIONS.editBlockMarkdown,
-      keywords: [...EDITOR_ACTIONS.editBlockMarkdown.keywords],
-      disabled: selectedBlockIds.length !== 1,
-      onSelect: () => {
-        const [id] = selectedBlockIds;
-        if (!id || typeof window === 'undefined') return;
-        window.dispatchEvent(new CustomEvent('underleaf:open-block-source', { detail: { id } }));
       },
     },
     {

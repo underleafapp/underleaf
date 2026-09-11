@@ -248,22 +248,6 @@ export function BlockMenu() {
         close()
       },
     },
-    {
-      label: EDITOR_ACTIONS.editBlockMarkdown.label,
-      icon: Code2Icon,
-      disabled: selectedIds.length !== 1,
-      onSelect: () => {
-        if (selectedIds.length === 1 && typeof window !== 'undefined') {
-          emitBlockAction('source', selectedIds)
-          window.dispatchEvent(
-            new CustomEvent('underleaf:open-block-source', {
-              detail: { id: selectedIds[0] },
-            }),
-          )
-        }
-        close()
-      },
-    },
   ]
 
   const moveActions: MenuAction[] = [
