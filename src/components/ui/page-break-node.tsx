@@ -3,8 +3,8 @@
 import * as React from 'react';
 import { PlateElement, useEditorRef } from 'platejs/react';
 import type { Path } from 'platejs';
-import { Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { DeleteIcon } from './semantic-icons';
 
 export function PageBreakElement({
   attributes,
@@ -48,7 +48,7 @@ export function PageBreakElement({
             title="Remove page break"
             className="rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors cursor-pointer"
           >
-            <Trash2 className="size-3" />
+            <DeleteIcon className="size-3" />
           </button>
         </div>
       </div>

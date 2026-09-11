@@ -3,11 +3,11 @@ import type { TFileElement } from 'platejs';
 import type { TSuggestionData } from 'platejs';
 import type { SlateElementProps } from 'platejs/static';
 
-import { FileUp } from 'lucide-react';
 import { SlateElement } from 'platejs/static';
 
 import { cn } from '@/lib/utils';
 import { createMediaNodeAdapter } from './media-node-shell';
+import { UploadFileIcon } from './semantic-icons';
 
 const fileNodeAdapter = createMediaNodeAdapter<TFileElement>();
 
@@ -41,7 +41,7 @@ export function FileElementStatic(props: SlateElementProps<TFileElement>) {
             isRemoveSuggestion && 'line-through decoration-current'
           )}
         >
-          <FileUp className="size-5" />
+          <UploadFileIcon className="size-5" />
           <div>{name}</div>
         </div>
       </a>

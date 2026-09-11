@@ -7,10 +7,17 @@ import {
   useScaleInput,
 } from '@platejs/media/react';
 import { cva } from 'class-variance-authority';
-import { ArrowLeft, ArrowRight, Download, Minus, Plus, X } from 'lucide-react';
 import { useEditorRef } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
+import {
+  CloseIcon,
+  DecreaseIcon,
+  DownloadFileIcon,
+  IncreaseIcon,
+  NextIcon,
+  PreviousIcon,
+} from './semantic-icons';
 
 const buttonVariants = cva('rounded bg-[rgba(0,0,0,0.5)] px-1', {
   defaultVariants: {
@@ -92,7 +99,7 @@ export function MediaPreviewDialog() {
                 )}
                 type="button"
               >
-                <ArrowLeft />
+                <PreviousIcon />
               </button>
               {(currentUrlIndex ?? 0) + 1}
               <button
@@ -104,7 +111,7 @@ export function MediaPreviewDialog() {
                 )}
                 type="button"
               >
-                <ArrowRight />
+                <NextIcon />
               </button>
             </div>
             <div className="flex">
@@ -117,7 +124,7 @@ export function MediaPreviewDialog() {
                 {...zommOutProps}
                 type="button"
               >
-                <Minus className="size-4" />
+                <DecreaseIcon className="size-4" />
               </button>
               <div className="mx-px">
                 {isEditingScale ? (
@@ -138,7 +145,7 @@ export function MediaPreviewDialog() {
                 {...zoomInProps}
                 type="button"
               >
-                <Plus className="size-4" />
+                <IncreaseIcon className="size-4" />
               </button>
             </div>
             <button
@@ -151,14 +158,14 @@ export function MediaPreviewDialog() {
               onClick={handleDownload}
               type="button"
             >
-              <Download className="size-4" />
+              <DownloadFileIcon className="size-4" />
             </button>
             <button
               {...closeProps}
               className={cn(buttonVariants())}
               type="button"
             >
-              <X className="size-4" />
+              <CloseIcon className="size-4" />
             </button>
           </div>
         </div>

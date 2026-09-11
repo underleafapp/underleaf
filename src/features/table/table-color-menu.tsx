@@ -4,7 +4,6 @@ import * as React from 'react';
 
 import { setCellBackground } from '@platejs/table';
 import { TablePlugin } from '@platejs/table/react';
-import { EraserIcon, PaintBucketIcon } from 'lucide-react';
 import { useEditorRef } from 'platejs/react';
 
 import {
@@ -19,6 +18,7 @@ import {
   DEFAULT_COLORS,
 } from '@/components/ui/font-color-toolbar-button';
 import { ToolbarButton, ToolbarMenuGroup } from '@/components/ui/toolbar';
+import { ClearFormattingIcon, FillColorIcon } from '@/components/ui/semantic-icons';
 
 /**
  * Cell background formatting is kept separate from table layout and selection
@@ -52,7 +52,7 @@ export function TableColorMenu() {
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
         <ToolbarButton tooltip="Background color">
-          <PaintBucketIcon />
+          <FillColorIcon />
         </ToolbarButton>
       </DropdownMenuTrigger>
 
@@ -66,7 +66,7 @@ export function TableColorMenu() {
         </ToolbarMenuGroup>
         <DropdownMenuGroup>
           <DropdownMenuItem className="p-2" onClick={onClearColor}>
-            <EraserIcon />
+            <ClearFormattingIcon />
             <span>Clear</span>
           </DropdownMenuItem>
         </DropdownMenuGroup>
