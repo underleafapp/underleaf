@@ -1,0 +1,308 @@
+import { mkdir, readFile, writeFile, readdir } from "node:fs/promises"
+import path from "node:path"
+
+const ROOT = process.cwd()
+const BASELINE_PATH = path.join(ROOT, "scripts/architecture-baseline.json")
+const DEFAULT_MAX_LINES = 500
+const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"])
+const IMPORT_RE = /\b(?:import|export)\s+(type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g
+
+// These are intentionally small, directional rules. They protect runtime
+// boundaries without pretending that every src directory is a fully isolated
+// package during the ongoing refactor.
+export const FORBIDDEN_IMPORT_RULES = [
+  { from: "src/contracts", to: ["src/components", "src/routes", "src/hooks", "functions", "electron"] },
+  { from: "src/types", to: ["src/components", "src/routes", "src/hooks", "functions", "electron"] },
+  { from: "src/lib", to: ["src/components", "src/routes", "src/hooks", "functions", "electron"] },
+  { from: "src/editor", to: ["src/routes", "src/hooks", "functions", "electron"] },
+  { from: "src/components", to: ["functions", "electron"] },
+  { from: "src/routes", to: ["functions", "electron"] },
+  { from: "functions", to: ["src/components", "src/routes", "src/hooks", "electron"] },
+  { from: "electron", to: ["functions", "src/components", "src/routes", "src/hooks"] },
+]
+
+const PACKAGE_FAMILIES = [
+  {
+    name: "ui-primitives",
+    matches: (name) => name === "@ariakit/react" || name === "@base-ui/react" || name === "@shadcn/react" || name.startsWith("@radix-ui/"),
+  },
+  {
+    name: "icons",
+    matches: (name) => name === "lucide-react" || name === "@phosphor-icons/react",
+  },
+]
+
+export function relativePath(file) {
+  return path.relative(ROOT, file).split(path.sep).join("/")
+}
+
+async function walk(directory) {
+  const entries = await readdir(directory, { withFileTypes: true })
+  const nested = await Promise.all(entries.map(async (entry) => {
+    const entryPath = path.join(directory, entry.name)
+    if (entry.isDirectory()) {
+      if (["node_modules", "dist", ".git", "coverage"].includes(entry.name)) return []
+      return walk(entryPath)
+    }
+    if (!entry.isFile() || !SOURCE_EXTENSIONS.has(path.extname(entry.name))) return []
+    if (/\.(?:test|spec|adversarial|fragile)\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name)) return []
+    if (entry.name === "routeTree.gen.ts" || entry.name.endsWith(".d.ts")) return []
+    return [entryPath]
+  }))
+  return nested.flat()
+}
+
+export async function discoverProductionFiles(root = ROOT) {
+  const files = (await Promise.all(["src", "functions", "electron"].map((dir) => walk(path.join(root, dir))))).flat()
+  return files.sort()
+}
+
+function packageName(specifier) {
+  if (specifier.startsWith("@")) return specifier.split("/").slice(0, 2).join("/")
+  return specifier.split("/")[0]
+}
+
+export function extractImports(source) {
+  const imports = []
+  for (const match of source.matchAll(IMPORT_RE)) {
+    imports.push({ specifier: match[2], typeOnly: Boolean(match[1]) })
+  }
+  return imports
+}
+
+function resolveImport(fromFile, specifier, files) {
+  if (!specifier.startsWith(".") && !specifier.startsWith("@/")) return null
+  const candidate = specifier.startsWith("@/")
+    ? path.resolve(ROOT, "src", specifier.slice(2))
+    : path.resolve(path.dirname(fromFile), specifier)
+  const options = [
+    candidate,
+    ...[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"].map((ext) => `${candidate}${ext}`),
+    ...["index.ts", "index.tsx", "index.js", "index.jsx", "index.mjs", "index.cjs"].map((file) => path.join(candidate, file)),
+  ]
+  return options.find((file) => files.has(file)) ?? null
+}
+
+function isPathWithin(file, prefix) {
+  return file === prefix || file.startsWith(`${prefix}/`)
+}
+
+function canonicalCycle(nodes) {
+  const candidates = nodes.map((_, index) => [...nodes.slice(index), ...nodes.slice(0, index)])
+  return candidates.sort((a, b) => a.join("\u0000").localeCompare(b.join("\u0000")))[0]
+}
+
+function cycleKey(nodes) {
+  return [...nodes].sort().join("\u0000")
+}
+
+export function findCycles(graph) {
+  const state = new Map()
+  const stack = []
+  const stackPositions = new Map()
+  const cycles = new Map()
+
+  const visit = (node) => {
+    state.set(node, "visiting")
+    stackPositions.set(node, stack.length)
+    stack.push(node)
+    for (const dependency of graph.get(node) ?? []) {
+      if (state.get(dependency) === "visiting") {
+        const cycle = canonicalCycle(stack.slice(stackPositions.get(dependency)))
+        cycles.set(cycleKey(cycle), cycle)
+      } else if (!state.has(dependency)) {
+        visit(dependency)
+      }
+    }
+    stack.pop()
+    stackPositions.delete(node)
+    state.set(node, "visited")
+  }
+
+  for (const node of graph.keys()) if (!state.has(node)) visit(node)
+  return [...cycles.values()].sort((a, b) => a.join("\u0000").localeCompare(b.join("\u0000")))
+}
+
+async function readJson(file) {
+  return JSON.parse(await readFile(file, "utf8"))
+}
+
+async function readPackageFamilies() {
+  const packageJson = await readJson(path.join(ROOT, "package.json"))
+  const dependencies = Object.keys({ ...packageJson.dependencies, ...packageJson.devDependencies })
+  const sourceFiles = await discoverProductionFiles()
+  const counts = new Map()
+  for (const file of sourceFiles) {
+    const source = await readFile(file, "utf8")
+    for (const { specifier } of extractImports(source)) {
+      const name = packageName(specifier)
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+  }
+  return PACKAGE_FAMILIES.map((family) => {
+    const packages = dependencies.filter(family.matches).sort()
+    return {
+      name: family.name,
+      packages,
+      importCounts: Object.fromEntries(packages.map((name) => [name, counts.get(name) ?? 0])),
+    }
+  })
+}
+
+export async function scanArchitecture() {
+  const files = await discoverProductionFiles()
+  const fileSet = new Set(files)
+  const graph = new Map()
+  const moduleSizes = {}
+  const forbiddenImports = []
+  const packageImportCounts = new Map()
+
+  for (const file of files) {
+    const source = await readFile(file, "utf8")
+    const from = relativePath(file)
+    moduleSizes[from] = source.split(/\r?\n/).length - 1
+    const localImports = []
+    for (const { specifier, typeOnly } of extractImports(source)) {
+      if (!specifier.startsWith(".") && !specifier.startsWith("@/")) {
+        const name = packageName(specifier)
+        packageImportCounts.set(name, (packageImportCounts.get(name) ?? 0) + 1)
+        continue
+      }
+      const targetFile = resolveImport(file, specifier, fileSet)
+      if (!targetFile) continue
+      const target = relativePath(targetFile)
+      // Type-only edges do not create runtime initialization cycles. Keep
+      // checking them against directional boundaries below, but omit them
+      // from the cycle graph so the report highlights actionable cycles.
+      if (!typeOnly) localImports.push(targetFile)
+      for (const rule of FORBIDDEN_IMPORT_RULES) {
+        if (isPathWithin(from, rule.from) && rule.to.some((prefix) => isPathWithin(target, prefix))) {
+          forbiddenImports.push({ from, to: target, rule: `${rule.from} -> ${rule.to.join(" | ")}` })
+        }
+      }
+    }
+    graph.set(file, localImports)
+  }
+
+  const packageFamilies = await readPackageFamilies()
+  for (const family of packageFamilies) {
+    family.importCounts = Object.fromEntries(family.packages.map((name) => [name, packageImportCounts.get(name) ?? 0]))
+  }
+  return {
+    moduleSizes,
+    cycles: findCycles(graph).map((cycle) => cycle.map(relativePath)),
+    forbiddenImports: forbiddenImports.sort((a, b) => `${a.from}\u0000${a.to}`.localeCompare(`${b.from}\u0000${b.to}`)),
+    packageFamilies,
+  }
+}
+
+function baselineFromReport(report) {
+  const moduleSizeExceptions = Object.fromEntries(
+    Object.entries(report.moduleSizes)
+      .filter(([, lineCount]) => lineCount > DEFAULT_MAX_LINES)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([file, lineCount]) => [file, { maxLines: lineCount }]),
+  )
+  return {
+    version: 1,
+    defaultMaxLines: DEFAULT_MAX_LINES,
+    moduleSizeExceptions,
+    importCycleExceptions: report.cycles,
+    forbiddenImportExceptions: report.forbiddenImports,
+    duplicatePackageFamilies: Object.fromEntries(report.packageFamilies.map((family) => [family.name, family.packages])),
+  }
+}
+
+function exceptionEdgeKey(edge) {
+  return `${edge.from}\u0000${edge.to}`
+}
+
+function reportAgainstBaseline(report, baseline) {
+  const maxLines = Number(baseline.defaultMaxLines ?? DEFAULT_MAX_LINES)
+  const sizeViolations = []
+  const improvedExceptions = []
+  for (const [file, lineCount] of Object.entries(report.moduleSizes)) {
+    const exception = baseline.moduleSizeExceptions?.[file]
+    if (lineCount <= maxLines) continue
+    if (!exception) sizeViolations.push(`${file} has ${lineCount} lines (limit ${maxLines})`)
+    else if (lineCount > exception.maxLines) sizeViolations.push(`${file} grew from ${exception.maxLines} to ${lineCount} lines`)
+  }
+  for (const [file, exception] of Object.entries(baseline.moduleSizeExceptions ?? {})) {
+    if ((report.moduleSizes[file] ?? maxLines) < exception.maxLines) improvedExceptions.push(file)
+  }
+
+  const baselineCycles = new Set((baseline.importCycleExceptions ?? []).map(cycleKey))
+  const cycleViolations = report.cycles.filter((cycle) => !baselineCycles.has(cycleKey(cycle)))
+  const baselineEdges = new Set((baseline.forbiddenImportExceptions ?? []).map(exceptionEdgeKey))
+  const forbiddenViolations = report.forbiddenImports.filter((edge) => !baselineEdges.has(exceptionEdgeKey(edge)))
+  const duplicateViolations = []
+  const duplicateImprovements = []
+  for (const family of report.packageFamilies) {
+    const previous = baseline.duplicatePackageFamilies?.[family.name] ?? []
+    const added = family.packages.filter((name) => !previous.includes(name))
+    if (added.length > 0) duplicateViolations.push(`${family.name}: added ${added.join(", ")}`)
+    if (family.packages.length > previous.length) duplicateViolations.push(`${family.name}: ${previous.length} packages -> ${family.packages.length}`)
+    if (family.packages.length < previous.length) duplicateImprovements.push(`${family.name}: ${previous.length} packages -> ${family.packages.length}`)
+  }
+
+  return {
+    sizeViolations,
+    cycleViolations,
+    forbiddenViolations,
+    duplicateViolations,
+    improvedExceptions,
+    duplicateImprovements,
+    passed: sizeViolations.length + cycleViolations.length + forbiddenViolations.length + duplicateViolations.length === 0,
+  }
+}
+
+function printReport(report, comparison, asJson) {
+  if (asJson) {
+    console.log(JSON.stringify({ report, comparison }, null, 2))
+    return
+  }
+  const sizes = Object.values(report.moduleSizes)
+  console.log(`Architecture report: ${sizes.length} production modules; ${report.cycles.length} import cycles; ${report.forbiddenImports.length} forbidden edges.`)
+  for (const family of report.packageFamilies) {
+    console.log(`  ${family.name}: ${family.packages.join(", ") || "none"}`)
+  }
+  if (comparison.improvedExceptions.length > 0) console.log(`  Baseline cleanup candidates: ${comparison.improvedExceptions.join(", ")}`)
+  if (comparison.duplicateImprovements.length > 0) console.log(`  Dependency cleanup candidates: ${comparison.duplicateImprovements.join(", ")}`)
+  const violations = [
+    ...comparison.sizeViolations,
+    ...comparison.cycleViolations.map((cycle) => `new import cycle: ${cycle.join(" -> ")} -> ${cycle[0]}`),
+    ...comparison.forbiddenViolations.map((edge) => `new forbidden import: ${edge.from} -> ${edge.to}`),
+    ...comparison.duplicateViolations,
+  ]
+  if (violations.length > 0) {
+    console.error("Architecture guard failed:")
+    for (const violation of violations) console.error(`  - ${violation}`)
+  } else {
+    console.log("Architecture guard passed against the checked-in baseline.")
+  }
+}
+
+const args = new Set(process.argv.slice(2))
+if (args.has("--write-baseline") || args.has("--json") || process.argv[1]?.endsWith("check-architecture.mjs")) {
+  const report = await scanArchitecture()
+  if (args.has("--write-baseline")) {
+    await mkdir(path.dirname(BASELINE_PATH), { recursive: true })
+    await writeFile(BASELINE_PATH, `${JSON.stringify(baselineFromReport(report), null, 2)}\n`)
+    if (!args.has("--json")) console.log(`Wrote architecture baseline: ${path.relative(ROOT, BASELINE_PATH)}`)
+    printReport(report, { passed: true, improvedExceptions: [], duplicateImprovements: [], sizeViolations: [], cycleViolations: [], forbiddenViolations: [], duplicateViolations: [] }, args.has("--json"))
+  } else {
+    let baseline
+    try {
+      baseline = await readJson(BASELINE_PATH)
+    } catch (error) {
+      console.error(`Missing or unreadable ${path.relative(ROOT, BASELINE_PATH)}. Run: bun run check:architecture:update-baseline`)
+      console.error(error instanceof Error ? error.message : String(error))
+      process.exitCode = 1
+    }
+    if (baseline) {
+      const comparison = reportAgainstBaseline(report, baseline)
+      printReport(report, comparison, args.has("--json"))
+      if (!comparison.passed) process.exitCode = 1
+    }
+  }
+}

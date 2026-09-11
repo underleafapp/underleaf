@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "defaultMaxLines": 500,
+  "moduleSizeExceptions": {
+    "electron/main.ts": {
+      "maxLines": 659
+    },
+    "functions/api/agent/index.ts": {
+      "maxLines": 604
+    },
+    "functions/api/agent/messages.ts": {
+      "maxLines": 635
+    },
+    "functions/api/agent/model.ts": {
+      "maxLines": 1221
+    },
+    "functions/api/agent/run-agent.ts": {
+      "maxLines": 1283
+    },
+    "functions/api/agent/tools.ts": {
+      "maxLines": 556
+    },
+    "functions/api/agent/turns.ts": {
+      "maxLines": 759
+    },
+    "functions/api/ocr.ts": {
+      "maxLines": 507
+    },
+    "functions/api/payments/webhook-utils.ts": {
+      "maxLines": 614
+    },
+    "src/components/agent-chat.tsx": {
+      "maxLines": 1603
+    },
+    "src/components/agent-controller.ts": {
+      "maxLines": 601
+    },
+    "src/components/app-sidebar.tsx": {
+      "maxLines": 891
+    },
+    "src/components/blocks-panel.tsx": {
+      "maxLines": 667
+    },
+    "src/components/chat-input.tsx": {
+      "maxLines": 858
+    },
+    "src/components/document-diff.tsx": {
+      "maxLines": 674
+    },
+    "src/components/document-editor-page.tsx": {
+      "maxLines": 784
+    },
+    "src/components/export-dialog.tsx": {
+      "maxLines": 893
+    },
+    "src/components/inline-ai.tsx": {
+      "maxLines": 667
+    },
+    "src/components/terminal-panel.tsx": {
+      "maxLines": 502
+    },
+    "src/components/ui/block-draggable.tsx": {
+      "maxLines": 592
+    },
+    "src/components/ui/font-color-toolbar-button.tsx": {
+      "maxLines": 982
+    },
+    "src/components/ui/table-icons.tsx": {
+      "maxLines": 862
+    },
+    "src/components/ui/table-node.tsx": {
+      "maxLines": 1460
+    },
+    "src/editor/document/storage.ts": {
+      "maxLines": 653
+    },
+    "src/editor/document/use-document.ts": {
+      "maxLines": 685
+    },
+    "src/editor/export/typst/serialize-node.ts": {
+      "maxLines": 810
+    },
+    "src/hooks/use-agent-queue.ts": {
+      "maxLines": 729
+    },
+    "src/lib/import-model.ts": {
+      "maxLines": 572
+    },
+    "src/lib/typst.ts": {
+      "maxLines": 626
+    },
+    "src/routes/home.tsx": {
+      "maxLines": 1462
+    },
+    "src/routes/settings.tsx": {
+      "maxLines": 772
+    }
+  },
+  "importCycleExceptions": [
+    [
+      "src/editor/export/typst/types.ts",
+      "src/lib/compile-errors.ts"
+    ]
+  ],
+  "forbiddenImportExceptions": [
+    {
+      "from": "src/lib/blog-content.ts",
+      "to": "src/components/blog-diagrams.tsx",
+      "rule": "src/lib -> src/components | src/routes | src/hooks | functions | electron"
+    }
+  ],
+  "duplicatePackageFamilies": {
+    "ui-primitives": [
+      "@ariakit/react",
+      "@base-ui/react",
+      "@radix-ui/react-alert-dialog",
+      "@radix-ui/react-checkbox",
+      "@radix-ui/react-dropdown-menu",
+      "@radix-ui/react-hover-card",
+      "@radix-ui/react-popover",
+      "@radix-ui/react-separator",
+      "@radix-ui/react-slot",
+      "@radix-ui/react-toolbar",
+      "@radix-ui/react-tooltip",
+      "@shadcn/react"
+    ],
+    "icons": [
+      "@phosphor-icons/react",
+      "lucide-react"
+    ]
+  }
+}
