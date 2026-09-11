@@ -24,7 +24,11 @@ jobs:
 
       - run: bun run typecheck
 
-      - run: bun run test:run
+      - name: Validate test inventory and run all test tiers
+        run: bun run test:tiers
+
+      - name: Check architecture guardrails
+        run: bun run check:architecture
 
       - name: Set build version
         run: npm pkg set version=0.1.${{ github.run_number }}
@@ -36,7 +40,7 @@ jobs:
         run: bun run build
 
       - name: Check bundle budgets
-        run: node scripts/check-bundle-budget.mjs
+        run: bun run check:bundle
 
       - name: Build macOS app
         run: bun run dist:mac

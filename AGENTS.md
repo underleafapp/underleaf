@@ -34,8 +34,15 @@ AI document editor powered by the Plate editor (rich text, code, image, math, ta
 | `bun run test` | Vitest (watch) |
 | `bun run test:run` | Vitest run once (at most two workers) |
 | `bun run test:coverage` | Vitest run + V8 coverage |
+| `bun run test:tiers` | Validate the test inventory, then run unit/contract/adversarial/pipeline/Electron/integration projects |
+| `bun run test:unit` / `test:contract` / `test:adversarial` | Run one named Vitest tier after inventory validation |
+| `bun run test:electron` / `test:integration` | Run the Electron or integration tier after inventory validation |
 | `bun run test:pipeline` | Run the focused Markdown → Typst/PDF pipeline suite |
 | `bun run test:pipeline:coverage` | Run the pipeline suite with 100% coverage thresholds |
+| `bun run check:architecture` | Check module-size, import-cycle, layer-boundary, and duplicate-library baselines |
+| `bun run check:architecture:update-baseline` | Intentionally record reviewed architecture exceptions |
+| `bun run check:bundle` | Enforce bundle budgets and print chunk/dependency deltas against the baseline |
+| `bun run check:bundle:update-baseline` | Intentionally record reviewed bundle metrics after a build |
 
 **Verification order**: `typecheck` → `test:run` → `build`
 
@@ -58,6 +65,12 @@ No linter config exists; TS strict mode catches most issues.
 - **Draft storage**: REST API (`/api/drafts/`) — cloud-backed R2 V2 document objects with a D1 metadata index. No IndexedDB usage or legacy filesystem adapter remains.
 - **Client state**: V2 document autosave debounces for 1.5 seconds; snapshots are throttled and generated every 60 seconds. Plate owns content/undo semantics; document metadata and persistence state live in the document store.
 - **External component registries**: `dither-kit.json` (chart components), `components.json` (shadcn/ui). `skills-lock.json` pins the "grill-me" agent skill.
+
+## Maintainability guardrails
+
+- `TEST_TIERS.md` documents the six Vitest projects and `scripts/check-test-tiers.mjs` rejects unclassified tests.
+- `scripts/check-architecture.mjs` checks production module size (default 500 lines), import cycles, directional runtime boundaries, and known duplicate UI/icon package families. Existing exceptions are explicit in `scripts/architecture-baseline.json`; update that file only after reviewing a deliberate exception.
+- `scripts/check-bundle-budget.mjs` keeps the existing shell/editor/CSS budgets and prints route/editor/Typst/vendor chunk totals plus duplicate UI/icon library impact. `scripts/bundle-budget-baseline.json` is a compact machine-readable before/after reference; refresh it with `node scripts/check-bundle-budget.mjs --update-baseline` after an intentional bundle change.
 
 ## Conventions
 
