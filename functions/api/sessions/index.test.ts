@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { onRequestGet, onRequestOptions } from "./index"
 
 vi.mock("../utils/auth", () => ({
-  getSessionUser: vi.fn(),
+  getContextSessionUser: vi.fn(),
 }))
 
 vi.mock("../utils/cors", () => ({
@@ -65,7 +65,7 @@ describe("onRequestGet", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
-    vi.mocked(auth.getSessionUser).mockResolvedValue({
+    vi.mocked(auth.getContextSessionUser).mockResolvedValue({
       user: { id: "u1", email: "t@t.com", name: "T", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
       session: { id: "sess_1" },
     } as any)
@@ -78,7 +78,7 @@ describe("onRequestGet", () => {
   })
 
   it("requires an authenticated session", async () => {
-    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
+    vi.mocked(auth.getContextSessionUser).mockResolvedValue(null)
     const response = await onRequestGet(makeContext())
     expect(response.status).toBe(401)
   })
@@ -122,7 +122,7 @@ describe("onRequestGet", () => {
   })
 
   it("rejects a caller-selected x-user-id", async () => {
-    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
+    vi.mocked(auth.getContextSessionUser).mockResolvedValue(null)
     const { db, allMock } = chainableDb()
     allMock.mockResolvedValue({ results: [] })
     const ctx = makeContext({
@@ -136,7 +136,7 @@ describe("onRequestGet", () => {
   })
 
   it("rejects requests when session lookup fails", async () => {
-    vi.mocked(auth.getSessionUser).mockRejectedValue(new Error("DB down"))
+    vi.mocked(auth.getContextSessionUser).mockRejectedValue(new Error("DB down"))
     const { db, bindMock } = chainableDb()
     bindMock.mockReturnValue({ first: vi.fn().mockResolvedValue(null), run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }), all: vi.fn().mockResolvedValue({ results: [] }) })
     const ctx = makeContext({

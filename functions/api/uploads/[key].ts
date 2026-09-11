@@ -1,8 +1,9 @@
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { isRateLimited } from "../utils/rate-limit"
-import type { Logger } from "../utils/logger"
 import { validateAttachmentSignature } from "../agent/media"
+import type { ApiEnv, ObjectStorageEnv } from "../types/environment"
+import { getLogger } from "../types/context"
 
 const UPLOAD_TYPES = ["draft-image", "chat-image", "chat-attachment"] as const
 type UploadType = (typeof UPLOAD_TYPES)[number]
@@ -40,10 +41,7 @@ function sanitizeFilename(raw: string | null): string {
   return cleaned || "image"
 }
 
-interface Env {
-  DB: D1Database
-  DATA_BUCKET: R2Bucket
-}
+type Env = ApiEnv & ObjectStorageEnv
 
 interface UploadRow {
   id: string
@@ -56,7 +54,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestPut: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -208,7 +206,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 

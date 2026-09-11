@@ -3,16 +3,12 @@ import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import { runAiChain, NoAiServiceConfiguredError } from "./utils/ai-chain"
 import { generateDocumentTitleWithGemini } from "./agent/title-generator"
-import type { Logger } from "./utils/logger"
+import type { AiEnv, ApiEnv } from "./types/environment"
+import { getLogger } from "./types/context"
+import { parseJsonBody } from "./utils/request"
+import { z } from "zod"
 
-interface Env {
-  GROQ_API_KEY?: string
-  GEMINI_API_KEY?: string
-  GEMINI_API_KEYS?: string
-  OPENAI_API_KEY?: string
-  OPENAI_API_KEYS?: string
-  DB: D1Database
-}
+type Env = ApiEnv & AiEnv
 
 const MAX_SNIPPETS = 5
 const MAX_SNIPPET_CHARS = 400
@@ -30,9 +26,13 @@ Rules:
 - If the excerpts already contain a clear title, keep or closely adapt it.`
 
 const USER_PROMPT_TEMPLATE = (userPrompt: string) => `Here are excerpts from the start of the document:\n\n${userPrompt}`
+const titleRequestSchema = z.object({
+  message: z.unknown().optional(),
+  snippets: z.unknown().optional(),
+})
 
 export const onRequest: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const cors = getCorsHeaders(context.request.headers.get("Origin"))
 
   if (context.request.method === "OPTIONS") {
@@ -63,15 +63,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     })
   }
 
-  let body: { message?: unknown; snippets?: unknown }
-  try {
-    body = (await context.request.json()) as { message?: unknown; snippets?: unknown }
-  } catch {
-    return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json", ...cors },
-    })
-  }
+  const parsedBody = await parseJsonBody(context.request, titleRequestSchema, 256 * 1024, cors)
+  if (!parsedBody.ok) return parsedBody.response
+  const body = parsedBody.data
 
   const messageText = typeof body.message === "string" ? body.message.trim() : ""
 

@@ -1,11 +1,7 @@
 import { isRateLimited } from "../utils/rate-limit"
+import type { ApiEnv, GoogleAuthEnv, SessionStoreEnv } from "../types/environment"
 
-interface Env {
-  DB: D1Database
-  AGENT_SESSIONS: KVNamespace
-  GOOGLE_CLIENT_ID: string
-  GOOGLE_REDIRECT_URI: string
-}
+type Env = ApiEnv & SessionStoreEnv & GoogleAuthEnv
 
 export const OAUTH_STATE_COOKIE = "__oauth_state"
 const PKCE_S256_RE = /^[A-Za-z0-9_-]{43}$/

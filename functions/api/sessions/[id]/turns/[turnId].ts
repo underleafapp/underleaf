@@ -1,7 +1,10 @@
-import { getSessionUser } from "../../../utils/auth"
+import { getContextSessionUser } from "../../../utils/auth"
 import { getCorsHeaders } from "../../../utils/cors"
 import { isRateLimited } from "../../../utils/rate-limit"
-import type { Logger } from "../../../utils/logger"
+import { parseRouteParam, sessionIdSchema, turnIdSchema } from "../../../utils/request-schemas"
+import { json, problem, rateLimited, unauthorized } from "../../../utils/response"
+import type { SessionApiEnv } from "../../../types/environment"
+import { getLogger, type ApiFunction } from "../../../types/context"
 import { AGENT_PROTOCOL_VERSION } from "../../../../../src/types/agent-protocol"
 import {
   acknowledgeAgentTurn,
@@ -12,19 +15,9 @@ import { getSessionVisibleMessagesV3 } from "../../../agent/messages"
 import { loadStagedSnapshotFromR2 } from "../../../agent/run-agent"
 import { getUncommittedSteers } from "../../../agent/steering"
 
-interface Env {
-  DB: D1Database
-  DATA_BUCKET?: R2Bucket
-}
+type Env = SessionApiEnv
 
-function json(value: unknown, status: number, cors: Record<string, string>): Response {
-  return new Response(JSON.stringify(value), {
-    status,
-    headers: { "Content-Type": "application/json", ...cors },
-  })
-}
-
-export const onRequestOptions: PagesFunction<Env> = async (context) => {
+export const onRequestOptions: ApiFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
@@ -32,30 +25,27 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
  * Authoritative recovery endpoint for an agent turn.
  * Returns exact status, visible transcript messages, resume state, and snapshot metadata.
  */
-export const onRequestGet: PagesFunction<Env> = async (context) => {
+export const onRequestGet: ApiFunction<Env> = async (context) => {
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
-  const logger = context.data.logger as Logger
-  const sessionId = typeof params.id === "string" ? params.id : ""
-  const turnId = typeof params.turnId === "string" ? params.turnId : ""
-  if (!sessionId || !turnId) return json({ error: "Invalid turn identity", code: "INVALID_TURN_ID" }, 400, cors)
+  const logger = getLogger(context)
+  const sessionId = parseRouteParam(params, "id", sessionIdSchema)
+  const turnId = parseRouteParam(params, "turnId", turnIdSchema)
+  if (!sessionId || !turnId) return problem("Invalid turn identity", 400, "INVALID_TURN_ID", cors)
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const rate = await isRateLimited(env.DB, ip, 60, 60, "api")
   if (rate.limited) {
-    return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter: rate.retryAfter }), {
-      status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": String(rate.retryAfter ?? 60), ...cors },
-    })
+    return rateLimited(rate.retryAfter, cors)
   }
 
-  const sessionUser = await getSessionUser(request, env).catch(() => null)
-  if (!sessionUser) return json({ error: "Authentication required", code: "ACCOUNT_REQUIRED" }, 401, cors)
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
+  if (!sessionUser) return unauthorized(cors)
   const userId = sessionUser.user.id
 
   try {
     let turn = await getSessionTurn(env.DB, userId, sessionId, turnId)
-    if (!turn) return json({ error: "Turn not found", code: "TURN_NOT_FOUND" }, 404, cors)
+    if (!turn) return problem("Turn not found", 404, "TURN_NOT_FOUND", cors)
 
     if (turn.status === "running" && turn.leaseExpiresAt !== undefined && turn.leaseExpiresAt <= Date.now()) {
       await recoverStaleAgentTurn(env.DB, userId, sessionId, turnId).catch(() => false)
@@ -111,22 +101,22 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }, 200, cors)
   } catch (error) {
     logger.error("Failed to load agent turn recovery state", { error: String(error), userId, sessionId, turnId })
-    return json({ error: "Unable to load turn state", code: "TURN_STATE_UNAVAILABLE" }, 503, cors)
+    return problem("Unable to load turn state", 503, "TURN_STATE_UNAVAILABLE", cors)
   }
 }
 
 /**
  * Acknowledge that a completed turn's snapshot has been applied to the live draft.
  */
-export const onRequestPost: PagesFunction<Env> = async (context) => {
+export const onRequestPost: ApiFunction<Env> = async (context) => {
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
-  const sessionId = typeof params.id === "string" ? params.id : ""
-  const turnId = typeof params.turnId === "string" ? params.turnId : ""
-  if (!sessionId || !turnId) return json({ error: "Invalid turn identity", code: "INVALID_TURN_ID" }, 400, cors)
+  const sessionId = parseRouteParam(params, "id", sessionIdSchema)
+  const turnId = parseRouteParam(params, "turnId", turnIdSchema)
+  if (!sessionId || !turnId) return problem("Invalid turn identity", 400, "INVALID_TURN_ID", cors)
 
-  const sessionUser = await getSessionUser(request, env).catch(() => null)
-  if (!sessionUser) return json({ error: "Authentication required", code: "ACCOUNT_REQUIRED" }, 401, cors)
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
+  if (!sessionUser) return unauthorized(cors)
   const userId = sessionUser.user.id
 
   const ackSuccess = await acknowledgeAgentTurn(env.DB, userId, sessionId, turnId)

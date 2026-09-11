@@ -4,12 +4,10 @@ import { isRateLimited } from "../../utils/rate-limit"
 import { readJsonBody, sanitizeInt, truncate, serializedSize, MAX_MARKETPLACE_CONTENT, MAX_MARKETPLACE_PREAMBLE, MAX_MARKETPLACE_TAGS, MAX_MARKETPLACE_TAG_LENGTH, MAX_MARKETPLACE_NAME, MAX_MARKETPLACE_DESCRIPTION } from "../../utils/limits"
 import { topScoreExpression, decodeMarketplaceCursor, encodeMarketplaceCursor } from "./ranking"
 import { documentContentSchema } from "../../utils/document-validation"
-import type { Logger } from "../../utils/logger"
+import type { CoreEnv, DatabaseEnv, SessionStoreEnv } from "../../types/environment"
+import { getLogger } from "../../types/context"
 
-interface Env {
-  DB: D1Database
-  AGENT_SESSIONS: KVNamespace
-}
+type Env = CoreEnv & DatabaseEnv & SessionStoreEnv
 
 const MAX_MARKETPLACE_REQUEST = MAX_MARKETPLACE_CONTENT + 128 * 1024
 const MAX_TEMPLATE_ID_LENGTH = 128
@@ -19,7 +17,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -166,7 +164,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 

@@ -2,7 +2,7 @@ import { getSessionUser } from "../../../../utils/auth"
 import { getCorsHeaders } from "../../../../utils/cors"
 import { isRateLimited } from "../../../../utils/rate-limit"
 import { readJsonBody, MAX_AGENT_BODY } from "../../../../utils/limits"
-import type { Logger } from "../../../../utils/logger"
+import { getLogger } from "../../../../types/context"
 import type { Env } from "../../../types"
 import { createTurnSteer, getUncommittedSteers } from "../../../steering"
 import { steerTurnRequestSchema } from "../../../../../../src/types/agent-protocol"
@@ -14,7 +14,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const sessionId = typeof params.sessionId === "string" ? params.sessionId : ""
   const turnId = typeof params.turnId === "string" ? params.turnId : ""
   if (!sessionId || !turnId) {
@@ -104,7 +104,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const sessionId = typeof params.sessionId === "string" ? params.sessionId : ""
   const turnId = typeof params.turnId === "string" ? params.turnId : ""
   if (!sessionId || !turnId) {

@@ -1,12 +1,9 @@
 import { getSessionUser, expiredCookie } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import { json, getCorsHeaders } from "../utils/cors"
+import type { ApiEnv, OptionalPaymentsEnv } from "../types/environment"
 
-interface Env {
-  DB: D1Database
-  DODO_API_KEY?: string
-  DODO_ENVIRONMENT?: string
-}
+type Env = ApiEnv & OptionalPaymentsEnv
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context

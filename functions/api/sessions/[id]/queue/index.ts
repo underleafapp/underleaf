@@ -1,96 +1,73 @@
 import { isRateLimited } from "../../../utils/rate-limit"
-import { getSessionUser } from "../../../utils/auth"
+import { getContextSessionUser } from "../../../utils/auth"
 import { getCorsHeaders } from "../../../utils/cors"
-import { readJsonBody, MAX_AGENT_BODY } from "../../../utils/limits"
+import { MAX_AGENT_BODY } from "../../../utils/limits"
+import { parseJsonBody } from "../../../utils/request"
+import { parseRouteParam, sessionIdSchema } from "../../../utils/request-schemas"
+import { json, problem, rateLimited, unauthorized } from "../../../utils/response"
 import { listQueuedSubmissions, enqueueSubmission } from "../../../agent/queue"
 import { queueEnqueueRequestSchema } from "../../../../../src/types/agent-protocol"
-import type { Logger } from "../../../utils/logger"
+import type { SessionApiEnv } from "../../../types/environment"
+import { getLogger, type ApiFunction } from "../../../types/context"
 
-interface Env {
-  DB: D1Database
-  DATA_BUCKET?: R2Bucket
-}
+type Env = SessionApiEnv
 
-export const onRequestOptions: PagesFunction<Env> = async (context) => {
+export const onRequestOptions: ApiFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+export const onRequestGet: ApiFunction<Env> = async (context) => {
+  const logger = getLogger(context)
   const { env, params, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited, retryAfter } = await isRateLimited(env.DB, ip, 60, 60, "api")
   if (limited) {
-    return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter }), {
-      status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
-    })
+    return rateLimited(retryAfter, cors)
   }
 
-  const sessionId = params.id as string
+  const sessionId = parseRouteParam(params, "id", sessionIdSchema)
+  if (!sessionId) return problem("Invalid session ID", 400, "INVALID_SESSION_ID", cors)
 
-  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser) {
-    return new Response(JSON.stringify({ error: "Authentication required", code: "ACCOUNT_REQUIRED" }), {
-      status: 401,
-      headers: { "Content-Type": "application/json", ...cors },
-    })
+    return unauthorized(cors)
   }
   const userId = sessionUser.user.id
 
   try {
     const data = await listQueuedSubmissions(env.DB, userId, sessionId)
-    return new Response(JSON.stringify(data), {
-      status: 200,
-      headers: { "Content-Type": "application/json", ...cors },
-    })
+    return json(data, 200, cors)
   } catch (err: unknown) {
     logger.error("Failed to list queue submissions", { error: err, sessionId, userId })
-    return new Response(JSON.stringify({ error: "Internal server error" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json", ...cors },
-    })
+    return problem("Internal server error", 500, "INTERNAL_ERROR", cors)
   }
 }
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+export const onRequestPost: ApiFunction<Env> = async (context) => {
+  const logger = getLogger(context)
   const { env, params, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited, retryAfter } = await isRateLimited(env.DB, ip, 60, 60, "api")
   if (limited) {
-    return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter }), {
-      status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
-    })
+    return rateLimited(retryAfter, cors)
   }
 
-  const sessionId = params.id as string
+  const sessionId = parseRouteParam(params, "id", sessionIdSchema)
+  if (!sessionId) return problem("Invalid session ID", 400, "INVALID_SESSION_ID", cors)
 
-  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser) {
-    return new Response(JSON.stringify({ error: "Authentication required", code: "ACCOUNT_REQUIRED" }), {
-      status: 401,
-      headers: { "Content-Type": "application/json", ...cors },
-    })
+    return unauthorized(cors)
   }
   const userId = sessionUser.user.id
 
   try {
-    const parsedBody = await readJsonBody<Record<string, unknown>>(request, MAX_AGENT_BODY)
-    if (!parsedBody.ok) return parsedBody.response
-
-    const parsed = queueEnqueueRequestSchema.safeParse(parsedBody.body)
-    if (!parsed.success) {
-      return new Response(JSON.stringify({ error: "Invalid queue enqueue request payload", details: parsed.error.issues }), {
-        status: 400,
-        headers: { "Content-Type": "application/json", ...cors },
-      })
-    }
+    const parsed = await parseJsonBody(request, queueEnqueueRequestSchema, MAX_AGENT_BODY, cors)
+    if (!parsed.ok) return parsed.response
 
     const { submission, queueRevision } = await enqueueSubmission(env.DB, {
       userId,
@@ -102,15 +79,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       reasoningEffort: parsed.data.reasoningEffort,
     })
 
-    return new Response(JSON.stringify({ ok: true, submission, queueRevision }), {
-      status: 201,
-      headers: { "Content-Type": "application/json", ...cors },
-    })
+    return json({ ok: true, submission, queueRevision }, 201, cors)
   } catch (err: unknown) {
     logger.error("Failed to enqueue submission", { error: err, sessionId, userId })
-    return new Response(JSON.stringify({ error: "Internal server error" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json", ...cors },
-    })
+    return problem("Internal server error", 500, "INTERNAL_ERROR", cors)
   }
 }

@@ -5,16 +5,10 @@ import { readJsonBody, truncate, serializedSize, MAX_AI_NODES, MAX_AI_NODE_DATA,
 import { runAiChain, NoAiServiceConfiguredError } from "./utils/ai-chain"
 import { documentContentSchema } from "./utils/document-validation"
 import type { DocumentContent } from "./utils/document-validation"
-import type { Logger } from "./utils/logger"
+import type { AiEnv, ApiEnv } from "./types/environment"
+import { getLogger } from "./types/context"
 
-interface Env {
-  GROQ_API_KEY?: string
-  GEMINI_API_KEY?: string
-  GEMINI_API_KEYS?: string
-  OPENAI_API_KEY?: string
-  OPENAI_API_KEYS?: string
-  DB: D1Database
-}
+type Env = ApiEnv & AiEnv
 
 interface CompileCulprit {
   nodeId: string
@@ -36,7 +30,7 @@ function validNodeReplacement(value: unknown, nodeId: string): boolean {
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const cors = getCorsHeaders(context.request.headers.get("Origin"))
 
   if (context.request.method === "OPTIONS") return new Response(null, { headers: cors })

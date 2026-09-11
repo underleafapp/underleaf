@@ -1,11 +1,10 @@
 import { getSessionUser } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import { getCorsHeaders } from "../utils/cors"
-import type { Logger } from "../utils/logger"
+import type { ApiEnv } from "../types/environment"
+import { getLogger } from "../types/context"
 
-interface Env {
-  DB: D1Database
-}
+type Env = ApiEnv
 
 /**
  * Marks the signed-in user's account as having completed the onboarding tour.
@@ -13,7 +12,7 @@ interface Env {
  * account and are rejected (their tour state lives in localStorage only).
  */
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   try {
     const { env, request } = context
     const cors = getCorsHeaders(request.headers.get("Origin"))

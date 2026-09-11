@@ -4,13 +4,9 @@ import { draftVersionKey, r2Key } from "../utils/drafts"
 import { validateDocument } from "../utils/document-validation"
 import { readJsonBody } from "../utils/limits"
 import { migrateDocumentToCurrent } from "../../../src/editor/document/migration"
+import type { AdminEnv, ApiEnv, ObjectStorageEnv } from "../types/environment"
 
-interface Env {
-  DB: D1Database
-  DATA_BUCKET: R2Bucket
-  ADMIN_EMAILS?: string
-  ADMIN_USER_IDS?: string
-}
+type Env = ApiEnv & ObjectStorageEnv & AdminEnv
 
 const PAGE_SIZE = 50
 const MAX_ADMIN_CURSOR_LENGTH = 1024

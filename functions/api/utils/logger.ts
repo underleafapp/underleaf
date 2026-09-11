@@ -5,6 +5,8 @@ import { truncate, MAX_ERROR_TEXT } from "./limits"
 export type LogLevel = "debug" | "info" | "warn" | "error"
 
 interface LoggerOptions {
+  /** Disable console/telemetry emission for direct handler tests or adapters. */
+  enabled?: boolean
   dataset?: string
   token?: string
   apiUrl?: string
@@ -118,8 +120,10 @@ export class Logger {
   private environment?: string
   private spanStack: Span[] = []
   private _traceId?: string
+  private enabled: boolean
 
   constructor(options: LoggerOptions = {}) {
+    this.enabled = options.enabled !== false
     this.dataset = options.dataset
     this.token = options.token
     this.apiUrl = options.apiUrl
@@ -180,6 +184,7 @@ export class Logger {
     message: string,
     attrs?: Record<string, unknown>
   ) {
+    if (!this.enabled) return
     const activeSpan = this.spanStack[this.spanStack.length - 1]
     const event: AxiomEvent = {
       _time: new Date().toISOString(),

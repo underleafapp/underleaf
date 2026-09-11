@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { onRequestGet, onRequestPost } from "./[turnId]"
 
-vi.mock("../../../utils/auth", () => ({ getSessionUser: vi.fn() }))
+vi.mock("../../../utils/auth", () => ({ getContextSessionUser: vi.fn() }))
 vi.mock("../../../utils/cors", () => ({ getCorsHeaders: vi.fn(() => ({ "Access-Control-Allow-Origin": "*" })) }))
 vi.mock("../../../utils/rate-limit", () => ({ isRateLimited: vi.fn() }))
 
@@ -35,7 +35,7 @@ function makeContext(
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
-  vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "user-1" } } as any)
+  vi.mocked(auth.getContextSessionUser).mockResolvedValue({ user: { id: "user-1" } } as any)
 })
 
 describe("agent turn recovery endpoint", () => {

@@ -1,9 +1,7 @@
 import type { Logger } from "../utils/logger"
+import type { ApiEnv, WebhookEnv } from "../types/environment"
 
-export interface Env {
-  DB: D1Database
-  DODO_WEBHOOK_SECRET: string
-}
+export type Env = ApiEnv & WebhookEnv
 
 export interface WebhookPayload {
   business_id?: string

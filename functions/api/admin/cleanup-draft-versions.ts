@@ -1,12 +1,12 @@
 import { getContextSessionUser, isAdminUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
+import { parseJsonBody } from "../utils/request"
+import { draftIdSchema } from "../utils/request-schemas"
+import type { AdminEnv, ApiEnv, ObjectStorageEnv } from "../types/environment"
+import { z } from "zod"
 
-interface Env {
-  DB: D1Database
-  DATA_BUCKET: R2Bucket
-  ADMIN_EMAILS?: string
-  ADMIN_USER_IDS?: string
-}
+type Env = ApiEnv & ObjectStorageEnv & AdminEnv
+const cleanupRequestSchema = z.object({ draftId: draftIdSchema })
 
 /** Operator endpoint suitable for a scheduled caller: removes orphaned
  * immutable versions for one V2 draft, retaining the committed pointer. */
@@ -14,15 +14,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const cors = getCorsHeaders(context.request.headers.get("Origin"))
   const session = await getContextSessionUser(context).catch(() => null)
   if (!session || !isAdminUser(session.user, context.env)) return json({ error: "Not found" }, 404, cors)
-  const body = await context.request.json().catch(() => ({})) as { draftId?: unknown }
-  if (typeof body.draftId !== "string" || !body.draftId) return json({ error: "draftId is required" }, 400, cors)
+  const parsedBody = await parseJsonBody(context.request, cleanupRequestSchema, 4 * 1024, cors)
+  if (!parsedBody.ok) return parsedBody.response
+  const { draftId } = parsedBody.data
 
   const draft = await context.env.DB.prepare(
     "SELECT user_id, object_key FROM drafts WHERE id = ? AND document_version = 2",
-  ).bind(body.draftId).first<{ user_id: string; object_key: string | null }>()
+  ).bind(draftId).first<{ user_id: string; object_key: string | null }>()
   if (!draft) return json({ error: "Draft not found" }, 404, cors)
 
-  const prefix = `drafts/${draft.user_id}/${body.draftId}/versions/`
+  const prefix = `drafts/${draft.user_id}/${draftId}/versions/`
   let cursor: string | undefined
   let deleted = 0
   do {

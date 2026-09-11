@@ -2,12 +2,10 @@ import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
 import { readJsonBody } from "../utils/limits"
-import type { Logger } from "../utils/logger"
+import type { ApiEnv, DraftRateLimitEnv } from "../types/environment"
+import { getLogger } from "../types/context"
 
-interface Env {
-  DB: D1Database
-  RATE_LIMITER_DRAFTS?: import("../utils/rate-limit").CloudflareRateLimiter
-}
+type Env = ApiEnv & DraftRateLimitEnv
 
 const MAX_BATCH_METADATA = 100
 const MAX_METADATA_BODY = 64 * 1024
@@ -24,7 +22,7 @@ interface DraftMetadataRow {
  * value, allowing clients to update starred and trash state independently.
  */
 export const onRequestPatch: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 

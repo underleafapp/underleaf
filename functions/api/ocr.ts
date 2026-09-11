@@ -7,14 +7,10 @@ import type { BudgetReservation } from "./utils/budget"
 import { extractJson } from "./utils/structured-ai"
 import { parseImportItems, IMPORT_BLOCKS_JSON_SCHEMA, type ImportItem } from "@/lib/import-model"
 import type { Logger } from "./utils/logger"
+import type { AiEnv, ApiEnv } from "./types/environment"
+import { getLogger } from "./types/context"
 
-interface Env {
-  GEMINI_API_KEY?: string
-  GEMINI_API_KEYS?: string
-  OPENAI_API_KEY?: string
-  OPENAI_API_KEYS?: string
-  DB: D1Database
-}
+type Env = ApiEnv & AiEnv
 
 interface VisionResult {
   text?: string
@@ -344,7 +340,7 @@ async function handleBlocksMode(
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { request, env } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 

@@ -2,20 +2,18 @@ import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { isRateLimited } from "../utils/rate-limit"
 import { readJsonBody, serializedSize, MAX_TEMPLATES, MAX_TEMPLATE_SIZE } from "../utils/limits"
-import type { Logger } from "../utils/logger"
 import { documentContentSchema } from "../utils/document-validation"
+import type { CoreEnv, DatabaseEnv, SessionStoreEnv } from "../types/environment"
+import { getLogger } from "../types/context"
 
-interface Env {
-  DB: D1Database
-  AGENT_SESSIONS: KVNamespace
-}
+type Env = CoreEnv & DatabaseEnv & SessionStoreEnv
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -38,7 +36,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 

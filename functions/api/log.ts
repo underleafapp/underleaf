@@ -1,11 +1,10 @@
 import { isRateLimited } from "./utils/rate-limit"
 import { json } from "./utils/cors"
 import { truncate, serializedSize, readJsonBody, MAX_LOG_BODY, MAX_LOG_EVENTS, MAX_LOG_MESSAGE, MAX_LOG_CONTEXT } from "./utils/limits"
-import type { Logger } from "./utils/logger"
+import type { ApiEnv } from "./types/environment"
+import { getLogger } from "./types/context"
 
-interface Env {
-  DB: D1Database
-}
+type Env = ApiEnv
 
 interface ClientLogEvent {
   timestamp: number
@@ -34,7 +33,7 @@ function sanitizeContext(context: unknown): Record<string, unknown> | undefined 
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
 
   const ip = context.request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited, retryAfter } = await isRateLimited(context.env.DB, ip, 60, 60, "log")

@@ -1,9 +1,14 @@
+import { getSessionPromise, type ApiContextData } from "../types/context"
+
 const SESSION_TTL_DAYS = 30
 const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000
 const SESSION_COOKIE = "__session"
 const SESSION_REFRESH_THRESHOLD_MS = 24 * 60 * 60 * 1000
 const MAX_ACTIVE_SESSIONS_PER_USER = 20
 const D1_QUERY_TIMEOUT_MS = 10000
+
+type RequestHeaders = { get(name: string): string | null }
+type RequestLike = { headers: RequestHeaders }
 
 export async function d1Query<T>(promise: Promise<T>, timeoutMs: number = D1_QUERY_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController()
@@ -87,7 +92,7 @@ function serializeCookie(name: string, value: string, maxAge: number): string {
 }
 
 export async function getSessionUser(
-  request: Request,
+  request: RequestLike,
   env: { DB: D1Database }
 ): Promise<{ user: User } | null> {
   const cookie = parseCookies(request.headers.get("Cookie"))
@@ -127,12 +132,10 @@ export async function getSessionUser(
 /** Reuse the authentication promise created by the API middleware when one is
  * available; direct handler tests and local calls retain the safe fallback. */
 export async function getContextSessionUser(
-  context: { request: Request; env: { DB: D1Database }; data?: Record<string, unknown> },
+  context: { request: RequestLike; env: { DB: D1Database }; data?: ApiContextData },
 ): Promise<{ user: User } | null> {
-  const cached = context.data?.sessionUser
-  if (cached && typeof (cached as Promise<unknown>).then === "function") {
-    return await cached as { user: User } | null
-  }
+  const cached = context.data ? getSessionPromise({ data: context.data }) : undefined
+  if (cached) return await cached
   return getSessionUser(context.request, context.env)
 }
 

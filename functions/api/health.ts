@@ -1,6 +1,6 @@
-interface Env {
-  APP_ENV?: string
-}
+import type { CoreEnv } from "./types/environment"
+
+type Env = CoreEnv
 
 export const onRequest: PagesFunction<Env> = async (context) => {
   const env = context.env.APP_ENV || "development"

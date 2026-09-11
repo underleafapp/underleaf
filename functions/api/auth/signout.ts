@@ -1,11 +1,9 @@
 import { deleteSession, parseCookies } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import { getCorsHeaders, json } from "../utils/cors"
+import type { ApiEnv, SessionStoreEnv } from "../types/environment"
 
-interface Env {
-  DB: D1Database
-  AGENT_SESSIONS: KVNamespace
-}
+type Env = ApiEnv & SessionStoreEnv
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context
