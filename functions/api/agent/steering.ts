@@ -1,10 +1,12 @@
 import type {
   CanonicalAttachment,
   TurnSteer,
-  AgentTurnSteerStatus,
 } from "../../../src/types/agent-protocol"
 import { computeAgentInputHash, isTerminalTurnStatus } from "../../../src/types/agent-protocol"
 import { getSessionTurn } from "./turns"
+import { mapTurnSteerRow } from "./repositories/row-mappers"
+
+export { mapTurnSteerRow }
 
 export interface CreateTurnSteerInput {
   userId: string
@@ -20,31 +22,6 @@ export type CreateTurnSteerResult =
   | { ok: true; steer: TurnSteer }
   | { ok: false; reason: "turn_not_found" | "turn_already_terminal"; steer?: TurnSteer; input?: string }
 
-export function mapTurnSteerRow(row: Record<string, unknown>): TurnSteer {
-  let attachments: CanonicalAttachment[] = []
-  if (typeof row.attachments === "string" && row.attachments) {
-    try {
-      attachments = JSON.parse(row.attachments)
-    } catch {}
-  } else if (Array.isArray(row.attachments)) {
-    attachments = row.attachments as CanonicalAttachment[]
-  }
-
-  return {
-    id: String(row.id),
-    sessionId: String(row.session_id),
-    targetTurnId: String(row.target_turn_id),
-    clientMessageId: String(row.client_message_id),
-    input: String(row.input),
-    attachments,
-    status: (row.status as AgentTurnSteerStatus) || "accepted",
-    ...(typeof row.error === "string" && row.error ? { error: row.error } : {}),
-    ...(typeof row.claimed_at === "number" && row.claimed_at ? { claimedAt: Number(row.claimed_at) * 1000 } : {}),
-    ...(typeof row.applied_at === "number" && row.applied_at ? { appliedAt: Number(row.applied_at) * 1000 } : {}),
-    createdAt: Number(row.created_at ?? 0) * 1000,
-    updatedAt: Number(row.updated_at ?? 0) * 1000,
-  }
-}
 
 export async function createTurnSteer(
   db: D1Database,
@@ -232,4 +209,3 @@ export async function withdrawUnappliedSteers(
 
   return Number(res.meta?.changes ?? 0)
 }
-

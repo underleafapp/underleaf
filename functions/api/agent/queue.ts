@@ -1,10 +1,12 @@
 import type {
   CanonicalAttachment,
   QueuedSubmission,
-  AgentQueuedSubmissionStatus,
 } from "../../../src/types/agent-protocol"
 import { computeAgentInputHash } from "../../../src/types/agent-protocol"
 import { getActiveSessionTurn, getAgentTurn, type AgentTurnRecordV3, mapAgentTurnRowV3 } from "./turns"
+import { mapQueuedSubmissionRow } from "./repositories/row-mappers"
+
+export { mapQueuedSubmissionRow }
 
 export interface EnqueueSubmissionInput {
   userId: string
@@ -43,31 +45,6 @@ export interface ClaimAndPromoteQueuedInput {
   conversationTitle?: string
 }
 
-export function mapQueuedSubmissionRow(row: Record<string, unknown>): QueuedSubmission {
-  let attachments: CanonicalAttachment[] = []
-  if (typeof row.attachments === "string" && row.attachments) {
-    try {
-      attachments = JSON.parse(row.attachments)
-    } catch {}
-  } else if (Array.isArray(row.attachments)) {
-    attachments = row.attachments as CanonicalAttachment[]
-  }
-
-  return {
-    id: String(row.id),
-    sessionId: String(row.session_id),
-    clientMessageId: String(row.client_message_id),
-    message: String(row.message),
-    attachments,
-    ...(typeof row.model_preference === "string" && row.model_preference ? { modelPreference: row.model_preference } : {}),
-    ...(typeof row.reasoning_effort === "string" && row.reasoning_effort ? { reasoningEffort: row.reasoning_effort as any } : {}),
-    position: Number(row.position ?? 0),
-    status: (row.status as AgentQueuedSubmissionStatus) || "pending",
-    ...(typeof row.promoted_turn_id === "string" && row.promoted_turn_id ? { promotedTurnId: row.promoted_turn_id } : {}),
-    createdAt: Number(row.created_at ?? 0) * 1000,
-    updatedAt: Number(row.updated_at ?? 0) * 1000,
-  }
-}
 
 export async function getQueueRevision(
   db: D1Database,
