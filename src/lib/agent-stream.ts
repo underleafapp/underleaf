@@ -1,4 +1,4 @@
-import { safeParseAgentEvent, type AgentEvent } from "@/types/agent-protocol"
+import { safeParseAgentEvent, type AgentEvent } from "@/contracts/agent/protocol"
 
 /** A parsed Server-Sent Event record. */
 export interface SseRecord {

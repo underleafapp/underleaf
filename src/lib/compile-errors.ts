@@ -1,4 +1,5 @@
 import type { SourceMapEntry } from "@/editor/export/typst/types"
+import { ExportDomainError, type ExportErrorCode } from "@/contracts/errors"
 
 export interface TypstDiagnostic {
   severity: "error" | "warning" | "info"
@@ -13,7 +14,7 @@ export interface TypstDiagnostic {
 
 export type CompileErrorKind = "typst" | "validation" | "timeout" | "no-output" | "internal" | "engine"
 
-export class CompileError extends Error {
+export class CompileError extends ExportDomainError {
   public readonly kind: CompileErrorKind
   public readonly diagnostics: TypstDiagnostic[]
   public readonly elapsedMs: number
@@ -34,9 +35,17 @@ export class CompileError extends Error {
       engineWasReady?: boolean
     },
   ) {
-    super(message)
+    const kind = opts?.kind ?? "internal"
+    const code: ExportErrorCode = kind === "validation"
+      ? "EXPORT_INVALID_DOCUMENT"
+      : kind === "timeout"
+        ? "EXPORT_TIMEOUT"
+        : kind === "engine"
+          ? "EXPORT_ENGINE_UNAVAILABLE"
+          : "EXPORT_FAILED"
+    super(code, message, { retryable: kind === "timeout" || kind === "engine" })
     this.name = "CompileError"
-    this.kind = opts?.kind ?? "internal"
+    this.kind = kind
     this.details = opts?.details
     this.diagnostics = opts?.diagnostics ?? []
     this.elapsedMs = opts?.elapsedMs ?? 0

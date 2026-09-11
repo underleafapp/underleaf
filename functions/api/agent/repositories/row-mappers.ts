@@ -7,7 +7,7 @@ import {
   type CanonicalAttachment,
   type QueuedSubmission,
   type TurnSteer,
-} from "../../../../src/types/agent-protocol"
+} from "../../../../src/contracts/agent/protocol"
 import type { AgentTurnRecordV3, SessionV3Record } from "./domain"
 
 export type AgentDbRow = Readonly<Record<string, unknown>>

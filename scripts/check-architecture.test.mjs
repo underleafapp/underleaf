@@ -1,6 +1,6 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { extractImports, findCycles } from "./check-architecture.mjs"
+import { extractImports, findCycles, FORBIDDEN_IMPORT_RULES } from "./check-architecture.mjs"
 
 describe("architecture import parsing", () => {
   it("marks type-only edges so runtime cycle checks can ignore them", () => {
@@ -29,5 +29,22 @@ describe("architecture cycle detection", () => {
 
   it("does not mistake an acyclic graph for a cycle", () => {
     assert.deepEqual(findCycles(new Map([["a", ["b"]], ["b", []]])), [])
+  })
+})
+
+describe("runtime-neutral contract boundaries", () => {
+  it("keeps contracts independent from runtime and legacy layers", () => {
+    const rule = FORBIDDEN_IMPORT_RULES.find((entry) => entry.from === "src/contracts")
+    assert.ok(rule)
+    assert.deepEqual(rule.to, [
+      "src/components",
+      "src/routes",
+      "src/hooks",
+      "src/editor",
+      "src/lib",
+      "src/types",
+      "functions",
+      "electron",
+    ])
   })
 })

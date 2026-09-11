@@ -3,7 +3,7 @@ import type {
   CanonicalAttachment,
   QueuedSubmission,
   TurnSteer,
-} from "../../../../src/types/agent-protocol"
+} from "../../../../src/contracts/agent/protocol"
 
 export interface AgentTurnRecordV3 {
   userId: string

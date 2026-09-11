@@ -1,3 +1,5 @@
+import { AgentDomainError } from "../../../src/contracts/errors"
+
 export type AgentModelErrorCode =
   | "AGENT_ABORTED"
   | "MODEL_TIMEOUT"
@@ -10,22 +12,16 @@ export type AgentModelErrorCode =
   | "MODEL_MEDIA_UNSUPPORTED"
 
 /** Stable provider failures that the API can safely expose to clients. */
-export class AgentModelError extends Error {
-  readonly code: AgentModelErrorCode
-  readonly retryable: boolean
-  readonly status?: number
-
+export class AgentModelError extends AgentDomainError {
   constructor(code: AgentModelErrorCode, message: string = code, options?: { retryable?: boolean; status?: number; cause?: unknown }) {
-    super(message, options?.cause === undefined ? undefined : { cause: options.cause })
-    this.name = "AgentModelError"
-    this.code = code
-    this.retryable = options?.retryable ?? (
+    const retryable = options?.retryable ?? (
       code === "AGENT_ABORTED"
       || code === "MODEL_TIMEOUT"
       || code === "MODEL_RATE_LIMITED"
       || code === "MODEL_UNAVAILABLE"
     )
-    this.status = options?.status
+    super(code, message, { ...options, retryable })
+    this.name = "AgentModelError"
   }
 }
 

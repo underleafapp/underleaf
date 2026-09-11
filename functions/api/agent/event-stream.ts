@@ -2,7 +2,7 @@ import {
   createAgentEvent,
   parseAgentEvent,
   type AgentEvent,
-} from "../../../src/types/agent-protocol"
+} from "../../../src/contracts/agent/protocol"
 
 export interface AgentSseContext {
   sessionId: string

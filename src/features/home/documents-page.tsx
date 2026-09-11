@@ -29,10 +29,9 @@ import {
   type DraftMeta,
 } from "@/editor/document/repository"
 import { genDraftId, cn } from "@/lib/utils"
-import { deleteLocalDocumentV2, saveDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
-import { toIsoTimestamp, type UnderleafDocument } from "@/editor/document/schema"
+import { saveDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
+import type { UnderleafDocument } from "@/editor/document/schema"
 import { isDesktop } from "@/lib/desktop-env"
-import { importModelToPlateValue, materializeImportedPlateImages } from "@/lib/import-model-to-plate"
 import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-model"
 import { DocumentImportReviewDialog } from "@/components/document-import-review-dialog"
 import { mergeCloudOcrResult } from "@/lib/document-import"
@@ -63,11 +62,12 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { TemplateDetailSheet } from "@/components/template-detail-sheet"
 import { useMarketplaceTemplates } from "./use-marketplace-templates"
 import { importFileWithRegistry, HOME_IMPORT_ACCEPT } from "@/features/imports/import-registry"
-import { commitImportReview, updateImportReview, type ImportPipelineResult } from "@/features/imports/import-pipeline"
+import { updateImportReview, type ImportPipelineResult } from "@/features/imports/import-pipeline"
 import { selectDrafts } from "@/features/documents/selectors"
 import { useHomeDisplaySettings } from "./use-home-display-settings"
 import { HomeDocumentView } from "./home-document-view"
 import { HomeTemplateView, type MarketplaceCategory, type MarketplaceSort } from "./home-template-view"
+import { completeImportReview } from "./complete-import-review"
 
 export { DocumentsPage }
 
@@ -466,42 +466,15 @@ function DocumentsPage() {
       <DocumentImportReviewDialog pipeline={pdfImport?.pipeline} open={pdfImport !== null} file={pdfImport?.file as File} result={pdfImport?.result as DocumentImportResult} limits={getPdfImportLimits(user?.plan)} onCancel={() => { if (pdfImport) releaseImportPreviews(pdfImport.result.items); setPdfImport(null) }} cloudOcrPages={pdfImport?.result.source === "pdf" ? pdfImport.result.pages.filter((page) => page.engine === "failed").map((page) => page.number) : []} onCloudOcr={Boolean(user && user.plan !== "anonymous") ? requestCloudOcr : undefined} onNewDraft={async (items, options) => {
         const source = pdfImport
         if (!source) throw new Error("Import session expired. Please select the file again.")
-        if (source.pipeline) {
-          const saved = await commitImportReview(source.pipeline, items, { desktop: isDesktop(), insertPageBreaks: options.insertPageBreaks })
-          void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
-          setPdfImport(null)
-          await navigate({ to: "/new", search: { draft: saved.draftId } })
-          toast.success('Imported "' + source.result.title + '"')
-          return
-        }
-        const content = importModelToPlateValue(items, options)
-        if (content.length === 0) throw new Error("The selected content could not be converted into Plate content")
-        const newId = genDraftId()
-        const now = toIsoTimestamp()
-        const doc: UnderleafDocument = { version: 2, schemaRevision: 2, id: newId, title: source.result.title, content: content as any, variables: [], publishing: {}, createdAt: now, updatedAt: now }
-        const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
-        const draftPath = saved.filePath ?? newId
-        try {
-          await materializeImportedPlateImages(content, newId)
-          if (isDesktop()) await saveLocalDocumentV2({ ...doc, content: content as any, updatedAt: toIsoTimestamp() }, { filePath: draftPath })
-          else await saveDocumentV2({ ...doc, content: content as any, updatedAt: toIsoTimestamp() }, { clientVersion: saved.version })
-          void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
-        } catch (error) {
-          captureSentryException(error instanceof Error ? error : new Error(String(error)), { context: "pdfImport" })
-          if (isDesktop()) await deleteLocalDocumentV2(draftPath).catch(() => {})
-          else await deleteDrafts([newId]).catch(() => {})
-          throw error
-        } finally {
-          releaseImportPreviews(source.result.items)
-        }
-        setPdfImport(null)
-        try {
-          await navigate({ to: "/new", search: { draft: draftPath } })
-          toast.success('Imported "' + source.result.title + '"')
-        } catch (error) {
-          captureSentryException(error instanceof Error ? error : new Error(String(error)), { context: "pdfImport" })
-          toast.error("The document was created, but opening it failed. Find it in your documents list.")
-        }
+        await completeImportReview({
+          source,
+          items,
+          insertPageBreaks: options.insertPageBreaks,
+          invalidateDrafts: () => { void queryClient.invalidateQueries({ queryKey: ["draft-metas"] }) },
+          clearImport: () => setPdfImport(null),
+          releasePreviews: () => releaseImportPreviews(source.result.items),
+          navigateToDraft: (draft) => navigate({ to: "/new", search: { draft } }),
+        })
       }} />
     </div>
   )

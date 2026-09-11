@@ -2,6 +2,7 @@ import { getApiUrl } from "@/lib/api-url"
 import { useAuthStore } from "@/lib/auth-store"
 import { compressImage, isHeicFile, HEIC_UNSUPPORTED_MESSAGE, type CompressOptions } from "@/lib/image-compression"
 import { isDesktop } from "@/lib/desktop-env"
+import { UploadDomainError, type UploadErrorCode } from "@/contracts/errors"
 
 export type UploadType = "draft-image" | "chat-image" | "chat-attachment"
 
@@ -20,9 +21,16 @@ export interface UploadOptions {
   timeoutMs?: number
 }
 
-export class UploadError extends Error {
+export class UploadError extends UploadDomainError {
   constructor(message: string, public readonly status?: number, public readonly cause?: unknown) {
-    super(message)
+    const code: UploadErrorCode = status === 413
+      ? "UPLOAD_TOO_LARGE"
+      : status === 415
+        ? "UPLOAD_UNSUPPORTED"
+        : message.toLowerCase().includes("abort")
+          ? "UPLOAD_ABORTED"
+          : "UPLOAD_FAILED"
+    super(code, message, { status, cause, retryable: status === 429 || (status !== undefined && status >= 500) })
     this.name = "UploadError"
   }
 }

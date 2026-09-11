@@ -7,7 +7,7 @@ import {
   computeAgentInputHash,
   safeParseAgentRequest,
   safeParseAgentEvent,
-} from "../../../src/types/agent-protocol"
+} from "../../../src/contracts/agent/protocol"
 
 describe("agent protocol v3", () => {
   it("strictly requires protocolVersion: 3 for requests and events", () => {
