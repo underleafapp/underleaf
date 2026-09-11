@@ -63,6 +63,13 @@ export const EDITOR_ACTIONS = {
     shortcut: '⌘J',
     keywords: ['ai', 'agent', 'chat', 'assistant', 'panel', 'copilot'],
   },
+  toggleLeftPanel: {
+    id: 'editor.toggle-left-panel',
+    label: 'Toggle left panel',
+    description: 'Show or hide the left workspace panel',
+    shortcut: '⌘\\',
+    keywords: ['left', 'panel', 'workspace', 'hide', 'show', 'sidebar'],
+  },
   toggleAppSidebar: {
     id: 'editor.toggle-app-sidebar',
     label: 'Toggle sidebar',
@@ -75,6 +82,13 @@ export const EDITOR_ACTIONS = {
     label: 'Toggle blocks outline',
     description: 'Show or hide document block navigation',
     keywords: ['outline', 'navigation', 'blocks', 'view'],
+  },
+  showBlocksPanel: {
+    id: 'editor.view-blocks',
+    label: 'Show blocks panel',
+    description: 'Open the blocks management panel',
+    shortcut: '⌘⇧B',
+    keywords: ['blocks', 'panel', 'cards', 'reorder', 'outline', 'structure'],
   },
   bold: {
     id: 'editor.format-bold',

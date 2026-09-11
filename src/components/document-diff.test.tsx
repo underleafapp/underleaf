@@ -189,4 +189,77 @@ describe("DocumentDiff", () => {
 
     await waitFor(() => expect(loadSnapshotsMock).toHaveBeenCalledWith("/Users/test/Documents/prop.underleaf"))
   })
+
+  it("toggles between Unified and Split side-by-side view modes", async () => {
+    loadSnapshotsMock.mockResolvedValue([snapshot({ content: [paragraph("one", "Previous content")] })])
+    render(<DocumentDiff editor={makeEditor("Current content")} documentId="draft-1" />)
+
+    await waitFor(() => expect(screen.getByText("Content changes")).toBeInTheDocument())
+
+    // In default Unified mode, Unified button is active
+    const splitButton = screen.getByRole("button", { name: /Split/i })
+    act(() => {
+      splitButton.click()
+    })
+
+    // In Split mode, column headers for snapshot and working copy are rendered
+    expect(await screen.findByText(/Snapshot #1/)).toBeInTheDocument()
+    expect(await screen.findByText(/Working copy #1/)).toBeInTheDocument()
+
+    // Toggle back to Unified
+    const unifiedButton = screen.getByRole("button", { name: /Unified/i })
+    act(() => {
+      unifiedButton.click()
+    })
+    expect(screen.queryByText(/Snapshot #1/)).not.toBeInTheDocument()
+  })
+
+  it("renders section hunk headers and allows hunk navigation", async () => {
+    const heading = { id: "h1", type: "h1", children: [{ text: "Chapter 1" }] }
+    loadSnapshotsMock.mockResolvedValue([
+      snapshot({
+        content: [heading, paragraph("one", "Old paragraph text")],
+      }),
+    ])
+
+    const editor = {
+      children: [heading, paragraph("one", "New paragraph text")],
+    } as unknown as PlateEditor
+
+    render(<DocumentDiff editor={editor} documentId="draft-1" />)
+
+    await waitFor(() => expect(screen.getByText("Content changes")).toBeInTheDocument())
+    // Section heading hunk is displayed
+    expect(screen.getByText("Chapter 1")).toBeInTheDocument()
+
+    // Hunk navigation buttons are rendered
+    const nextBtn = screen.getByRole("button", { name: "Next change" })
+    const prevBtn = screen.getByRole("button", { name: "Previous change" })
+    expect(nextBtn).toBeInTheDocument()
+    expect(prevBtn).toBeInTheDocument()
+
+    act(() => {
+      nextBtn.click()
+    })
+  })
+
+  it("triggers jump to block in editor when jump button is clicked", async () => {
+    loadSnapshotsMock.mockResolvedValue([snapshot({ content: [paragraph("one", "Previous")] })])
+    const scrollIntoViewMock = vi.fn()
+    const blockEl = document.createElement("div")
+    blockEl.setAttribute("data-block-id", "one")
+    blockEl.scrollIntoView = scrollIntoViewMock
+    document.body.appendChild(blockEl)
+
+    render(<DocumentDiff editor={makeEditor("Current")} documentId="draft-1" />)
+
+    await waitFor(() => expect(screen.getByText("Content changes")).toBeInTheDocument())
+    const jumpBtn = screen.getByRole("button", { name: "Jump to block in editor" })
+    act(() => {
+      jumpBtn.click()
+    })
+
+    expect(scrollIntoViewMock).toHaveBeenCalledWith(expect.objectContaining({ behavior: "smooth", block: "center" }))
+    document.body.removeChild(blockEl)
+  })
 })

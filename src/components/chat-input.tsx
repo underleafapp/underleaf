@@ -523,7 +523,7 @@ export function ChatInput({
       onDrop={handleDrop}
       onPaste={handlePaste}
       className={cn(
-        "p-3 shrink-0 transition-all rounded-2xl bg-[#F5F5F5] shadow-xs mx-3 mb-3 dark:bg-background/90",
+        "p-3 shrink-0 transition-all rounded-2xl bg-[#F5F5F5] shadow-xs mx-3 mb-3 dark:bg-[oklch(0.23_0_0/90%)]",
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
     >

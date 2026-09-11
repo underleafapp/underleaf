@@ -81,7 +81,6 @@ CREATE TABLE IF NOT EXISTS drafts (
   updated_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
   version INTEGER NOT NULL DEFAULT 1,
-  folder_id TEXT,
   node_count INTEGER NOT NULL DEFAULT 0,
   document_version INTEGER NOT NULL DEFAULT 2,
   object_key TEXT,
@@ -93,62 +92,12 @@ CREATE INDEX IF NOT EXISTS idx_drafts_user_id ON drafts(user_id);
 CREATE INDEX IF NOT EXISTS idx_drafts_user_updated ON drafts(user_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_updated_cursor
   ON drafts(user_id, updated_at DESC, id DESC) WHERE document_version = 2;
-CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_folder_updated_cursor
-  ON drafts(user_id, folder_id, updated_at DESC, id DESC) WHERE document_version = 2;
 CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_starred
   ON drafts(user_id, starred_at DESC, updated_at DESC, id DESC)
   WHERE document_version = 2 AND starred_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_drafts_v2_user_trashed
   ON drafts(user_id, trashed_at DESC, updated_at DESC, id DESC)
   WHERE document_version = 2 AND trashed_at IS NOT NULL;
-
-CREATE TABLE IF NOT EXISTS folders (
-  id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL,
-  name TEXT NOT NULL,
-  parent_id TEXT,
-  color TEXT,
-  icon TEXT,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_folders_user_id ON folders(user_id);
-CREATE INDEX IF NOT EXISTS idx_folders_user_parent ON folders(user_id, parent_id);
-
--- Parent pointers form a tree. Request-time validation is not sufficient when
--- two moves race, so reject cycles at the SQLite boundary as well.
-CREATE TRIGGER IF NOT EXISTS prevent_folder_cycle_insert
-BEFORE INSERT ON folders
-WHEN NEW.parent_id IS NOT NULL
-BEGIN
-  SELECT CASE WHEN EXISTS (
-    WITH RECURSIVE ancestors(id) AS (
-      SELECT NEW.parent_id
-      UNION
-      SELECT f.parent_id FROM folders f
-      JOIN ancestors a ON f.id = a.id
-      WHERE f.parent_id IS NOT NULL
-    )
-    SELECT 1 FROM ancestors WHERE id = NEW.id
-  ) THEN RAISE(ABORT, 'folder_cycle') END;
-END;
-
-CREATE TRIGGER IF NOT EXISTS prevent_folder_cycle_update
-BEFORE UPDATE OF parent_id ON folders
-WHEN NEW.parent_id IS NOT NULL
-BEGIN
-  SELECT CASE WHEN EXISTS (
-    WITH RECURSIVE ancestors(id) AS (
-      SELECT NEW.parent_id
-      UNION
-      SELECT f.parent_id FROM folders f
-      JOIN ancestors a ON f.id = a.id
-      WHERE f.parent_id IS NOT NULL
-    )
-    SELECT 1 FROM ancestors WHERE id = NEW.id
-  ) THEN RAISE(ABORT, 'folder_cycle') END;
-END;
 
 CREATE TABLE IF NOT EXISTS chat_sessions_v3 (
   user_id TEXT NOT NULL,

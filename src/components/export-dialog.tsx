@@ -148,7 +148,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
 
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
   const id = useDocumentStore((s) => s.id);
-  const folderId = useDocumentStore((s) => s.folderId);
   const createdAt = useDocumentStore((s) => s.createdAt);
   const publishing = useDocumentStore((s) => s.publishing);
   const setPublishing = useDocumentStore((s) => s.setPublishing);
@@ -383,7 +382,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       id: id || crypto.randomUUID(),
       title,
       content: editor.children as any,
-      folderId: folderId ?? null,
       variables,
       publishing,
       createdAt: createdAt || new Date().toISOString(),

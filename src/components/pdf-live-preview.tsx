@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import type { PlateEditor } from "platejs/react"
-import { ArrowClockwiseIcon, SpinnerGapIcon, WarningCircleIcon } from "@phosphor-icons/react"
+import { SpinnerGapIcon, WarningCircleIcon } from "@phosphor-icons/react"
 import { PdfViewer } from "@/components/pdf-viewer"
 import { buildDocumentArtifact, compilePreparedPlateToPdf } from "@/editor/export/typst/compile"
 import { useDocumentStore } from "@/editor/document/store"
@@ -32,7 +32,6 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
   const [pdfUrl, setPdfUrl] = React.useState<string | null>(null)
   const [errorText, setErrorText] = React.useState<string | null>(null)
   const [scale, setScale] = React.useState(0.9)
-  const [refreshToken, setRefreshToken] = React.useState(0)
   const firstCompileRef = React.useRef(true)
   const requestSequenceRef = React.useRef(0)
 
@@ -73,7 +72,7 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [active, editor, globalRevision, title, publishing, variables, isUploadingImages, refreshToken])
+  }, [active, editor, globalRevision, title, publishing, variables, isUploadingImages])
 
   React.useEffect(() => () => {
     if (pdfUrl) {
@@ -83,12 +82,6 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
 
   return (
     <div className={cn("flex h-full flex-col bg-muted/40", sidebarSurface && "bg-transparent", className)}>
-      <div className="flex shrink-0 items-center justify-between px-3 py-1.5">
-        <span className="text-[11px] font-medium text-muted-foreground">PDF preview</span>
-        <button type="button" className="inline-flex items-center gap-1 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setRefreshToken((value) => value + 1)}>
-          <ArrowClockwiseIcon className="size-3" /> Refresh
-        </button>
-      </div>
       {errorText && <div className="flex items-start gap-2 bg-destructive/10 px-3 py-2 text-xs text-destructive"><WarningCircleIcon className="mt-0.5 size-4 shrink-0" /><div className="min-w-0 flex-1"><p className="font-semibold">Typst compilation failed</p><p className="break-words font-mono text-[11px] opacity-90">{errorText}</p></div></div>}
       <div className="min-h-0 flex-1 overflow-auto p-4">
         {pdfUrl ? (

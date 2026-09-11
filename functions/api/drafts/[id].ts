@@ -120,8 +120,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const draftRow = await env.DB.prepare(
-      "SELECT version, user_id, folder_id, document_version, object_key, starred_at, trashed_at FROM drafts WHERE id = ?"
-    ).bind(draftId).first<{ version: number; user_id: string; folder_id: string | null; document_version: number; object_key: string | null; starred_at?: number | null; trashed_at?: number | null }>()
+      "SELECT version, user_id, document_version, object_key, starred_at, trashed_at FROM drafts WHERE id = ?"
+    ).bind(draftId).first<{ version: number; user_id: string; document_version: number; object_key: string | null; starred_at?: number | null; trashed_at?: number | null }>()
 
     if (draftRow && draftRow.document_version !== 2) {
       return json({ error: "unsupported legacy format", code: "UNSUPPORTED_LEGACY_FORMAT" }, 415, cors)
@@ -129,7 +129,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     const ownerId: string | null = draftRow?.user_id ?? null
     let version = draftRow?.version ?? 1
-    let folderId = draftRow?.folder_id ?? null
 
     if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
 
@@ -150,7 +149,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const response = json({
       ...validation.data,
       _version: version,
-      folderId,
       starred: Boolean(draftRow?.starred_at),
       trashed: Boolean(draftRow?.trashed_at),
       starredAt: draftRow?.starred_at ?? null,
@@ -224,16 +222,6 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     const ownerId = indexed?.user_id ?? userId
     if (ownerId !== userId) return json({ error: "Draft not found" }, 404, cors)
 
-    let targetFolderId = document.folderId ?? null
-    if (targetFolderId !== null) {
-      const folder = await env.DB.prepare(
-        "SELECT id FROM folders WHERE id = ? AND user_id = ?",
-      ).bind(targetFolderId, userId).first<{ id: string }>()
-      if (!folder) {
-        targetFolderId = null
-      }
-    }
-
     const now = Date.now()
 
     const clientVersion = typeof body.clientVersion === "number" ? body.clientVersion : null
@@ -256,14 +244,13 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     const updated = indexed
       ? await env.DB.prepare(
         `UPDATE drafts SET
-           title = ?, updated_at = ?, folder_id = ?, node_count = ?,
+           title = ?, updated_at = ?, node_count = ?,
            document_version = 2, object_key = ?, version = version + 1
          WHERE id = ? AND user_id = ? AND document_version = 2 AND version = ?
          RETURNING version`,
       ).bind(
         document.title,
         now,
-        targetFolderId,
         document.content.length,
         objectKey,
         draftId,
@@ -272,8 +259,8 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       ).first<{ version: number }>()
       : await env.DB.prepare(
         `INSERT INTO drafts
-         (id, user_id, title, updated_at, created_at, version, folder_id, node_count, document_version, object_key)
-         VALUES (?, ?, ?, ?, ?, 1, ?, ?, 2, ?)
+         (id, user_id, title, updated_at, created_at, version, node_count, document_version, object_key)
+         VALUES (?, ?, ?, ?, ?, 1, ?, 2, ?)
          ON CONFLICT (id) DO NOTHING
          RETURNING version`,
       ).bind(
@@ -282,7 +269,6 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
         document.title,
         now,
         now,
-        targetFolderId,
         document.content.length,
         objectKey,
       ).first<{ version: number }>()

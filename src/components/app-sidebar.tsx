@@ -1,5 +1,6 @@
 import { useNavigate, useLocation, Link } from "@tanstack/react-router"
 import {
+  CheckIcon,
   MagnifyingGlassIcon,
   SunIcon,
   MoonIcon,
@@ -44,10 +45,6 @@ import {
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import { useChatSessions } from "@/hooks/use-chat-sessions"
 import {
-  useFolders,
-  useMoveDraftsToFolder,
-} from "@/hooks/use-folders"
-import {
   deleteDrafts,
   renameDraft,
   duplicateDraft,
@@ -67,18 +64,12 @@ import {
   restoreFromTrash as restoreFromTrashStorage,
   removeFromTrash as removeFromTrashStorage,
   emptyTrash as emptyTrashStorage,
-  getExpandedFolderIds,
-  toggleFolderExpanded,
-  setFolderExpanded,
   type TrashedDraftMeta,
 } from "@/lib/sidebar-storage"
-import { buildFolderTree, type FolderTreeItem as FolderTreeItemType } from "@/types/folder"
 import { SidebarResizer } from "./sidebar/sidebar-resizer"
 import { SidebarSection } from "./sidebar/sidebar-section"
 import { SidebarDocItem, getDocIconColor } from "./sidebar/sidebar-doc-item"
 import { SidebarTrash } from "./sidebar/sidebar-trash"
-import { FolderTreeItem } from "./folder/folder-tree-item"
-import { FolderCrudDialogs, useFolderCrud } from "./folder/folder-crud-dialogs"
 import type { SessionListItem } from "@/types/session"
 import type { ReactNode } from "react"
 import { lazy, Suspense, useMemo, useState, useRef, useCallback, useEffect } from "react"
@@ -94,6 +85,7 @@ export interface AppSidebarProps {
   activeDraftId?: string | null
   activeChatId?: string | null
   onToggleCollapse?: () => void
+  contentOnly?: boolean
   className?: string
   width?: number
   onWidthChange?: (width: number) => void
@@ -109,6 +101,7 @@ export function AppSidebar({
   activeDraftId,
   activeChatId = null,
   onToggleCollapse,
+  contentOnly = false,
   className,
   width: _width,
   onWidthChange,
@@ -133,18 +126,14 @@ export function AppSidebar({
   const desktop = isDesktop()
   const [desktopPinnedIds, setDesktopPinnedIds] = useState<string[]>(() => desktop ? getPinnedDraftIds() : [])
   const [desktopTrashedList, setDesktopTrashedList] = useState<TrashedDraftMeta[]>(() => desktop ? getTrashedDrafts() : [])
-  const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(
-    () => new Set(getExpandedFolderIds())
-  )
 
-  // Refresh desktop-only metadata and expanded folders on focus.
+  // Refresh desktop-only metadata on focus.
   useEffect(() => {
     const handleFocus = () => {
       if (desktop) {
         setDesktopPinnedIds(getPinnedDraftIds())
         setDesktopTrashedList(getTrashedDrafts())
       }
-      setExpandedFolderIds(new Set(getExpandedFolderIds()))
     }
     window.addEventListener("focus", handleFocus)
     return () => window.removeEventListener("focus", handleFocus)
@@ -153,16 +142,6 @@ export function AppSidebar({
   const { data: draftMetas = [] } = useDraftMetas()
   const { data: chatSessions = [] } = useChatSessions()
   const { data: trashedDraftMetas = [] } = useDraftMetas({ trashedOnly: true, enabled: !desktop })
-  const { data: folders = [] } = useFolders()
-  const moveDraftsMutation = useMoveDraftsToFolder()
-
-  const folderCrud = useFolderCrud({
-    onCreated: (created, parentId) => {
-      setFolderExpanded(created.id, true)
-      if (parentId) setFolderExpanded(parentId, true)
-      setExpandedFolderIds((prev) => new Set([...prev, created.id, ...(parentId ? [parentId] : [])]))
-    },
-  })
 
   const trashedList = useMemo<TrashedDraftMeta[]>(() => {
     if (desktop) return desktopTrashedList
@@ -199,39 +178,16 @@ export function AppSidebar({
     ? new Set(desktopPinnedIds)
     : new Set(activeDrafts.filter((draft) => draft.starred === true || draft.isPinned === true).map((draft) => draft.id)),
     [activeDrafts, desktop, desktopPinnedIds])
-  const pinnedIds = useMemo(() => [...pinnedIdSet], [pinnedIdSet])
 
-  // Group drafts by folder
-  const draftsByFolderId = useMemo(() => {
-    const map = new Map<string, DraftMeta[]>()
-    for (const d of activeDrafts) {
-      if (d.folderId) {
-        const list = map.get(d.folderId) ?? []
-        list.push(d)
-        map.set(d.folderId, list)
-      }
-    }
-    return map
-  }, [activeDrafts])
-
-  // Build folder hierarchy
-  const folderTree = useMemo(() => buildFolderTree(folders), [folders])
-
-  // Separate pinned vs unfiled recent drafts
+  // Separate pinned vs recent drafts
   const pinnedDrafts = useMemo(
     () => activeDrafts.filter((d) => pinnedIdSet.has(d.id)),
     [activeDrafts, pinnedIdSet]
   )
 
-  // Unfiled drafts are drafts at root level (without a folderId)
-  const unfiledDrafts = useMemo(
-    () => activeDrafts.filter((d) => !d.folderId),
-    [activeDrafts]
-  )
-
   const recentDrafts = useMemo(
-    () => (pinnedDrafts.length > 0 ? unfiledDrafts.filter((d) => !pinnedIdSet.has(d.id)) : unfiledDrafts),
-    [unfiledDrafts, pinnedDrafts.length, pinnedIdSet]
+    () => (pinnedDrafts.length > 0 ? activeDrafts.filter((d) => !pinnedIdSet.has(d.id)) : activeDrafts),
+    [activeDrafts, pinnedDrafts.length, pinnedIdSet]
   )
 
   // Rename modal state
@@ -249,16 +205,6 @@ export function AppSidebar({
       setExpandedDocumentIds((previous) => previous.has(currentDraftId) ? previous : new Set(previous).add(currentDraftId))
     }
   }, [currentDraftId])
-
-  // Auto-expand folder containing active draft
-  useEffect(() => {
-    if (!currentDraftId) return
-    const activeDoc = activeDrafts.find((d) => d.id === currentDraftId)
-    if (activeDoc?.folderId) {
-      setFolderExpanded(activeDoc.folderId, true)
-      setExpandedFolderIds((prev) => new Set([...prev, activeDoc.folderId!]))
-    }
-  }, [currentDraftId, activeDrafts])
 
   const isActive = (to: string) => {
     if (to === "/help") return location.pathname.startsWith("/help")
@@ -317,13 +263,13 @@ export function AppSidebar({
 
   const showGlobalResults = hasQuery && (matchingDrafts.length > 0 || matchingGuides.length > 0)
 
-  const handleCreateNewDraft = (folderId?: string) => {
+  const handleCreateNewDraft = () => {
     const newId = genDraftId()
     setSearchQuery("")
     onClose?.()
     navigate({
       to: "/new",
-      search: folderId ? { draft: newId, folder: folderId, isNew: true } : { draft: newId, isNew: true },
+      search: { draft: newId, isNew: true },
     })
   }
 
@@ -364,26 +310,6 @@ export function AppSidebar({
     const draft = draftMetas.find((item) => item.id === id)
     const starred = !(draft?.starred === true || draft?.isPinned === true)
     metadataMutation.mutate({ ids: [id], starred })
-  }
-
-  const handleToggleFolderExpanded = (folderId: string) => {
-    const isNowExpanded = toggleFolderExpanded(folderId)
-    setExpandedFolderIds((prev) => {
-      const next = new Set(prev)
-      if (isNowExpanded) {
-        next.add(folderId)
-      } else {
-        next.delete(folderId)
-      }
-      return next
-    })
-  }
-
-  const handleDropDraftToFolder = (draftId: string, targetFolderId: string) => {
-    void moveDraftsMutation.mutateAsync({
-      draftIds: [draftId],
-      folderId: targetFolderId,
-    })
   }
 
   const handleRenameSubmit = async (e?: React.FormEvent) => {
@@ -661,32 +587,34 @@ export function AppSidebar({
       )}
     >
       {/* Brand Header */}
-      <div data-drag-region={isMacOS() ? true : undefined} className="flex items-center justify-between pl-4 pr-3 h-13 shrink-0 mac:pl-[76px]">
-        <Link
-          to="/home"
-          onClick={() => { setSearchQuery(""); onClose?.() }}
-          className="flex items-center gap-2.5 rounded-lg px-1 py-1 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors group cursor-pointer"
-        >
-          <img src="/underleaf-icon.png" alt="Underleaf" className="size-5.5 transition-transform group-hover:scale-105" />
-          <span className="text-sm font-semibold tracking-tight text-foreground">Underleaf</span>
-        </Link>
-
-        {onToggleCollapse && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={onToggleCollapse}
-            title="Collapse sidebar (⌘\)"
-            aria-label="Collapse sidebar"
-            className="size-7 rounded-lg text-muted-foreground hover:text-foreground hidden md:flex cursor-pointer"
+      {!contentOnly && (
+        <div data-drag-region={isMacOS() ? true : undefined} className="flex items-center justify-between pl-4 pr-3 h-13 shrink-0 mac:pl-[76px]">
+          <Link
+            to="/home"
+            onClick={() => { setSearchQuery(""); onClose?.() }}
+            className="flex items-center gap-2.5 rounded-lg px-1 py-1 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors group cursor-pointer"
           >
-            <SidebarSimpleIcon className="size-4" />
-          </Button>
-        )}
-      </div>
+            <img src="/underleaf-icon.png" alt="Underleaf" className="size-5.5 transition-transform group-hover:scale-105" />
+            <span className="text-sm font-semibold tracking-tight text-foreground">Underleaf</span>
+          </Link>
+
+          {onToggleCollapse && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              onClick={onToggleCollapse}
+              title="Collapse sidebar (⌘\)"
+              aria-label="Collapse sidebar"
+              className="size-7 rounded-lg text-muted-foreground hover:text-foreground hidden md:flex cursor-pointer"
+            >
+              <SidebarSimpleIcon className="size-4" />
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Quick Action: Search + New Document */}
-      <div className="px-3 pt-1 pb-0 shrink-0 space-y-2">
+      <div className={cn("px-3 pb-0 shrink-0 space-y-2", contentOnly ? "pt-2" : "pt-1")}>
         <div className="relative">
           <MagnifyingGlassIcon className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
           <Input
@@ -759,7 +687,7 @@ export function AppSidebar({
 
       <div className="border-t border-border/40 mx-3 my-1" />
 
-      {/* Scrollable Center Section: Search Results OR Favorites, Folders, Recents, Trash & Children */}
+      {/* Scrollable Center Section: Search Results OR Favorites, Recents, Trash & Children */}
       <div className="flex-1 overflow-y-auto space-y-2 px-3 pt-1">
         {showGlobalResults ? (
           <div className="py-1 space-y-3">
@@ -842,72 +770,6 @@ export function AppSidebar({
               </SidebarSection>
             )}
 
-            {/* 📁 Folders Section */}
-            <SidebarSection
-              id="folders"
-              title="Folders"
-              defaultOpen={true}
-              action={
-                <button
-                  type="button"
-                  onClick={() => {
-                    folderCrud.openCreateFolder()
-                  }}
-                  title="Create new folder"
-                  aria-label="Create new folder"
-                  className="size-5 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                >
-                  <PlusIcon className="size-3" weight="bold" />
-                </button>
-              }
-            >
-              {folderTree.length > 0 ? (
-                folderTree.map((item: FolderTreeItemType) => (
-                  <FolderTreeItem
-                    key={item.id}
-                    item={item}
-                    isExpanded={expandedFolderIds.has(item.id)}
-                    onToggleExpand={() => handleToggleFolderExpanded(item.id)}
-                    activeDraftId={currentDraftId}
-                    draftsInFolder={draftsByFolderId.get(item.id) ?? []}
-                    expandedFolderIds={expandedFolderIds}
-                    onToggleFolderExpanded={handleToggleFolderExpanded}
-                    draftsByFolderId={draftsByFolderId}
-                    pinnedIds={pinnedIds}
-                    chatSessionsByDraftId={chatSessionsByDraftId}
-                    expandedDocumentIds={expandedDocumentIds}
-                    activeChatId={activeChatId}
-                    onSelectDraft={handleOpenDraft}
-                    onToggleDocumentExpanded={handleToggleDocumentExpanded}
-                    onSelectChat={handleOpenChat}
-                    onNewChat={handleNewChat}
-                    onTogglePinDraft={handleTogglePin}
-                    onRenameDraft={(d) => {
-                      setRenameTarget(d)
-                      setRenameTitle(d.title || "")
-                    }}
-                    onDuplicateDraft={handleDuplicate}
-                    onDeleteDraft={handleMoveToTrash}
-                    onCreateDraftInFolder={(fId) => handleCreateNewDraft(fId)}
-                    onCreateSubfolder={(parentFId) => {
-                      folderCrud.openCreateFolder(parentFId)
-                    }}
-                    onRenameFolder={(fId, curName) => {
-                      folderCrud.openRenameFolder({ id: fId, name: curName })
-                    }}
-                    onChangeFolderColor={(fId, color) => {
-                      void folderCrud.updateFolderMutation.mutateAsync({ id: fId, input: { color } })
-                    }}
-                    onDeleteFolder={(fId) => folderCrud.openDeleteFolder(fId)}
-                    onDropDraftToFolder={handleDropDraftToFolder}
-                  />
-                ))
-              ) : (
-                <p className="px-2.5 py-1 text-[11px] text-muted-foreground/50 italic">
-                  No folders yet
-                </p>
-              )}
-            </SidebarSection>
 
             {/* 📄 Documents are the project-level items; chats live beneath them. */}
             {recentDrafts.length > 0 && (
@@ -1021,7 +883,7 @@ export function AppSidebar({
                 <DropdownMenuItem key={value} onClick={() => setTheme(value)} className="gap-2 text-xs">
                   <Icon className={cn("size-3.5", theme === value && "text-primary")} />
                   <span className={cn(theme === value && "font-medium")}>{label}</span>
-                  {theme === value && <span className="ml-auto text-primary">✓</span>}
+                  {theme === value && <CheckIcon className="ml-auto size-3.5 text-primary" />}
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSeparator />
@@ -1097,10 +959,8 @@ export function AppSidebar({
         </DialogContent>
       </Dialog>
 
-      <FolderCrudDialogs controller={folderCrud} />
-
       {/* Resizer Handle */}
-      {onWidthChange && <SidebarResizer onWidthChange={onWidthChange} />}
+      {!contentOnly && onWidthChange && <SidebarResizer onWidthChange={onWidthChange} />}
     </div>
   )
 }

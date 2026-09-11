@@ -1,11 +1,13 @@
 'use client';
 
 import * as React from 'react';
+import { Link } from '@tanstack/react-router';
 import {
+  CheckIcon,
   CursorIcon,
   DotsThreeIcon,
   ExportIcon,
-  ListIcon,
+  HouseSimpleIcon,
   ListBulletsIcon,
   MagnifyingGlassIcon,
   MoonIcon,
@@ -22,15 +24,15 @@ import { useThemeStore } from '@/lib/theme-store';
 import { DocumentSettingsMenu } from '@/components/document-settings-sheet';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
+import { isMacOS } from '@/lib/desktop-env';
 
 export interface DocumentEditorHeaderProps {
   showChatSidebar?: boolean;
   onToggleChatSidebar?: () => void;
   onOpenMobileChatSidebar?: () => void;
   onOpenMobileBlocksNav?: () => void;
-  showAppSidebar?: boolean;
-  onToggleAppSidebar?: () => void;
-  onOpenMobileAppSidebar?: () => void;
+  showLeftPanel?: boolean;
+  onToggleLeftPanel?: () => void;
   onOpenCommandMenu: () => void;
   onOpenExportDialog: () => void;
   documentSettingsOpen?: boolean;
@@ -42,9 +44,8 @@ export function DocumentEditorHeader({
   onToggleChatSidebar,
   onOpenMobileChatSidebar,
   onOpenMobileBlocksNav,
-  showAppSidebar,
-  onToggleAppSidebar,
-  onOpenMobileAppSidebar,
+  showLeftPanel,
+  onToggleLeftPanel,
   onOpenCommandMenu,
   onOpenExportDialog,
   documentSettingsOpen,
@@ -62,36 +63,31 @@ export function DocumentEditorHeader({
     <>
       <header
         data-translucent="true"
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-[#F5F5F5] dark:bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150"
+        data-drag-region={isMacOS() ? true : undefined}
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-[#F5F5F5] dark:bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150 mac:pl-[76px]"
       >
-        {/* Left: Sidebar Toggle */}
+        {/* Left: Home Link & Sidebar Toggle */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {onToggleAppSidebar && !showAppSidebar && (
+          <Link
+            to="/home"
+            title="All documents"
+            aria-label="All documents"
+            className="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer"
+          >
+            <HouseSimpleIcon className="size-4" />
+            <span>Home</span>
+          </Link>
+
+          {onToggleLeftPanel && !showLeftPanel && (
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={onToggleAppSidebar}
-              title={showAppSidebar ? "Hide sidebar (⌘\\)" : "Show sidebar (⌘\\)"}
-              aria-label="Toggle sidebar"
-              className={cn(
-                "hidden md:inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0 cursor-pointer",
-                showAppSidebar && "bg-accent/70 text-foreground"
-              )}
+              onClick={onToggleLeftPanel}
+              title="Show left panel (⌘\)"
+              aria-label="Toggle left workspace panel"
+              className="hidden md:inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0 cursor-pointer"
             >
               <SidebarSimpleIcon className="size-4" />
-            </Button>
-          )}
-
-          {onOpenMobileAppSidebar && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onOpenMobileAppSidebar}
-              title="Open navigation"
-              aria-label="Open navigation"
-              className="md:hidden inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0 cursor-pointer"
-            >
-              <ListIcon className="size-4" />
             </Button>
           )}
         </div>
@@ -130,6 +126,39 @@ export function DocumentEditorHeader({
             </Button>
           )}
 
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onOpenCommandMenu}
+            title="Command palette (⌘⇧K)"
+            aria-label="Command palette"
+            className="size-8 rounded-lg text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer"
+          >
+            <MagnifyingGlassIcon className="size-4" />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            title={theme === 'dark' ? "Switch to light theme" : "Switch to dark theme"}
+            aria-label="Toggle theme"
+            className="size-8 rounded-lg text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer"
+          >
+            {theme === 'dark' ? <SunIcon className="size-4" /> : <MoonIcon className="size-4" />}
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onOpenExportDialog}
+            title="Export document"
+            aria-label="Export document"
+            className="size-8 rounded-lg text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer"
+          >
+            <ExportIcon className="size-4" />
+          </Button>
+
           <DocumentSettingsMenu
             open={settingsOpen}
             onOpenChange={setSettingsOpen}
@@ -157,16 +186,16 @@ export function DocumentEditorHeader({
               <DropdownMenuItem onClick={() => setTheme('light')}>
                 <SunIcon className="size-4" />
                 Light theme
-                {theme === 'light' && <span className="ml-auto">✓</span>}
+                {theme === 'light' && <CheckIcon className="ml-auto size-4 text-primary" />}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setTheme('dark')}>
                 <MoonIcon className="size-4" />
                 Dark theme
-                {theme === 'dark' && <span className="ml-auto">✓</span>}
+                {theme === 'dark' && <CheckIcon className="ml-auto size-4 text-primary" />}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setTheme('system')}>
                 System theme
-                {theme === 'system' && <span className="ml-auto">✓</span>}
+                {theme === 'system' && <CheckIcon className="ml-auto size-4 text-primary" />}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={onOpenExportDialog}>
@@ -180,6 +209,7 @@ export function DocumentEditorHeader({
               variant="ghost"
               size="icon-sm"
               aria-label="More options"
+              title="Document settings & more options"
               className="flex items-center justify-center size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <DotsThreeIcon className="size-5" />

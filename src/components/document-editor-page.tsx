@@ -11,8 +11,8 @@ import { Editor, EditorContainer } from '@/components/ui/editor';
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
 import { Button } from '@/components/ui/button';
 import { DocumentEditorHeader } from '@/components/document-editor-header';
-import { AppSidebar } from '@/components/app-sidebar';
 import { EditorBlocksNav } from '@/components/editor-blocks-nav';
+import { BlocksPanel } from '@/components/blocks-panel';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { handleMarkdownPaste } from '@/editor/markdown-paste';
@@ -22,7 +22,7 @@ import {
   useDocumentAutosave,
   type UseDocumentResult,
 } from '@/editor/document/use-document';
-import { useSidebarWidth, useWorkspaceWidth } from '@/lib/sidebar-storage';
+import { useWorkspaceWidth, useLeftWorkspaceWidth } from '@/lib/sidebar-storage';
 import { cn } from '@/lib/utils';
 import { CurrentBlockSourceSheet } from '@/components/current-block-source-sheet';
 import { useDocumentStore } from '@/editor/document/store';
@@ -32,7 +32,7 @@ import { useOptionalCommandMenu, useRegisterCommands, type Command } from '@/com
 import { EDITOR_ACTIONS } from '@/editor/action-registry';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { moveSelectedBlocks } from '@/components/editor/transforms';
-import { DocumentWorkspace, WorkspacePanelView } from '@/components/document-workspace';
+import { DocumentWorkspace, LeftDocumentWorkspace, WorkspacePanelView } from '@/components/document-workspace';
 import { useEditorUIStore, type WorkspaceView } from '@/lib/editor-ui-store';
 import { CodeRunContext, type CodeRunRequest } from '@/components/code-run-context';
 import { TerminalPanel, parseRunResult, type RunState } from '@/components/terminal-panel';
@@ -56,8 +56,6 @@ export interface DocumentEditorPageProps {
   selectedDraftId?: string;
   /** One-shot template id supplied when creating a draft. */
   templateId?: string;
-  /** Folder to assign when creating a draft. */
-  folderId?: string;
   /** One-shot creation hint used by desktop's temporary draft ids. */
   isNew?: boolean;
   /** Conversation to restore beneath this document. */
@@ -126,19 +124,13 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
   const { onValueChange, saveNow, saveBarrier, discardPendingChanges } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [documentSettingsOpen, setDocumentSettingsOpen] = useState(false);
-  const [showAppSidebar, setShowAppSidebar] = useState(() => {
-    try {
-      return localStorage.getItem('underleaf:show-editor-sidebar') !== 'false';
-    } catch {
-      return true;
-    }
-  });
-  const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
+  const leftPanelOpen = useEditorUIStore((state) => state.leftPanelOpen);
+  const setLeftPanelOpen = useEditorUIStore((state) => state.setLeftPanelOpen);
+  const toggleLeftPanel = useEditorUIStore((state) => state.toggleLeftPanel);
+  const [leftWorkspaceWidth, setLeftWorkspaceWidth] = useLeftWorkspaceWidth();
   const [workspaceWidth, setWorkspaceWidth] = useWorkspaceWidth();
-  const [mobileAppSidebarOpen, setMobileAppSidebarOpen] = useState(false);
   const [showBlocksNav, setShowBlocksNav] = useState(true);
   const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
-  const [hoveredSidebar, setHoveredSidebar] = useState<'left' | null>(null);
   const [sourceBlockId, setSourceBlockId] = useState<string | null>(null);
   const workspacePanels = useEditorUIStore((state) => state.workspacePanels);
   const rightPanelOpen = useEditorUIStore((state) => state.rightPanelOpen);
@@ -224,6 +216,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
     if (panel) {
       setActiveWorkspaceTab(panel.id, view);
       if (panel.id === 'right-sidebar') setRightPanelOpen(true);
+      if (panel.id === 'left' || panel.id === 'left-sidebar') setLeftPanelOpen(true);
       return;
     }
     const rightPanel = workspacePanels.find((p) => p.id === 'right-sidebar');
@@ -233,7 +226,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
       return;
     }
     addWorkspacePanel(view);
-  }, [addWorkspacePanel, addWorkspaceTab, panelForView, setActiveWorkspaceTab, setRightPanelOpen, workspacePanels]);
+  }, [addWorkspacePanel, addWorkspaceTab, panelForView, setActiveWorkspaceTab, setLeftPanelOpen, setRightPanelOpen, workspacePanels]);
 
   const toggleChatSidebar = useCallback(() => {
     toggleRightPanel();
@@ -247,13 +240,6 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
     markPerformance('underleaf.editor-ready', { nodeCount: editor.children.length });
   }, [editor]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('underleaf:show-editor-sidebar', String(showAppSidebar));
-    } catch {
-      // Storage may be unavailable in private browsing
-    }
-  }, [showAppSidebar]);
 
   useEffect(() => {
     const handleOpenSource = (event: Event) => {
@@ -321,7 +307,7 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
       // Toggle Left Navigation Sidebar: Mod+\ or Mod+B
       if ((isMod && key === '\\' && !isShift && !isAlt) || (isMod && key === 'b' && !isShift && !isAlt)) {
         event.preventDefault();
-        setShowAppSidebar((current) => !current);
+        toggleLeftPanel();
         return;
       }
 
@@ -334,6 +320,12 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
       if (isMod && isShift && !isAlt && key === 'p') {
         event.preventDefault();
         showWorkspaceView('preview');
+        return;
+      }
+
+      if (isMod && isShift && !isAlt && key === 'b') {
+        event.preventDefault();
+        showWorkspaceView('blocks');
         return;
       }
 
@@ -423,7 +415,6 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
         title: remote.title,
         publishing: remote.publishing,
         variables: remote.variables,
-        folderId: remote.folderId ?? null,
         createdAt: remote.createdAt,
         cloudVersion: version,
         savedRevision: state.globalRevision,
@@ -493,116 +484,89 @@ function DocumentEditor({ document, sessionId }: { document: UseDocumentResult; 
       );
     }
 
+    if (view === 'blocks') {
+      return (
+        <BlocksPanel
+          editor={editor}
+          active={active}
+          isMutationLocked={isMutationLocked}
+        />
+      );
+    }
+
     return null;
   }, [document.filePath, document.id, editor, handleEditorPaste, isMutationLocked, navigate, saveBarrier, saveNow, sessionId, showBlocksNav]);
 
   return (
     <CodeRunContext.Provider value={runCodeBlock}>
     <TooltipProvider>
-      <div className="flex flex-col h-dvh overflow-hidden select-text bg-[#F5F5F5] dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
-        <div className="flex flex-1 min-h-0 relative">
-          {!showAppSidebar && (
-            <div
-              aria-hidden="true"
-              onMouseEnter={() => setHoveredSidebar('left')}
-              className="fixed inset-y-0 left-0 z-40 hidden w-3 md:block"
-            />
+      <div className="flex h-dvh overflow-hidden select-text bg-[#F5F5F5] dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
+        {/* Flat document workspace canvas */}
+        <main
+          className={cn(
+            "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background"
           )}
-
-          {/* Desktop Left Navigation Sidebar (Craft Docs style) */}
-          <aside
-            aria-label="Navigation sidebar"
-            style={{ width: showAppSidebar || hoveredSidebar === 'left' ? `${sidebarWidth}px` : 0 }}
-            onMouseLeave={() => {
-              if (!showAppSidebar && hoveredSidebar === 'left') setHoveredSidebar(null)
-            }}
-            className={cn(
-              "hidden md:mt-1 md:flex flex-col shrink-0 bg-[#F5F5F5] dark:bg-background mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-opacity duration-200 ease-in-out overflow-hidden z-10 relative",
-              hoveredSidebar === 'left' && !showAppSidebar && "fixed inset-y-0 left-0 z-50 md:mt-0 shadow-xl",
-              showAppSidebar || hoveredSidebar === 'left' ? "opacity-100 pointer-events-auto" : "w-0 opacity-0 pointer-events-none"
-            )}
-          >
-            {(showAppSidebar || hoveredSidebar === 'left') && (
-              <AppSidebar
-                activeDraftId={document.id}
-                activeChatId={sessionId}
-                onToggleCollapse={() => setShowAppSidebar(false)}
-                width={sidebarWidth}
-                onWidthChange={setSidebarWidth}
+        >
+          <Plate editor={editor} readOnly={isMutationLocked} onValueChange={onValueChange}>
+              <DocumentEditorCommands
+                editor={editor}
+                showBlocksNav={showBlocksNav}
+                hasPreview={Boolean(panelForView('preview'))}
+                hasAgent={Boolean(panelForView('agent'))}
+                showLeftPanel={leftPanelOpen}
+                onToggleBlocksNav={() => setShowBlocksNav((current) => !current)}
+                onToggleChatSidebar={toggleChatSidebar}
+                onOpenPreview={() => showWorkspaceView('preview')}
+                onOpenBlocks={() => showWorkspaceView('blocks')}
+                onToggleLeftPanel={toggleLeftPanel}
               />
-            )}
-          </aside>
-
-          {/* Mobile AppSidebar Drawer Sheet */}
-          <Sheet open={mobileAppSidebarOpen} onOpenChange={setMobileAppSidebarOpen}>
-            <SheetContent side="left" className="w-80 p-0" showCloseButton={false}>
-              {mobileAppSidebarOpen && (
-                <AppSidebar
-                  activeDraftId={document.id}
-                  activeChatId={sessionId}
-                  onClose={() => setMobileAppSidebarOpen(false)}
+              <DocumentEditorHeader
+                showChatSidebar={rightPanelOpen}
+                onToggleChatSidebar={toggleChatSidebar}
+                onOpenMobileChatSidebar={openMobileChatSidebar}
+                onOpenMobileBlocksNav={() => setMobileBlocksNavOpen(true)}
+                showLeftPanel={leftPanelOpen}
+                onToggleLeftPanel={toggleLeftPanel}
+                onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
+                onOpenExportDialog={() => setExportOpen(true)}
+                documentSettingsOpen={documentSettingsOpen && !isMutationLocked}
+                onDocumentSettingsOpenChange={(open) => !isMutationLocked && setDocumentSettingsOpen(open)}
+              />
+              <div className="flex flex-1 min-h-0 relative overflow-hidden bg-[#F5F5F5] dark:bg-background">
+                <LeftDocumentWorkspace
+                  open={leftPanelOpen}
+                  onClose={() => setLeftPanelOpen(false)}
+                  panels={workspacePanels}
+                  onAddTab={addWorkspaceTab}
+                  onRemoveTab={removeWorkspaceTab}
+                  onActiveTabChange={setActiveWorkspaceTab}
+                  width={leftWorkspaceWidth}
+                  onWidthChange={setLeftWorkspaceWidth}
+                  renderView={renderWorkspaceView}
                 />
-              )}
-            </SheetContent>
-          </Sheet>
-
-          {/* Flat document workspace canvas */}
-          <main
-            className={cn(
-              "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background",
-              "transition-[margin-left] duration-200 ease-in-out"
-            )}
-          >
-            <Plate editor={editor} readOnly={isMutationLocked} onValueChange={onValueChange}>
-                <DocumentEditorCommands
-                  editor={editor}
-                  showBlocksNav={showBlocksNav}
-                  hasPreview={Boolean(panelForView('preview'))}
-                  hasAgent={Boolean(panelForView('agent'))}
-                  showAppSidebar={showAppSidebar}
-                  onToggleBlocksNav={() => setShowBlocksNav((current) => !current)}
-                  onToggleChatSidebar={toggleChatSidebar}
-                  onOpenPreview={() => showWorkspaceView('preview')}
-                  onToggleAppSidebar={() => setShowAppSidebar((current) => !current)}
+                <WorkspacePanelView
+                  panel={middlePanel}
+                  allPanels={workspacePanels}
+                  onAddTab={addWorkspaceTab}
+                  onRemoveTab={removeWorkspaceTab}
+                  onActiveTabChange={setActiveWorkspaceTab}
+                  renderView={renderWorkspaceView}
+                  className="flex-1 min-w-0"
                 />
-                <DocumentEditorHeader
-                  showChatSidebar={rightPanelOpen}
-                  onToggleChatSidebar={toggleChatSidebar}
-                  onOpenMobileChatSidebar={openMobileChatSidebar}
-                  onOpenMobileBlocksNav={() => setMobileBlocksNavOpen(true)}
-                  showAppSidebar={showAppSidebar}
-                  onToggleAppSidebar={() => setShowAppSidebar((s) => !s)}
-                  onOpenMobileAppSidebar={() => setMobileAppSidebarOpen(true)}
-                  onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
-                  onOpenExportDialog={() => setExportOpen(true)}
-                  documentSettingsOpen={documentSettingsOpen && !isMutationLocked}
-                  onDocumentSettingsOpenChange={(open) => !isMutationLocked && setDocumentSettingsOpen(open)}
+                <DocumentWorkspace
+                  open={rightPanelOpen}
+                  onClose={() => setRightPanelOpen(false)}
+                  panels={workspacePanels}
+                  onAddTab={addWorkspaceTab}
+                  onRemoveTab={removeWorkspaceTab}
+                  onActiveTabChange={setActiveWorkspaceTab}
+                  width={workspaceWidth}
+                  onWidthChange={setWorkspaceWidth}
+                  renderView={renderWorkspaceView}
                 />
-                <div className="flex flex-1 min-h-0 relative overflow-hidden">
-                  <WorkspacePanelView
-                    panel={middlePanel}
-                    allPanels={workspacePanels}
-                    onAddTab={addWorkspaceTab}
-                    onRemoveTab={removeWorkspaceTab}
-                    onActiveTabChange={setActiveWorkspaceTab}
-                    renderView={renderWorkspaceView}
-                    className="flex-1 min-w-0"
-                  />
-                  <DocumentWorkspace
-                    open={rightPanelOpen}
-                    onClose={() => setRightPanelOpen(false)}
-                    panels={workspacePanels}
-                    onAddTab={addWorkspaceTab}
-                    onRemoveTab={removeWorkspaceTab}
-                    onActiveTabChange={setActiveWorkspaceTab}
-                    width={workspaceWidth}
-                    onWidthChange={setWorkspaceWidth}
-                    renderView={renderWorkspaceView}
-                  />
-                </div>
-            </Plate>
-          </main>
-        </div>
+              </div>
+          </Plate>
+        </main>
 
         {/* Export Dialog */}
         {exportOpen && (
@@ -677,21 +641,23 @@ function DocumentEditorCommands({
   showBlocksNav,
   hasPreview,
   hasAgent,
-  showAppSidebar,
+  showLeftPanel,
   onToggleBlocksNav,
   onToggleChatSidebar,
   onOpenPreview,
-  onToggleAppSidebar,
+  onOpenBlocks,
+  onToggleLeftPanel,
 }: {
   editor: ReturnType<typeof useUnderleafEditor>;
   showBlocksNav: boolean;
   hasPreview: boolean;
   hasAgent: boolean;
-  showAppSidebar?: boolean;
+  showLeftPanel?: boolean;
   onToggleBlocksNav: () => void;
   onToggleChatSidebar: () => void;
   onOpenPreview: () => void;
-  onToggleAppSidebar?: () => void;
+  onOpenBlocks?: () => void;
+  onToggleLeftPanel?: () => void;
 }) {
   const selection = useEditorSelector((currentEditor) => currentEditor.selection, []);
   const selectedBlockIds = useMemo(
@@ -760,6 +726,11 @@ function DocumentEditorCommands({
       description: hasPreview ? 'Focus the PDF preview panel' : 'Add a PDF preview panel',
       onSelect: onOpenPreview,
     },
+    ...(onOpenBlocks ? [{
+      ...EDITOR_ACTIONS.showBlocksPanel,
+      keywords: [...EDITOR_ACTIONS.showBlocksPanel.keywords],
+      onSelect: onOpenBlocks,
+    }] : []),
     {
       ...EDITOR_ACTIONS.toggleBlocksOutline,
       keywords: [...EDITOR_ACTIONS.toggleBlocksOutline.keywords],
@@ -772,13 +743,13 @@ function DocumentEditorCommands({
       description: `${hasAgent ? 'Hide' : 'Show'} the AI agent workspace panel`,
       onSelect: onToggleChatSidebar,
     },
-    ...(onToggleAppSidebar ? [{
-      ...EDITOR_ACTIONS.toggleAppSidebar,
-      keywords: [...EDITOR_ACTIONS.toggleAppSidebar.keywords],
-      description: `${showAppSidebar ? 'Hide' : 'Show'} the navigation sidebar`,
-      onSelect: onToggleAppSidebar,
+    ...(onToggleLeftPanel ? [{
+      ...EDITOR_ACTIONS.toggleLeftPanel,
+      keywords: [...EDITOR_ACTIONS.toggleLeftPanel.keywords],
+      description: `${showLeftPanel ? 'Hide' : 'Show'} the left workspace panel`,
+      onSelect: onToggleLeftPanel,
     }] : []),
-  ], [editor, hasAgent, hasPreview, onOpenPreview, onToggleAppSidebar, onToggleBlocksNav, onToggleChatSidebar, selectedBlockIds, showAppSidebar, showBlocksNav]);
+  ], [editor, hasAgent, hasPreview, onOpenBlocks, onOpenPreview, onToggleLeftPanel, onToggleBlocksNav, onToggleChatSidebar, selectedBlockIds, showLeftPanel, showBlocksNav]);
 
   useRegisterCommands('Editor', commands);
   return null;
@@ -811,7 +782,7 @@ function DocumentEditorCanvas({
   return (
     <div
       ref={setScrollContainerRef}
-      className="absolute inset-0 overflow-x-hidden overflow-y-auto bg-[#F5F5F5] dark:bg-background selection:bg-brand/25 motion-reduce:scroll-auto"
+      className="absolute inset-0 overflow-x-hidden overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
     >
       <div className="relative mx-auto flex w-full justify-center px-3">
         {showBlocksNav && <div className="hidden w-24 shrink-0 pointer-events-none xl:block" />}

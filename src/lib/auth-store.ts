@@ -57,7 +57,6 @@ function clearIdentityBoundQueries(): void {
   // them stale prevents an anonymous or prior account result flashing while
   // their replacement request is in flight.
   queryClient.removeQueries({ queryKey: ["draft-metas"] })
-  queryClient.removeQueries({ queryKey: ["folders"] })
   queryClient.removeQueries({ queryKey: ["usage-history"] })
   queryClient.removeQueries({ queryKey: ["subscription"] })
   queryClient.removeQueries({ queryKey: ["chat-sessions"] })
@@ -88,9 +87,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     applyUserOnboardingState(null)
     get().setUser(null)
     void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
-    void queryClient.invalidateQueries({ queryKey: ["folders"] })
     queryClient.removeQueries({ queryKey: ["draft-metas"] })
-    queryClient.removeQueries({ queryKey: ["folders"] })
   },
 
   refreshUser: async () => {

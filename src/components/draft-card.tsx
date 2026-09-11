@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
 import {
-  ArrowsLeftRightIcon,
   CopyIcon,
   DotsThreeIcon,
   FileTextIcon,
@@ -30,7 +29,6 @@ export interface DraftCardProps {
   onOpen: () => void
   onToggleSelect: () => void
   onRename: () => void
-  onMoveToFolder: () => void
   onDuplicate: () => void
   onDelete: () => void
 }
@@ -80,7 +78,7 @@ function DraftPreview({ draftId }: { draftId: string }) {
   return <div className="space-y-1.5">{data.items.map((block, index) => <PreviewBlock key={`${block.label}-${index}`} block={block} />)}</div>
 }
 
-function DraftActions({ draft, onRename, onMoveToFolder, onDuplicate, onDelete }: Pick<DraftCardProps, "draft" | "onRename" | "onMoveToFolder" | "onDuplicate" | "onDelete">) {
+function DraftActions({ draft, onRename, onDuplicate, onDelete }: Pick<DraftCardProps, "draft" | "onRename" | "onDuplicate" | "onDelete">) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -94,10 +92,6 @@ function DraftActions({ draft, onRename, onMoveToFolder, onDuplicate, onDelete }
         <DropdownMenuItem onClick={(event) => { event.stopPropagation(); onRename() }} className="gap-2">
           <PencilSimpleIcon className="size-3.5" />
           Rename
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={(event) => { event.stopPropagation(); onMoveToFolder() }} className="gap-2">
-          <ArrowsLeftRightIcon className="size-3.5" />
-          Move to...
         </DropdownMenuItem>
         <DropdownMenuItem onClick={(event) => { event.stopPropagation(); onDuplicate() }} className="gap-2">
           <CopyIcon className="size-3.5" />
@@ -121,7 +115,6 @@ export function DraftCard({
   onOpen,
   onToggleSelect,
   onRename,
-  onMoveToFolder,
   onDuplicate,
   onDelete,
 }: DraftCardProps) {
@@ -131,11 +124,6 @@ export function DraftCard({
     <div
       role="button"
       tabIndex={0}
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.setData("application/x-underleaf-draft-id", draft.id)
-        event.dataTransfer.effectAllowed = "move"
-      }}
       onClick={() => selectionMode ? onToggleSelect() : onOpen()}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return
@@ -179,7 +167,7 @@ export function DraftCard({
           <div className="flex min-w-0 items-start gap-2">
             <FileTextIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground/70" />
             <h3 className="min-w-0 flex-1 truncate text-sm font-medium leading-snug" title={draft.title}>{draft.title}</h3>
-            <DraftActions draft={draft} onRename={onRename} onMoveToFolder={onMoveToFolder} onDuplicate={onDuplicate} onDelete={onDelete} />
+            <DraftActions draft={draft} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} />
           </div>
           <div className="mt-auto flex items-center gap-2 pt-3 text-xs text-muted-foreground/60">
             <span>{draft.nodeCount} node{draft.nodeCount !== 1 ? "s" : ""}</span>
@@ -198,7 +186,7 @@ export function DraftCard({
               <span>{formatRelativeTime(draft.updatedAt)}</span>
             </div>
           </div>
-          <DraftActions draft={draft} onRename={onRename} onMoveToFolder={onMoveToFolder} onDuplicate={onDuplicate} onDelete={onDelete} />
+          <DraftActions draft={draft} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} />
         </>
       )}
     </div>

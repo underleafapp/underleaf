@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { useAuthStore } from "@/lib/auth-store"
-import { getExpandedFolderIds, getPinnedDraftIds, getSectionState, getTrashedDrafts } from "./sidebar-storage"
+import { getPinnedDraftIds, getSectionState, getTrashedDrafts } from "./sidebar-storage"
 
 beforeEach(() => {
   localStorage.clear()
@@ -14,13 +14,11 @@ describe("account-scoped sidebar storage", () => {
   it("does not show a previous browser user's unscoped pins, trash, or expansion state", () => {
     localStorage.setItem("underleaf:sidebar-favorites", JSON.stringify(["private-draft"]))
     localStorage.setItem("underleaf:sidebar-trash", JSON.stringify([{ id: "private-draft" }]))
-    localStorage.setItem("underleaf:sidebar-sections", JSON.stringify({ folders: false }))
-    localStorage.setItem("underleaf:sidebar-expanded-folders", JSON.stringify(["private-folder"]))
+    localStorage.setItem("underleaf:sidebar-sections", JSON.stringify({ favorites: false }))
 
     expect(getPinnedDraftIds()).toEqual([])
     expect(getTrashedDrafts()).toEqual([])
-    expect(getSectionState("folders", true)).toBe(true)
-    expect(getExpandedFolderIds()).toEqual([])
+    expect(getSectionState("favorites", true)).toBe(true)
   })
 
   it("keeps unscoped legacy state available to anonymous sessions", () => {

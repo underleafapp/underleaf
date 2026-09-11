@@ -78,8 +78,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const updatedAt = Number.isFinite(Date.parse(parsed.data.updatedAt)) ? Date.parse(parsed.data.updatedAt) : latest.uploaded.getTime()
     const createdAt = Number.isFinite(Date.parse(parsed.data.createdAt)) ? Date.parse(parsed.data.createdAt) : updatedAt
     await context.env.DB.prepare(
-      "INSERT INTO drafts (id, user_id, title, updated_at, created_at, version, folder_id, node_count, document_version, object_key) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 2, ?)",
-    ).bind(draftId, userId, parsed.data.title, updatedAt, createdAt, parsed.data.folderId ?? null, parsed.data.content.length, latest.key).run()
+      "INSERT INTO drafts (id, user_id, title, updated_at, created_at, version, node_count, document_version, object_key) VALUES (?, ?, ?, ?, ?, 1, ?, 2, ?)",
+    ).bind(draftId, userId, parsed.data.title, updatedAt, createdAt, parsed.data.content.length, latest.key).run()
     indexed++
   }
   return json({ indexed, skipped, cursor: listed.truncated ? listed.cursor : null, done: !listed.truncated }, 200, cors)

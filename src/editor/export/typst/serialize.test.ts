@@ -296,6 +296,7 @@ describe("plateToTypst", () => {
     expect(renderNode({ type: "callout", variant: "note", children: [{ type: "p", children: [{ text: "Problem 2", bold: true }] }, { type: "p", children: [{ text: "Meaning" }] }] } as any, ctx)).toContain("Problem 2")
     expect(renderNode({ type: "toc", title: "Contents" } as any, ctx)).toContain("Contents")
     expect(renderNode({ type: "callout", children: [] } as any, ctx)).toContain("💡")
+    expect(renderNode({ type: "callout", icon: "warning", children: [] } as any, ctx)).toContain("⚠️")
     expect(renderNode({ type: "toc" } as any, ctx)).toContain("Table of Contents")
     expect(renderNode({ type: "pagebreak" } as any, ctx)).toBe("#pagebreak()")
     expect(renderNode({ type: "p", fontFamily: "lora", children: [{ text: "Scoped" }] } as any, ctx)).toContain("#set text(font:")
