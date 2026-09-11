@@ -204,8 +204,9 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
           </Button>
         )}
         <div className="pointer-events-auto flex items-center gap-1">
-          <Button type="button" variant="ghost" size="icon-sm" className="rounded-full bg-muted/80 shadow-sm backdrop-blur-md dark:bg-neutral-800/80" onClick={handleNewChat} aria-label="New chat" title="New chat">
+          <Button type="button" variant="ghost" size="sm" className="rounded-full bg-muted/80 shadow-sm backdrop-blur-md dark:bg-neutral-800/80" onClick={handleNewChat} aria-label="New chat" title="New chat">
             <PlusIcon className="size-3.5" />
+            <span>New chat</span>
           </Button>
           {!contentOnly && (
             <Button type="button" variant="ghost" size="icon-sm" className="rounded-full bg-muted/80 shadow-sm backdrop-blur-md dark:bg-neutral-800/80" onClick={() => isMobile ? onMobileOpenChange?.(false) : onOpenChange(false)} aria-label="Close AI agent" title="Close AI agent">
