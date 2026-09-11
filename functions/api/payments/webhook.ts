@@ -1,8 +1,8 @@
 import { verifyWebhook, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handleSubscriptionUpdated, handlePaymentSucceeded, handlePaymentFailed, type Env, type WebhookPayload } from "./webhook-utils"
-import type { Logger } from "../utils/logger"
+import { getLogger } from "../types/context"
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request } = context
 
   const rawBody = await request.text()

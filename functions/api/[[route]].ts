@@ -13,6 +13,7 @@ import { handle, type EventContext } from "hono/cloudflare-pages"
 import { Logger } from "./utils/logger"
 import { getSessionUser } from "./utils/auth"
 import { generateTraceId, parseTraceparent, formatTraceparent } from "./utils/trace"
+import type { ApiContextData } from "./types/context"
 
 import * as adminCleanup from "./admin/cleanup-draft-versions"
 import * as adminMigrate from "./admin/migrate-v2-content"
@@ -60,23 +61,23 @@ import * as upload from "./uploads/[key]"
 import * as usageHistory from "./usage/history"
 
 type Bindings = Record<string, unknown>
-type LegacyContext = EventContext<Bindings> & { data: Record<string, unknown> }
+type LegacyContext = EventContext<Bindings, string, ApiContextData>
 type LegacyHandler = (context: LegacyContext) => Response | Promise<Response>
 type LegacyModule = Record<string, unknown>
 
 interface Variables {
-  data: Record<string, unknown>
+  data: ApiContextData
   logger: Logger
 }
 
 type AppEnv = {
-  Bindings: Bindings & { eventContext?: EventContext<Bindings> }
+  Bindings: Bindings & { eventContext?: EventContext<Bindings, string, ApiContextData> }
   Variables: Variables
 }
 
 const app = new Hono<AppEnv>({ strict: false })
 
-function getEventContext(c: { env: AppEnv["Bindings"] }): EventContext<Bindings> | undefined {
+function getEventContext(c: { env: AppEnv["Bindings"] }): EventContext<Bindings, string, ApiContextData> | undefined {
   return c.env.eventContext
 }
 
@@ -84,10 +85,10 @@ function adapt(handler: LegacyHandler): (c: any) => Promise<Response> {
   return async (c: any) => {
     const eventContext = getEventContext(c)
     const env = c.env as AppEnv["Bindings"]
-    const data = c.get("data") as Record<string, unknown>
+    const data = c.get("data")
     const waitUntil = eventContext?.waitUntil ?? ((promise: Promise<unknown>) => { void promise })
     const next = eventContext?.next ?? (async () => new Response("Not Found", { status: 404 }))
-    const params = c.req.param() as Record<string, string>
+    const params = c.req.param() as Record<string, string | string[]>
     return await handler({
       request: c.req.raw,
       functionPath: eventContext?.functionPath ?? c.req.path,
@@ -133,16 +134,14 @@ app.use("*", async (c, next) => {
   const parsed = parseTraceparent(incomingTraceparent ?? null)
   const env = c.env as AppEnv["Bindings"]
   const eventContext = getEventContext(c)
-  const inheritedData = eventContext?.data as Record<string, unknown> | undefined
+  const inheritedData = eventContext?.data
   const inheritedTraceId = typeof inheritedData?.traceId === "string" ? inheritedData.traceId : undefined
   const traceId = inheritedTraceId || parsed?.traceId || generateTraceId()
   const appEnv = typeof env.APP_ENV === "string" ? env.APP_ENV : "development"
   const baseDataset = typeof env.AXIOM_DATASET === "string" ? env.AXIOM_DATASET : "underleaf-logs"
   const dataset = appEnv === "production" || appEnv === "development" ? baseDataset : `${baseDataset}-${appEnv}`
   const inheritedLogger = inheritedData?.logger
-  const logger = inheritedLogger && typeof inheritedLogger === "object"
-    ? inheritedLogger as Logger
-    : new Logger({
+  const logger = inheritedLogger ?? new Logger({
       dataset,
       token: typeof env.AXIOM_API_TOKEN === "string" ? env.AXIOM_API_TOKEN : undefined,
       apiUrl: typeof env.AXIOM_API_URL === "string" ? env.AXIOM_API_URL : undefined,
@@ -165,7 +164,7 @@ app.use("*", async (c, next) => {
     "http.user_agent": c.req.header("user-agent"),
     "http.ip": c.req.header("CF-Connecting-IP"),
   })
-  const data: Record<string, unknown> = inheritedData ?? { logger, traceId }
+  const data: ApiContextData = inheritedData ?? { logger, traceId }
   data.logger = logger
   data.traceId = traceId
   c.set("data", data)

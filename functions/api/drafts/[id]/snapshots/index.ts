@@ -2,12 +2,11 @@ import { getSessionUser } from "../../../utils/auth"
 import { getCorsHeaders, json } from "../../../utils/cors"
 import { isRateLimited } from "../../../utils/rate-limit"
 import { readJsonBody, serializedSize, MAX_SNAPSHOT_DATA, MAX_SNAPSHOTS_PER_DRAFT } from "../../../utils/limits"
-import type { Logger } from "../../../utils/logger"
 import { documentSnapshotDataSchema } from "../../../utils/document-validation"
+import type { ApiEnv } from "../../../types/environment"
+import { getLogger } from "../../../types/context"
 
-interface Env {
-  DB: D1Database
-}
+type Env = ApiEnv
 
 const MAX_SNAPSHOT_ID_LENGTH = 128
 const MAX_SNAPSHOT_LABEL_LENGTH = 500
@@ -18,7 +17,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -76,7 +75,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -200,7 +199,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestDelete: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 

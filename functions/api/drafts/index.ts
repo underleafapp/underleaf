@@ -2,14 +2,13 @@ import { getContextSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { deleteDraftResources } from "../utils/drafts"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
-import type { Logger } from "../utils/logger"
+import type { DraftApiEnv } from "../types/environment"
+import { getLogger } from "../types/context"
+import { parseJsonBody } from "../utils/request"
+import { draftIdSchema } from "../utils/request-schemas"
+import { z } from "zod"
 
-interface Env {
-  DB: D1Database
-  AGENT_SESSIONS: KVNamespace
-  DATA_BUCKET: R2Bucket
-  RATE_LIMITER_DRAFTS?: import("../utils/rate-limit").CloudflareRateLimiter
-}
+type Env = DraftApiEnv
 
 const MAX_BATCH_DELETE = 100
 const MAX_DRAFT_LIST = 100
@@ -24,6 +23,8 @@ interface DraftListRow {
   starred_at: number | null
   trashed_at: number | null
 }
+
+const batchDeleteSchema = z.object({ ids: z.array(draftIdSchema).min(1).max(MAX_BATCH_DELETE) })
 
 function trashFilter(request: Request): "active" | "all" | "trash" {
   const url = new URL(request.url)
@@ -60,7 +61,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -108,7 +109,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestDelete: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -120,21 +121,9 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
-  let body: { ids?: unknown }
-  try {
-    body = await request.json() as { ids?: unknown }
-  } catch {
-    return json({ error: "Invalid JSON body" }, 400, cors)
-  }
-
-  const rawIds = body?.ids
-  if (!Array.isArray(rawIds)) return json({ error: "Missing ids" }, 400, cors)
-
-  const ids = [...new Set(rawIds.filter((id): id is string => typeof id === "string" && id.length > 0))]
-  if (ids.length === 0) return json({ error: "Missing ids" }, 400, cors)
-  if (ids.length > MAX_BATCH_DELETE) {
-    return json({ error: `Too many ids (max ${MAX_BATCH_DELETE})` }, 400, cors)
-  }
+  const parsedBody = await parseJsonBody(request, batchDeleteSchema, 64 * 1024, cors)
+  if (!parsedBody.ok) return parsedBody.response
+  const ids = [...new Set(parsedBody.data.ids)]
 
   try {
     const placeholders = ids.map(() => "?").join(",")

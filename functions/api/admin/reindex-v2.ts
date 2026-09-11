@@ -3,13 +3,9 @@ import { getCorsHeaders, json } from "../utils/cors"
 import { validateDocument } from "../utils/document-validation"
 import { migrateDocumentToCurrent } from "../../../src/editor/document/migration"
 import { readJsonBody } from "../utils/limits"
+import type { AdminEnv, ApiEnv, ObjectStorageEnv } from "../types/environment"
 
-interface Env {
-  DB: D1Database
-  DATA_BUCKET: R2Bucket
-  ADMIN_EMAILS?: string
-  ADMIN_USER_IDS?: string
-}
+type Env = ApiEnv & ObjectStorageEnv & AdminEnv
 
 const PAGE_SIZE = 100
 const MAX_R2_CURSOR_LENGTH = 2048

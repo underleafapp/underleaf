@@ -1,25 +1,23 @@
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders } from "../utils/cors"
-import type { Logger } from "../utils/logger"
+import { parseJsonBody } from "../utils/request"
+import type { ApiEnv, CheckoutPaymentsEnv } from "../types/environment"
+import { getLogger } from "../types/context"
+import { z } from "zod"
 
-interface Env {
-  DB: D1Database
-  DODO_API_KEY: string
-  DODO_USD_MONTHLY_PRODUCT_ID: string
-  DODO_ENVIRONMENT?: string
-  FRONTEND_URL?: string
-}
+type Env = ApiEnv & CheckoutPaymentsEnv
 
 const DODO_LIVE_API = "https://live.dodopayments.com"
 const DODO_TEST_API = "https://test.dodopayments.com"
 const INR_MANDATE_FLOOR_PAISE = 99_900
+const checkoutRequestSchema = z.object({ plan: z.string().optional() })
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const cors = getCorsHeaders(context.request.headers.get("Origin"))
   try {
     const { env, request } = context
@@ -34,16 +32,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     const user = result.user
 
-    let plan: string | undefined
-    try {
-      const body = await request.json() as { plan?: string }
-      plan = body?.plan
-    } catch {
-      return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json", ...cors },
-      })
-    }
+    const parsedBody = await parseJsonBody(request, checkoutRequestSchema, 16 * 1024, cors)
+    if (!parsedBody.ok) return parsedBody.response
+    const { plan } = parsedBody.data
 
     if (plan !== "monthly") {
       return new Response(JSON.stringify({ error: "Invalid plan. Must be 'monthly'" }), {

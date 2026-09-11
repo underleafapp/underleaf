@@ -1,18 +1,10 @@
 import { createSession } from "../utils/auth"
 import { parseCookies } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
-import type { Logger } from "../utils/logger"
+import type { AdminEnv, ApiEnv, GoogleOAuthSecretEnv, SessionStoreEnv } from "../types/environment"
+import { getLogger } from "../types/context"
 
-interface Env {
-  DB: D1Database
-  AGENT_SESSIONS: KVNamespace
-  GOOGLE_CLIENT_ID: string
-  GOOGLE_CLIENT_SECRET: string
-  GOOGLE_REDIRECT_URI: string
-  FRONTEND_URL?: string
-  ADMIN_EMAILS?: string
-  ADMIN_USER_IDS?: string
-}
+type Env = ApiEnv & SessionStoreEnv & GoogleOAuthSecretEnv & AdminEnv
 
 const AUTH_STATE_PREFIX = "auth_state:"
 const OAUTH_STATE_COOKIE = "__oauth_state"
@@ -62,7 +54,7 @@ function errorRedirect(env: Env, requestUrl: URL, code: string): Response {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   try {
     const { env, request } = context
 

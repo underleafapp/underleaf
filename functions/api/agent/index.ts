@@ -1,5 +1,5 @@
 import type { Env } from "./types"
-import type { Logger } from "../utils/logger"
+import { getLogger } from "../types/context"
 import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
@@ -34,7 +34,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request, env } = context
-  const logger = (context.data as any).logger as Logger
+  const logger = getLogger(context)
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const rateLimit = await isRateLimited(env.DB, ip, 60, 60, "agent")

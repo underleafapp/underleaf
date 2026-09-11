@@ -1,19 +1,17 @@
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { isRateLimited } from "../utils/rate-limit"
-import type { Logger } from "../utils/logger"
+import type { CoreEnv, DatabaseEnv, SessionStoreEnv } from "../types/environment"
+import { getLogger } from "../types/context"
 
-interface Env {
-  DB: D1Database
-  AGENT_SESSIONS: KVNamespace
-}
+type Env = CoreEnv & DatabaseEnv & SessionStoreEnv
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
 export const onRequestDelete: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 

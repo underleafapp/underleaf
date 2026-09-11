@@ -1,21 +1,6 @@
-export interface Env {
-  AGENT_SESSIONS: KVNamespace
-  DB: D1Database
-  DATA_BUCKET?: R2Bucket
-  GEMINI_API_KEY?: string
-  GEMINI_API_KEYS?: string
-  OPENAI_API_KEY?: string
-  OPENAI_API_KEYS?: string
-  DEEPSEEK_API_KEY?: string
-  DEEPSEEK_API_KEYS?: string
-  OPENAI_MODEL_CHEAP?: string
-  OPENAI_MODEL_DEFAULT?: string
-  GEMINI_MODEL_DEFAULT?: string
-  DEEPSEEK_MODEL_DEFAULT?: string
-  OPENAI_MODELS?: string
-  GEMINI_MODELS?: string
-  DEEPSEEK_MODELS?: string
-}
+import type { AiEnv, ApiEnv, OptionalObjectStorageEnv, SessionStoreEnv } from "../types/environment"
+
+export type Env = ApiEnv & SessionStoreEnv & OptionalObjectStorageEnv & AiEnv
 
 export const DEFAULT_MODELS = { openaiCheap: "gpt-5.4-nano", openaiDefault: "gpt-5.4-mini", geminiDefault: "gemini-3.5-flash-lite", deepseekDefault: "deepseek-v4-flash" }
 export const PREMIUM_AGENT_MODEL = "gpt-5.6-luna"

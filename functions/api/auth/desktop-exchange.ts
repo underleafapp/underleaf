@@ -1,10 +1,17 @@
 import { createSession } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { isRateLimited } from "../utils/rate-limit"
+import { parseJsonBody } from "../utils/request"
+import type { ApiEnv } from "../types/environment"
+import { z } from "zod"
 
-interface Env { DB: D1Database }
+type Env = ApiEnv
 
 const PKCE_S256_RE = /^[A-Za-z0-9_-]{43}$/
+const desktopExchangeSchema = z.object({
+  code: z.string().regex(PKCE_S256_RE),
+  verifier: z.string().regex(PKCE_S256_RE),
+})
 
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
@@ -23,17 +30,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const limited = await isRateLimited(context.env.DB, ip, 10, 60, "desktop-auth-exchange")
   if (limited.limited) return json({ error: "Too many attempts" }, 429, { ...headers, "Retry-After": String(limited.retryAfter ?? 60) })
 
-  let body: unknown
-  try { body = await context.request.json() } catch {
-    return json({ error: "Invalid JSON body" }, 400, headers)
-  }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return json({ error: "Invalid authorization code or verifier" }, 400, headers)
-  }
-  const { code, verifier } = body as { code?: unknown; verifier?: unknown }
-  if (typeof code !== "string" || !PKCE_S256_RE.test(code) || typeof verifier !== "string" || !PKCE_S256_RE.test(verifier)) {
-    return json({ error: "Invalid authorization code or verifier" }, 400, headers)
-  }
+  const parsedBody = await parseJsonBody(context.request, desktopExchangeSchema, 16 * 1024, headers)
+  if (!parsedBody.ok) return parsedBody.response
+  const { code, verifier } = parsedBody.data
 
   const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))))
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")

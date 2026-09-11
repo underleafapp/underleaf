@@ -11,15 +11,10 @@ import {
   type StructuredContext,
 } from "./utils/structured-ai"
 import type { Logger } from "./utils/logger"
+import type { AiEnv, ApiEnv } from "./types/environment"
+import { getLogger } from "./types/context"
 
-interface Env {
-  GROQ_API_KEY?: string
-  GEMINI_API_KEY?: string
-  GEMINI_API_KEYS?: string
-  OPENAI_API_KEY?: string
-  OPENAI_API_KEYS?: string
-  DB: D1Database
-}
+type Env = ApiEnv & AiEnv
 
 const SYSTEM_PROMPTS: Record<string, string> = {
   rewrite: "Rewrite the following text to improve clarity, flow, and structure. Keep the same meaning and approximate length. Return ONLY the rewritten text without any explanation, prefixes, or labels.",
@@ -153,7 +148,7 @@ async function runStructuredAi(
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const cors = getCorsHeaders(context.request.headers.get("Origin"))
 
   if (context.request.method === "OPTIONS") {

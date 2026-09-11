@@ -1,7 +1,7 @@
 import { getSessionUser } from "../../../../utils/auth"
 import { getCorsHeaders } from "../../../../utils/cors"
 import { isRateLimited } from "../../../../utils/rate-limit"
-import type { Logger } from "../../../../utils/logger"
+import { getLogger } from "../../../../types/context"
 import type { Env } from "../../../types"
 import { getSessionTurn, requestAgentTurnCancellation } from "../../../turns"
 
@@ -25,7 +25,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const sessionId = typeof params.sessionId === "string" ? params.sessionId : ""
   const turnId = typeof params.turnId === "string" ? params.turnId : ""
   if (!sessionId || !turnId) return json({ error: "Invalid turn identity", code: "INVALID_TURN_ID" }, 400, cors)

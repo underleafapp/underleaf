@@ -1,13 +1,9 @@
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders } from "../utils/cors"
-import type { Logger } from "../utils/logger"
+import type { ApiEnv, PaymentsEnv } from "../types/environment"
+import { getLogger } from "../types/context"
 
-interface Env {
-  DB: D1Database
-  DODO_API_KEY: string
-  DODO_ENVIRONMENT?: string
-  FRONTEND_URL?: string
-}
+type Env = ApiEnv & PaymentsEnv
 
 const DODO_LIVE_API = "https://live.dodopayments.com"
 const DODO_TEST_API = "https://test.dodopayments.com"
@@ -17,7 +13,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const cors = getCorsHeaders(context.request.headers.get("Origin"))
   try {
     const { env, request } = context

@@ -3,16 +3,13 @@ import { getCorsHeaders, json } from "../utils/cors"
 import { deleteDraftResource, draftVersionKey, r2Key } from "../utils/drafts"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
 import { readJsonBody, serializedSize, MAX_DRAFT_BODY, MAX_DOC_NODES, MAX_NODE_DATA, MAX_TITLE } from "../utils/limits"
-import type { Logger } from "../utils/logger"
 import { validateDocument } from "../utils/document-validation"
 import { migrateDocumentToCurrent } from "../../../src/editor/document/migration"
+import type { Logger } from "../utils/logger"
+import type { DraftApiEnv } from "../types/environment"
+import { getLogger } from "../types/context"
 
-interface Env {
-  DB: D1Database
-  AGENT_SESSIONS: KVNamespace
-  DATA_BUCKET: R2Bucket
-  RATE_LIMITER_DRAFTS?: import("../utils/rate-limit").CloudflareRateLimiter
-}
+type Env = DraftApiEnv
 
 interface SaveReceipt {
   request_hash: string
@@ -102,7 +99,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -163,7 +160,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestPut: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -304,7 +301,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestDelete: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 

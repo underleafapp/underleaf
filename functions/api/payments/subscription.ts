@@ -1,9 +1,8 @@
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders } from "../utils/cors"
+import type { ApiEnv } from "../types/environment"
 
-interface Env {
-  DB: D1Database
-}
+type Env = ApiEnv
 
 interface SubscriptionRow {
   id: string

@@ -1,14 +1,13 @@
 import { isRateLimited } from "./utils/rate-limit"
 import { json } from "./utils/cors"
 import { truncate, readJsonBody, MAX_LOG_BODY } from "./utils/limits"
-import type { Logger } from "./utils/logger"
+import type { ApiEnv } from "./types/environment"
+import { getLogger } from "./types/context"
 
-interface Env {
-  DB: D1Database
-}
+type Env = ApiEnv
 
 export const onRequest: PagesFunction<Env> = async (context) => {
-  const logger = context.data.logger as Logger
+  const logger = getLogger(context)
 
   const ip = context.request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited, retryAfter } = await isRateLimited(context.env.DB, ip, 60, 60, "log")
