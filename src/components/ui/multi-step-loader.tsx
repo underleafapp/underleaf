@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils"
+import { motionTokens, useReducedMotion } from "@/lib/motion"
 import { AnimatePresence, motion } from "motion/react"
 import { useState, useEffect } from "react"
 import { CheckCircleIcon, CircleIcon } from "@phosphor-icons/react"
@@ -10,9 +11,11 @@ type LoadingState = {
 const LoaderCore = ({
   loadingStates,
   value = 0,
+  reducedMotion,
 }: {
   loadingStates: LoadingState[]
   value?: number
+  reducedMotion: boolean
 }) => {
   return (
     <div className="flex relative justify-start mx-auto flex-col w-fit">
@@ -24,9 +27,16 @@ const LoaderCore = ({
           <motion.div
             key={index}
             className="text-left flex gap-3 md:gap-4 mb-3 md:mb-4 items-center"
-            initial={{ opacity: 0, y: -(value * 40) }}
-            animate={{ opacity, y: -(value * 40) }}
-            transition={{ duration: 0.5 }}
+            initial={reducedMotion ? false : { opacity: 0, y: -(value * 40) }}
+            animate={{ opacity, y: reducedMotion ? 0 : -(value * 40) }}
+            transition={
+              reducedMotion
+                ? { duration: motionTokens.duration.instant }
+                : {
+                    duration: motionTokens.duration.standard,
+                    ease: motionTokens.easing.standard,
+                  }
+            }
           >
             <div className="shrink-0">
               {index > value && (
@@ -70,6 +80,7 @@ export function MultiStepLoader({
   className?: string
 }) {
   const [currentState, setCurrentState] = useState(0)
+  const reducedMotion = useReducedMotion()
 
   useEffect(() => {
     if (!loading) {
@@ -93,12 +104,21 @@ export function MultiStepLoader({
     <AnimatePresence mode="wait">
       {loading && (
         <motion.div
-          initial={{ opacity: 0 }}
+          initial={reducedMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          exit={reducedMotion ? undefined : { opacity: 0 }}
+          transition={
+            reducedMotion
+              ? { duration: motionTokens.duration.instant }
+              : { duration: motionTokens.duration.standard, ease: motionTokens.easing.standard }
+          }
           className={cn("w-full", className)}
         >
-          <LoaderCore value={currentState} loadingStates={loadingStates} />
+          <LoaderCore
+            value={currentState}
+            loadingStates={loadingStates}
+            reducedMotion={reducedMotion}
+          />
         </motion.div>
       )}
     </AnimatePresence>

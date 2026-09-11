@@ -1,14 +1,15 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
-import { lazy, Suspense, useState } from "react"
+import { Suspense, useState } from "react"
 import { isDesktop } from "@/lib/desktop-env"
 import { getInitialAuthCheck } from "@/lib/auth"
 
+import { FeatureLoading, lazyFeature } from "@/components/feature-boundary"
 import { LandingNav } from "@/components/landing/landing-nav"
 import { LandingHero } from "@/components/landing/landing-hero"
 import { StartCta } from "@/components/landing/start-cta"
 
-const SignInDialog = lazy(() => import("@/components/sign-in-dialog").then((module) => ({ default: module.SignInDialog })))
-const LandingSections = lazy(() => import("@/components/landing/landing-sections").then((module) => ({ default: module.LandingSections })))
+const SignInDialog = lazyFeature(() => import("@/components/sign-in-dialog").then((module) => ({ default: module.SignInDialog })))
+const LandingSections = lazyFeature(() => import("@/components/landing/landing-sections").then((module) => ({ default: module.LandingSections })))
 
 export const Route = createFileRoute("/")({
   beforeLoad: async () => {
@@ -36,7 +37,7 @@ function Home() {
       <LandingNav onSignIn={() => setSignInOpen(true)} />
 
       {signInOpen ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<FeatureLoading className="sr-only" label="Loading sign-in dialog…" />}>
           <SignInDialog
             open={signInOpen}
             onOpenChange={setSignInOpen}
@@ -51,7 +52,7 @@ function Home() {
           <StartCta onSignIn={() => setSignInOpen(true)} showSignIn={false} />
         </LandingHero>
 
-        <Suspense fallback={<div className="min-h-[1800px] w-full" aria-hidden="true" />}>
+        <Suspense fallback={<FeatureLoading className="min-h-[1800px] w-full" label="Loading landing sections…" />}>
           <LandingSections onSignIn={() => setSignInOpen(true)} />
         </Suspense>
       </main>

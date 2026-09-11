@@ -2,9 +2,9 @@
 
 import * as React from 'react';
 
-import { Redo2Icon, Undo2Icon } from 'lucide-react';
 import { useEditorRef, useEditorSelector } from 'platejs/react';
 
+import { RedoIcon, UndoIcon } from './semantic-icons';
 import { ToolbarButton } from './toolbar';
 
 export function RedoToolbarButton(
@@ -24,7 +24,7 @@ export function RedoToolbarButton(
       onMouseDown={(e) => e.preventDefault()}
       tooltip="Redo"
     >
-      <Redo2Icon />
+      <RedoIcon />
     </ToolbarButton>
   );
 }
@@ -46,7 +46,7 @@ export function UndoToolbarButton(
       onMouseDown={(e) => e.preventDefault()}
       tooltip="Undo"
     >
-      <Undo2Icon />
+      <UndoIcon />
     </ToolbarButton>
   );
 }
