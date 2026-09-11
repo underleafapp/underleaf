@@ -10,7 +10,16 @@ import {
   BARCHART_NODE_DATA_SCHEMA,
   DRAWING_NODE_DATA_SCHEMA,
   MERMAID_NODE_DATA_SCHEMA,
-} from "./schema"
+} from "./node-schemas"
+
+export {
+  CANONICAL_NODE_DEFINITIONS,
+  NODE_DEFINITION_REGISTRY,
+  NodeDefinitionRegistry,
+  findNodeDefinition,
+  findNodeDefinitionParityIssues,
+  assertNodeDefinitionParity,
+} from "./node-definition-registry"
 
 export const CUSTOM_DOCUMENT_NODE_TYPES = ["mermaid", "drawing", "barchart"] as const
 export type CustomDocumentNodeType = (typeof CUSTOM_DOCUMENT_NODE_TYPES)[number]

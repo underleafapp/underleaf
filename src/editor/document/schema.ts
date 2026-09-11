@@ -1,6 +1,15 @@
 import { z } from "zod"
 import type { Value } from "platejs"
 import { CURRENT_DOCUMENT_SCHEMA_REVISION } from "./migration"
+import {
+  BARCHART_NODE_DATA_SCHEMA,
+  DRAWING_NODE_DATA_SCHEMA,
+  DRAWING_STROKE_SCHEMA,
+  MERMAID_NODE_DATA_SCHEMA,
+  findNodeSchemaIssues,
+} from "./node-schemas"
+import { findDuplicateNodeIds } from "./identity-validation"
+import { findTreeBoundsIssue } from "./tree-validation"
 
 /**
  * UnderleafDocument V2 — canonical document format.
@@ -55,48 +64,11 @@ export const CANONICAL_ELEMENT_TYPES = [
   "li", "lic", "a", "date",
 ] as const
 
-const ELEMENT_TYPE_SCHEMA = z.enum(CANONICAL_ELEMENT_TYPES)
+export const ELEMENT_TYPE_SCHEMA = z.enum(CANONICAL_ELEMENT_TYPES)
 
-/** Persisted, editable data contracts for the three product-owned blocks. */
-export const DRAWING_STROKE_SCHEMA = z.object({
-  id: z.number().finite(),
-  pen: z.string().min(1),
-  color: z.string().min(1),
-  size: z.number().finite().positive(),
-  opacity: z.number().finite().min(0).max(1),
-  points: z.array(z.array(z.number().finite()).min(2).max(3)).min(1),
-  erase: z.boolean().optional(),
-}).passthrough()
+export { BARCHART_NODE_DATA_SCHEMA, DRAWING_NODE_DATA_SCHEMA, DRAWING_STROKE_SCHEMA, MERMAID_NODE_DATA_SCHEMA }
 
-export const DRAWING_NODE_DATA_SCHEMA = z.object({
-  strokes: z.array(DRAWING_STROKE_SCHEMA),
-  caption: z.string().optional(),
-}).passthrough()
-
-export const MERMAID_NODE_DATA_SCHEMA = z.object({
-  source: z.string(),
-  theme: z.enum(["default", "neutral", "forest", "dark"]).optional(),
-  caption: z.string().optional(),
-}).passthrough()
-
-export const BARCHART_NODE_DATA_SCHEMA = z.object({
-  title: z.string().optional(),
-  labels: z.array(z.string()),
-  datasets: z.array(z.object({
-    label: z.string().optional(),
-    data: z.array(z.number().finite()),
-    color: z.string().optional(),
-  }).passthrough()),
-  caption: z.string().optional(),
-}).passthrough()
-
-const CUSTOM_NODE_DATA_SCHEMAS: Partial<Record<(typeof CANONICAL_ELEMENT_TYPES)[number], z.ZodType<unknown>>> = {
-  drawing: DRAWING_NODE_DATA_SCHEMA,
-  mermaid: MERMAID_NODE_DATA_SCHEMA,
-  barchart: BARCHART_NODE_DATA_SCHEMA,
-}
-
-const PLATE_NODE_SCHEMA: z.ZodType<unknown> = z.lazy(() => z.union([
+export const PLATE_NODE_SCHEMA: z.ZodType<unknown> = z.lazy(() => z.union([
   z.object({ text: z.string() }).passthrough(),
   z.object({
     id: z.string().min(1).optional(),
@@ -107,31 +79,7 @@ const PLATE_NODE_SCHEMA: z.ZodType<unknown> = z.lazy(() => z.union([
 
 /** Structural limits keep hostile JSON from exhausting the recursive Zod and
  * export walkers before document-level byte limits have a chance to run. */
-export const MAX_CONTENT_NODE_COUNT = 10_000
-export const MAX_CONTENT_DEPTH = 100
-
-function validateContentBounds(value: unknown, ctx: z.RefinementCtx): boolean {
-  if (!Array.isArray(value)) return true
-  const pending: Array<{ node: unknown; depth: number }> = value.map((node) => ({ node, depth: 0 }))
-  let count = 0
-  while (pending.length > 0) {
-    const current = pending.pop()!
-    count += 1
-    if (count > MAX_CONTENT_NODE_COUNT) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Content exceeds the maximum of ${MAX_CONTENT_NODE_COUNT} nodes` })
-      return false
-    }
-    if (current.depth > MAX_CONTENT_DEPTH) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Content exceeds the maximum nesting depth of ${MAX_CONTENT_DEPTH}` })
-      return false
-    }
-    if (!current.node || typeof current.node !== "object") continue
-    const children = (current.node as { children?: unknown }).children
-    if (!Array.isArray(children)) continue
-    for (const child of children) pending.push({ node: child, depth: current.depth + 1 })
-  }
-  return true
-}
+export { MAX_CONTENT_DEPTH, MAX_CONTENT_NODE_COUNT } from "./tree-validation"
 
 export const CONTENT_ELEMENT_SCHEMA = z.object({
   id: z.string().min(1),
@@ -141,39 +89,23 @@ export const CONTENT_ELEMENT_SCHEMA = z.object({
 
 export const CONTENT_SCHEMA = z.preprocess(
   (value, ctx) => {
-    return validateContentBounds(value, ctx) ? value : z.NEVER
+    const issue = findTreeBoundsIssue(value)
+    if (issue) {
+      // Bounds used to be reported at the content root. Preserve that
+      // contract even though the extracted validator also tracks a useful
+      // offending-node path for direct callers.
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [], message: issue.message })
+      return z.NEVER
+    }
+    return value
   },
   z.array(CONTENT_ELEMENT_SCHEMA).superRefine((nodes, ctx) => {
-  const ids = new Set<string>()
-  const visit = (value: unknown, path: Array<string | number>) => {
-    if (!value || typeof value !== "object") return
-    const node = value as { id?: unknown; children?: unknown }
-    const type = typeof (value as { type?: unknown }).type === "string"
-      ? (value as { type: string }).type
-      : null
-    if ((type === "equation" || type === "inline_equation") && typeof (value as { texExpression?: unknown }).texExpression !== "string") {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...path, "texExpression"], message: "Equation nodes require a string texExpression" })
-    }
-    const customSchema = type ? CUSTOM_NODE_DATA_SCHEMAS[type as keyof typeof CUSTOM_NODE_DATA_SCHEMAS] : undefined
-    if (customSchema) {
-      const result = customSchema.safeParse(value)
-      if (!result.success) {
-        for (const issue of result.error.issues) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...path, ...issue.path], message: issue.message })
-        }
-      }
-    }
-    if (typeof node.id === "string") {
-      if (ids.has(node.id)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...path, "id"], message: "Duplicate node id" })
-      }
-      ids.add(node.id)
-    }
-    if (Array.isArray(node.children)) {
-      node.children.forEach((child, index) => visit(child, [...path, "children", index]))
-    }
+  for (const duplicate of findDuplicateNodeIds(nodes)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: duplicate.path, message: "Duplicate node id" })
   }
-  nodes.forEach((node, index) => visit(node, [index]))
+  for (const issue of findNodeSchemaIssues(nodes)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: issue.path, message: issue.message })
+  }
   }),
 )
 
