@@ -1,6 +1,20 @@
+import type {
+  DesktopCommand,
+  DesktopCommandArgs,
+  DesktopCommandResult,
+  DesktopEventChannel,
+  DesktopEventPayload,
+} from "./desktop-contract"
+
 export interface UnderleafDesktopApi {
-  invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown>
-  on(channel: string, callback: (payload: unknown) => void): () => void
+  invoke<C extends DesktopCommand>(
+    cmd: C,
+    args?: DesktopCommandArgs<C>,
+  ): Promise<DesktopCommandResult<C>>
+  on<C extends DesktopEventChannel>(
+    channel: C,
+    callback: (payload: DesktopEventPayload<C>) => void,
+  ): () => void
   openExternal(url: string): Promise<void>
   authListenerReady(): Promise<void>
   version?: string

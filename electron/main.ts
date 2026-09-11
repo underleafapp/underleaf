@@ -41,6 +41,7 @@ import { OPEN_FILE_CHANNEL, openFilePath } from "./open-file.ts"
 import { DEEP_LINK_PROTOCOL, parseDeepLink } from "./url-scheme.ts"
 import { buildContextMenuTemplate } from "./context-menu.ts"
 import { externalHttpUrl, isTrustedRendererNavigation } from "./navigation.ts"
+import { DESKTOP_AUTH_LISTENER_READY_CHANNEL } from "./ipc-contract.ts"
 
 // Name the app properly for the About panel / macOS menu (affects userData
 // path: ~/Library/Application Support/Underleaf). Must run before ready.
@@ -614,7 +615,7 @@ if (!hasSingleInstanceLock) {
       runsDir: path.join(app.getPath("documents"), "Underleaf", "Runs"),
     }
     registerIpcHandlers(ipcMain, commandContext, () => mainWindow?.webContents ?? null)
-    ipcMain.handle("desktop:auth-listener-ready", (event) => {
+    ipcMain.handle(DESKTOP_AUTH_LISTENER_READY_CHANNEL, (event) => {
       if (!mainWindow || event.sender !== mainWindow.webContents) return
       authListenerReady = true
       for (const callback of pendingAuthCallbacks.splice(0)) {
