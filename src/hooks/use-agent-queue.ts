@@ -5,7 +5,7 @@ import type {
   QueuedSubmission,
   TurnSteer,
   AgentReasoningEffort,
-} from "@/types/agent-protocol"
+} from "@/contracts/agent/protocol"
 import type { TurnPhase } from "@/components/agent-controller"
 
 export const ENABLE_AGENT_QUEUE = true

@@ -11,7 +11,9 @@ const IMPORT_RE = /\b(?:import|export)\s+(type\s+)?(?:[\s\S]*?\s+from\s+)?["']([
 // boundaries without pretending that every src directory is a fully isolated
 // package during the ongoing refactor.
 export const FORBIDDEN_IMPORT_RULES = [
-  { from: "src/contracts", to: ["src/components", "src/routes", "src/hooks", "functions", "electron"] },
+  // Runtime-neutral contracts may depend on other contracts only; adapters
+  // and UI are deliberately kept on the consuming side of this boundary.
+  { from: "src/contracts", to: ["src/components", "src/routes", "src/hooks", "src/editor", "src/lib", "src/types", "functions", "electron"] },
   { from: "src/types", to: ["src/components", "src/routes", "src/hooks", "functions", "electron"] },
   { from: "src/lib", to: ["src/components", "src/routes", "src/hooks", "functions", "electron"] },
   { from: "src/editor", to: ["src/routes", "src/hooks", "functions", "electron"] },

@@ -1,5 +1,5 @@
 import type { Value } from "platejs"
-import type { PublishingSettings, VariableDefinition } from "@/editor/document/schema"
+import type { PublishingSettings, VariableDefinition } from "@/contracts/document/schema"
 import { computePersistedDocumentDigest } from "@/editor/document/persistence-semantics"
 
 /**

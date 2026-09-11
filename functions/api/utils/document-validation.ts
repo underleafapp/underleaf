@@ -13,7 +13,7 @@ import {
   type PublishingSettings,
   type UnderleafDocument,
   type VariableDefinition,
-} from "../../../src/editor/document/schema"
+} from "../../../src/contracts/document/schema"
 import { migrateDocumentToCurrent } from "../../../src/editor/document/migration"
 
 export const documentContentSchema = CONTENT_SCHEMA

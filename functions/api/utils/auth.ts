@@ -1,3 +1,4 @@
+import { AuthDomainError } from "../../../src/contracts/errors"
 import { getSessionPromise, type ApiContextData } from "../types/context"
 
 const SESSION_TTL_DAYS = 30
@@ -129,9 +130,9 @@ async function resolveSessionUser(
   return { user }
 }
 
-export class AuthenticationRequiredError extends Error {
+export class AuthenticationRequiredError extends AuthDomainError {
   constructor() {
-    super("Authentication required")
+    super("AUTH_REQUIRED", "Authentication required", { status: 401 })
     this.name = "AuthenticationRequiredError"
   }
 }

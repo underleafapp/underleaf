@@ -1,4 +1,4 @@
-import { PUBLISHING_SCHEMA, UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "@/editor/document/schema"
+import { PUBLISHING_SCHEMA, UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "@/contracts/document/schema"
 
 /** The only supported interchange format is the V2 document itself. */
 export const UNDERLEAF_FORMAT = "underleaf" as const

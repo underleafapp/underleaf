@@ -33,6 +33,7 @@ import {
   type DocumentMetadataChange,
 } from "@/editor/document/diff"
 import { reduceDiffNavigation } from "@/features/document-diff/navigation"
+import { snapshotLabel } from "@/features/document-diff/snapshot-format"
 import { useDocumentStore } from "@/editor/document/store"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -42,18 +43,6 @@ interface DocumentDiffProps {
   documentId?: string
   filePath?: string | null
   active?: boolean
-}
-
-function formatSnapshotDate(timestamp: number): string {
-  const date = new Date(timestamp)
-  if (Number.isNaN(date.getTime())) return "Unknown date"
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date)
-}
-
-function snapshotLabel(snapshot: DocumentVersionSnapshot): string {
-  const title = snapshot.label?.trim() || snapshot.title.trim() || "Untitled document"
-  const type = snapshot.type === "manual_save" ? "Manual save" : "Auto-save"
-  return `${title} · ${type} · ${snapshot.nodeCount} blocks · ${formatSnapshotDate(snapshot.timestamp)}`
 }
 
 function formatMetadataValue(value: unknown): string {
