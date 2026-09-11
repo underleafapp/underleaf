@@ -1,6 +1,14 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { useAuthStore } from "@/lib/auth-store"
-import { getPinnedDraftIds, getSectionState, getSidebarVisibility, getTrashedDrafts, setSidebarVisibility } from "./sidebar-storage"
+import {
+  createSidebarStorageRepository,
+  getPinnedDraftIds,
+  getSectionState,
+  getSidebarVisibility,
+  getSidebarWidth,
+  getTrashedDrafts,
+  setSidebarVisibility,
+} from "./sidebar-storage"
 
 beforeEach(() => {
   localStorage.clear()
@@ -11,6 +19,19 @@ beforeEach(() => {
 })
 
 describe("account-scoped sidebar storage", () => {
+  it("keeps account and anonymous repositories in separate versioned scopes", () => {
+    const account = createSidebarStorageRepository({ kind: "account", id: "account-a" })
+    const anonymous = createSidebarStorageRepository({ kind: "anonymous", id: "anonymous-a" })
+
+    account.write("pinnedDraftIds", ["account-draft"])
+    anonymous.write("pinnedDraftIds", ["anonymous-draft"])
+
+    expect(account.read("pinnedDraftIds", [])).toEqual(["account-draft"])
+    expect(anonymous.read("pinnedDraftIds", [])).toEqual(["anonymous-draft"])
+    expect(localStorage.getItem("underleaf:sidebar-favorites:v2:account:account-a")).toBe(JSON.stringify(["account-draft"]))
+    expect(localStorage.getItem("underleaf:sidebar-favorites:v2:anonymous:anonymous-a")).toBe(JSON.stringify(["anonymous-draft"]))
+  })
+
   it("does not show a previous browser user's unscoped pins, trash, or expansion state", () => {
     localStorage.setItem("underleaf:sidebar-favorites", JSON.stringify(["private-draft"]))
     localStorage.setItem("underleaf:sidebar-trash", JSON.stringify([{ id: "private-draft" }]))
@@ -51,6 +72,52 @@ describe("account-scoped sidebar storage", () => {
     setSidebarVisibility(true)
     expect(getSidebarVisibility()).toBe(true)
     expect(localStorage.getItem("underleaf:show-home-sidebar:v2:anonymous:anonymous-a")).toBe("true")
+  })
+
+  it("rejects malformed scoped payloads instead of returning unchecked values", () => {
+    localStorage.setItem("underleaf:sidebar-favorites:v2:account:account-a", JSON.stringify({ ids: ["wrong-shape"] }))
+    localStorage.setItem("underleaf:sidebar-trash:v2:account:account-a", JSON.stringify([{ id: "draft", deletedAt: "not-a-time" }]))
+    localStorage.setItem("underleaf:sidebar-sections:v2:account:account-a", JSON.stringify({ favorites: "open" }))
+    localStorage.setItem("underleaf:sidebar-width:v2:account:account-a", JSON.stringify("not-a-width"))
+
+    expect(getPinnedDraftIds()).toEqual([])
+    expect(getTrashedDrafts()).toEqual([])
+    expect(getSectionState("favorites", true)).toBe(true)
+    expect(getSidebarWidth()).toBe(260)
+  })
+
+  it("migrates all available anonymous legacy values once and ignores later unscoped writes", () => {
+    useAuthStore.setState({ user: null, effectiveUserId: "anonymous-a" })
+    localStorage.setItem("underleaf:sidebar-favorites", JSON.stringify(["before-marker"]))
+    localStorage.setItem("underleaf:sidebar-width", "380")
+
+    expect(getPinnedDraftIds()).toEqual(["before-marker"])
+    expect(localStorage.getItem("underleaf:sidebar-storage:migration")).toBe("v2")
+
+    localStorage.setItem("underleaf:sidebar-favorites", JSON.stringify(["after-marker"]))
+    localStorage.setItem("underleaf:sidebar-width", "400")
+    expect(getPinnedDraftIds()).toEqual(["before-marker"])
+    expect(getSidebarWidth()).toBe(380)
+  })
+
+  it("falls back when storage is unavailable and remains safe during SSR", () => {
+    const unavailableStorage = {
+      getItem: () => { throw new Error("storage unavailable") },
+      setItem: () => { throw new Error("storage unavailable") },
+      removeItem: () => { throw new Error("storage unavailable") },
+    }
+    const repository = createSidebarStorageRepository({ kind: "account", id: "account-a" }, unavailableStorage)
+    expect(repository.read("pinnedDraftIds", ["fallback"])).toEqual(["fallback"])
+    expect(() => repository.write("pinnedDraftIds", ["ignored"])).not.toThrow()
+
+    vi.stubGlobal("window", undefined)
+    try {
+      const ssrRepository = createSidebarStorageRepository({ kind: "account", id: "account-a" })
+      expect(ssrRepository.read("sidebarVisibility", true)).toBe(true)
+      expect(() => ssrRepository.write("sidebarVisibility", false)).not.toThrow()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 
