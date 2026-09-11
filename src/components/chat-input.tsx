@@ -1,6 +1,5 @@
-import { useState, useRef, useEffect } from "react"
-import prettyBytes from "pretty-bytes"
-import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PlusIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, CaretDownIcon, LightningIcon, ClockCounterClockwiseIcon } from "@phosphor-icons/react"
+import { useReducer, useState, useRef, useEffect } from "react"
+import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PlusIcon, SquareIcon, XIcon, CaretDownIcon, LightningIcon, ClockCounterClockwiseIcon } from "@phosphor-icons/react"
 import type { ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
 import {
@@ -14,23 +13,25 @@ import {
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import {
-  Attachment,
-  AttachmentGroup,
-  AttachmentMedia,
-  AttachmentContent,
-  AttachmentTitle,
-  AttachmentDescription,
-  AttachmentActions,
-  AttachmentAction,
-} from "@/components/ui/attachment"
-import { useSpeechRecognition } from "@/lib/use-speech-recognition"
 import { cn } from "@/lib/utils"
 import { isImageFile } from "@/lib/validation"
-import { assertImageDecodable } from "@/lib/image-compression"
-import { toast } from "sonner"
+import { AttachmentList } from "@/features/agent-composer/attachment-controls"
+import { useComposerSpeechRecognition } from "@/features/speech/use-speech-recognition"
+import {
+  useAttachmentQueue,
+  toInputAttachments,
+  type InputAttachment,
+  type UploadAttachmentResult,
+} from "@/features/agent-composer/attachment-queue"
+import {
+  composeDictationPreview,
+  composerReducer,
+  createComposerState,
+  createSubmissionCommand,
+  MAX_COMPOSER_CHARS,
+} from "@/features/agent-composer/composer-reducer"
 
-const MAX_CHARS = 100000
+const MAX_CHARS = MAX_COMPOSER_CHARS
 
 const SPEECH_ERROR_HINTS: Record<string, string> = {
   "not-allowed": "Microphone access denied — allow it in your browser and tap to retry",
@@ -43,40 +44,9 @@ const SPEECH_ERROR_HINTS: Record<string, string> = {
   unsupported: "Dictation isn't supported in this browser",
 }
 
-function joinWithSpace(a: string, b: string): string {
-  const parts = [a, b].filter((part) => part.trim().length > 0)
-  if (parts.length === 0) return ""
-  return parts.map((part) => part.trim()).join(" ")
-}
-
-export interface UploadAttachmentResult {
-  url: string
-  contentType?: string
-  size?: number
-}
-
-interface Attachment {
-  id: string
-  file: File
-  status: "ready" | "uploading" | "error"
-  uploadProgress?: number
-  uploadedUrl?: string
-  uploadedContentType?: string
-  uploadedSize?: number
-  uploadError?: string
-}
+export type { InputAttachment, UploadAttachmentResult }
 
 const FILE_ACCEPT = ".pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/bmp,image/tiff"
-
-const MAX_ATTACHMENTS = 10
-const MAX_FILE_SIZE = 8 * 1024 * 1024
-
-export interface InputAttachment {
-  id: string
-  filename: string
-  preview: string
-  contentType: string
-}
 
 interface ChatInputProps {
   /** Return false (or reject) to keep the composer intact for retry. */
@@ -126,11 +96,10 @@ export function ChatInput({
   onUploadAttachment,
   onUploadImage,
 }: ChatInputProps) {
-  const [input, setInput] = useState("")
-  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [composer, dispatchComposer] = useReducer(composerReducer, undefined, createComposerState)
+  const input = composer.input
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const attachmentsCountRef = useRef(0)
   const {
     isSupported,
     isRecording,
@@ -139,128 +108,25 @@ export function ChatInput({
     error: speechError,
     toggle: toggleRecording,
     resetTranscript,
-  } = useSpeechRecognition()
+  } = useComposerSpeechRecognition()
 
-  // Dictation composition state: the textarea value is derived from a base
-  // snapshot (typed before recording started) plus the live transcript.
-  // `dictPausedRef` is set when the user manually edits mid-dictation — the
-  // live preview then freezes and the user's edits win until recording ends.
   const inputLiveRef = useRef(input)
   inputLiveRef.current = input
-  const dictBaseRef = useRef("")
-  const dictPausedRef = useRef(false)
-  const dictActiveRef = useRef(false)
 
   const [isDragging, setIsDragging] = useState(false)
-  const [fileError, setFileError] = useState<string | null>(null)
   const dragCounter = useRef(0)
   const submitInFlightRef = useRef(false)
-
-  const removeAttachment = (id: string) => {
-    attachmentsCountRef.current = Math.max(0, attachmentsCountRef.current - 1)
-    setAttachments((prev) => prev.filter((a) => a.id !== id))
-  }
-
-  const uploadHandler = onUploadAttachment ?? onUploadImage
-  const onUploadAttachmentRef = useRef(uploadHandler)
-  useEffect(() => { onUploadAttachmentRef.current = uploadHandler }, [uploadHandler])
-
-  const uploadAttachment = async (attachment: Attachment) => {
-    if (!onUploadAttachmentRef.current) return
-    setAttachments((prev) => prev.map((a) =>
-      a.id === attachment.id ? { ...a, status: "uploading", uploadProgress: 0, uploadError: undefined } : a,
-    ))
-    try {
-      const res = await onUploadAttachmentRef.current(attachment.file, attachment.id, (pct) => {
-        setAttachments((prev) => prev.map((a) => a.id === attachment.id ? { ...a, uploadProgress: pct } : a))
-      })
-      const url = typeof res === "string" ? res : res.url
-      const uploadedContentType = typeof res === "object" ? res.contentType : undefined
-      const uploadedSize = typeof res === "object" ? res.size : undefined
-      if (!url || url.startsWith("blob:")) throw new Error("The upload did not return a durable image URL")
-      setAttachments((prev) => prev.map((a) => a.id === attachment.id
-        ? { ...a, status: "ready", uploadProgress: undefined, uploadedUrl: url, uploadedContentType, uploadedSize }
-        : a,
-      ))
-    } catch (error) {
-      setAttachments((prev) => prev.map((a) => a.id === attachment.id
-        ? { ...a, status: "error", uploadProgress: undefined, uploadError: `${error instanceof Error ? error.message : "Upload failed"}. Select it again to retry.` }
-        : a,
-      ))
-    }
-  }
-
-  const addFiles = 
-    async (files: File[]) => {
-      if (files.length === 0) return
-      if (disabled) return
-
-      if (userPlan === "anonymous") {
-        onAuthRequired?.()
-        return
-      }
-
-      const oversized = files.filter((f) => f.size > MAX_FILE_SIZE)
-      if (oversized.length > 0) {
-        const names = oversized.map((f) => f.name).join(", ")
-        const msg = `File(s) too large (max 8MB): ${names}`
-        setFileError(msg)
-        toast.error(msg)
-      }
-
-      const validFiles = files.filter((f) => f.size <= MAX_FILE_SIZE)
-      if (validFiles.length === 0) return
-
-      const availableSlots = MAX_ATTACHMENTS - attachmentsCountRef.current
-      if (availableSlots <= 0) {
-        const msg = `Too many files: max ${MAX_ATTACHMENTS}, have ${attachmentsCountRef.current}`
-        setFileError(msg)
-        toast.error(msg)
-        return
-      }
-
-      const filesToProcess = validFiles.slice(0, availableSlots)
-      if (validFiles.length > availableSlots) {
-        const msg = `Only ${availableSlots} file(s) could be added (max ${MAX_ATTACHMENTS})`
-        setFileError(msg)
-        toast.error(msg)
-      }
-
-      // Reserve slots synchronously before async decoding to prevent race conditions
-      attachmentsCountRef.current += filesToProcess.length
-
-      // Native HEIC support only: files the browser can't decode (e.g. HEIC
-      // in non-Safari browsers) are rejected here with a clear message.
-      const decodableFiles: File[] = []
-      for (const file of filesToProcess) {
-        try {
-          if (isImageFile(file)) await assertImageDecodable(file)
-          decodableFiles.push(file)
-        } catch (err) {
-          attachmentsCountRef.current = Math.max(0, attachmentsCountRef.current - 1)
-          const msg = err instanceof Error && err.message
-            ? err.message
-            : "This file couldn't be opened in your browser."
-          setFileError(msg)
-          toast.error(msg)
-        }
-      }
-      if (decodableFiles.length === 0) return
-
-      const newAttachments: Attachment[] = decodableFiles.map((file) => ({
-        // The attachment id is also the client upload key. Keep it as a bare
-        // UUID because the upload endpoint uses it for idempotent retries.
-        id: crypto.randomUUID(),
-        file,
-        status: "ready" as const,
-      }))
-
-      setAttachments((prev) => [...prev, ...newAttachments])
-
-      for (const att of newAttachments) {
-        void uploadAttachment(att)
-      }
-    }
+  const {
+    attachments,
+    isAddingFiles,
+    fileError,
+    reportFileError,
+    clearFileError,
+    addFiles,
+    removeAttachment,
+    uploadAttachment,
+    reset: resetAttachments,
+  } = useAttachmentQueue({ disabled, userPlan, onAuthRequired, onUploadAttachment, onUploadImage })
 
   const handleFileChange = 
     async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -313,8 +179,7 @@ export function ChatInput({
 
       if (accepted.length === 0) {
         const msg = "Unsupported file type. The AI agent accepts images and PDFs."
-        setFileError(msg)
-        toast.error(msg)
+        reportFileError(msg)
         return
       }
 
@@ -392,31 +257,13 @@ export function ChatInput({
       return
     }
 
-    if (attachments.some((a) => a.status === "uploading")) return
+    if (isAddingFiles || attachments.some((a) => a.status === "uploading")) return
 
     const uploadedAttachments = attachments.filter((a) => a.status === "ready" && a.uploadedUrl)
 
-    let message = input.trim().slice(0, MAX_CHARS)
-    const inputAttachments: InputAttachment[] = uploadedAttachments.map((attachment) => {
-      const rawType = attachment.uploadedContentType || attachment.file.type
-      const contentType = (rawType === "image/heic" || rawType === "image/heif") ? "image/jpeg" : rawType
-      return {
-        id: attachment.id,
-        filename: attachment.file.name,
-        preview: attachment.uploadedUrl!,
-        contentType,
-      }
-    })
-
-    if (!message && inputAttachments.length === 0) return
-
-    if (!message) message = inputAttachments.every((attachment) => attachment.contentType.startsWith("image/"))
-      ? "Please review the attached image."
-      : "Please review the attached file."
-
-    if (message.length > MAX_CHARS) {
-      message = message.slice(0, MAX_CHARS)
-    }
+    const inputAttachments = toInputAttachments(uploadedAttachments)
+    const submission = createSubmissionCommand(input, inputAttachments)
+    if (!submission) return
 
     if (isRecording) {
       toggleRecording()
@@ -439,14 +286,10 @@ export function ChatInput({
     if (!submit) return
     submitInFlightRef.current = true
     try {
-      const accepted = await submit(message, inputAttachments.length > 0 ? inputAttachments : undefined)
+      const accepted = await submit(submission.message, submission.attachments)
       if (accepted === false) return
-      setInput("")
-      attachmentsCountRef.current = 0
-      setAttachments([])
-      dictBaseRef.current = ""
-      dictActiveRef.current = false
-      dictPausedRef.current = false
+      dispatchComposer({ type: "reset" })
+      resetAttachments()
       resetTranscript()
       if (textareaRef.current) textareaRef.current.style.height = "auto"
     } catch {
@@ -457,59 +300,32 @@ export function ChatInput({
     }
   }
 
-  const buildDictationPreview = () => {
-    const dict =
-      transcript +
-      (interimTranscript ? (transcript ? " " : "") + interimTranscript : "")
-    return joinWithSpace(dictBaseRef.current, dict)
-  }
-
   const handleDictationToggle = () => {
     if (isRecording) {
-      dictActiveRef.current = false
+      dispatchComposer({ type: "stop-dictation" })
       toggleRecording()
       return
     }
-    dictBaseRef.current = inputLiveRef.current
-    dictPausedRef.current = false
-    dictActiveRef.current = true
+    dispatchComposer({ type: "begin-dictation", base: inputLiveRef.current })
     resetTranscript()
     toggleRecording()
   }
 
   useEffect(() => {
-    if (!isRecording || !dictActiveRef.current || dictPausedRef.current) return
-    const preview = buildDictationPreview()
+    if (!isRecording || !composer.dictationActive || composer.dictationPaused) return
+    const preview = composeDictationPreview(composer, transcript, interimTranscript)
     if (preview === inputLiveRef.current) return
-    setInput(preview.length > MAX_CHARS ? preview.slice(0, MAX_CHARS) : preview)
-  }, [isRecording, transcript, interimTranscript])
+    dispatchComposer({ type: "set-input", value: preview })
+  }, [composer, isRecording, transcript, interimTranscript])
 
   useEffect(() => {
-    if (!isRecording) {
-      dictBaseRef.current = ""
-      dictPausedRef.current = false
-      dictActiveRef.current = false
-    }
+    if (!isRecording && composer.dictationActive) dispatchComposer({ type: "stop-dictation" })
   }, [isRecording])
 
   const charsRemaining = MAX_CHARS - input.length
   const isNearLimit = charsRemaining < 100
   const selectedPremiumModelId = modelPreference === "gpt-5.4-mini" ? "gpt-5.4-mini" : "gpt-5.6-luna"
   const selectedPremiumModel = MODEL_REGISTRY[selectedPremiumModelId]
-
-  function statusToAttachmentState(status: Attachment["status"]): "idle" | "uploading" | "processing" | "error" | "done" {
-    switch (status) {
-      case "ready": return "done"
-      case "uploading": return "uploading"
-      case "error": return "error"
-    }
-  }
-
-  function fileTypeIcon(file: File) {
-    return file.type === "application/pdf" ? <FileTextIcon className="size-4" /> : <ImageIcon className="size-4" />
-  }
-
-  function fileTypeLabel(file: File): string { return file.type === "application/pdf" ? "PDF" : "Image" }
 
   return (
     <form
@@ -530,51 +346,12 @@ export function ChatInput({
       {fileError && (
         <div role="status" className="text-xs text-destructive px-1 pb-1.5 flex items-center justify-between">
           <span>{fileError}</span>
-          <button type="button" onClick={() => setFileError(null)} className="text-muted-foreground hover:text-foreground">
+          <button type="button" onClick={clearFileError} className="text-muted-foreground hover:text-foreground">
             <XIcon className="size-3" />
           </button>
         </div>
       )}
-      {attachments.length > 0 && (
-        <AttachmentGroup className="mb-2">
-          {attachments.map((att) => (
-            <Attachment key={att.id} state={statusToAttachmentState(att.status)} size="sm">
-              <AttachmentMedia>
-                {fileTypeIcon(att.file)}
-              </AttachmentMedia>
-              <AttachmentContent>
-                <AttachmentTitle>{att.file.name}</AttachmentTitle>
-                <AttachmentDescription>
-                  {att.uploadError
-                    ? att.uploadError
-                    : att.status === "error"
-                    ? att.uploadError
-                    : att.uploadProgress != null
-                      ? `Uploading ${att.uploadProgress}%`
-                      : `Ready · ${fileTypeLabel(att.file)} · ${prettyBytes(att.file.size, { binary: true, maximumFractionDigits: 1 })}`}
-                </AttachmentDescription>
-              </AttachmentContent>
-              <AttachmentActions>
-                {att.status === "error" && (
-                  <AttachmentAction
-                    aria-label={`Retry ${att.file.name}`}
-                    onClick={() => { void uploadAttachment(att) }}
-                  >
-                    Retry
-                  </AttachmentAction>
-                )}
-                <AttachmentAction
-                  aria-label={`Remove ${att.file.name}`}
-                  disabled={att.status === "uploading"}
-                  onClick={() => removeAttachment(att.id)}
-                >
-                  <XIcon weight="regular" className="size-3" />
-                </AttachmentAction>
-              </AttachmentActions>
-            </Attachment>
-          ))}
-        </AttachmentGroup>
-      )}
+      <AttachmentList attachments={attachments} onRetry={(attachment) => { void uploadAttachment(attachment) }} onRemove={removeAttachment} />
       <div className="flex flex-col w-full">
         <div className="relative">
           {isRecording && (
@@ -586,15 +363,15 @@ export function ChatInput({
             onChange={(e) => {
               const value = e.target.value
               if (value.length > MAX_CHARS) return
-              setInput(value)
               if (
                 isRecording &&
-                !dictPausedRef.current &&
+                !composer.dictationPaused &&
                 value !== inputLiveRef.current &&
-                value !== buildDictationPreview()
+                value !== composeDictationPreview(composer, transcript, interimTranscript)
               ) {
-                dictPausedRef.current = true
+                dispatchComposer({ type: "pause-dictation" })
               }
+              dispatchComposer({ type: "set-input", value })
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
@@ -771,6 +548,7 @@ export function ChatInput({
                   type="submit"
                   size="sm"
                   disabled={
+                    isAddingFiles ||
                     attachments.some((a) => a.status === "uploading") ||
                     (!input.trim() && !attachments.some((a) => a.status === "ready" && a.uploadedUrl)) ||
                     disabled
@@ -835,6 +613,7 @@ export function ChatInput({
                 size="sm"
                 disabled={
                   (blockSend && !onQueue) ||
+                  isAddingFiles ||
                   attachments.some((a) => a.status === "uploading") ||
                   (!input.trim() && !attachments.some((a) => a.status === "ready" && a.uploadedUrl)) ||
                   disabled
