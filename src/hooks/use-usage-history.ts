@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { getApiUrl } from "@/lib/api-url"
-import { isDesktop } from "@/lib/desktop-env"
+import { apiClient, ApiError } from "@/lib/api-client"
 import { useAuthStore } from "@/lib/auth-store"
 
 export type UsageDay = {
@@ -45,15 +44,17 @@ export class UsageError extends Error {
 }
 
 async function fetchUsageHistory(): Promise<UsageHistory> {
-  const res = await fetch(getApiUrl("/api/usage/history"), {
-    credentials: isDesktop() ? "include" : "same-origin",
-  })
-  if (!res.ok) {
-    if (res.status === 401) throw new UsageError("Authentication required", 401)
-    if (res.status === 429) throw new UsageError("Rate limited", 429)
-    throw new UsageError(`Server error (${res.status})`, res.status)
+  let data: UsageHistory
+  try {
+    data = await apiClient.usage.history<UsageHistory>()
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 401) throw new UsageError("Authentication required", 401)
+      if (error.status === 429) throw new UsageError("Rate limited", 429)
+      throw new UsageError(`Server error (${error.status})`, error.status)
+    }
+    throw error
   }
-  const data = await res.json() as UsageHistory
   if (!data || !Array.isArray(data.history) || !data.today) {
     throw new UsageError("Invalid response format", 0)
   }

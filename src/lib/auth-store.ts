@@ -5,8 +5,7 @@ import { applyUserOnboardingState } from "@/lib/onboarding"
 import { logger } from "@/lib/client-logger"
 import { captureSentryExceptionDeferred } from "@/lib/report-error"
 import { queryClient } from "@/lib/query-client"
-import { getApiUrl } from "@/lib/api-url"
-import { isDesktop } from "@/lib/desktop-env"
+import { apiClient } from "@/lib/api-client"
 
 export interface User {
   id: string
@@ -42,11 +41,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 
 async function fetchFullUser(): Promise<MeResponse> {
   try {
-    const res = await fetch(getApiUrl("/api/auth/me"), {
-      credentials: isDesktop() ? "include" : "same-origin",
-    })
-    if (!res.ok) return { user: null }
-    return await res.json() as MeResponse
+    return await apiClient.auth.me()
   } catch {
     return { user: null }
   }
@@ -76,10 +71,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   signOut: async () => {
     try {
-      await fetch(getApiUrl("/api/auth/signout"), {
-        method: "POST",
-        credentials: isDesktop() ? "include" : "same-origin",
-      })
+      await apiClient.auth.signOut()
     } catch (err) {
       logger.warn(`[auth] signOut failed: ${err instanceof Error ? err.message : String(err)}`)
       captureSentryExceptionDeferred(err instanceof Error ? err : new Error(String(err)), { context: "signOut" })
