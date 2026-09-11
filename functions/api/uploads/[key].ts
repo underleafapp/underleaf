@@ -1,54 +1,29 @@
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { isRateLimited } from "../utils/rate-limit"
-import { validateAttachmentSignature } from "../agent/media"
 import { withCompensatingR2Write } from "../utils/r2-compensation"
 import type { ApiEnv, ObjectStorageEnv } from "../types/environment"
 import { getLogger } from "../types/context"
-
-const UPLOAD_TYPES = ["draft-image", "chat-image", "chat-attachment"] as const
-type UploadType = (typeof UPLOAD_TYPES)[number]
-const SAFE_IMAGE_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-  "image/avif",
-  "image/bmp",
-  "image/tiff",
-])
-
-const MAX_FILE_SIZE = 20 * 1024 * 1024
-const CLIENT_KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^[a-zA-Z0-9_-]{21}$/i
-
-function isValidUploadType(val: string | null): val is UploadType {
-  return UPLOAD_TYPES.includes(val as UploadType)
-}
-
-function safeContentType(raw: string | undefined): string {
-  const normalized = (raw ?? "").split(";", 1)[0].trim().toLowerCase()
-  return SAFE_IMAGE_TYPES.has(normalized) ? normalized : "application/octet-stream"
-}
-
-// Filenames are embedded into R2 contentDisposition metadata and later echoed
-// back as a response header on GET. Strip anything that could corrupt the
-// stored value or make headers.set() throw on the read path (control
-// characters, quotes), and cap the length so the stored metadata stays sane.
-function sanitizeFilename(raw: string | null): string {
-  const cleaned = (raw ?? "")
-    .replace(/[\x00-\x1f\x7f"]/g, "")
-    .trim()
-    .slice(0, 100)
-  return cleaned || "image"
-}
+import {
+  CLIENT_KEY_RE,
+  UPLOAD_TYPES,
+  buildUploadMetadata,
+  createUploadTarget,
+  findOwnedDraft,
+  findUploadTarget,
+  insertUploadRecord,
+  isValidUploadType,
+  normalizeContentType,
+  safeReadContentType,
+  sanitizeFilename,
+  validateDeclaredContentType,
+  validateUploadSignature,
+  validateUploadSize,
+  validateUploadType,
+  type UploadType,
+} from "./service"
 
 type Env = ApiEnv & ObjectStorageEnv
-
-interface UploadRow {
-  id: string
-  user_id: string
-  r2_key: string
-}
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -74,42 +49,21 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   }
 
   const uploadType = request.headers.get("x-upload-type") ?? ""
-  if (!isValidUploadType(uploadType)) {
-    return json({ error: `Invalid upload type. Must be one of: ${UPLOAD_TYPES.join(", ")}` }, 400, cors)
-  }
+  const uploadTypeFailure = validateUploadType(uploadType)
+  if (uploadTypeFailure || !isValidUploadType(uploadType)) return json({ error: uploadTypeFailure?.message ?? "Invalid upload type" }, uploadTypeFailure?.status ?? 400, cors)
 
   const requestedContentType = request.headers.get("Content-Type") ?? "application/octet-stream"
-  const contentType = requestedContentType.split(";", 1)[0].trim().toLowerCase()
-  // SVG is an active document type and must not be accepted into an app-origin
-  // capability URL. Keep the product's raster image formats explicit rather
-  // than trusting a client-controlled image/* prefix.
-  if (!SAFE_IMAGE_TYPES.has(contentType) && !(uploadType === "chat-attachment" && contentType === "application/pdf")) {
-    return json({ error: "Only supported images and PDF attachments are accepted" }, 415, cors)
-  }
-  // Backstop for native HEIC support: the client transcodes decodable HEIC
-  // to JPEG before uploading, so a raw HEIC here means the client couldn't
-  // handle it — reject instead of storing an undecodable blob.
-  if (contentType.startsWith("image/heic") || contentType.startsWith("image/heif")) {
-    return json({ error: "HEIC/HEIF images are not supported. Please convert to JPEG or PNG before uploading." }, 415, cors)
-  }
-
-  const isChatUpload = uploadType === "chat-attachment" || uploadType === "chat-image"
-  const maxAllowedSize = isChatUpload ? 8 * 1024 * 1024 : MAX_FILE_SIZE
-  const maxAllowedMb = isChatUpload ? 8 : 20
+  const contentType = normalizeContentType(requestedContentType)
+  const contentTypeFailure = validateDeclaredContentType(uploadType, contentType)
+  if (contentTypeFailure) return json({ error: contentTypeFailure.message }, contentTypeFailure.status, cors)
 
   const contentLength = request.headers.get("Content-Length")
-  if (contentLength && parseInt(contentLength, 10) > maxAllowedSize) {
-    return json({ error: `File too large (max ${maxAllowedMb}MB)` }, 413, cors)
-  }
-
   const blob = await request.blob()
-  if (blob.size > maxAllowedSize) {
-    return json({ error: `File too large (max ${maxAllowedMb}MB)` }, 413, cors)
-  }
+  const sizeFailure = validateUploadSize(uploadType, contentLength, blob.size)
+  if (sizeFailure) return json({ error: sizeFailure.message }, sizeFailure.status, cors)
   const signatureBytes = new Uint8Array(await blob.arrayBuffer())
-  if (!validateAttachmentSignature(signatureBytes, contentType)) {
-    return json({ error: "The file contents do not match the declared media type" }, 415, cors)
-  }
+  const signatureFailure = validateUploadSignature(signatureBytes, contentType)
+  if (signatureFailure) return json({ error: signatureFailure.message }, signatureFailure.status, cors)
 
   const rawFilename = request.headers.get("x-filename")
   let decodedFilename = rawFilename ?? ""
@@ -123,52 +77,25 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     draftId = request.headers.get("x-draft-id") ?? ""
     if (!draftId) return json({ error: "Missing x-draft-id header for draft-image upload" }, 400, cors)
 
-    const draft = await env.DB.prepare(
-      "SELECT id FROM drafts WHERE id = ? AND user_id = ?",
-    ).bind(draftId, ownerId).first<{ id: string }>()
-    if (!draft) return json({ error: "Draft not found" }, 404, cors)
+    if (!await findOwnedDraft(env.DB, draftId, ownerId)) return json({ error: "Draft not found" }, 404, cors)
   }
 
   try {
     return await withCompensatingR2Write(env.DATA_BUCKET, async (writes) => {
     // Idempotent: reuse an existing row for the same (owner, type, draft, clientKey)
     // so client retries overwrite the same object instead of orphaning new ones.
-    const existing = await env.DB.prepare(
-      "SELECT id, r2_key FROM uploads WHERE user_id = ? AND type = ? AND (draft_id = ? OR (draft_id IS NULL AND ? IS NULL)) AND client_key = ?"
-    ).bind(ownerId, uploadType, draftId || null, draftId || null, clientKey).first<UploadRow>()
-
-    let serverKey: string
-    let storageKey: string
-    if (existing) {
-      serverKey = existing.id
-      storageKey = existing.r2_key
-    } else {
-      serverKey = crypto.randomUUID()
-      storageKey = uploadType === "chat-image" || uploadType === "chat-attachment"
-        ? `chat-images/${ownerId}/${serverKey}`
-        : `drafts/${ownerId}/${draftId}/images/${serverKey}`
-    }
-
-    const httpMetadata: R2HTTPMetadata = {
-      contentType,
-      contentDisposition: `inline; filename="${filename}"`,
-    }
+    const targetInput = { ownerId, uploadType, draftId, clientKey }
+    const existing = await findUploadTarget(env.DB, targetInput)
+    const target = createUploadTarget(targetInput, existing)
+    let serverKey = target.serverKey
+    let storageKey = target.storageKey
+    const httpMetadata = buildUploadMetadata(contentType, filename)
 
     await env.DATA_BUCKET.put(storageKey, blob, { httpMetadata })
     if (!existing) writes.track(storageKey)
 
     if (!existing) {
-      const insert = await env.DB.prepare(
-        "INSERT OR IGNORE INTO uploads (id, user_id, draft_id, type, client_key, r2_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
-      ).bind(
-        serverKey,
-        ownerId,
-        uploadType === "draft-image" ? draftId : null,
-        uploadType,
-        clientKey,
-        storageKey,
-        Date.now(),
-      ).run()
+      const insert = await insertUploadRecord(env.DB, targetInput, target)
 
       if (insert.meta.changes !== 1) {
         // Lost a race with a concurrent upload for the same client key: the
@@ -177,9 +104,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
         // winner's object so the latest content wins and future retries
         // converge on the same key.
         await writes.rollback()
-        const winner = await env.DB.prepare(
-          "SELECT id, r2_key FROM uploads WHERE user_id = ? AND type = ? AND (draft_id = ? OR (draft_id IS NULL AND ? IS NULL)) AND client_key = ?"
-        ).bind(ownerId, uploadType, draftId || null, draftId || null, clientKey).first<UploadRow>()
+        const winner = await findUploadTarget(env.DB, targetInput)
         if (!winner) {
           logger.error("Upload row insert ignored but no matching row found", { serverKey, ownerId, uploadType })
           return json({ error: "Internal server error" }, 500, cors)
@@ -217,7 +142,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
     const row = await env.DB.prepare(
       "SELECT id, user_id, r2_key FROM uploads WHERE id = ?"
-    ).bind(key).first<UploadRow>()
+    ).bind(key).first<{ id: string; user_id: string; r2_key: string }>()
     if (!row) return json({ error: "File not found" }, 404, cors)
 
     // Authenticated callers may only read their own uploads. Anonymous access
@@ -234,7 +159,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       // Do not reflect arbitrary R2 metadata into a browser-executable MIME
       // type. Existing rows created before the SVG restriction are served as
       // downloads until they are replaced with a safe raster upload.
-      "Content-Type": safeContentType(obj.httpMetadata?.contentType),
+      "Content-Type": safeReadContentType(obj.httpMetadata?.contentType),
       "Cache-Control": "private, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
@@ -251,7 +176,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     } catch {
       headers.set("x-filename", encodeURIComponent(filename))
     }
-    if (safeContentType(obj.httpMetadata?.contentType) === "application/octet-stream") {
+    if (safeReadContentType(obj.httpMetadata?.contentType) === "application/octet-stream") {
       headers.set("Content-Disposition", `attachment; filename="${filename}"`)
     }
 
