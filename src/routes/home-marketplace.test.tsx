@@ -6,7 +6,7 @@ import {
   mockListMarketplaceTemplates,
   renderHome,
   resetHomeTestState,
-} from "./home-test-harness"
+} from "./-home-test-harness"
 
 beforeEach(resetHomeTestState)
 
