@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest"
-import { ElectronSnapshotRepository } from "./snapshot-repository"
+import { describe, expect, it, vi } from "vitest"
+import { ApiError } from "@/lib/api-client"
+import { logger } from "@/lib/client-logger"
+import { CloudSnapshotRepository, ElectronSnapshotRepository } from "./snapshot-repository"
+import type { DraftApiClient } from "@/lib/draft-api-client"
 import { ElectronDocumentPathService } from "./electron-document-path"
 import type { ElectronDocumentFilePort } from "./electron-file-port"
 
@@ -49,5 +52,17 @@ describe("snapshot repositories", () => {
     expect(first).not.toBe("")
     expect(second).not.toBe("")
     await expect(repository.load(draftId)).resolves.toHaveLength(2)
+  })
+
+  it("logs a non-retryable cloud rejection once", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {})
+    const api = {
+      saveSnapshot: vi.fn().mockRejectedValue(new ApiError("Rejected", 400, { code: "INVALID_SNAPSHOT" })),
+    } as unknown as DraftApiClient
+    const repository = new CloudSnapshotRepository(api)
+
+    await expect(repository.save("doc-cloud", data, { type: "manual_save" })).resolves.toBe("")
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
   })
 })

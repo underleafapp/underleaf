@@ -1,7 +1,8 @@
 import { logger } from "@/lib/client-logger"
 import { markPerformance, measurePerformance } from "@/lib/performance"
 import { DocumentStorageError, type DocumentRepository, type DraftMeta, type DraftMetaListOptions, type DraftMetadataPatch, type LoadDocumentV2Options, type LoadDocumentV2Result, type SaveDocumentV2Options } from "./document-storage-types"
-import { apiHeaders, fetchDocumentSave, getApiUrl } from "./cloud-document-transport"
+import { ApiError } from "@/lib/api-client"
+import { draftApiClient, type DraftApiClient } from "@/lib/draft-api-client"
 import { KeyedOperationQueue } from "./operation-queue"
 import { CloudSnapshotRepository, type SnapshotRepository } from "./snapshot-repository"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "./schema"
@@ -31,7 +32,10 @@ export class CloudDocumentRepository implements DocumentRepository {
   readonly snapshots: SnapshotRepository
   private readonly saves = new KeyedOperationQueue<string>()
 
-  constructor(snapshotRepository: SnapshotRepository = new CloudSnapshotRepository()) {
+  constructor(
+    snapshotRepository: SnapshotRepository = new CloudSnapshotRepository(),
+    private readonly api: DraftApiClient = draftApiClient,
+  ) {
     this.snapshots = snapshotRepository
   }
 
@@ -47,31 +51,19 @@ export class CloudDocumentRepository implements DocumentRepository {
         }, { once: true })
       })
       try {
-        const response = await fetch(getApiUrl(`/api/drafts/${id}`), {
-          headers: apiHeaders(),
-          credentials: "same-origin",
-          signal: options.signal,
-        })
-        if (response.status === 404) {
+        const body = await this.api.load(id, { signal: options.signal })
+        return parseCloudDocument(body, id)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
           if (options.retryNotFound && attempt < 2) {
-            lastError = new DocumentStorageError("Document is not readable yet", response)
+            lastError = new DocumentStorageError("Document is not readable yet", error)
             continue
           }
           return { ok: false, reason: "not-found" }
         }
-        if (!response.ok) {
-          const errorBody = await response.json().catch(() => ({})) as Record<string, unknown>
-          if (response.status === 415 || errorBody.code === "UNSUPPORTED_LEGACY_FORMAT") {
-            return { ok: false, reason: "legacy-format" }
-          }
-          lastError = new DocumentStorageError(
-            (errorBody.error as string) || `Failed to load document (${response.status})`,
-            response,
-          )
-          continue
+        if (error instanceof ApiError && (error.status === 415 || error.code === "UNSUPPORTED_LEGACY_FORMAT")) {
+          return { ok: false, reason: "legacy-format" }
         }
-        return parseCloudDocument(await response.json() as Record<string, unknown>, id)
-      } catch (error) {
         lastError = error
       }
     }
@@ -101,29 +93,25 @@ export class CloudDocumentRepository implements DocumentRepository {
       const payloadBytes = new TextEncoder().encode(body).byteLength
       markPerformance("underleaf.save-start", { payloadBytes, validationMs, serializationMs, nodeCount: document.content.length })
       const saveStarted = typeof performance !== "undefined" ? performance.now() : 0
-      const response = await fetchDocumentSave(getApiUrl(`/api/drafts/${document.id}`), {
-        method: "PUT",
-        headers: apiHeaders(),
-        credentials: "same-origin",
-        body,
-        signal,
-        ...(options.keepalive && new Blob([body]).size <= MAX_DOCUMENT_BODY_BYTES ? { keepalive: true } : {}),
-      })
-      if (!response.ok) {
-        const errorBody = await response.json().catch(() => ({})) as Record<string, unknown>
-        const code = typeof errorBody.code === "string" ? errorBody.code : undefined
-        if (response.status === 409) {
+      let data: { version: number }
+      try {
+        data = await this.api.save(document.id, { ...snapshotData, clientVersion, mutationId }, {
+          signal,
+          keepalive: options.keepalive && new Blob([body]).size <= MAX_DOCUMENT_BODY_BYTES,
+        })
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
           throw new DocumentStorageError(
             "This document was modified by someone else. Choose how to recover your local changes.",
-            response,
-            code,
+            error,
+            error.code,
+            error.traceId,
           )
         }
-        throw new DocumentStorageError((errorBody.error as string) || `Failed to save document (${response.status})`, response, code)
-      }
-      const data = await response.json().catch(() => ({})) as { version?: number }
-      if (typeof data.version !== "number") {
-        throw new DocumentStorageError("Server save succeeded but response was missing valid version", response)
+        if (error instanceof ApiError) {
+          throw new DocumentStorageError(error.message, error, error.code, error.traceId)
+        }
+        throw error
       }
       const durationMs = saveStarted > 0 ? Math.round(performance.now() - saveStarted) : null
       markPerformance("underleaf.save-complete", { durationMs, payloadBytes, validationMs, serializationMs, nodeCount: document.content.length })
@@ -133,12 +121,13 @@ export class CloudDocumentRepository implements DocumentRepository {
   }
 
   async listMetas(options: DraftMetaListOptions = {}): Promise<DraftMeta[]> {
-    const url = new URL(getApiUrl("/api/drafts"), typeof window !== "undefined" ? window.location.origin : undefined)
-    if (options.includeTrashed) url.searchParams.set("includeTrash", "true")
-    if (options.trashedOnly) url.searchParams.set("trash", "only")
-    const response = await fetch(url.toString(), { headers: apiHeaders(), credentials: "same-origin" })
-    if (!response.ok) return []
-    const data = await response.json() as { drafts?: unknown[] }
+    let data: { drafts: unknown[] }
+    try {
+      data = await this.api.list(options)
+    } catch (error) {
+      if (error instanceof ApiError) return []
+      throw error
+    }
     return (data.drafts ?? [])
       .map(mapDraftMeta)
       .filter((draft): draft is DraftMeta => draft !== null)
@@ -148,30 +137,22 @@ export class CloudDocumentRepository implements DocumentRepository {
   async updateMetadata({ ids, starred, trashed }: DraftMetadataPatch): Promise<void> {
     const uniqueIds = [...new Set(ids.filter((id) => typeof id === "string" && id.length > 0))]
     if (uniqueIds.length === 0 || (starred === undefined && trashed === undefined)) return
-    const response = await fetch(getApiUrl("/api/drafts/metadata"), {
-      method: "PATCH",
-      headers: apiHeaders(),
-      credentials: "same-origin",
-      body: JSON.stringify({ ids: uniqueIds, starred, trashed }),
-    })
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({})) as Record<string, unknown>
-      throw new DocumentStorageError(
-        typeof body.error === "string" ? body.error : `Failed to update document metadata (${response.status})`,
-        response,
-      )
+    try {
+      await this.api.updateMetadata({ ids: uniqueIds, starred, trashed })
+    } catch (error) {
+      if (error instanceof ApiError) throw new DocumentStorageError(error.message, error, error.code, error.traceId)
+      throw error
     }
   }
 
   async deleteMany(ids: string[]): Promise<void> {
     const uniqueIds = [...new Set(ids.filter((id) => typeof id === "string" && id.length > 0))]
     if (uniqueIds.length === 0) return
-    const response = await fetch(getApiUrl("/api/drafts"), {
-      method: "DELETE",
-      headers: apiHeaders(),
-      credentials: "same-origin",
-      body: JSON.stringify({ ids: uniqueIds }),
-    })
-    if (!response.ok) throw new DocumentStorageError(`Failed to delete document(s) (${response.status})`, response)
+    try {
+      await this.api.deleteMany(uniqueIds)
+    } catch (error) {
+      if (error instanceof ApiError) throw new DocumentStorageError(error.message, error, error.code, error.traceId)
+      throw error
+    }
   }
 }

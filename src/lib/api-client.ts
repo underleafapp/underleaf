@@ -26,6 +26,10 @@ export class ApiError extends Error {
 export interface ApiRequestOptions extends RequestInit {
   /** Override the default web/desktop cookie policy for a request. */
   credentials?: RequestCredentials
+  /** Injectable fetch keeps the transport contract deterministic in tests. */
+  fetchImpl?: typeof fetch
+  /** Avoid consuming an intentionally empty response body. */
+  skipBody?: boolean
 }
 
 function defaultCredentials(): RequestCredentials {
@@ -41,7 +45,12 @@ async function decodeBody(response: Response): Promise<unknown> {
   if (typeof candidate.text !== "function") {
     return typeof candidate.json === "function" ? await candidate.json() : undefined
   }
-  const text = await candidate.text()
+  let text: string
+  try {
+    text = await candidate.text()
+  } catch {
+    return undefined
+  }
   if (!text) return undefined
   try {
     return JSON.parse(text) as unknown
@@ -56,11 +65,12 @@ async function decodeBody(response: Response): Promise<unknown> {
  * decoding while leaving domain response validation to each client method.
  */
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const response = await fetch(getApiUrl(path), {
-    ...options,
+  const { fetchImpl = fetch, skipBody = false, ...requestOptions } = options
+  const response = await fetchImpl(getApiUrl(path), {
+    ...requestOptions,
     credentials: options.credentials ?? defaultCredentials(),
   })
-  const body = await decodeBody(response)
+  const body = skipBody && response.ok ? undefined : await decodeBody(response)
   const traceId = response.headers?.get("x-trace-id") ?? undefined
   if (!response.ok) {
     const problem = body && typeof body === "object" ? body as ApiProblem : {}

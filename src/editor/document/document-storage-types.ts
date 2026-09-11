@@ -13,12 +13,17 @@ export {
 export class DocumentStorageError extends Error {
   public readonly status?: number
   public readonly code?: string
+  public readonly traceId?: string
 
-  constructor(message: string, public readonly cause?: unknown, code?: string) {
+  constructor(message: string, public readonly cause?: unknown, code?: string, traceId?: string) {
     super(message)
     this.name = "DocumentStorageError"
-    this.status = typeof Response !== "undefined" && cause instanceof Response ? cause.status : undefined
-    this.code = code
+    const metadata = cause && typeof cause === "object" ? cause as { status?: unknown; code?: unknown; traceId?: unknown } : null
+    this.status = typeof Response !== "undefined" && cause instanceof Response
+      ? cause.status
+      : typeof metadata?.status === "number" ? metadata.status : undefined
+    this.code = code ?? (typeof metadata?.code === "string" ? metadata.code : undefined)
+    this.traceId = traceId ?? (typeof metadata?.traceId === "string" ? metadata.traceId : undefined)
   }
 }
 export type DocumentSnapshotType = "manual_save" | "auto_save"
