@@ -6,6 +6,12 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { logger } from "@/lib/client-logger"
 import { ensurePdfjsWorker } from "@/lib/pdfjs-setup"
+import {
+  computePdfWindowLayout,
+  PDF_PAGE_WINDOW_BUFFER,
+  PDF_SMALL_DOCUMENT_PAGE_COUNT,
+} from "@/features/pdf-viewer/page-layout"
+import { scaleFromPinch, scaleFromWheel } from "@/features/pdf-viewer/zoom-controller"
 import "react-pdf/dist/Page/AnnotationLayer.css"
 import "react-pdf/dist/Page/TextLayer.css"
 
@@ -25,68 +31,10 @@ export interface PdfViewerProps {
 
 // Render every page below this count. Above it we window to keep the DOM and
 // canvas memory bounded no matter how large the compiled PDF is.
-const SMALL_DOC_PAGES = 3
-const WINDOW_BUFFER = 1
 const MAX_RENDER_DPR = 1.5
-const PAGE_GAP = 16
-const PAGE_PADDING = 16
-const PAGE_ASPECT_RATIO = 1.4142
 // If the first page never reports a render (a silent stall, not an error),
 // fall back to a ready state so the preview never hangs in a loading state.
 const FIRST_PAGE_RENDER_TIMEOUT_MS = 5000
-
-interface WindowLayout {
-  start: number
-  end: number
-  topOffset: number
-  bottomOffset: number
-}
-
-function computeLayout(scrollTop: number, viewportHeight: number, numPages: number, pageWidth: number, pageHeights: number[]): WindowLayout {
-  const heightAt = (i: number) => {
-    const measured = pageHeights[i]
-    return measured && measured > 0 ? measured : pageWidth * PAGE_ASPECT_RATIO
-  }
-
-  // top[i] = top edge of page i within the content column (excluding the
-  // container's top padding); total = height of the full column, including the
-  // margin below every page except the last.
-  const top: number[] = new Array(numPages)
-  const heights: number[] = new Array(numPages)
-  let cursor = 0
-  for (let i = 0; i < numPages; i++) {
-    heights[i] = heightAt(i)
-    top[i] = cursor
-    cursor += heights[i] + (i < numPages - 1 ? PAGE_GAP : 0)
-  }
-  const total = cursor
-
-  let start = 0
-  for (let i = 0; i < numPages; i++) {
-    if (top[i] + heights[i] > scrollTop - PAGE_PADDING - PAGE_GAP) {
-      start = i
-      break
-    }
-    start = i + 1
-  }
-
-  const viewportBottom = scrollTop + viewportHeight
-  let end = start
-  for (let i = start; i < numPages; i++) {
-    if (top[i] > viewportBottom + PAGE_GAP) break
-    end = i
-  }
-
-  start = Math.max(0, start - WINDOW_BUFFER)
-  end = Math.min(numPages - 1, end + WINDOW_BUFFER)
-  if (end < start) end = start
-  if (scrollTop <= PAGE_PADDING) start = 0
-
-  const topOffset = start === 0 ? 0 : top[start]
-  const windowEnd = top[end] + heights[end]
-  const bottomOffset = Math.max(0, total - windowEnd)
-  return { start, end, topOffset, bottomOffset }
-}
 
 export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResize = true, onLoadError, onDocumentReady, onPageCountChange, renderTextLayer = true, renderAnnotationLayer = true }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>()
@@ -156,8 +104,8 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
       const num = numPagesRef.current
       const pw = pageWidthRef.current
       if (!el || !num || !pw) return
-      if (num <= SMALL_DOC_PAGES) return
-      const layout = computeLayout(el.scrollTop, el.clientHeight, num, pw, pageHeightsRef.current)
+      if (num <= PDF_SMALL_DOCUMENT_PAGE_COUNT) return
+      const layout = computePdfWindowLayout(el.scrollTop, el.clientHeight, num, pw, pageHeightsRef.current)
       setWindowRange((prev) =>
         prev && prev.start === layout.start && prev.end === layout.end ? prev : { start: layout.start, end: layout.end },
       )
@@ -244,9 +192,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
       if (!pinchEnabledRef.current) return
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
-      const factor = e.deltaY > 0 ? 1 / 1.03 : 1.03
-      const next = Math.max(0.25, Math.min(5, scaleRef.current * factor))
-      onScaleChange?.(Math.round(next * 100) / 100)
+      onScaleChange?.(scaleFromWheel(scaleRef.current, e.deltaY))
     }
     el.addEventListener("wheel", onWheel, { passive: false })
     return () => el.removeEventListener("wheel", onWheel)
@@ -278,8 +224,8 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     setLoadFailed(false)
     pageHeightsRef.current = []
     pageRefs.current = []
-    if (count > SMALL_DOC_PAGES) {
-      setWindowRange({ start: 0, end: Math.min(count - 1, WINDOW_BUFFER) })
+    if (count > PDF_SMALL_DOCUMENT_PAGE_COUNT) {
+      setWindowRange({ start: 0, end: Math.min(count - 1, PDF_PAGE_WINDOW_BUFFER) })
     } else {
       setWindowRange(null)
     }
@@ -335,9 +281,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
         e.touches[0].clientX - e.touches[1].clientX,
         e.touches[0].clientY - e.touches[1].clientY
       )
-      const ratio = Math.max(dist, 1) / pinchRef.current.initialDist
-      const newScale = Math.max(0.25, Math.min(5, Math.round(pinchRef.current.initialScale * ratio * 100) / 100))
-      onScaleChange?.(newScale)
+      onScaleChange?.(scaleFromPinch(pinchRef.current.initialScale, pinchRef.current.initialDist, dist))
     }
   }
 
@@ -377,7 +321,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     )
   }
 
-  const windowed = numPages && numPages > SMALL_DOC_PAGES && windowRange !== null
+  const windowed = numPages && numPages > PDF_SMALL_DOCUMENT_PAGE_COUNT && windowRange !== null
   // Visual bridge between zoom ticks and the committed canvas size: pages are
   // laid out at committedScale while the latest scale paints via this
   // transform. Fully state-driven — no imperative DOM writes that could get

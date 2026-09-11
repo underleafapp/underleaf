@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react"
+import { createPageLifecyclePort } from "@/lib/browser-ports"
 
 export interface DocumentPageLifecycleOptions {
   hasPendingChanges: () => boolean
@@ -31,7 +32,7 @@ export function useDocumentPageLifecycle(options: DocumentPageLifecycleOptions):
       if (document.hidden) runFlush()
     }
 
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+    const handleBeforeUnload = (event: Event) => {
       const current = optionsRef.current
       if (!current.hasPendingChanges()) return
       const keepalive = current.canUseKeepalive()
@@ -39,8 +40,9 @@ export function useDocumentPageLifecycle(options: DocumentPageLifecycleOptions):
       // already-running non-keepalive save, which cannot be made reliable
       // after navigation starts.
       if (!keepalive || current.isSaveInFlight()) {
-        event.preventDefault()
-        event.returnValue = ""
+        const beforeUnloadEvent = event as BeforeUnloadEvent
+        beforeUnloadEvent.preventDefault()
+        beforeUnloadEvent.returnValue = ""
       }
       current.cancelScheduledSave()
       void current.flush({ keepalive, flush: true })
@@ -48,19 +50,20 @@ export function useDocumentPageLifecycle(options: DocumentPageLifecycleOptions):
 
     const handleOnline = () => optionsRef.current.onOnline?.()
 
-    document.addEventListener("visibilitychange", handleVisibility)
-    window.addEventListener("beforeunload", handleBeforeUnload)
-    window.addEventListener("pagehide", runFlush)
-    window.addEventListener("online", handleOnline)
+    const lifecycle = createPageLifecyclePort()
+    const unsubscribeVisibility = lifecycle.subscribe("visibilitychange", handleVisibility)
+    const unsubscribeBeforeUnload = lifecycle.subscribe("beforeunload", handleBeforeUnload)
+    const unsubscribePagehide = lifecycle.subscribe("pagehide", runFlush)
+    const unsubscribeOnline = lifecycle.subscribe("online", handleOnline)
 
     return () => {
       // A component unmount is a document lifecycle boundary too. Use the
       // same bounded keepalive decision as pagehide, then remove listeners.
       runFlush()
-      document.removeEventListener("visibilitychange", handleVisibility)
-      window.removeEventListener("beforeunload", handleBeforeUnload)
-      window.removeEventListener("pagehide", runFlush)
-      window.removeEventListener("online", handleOnline)
+      unsubscribeVisibility()
+      unsubscribeBeforeUnload()
+      unsubscribePagehide()
+      unsubscribeOnline()
     }
   }, [])
 }

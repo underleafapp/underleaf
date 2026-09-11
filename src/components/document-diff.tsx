@@ -32,6 +32,7 @@ import {
   type DiffTextToken,
   type DocumentMetadataChange,
 } from "@/editor/document/diff"
+import { reduceDiffNavigation } from "@/features/document-diff/navigation"
 import { useDocumentStore } from "@/editor/document/store"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -395,7 +396,8 @@ export function DocumentDiff({ editor, documentId, filePath, active = true }: Do
   const [error, setError] = React.useState<string | null>(null)
   const [refreshIndex, setRefreshIndex] = React.useState(0)
   const [viewMode, setViewMode] = React.useState<"unified" | "split">("unified")
-  const [activeHunkIndex, setActiveHunkIndex] = React.useState(0)
+  const [diffNavigation, dispatchDiffNavigation] = React.useReducer(reduceDiffNavigation, { activeIndex: 0 })
+  const activeHunkIndex = diffNavigation.activeIndex
 
   React.useEffect(() => {
     if (!active || !snapshotKey) return
@@ -434,6 +436,10 @@ export function DocumentDiff({ editor, documentId, filePath, active = true }: Do
   const selectedSnapshot = snapshots.find((snapshot) => snapshot.id === selectedSnapshotId)
   const diff = selectedSnapshot ? createDocumentDiff(currentData, selectedSnapshot.data) : null
 
+  React.useEffect(() => {
+    dispatchDiffNavigation({ type: "reset", count: diff?.changes.length ?? 0 })
+  }, [diff?.changes.length, selectedSnapshotId])
+
   const handleJumpToEditor = React.useCallback((blockId: string) => {
     const el = document.querySelector(`[data-block-id="${blockId}"]`) || document.getElementById(blockId)
     if (el) {
@@ -445,9 +451,9 @@ export function DocumentDiff({ editor, documentId, filePath, active = true }: Do
 
   const nextHunk = () => {
     if (diff?.changes.length) {
-      const next = (activeHunkIndex + 1) % diff.changes.length
-      setActiveHunkIndex(next)
-      const target = diff.changes[next]
+      const nextState = reduceDiffNavigation(diffNavigation, { type: "next", count: diff.changes.length })
+      dispatchDiffNavigation({ type: "next", count: diff.changes.length })
+      const target = diff.changes[nextState.activeIndex]
       if (target) {
         document.querySelector(`[data-testid="diff-block-${target.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" })
       }
@@ -456,9 +462,9 @@ export function DocumentDiff({ editor, documentId, filePath, active = true }: Do
 
   const prevHunk = () => {
     if (diff?.changes.length) {
-      const prev = (activeHunkIndex - 1 + diff.changes.length) % diff.changes.length
-      setActiveHunkIndex(prev)
-      const target = diff.changes[prev]
+      const previousState = reduceDiffNavigation(diffNavigation, { type: "previous", count: diff.changes.length })
+      dispatchDiffNavigation({ type: "previous", count: diff.changes.length })
+      const target = diff.changes[previousState.activeIndex]
       if (target) {
         document.querySelector(`[data-testid="diff-block-${target.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" })
       }

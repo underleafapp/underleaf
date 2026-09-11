@@ -7,6 +7,10 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card"
+import {
+  normalizedOutlineId,
+  scrollToOutlineTarget,
+} from "@/features/document-outline/outline"
 
 export type TOCItemType = {
   title: React.ReactNode
@@ -34,9 +38,7 @@ const TOC_ITEM_HEIGHT = 40
 const TOC_OVERSCAN = 8
 const MINIMAP_INDICATOR_LIMIT = 128
 
-function normalizedId(url: string) {
-  return url.replace(/^#/, "")
-}
+const normalizedId = normalizedOutlineId
 
 function isActiveItem(item: TOCItemType, activeHeading: string | null) {
   return item.url === `#${activeHeading}` || normalizedId(item.url) === activeHeading
@@ -335,20 +337,5 @@ export function scrollToHeading(url: string) {
       // ignore
     }
   }
-  const rawId = url.replace(/^#/, "")
-  const element =
-    document.getElementById(rawId) ||
-    document.getElementById(`block-${rawId}`) ||
-    document.getElementById(`heading-${rawId}`) ||
-    (document.querySelector(`[data-block-id="${rawId}"]`) as HTMLElement | null)
-
-  if (element) {
-    const reduceMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    element.scrollIntoView({
-      behavior: reduceMotion ? "auto" : "smooth",
-      block: "start",
-    })
-  }
+  scrollToOutlineTarget(url)
 }

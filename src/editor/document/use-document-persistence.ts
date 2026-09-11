@@ -3,6 +3,7 @@ import type { PlateEditor } from "platejs/react"
 import { toast } from "sonner"
 
 import { logger } from "@/lib/client-logger"
+import { createOnlinePort } from "@/lib/browser-ports"
 import { captureSentryExceptionDeferred } from "@/lib/report-error"
 import { markPerformance } from "@/lib/performance"
 import {
@@ -49,8 +50,10 @@ export interface UseDocumentPersistenceResult extends UseDocumentAutosaveResult 
   pageLifecycle: DocumentPageLifecycleOptions
 }
 
+const browserOnlinePort = createOnlinePort()
+
 function isOffline(): boolean {
-  return typeof navigator !== "undefined" && navigator.onLine === false
+  return !browserOnlinePort.isOnline()
 }
 
 function failureKind(error: unknown): "retryable" | "offline" | "conflict" | "fatal" {
