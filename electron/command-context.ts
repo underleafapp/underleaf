@@ -1,6 +1,8 @@
 import { realpathSync } from "node:fs"
 import path from "node:path"
 import type { CodeRunManager } from "./code-run.ts"
+import type { CodeRunService } from "./code-run-service.ts"
+import type { CapabilityFileService } from "./file-service.ts"
 import type { DesktopEventChannel, DesktopEventPayload } from "../src/lib/desktop-contract.ts"
 
 export interface FileSystemPort {
@@ -77,10 +79,14 @@ export interface OpenFilePort {
 
 export interface CommandContext {
   fs: FileSystemPort
+  /** Capability-scoped filesystem for new handlers; `fs` is legacy bridge compatibility. */
+  fileService?: CapabilityFileService
   dialogs: DialogPort
   system: SystemPort
   pty: PtyPort
   runs: CodeRunManager
+  /** New lifecycle-aware service; `runs` remains for legacy direct callers. */
+  codeRuns?: CodeRunService
   send: <C extends DesktopEventChannel>(channel: C, payload?: DesktopEventPayload<C>) => void
   updater: UpdaterPort
   theme: ThemePort

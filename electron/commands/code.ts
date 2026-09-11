@@ -39,7 +39,8 @@ export function runCodeBlock(
   const workspace = runWorkspaceFor(ctx, args?.draftId, blockId)
   const { filePath, command } = formatRunCommand(language, code, argString, workspace.dir, workspace.name)
   const runId = randomUUID()
-  ctx.runs.start({
+  const runs = ctx.codeRuns ?? ctx.runs
+  runs.start({
     runId,
     cwd: workspace.dir,
     command,
@@ -62,7 +63,11 @@ export function runCodeBlock(
 }
 
 export function killCodeBlockRun(ctx: CommandContext): void {
-  ctx.runs.kill()
+  if (ctx.codeRuns) {
+    ctx.codeRuns.kill()
+  } else {
+    ctx.runs.kill()
+  }
 }
 
 export async function cleanupCodeBlock(
