@@ -193,22 +193,22 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
 
   const render = (isMobile = false) => (
     <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl bg-background dark:bg-sidebar">
-      <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center px-16">
-        <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full bg-muted/80 p-1 shadow-sm backdrop-blur-md dark:bg-neutral-800/80">
-          {historyOpen ? (
-            <Button type="button" variant="ghost" size="icon-xs" onClick={() => setHistoryOpen(false)} aria-label="Back to chat" title="Back to chat">
-              <ArrowLeftIcon className="size-3.5" />
-            </Button>
-          ) : (
-            <Button type="button" variant="ghost" size="icon-xs" onClick={() => setHistoryOpen(true)} aria-label="Chat history" title="Chat history">
-              <ClockCounterClockwiseIcon className="size-3.5" />
-            </Button>
-          )}
-          <Button type="button" variant="ghost" size="icon-xs" onClick={handleNewChat} aria-label="New chat" title="New chat">
+      <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex items-center justify-between px-4">
+        {historyOpen ? (
+          <Button type="button" variant="ghost" size="icon-sm" className="pointer-events-auto rounded-full bg-muted/80 shadow-sm backdrop-blur-md dark:bg-neutral-800/80" onClick={() => setHistoryOpen(false)} aria-label="Back to chat" title="Back to chat">
+            <ArrowLeftIcon className="size-3.5" />
+          </Button>
+        ) : (
+          <Button type="button" variant="ghost" size="icon-sm" className="pointer-events-auto rounded-full bg-muted/80 shadow-sm backdrop-blur-md dark:bg-neutral-800/80" onClick={() => setHistoryOpen(true)} aria-label="Chat history" title="Chat history">
+            <ClockCounterClockwiseIcon className="size-3.5" />
+          </Button>
+        )}
+        <div className="pointer-events-auto flex items-center gap-1">
+          <Button type="button" variant="ghost" size="icon-sm" className="rounded-full bg-muted/80 shadow-sm backdrop-blur-md dark:bg-neutral-800/80" onClick={handleNewChat} aria-label="New chat" title="New chat">
             <PlusIcon className="size-3.5" />
           </Button>
           {!contentOnly && (
-            <Button type="button" variant="ghost" size="icon-xs" onClick={() => isMobile ? onMobileOpenChange?.(false) : onOpenChange(false)} aria-label="Close AI agent" title="Close AI agent">
+            <Button type="button" variant="ghost" size="icon-sm" className="rounded-full bg-muted/80 shadow-sm backdrop-blur-md dark:bg-neutral-800/80" onClick={() => isMobile ? onMobileOpenChange?.(false) : onOpenChange(false)} aria-label="Close AI agent" title="Close AI agent">
               <XIcon className="size-3.5" />
             </Button>
           )}
