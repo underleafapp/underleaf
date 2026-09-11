@@ -25,13 +25,6 @@ export const EDITOR_ACTIONS = {
     shortcut: '⌥⇧↓',
     keywords: ['move', 'down', 'reorder', 'block'],
   },
-  editBlockMarkdown: {
-    id: 'editor.edit-block-markdown',
-    label: 'Edit Markdown source',
-    description: 'Edit the selected block as Markdown',
-    shortcut: '⌥M',
-    keywords: ['source', 'markdown', 'edit', 'block'],
-  },
   focusEditor: {
     id: 'editor.focus',
     label: 'Focus editor',

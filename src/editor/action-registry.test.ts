@@ -13,7 +13,6 @@ describe('editor action registry', () => {
       label: 'Duplicate',
       shortcut: '⌘D',
     })
-    expect(EDITOR_ACTIONS.editBlockMarkdown.label).toBe('Edit Markdown source')
     expect(EDITOR_ACTIONS.showPdf.description).toContain('PDF')
   })
 
