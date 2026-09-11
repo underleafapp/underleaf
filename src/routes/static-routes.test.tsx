@@ -9,7 +9,7 @@ vi.mock("@tanstack/react-router", () => ({
   Outlet: () => <div data-testid="outlet" />,
   useNavigate: () => vi.fn(),
   useParams: () => ({ ...mockParams }),
-  lazyRouteComponent: (fn: any) => fn,
+  lazyRouteComponent: (loader: any) => Object.assign(() => null, { __routeLoader: loader }),
 }))
 
 vi.mock("@/components/app-sidebar", () => ({
@@ -32,22 +32,8 @@ beforeAll(async () => {
   for (const path of routePaths) {
     const mod = await import(path)
     const raw = mod.Route.options.component as any
-    let Component: any
-    if (typeof raw === "function") {
-      try {
-        const res = raw()
-        if (res && typeof res.then === "function") {
-          const resolved = await res
-          Component = resolved?.component || resolved?.default || resolved || raw
-        } else {
-          Component = raw
-        }
-      } catch {
-        Component = raw
-      }
-    } else {
-      Component = raw
-    }
+    const resolved = raw?.__routeLoader ? await raw.__routeLoader() : null
+    const Component = resolved?.component || resolved?.default || resolved || raw
     components.set(path, Component)
   }
 }, 30_000)
