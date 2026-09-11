@@ -164,6 +164,7 @@ export type {
   OpenFilePort,
   ThemeSource,
 } from "./command-context.ts"
+export type { CapabilityFileService, FileCapability } from "./file-service.ts"
 export { PathAuthorizer, isInside, THEME_SOURCES } from "./command-context.ts"
 export type { RunCodeBlockOutcome } from "./commands/code.ts"
 

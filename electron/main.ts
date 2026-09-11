@@ -4,13 +4,11 @@ import {
   dialog,
   ipcMain,
   Menu,
-  nativeImage,
   nativeTheme,
   Notification,
   session,
   shell,
   systemPreferences,
-  Tray,
 } from "electron"
 import { mkdirSync, promises as fsp, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
@@ -36,19 +34,24 @@ import { buildMenuTemplate } from "./menu.ts"
 import { registerIpcHandlers } from "./ipc.ts"
 import { patchApiCors } from "./cors-patch.ts"
 import { createPtyPort, type PtyLike } from "./pty-session.ts"
-import { setupTray as wireTray, type TrayLike } from "./tray.ts"
+import type { TrayLike } from "./tray.ts"
+import { setupSystemTray as wireSystemTray } from "./tray-wiring.ts"
 import { OPEN_FILE_CHANNEL, openFilePath } from "./open-file.ts"
-import { DEEP_LINK_PROTOCOL, parseDeepLink } from "./url-scheme.ts"
+import { DEEP_LINK_PROTOCOL } from "./url-scheme.ts"
 import { buildContextMenuTemplate } from "./context-menu.ts"
 import { externalHttpUrl, isTrustedRendererNavigation } from "./navigation.ts"
 import { DESKTOP_AUTH_LISTENER_READY_CHANNEL } from "./ipc-contract.ts"
+import { createUpdaterPort, configureUpdater as configureNativeUpdater } from "./updater.ts"
+import { createRecentsStore } from "./recents.ts"
+import { createDeepLinkRouter } from "./deep-link-router.ts"
+import { createCodeRunService } from "./code-run-service.ts"
+import { createCapabilityFileService } from "./file-service.ts"
+import { createBrowserWindowFactory, type DesktopWindow } from "./window-factory.ts"
 
 // Name the app properly for the About panel / macOS menu (affects userData
 // path: ~/Library/Application Support/Underleaf). Must run before ready.
 app.setName("Underleaf")
 
-const FEED_URL = "https://underleaf.xyz/updates/"
-const MAX_RECENTS = 10
 const appStartTime = performance.now()
 
 // ── State ───────────────────────────────────────────────────
@@ -60,48 +63,12 @@ let rendererReady = false
 let tray: TrayLike | null = null
 let commandContext: CommandContext | null = null
 let currentMenuState: Record<string, boolean> = {}
-let currentRecents: string[] = []
 let nativeChromeInitialized = false
 
-// "open-file" / "open-url" events that arrive before the app is ready cannot
-// be validated yet; they are queued and processed once whenReady runs.
 const pendingOpenFiles: string[] = []
-const pendingDeepLinks: string[] = []
-// Validated paths / menu actions waiting for a window (or its first load).
-// On macOS the window may be closed while the app keeps running; these queues
-// guarantee nothing is dropped when a file or action arrives at that point.
 const pendingRendererFiles: string[] = []
 const pendingMenuActions: string[] = []
-const pendingAuthCallbacks: Array<{ code: string; state: string }> = []
-const MAX_PENDING_AUTH_CALLBACKS = 4
 let authListenerReady = false
-
-// ── Recents ──────────────────────────────────────────────────
-
-function recentsPath(): string {
-  return path.join(app.getPath("userData"), "recents.json")
-}
-
-function loadRecents(): string[] {
-  try {
-    const raw = readFileSync(recentsPath(), "utf8")
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((entry): entry is string => typeof entry === "string")
-  } catch {
-    return []
-  }
-}
-
-function saveRecents(recents: string[]): void {
-  try {
-    writeFileSync(recentsPath(), JSON.stringify(recents, null, 2))
-  } catch {
-    // best-effort persistence; recents are a convenience, not critical state
-  }
-}
-
-// ── Ports ───────────────────────────────────────────────────
 
 const fsPort: FileSystemPort = {
   readFileText: (filePath) => fsp.readFile(filePath, "utf8"),
@@ -129,7 +96,7 @@ function setupMenu(): void {
     Menu.buildFromTemplate(
       buildMenuTemplate(sendMenuAction, {
         state: currentMenuState,
-        recents: currentRecents,
+        recents: recentsPort.list(),
         onOpenRecent: (filePath) => {
           void processOpenPath(filePath, { trust: true })
         },
@@ -139,26 +106,21 @@ function setupMenu(): void {
   )
 }
 
-const recentsPort: RecentsPort = {
-  list: () => currentRecents,
-  push: (filePath) => {
-    const resolved = path.resolve(filePath)
-    if (currentRecents[0] === resolved) return
-    currentRecents = [resolved, ...currentRecents.filter((entry) => entry !== resolved)].slice(
-      0,
-      MAX_RECENTS,
-    )
-    saveRecents(currentRecents)
-    app.addRecentDocument(resolved)
-    setupMenu()
+const recentsPort: RecentsPort = createRecentsStore(
+  {
+    read: () => {
+      try { return readFileSync(path.join(app.getPath("userData"), "recents.json"), "utf8") }
+      catch { return null }
+    },
+    write: (value) => {
+      try { writeFileSync(path.join(app.getPath("userData"), "recents.json"), value) }
+      catch { /* convenience state */ }
+    },
+    addRecentDocument: (filePath) => app.addRecentDocument(filePath),
+    clearRecentDocuments: () => app.clearRecentDocuments(),
   },
-  clear: () => {
-    currentRecents = []
-    saveRecents(currentRecents)
-    app.clearRecentDocuments()
-    setupMenu()
-  },
-}
+  { resolve: path.resolve, onChange: () => setupMenu() },
+)
 
 const dialogPort: DialogPort = {
   hasWindow: () => mainWindow !== null,
@@ -241,25 +203,8 @@ function createLazyPtyPort(): PtyPort {
 
 const ptyPort = createLazyPtyPort()
 
-let updaterLoad: Promise<typeof import("electron-updater")["autoUpdater"]> | null = null
-function getAutoUpdater() {
-  if (!updaterLoad) updaterLoad = import("electron-updater").then(({ autoUpdater }) => autoUpdater)
-  return updaterLoad
-}
-
-const updaterPort: UpdaterPort = {
-  checkForUpdates: async () => {
-    const autoUpdater = await getAutoUpdater()
-    const result = await autoUpdater.checkForUpdates()
-    if (!result) return null
-    return { version: result.updateInfo?.version ?? null }
-  },
-  downloadAndInstall: async () => {
-    const autoUpdater = await getAutoUpdater()
-    await autoUpdater.downloadUpdate()
-    autoUpdater.quitAndInstall()
-  },
-}
+const loadAutoUpdater = () => import("electron-updater").then(({ autoUpdater }) => autoUpdater)
+const updaterPort: UpdaterPort = createUpdaterPort(loadAutoUpdater)
 
 const menuPort: MenuPort = {
   setChecked: (id, checked) => {
@@ -318,8 +263,6 @@ const openFilePort: OpenFilePort = {
   },
 }
 
-// ── Open-file / deep-link plumbing ──────────────────────────
-
 function sendMenuAction(action: string): void {
   if (!mainWindow) {
     createWindow()
@@ -339,26 +282,15 @@ async function processOpenPath(raw: unknown, opts: { trust: boolean }): Promise<
   await openFilePath(commandContext, raw, opts)
 }
 
-function handleDeepLink(raw: string): void {
-  const link = parseDeepLink(raw)
-  if (!link) return
-  if (link.kind === "new") {
-    windowPort.showAndFocus()
-    sendMenuAction("new-draft")
-    return
-  }
-  if (link.kind === "auth" && link.code && link.state) {
-    windowPort.showAndFocus()
-    if (!mainWindow || !authListenerReady) {
-      if (pendingAuthCallbacks.length >= MAX_PENDING_AUTH_CALLBACKS) pendingAuthCallbacks.shift()
-      pendingAuthCallbacks.push({ code: link.code, state: link.state })
-    } else {
-      mainWindow.webContents.send("auth-complete", { code: link.code, state: link.state })
-    }
-    return
-  }
-  void processOpenPath(link.path, { trust: false })
-}
+const deepLinkRouter = createDeepLinkRouter({
+  isAppReady: () => app.isReady(),
+  isRendererReady: () => rendererReady,
+  isAuthListenerReady: () => authListenerReady,
+  showAndFocus: () => windowPort.showAndFocus(),
+  openPath: (filePath) => processOpenPath(filePath, { trust: false }),
+  sendMenuAction,
+  sendAuth: (callback) => mainWindow?.webContents.send("auth-complete", callback),
+})
 
 function findArgvTarget(argv: string[]): string | null {
   for (const arg of argv) {
@@ -371,7 +303,7 @@ function findArgvTarget(argv: string[]): string | null {
 
 function handleArgvTarget(target: string): void {
   if (target.startsWith(`${DEEP_LINK_PROTOCOL}://`)) {
-    handleDeepLink(target)
+    deepLinkRouter.accept(target)
   } else {
     void processOpenPath(target, { trust: true })
   }
@@ -387,175 +319,76 @@ function drainPendingOpenFiles(): void {
   for (const filePath of pendingOpenFiles.splice(0)) {
     void processOpenPath(filePath, { trust: true })
   }
-  for (const url of pendingDeepLinks.splice(0)) {
-    handleDeepLink(url)
-  }
-}
-
-// ── Updater / cleanup ───────────────────────────────────────
-
-async function configureUpdater(): Promise<void> {
-  const autoUpdater = await getAutoUpdater()
-  autoUpdater.autoDownload = false
-  autoUpdater.autoInstallOnAppQuit = true
-  autoUpdater.setFeedURL({ provider: "generic", url: FEED_URL })
-}
-
-// ── Tray ────────────────────────────────────────────────────
-
-function setupSystemTray(): void {
-  const iconPath = path.join(app.getAppPath(), "electron", "icons", "icon.png")
-  let icon = nativeImage.createFromPath(iconPath)
-  if (icon.isEmpty()) {
-    console.warn(`[main] tray icon not found at ${iconPath}`)
-    return
-  }
-  icon = icon.resize({ width: 16, height: 16 })
-  if (IS_MAC) icon.setTemplateImage(true)
-  tray = wireTray({
-    create: (trayIcon, tooltip) => {
-      const nativeTray = new Tray(trayIcon as Electron.NativeImage)
-      nativeTray.setToolTip(tooltip)
-      return {
-        setToolTip: (tip) => nativeTray.setToolTip(tip),
-        setContextMenu: (template) => nativeTray.setContextMenu(Menu.buildFromTemplate(template)),
-        on: (event, listener) => nativeTray.on(event, listener),
-        destroy: () => nativeTray.destroy(),
-      }
-    },
-    icon,
-    send: sendMenuAction,
-    showWindow: () => windowPort.showAndFocus(),
-    quit: () => app.quit(),
-  })
+  deepLinkRouter.drain()
 }
 
 function initializeNativeChrome(): void {
   if (nativeChromeInitialized) return
   nativeChromeInitialized = true
   setupMenu()
-  setupSystemTray()
+  tray = wireSystemTray(sendMenuAction, () => windowPort.showAndFocus(), IS_MAC)
 }
 
-// ── Window ──────────────────────────────────────────────────
-
-function createWindow(): void {
-  const packagedRendererPath = path.join(__dirname, "..", "dist", "index.html")
-  const rendererUrl = process.env.ELECTRON_RENDERER_URL ?? "http://127.0.0.1:5173"
-  const trustedRendererUrl = app.isPackaged ? pathToFileURL(packagedRendererPath).href : rendererUrl
-  const win = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 900,
-    minHeight: 600,
-    title: "Underleaf",
-    titleBarStyle: "hiddenInset",
-    trafficLightPosition: { x: 16, y: 14 },
-    // macOS: translucent window chrome (vibrancy) with the app theme synced
-    // to nativeTheme via set_native_theme. Other platforms stay opaque.
-    ...(IS_MAC
-      ? { vibrancy: "sidebar" as const, visualEffectState: "followWindow" as const }
-      : {}),
-    show: false,
-    webPreferences: {
-      preload: path.join(__dirname, "preload.cjs"),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      spellcheck: true,
-    },
-  })
-  mainWindow = win
-  rendererReady = false
-  authListenerReady = false
-  win.webContents.on("did-start-loading", () => {
-    // A reload tears down preload listeners before React can install them
-    // again. Keep callbacks queued until the new renderer acknowledges it.
-    if (mainWindow === win) authListenerReady = false
-  })
-
-  // Never let an untrusted page replace the renderer that owns the native
-  // preload bridge.  A top-level document link still opens in the user's
-  // browser, preserving the expected external-link behaviour without giving
-  // the external page access to desktop IPC.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (!isTrustedRendererNavigation(url, trustedRendererUrl)) {
-      const external = externalHttpUrl(url)
-      if (external) void shell.openExternal(external)
-    }
-    return { action: "deny" }
-  })
-  const blockUntrustedNavigation = (event: Electron.Event, url: string) => {
-    if (isTrustedRendererNavigation(url, trustedRendererUrl)) return
-    event.preventDefault()
-    const external = externalHttpUrl(url)
-    if (external) void shell.openExternal(external)
-  }
-  win.webContents.on("will-navigate", blockUntrustedNavigation)
-  // A trusted same-origin endpoint may issue a 30x to an external provider
-  // (OAuth is the common case). `will-navigate` only covers the initial URL,
-  // so redirects require the same gate before they can replace the renderer.
-  win.webContents.on("will-redirect", blockUntrustedNavigation)
-  win.once("ready-to-show", () => {
-    win.show()
+const createWindow = createBrowserWindowFactory({
+  create: (options) => new BrowserWindow(options as Electron.BrowserWindowConstructorOptions) as unknown as DesktopWindow,
+  packaged: app.isPackaged,
+  packagedRendererPath: path.join(__dirname, "..", "dist", "index.html"),
+  rendererUrl: process.env.ELECTRON_RENDERER_URL ?? "http://127.0.0.1:5173",
+  trustedRendererUrl: app.isPackaged
+    ? pathToFileURL(path.join(__dirname, "..", "dist", "index.html")).href
+    : (process.env.ELECTRON_RENDERER_URL ?? "http://127.0.0.1:5173"),
+  preloadPath: path.join(__dirname, "preload.cjs"),
+  isMac: IS_MAC,
+  isTrustedNavigation: (url) => isTrustedRendererNavigation(
+    url,
+    app.isPackaged
+      ? pathToFileURL(path.join(__dirname, "..", "dist", "index.html")).href
+      : (process.env.ELECTRON_RENDERER_URL ?? "http://127.0.0.1:5173"),
+  ),
+  externalHttpUrl,
+  openExternal: (url) => { void shell.openExternal(url) },
+  onReadyToShow: () => {
     console.info(`[main] ready-to-show ${Math.round(performance.now() - appStartTime)}ms`)
     initializeNativeChrome()
-    // Optional native services are intentionally initialized after the first
-    // window is visible. They must not delay the editor's first paint.
-    void configureUpdater()
-  })
-  win.webContents.once("did-finish-load", () => {
+    void configureNativeUpdater(loadAutoUpdater)
+  },
+  onStartLoading: (window) => {
+    if (mainWindow === window) authListenerReady = false
+  },
+  onRendererReady: (window) => {
+    mainWindow = window as unknown as BrowserWindow
     rendererReady = true
     console.info(`[main] editor-renderer-ready ${Math.round(performance.now() - appStartTime)}ms`)
-    for (const filePath of pendingRendererFiles.splice(0)) {
-      mainWindow?.webContents.send(OPEN_FILE_CHANNEL, filePath)
-    }
-    for (const action of pendingMenuActions.splice(0)) {
-      mainWindow?.webContents.send("menu-action", action)
-    }
-  })
-  win.on("closed", () => {
-    if (mainWindow === win) mainWindow = null
+    for (const filePath of pendingRendererFiles.splice(0)) mainWindow?.webContents.send(OPEN_FILE_CHANNEL, filePath)
+    for (const action of pendingMenuActions.splice(0)) mainWindow?.webContents.send("menu-action", action)
+    deepLinkRouter.drain()
+  },
+  onClosed: (window) => {
+    if (mainWindow === window) mainWindow = null
     rendererReady = false
     authListenerReady = false
-  })
-
-  // Native right-click menu for editable surfaces. The renderer suppresses
-  // this via preventDefault where it has its own menus (block menus, etc.).
-  win.webContents.on("context-menu", (_event, params) => {
-    const template = buildContextMenuTemplate(
-      {
-        misspelledWord: params.misspelledWord,
-        dictionarySuggestions: params.dictionarySuggestions,
-        editFlags: params.editFlags,
-      },
-      {
-        correct: (word) => win.webContents.replaceMisspelling(word),
-        addToDictionary: (word) => {
-          void win.webContents.session.addWordToSpellCheckerDictionary(word)
+  },
+  onCreated: (window) => {
+    mainWindow = window as unknown as BrowserWindow
+    rendererReady = false
+    authListenerReady = false
+    window.webContents.on("context-menu", (_event: any, params: any) => {
+      const template = buildContextMenuTemplate(
+        { misspelledWord: params.misspelledWord, dictionarySuggestions: params.dictionarySuggestions, editFlags: params.editFlags },
+        {
+          correct: (word) => { void (window.webContents as any).replaceMisspelling(word) },
+          addToDictionary: (word) => { void (window.webContents as any).session.addWordToSpellCheckerDictionary(word) },
+          cut: () => (window.webContents as any).cut(),
+          copy: () => (window.webContents as any).copy(),
+          paste: () => (window.webContents as any).paste(),
+          selectAll: () => (window.webContents as any).selectAll(),
         },
-        cut: () => win.webContents.cut(),
-        copy: () => win.webContents.copy(),
-        paste: () => win.webContents.paste(),
-        selectAll: () => win.webContents.selectAll(),
-      },
-    )
-    if (template.length === 0) return
-    Menu.buildFromTemplate(template).popup({ window: win })
-  })
+      )
+      if (template.length > 0) (Menu.buildFromTemplate(template) as any).popup({ window })
+    })
+  },
+})
 
-  if (app.isPackaged) {
-    void win.loadFile(packagedRendererPath)
-  } else {
-    void win.loadURL(rendererUrl)
-  }
-}
-
-// ── Lifecycle ───────────────────────────────────────────────
-
-// macOS delivers "open-file"/"open-url" events natively, so it needs no
-// instance lock. On Windows/Linux a second instance hands its argv (file
-// path or underleaf:// URL) to the first one via "second-instance".
 const hasSingleInstanceLock = IS_MAC || app.requestSingleInstanceLock()
 
 if (!hasSingleInstanceLock) {
@@ -578,17 +411,11 @@ if (!hasSingleInstanceLock) {
 
   app.on("open-url", (event, url) => {
     event.preventDefault()
-    if (app.isReady()) {
-      handleDeepLink(url)
-    } else {
-      pendingDeepLinks.push(url)
-    }
+    deepLinkRouter.accept(url)
   })
 
   app.whenReady().then(() => {
     patchApiCors(session.defaultSession.webRequest)
-
-    currentRecents = loadRecents()
 
     commandContext = {
       fs: fsPort,
@@ -596,6 +423,7 @@ if (!hasSingleInstanceLock) {
       system: systemPort,
       pty: ptyPort,
       runs: createCodeRunManager(),
+      codeRuns: createCodeRunService(),
       send: (channel, payload) => mainWindow?.webContents.send(channel, payload),
       updater: updaterPort,
       theme: {
@@ -613,18 +441,18 @@ if (!hasSingleInstanceLock) {
         app.getPath("userData"),
       ),
       runsDir: path.join(app.getPath("documents"), "Underleaf", "Runs"),
+      fileService: createCapabilityFileService({
+        roots: [path.join(app.getPath("documents"), "Underleaf"), app.getPath("userData")],
+        fs: fsPort,
+      }),
     }
     registerIpcHandlers(ipcMain, commandContext, () => mainWindow?.webContents ?? null)
     ipcMain.handle(DESKTOP_AUTH_LISTENER_READY_CHANNEL, (event) => {
       if (!mainWindow || event.sender !== mainWindow.webContents) return
       authListenerReady = true
-      for (const callback of pendingAuthCallbacks.splice(0)) {
-        mainWindow.webContents.send("auth-complete", callback)
-      }
+      deepLinkRouter.drain()
     })
 
-    // In dev the app binary is electron itself; registering would hijack
-    // underleaf:// links for every dev checkout.
     if (app.isPackaged) {
       const registered = app.setAsDefaultProtocolClient(DEEP_LINK_PROTOCOL)
       if (!registered) {
@@ -634,8 +462,6 @@ if (!hasSingleInstanceLock) {
 
     createWindow()
 
-    // Cold-start opens: files/documents launched with the app (Windows/Linux
-    // argv) and any open-file/open-url events queued before ready.
     handleStartupArgv()
     drainPendingOpenFiles()
   })
@@ -654,6 +480,7 @@ app.on("activate", () => {
 })
 
 app.on("will-quit", () => {
+  commandContext?.codeRuns?.disposeAll()
   ptyPort.stop()
   tray?.destroy()
 })

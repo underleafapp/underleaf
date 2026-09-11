@@ -34,6 +34,15 @@ export const MENU_ACTIONS = [
 
 export type MenuAction = (typeof MENU_ACTIONS)[number]
 
+/** Platform-neutral menu command catalog. Electron contributes labels,
+ * accelerators, and native roles; renderer code consumes only these IDs. */
+export const DESKTOP_MENU_ACTION_CATALOG: ReadonlyArray<{ id: MenuAction }> =
+  MENU_ACTIONS.map((id) => ({ id }))
+
+export const DESKTOP_MENU_ACTION_IDS: ReadonlySet<string> = new Set(
+  DESKTOP_MENU_ACTION_CATALOG.map(({ id }) => id),
+)
+
 export const MENU_INSERT_BLOCK_TYPES = [
   "toc",
   "section",

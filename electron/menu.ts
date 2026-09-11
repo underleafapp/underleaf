@@ -1,6 +1,7 @@
 import path from "node:path"
 import type { MenuItemConstructorOptions } from "electron"
 import {
+  DESKTOP_MENU_ACTION_IDS,
   MENU_INSERT_BLOCK_TYPES,
   type MenuAction,
   type MenuInsertBlockType,
@@ -183,4 +184,9 @@ export function collectMenuActionIds(items: MenuItemConstructorOptions[]): strin
     if (Array.isArray(entry.submenu)) ids.push(...collectMenuActionIds(entry.submenu))
   }
   return ids
+}
+
+/** Testable guard used by menu construction and contract checks. */
+export function isRendererMenuAction(id: string): boolean {
+  return DESKTOP_MENU_ACTION_IDS.has(id)
 }
