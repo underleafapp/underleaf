@@ -1,5 +1,6 @@
-import { getApiUrl, apiHeaders } from "./cloud-document-transport"
 import { DocumentStorageError, type DocumentSnapshotType } from "./document-storage-types"
+import { ApiError } from "@/lib/api-client"
+import { draftApiClient, type DraftApiClient } from "@/lib/draft-api-client"
 import { KeyedOperationQueue } from "./operation-queue"
 import { DOCUMENT_SNAPSHOT_DATA_SCHEMA, type UnderleafDocument } from "./schema"
 import type { ElectronDocumentFilePort } from "./electron-file-port"
@@ -135,32 +136,25 @@ export class CloudSnapshotRepository implements SnapshotRepository {
   readonly retentionPolicy = CLOUD_SNAPSHOT_RETENTION
   private readonly lastAutoSave = new Map<string, number>()
 
+  constructor(private readonly api: DraftApiClient = draftApiClient) {}
+
   async save(draftId: string, data: DocumentSnapshotData, options: SaveDocumentSnapshotOptions = {}): Promise<string> {
     const snapshot = makeSnapshot(draftId, data, options, this.lastAutoSave, this.retentionPolicy)
     if (!snapshot) return ""
     try {
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        const response = await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots`), {
-          method: "POST",
-          headers: apiHeaders(),
-          credentials: "same-origin",
-          body: JSON.stringify(snapshot),
-        })
-        if (response.ok) return snapshot.id
-        const body = await response.json().catch(() => ({})) as { code?: unknown; error?: unknown }
-        if (response.status < 500) {
-          logger.warn("[document/snapshots] cloud snapshot rejected", {
-            draftId,
-            status: response.status,
-            code: body.code,
-            error: body.error,
-          })
-          return ""
-        }
-        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
-      }
-      return ""
+      await this.api.saveSnapshot(draftId, snapshot as unknown as Record<string, unknown>)
+      return snapshot.id
     } catch (error) {
+      if (error instanceof ApiError) {
+        logger.warn("[document/snapshots] cloud snapshot rejected", {
+          draftId,
+          status: error.status,
+          code: error.code,
+          error: error.message,
+          traceId: error.traceId,
+        })
+        if (error.status < 500) return ""
+      }
       logger.warn(`[document/snapshots] cloud snapshot failed: ${error instanceof Error ? error.message : String(error)}`)
       return ""
     }
@@ -168,18 +162,16 @@ export class CloudSnapshotRepository implements SnapshotRepository {
 
   async load(draftId: string): Promise<DocumentVersionSnapshot[]> {
     try {
-      const response = await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots`), {
-        headers: apiHeaders(),
-        credentials: "same-origin",
-      })
-      if (!response.ok) throw new DocumentStorageError(`Failed to load document snapshots (${response.status})`, response)
-      const data = await response.json() as { snapshots?: unknown[] }
+      const data = await this.api.loadSnapshots(draftId)
       return sortedSnapshots((data.snapshots ?? []).flatMap((item) => {
         const decoded = decodeSnapshotEnvelope(item, draftId)
         return decoded ? [decoded] : []
       }))
     } catch (error) {
       if (error instanceof DocumentStorageError) throw error
+      if (error instanceof ApiError) {
+        throw new DocumentStorageError(`Failed to load document snapshots (${error.status})`, error, error.code, error.traceId)
+      }
       throw new DocumentStorageError(
         `Failed to load document snapshots: ${error instanceof Error ? error.message : String(error)}`,
         error,

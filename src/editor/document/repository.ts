@@ -13,7 +13,6 @@ import {
   type DocumentConflictResolution,
 } from "./document-conflict"
 
-export { apiHeaders } from "./cloud-document-transport"
 export type { DraftMeta, DraftMetaListOptions, DraftMetadataPatch, DocumentRepository } from "./document-storage-types"
 export { DRAFT_META_SCHEMA, deriveDraftPreviewText, draftMetaFromDocument, mapDraftMeta } from "./draft-meta"
 export { CloudDocumentRepository } from "./cloud-document-repository"
