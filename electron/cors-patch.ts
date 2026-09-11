@@ -1,16 +1,46 @@
-// The API only returns `Access-Control-Allow-Origin` (echoed) but never
-// `Access-Control-Allow-Credentials`, so Chromium rejects credentialed
-// cross-origin fetches (agent chat loads its history with `credentials:
-// "include"`). Tauri's WKWebView tolerated this; Electron does not. Patch
-// responses from the API host so the desktop app's origin is echoed together
-// with credentials support. The web bundle is unaffected.
+// Electron's defaultSession uses Chromium's credentialed CORS enforcement. The
+// Pages API currently echoes Access-Control-Allow-Origin but does not emit
+// Access-Control-Allow-Credentials, so the desktop renderer's credentialed
+// agent requests fail even though the same requests work in Tauri's WKWebView.
+// Keep this workaround at the Electron session boundary; the web bundle and
+// unrelated network traffic must never see these mutations.
 export const API_HOSTS = new Set(["underleaf.xyz", "127.0.0.1:8788", "localhost:8788"])
 
-/** Removal gate: delete this policy once the API emits credentials CORS for
- * every desktop renderer origin and the minimum Electron release includes
- * that response behavior. Keep the workaround isolated to session policy. */
-export const CORS_PATCH_REMOVAL_GATE =
-  "Remove after API credentialed CORS is deployed and verified on the minimum Electron release"
+/**
+ * RF-095 removal gate. The patch can be removed only after the upstream API
+ * has been verified to emit credentialed CORS and the shipped Electron line
+ * is at least the validated minimum. An unknown version is never considered
+ * safe to remove the patch.
+ */
+export const CORS_PATCH_REMOVAL_GATE = {
+  minimumElectronVersion: "43.3.0",
+  upstreamRequirement: "API responses include origin-matched ACAO and ACAC=true for every desktop renderer origin",
+} as const
+
+export const CORS_PATCH_PLATFORM_CONSTRAINT =
+  "Electron defaultSession Chromium enforces credentialed CORS for renderer fetches; the API currently omits ACAC"
+
+export interface CorsPatchRemovalCheck {
+  upstreamCredentialedCorsVerified: boolean
+  runningElectronVersion: string
+  minimumElectronVersion?: string
+}
+
+function parsedVersion(raw: string): [number, number, number] | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)/u.exec(raw)
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null
+}
+
+export function isCorsPatchRemovalReady(check: CorsPatchRemovalCheck): boolean {
+  if (!check.upstreamCredentialedCorsVerified) return false
+  const current = parsedVersion(check.runningElectronVersion)
+  const minimum = parsedVersion(check.minimumElectronVersion ?? CORS_PATCH_REMOVAL_GATE.minimumElectronVersion)
+  if (!current || !minimum) return false
+  for (let index = 0; index < current.length; index += 1) {
+    if (current[index] !== minimum[index]) return current[index] > minimum[index]
+  }
+  return true
+}
 
 export interface HeadersReceivedDetails {
   url: string
@@ -28,9 +58,11 @@ export interface SessionPort {
 
 export interface SessionPolicyOptions {
   onPatched?: (details: { host: string; origin: string }) => void
+  removalCheck?: CorsPatchRemovalCheck
 }
 
 export function patchApiCors(session: SessionPort, options: SessionPolicyOptions = {}): void {
+  if (options.removalCheck && isCorsPatchRemovalReady(options.removalCheck)) return
   session.onHeadersReceived((details, callback) => {
     const request = parseHttpUrl(details.url)
     if (!request || !API_HOSTS.has(request.host) || !request.pathname.startsWith("/api/")) {
@@ -62,6 +94,11 @@ export function patchApiCors(session: SessionPort, options: SessionPolicyOptions
     }
     const origin = page.origin
     const headers = { ...details.responseHeaders }
+    for (const key of Object.keys(headers)) {
+      if (key.toLowerCase() === "access-control-allow-origin" || key.toLowerCase() === "access-control-allow-credentials") {
+        delete headers[key]
+      }
+    }
     headers["access-control-allow-origin"] = [origin]
     headers["access-control-allow-credentials"] = ["true"]
     options.onPatched?.({ host: request.host, origin })
