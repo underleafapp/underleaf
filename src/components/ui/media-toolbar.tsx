@@ -11,7 +11,6 @@ import {
   useImagePreviewValue,
 } from '@platejs/media/react';
 import { cva } from 'class-variance-authority';
-import { Link, Trash2Icon } from 'lucide-react';
 import {
   useEditorRef,
   useEditorSelector,
@@ -31,6 +30,7 @@ import {
 import { Separator } from '@/components/ui/plate/separator';
 
 import { CaptionButton } from './caption';
+import { DeleteIcon, OpenLinkIcon } from './semantic-icons';
 
 const inputVariants = cva(
   'flex h-[28px] w-full rounded-md border-none bg-transparent px-1.5 py-1 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-transparent md:text-sm'
@@ -82,7 +82,7 @@ export function MediaToolbar({
           <div className="flex w-[330px] flex-col">
             <div className="flex items-center">
               <div className="flex items-center pr-1 pl-2 text-muted-foreground">
-                <Link className="size-4" />
+                <OpenLinkIcon className="size-4" />
               </div>
 
               <FloatingMediaPrimitive.UrlInput
@@ -107,7 +107,7 @@ export function MediaToolbar({
             <Separator orientation="vertical" className="mx-1 h-6" />
 
             <Button size="sm" variant="ghost" {...buttonProps}>
-              <Trash2Icon />
+              <DeleteIcon />
             </Button>
           </div>
         )}
