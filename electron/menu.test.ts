@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from "vitest"
 import {
+  DESKTOP_MENU_ACTION_CATALOG,
   MENU_ACTIONS,
+  MENU_INSERT_BLOCK_CATALOG,
   MENU_INSERT_BLOCK_TYPES,
   type MenuInsertBlockType,
 } from "../src/lib/desktop-menu-actions.ts"
@@ -195,6 +197,17 @@ describe("recents menu edge cases", () => {
 describe("menu ↔ renderer contract", () => {
   const template = buildMenuTemplate(() => {})
   const ids = collectMenuActionIds(template)
+
+  it("derives renderer menu IDs and labels from the shared action catalog", () => {
+    const rendererIds = ids.filter((id) => !id.startsWith("insert-"))
+    expect(rendererIds).toEqual(DESKTOP_MENU_ACTION_CATALOG.map(({ id }) => id))
+    for (const action of DESKTOP_MENU_ACTION_CATALOG) {
+      expect(findItem(template, action.id)).toMatchObject({ id: action.id, label: action.label })
+    }
+    for (const { type, label } of MENU_INSERT_BLOCK_CATALOG) {
+      expect(findItem(template, `insert-${type}`)).toMatchObject({ id: `insert-${type}`, label })
+    }
+  })
 
   it("every menu item action is declared as a renderer-handled action", () => {
     const handled = new Set<string>(MENU_ACTIONS)
