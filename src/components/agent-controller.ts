@@ -13,6 +13,7 @@ export type TurnPhase =
   | "waiting_user"
   | "waiting_compile"
   | "waiting_continue"
+  | "committing"
   | "completed"
   | "failed"
   | "cancelled"
@@ -43,6 +44,8 @@ export interface AgentControllerState {
   eventSequenceGap: boolean
   queuedMessage: QueuedTurnMessage | null
   messages: AgentChatMessage[]
+  /** Completion text is held until the document commit barrier succeeds. */
+  pendingCompletionMessage: AgentChatMessage | null
   currentActivity: { kind: string; message: string } | null
   currentStatusMessage: string | null
   activeQuestion: {
@@ -85,6 +88,7 @@ export const initialAgentState: AgentControllerState = {
   eventSequenceGap: false,
   queuedMessage: null,
   messages: [],
+  pendingCompletionMessage: null,
   currentActivity: null,
   currentStatusMessage: null,
   activeQuestion: null,
@@ -109,6 +113,7 @@ export type AgentControllerAction =
   | { type: "CLEAR_ACTIVE_QUESTION" }
   | { type: "CLEAR_ACTIVE_COMPILE" }
   | { type: "CLEAR_ACTIVE_CONTINUATION" }
+  | { type: "BEGIN_COMMIT" }
   | { type: "SETTLE_TURN" }
   | { type: "RESET" }
 
@@ -124,6 +129,7 @@ export function agentReducer(
         activeQuestion: null,
         activeCompileRequest: null,
         activeContinuation: null,
+        pendingCompletionMessage: null,
         currentActivity: null,
         currentStatusMessage: null,
         error: { code: action.code, message: action.message, retryable: true },
@@ -146,6 +152,7 @@ export function agentReducer(
         activeQuestion: null,
         activeCompileRequest: null,
         activeContinuation: null,
+        pendingCompletionMessage: null,
         terminalSnapshot: null,
         terminalSnapshotMetadata: null,
         terminalDocument: null,
@@ -169,6 +176,7 @@ export function agentReducer(
         activeQuestion: null,
         activeCompileRequest: null,
         activeContinuation: null,
+        pendingCompletionMessage: null,
         terminalSnapshot: null,
         terminalSnapshotMetadata: null,
         terminalDocument: null,
@@ -219,6 +227,15 @@ export function agentReducer(
       }
     }
 
+    case "BEGIN_COMMIT": {
+      return {
+        ...state,
+        phase: "committing",
+        currentActivity: { kind: "commit", message: "Applying and saving document changes…" },
+        currentStatusMessage: null,
+      }
+    }
+
     case "SET_MESSAGES": {
       return {
         ...state,
@@ -233,6 +250,9 @@ export function agentReducer(
     }
 
     case "SETTLE_TURN": {
+      const messages = state.pendingCompletionMessage
+        ? [...state.messages, state.pendingCompletionMessage]
+        : state.messages
       return {
         ...state,
         phase: "idle",
@@ -245,6 +265,8 @@ export function agentReducer(
         terminalSnapshot: null,
         terminalSnapshotMetadata: null,
         terminalDocument: null,
+        pendingCompletionMessage: null,
+        messages,
       }
     }
 
@@ -358,16 +380,18 @@ export function agentReducer(
         }
 
         case "turn_finished": {
-          const messages = [...state.messages]
-          if (event.message) {
-            messages.push({
+          const completionMessage = event.message
+            ? {
               id: `msg-finished-${event.turnId}`,
               turnId: event.turnId,
-              role: "assistant",
-              kind: "text",
+              role: "assistant" as const,
+              kind: "text" as const,
               text: event.message,
-            })
-          }
+            }
+            : null
+          const messages = event.outcome === "completed" || !completionMessage
+            ? state.messages
+            : [...state.messages, completionMessage]
           return {
             ...state,
             phase: event.outcome,
@@ -379,6 +403,7 @@ export function agentReducer(
             terminalDocument: (event as any).document ?? null,
             currentActivity: null,
             currentStatusMessage: null,
+            pendingCompletionMessage: event.outcome === "completed" ? completionMessage : null,
             messages,
             lastEventId: nextLastEventId,
           }
@@ -404,6 +429,7 @@ export function agentReducer(
               retryable: event.retryable,
               retryAfter: event.retryAfter,
             },
+            pendingCompletionMessage: null,
             currentActivity: null,
             currentStatusMessage: null,
             messages: [...state.messages, errorMessage],
@@ -427,6 +453,7 @@ export function agentReducer(
             activeCompileRequest: null,
             activeContinuation: null,            currentActivity: null,
             currentStatusMessage: null,
+            pendingCompletionMessage: null,
             messages: [...state.messages, cancelMessage],
             lastEventId: nextLastEventId,
           }
@@ -505,7 +532,7 @@ export function agentReducer(
       }
 
       const rawMessages = (payload.messages ?? (payload as any).turn?.messages ?? []) as Array<any>
-      const mappedMessages: AgentChatMessage[] = rawMessages
+      let mappedMessages: AgentChatMessage[] = rawMessages
         .filter((m) => {
           const text = typeof m.content === "string" ? m.content : typeof m.text === "string" ? m.text : ""
           return text !== "heartbeat" && m.id !== "heartbeat" && m.displayKind !== "heartbeat"
@@ -525,6 +552,21 @@ export function agentReducer(
           }
         })
 
+      let pendingCompletionMessage = resolvedStatus === "completed"
+        ? state.pendingCompletionMessage
+        : null
+      if (resolvedStatus === "completed") {
+        const completionIndex = mappedMessages.findLastIndex((message) => (
+          message.turnId === resolvedTurnId
+          && message.role === "assistant"
+          && message.kind === "text"
+        ))
+        if (completionIndex >= 0) {
+          pendingCompletionMessage = mappedMessages[completionIndex]
+          mappedMessages = mappedMessages.filter((_, index) => index !== completionIndex)
+        }
+      }
+
       const rawStaged = payload.stagedSnapshot ?? (payload as any).turn?.stagedSnapshot
       const terminalSnapshotMetadata = rawStaged
         ? { version: rawStaged.cloudVersion, digest: rawStaged.digest }
@@ -541,6 +583,7 @@ export function agentReducer(
         activeQuestion,
         activeCompileRequest,
         activeContinuation,
+        pendingCompletionMessage,
         terminalSnapshot: terminalSnapshotMetadata,
         terminalSnapshotMetadata,
         terminalDocument,

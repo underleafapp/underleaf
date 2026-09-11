@@ -705,11 +705,23 @@ export async function acknowledgeAgentTurn(
      SET acknowledged_at = COALESCE(acknowledged_at, unixepoch()),
          updated_at = CASE WHEN acknowledged_at IS NULL THEN unixepoch() ELSE updated_at END
      WHERE user_id = ? AND session_id = ? AND turn_id = ?
-       AND status = 'completed'`,
+       AND status = 'completed'
+       AND acknowledged_at IS NULL`,
   ).bind(userId, sessionId, turnId).run()
 
   const changes = (res as { meta?: { changes?: number } } | undefined)?.meta?.changes
-  return (changes ?? 0) === 1
+  if ((changes ?? 0) === 1) return true
+
+  // Acknowledgement is intentionally idempotent. A retry after the first
+  // successful write matches no rows because acknowledged_at is no longer
+  // NULL, so confirm the terminal state before reporting failure. This also
+  // handles a concurrent acknowledgement that won the update race.
+  const current = await db.prepare(
+    `SELECT status, acknowledged_at
+     FROM chat_turns_v3
+     WHERE user_id = ? AND session_id = ? AND turn_id = ?`,
+  ).bind(userId, sessionId, turnId).first<{ status?: unknown; acknowledged_at?: unknown }>()
+  return current?.status === "completed" && current.acknowledged_at !== null && current.acknowledged_at !== undefined
 }
 
 export async function recoverStaleAgentTurn(

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { runAgentTurnWorker } from "./run-agent"
-import { streamOpenAI } from "./model"
+import { streamOpenAI, verifyDocumentState } from "./model"
 import { createAgentSseWriter } from "./stream"
 import type { DocumentSnapshotV2 } from "../../../src/types/agent-protocol"
 
@@ -9,6 +9,7 @@ vi.mock("./model", () => ({
   createAgentAbortError: vi.fn(() => new Error("AGENT_ABORTED")),
   normalizeAgentModelError: vi.fn((error: unknown) => error),
   resolveAgentModelCandidates: vi.fn(() => [{ ok: true, provider: "openai", modelName: "gpt-5.4-mini", apiKeys: ["key"] }]),
+  verifyDocumentState: vi.fn(async () => ({ ok: true, issues: [] })),
   streamGemini: vi.fn(),
   streamOpenAI: vi.fn(),
 }))
@@ -106,9 +107,9 @@ describe("runAgentTurnWorker V3 lifecycle", () => {
           id: "call-1",
           name: "complete",
           args: {
-            changesMade: ["Updated introduction"],
+            changesMade: [],
             validation: "Valid syntax",
-            message: "Finished updating introduction",
+            message: "No changes were needed; the introduction is already present",
           },
         },
       ],
@@ -131,7 +132,7 @@ describe("runAgentTurnWorker V3 lifecycle", () => {
       initialSnapshot: initialDoc,
       baseDraftVersion: 1,
       baseDraftDigest: "1234abcd",
-      userPrompt: "Update intro",
+      userPrompt: "Describe the introduction",
     })
 
     expect(events.map((e) => e.type)).toContain("turn_started")
@@ -233,9 +234,9 @@ describe("runAgentTurnWorker V3 lifecycle", () => {
           id: "call-1",
           name: "complete",
           args: {
-            changesMade: ["Inserted attachments"],
+            changesMade: [],
             validation: "Valid",
-            message: "Done",
+            message: "No changes were needed for this review",
           },
         },
       ],
@@ -258,7 +259,7 @@ describe("runAgentTurnWorker V3 lifecycle", () => {
       initialSnapshot: initialDoc,
       baseDraftVersion: 1,
       baseDraftDigest: "1234abcd",
-      userPrompt: "Arrange these images in order",
+      userPrompt: "Review these images",
       attachments: [
         {
           filename: "SCR-question-1.png",
@@ -311,6 +312,50 @@ describe("agent execution audit regressions", () => {
     expect(ctx.events.find((event) => event.type === "turn_finished")?.outcome).toBe("waiting_user")
     expect(JSON.stringify(vi.mocked(streamOpenAI).mock.calls[1][0].messages)).toContain("earlier operation in this batch failed")
   })
+  it("rejects claimed changes after a failed edit in an earlier model step", async () => {
+    const ctx = makeWorkerContext()
+    vi.mocked(streamOpenAI)
+      .mockResolvedValueOnce(modelResult([{ id: "bad-insert", name: "insertNodes", args: { nodes: [{ id: "n-1", type: "p", children: [{ text: "duplicate" }] }] } }]))
+      .mockResolvedValueOnce(modelResult([{ id: "false-complete", name: "complete", args: { changesMade: ["Added code"], validation: "valid", message: "Added the code" } }]))
+      .mockResolvedValueOnce(modelResult([{ id: "question", name: "askUser", args: { question: "Which code should be inserted?" } }]))
+
+    await runAgentTurnWorker({ ...workerParams(ctx), userPrompt: "Add code to the document" })
+
+    const feedback = JSON.stringify(vi.mocked(streamOpenAI).mock.calls[2][0].messages)
+    expect(feedback).toContain("staged document digest is unchanged")
+    expect(ctx.events.find((event) => event.type === "turn_finished")?.outcome).toBe("waiting_user")
+  })
+  it("uses the actual staged diff in the completion message", async () => {
+    const ctx = makeWorkerContext()
+    const saved = new Map<string, string>()
+    vi.mocked(ctx.bucket.put).mockImplementation(async (key: string, body: any) => { saved.set(key, body); return {} as any })
+    vi.mocked(ctx.bucket.get).mockImplementation(async (key: string) => saved.has(key) ? { text: async () => saved.get(key)! } as any : null)
+    vi.mocked(streamOpenAI)
+      .mockResolvedValueOnce(modelResult([{ id: "edit", name: "setTitle", args: { title: "Verified title" } }, compileCall]))
+    const params = workerParams(ctx)
+    await runAgentTurnWorker(params)
+    expect(ctx.events.find((event) => event.type === "activity" && event.kind === "edit")?.message).toBe("Prepared setTitle in the staged document")
+
+    const resumed = makeWorkerContext()
+    vi.mocked(streamOpenAI).mockResolvedValueOnce(modelResult([completeCall]))
+    await runAgentTurnWorker({ ...params, initialSnapshot: undefined, writer: resumed.sseWriter, resumeInput: { type: "compile_result", resumeToken: "token", ok: true, diagnostics: [] } })
+
+    const finishEvent = resumed.events.find((event) => event.type === "turn_finished")
+    expect(finishEvent?.message).toContain("Verified changes: updated the document title")
+  })
+  it("uses the critic as a secondary gate and feeds failures back to the model", async () => {
+    const ctx = makeWorkerContext()
+    vi.mocked(verifyDocumentState).mockResolvedValueOnce({ ok: false, issues: ["Requested code is missing"] })
+    vi.mocked(streamOpenAI)
+      .mockResolvedValueOnce(modelResult([completeCall]))
+      .mockResolvedValueOnce(modelResult([{ id: "question", name: "askUser", args: { question: "What code should be added?" } }]))
+
+    await runAgentTurnWorker({ ...workerParams(ctx), userPrompt: "Review this document" })
+
+    const feedback = JSON.stringify(vi.mocked(streamOpenAI).mock.calls[1][0].messages)
+    expect(feedback).toContain("Final document verification failed")
+    expect(ctx.events.find((event) => event.type === "turn_finished")?.outcome).toBe("waiting_user")
+  })
   it("retains compile attempt counts and successful verification across resume", async () => {
     const ctx = makeWorkerContext()
     const saved = new Map<string, string>()
@@ -354,7 +399,7 @@ describe("agent execution audit regressions", () => {
         publishing: {},
         variables: [],
       },
-      userPrompt: "Write an essay about quantum teleportation",
+      userPrompt: "What is quantum teleportation?",
     })
 
     // Emits title_updated and activity events
@@ -386,7 +431,7 @@ describe("agent execution audit regressions", () => {
         publishing: {},
         variables: [],
       },
-      userPrompt: "Fix spelling",
+      userPrompt: "Is this document valid?",
     })
 
     expect(generateDocumentTitleWithGemini).not.toHaveBeenCalled()

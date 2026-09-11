@@ -32,7 +32,7 @@ export const TOOL_DEFINITIONS = [
   { name: "compileDocument", description: "Ask the client to compile the live native Plate document and return diagnostics.", parameters: { type: "object", properties: {} } },
   { name: "showChanges", description: "Summarize native Plate changes since this turn started.", parameters: { type: "object", properties: {} } },
   { name: "askUser", description: "Ask the user a clarifying question when the request is genuinely ambiguous.", parameters: { type: "object", properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" } }, allowCustom: { type: "boolean" }, questionId: { type: "string" } }, required: ["question"] } },
-  { name: "complete", description: "Finish after validating the requested native Plate edits.", parameters: { type: "object", properties: { changesMade: { type: "array", items: { type: "string" } }, validation: { type: "string" }, message: { type: "string" } }, required: ["changesMade", "validation", "message"] } },
+  { name: "complete", description: "Finish after validating the requested native Plate edits. changesMade is checked against the actual staged document; if no edit was needed, pass an empty array and explicitly explain why in validation or message.", parameters: { type: "object", properties: { changesMade: { type: "array", items: { type: "string" } }, validation: { type: "string" }, message: { type: "string" } }, required: ["changesMade", "validation", "message"] } },
 ]
 
 export const CONTROL_TOOL_NAMES = new Set(["askUser", "compileDocument", "complete"])

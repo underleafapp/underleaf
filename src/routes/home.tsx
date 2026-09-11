@@ -146,7 +146,6 @@ function DocumentsPage() {
       return "grid"
     }
   })
-  const [documentSearch, setDocumentSearch] = useState("")
 
   // Marketplace state
   const [marketTemplates, setMarketTemplates] = useState<TemplateDefinition[]>([])
@@ -690,11 +689,7 @@ function DocumentsPage() {
     }
   }, [drafts, sortBy])
 
-  const visibleDrafts = useMemo(() => {
-    const query = documentSearch.trim().toLocaleLowerCase()
-    if (!query) return sortedDrafts
-    return sortedDrafts.filter((draft) => draft.title.toLocaleLowerCase().includes(query))
-  }, [sortedDrafts, documentSearch])
+  const visibleDrafts = sortedDrafts
 
   // Marketplace data fetching
   const fetchMarketTemplates = async (append = false, overrideSearch?: string) => {
@@ -1028,26 +1023,6 @@ function DocumentsPage() {
                       </div>
                     ) : (
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <div className="relative w-36 sm:w-48">
-                          <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                          <Input
-                            value={documentSearch}
-                            onChange={(event) => setDocumentSearch(event.target.value)}
-                            placeholder="Search documents..."
-                            aria-label="Search documents"
-                            className="h-8.5 rounded-full border border-input bg-background pl-8 pr-7 text-xs shadow-none"
-                          />
-                          {documentSearch && (
-                            <button
-                              type="button"
-                              onClick={() => setDocumentSearch("")}
-                              aria-label="Clear document search"
-                              className="absolute right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground"
-                            >
-                              <XIcon className="size-3" />
-                            </button>
-                          )}
-                        </div>
                         <DropdownMenu>
                           <DropdownMenuTrigger className="text-xs text-muted-foreground/60 hover:text-foreground flex items-center gap-1 transition-colors focus:outline-none">
                             {SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Most Recent"}
@@ -1148,7 +1123,7 @@ function DocumentsPage() {
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground/60 italic py-2">
-                      {documentSearch ? "No documents match your search" : "No documents yet"}
+                      No documents yet
                     </p>
                   )}
                 </div>

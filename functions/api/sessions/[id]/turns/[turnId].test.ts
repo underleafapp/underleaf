@@ -80,4 +80,39 @@ describe("agent turn recovery endpoint", () => {
     expect(body.ok).toBe(true)
     expect(body.acknowledged).toBe(true)
   })
+
+  it("treats a repeated acknowledgement as successful", async () => {
+    const run = vi.fn().mockResolvedValue({ meta: { changes: 0 } })
+    const first = vi.fn().mockResolvedValue({ status: "completed", acknowledged_at: 123 })
+    const bind = vi.fn(() => ({ run, first }))
+    const db = { prepare: vi.fn(() => ({ bind })) } as unknown as D1Database
+    const ctx = {
+      request: new Request("https://example.com/api/sessions/session-1/turns/turn-1", { method: "POST" }),
+      env: { DB: db },
+      data: { logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } },
+      params: { id: "session-1", turnId: "turn-1" },
+    } as any
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true, acknowledged: true })
+    expect(first).toHaveBeenCalledOnce()
+  })
+
+  it("keeps acknowledgement false for a non-completed turn", async () => {
+    const run = vi.fn().mockResolvedValue({ meta: { changes: 0 } })
+    const first = vi.fn().mockResolvedValue({ status: "running", acknowledged_at: null })
+    const bind = vi.fn(() => ({ run, first }))
+    const db = { prepare: vi.fn(() => ({ bind })) } as unknown as D1Database
+    const ctx = {
+      request: new Request("https://example.com/api/sessions/session-1/turns/turn-1", { method: "POST" }),
+      env: { DB: db },
+      data: { logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } },
+      params: { id: "session-1", turnId: "turn-1" },
+    } as any
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true, acknowledged: false })
+  })
 })

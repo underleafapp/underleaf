@@ -27,6 +27,7 @@ import { MODEL_REGISTRY, type ReasoningEffort } from "@/types/models"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { useDocumentStore } from "@/editor/document/store"
 import { applyAgentSnapshot } from "@/editor/document/apply-agent-snapshot"
+import { migrateDocumentContent } from "@/editor/document/migration"
 import { getDocumentSnapshotKey, saveDocumentSnapshot } from "@/editor/document/storage"
 import { logger } from "@/lib/client-logger"
 import { useAgentQueue } from "@/hooks/use-agent-queue"
@@ -110,6 +111,72 @@ function nextTurnId(): string {
   return `${randomId()}-${turnSequence++}`
 }
 
+/**
+ * A completed turn can be visible in D1 before its staged R2 snapshot is
+ * readable. Keep this retry deliberately short: the caller still surfaces a
+ * recoverable error instead of claiming the edit was applied indefinitely.
+ */
+const COMPLETED_SNAPSHOT_RETRY_DELAYS_MS = [0, 100, 250, 500] as const
+
+function waitForAgentRetry(delayMs: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return Promise.resolve(false)
+  if (delayMs <= 0) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = (ready: boolean) => {
+      if (timer !== undefined) clearTimeout(timer)
+      signal.removeEventListener("abort", onAbort)
+      resolve(ready)
+    }
+    const onAbort = () => finish(false)
+    timer = setTimeout(() => finish(true), delayMs)
+    signal.addEventListener("abort", onAbort, { once: true })
+    if (signal.aborted) finish(false)
+  })
+}
+
+type StagedAgentSnapshot = DocumentSnapshotV2 & {
+  cloudVersion: number
+  digest?: string
+}
+
+class StagedSnapshotIntegrityError extends Error {
+  constructor() {
+    super("The agent returned a staged document with an invalid digest.")
+    this.name = "StagedSnapshotIntegrityError"
+  }
+}
+
+function snapshotDigest(snapshot: DocumentSnapshotV2): string {
+  return computeDocumentDigest(snapshot as Parameters<typeof computeDocumentDigest>[0])
+}
+
+function parseStagedSnapshot(stagedSnapshot: StagedAgentSnapshot): {
+  snapshot: DocumentSnapshotV2
+  digest: string
+} {
+  const parsed = DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(stagedSnapshot)
+  if (!parsed.success) throw new Error("The agent returned an invalid document snapshot.")
+  const snapshot = parsed.data as DocumentSnapshotV2
+  const digest = snapshotDigest(snapshot)
+  if (stagedSnapshot.digest !== undefined && stagedSnapshot.digest !== digest) {
+    throw new StagedSnapshotIntegrityError()
+  }
+  return { snapshot, digest }
+}
+
+/**
+ * Applying a snapshot passes through the editor migration boundary. Digest the
+ * same canonical value that Plate receives so legacy media captions and other
+ * migrated nodes do not look like a failed reconciliation.
+ */
+function appliedSnapshotDigest(snapshot: DocumentSnapshotV2, hasEditor: boolean): string {
+  return snapshotDigest({
+    ...snapshot,
+    content: (hasEditor ? migrateDocumentContent(snapshot.content) : snapshot.content) as DocumentSnapshotV2["content"],
+  })
+}
+
 export function AgentChat({
   editor,
   saveNow,
@@ -184,6 +251,9 @@ export function AgentChat({
   const isNearBottomRef = useRef(true)
   const turnBaseDigestRef = useRef<string>("")
   const committingTurnIdRef = useRef<string | null>(null)
+  const mountedRef = useRef(true)
+  const lifecycleAbortRef = useRef<AbortController | null>(null)
+  if (!lifecycleAbortRef.current) lifecycleAbortRef.current = new AbortController()
 
   useEffect(() => {
     setSelectedModelPreference(modelPreference)
@@ -197,7 +267,7 @@ export function AgentChat({
   // Sync external coarse status
   useEffect(() => {
     const coarse =
-      state.phase === "running" || state.phase === "queued"
+      state.phase === "running" || state.phase === "queued" || state.phase === "committing"
         ? "thinking"
         : state.phase === "waiting_compile"
         ? "compiling"
@@ -211,19 +281,22 @@ export function AgentChat({
   const pollTurnRecovery = useCallback(
     async (sid: string, tid: string): Promise<AgentTurnRecoveryPayload | null> => {
       const generation = contextGenerationRef.current
+      const signal = lifecycleAbortRef.current?.signal
+      if (!signal || signal.aborted) return null
       for (let attempt = 0; attempt < 30; attempt += 1) {
-        if (generation !== contextGenerationRef.current || sessionRef.current !== sid) return null
+        if (signal.aborted || !mountedRef.current || generation !== contextGenerationRef.current || sessionRef.current !== sid) return null
         try {
           const res = await fetch(
             getApiUrl(`/api/sessions/${sid}/turns/${tid}?includeSnapshot=true`),
             {
               credentials: "same-origin",
               headers: { "x-user-id": effectiveUserId },
+              signal,
             },
           )
           if (res.ok) {
             const recovery = (await res.json()) as AgentTurnRecoveryPayload
-            if (generation !== contextGenerationRef.current || sessionRef.current !== sid) return null
+            if (signal.aborted || !mountedRef.current || generation !== contextGenerationRef.current || sessionRef.current !== sid) return null
             dispatch({ type: "APPLY_RECOVERY", payload: recovery })
             if (
               recovery.status === "completed" ||
@@ -237,9 +310,9 @@ export function AgentChat({
             }
           }
         } catch {}
-        await new Promise((resolve) => setTimeout(resolve, 2000))
+        if (!(await waitForAgentRetry(2000, signal))) return null
       }
-      if (generation === contextGenerationRef.current && sessionRef.current === sid) {
+      if (!signal.aborted && generation === contextGenerationRef.current && sessionRef.current === sid) {
         dispatch({ type: "REQUEST_FAILED", code: "STREAM_INTERRUPTED", message: "The connection ended before completion could be confirmed. Reload the turn to recover its latest state." })
       }
       return null
@@ -324,27 +397,74 @@ export function AgentChat({
 
   // Clean up on unmount
   useEffect(() => {
+    // React StrictMode replays effect setup/cleanup once in development. A
+    // replay must get a fresh lifecycle signal; only the final cleanup should
+    // cancel work for the mounted component.
+    mountedRef.current = true
+    if (lifecycleAbortRef.current?.signal.aborted) lifecycleAbortRef.current = new AbortController()
     return () => {
+      mountedRef.current = false
+      lifecycleAbortRef.current?.abort()
       contextGenerationRef.current += 1
       activeTurnAbortRef.current?.abort()
       useDocumentStore.getState().setMutationLocked(false)
     }
   }, [])
 
+  /**
+   * Let the document owner reconcile the staged value, but never use the
+   * callback's return value as proof that reconciliation succeeded. Plate is
+   * the source of truth for content and the document store is the source of
+   * truth for metadata, so verification must read both after the callback has
+   * completed.
+   */
+  const reconcileAndReadLiveState = useCallback(
+    async (stagedSnapshot: DocumentSnapshotV2, generation: number) => {
+      await onStateSnapshot?.({
+        content: stagedSnapshot.content,
+        title: stagedSnapshot.title,
+        publishing: stagedSnapshot.publishing,
+        variables: stagedSnapshot.variables,
+      })
+      if (generation !== contextGenerationRef.current) return null
+
+      const latestStore = useDocumentStore.getState()
+      if (onTitleChange && onTitleChange !== latestStore.setTitle) {
+        onTitleChange(stagedSnapshot.title)
+      }
+      if (onPublishingChange && onPublishingChange !== latestStore.setPublishing) {
+        onPublishingChange(stagedSnapshot.publishing)
+      }
+      if (onVariablesChange && onVariablesChange !== latestStore.setVariables) {
+        onVariablesChange(stagedSnapshot.variables as any)
+      }
+
+      const reconciledStore = useDocumentStore.getState()
+      const liveEditor = editorRef.current
+      return {
+        content: (liveEditor ? liveEditor.children : stagedSnapshot.content) as Value,
+        title: reconciledStore.title || stagedSnapshot.title,
+        publishing: reconciledStore.publishing || stagedSnapshot.publishing,
+        variables: reconciledStore.variables || stagedSnapshot.variables,
+      }
+    },
+    [onPublishingChange, onStateSnapshot, onTitleChange, onVariablesChange],
+  )
+
   // Commit terminal staged snapshot to editor in one atomic Plate batch
   const commitTurnSnapshot = useCallback(
     async (
       sid: string,
       tid: string,
-      stagedSnapshot: DocumentSnapshotV2 & { cloudVersion: number },
+      stagedSnapshot: StagedAgentSnapshot,
       baseDraftDigest: string,
     ) => {
       if (sessionRef.current !== sid) return
       const generation = contextGenerationRef.current
-      const parsed = DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(stagedSnapshot)
-      if (!parsed.success) throw new Error("The agent returned an invalid document snapshot.")
+      const { snapshot: normalizedSnapshot } = parseStagedSnapshot(stagedSnapshot)
       const ed = editorRef.current
       const store = useDocumentStore.getState()
+      const expectedDigest = snapshotDigest(normalizedSnapshot)
 
       // Verify base digest for conflict detection
       const currentContent = (ed ? ed.children : content) as Value
@@ -358,7 +478,7 @@ export function AgentChat({
         variables: currentVariables,
       })
 
-      const alreadyApplied = currentDigest === computeDocumentDigest(parsed.data as Parameters<typeof computeDocumentDigest>[0])
+      const alreadyApplied = currentDigest === expectedDigest
       if (baseDraftDigest && currentDigest !== baseDraftDigest && !alreadyApplied) {
         // Document was modified locally or by another tab while turn was running
         setConflictState({ stagedSnapshot, baseDraftDigest })
@@ -374,12 +494,32 @@ export function AgentChat({
         store.setPublishing(stagedSnapshot.publishing)
         store.setVariables(stagedSnapshot.variables as any)
       }
+
+      // Give the owner a chance to reconcile a normalized editor value, then
+      // verify the actual live state before any save or success callback. The
+      // callback return value is intentionally ignored: it can be stale even
+      // when the reconciliation itself updated Plate/store correctly.
+      const liveState = await reconcileAndReadLiveState(normalizedSnapshot, generation)
+      if (!liveState) return
+      const appliedDigest = computeDocumentDigest(liveState)
+      if (appliedDigest !== appliedSnapshotDigest(normalizedSnapshot, Boolean(editorRef.current))) {
+        throw new Error("The agent result could not be verified after it was applied. Your document was not marked complete; reload the turn to retry.")
+      }
+
       let saveOk = true
       if (saveBarrierRef.current) {
         const barrier = await saveBarrierRef.current()
         saveOk = barrier.success
       } else {
         await saveNowRef.current?.()
+        const savedStore = useDocumentStore.getState()
+        // saveNow has a void return and reports failures through the store.
+        // Do not acknowledge a turn when that path did not reach a durable
+        // saved state. In test/embedded contexts without a persistence hook,
+        // there is no save barrier to validate.
+        if (saveNowRef.current) {
+          saveOk = savedStore.globalRevision === savedStore.savedRevision && savedStore.saveStatus === "saved"
+        }
       }
 
       if (generation !== contextGenerationRef.current) return
@@ -389,17 +529,11 @@ export function AgentChat({
         return
       }
 
-      onStateSnapshot?.({
-        content: stagedSnapshot.content,
-        title: stagedSnapshot.title,
-        publishing: stagedSnapshot.publishing,
-        variables: stagedSnapshot.variables,
-      })
-      onTitleChange?.(stagedSnapshot.title)
-      onPublishingChange?.(stagedSnapshot.publishing)
-      onVariablesChange?.(stagedSnapshot.variables as any)
-      await onComplete?.(stagedSnapshot.title, stagedSnapshot.publishing, stagedSnapshot.content as Value, stagedSnapshot.variables)
+      const compileResult = await onComplete?.(liveState.title, liveState.publishing, liveState.content, liveState.variables)
       if (generation !== contextGenerationRef.current) return
+      if (compileResult && !compileResult.success) {
+        throw new Error(compileResult.error || "The document was saved, but final compilation failed. Reload the turn to retry.")
+      }
 
       // Acknowledge turn only after final save succeeds
       const acknowledgement = await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), {
@@ -418,7 +552,7 @@ export function AgentChat({
       dispatch({ type: "SETTLE_TURN" })
       void queueRef.current?.promoteNext(undefined, true)
     },
-    [content, effectiveUserId, onComplete, onPublishingChange, onStateSnapshot, onTitleChange, onVariablesChange, publishing, title, variables],
+    [content, effectiveUserId, onComplete, publishing, reconcileAndReadLiveState, title, variables],
   )
 
   // Execution engine: POST /api/agent and stream SSE
@@ -519,9 +653,6 @@ export function AgentChat({
                   ackTurnRef.current = null
                 } else if (event.type === "steer_applied") {
                   queueRef.current?.markSteerApplied(event.steerId)
-                } else if (event.type === "title_updated") {
-                  useDocumentStore.getState().setTitle(event.title)
-                  onTitleChange?.(event.title)
                 }
 
                 dispatch({ type: "APPLY_SSE_EVENT", event })
@@ -553,9 +684,6 @@ export function AgentChat({
                 ackTurnRef.current = null
               } else if (event.type === "steer_applied") {
                 queueRef.current?.markSteerApplied(event.steerId)
-              } else if (event.type === "title_updated") {
-                useDocumentStore.getState().setTitle(event.title)
-                onTitleChange?.(event.title)
               }
               dispatch({ type: "APPLY_SSE_EVENT", event })
               if (
@@ -888,12 +1016,11 @@ export function AgentChat({
         const staged = recoveryData.stagedSnapshot
         if (!staged) throw new Error("The staged document is unavailable; compilation could not be verified.")
         if (!onComplete) throw new Error("PDF compilation is unavailable in this editor.")
-        const parsed = DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(staged)
-        if (!parsed.success) throw new Error(`Invalid staged document: ${parsed.error.issues[0]?.message}`)
-        const digest = computeDocumentDigest(parsed.data as Parameters<typeof computeDocumentDigest>[0])
+        const { snapshot: normalizedStaged } = parseStagedSnapshot(staged as StagedAgentSnapshot)
+        const digest = snapshotDigest(normalizedStaged)
         if (req.snapshot && digest !== req.snapshot.digest) throw new Error("The staged document changed before compilation. Please retry.")
         if (generation !== contextGenerationRef.current || sessionRef.current !== sid) return
-        const compResult = await onComplete(staged.title, staged.publishing, staged.content as Value, staged.variables)
+        const compResult = await onComplete(normalizedStaged.title, normalizedStaged.publishing, normalizedStaged.content as Value, normalizedStaged.variables)
         const ok = compResult.success
         const diagnostics = formatAgentCompileDiagnostics(compResult)
         if (generation !== contextGenerationRef.current || sessionRef.current !== sid) return
@@ -949,34 +1076,73 @@ export function AgentChat({
     }
     committingTurnIdRef.current = tid
     const generation = contextGenerationRef.current
+    const lifecycleSignal = lifecycleAbortRef.current?.signal
+    if (!lifecycleSignal || lifecycleSignal.aborted) return
+    // Keep the terminal message in the transcript only after the staged
+    // snapshot has been loaded, applied, saved, and acknowledged. While this
+    // effect is running the UI reports an applying state instead.
+    dispatch({ type: "BEGIN_COMMIT" })
 
     void (async () => {
       try {
-        let snapshotToCommit: (DocumentSnapshotV2 & { cloudVersion: number }) | null = null
+        let snapshotToCommit: StagedAgentSnapshot | null = null
         let baseDigestToVerify = turnBaseDigestRef.current
 
         if (state.terminalDocument && Array.isArray(state.terminalDocument.content)) {
+          parseStagedSnapshot(state.terminalDocument as StagedAgentSnapshot)
           snapshotToCommit = state.terminalDocument as any
         } else {
-          const res = await fetch(
-            getApiUrl(`/api/sessions/${sid}/turns/${tid}?includeSnapshot=true`),
-            {
-              credentials: "same-origin",
-              headers: { "x-user-id": effectiveUserId },
-            },
-          )
-          if (res.ok) {
-            const recovery = (await res.json()) as AgentTurnRecoveryPayload
-            if (recovery.stagedSnapshot && Array.isArray(recovery.stagedSnapshot.content)) {
-              snapshotToCommit = recovery.stagedSnapshot as any
-              if (recovery.snapshotMetadata?.baseDraftDigest) {
-                baseDigestToVerify = recovery.snapshotMetadata.baseDraftDigest
-              }
+          let lastRecovery: AgentTurnRecoveryPayload | null = null
+          let lastRecoveryError: Error | null = null
+          for (let attempt = 0; attempt < COMPLETED_SNAPSHOT_RETRY_DELAYS_MS.length; attempt += 1) {
+            if (lifecycleSignal.aborted || !mountedRef.current || generation !== contextGenerationRef.current || sessionRef.current !== sid) return
+            if (attempt > 0) {
+              if (!(await waitForAgentRetry(COMPLETED_SNAPSHOT_RETRY_DELAYS_MS[attempt], lifecycleSignal))) return
             }
+            try {
+              const res = await fetch(
+                getApiUrl(`/api/sessions/${sid}/turns/${tid}?includeSnapshot=true`),
+                {
+                  credentials: "same-origin",
+                  headers: { "x-user-id": effectiveUserId },
+                  signal: lifecycleSignal,
+                },
+              )
+              if (!res.ok) {
+                lastRecoveryError = new Error(`Snapshot recovery failed (${res.status}).`)
+                continue
+              }
+              const recovery = (await res.json()) as AgentTurnRecoveryPayload
+              lastRecovery = recovery
+              if (recovery.stagedSnapshot && Array.isArray(recovery.stagedSnapshot.content)) {
+                // Validate the advertised digest before accepting this read as
+                // usable. A tampered payload must fail closed instead of being
+                // retried and potentially committed later.
+                parseStagedSnapshot(recovery.stagedSnapshot as StagedAgentSnapshot)
+                snapshotToCommit = recovery.stagedSnapshot as StagedAgentSnapshot
+                if (recovery.snapshotMetadata?.baseDraftDigest) {
+                  baseDigestToVerify = recovery.snapshotMetadata.baseDraftDigest
+                }
+                break
+              }
+              lastRecoveryError = new Error("The completed turn has no staged document yet.")
+            } catch (error) {
+              if (lifecycleSignal.aborted) return
+              if (error instanceof StagedSnapshotIntegrityError) throw error
+              lastRecoveryError = error instanceof Error ? error : new Error(String(error))
+            }
+          }
+          if (!snapshotToCommit && lastRecoveryError) {
+            logger.warn("[agent-chat] completed snapshot recovery exhausted", {
+              sessionId: sid,
+              turnId: tid,
+              status: lastRecovery?.status,
+              error: lastRecoveryError.message,
+            })
           }
         }
 
-        if (generation !== contextGenerationRef.current) return
+        if (lifecycleSignal.aborted || generation !== contextGenerationRef.current) return
         if (snapshotToCommit) {
           await commitTurnSnapshot(
             sid,
@@ -988,7 +1154,7 @@ export function AgentChat({
           throw new Error("The completed document could not be loaded. Reopen this conversation to retry retrieving your edits.")
         }
       } catch (error) {
-        if (generation !== contextGenerationRef.current) return
+        if (lifecycleSignal.aborted || generation !== contextGenerationRef.current) return
         useDocumentStore.getState().setMutationLocked(false)
         committingTurnIdRef.current = null
         dispatch({ type: "REQUEST_FAILED", code: "SNAPSHOT_COMMIT_FAILED", message: error instanceof Error ? error.message : "Could not apply the agent's edits. Reopen this conversation to retry." })
@@ -1117,7 +1283,25 @@ export function AgentChat({
     const isCurrent = () => generation === contextGenerationRef.current && sessionRef.current === sid
     if (!conflictState || !sid || !tid || !editorRef.current || !isCurrent()) return
     const { stagedSnapshot } = conflictState
-    applyAgentSnapshot(editorRef.current, stagedSnapshot as any)
+    let normalizedSnapshot: DocumentSnapshotV2
+    let liveState: Awaited<ReturnType<typeof reconcileAndReadLiveState>>
+    try {
+      normalizedSnapshot = parseStagedSnapshot(stagedSnapshot).snapshot
+      applyAgentSnapshot(editorRef.current, normalizedSnapshot as any)
+      liveState = await reconcileAndReadLiveState(normalizedSnapshot, generation)
+    } catch (error) {
+      if (!isCurrent()) return
+      useDocumentStore.getState().setMutationLocked(false)
+      dispatch({ type: "REQUEST_FAILED", code: "SNAPSHOT_VERIFY_FAILED", message: error instanceof Error ? error.message : "The AI result could not be verified after applying it. Reload the turn to retry." })
+      return
+    }
+    if (!liveState) return
+    const appliedDigest = computeDocumentDigest(liveState)
+    if (appliedDigest !== appliedSnapshotDigest(normalizedSnapshot, true)) {
+      useDocumentStore.getState().setMutationLocked(false)
+      dispatch({ type: "REQUEST_FAILED", code: "SNAPSHOT_VERIFY_FAILED", message: "The AI result could not be verified after applying it. Reload the turn to retry." })
+      return
+    }
     let saveSucceeded = false
     if (saveBarrierRef.current) {
       saveSucceeded = (await saveBarrierRef.current()).success
@@ -1149,7 +1333,7 @@ export function AgentChat({
     setConflictState(null)
     dispatch({ type: "SETTLE_TURN" })
     void queueRef.current?.promoteNext(undefined, true)
-  }, [conflictState, effectiveUserId, sessionId, state.activeTurnId])
+  }, [conflictState, effectiveUserId, reconcileAndReadLiveState, sessionId, state.activeTurnId])
 
   const handleDiscardConflict = useCallback(async () => {
     const sid = sessionId
@@ -1200,6 +1384,7 @@ export function AgentChat({
   const isTurnActive =
     state.phase === "queued" ||
     state.phase === "running" ||
+    state.phase === "committing" ||
     state.phase === "waiting_user" ||
     state.phase === "waiting_compile" ||
     state.phase === "waiting_continue"

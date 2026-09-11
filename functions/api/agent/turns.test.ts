@@ -257,13 +257,30 @@ describe("durable agent turns v3", () => {
   })
 
   it("rejects an early acknowledgement without mutating a non-completed turn", async () => {
-    const { db, run, prepare } = makeDb({ runValues: [{ meta: { changes: 0 } }] })
+    const { db, run, prepare } = makeDb({
+      runValues: [{ meta: { changes: 0 } }],
+      firstValues: [{ ...baseRow, status: "running", acknowledged_at: null }],
+    })
 
     const ack = await acknowledgeAgentTurn(db, "user-1", "session-1", "turn-1")
 
     expect(ack).toBe(false)
     expect(run).toHaveBeenCalledOnce()
     expect(prepare.mock.calls[0]?.[0]).toContain("AND status = 'completed'")
+  })
+
+  it("returns true when a completed turn was already acknowledged", async () => {
+    const { db, run, prepare, first } = makeDb({
+      runValues: [{ meta: { changes: 0 } }],
+      firstValues: [{ ...baseRow, status: "completed", acknowledged_at: 123 }],
+    })
+
+    const ack = await acknowledgeAgentTurn(db, "user-1", "session-1", "turn-1")
+
+    expect(ack).toBe(true)
+    expect(run).toHaveBeenCalledOnce()
+    expect(first).toHaveBeenCalledOnce()
+    expect(prepare.mock.calls[0]?.[0]).toContain("AND acknowledged_at IS NULL")
   })
 
   it("queries active turn for session", async () => {

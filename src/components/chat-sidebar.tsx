@@ -159,19 +159,26 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
   }, [editor, setPublishing, setTitle, setVariables])
 
   const applySnapshot = React.useCallback((snapshot: { content: Value; title: string; publishing: PublishingSettings; variables: VariableDefinition[] }) => {
-    if (!CONTENT_SCHEMA.safeParse(snapshot.content).success || !snapshot.variables.every((variable) => VARIABLE_SCHEMA.safeParse(variable).success)) return
+    // The agent payload is validated before this callback, but applying it
+    // still crosses the same migration boundary as applyAgentSnapshot. Digest
+    // and insert the canonical content so a legacy media caption cannot look
+    // different during reconciliation and then overwrite the editor with its
+    // pre-migration shape.
+    const normalizedContent = migrateDocumentContent(snapshot.content)
+    if (!CONTENT_SCHEMA.safeParse(normalizedContent).success || !snapshot.variables.every((variable) => VARIABLE_SCHEMA.safeParse(variable).success)) return
+    const normalizedSnapshot = { ...snapshot, content: normalizedContent }
     const currentDigest = computeDocumentDigest({ content: editor.children as Value, title: useDocumentStore.getState().title, publishing: useDocumentStore.getState().publishing, variables: useDocumentStore.getState().variables })
-    const nextDigest = computeDocumentDigest(snapshot)
+    const nextDigest = computeDocumentDigest(normalizedSnapshot)
     if (currentDigest === nextDigest) return { content: editor.children as Value, title: useDocumentStore.getState().title, publishing: useDocumentStore.getState().publishing, variables: useDocumentStore.getState().variables }
     useDocumentStore.setState({ isApplyingRemote: true })
     try {
       editor.tf.withoutNormalizing(() => {
         for (let index = editor.children.length - 1; index >= 0; index -= 1) editor.tf.removeNodes({ at: [index] })
-        if (snapshot.content.length) editor.tf.insertNodes(snapshot.content, { at: [0], select: false })
+        if (normalizedContent.length) editor.tf.insertNodes(normalizedContent, { at: [0], select: false })
       })
-      setTitle(snapshot.title)
-      setPublishing(snapshot.publishing)
-      setVariables(snapshot.variables)
+      setTitle(normalizedSnapshot.title)
+      setPublishing(normalizedSnapshot.publishing)
+      setVariables(normalizedSnapshot.variables)
       useDocumentStore.getState().touchContent()
     } finally {
       queueMicrotask(() => useDocumentStore.setState({ isApplyingRemote: false }))
@@ -192,7 +199,7 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
   }, [editor])
 
   const render = (isMobile = false) => (
-    <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl bg-background dark:bg-sidebar">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-background dark:bg-sidebar">
       <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex items-center justify-between px-4">
         {historyOpen ? (
           <Button type="button" variant="ghost" size="icon-sm" className="pointer-events-auto rounded-full bg-muted/80 shadow-sm backdrop-blur-md dark:bg-neutral-800/80" onClick={() => setHistoryOpen(false)} aria-label="Back to chat" title="Back to chat">
@@ -215,7 +222,7 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
           )}
         </div>
       </div>
-      <div className={cn("min-h-0 flex-1 pt-12", historyOpen ? "hidden" : "flex")}>
+      <div className={cn("min-h-0 min-w-0 w-full flex-1 pt-12", historyOpen ? "hidden" : "flex")}>
         <AgentChat
           editor={editor}
           saveNow={saveNow}
@@ -241,7 +248,7 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
           hideTrigger
         />
       </div>
-      <div className={cn("min-h-0 flex-1 pt-12", historyOpen ? "flex" : "hidden")}>
+      <div className={cn("min-h-0 min-w-0 w-full flex-1 pt-12", historyOpen ? "flex" : "hidden")}>
         <ChatHistoryPanel
           draftId={draftId}
           activeSessionId={sessionId}

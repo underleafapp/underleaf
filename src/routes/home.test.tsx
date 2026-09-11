@@ -396,8 +396,7 @@ describe("DocumentsPage (home route)", () => {
     })
   })
 
-  it("filters documents by title without another metadata request", async () => {
-    const user = userEvent.setup()
+  it("does not render a duplicate document search field", async () => {
     mockLoadDraftMetas.mockResolvedValue([
       { id: "d1", title: "Research notes", updatedAt: Date.now(), nodeCount: 2 },
       { id: "d2", title: "Launch plan", updatedAt: Date.now(), nodeCount: 4 },
@@ -405,10 +404,8 @@ describe("DocumentsPage (home route)", () => {
     await renderHome()
     await waitFor(() => expect(screen.getByText("Research notes")).toBeInTheDocument())
 
-    await user.type(screen.getByRole("textbox", { name: "Search documents" }), "launch")
-
-    expect(screen.queryByText("Research notes")).not.toBeInTheDocument()
     expect(screen.getByText("Launch plan")).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Search documents" })).not.toBeInTheDocument()
     expect(mockLoadDraftMetas).toHaveBeenCalledTimes(1)
   })
 
