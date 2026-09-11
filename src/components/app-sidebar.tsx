@@ -1,7 +1,7 @@
 import { useNavigate, useLocation } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { genDraftId, cn } from "@/lib/utils"
+import { genDraftId } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import {
   Dialog,
@@ -28,13 +28,12 @@ import {
   getTrashedDrafts,
   moveToTrash as moveToTrashStorage,
 } from "@/lib/sidebar-storage"
-import { SidebarResizer } from "./sidebar/sidebar-resizer"
 import type { SessionListItem } from "@/types/session"
 import type { ReactNode } from "react"
-import { lazy, Suspense, useMemo, useState, useRef, useCallback, useEffect } from "react"
-import { SidebarDocumentTree } from "./sidebar/sidebar-document-tree"
-import { SidebarProjectControls } from "./sidebar/sidebar-project-controls"
-import { SidebarAccountFooter } from "./sidebar/sidebar-account-footer"
+import { lazy, Suspense, useMemo, useState, useRef, useEffect } from "react"
+import { SidebarShell } from "./sidebar/sidebar-shell"
+import type { SidebarShellActions } from "./sidebar/sidebar-view-model"
+import { createSidebarViewModel } from "./sidebar/sidebar-view-model"
 import { importSidebarFile } from "@/features/imports/sidebar-import"
 import { selectDrafts, selectPinnedDrafts, selectRecentDrafts } from "@/features/documents/selectors"
 // The picker and its template data are only needed after an explicit user
@@ -72,7 +71,6 @@ export function AppSidebar({
 
   const [searchQuery, setSearchQuery] = useState("")
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
-  const [isDragOver, setIsDragOver] = useState(false)
 
   // Native desktop documents do not have a server metadata endpoint. Keep the
   // old local metadata store as a narrowly scoped fallback for that surface;
@@ -186,16 +184,47 @@ export function AppSidebar({
   const q = searchQuery.toLowerCase().trim()
   const hasQuery = q.length > 0
 
-  const draftSearchIndex = useMemo(() => createFuzzyIndex(activeDrafts, ["title"]), [activeDrafts])
   const guideSearchIndex = useMemo(() => createFuzzyIndex(guides, ["title", "description"]), [])
 
-  const matchingDrafts = hasQuery
-    ? filterWithFallback(activeDrafts, draftSearchIndex, searchQuery, (d) => [d.title])
-    : []
+  const matchingDrafts = useMemo(
+    () => hasQuery
+      ? selectDrafts(activeDrafts, { query: searchQuery, sortBy: "updated-desc" })
+      : [],
+    [activeDrafts, hasQuery, searchQuery],
+  )
 
-  const matchingGuides = hasQuery
-    ? filterWithFallback(guides, guideSearchIndex, searchQuery, (g) => [g.title, g.description])
-    : []
+  const matchingGuides = useMemo(
+    () => hasQuery
+      ? filterWithFallback(guides, guideSearchIndex, searchQuery, (g) => [g.title, g.description])
+      : [],
+    [guideSearchIndex, hasQuery, searchQuery],
+  )
+
+  const viewModel = useMemo(() => createSidebarViewModel({
+    contentOnly,
+    searchQuery,
+    matchingDrafts,
+    matchingGuides,
+    pinnedDrafts,
+    recentDrafts,
+    pinnedIdSet,
+    currentDraftId,
+    activeChatId,
+    chatSessionsByDraftId,
+    expandedDocumentIds,
+  }), [
+    activeChatId,
+    chatSessionsByDraftId,
+    contentOnly,
+    currentDraftId,
+    expandedDocumentIds,
+    matchingDrafts,
+    matchingGuides,
+    pinnedDrafts,
+    pinnedIdSet,
+    recentDrafts,
+    searchQuery,
+  ])
 
   const handleCreateNewDraft = () => {
     const newId = genDraftId()
@@ -306,129 +335,87 @@ export function AppSidebar({
       toast.error(error instanceof Error ? error.message : "Failed to import file")
     }
   }
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDragOver(true)
-  }, [])
-
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDragOver(false)
-  }, [])
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault()
-      e.stopPropagation()
-      setIsDragOver(false)
-      const file = e.dataTransfer.files?.[0]
-      if (file) {
-        void handleImportFile(file)
-      }
+  const actions: SidebarShellActions = {
+    onSearchChange: setSearchQuery,
+    onCreateNewDraft: handleCreateNewDraft,
+    onImportFile: (file) => { void handleImportFile(file) },
+    onImport: () => fileInputRef.current?.click(),
+    onNavigate: (to) => navigate({ to }),
+    onClose,
+    onToggleCollapse,
+    isActive,
+    onOpenDraft: handleOpenDraft,
+    onOpenGuide: (slug) => {
+      setSearchQuery("")
+      onClose?.()
+      navigate({ to: "/help/$topic", params: { topic: slug } })
     },
-    []
-  )
+    onTogglePin: handleTogglePin,
+    onRename: (draft) => { setRenameTarget(draft); setRenameTitle(draft.title || "") },
+    onDuplicate: (draft) => { void handleDuplicate(draft) },
+    onDelete: handleMoveToTrash,
+    onToggleExpanded: handleToggleDocumentExpanded,
+    onOpenChat: handleOpenChat,
+    onNewChat: handleNewChat,
+    onOpenTemplates: () => setTemplatePickerOpen(true),
+  }
 
   return (
-    <div
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-      className={cn(
-        "relative flex flex-col h-full overflow-hidden select-none",
-        isDragOver && "ring-2 ring-primary ring-inset bg-primary/5",
-        className
+    <SidebarShell
+      viewModel={viewModel}
+      actions={actions}
+      fileInputRef={fileInputRef}
+      onWidthChange={onWidthChange}
+      className={className}
+      overlays={(
+        <>
+          {/* Template Picker Dialog. Do not mount or load it until requested. */}
+          {templatePickerOpen && (
+            <Suspense fallback={null}>
+              <TemplatePicker
+                open
+                onOpenChange={setTemplatePickerOpen}
+                onSelect={(template) => {
+                  setTemplatePickerOpen(false)
+                  onClose?.()
+                  navigate({
+                    to: "/new",
+                    search: { draft: genDraftId(), template: template.id },
+                  })
+                }}
+              />
+            </Suspense>
+          )}
+
+          {/* Rename Document Dialog */}
+          <Dialog open={renameTarget !== null} onOpenChange={(open) => { if (!open) setRenameTarget(null) }}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Rename document</DialogTitle>
+              </DialogHeader>
+              <form onSubmit={handleRenameSubmit} className="space-y-4 pt-2">
+                <Input
+                  value={renameTitle}
+                  onChange={(e) => setRenameTitle(e.target.value)}
+                  placeholder="Document title"
+                  autoFocus
+                  className="h-9 text-sm"
+                />
+                <DialogFooter className="gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setRenameTarget(null)} disabled={renaming}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" disabled={renaming || !renameTitle.trim()}>
+                    {renaming ? "Saving…" : "Save"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </>
       )}
     >
-      <SidebarProjectControls
-        contentOnly={contentOnly}
-        searchQuery={searchQuery}
-        fileInputRef={fileInputRef}
-        onSearchChange={setSearchQuery}
-        onCreateNewDraft={handleCreateNewDraft}
-        onImportFile={(file) => void handleImportFile(file)}
-        onNavigate={(to) => navigate({ to })}
-        onClose={onClose}
-        onToggleCollapse={onToggleCollapse}
-        isActive={isActive}
-      />
-      <SidebarDocumentTree
-        hasQuery={hasQuery}
-        matchingDrafts={matchingDrafts}
-        matchingGuides={matchingGuides}
-        pinnedDrafts={pinnedDrafts}
-        recentDrafts={recentDrafts}
-        pinnedIdSet={pinnedIdSet}
-        currentDraftId={currentDraftId}
-        activeChatId={activeChatId}
-        chatSessionsByDraftId={chatSessionsByDraftId}
-        expandedDocumentIds={expandedDocumentIds}
-        children={children}
-        onOpenDraft={handleOpenDraft}
-        onOpenGuide={(slug) => { setSearchQuery(""); onClose?.(); navigate({ to: "/help/$topic", params: { topic: slug } }) }}
-        onTogglePin={handleTogglePin}
-        onRename={(draft) => { setRenameTarget(draft); setRenameTitle(draft.title || "") }}
-        onDuplicate={(draft) => void handleDuplicate(draft)}
-        onDelete={handleMoveToTrash}
-        onToggleExpanded={handleToggleDocumentExpanded}
-        onOpenChat={handleOpenChat}
-        onNewChat={handleNewChat}
-        onCreateNewDraft={handleCreateNewDraft}
-      />
-      <SidebarAccountFooter
-        onImport={() => fileInputRef.current?.click()}
-        onOpenTemplates={() => setTemplatePickerOpen(true)}
-        onClose={onClose}
-        isActive={isActive}
-      />
-      {/* Template Picker Dialog. Do not mount or load it until requested. */}
-      {templatePickerOpen && (
-        <Suspense fallback={null}>
-          <TemplatePicker
-            open
-            onOpenChange={setTemplatePickerOpen}
-            onSelect={(template) => {
-              setTemplatePickerOpen(false)
-              onClose?.()
-              navigate({
-                to: "/new",
-                search: { draft: genDraftId(), template: template.id },
-              })
-            }}
-          />
-        </Suspense>
-      )}
-
-      {/* Rename Document Dialog */}
-      <Dialog open={renameTarget !== null} onOpenChange={(open) => { if (!open) setRenameTarget(null) }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Rename document</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleRenameSubmit} className="space-y-4 pt-2">
-            <Input
-              value={renameTitle}
-              onChange={(e) => setRenameTitle(e.target.value)}
-              placeholder="Document title"
-              autoFocus
-              className="h-9 text-sm"
-            />
-            <DialogFooter className="gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setRenameTarget(null)} disabled={renaming}>
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" disabled={renaming || !renameTitle.trim()}>
-                {renaming ? "Saving…" : "Save"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Resizer Handle */}
-      {!contentOnly && onWidthChange && <SidebarResizer onWidthChange={onWidthChange} />}
-    </div>
+      {children}
+    </SidebarShell>
   )
 }
