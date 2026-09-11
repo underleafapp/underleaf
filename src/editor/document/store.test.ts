@@ -34,4 +34,33 @@ describe("useDocumentStore", () => {
     expect(useDocumentStore.getState().globalRevision).toBe(1)
     expect(useDocumentStore.getState().savedRevision).toBe(0)
   })
+
+  it("exercises the complete metadata action boundary", () => {
+    const actions = useDocumentStore.getState()
+
+    actions.setIsLoaded(true)
+    actions.setErrorReason("offline")
+    actions.setDocumentIdentity("doc-1", "2026-01-01T00:00:00.000Z")
+    actions.setFilePath("/Documents/doc.underleaf")
+    actions.setPublishing({ fontFamily: "Inter" })
+    actions.setPublishing((previous) => ({ ...previous, fontSize: 12 }))
+    actions.setVariables([{ key: "author", value: "Ada" }])
+    actions.setSaveStatus("saving")
+    actions.touchContent()
+    actions.setMutationLocked(true)
+    actions.bumpSnapshotRevision()
+    actions.markSaved()
+
+    expect(useDocumentStore.getState()).toMatchObject({
+      isLoaded: true,
+      errorReason: "offline",
+      id: "doc-1",
+      filePath: "/Documents/doc.underleaf",
+      publishing: { fontFamily: "Inter", fontSize: 12 },
+      variables: [{ key: "author", value: "Ada" }],
+      saveStatus: "saved",
+      isMutationLocked: true,
+      snapshotRevision: 1,
+    })
+  })
 })

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { onRequestGet } from "./me"
+import { createTestUser } from "../testing"
 
 vi.mock("../utils/auth", () => ({
   getSessionUser: vi.fn(),
@@ -53,7 +54,7 @@ describe("onRequestGet (me)", () => {
 
   it("returns the signed-in user payload", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({
-      user: { id: "u1", email: "test@example.com", name: "Test", avatar_url: null, plan: "free", whitelisted: 1 },
+      user: createTestUser({ id: "u1", email: "test@example.com", name: "Test", whitelisted: 1 }),
     })
     const response = await onRequestGet(makeContext())
     const body = await response.json()
@@ -68,7 +69,7 @@ describe("onRequestGet (me)", () => {
 
   it("includes the onboarding completion timestamp in the user payload", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({
-      user: { id: "u3", email: "done@example.com", name: "Done", avatar_url: null, plan: "free", whitelisted: 1, onboarding_completed_at: 1234567890 },
+      user: createTestUser({ id: "u3", email: "done@example.com", name: "Done", whitelisted: 1, onboarding_completed_at: 1234567890 }),
     })
     const response = await onRequestGet(makeContext())
     const body = await response.json()

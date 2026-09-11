@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { onRequestPost, onRequestOptions } from "./onboarding-complete"
+import { createTestUser } from "../testing"
 
 vi.mock("../utils/auth", () => ({
   getSessionUser: vi.fn(),
@@ -60,7 +61,7 @@ describe("onRequestPost (onboarding-complete)", () => {
 
   it("records the completion timestamp for the signed-in user", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({
-      user: { id: "u1", email: "test@example.com", name: "Test", avatar_url: null, plan: "free", whitelisted: 1, onboarding_completed_at: null } as any,
+      user: createTestUser({ id: "u1", email: "test@example.com", name: "Test", whitelisted: 1 }),
     })
     const db = makeMockDb()
     const response = await onRequestPost(makeContext({ env: { DB: db } }))
@@ -75,7 +76,7 @@ describe("onRequestPost (onboarding-complete)", () => {
 
   it("returns 500 when the database update fails", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({
-      user: { id: "u1", email: "test@example.com", name: "Test", avatar_url: null, plan: "free", whitelisted: 1, onboarding_completed_at: null } as any,
+      user: createTestUser({ id: "u1", email: "test@example.com", name: "Test", whitelisted: 1 }),
     })
     const failingDb = {
       prepare: () => { throw new Error("db down") },
