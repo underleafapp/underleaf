@@ -37,6 +37,7 @@ import { createCodeRunService } from "./code-run-service.ts"
 import { createCapabilityFileService } from "./file-service.ts"
 import { createBrowserWindowFactory, type DesktopWindow } from "./window-factory.ts"
 import { createRendererEventPort } from "./renderer-events.ts"
+import { startMainLifecycle, type AppLifecyclePort } from "./main-lifecycle.ts"
 
 // Name the app properly for the About panel / macOS menu (affects userData
 // path: ~/Library/Application Support/Underleaf). Must run before ready.
@@ -301,12 +302,6 @@ function handleArgvTarget(target: string): void {
   }
 }
 
-function handleStartupArgv(): void {
-  if (IS_MAC) return
-  const target = findArgvTarget(process.argv)
-  if (target) handleArgvTarget(target)
-}
-
 function drainPendingOpenFiles(): void {
   for (const filePath of pendingOpenFiles.splice(0)) {
     void processOpenPath(filePath, { trust: true })
@@ -381,32 +376,46 @@ const createWindow = createBrowserWindowFactory({
   },
 })
 
-const hasSingleInstanceLock = IS_MAC || app.requestSingleInstanceLock()
+const appLifecyclePort: AppLifecyclePort = {
+  requestSingleInstanceLock: () => app.requestSingleInstanceLock(),
+  quit: () => app.quit(),
+  whenReady: () => app.whenReady(),
+  setAsDefaultProtocolClient: (protocol) => app.setAsDefaultProtocolClient(protocol),
+  onSecondInstance: (listener) => {
+    app.on("second-instance", (_event, argv) => listener(argv))
+  },
+  onOpenFile: (listener) => {
+    app.on("open-file", (event, filePath) => listener(event, filePath))
+  },
+  onOpenUrl: (listener) => {
+    app.on("open-url", (event, url) => listener(event, url))
+  },
+  onWindowAllClosed: (listener) => {
+    app.on("window-all-closed", listener)
+  },
+  onActivate: (listener) => {
+    app.on("activate", listener)
+  },
+  onWillQuit: (listener) => {
+    app.on("will-quit", listener)
+  },
+}
 
-if (!hasSingleInstanceLock) {
-  app.quit()
-} else {
-  app.on("second-instance", (_event, argv) => {
-    windowPort.showAndFocus()
-    const target = findArgvTarget(argv)
-    if (target) handleArgvTarget(target)
-  })
-
-  app.on("open-file", (event, filePath) => {
-    event.preventDefault()
-    if (app.isReady()) {
-      void processOpenPath(filePath, { trust: true })
-    } else {
-      pendingOpenFiles.push(filePath)
-    }
-  })
-
-  app.on("open-url", (event, url) => {
-    event.preventDefault()
-    deepLinkRouter.accept(url)
-  })
-
-  app.whenReady().then(() => {
+startMainLifecycle({
+  app: appLifecyclePort,
+  isMac: IS_MAC,
+  isPackaged: app.isPackaged,
+  protocol: DEEP_LINK_PROTOCOL,
+  argv: () => process.argv,
+  findArgvTarget,
+  handleArgvTarget,
+  openFile: (filePath) => {
+    if (app.isReady()) void processOpenPath(filePath, { trust: true })
+    else pendingOpenFiles.push(filePath)
+  },
+  openUrl: (url) => deepLinkRouter.accept(url),
+  showAndFocus: () => windowPort.showAndFocus(),
+  initializeReady: () => {
     patchApiCors(session.defaultSession.webRequest)
 
     commandContext = {
@@ -445,34 +454,13 @@ if (!hasSingleInstanceLock) {
       deepLinkRouter.drain()
     })
 
-    if (app.isPackaged) {
-      const registered = app.setAsDefaultProtocolClient(DEEP_LINK_PROTOCOL)
-      if (!registered) {
-        console.warn(`[main] failed to register ${DEEP_LINK_PROTOCOL}:// protocol`)
-      }
-    }
-
-    createWindow()
-
-    handleStartupArgv()
-    drainPendingOpenFiles()
-  })
-}
-
-app.on("window-all-closed", () => {
-  // On macOS the app keeps running in the Dock/tray (standard behavior);
-  // Cmd+Q or the tray "Quit" item exits. Other platforms quit on close.
-  if (!IS_MAC) {
-    app.quit()
-  }
-})
-
-app.on("activate", () => {
-  windowPort.showAndFocus()
-})
-
-app.on("will-quit", () => {
+  },
+  createWindow,
+  drainPendingOpenFiles,
+  dispose: () => {
   commandContext?.codeRuns?.disposeAll()
   ptyPort.stop()
   tray?.destroy()
+  },
+  warn: (message) => console.warn(message),
 })

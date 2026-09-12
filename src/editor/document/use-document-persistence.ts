@@ -15,11 +15,13 @@ import {
 import { useDocumentStore } from "./store"
 import {
   DocumentStorageError,
-  loadDocumentV2,
-  saveDocumentV2,
-  saveLocalDocumentV2,
 } from "./storage"
-import { samePersistedDocument, toDocumentContent } from "./document-persistence-utils"
+import { toDocumentContent } from "./document-persistence-utils"
+import {
+  isDocumentConflictError,
+  saveDocumentWithConflictRecovery,
+  type RemoteConflictSnapshot,
+} from "./document-save-attempt"
 import { useDocumentSnapshots } from "./use-document-snapshots"
 import {
   AUTOSAVE_RETRY_MAX_MS,
@@ -59,10 +61,15 @@ function isOffline(): boolean {
 }
 
 function failureKind(error: unknown): "retryable" | "offline" | "conflict" | "fatal" {
-  if (error instanceof DocumentStorageError && error.status === 409) return "conflict"
+  if (isDocumentConflictError(error)) return "conflict"
   if (isOffline()) return "offline"
   if (error instanceof DOMException && error.name === "AbortError") return "fatal"
-  if (error instanceof DocumentStorageError && error.status !== undefined && error.status < 500 && error.status !== 429) {
+  const status = error instanceof DocumentStorageError
+    ? error.status
+    : error && typeof error === "object" && typeof (error as { status?: unknown }).status === "number"
+      ? (error as { status: number }).status
+      : undefined
+  if (status !== undefined && status < 500 && status !== 429) {
     return "fatal"
   }
   // Transport failures often surface as a TypeError (for example a dropped
@@ -218,34 +225,16 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       revision: currentRevision,
     })
 
-    let remoteConflict: { document: UnderleafDocument; version: number } | undefined
+    let remoteConflict: RemoteConflictSnapshot | undefined
     try {
-      let result: { version: number; filePath?: string }
-      let reconciledConflict = false
-      try {
-        result = latestState.filePath
-          ? await saveLocalDocumentV2(document, { filePath: latestState.filePath })
-          : await saveDocumentV2(document, {
-            clientVersion: latestState.cloudVersion,
-            getClientVersion: () => useDocumentStore.getState().cloudVersion,
-            mutationId,
-            keepalive: options.keepalive === true,
-          })
-      } catch (error) {
-        if (!(error instanceof DocumentStorageError && error.status === 409)) throw error
-        const remote = await loadDocumentV2(document.id, { retryNotFound: true })
-        if (!remote.ok || !samePersistedDocument(document, remote.document)) {
-          if (remote.ok) remoteConflict = { document: remote.document, version: remote.cloudVersion }
-          throw error
-        }
-        result = await saveDocumentV2(document, {
-          clientVersion: remote.cloudVersion,
-          getClientVersion: () => remote.cloudVersion,
-          mutationId,
-          keepalive: options.keepalive === true,
-        })
-        reconciledConflict = true
-      }
+      const result = await saveDocumentWithConflictRecovery({
+        document,
+        filePath: latestState.filePath,
+        clientVersion: latestState.cloudVersion,
+        getClientVersion: () => useDocumentStore.getState().cloudVersion,
+        mutationId,
+        keepalive: options.keepalive === true,
+      })
 
       if (saveGenerationRef.current !== currentGeneration) return
       if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
@@ -266,7 +255,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
         mode: current.filePath ? "local" : "put",
         version: result.version,
         changedNodeCount: document.content.length,
-        reconciledConflict,
+        reconciledConflict: result.reconciledConflict,
       })
 
       if (options.manualSnapshot) {
@@ -279,6 +268,12 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
       const kind = failureKind(error)
       if (kind === "conflict") {
+        if (error instanceof Error && "remoteConflict" in error) {
+          const candidate = (error as Error & { remoteConflict?: unknown }).remoteConflict
+          if (candidate && typeof candidate === "object" && "document" in candidate && "version" in candidate) {
+            remoteConflict = candidate as RemoteConflictSnapshot
+          }
+        }
         const state = useDocumentStore.getState()
         state.setDocumentConflict(createDocumentConflict({
           local: document,

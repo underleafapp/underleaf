@@ -1,4 +1,4 @@
-import { getSessionUser } from "../../utils/auth"
+import { getSessionUser, type User } from "../../utils/auth"
 import { getCorsHeaders, json } from "../../utils/response"
 import { isRateLimited } from "../../utils/rate-limit"
 import { readJsonBody, sanitizeInt, truncate, serializedSize, MAX_MARKETPLACE_CONTENT, MAX_MARKETPLACE_PREAMBLE, MAX_MARKETPLACE_TAGS, MAX_MARKETPLACE_TAG_LENGTH, MAX_MARKETPLACE_NAME, MAX_MARKETPLACE_DESCRIPTION } from "../../utils/limits"
@@ -6,6 +6,7 @@ import { topScoreExpression, decodeMarketplaceCursor, encodeMarketplaceCursor } 
 import { CONTENT_SCHEMA as documentContentSchema } from "@underleaf/document-core/schema"
 import type { CoreEnv, DatabaseEnv, SessionStoreEnv } from "../../types/environment"
 import { getLogger } from "../../types/context"
+import type { Logger } from "../../utils/logger"
 
 type Env = CoreEnv & DatabaseEnv & SessionStoreEnv
 
@@ -16,9 +17,13 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request } = context
+/** Read the public marketplace listing and optionally annotate upvotes. */
+export async function handleMarketplaceList(
+  request: Request,
+  env: Env,
+  logger: Logger,
+  sessionUser: { user: User } | null,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const url = new URL(request.url)
@@ -137,7 +142,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     // Attach the caller's upvote state so cards render correctly on reload.
     try {
-      const sessionUser = await getSessionUser(request, env).catch(() => null)
       if (sessionUser && templates.length > 0) {
         const ids = templates.map((t) => String(t.id))
         const placeholders = ids.map(() => "?").join(",")
@@ -163,16 +167,24 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 }
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request } = context
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const sessionUser = await Promise.resolve(getSessionUser(context.request, context.env)).catch(() => null)
+  return handleMarketplaceList(context.request, context.env, getLogger(context), sessionUser)
+}
+
+/** Publish a canonical document as a marketplace template. */
+export async function handleMarketplacePublish(
+  request: Request,
+  env: Env,
+  sessionUser: { user: User } | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited } = await isRateLimited(env.DB, ip, 10, 60, "marketplace_publish")
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
-  const sessionUser = await getSessionUser(request, env)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
 
   if (sessionUser.user.plan !== "premium") {
@@ -242,4 +254,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     logger.error("Failed to publish template", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env)
+  return handleMarketplacePublish(context.request, context.env, sessionUser, getLogger(context))
 }

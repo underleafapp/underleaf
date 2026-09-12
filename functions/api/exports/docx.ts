@@ -1,4 +1,4 @@
-import { getSessionUser } from "../utils/auth"
+import { getSessionUser, type User } from "../utils/auth"
 import { getCorsHeaders } from "../utils/response"
 import type { ApiEnv } from "../types/environment"
 
@@ -23,11 +23,14 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const { env } = context
-  const corsHeaders = getCorsHeaders(context.request.headers.get("Origin"))
+/** Reserve a DOCX export slot for an authenticated user. */
+export async function handleDocxExport(
+  request: Request,
+  env: Env,
+  sessionUser: { user: User } | null,
+): Promise<Response> {
+  const corsHeaders = getCorsHeaders(request.headers.get("Origin"))
 
-  const sessionUser = await getSessionUser(context.request, env).catch(() => null)
   if (!sessionUser) {
     return new Response(JSON.stringify({ allowed: false, remaining: 0 }), {
       headers: { "Content-Type": "application/json", ...corsHeaders },
@@ -71,4 +74,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   return new Response(JSON.stringify({ allowed: true, remaining: limit - currentCount }), {
     headers: { "Content-Type": "application/json", ...corsHeaders },
   })
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env).catch(() => null)
+  return handleDocxExport(context.request, context.env, sessionUser)
 }

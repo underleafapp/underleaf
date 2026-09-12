@@ -1,18 +1,28 @@
 import * as callback from "../auth/callback"
-import * as deleteAccount from "../auth/delete-account"
+import { handleDeleteAccount } from "../auth/delete-account"
 import * as desktopExchange from "../auth/desktop-exchange"
 import * as google from "../auth/google"
-import * as me from "../auth/me"
-import * as onboarding from "../auth/onboarding-complete"
-import * as signout from "../auth/signout"
+import { me, onboardingComplete, signout } from "../auth/native"
 import { createRouter, honoHandler, registerRoute } from "./route"
+import type { ApiHandler } from "../types/hono"
+import { problem } from "../utils/response"
 
 export const authRouter = createRouter()
 
+const deleteAccountHandler: ApiHandler = (c) => {
+  if (!c.env.DB) return problem("Database unavailable", 503, "DATABASE_UNAVAILABLE")
+  const user = c.get("user")
+  return handleDeleteAccount(
+    c.req.raw,
+    c.env as Parameters<typeof handleDeleteAccount>[1],
+    user ? { user } : null,
+  )
+}
+
 registerRoute(authRouter, "/auth/callback", { GET: honoHandler(callback.onRequestGet) })
 registerRoute(authRouter, "/auth/google", { GET: honoHandler(google.onRequestGet) })
-registerRoute(authRouter, "/auth/me", { GET: honoHandler(me.onRequestGet) })
-registerRoute(authRouter, "/auth/delete-account", { POST: honoHandler(deleteAccount.onRequestPost) })
+registerRoute(authRouter, "/auth/me", { GET: me })
+registerRoute(authRouter, "/auth/delete-account", { POST: deleteAccountHandler })
 registerRoute(authRouter, "/auth/desktop-exchange", { POST: honoHandler(desktopExchange.onRequestPost) })
-registerRoute(authRouter, "/auth/onboarding-complete", { POST: honoHandler(onboarding.onRequestPost) })
-registerRoute(authRouter, "/auth/signout", { POST: honoHandler(signout.onRequestPost) })
+registerRoute(authRouter, "/auth/onboarding-complete", { POST: onboardingComplete })
+registerRoute(authRouter, "/auth/signout", { POST: signout })

@@ -1,4 +1,4 @@
-import { getSessionUser } from "../../../utils/auth"
+import { getSessionUser, type User } from "../../../utils/auth"
 import { getCorsHeaders, json } from "../../../utils/response"
 import { truncate, serializedSize, MAX_MARKETPLACE_CONTENT, MAX_MARKETPLACE_PREAMBLE, MAX_MARKETPLACE_TAGS, MAX_MARKETPLACE_TAG_LENGTH, MAX_MARKETPLACE_NAME, MAX_MARKETPLACE_DESCRIPTION } from "../../../utils/limits"
 import { CONTENT_SCHEMA as documentContentSchema } from "@underleaf/document-core/schema"
@@ -6,6 +6,7 @@ import type { CoreEnv, DatabaseEnv, SessionStoreEnv } from "../../../types/envir
 import { getLogger } from "../../../types/context"
 import { parseJsonBody } from "../../../utils/request"
 import { z } from "zod"
+import type { Logger } from "../../../utils/logger"
 
 type Env = CoreEnv & DatabaseEnv & SessionStoreEnv
 
@@ -15,12 +16,15 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request, params } = context
+export async function handleMarketplaceTemplateGet(
+  request: Request,
+  env: Env,
+  templateId: string | undefined,
+  sessionUser: { user: User } | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const templateId = params.id as string
   if (!templateId) return json({ error: "Missing template id" }, 400, cors)
 
   try {
@@ -30,7 +34,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     if (!template) return json({ error: "Template not found" }, 404, cors)
 
-    const sessionUser = await getSessionUser(request, env).catch(() => null)
     let hasUpvoted = false
     if (sessionUser) {
       const upvote = await env.DB.prepare(
@@ -44,6 +47,17 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     logger.error("Failed to get template", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
+}
+
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const sessionUser = await Promise.resolve(getSessionUser(context.request, context.env)).catch(() => null)
+  return handleMarketplaceTemplateGet(
+    context.request,
+    context.env,
+    context.params.id as string | undefined,
+    sessionUser,
+    getLogger(context),
+  )
 }
 
 export const onRequestPut: PagesFunction<Env> = async (context) => {
