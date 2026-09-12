@@ -2,8 +2,8 @@
 
 import * as React from 'react';
 
-import * as ToolbarPrimitive from '@radix-ui/react-toolbar';
-import * as TooltipPrimitive from '@radix-ui/react-tooltip';
+import { Toolbar as ToolbarPrimitive } from '@base-ui/react/toolbar';
+import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip';
 import { type VariantProps, cva } from 'class-variance-authority';
 import { ChevronDown } from "@/components/ui/icons";
 
@@ -31,9 +31,9 @@ export function Toolbar({
 export function ToolbarToggleGroup({
   className,
   ...props
-}: React.ComponentProps<typeof ToolbarPrimitive.ToolbarToggleGroup>) {
+}: React.ComponentProps<typeof ToolbarPrimitive.Group>) {
   return (
-    <ToolbarPrimitive.ToolbarToggleGroup
+    <ToolbarPrimitive.Group
       className={cn('flex items-center', className)}
       {...props}
     />
@@ -235,11 +235,12 @@ export function ToolbarToggleItem({
   size = 'sm',
   variant,
   ...props
-}: React.ComponentProps<typeof ToolbarPrimitive.ToggleItem> &
+}: React.ComponentProps<typeof ToolbarPrimitive.Button> &
   VariantProps<typeof toolbarButtonVariants>) {
   return (
-    <ToolbarPrimitive.ToggleItem
+    <ToolbarPrimitive.Button
       className={cn(toolbarButtonVariants({ size, variant }), className)}
+      aria-pressed={props['aria-pressed']}
       {...props}
     />
   );
@@ -320,25 +321,27 @@ function withTooltip<T extends React.ElementType>(Component: T) {
 function TooltipContent({
   children,
   className,
-  // CHANGE
+  side,
   sideOffset = 4,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+}: TooltipPrimitive.Popup.Props & {
+  side?: TooltipPrimitive.Positioner.Props['side'];
+  sideOffset?: TooltipPrimitive.Positioner.Props['sideOffset'];
+}) {
   return (
     <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Content
-        className={cn(
-          'z-50 w-fit origin-(--radix-tooltip-content-transform-origin) text-balance rounded-md bg-primary px-3 py-1.5 text-primary-foreground text-xs',
-          className
-        )}
-        data-slot="tooltip-content"
-        sideOffset={sideOffset}
-        {...props}
-      >
-        {children}
-        {/* CHANGE */}
-        {/* <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-primary fill-primary" /> */}
-      </TooltipPrimitive.Content>
+      <TooltipPrimitive.Positioner side={side} sideOffset={sideOffset}>
+        <TooltipPrimitive.Popup
+          className={cn(
+            'z-50 w-fit origin-(--transform-origin) text-balance rounded-md bg-primary px-3 py-1.5 text-primary-foreground text-xs data-starting-style:opacity-0 data-starting-style:scale-95 data-ending-style:opacity-0 data-ending-style:scale-95',
+            className
+          )}
+          data-slot="tooltip-content"
+          {...props}
+        >
+          {children}
+        </TooltipPrimitive.Popup>
+      </TooltipPrimitive.Positioner>
     </TooltipPrimitive.Portal>
   );
 }

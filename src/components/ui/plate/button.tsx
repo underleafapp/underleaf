@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { Slot } from "@radix-ui/react-slot"
+import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
@@ -38,14 +38,18 @@ export interface ButtonProps
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button"
+  ({ className, variant, size, asChild = false, children, ...props }, ref) => {
+    const render = asChild && React.isValidElement(children) ? children : undefined
+
     return (
-      <Comp
+      <ButtonPrimitive
+        render={render}
         className={cn(buttonVariants({ className, size, variant }))}
         ref={ref}
         {...props}
-      />
+      >
+        {asChild ? undefined : children}
+      </ButtonPrimitive>
     )
   }
 )

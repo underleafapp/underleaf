@@ -35,29 +35,20 @@
     "src/components/agent-controller.ts": {
       "maxLines": 601
     },
-    "src/components/app-sidebar.tsx": {
-      "maxLines": 891
-    },
-    "src/components/blocks-panel.tsx": {
+    "src/features/document-workspace/blocks-panel.tsx": {
       "maxLines": 667
     },
     "src/components/chat-input.tsx": {
       "maxLines": 858
     },
-    "src/components/document-diff.tsx": {
-      "maxLines": 674
-    },
     "src/components/document-editor-page.tsx": {
       "maxLines": 784
     },
-    "src/components/export-dialog.tsx": {
+    "src/features/exports/export-dialog.tsx": {
       "maxLines": 893
     },
     "src/components/inline-ai.tsx": {
       "maxLines": 667
-    },
-    "src/components/terminal-panel.tsx": {
-      "maxLines": 502
     },
     "src/components/ui/block-draggable.tsx": {
       "maxLines": 592

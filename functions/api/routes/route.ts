@@ -1,10 +1,76 @@
 import { Hono, type Hono as HonoType } from "hono"
-import { methodNotAllowed } from "../utils/response"
-import type { ApiBindings, ApiHonoEnv, ApiHandler, ApiRouter, PagesRouteHandler } from "../types/hono"
+import { methodNotAllowed, problem } from "../utils/response"
+import type { ApiBindings, ApiContext, ApiHonoEnv, ApiHandler, ApiRouter, PagesRouteHandler } from "../types/hono"
+import type { ApiRequestContext } from "../types/context"
+import type { DatabaseEnv } from "../types/environment"
+import type { User } from "../utils/auth"
+import type { Logger } from "../utils/logger"
 
 type RouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
 export type PageRouteDefinition = Partial<Record<RouteMethod, ApiHandler>>
+
+/**
+ * The transport-independent inputs shared by native route handlers.
+ *
+ * Hono's context is intentionally kept at the edge. Domain handlers should
+ * receive this small value instead of repeatedly reaching into `c.env`,
+ * `c.get("user")`, and `c.get("logger")`. The adapter below is the one place
+ * where the optional root binding set is narrowed to a route's required env.
+ */
+export interface RouteRequestContext<Env extends object = ApiBindings> extends ApiRequestContext<Env> {
+  readonly user: User | null
+  readonly sessionUser: { user: User } | null
+  readonly params: Readonly<Record<string, string | string[]>>
+  readonly param: (name: string) => string | undefined
+}
+
+type RouteHandler<Env extends object> =
+  (context: RouteRequestContext<Env>) => Response | Promise<Response>
+
+/**
+ * Adapt a native handler that needs D1 to the root Hono router.
+ *
+ * `ApiBindings` keeps bindings optional because different routes use different
+ * subsets. This helper performs the runtime guard and the single narrowing at
+ * the transport boundary, so individual routes no longer duplicate the same
+ * database check and unsafe environment cast.
+ */
+export function withDatabase<Env extends DatabaseEnv>(handler: RouteHandler<Env>): ApiHandler {
+  return async (c) => {
+    if (!c.env.DB) return problem("Database unavailable", 503, "DATABASE_UNAVAILABLE")
+    return handler(toRouteContext(c) as RouteRequestContext<Env>)
+  }
+}
+
+/** Build a typed domain context from Hono's request-scoped variables. */
+function toRouteContext<Env extends object = ApiBindings>(c: ApiContext): RouteRequestContext<Env> {
+  const base = c.get("requestContext")
+  const request = c.req.raw
+  const logger = c.get("logger")
+  const user = c.get("user")
+  const params = c.req.param() as Record<string, string | string[]>
+  const requestContext: ApiRequestContext<Env> = {
+    request,
+    env: c.env as unknown as Env,
+    logger,
+    traceId: base?.traceId,
+    clock: base?.clock ?? { now: () => Date.now() },
+    waitUntil: base?.waitUntil ?? ((promise) => { void promise }),
+    principal: user,
+  }
+
+  return {
+    ...requestContext,
+    user,
+    sessionUser: user ? { user } : null,
+    params,
+    param: (name) => {
+      const value = params[name]
+      return Array.isArray(value) ? value[0] : value
+    },
+  }
+}
 
 interface RouteRegistration {
   path: string

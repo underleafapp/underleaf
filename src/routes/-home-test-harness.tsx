@@ -245,7 +245,7 @@ vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenuSeparator: () => <hr />,
 }))
 
-vi.mock("@/components/app-sidebar", () => ({
+vi.mock("@/features/navigation/app-sidebar", () => ({
   AppSidebar: (_props: any) => <div data-testid="sidebar">Sidebar</div>,
 }))
 

@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { AppSidebar } from "@/components/app-sidebar"
+import { AppSidebar } from "@/features/navigation/app-sidebar"
 import { getSidebarVisibility, setSidebarVisibility, useSidebarWidth } from "@/lib/sidebar-storage"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import {

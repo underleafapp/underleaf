@@ -9,7 +9,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
-import { AppSidebar } from "@/components/app-sidebar"
+import { AppSidebar } from "@/features/navigation/app-sidebar"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
