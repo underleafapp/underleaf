@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
 import { render, screen, fireEvent } from "@testing-library/react"
-import { CalloutElementStatic } from "./callout-node-static"
-import { CalloutElement } from "./callout-node"
+import { CalloutElementStatic } from "@/editor/features/callout/callout-static"
+import { CalloutElement } from "@/editor/features/callout/callout-element"
+import { createStaticCalloutKit } from "@/editor/features/callout/callout-static"
+import { createInteractiveCalloutKit } from "@/editor/features/callout/callout-element"
 
 const mockEditor = {
   api: {
@@ -80,6 +82,13 @@ describe("CalloutElementStatic", () => {
     expect(screen.getByText("Done")).toBeInTheDocument()
     expect(screen.queryByText("check")).not.toBeInTheDocument()
     expect(container.querySelector("svg")).toBeInTheDocument()
+  })
+})
+
+describe("callout Plate factories", () => {
+  it("derive one runtime binding for each editor surface", () => {
+    expect(createInteractiveCalloutKit()).toHaveLength(1)
+    expect(createStaticCalloutKit()).toHaveLength(1)
   })
 })
 

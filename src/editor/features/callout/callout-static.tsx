@@ -1,10 +1,12 @@
-
 import type { SlateElementProps } from 'platejs/static';
 
+import { BaseCalloutPlugin } from '@platejs/callout';
 import { SlateElement } from 'platejs/static';
 
 import { resolveCalloutEmoji, resolveCalloutIcon } from '@/lib/callout-icons';
 import { cn } from '@/lib/utils';
+
+import { createCalloutKit } from './callout-feature';
 
 export function CalloutElementStatic({
   children,
@@ -33,8 +35,13 @@ export function CalloutElementStatic({
   );
 }
 
+/** Static Plate plugin factory for HTML, PDF, and other read-only surfaces. */
+export const createStaticCalloutKit = () =>
+  createCalloutKit(BaseCalloutPlugin, CalloutElementStatic);
+
 /**
- * DOCX-compatible callout component using table layout for side-by-side icon and content.
+ * DOCX-compatible callout component using table layout for side-by-side icon
+ * and content.
  */
 export function CalloutElementDocx({ children, ...props }: SlateElementProps) {
   const backgroundColor =

@@ -2,10 +2,12 @@ import type { Value } from "platejs"
 
 import { exportToDocx, importDocx } from "@platejs/docx-io"
 import { createStaticEditor } from "platejs/static"
+import { BaseCalloutPlugin } from "@platejs/callout"
 import { BaseCodeBlockPlugin, BaseCodeLinePlugin, BaseCodeSyntaxPlugin } from "@platejs/code-block"
 import { BaseMediaEmbedPlugin } from "@platejs/media"
 
 import { StaticEditorKit } from "@/editor/static-editor-kit"
+import { CalloutElementDocx } from "@/editor/features/callout/callout-static"
 import { CodeBlockElementDocx, CodeLineElementDocx, CodeSyntaxLeafDocx } from "@/components/ui/code-block-node-static"
 import { MediaEmbedElementDocx } from "@/components/ui/media-embed-node-static"
 import { applyVariablesToValue } from "@/lib/templates/variables"
@@ -22,6 +24,7 @@ const DocxEditorKit = [
   BaseCodeBlockPlugin.withComponent(CodeBlockElementDocx),
   BaseCodeLinePlugin.withComponent(CodeLineElementDocx),
   BaseCodeSyntaxPlugin.withComponent(CodeSyntaxLeafDocx),
+  BaseCalloutPlugin.withComponent(CalloutElementDocx),
   BaseMediaEmbedPlugin.withComponent(MediaEmbedElementDocx),
 ]
 
