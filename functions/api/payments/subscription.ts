@@ -1,4 +1,4 @@
-import { getSessionUser } from "../utils/auth"
+import { getSessionUser, type User } from "../utils/auth"
 import { getCorsHeaders } from "../utils/response"
 import type { ApiEnv } from "../types/environment"
 import { buildSubscriptionEntitlement } from "../usage/read-model"
@@ -27,11 +27,17 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const { env, request } = context
+/**
+ * Subscription read model shared by the native Hono route and the direct
+ * Pages export used by endpoint contract tests.
+ */
+export async function handleSubscription(
+  request: Request,
+  env: Env,
+  sessionUser: { user: User } | null,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const sessionUser = await getSessionUser(request, env)
   if (!sessionUser) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
@@ -100,4 +106,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       ...cors,
     },
   })
+}
+
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const { env, request } = context
+  const sessionUser = await getSessionUser(request, env)
+  return handleSubscription(request, env, sessionUser)
 }

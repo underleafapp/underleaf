@@ -1,4 +1,4 @@
-import { getSessionUser, expiredCookie } from "../utils/auth"
+import { getSessionUser, expiredCookie, type User } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import { json, getCorsHeaders } from "../utils/response"
 import type { ApiEnv, OptionalPaymentsEnv } from "../types/environment"
@@ -6,8 +6,12 @@ import { createDodoClient } from "../payments/dodo-client"
 
 type Env = ApiEnv & OptionalPaymentsEnv
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const { env, request } = context
+/** Deactivate an account after cancelling any renewable provider subscription. */
+export async function handleDeleteAccount(
+  request: Request,
+  env: Env,
+  sessionUser: { user: User } | null,
+): Promise<Response> {
   const origin = request.headers.get("Origin")
   const cors = getCorsHeaders(origin)
 
@@ -17,12 +21,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return json({ error: "Too many attempts" }, 429, cors)
   }
 
-  const result = await getSessionUser(request, env)
-  if (!result) {
+  if (!sessionUser) {
     return json({ error: "Authentication required" }, 401, cors)
   }
 
-  const user = result.user
+  const user = sessionUser.user
   const now = Date.now()
 
   const current = await env.DB.prepare(
@@ -90,6 +93,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     ...cors,
     "Set-Cookie": expiredCookie,
   })
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env)
+  return handleDeleteAccount(context.request, context.env, sessionUser)
 }
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {

@@ -1,10 +1,11 @@
-import { getSessionUser } from "../utils/auth"
+import { getSessionUser, type User } from "../utils/auth"
 import { getCorsHeaders } from "../utils/response"
 import { parseJsonBody } from "../utils/request"
 import type { ApiEnv, CheckoutPaymentsEnv } from "../types/environment"
 import { getLogger } from "../types/context"
 import { createDodoClient, readDodoJson, type DodoCheckoutRequest, type DodoCheckoutResponse } from "./dodo-client"
 import { z } from "zod"
+import type { Logger } from "../utils/logger"
 
 type Env = ApiEnv & CheckoutPaymentsEnv
 
@@ -15,21 +16,22 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const cors = getCorsHeaders(context.request.headers.get("Origin"))
+export async function handleCheckout(
+  request: Request,
+  env: Env,
+  sessionUser: { user: User } | null,
+  logger: Logger,
+): Promise<Response> {
+  const cors = getCorsHeaders(request.headers.get("Origin"))
   try {
-    const { env, request } = context
-
-    const result = await getSessionUser(request, env)
-    if (!result) {
+    if (!sessionUser) {
       return new Response(JSON.stringify({ error: "Not authenticated" }), {
         status: 401,
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
 
-    const user = result.user
+    const user = sessionUser.user
 
     const parsedBody = await parseJsonBody(request, checkoutRequestSchema, 16 * 1024, cors)
     if (!parsedBody.ok) return parsedBody.response
@@ -167,4 +169,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json", ...cors },
     })
   }
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env)
+  return handleCheckout(context.request, context.env, sessionUser, getLogger(context))
 }

@@ -1,8 +1,9 @@
-import { getSessionUser } from "../utils/auth"
+import { getSessionUser, type User } from "../utils/auth"
 import { getCorsHeaders } from "../utils/response"
 import type { ApiEnv, PaymentsEnv } from "../types/environment"
 import { getLogger } from "../types/context"
 import { createDodoClient, readDodoJson, type DodoCustomerListResponse, type DodoPortalResponse } from "./dodo-client"
+import type { Logger } from "../utils/logger"
 
 type Env = ApiEnv & PaymentsEnv
 
@@ -10,14 +11,15 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const cors = getCorsHeaders(context.request.headers.get("Origin"))
+export async function handlePortal(
+  request: Request,
+  env: Env,
+  sessionUser: { user: User } | null,
+  logger: Logger,
+): Promise<Response> {
+  const cors = getCorsHeaders(request.headers.get("Origin"))
   try {
-    const { env, request } = context
-
-    const result = await getSessionUser(request, env)
-    if (!result) {
+    if (!sessionUser) {
       return new Response(JSON.stringify({ error: "Not authenticated" }), {
         status: 401,
         headers: { "Content-Type": "application/json", ...cors },
@@ -32,7 +34,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
-    const user = result.user
+    const user = sessionUser.user
     let dodoCustomerId: string | null = user.dodo_customer_id || null
 
     if (!dodoCustomerId) {
@@ -147,4 +149,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json", ...cors },
     })
   }
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env)
+  return handlePortal(context.request, context.env, sessionUser, getLogger(context))
 }

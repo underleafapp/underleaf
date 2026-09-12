@@ -1,8 +1,9 @@
-import { getSessionUser } from "../../../utils/auth"
+import { getSessionUser, type User } from "../../../utils/auth"
 import { getCorsHeaders, json } from "../../../utils/response"
 import { isRateLimited } from "../../../utils/rate-limit"
 import type { CoreEnv, DatabaseEnv, SessionStoreEnv } from "../../../types/environment"
 import { getLogger } from "../../../types/context"
+import type { Logger } from "../../../utils/logger"
 
 type Env = CoreEnv & DatabaseEnv & SessionStoreEnv
 
@@ -10,12 +11,15 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request, params } = context
+export async function handleMarketplaceUpvote(
+  request: Request,
+  env: Env,
+  templateId: string | undefined,
+  sessionUser: { user: User } | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const sessionUser = await getSessionUser(request, env)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
 
   const userRateLimit = await isRateLimited(env.DB, sessionUser.user.id, 30, 60, "marketplace_upvote")
@@ -32,7 +36,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     )
   }
 
-  const templateId = params.id as string
   if (!templateId) return json({ error: "Missing template id" }, 400, cors)
 
   try {
@@ -80,4 +83,15 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     logger.error("Failed to toggle upvote", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env)
+  return handleMarketplaceUpvote(
+    context.request,
+    context.env,
+    context.params.id as string | undefined,
+    sessionUser,
+    getLogger(context),
+  )
 }
