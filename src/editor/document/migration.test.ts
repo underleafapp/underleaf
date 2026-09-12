@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { CURRENT_DOCUMENT_SCHEMA_REVISION, migrateDocumentToCurrent } from "./migration"
+import { CURRENT_DOCUMENT_SCHEMA_REVISION, migrateDocumentToCurrent, stripEditorGeneratedTrailingParagraph } from "./migration"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "./schema"
 
 const base = {
@@ -142,5 +142,17 @@ describe("V2 schema revision migration", () => {
     expect(parsed.content[3]).toMatchObject({ id: "vid-str", type: "video", caption: [{ text: "Video 1" }] })
     expect(parsed.content[4]).toMatchObject({ id: "file-empty-arr", type: "file" })
     expect((parsed.content[4] as any).caption).toBeUndefined()
+  })
+
+  it("strips only an editor-generated trailing paragraph during reconciliation", () => {
+    const expected = [{ id: "content", type: "p", children: [{ text: "Content" }] }]
+    const generatedTrailing = { id: "fresh-trailing-id", type: "p", children: [{ text: "" }] }
+    const intentionalTrailing = { id: "intentional-empty", type: "p", children: [{ text: "" }] }
+
+    expect(stripEditorGeneratedTrailingParagraph([...expected, generatedTrailing], expected)).toEqual(expected)
+    expect(stripEditorGeneratedTrailingParagraph([...expected, intentionalTrailing], [...expected, intentionalTrailing])).toEqual([
+      ...expected,
+      intentionalTrailing,
+    ])
   })
 })

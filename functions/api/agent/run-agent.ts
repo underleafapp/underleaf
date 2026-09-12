@@ -3,10 +3,9 @@ import type { BudgetReservation } from "../utils/budget"
 import type { Logger } from "../utils/logger"
 import { sanitizeMessages, boundProviderMessages, buildDocumentManifest } from "./messages"
 import { streamOpenAI, streamGemini, resolveAgentModelCandidates, normalizeAgentModelError, verifyDocumentState } from "./model"
-import { TOOL_DEFINITIONS, executeTool, validateToolBatch, applyAgentResume, type AgentResumeInput, type ToolResult } from "./tools"
+import { TOOL_DEFINITIONS, executeTool, validateToolBatch, type AgentResumeInput, type ToolResult } from "./tools"
 import { computeAgentDocumentDigest, validateAgentState } from "./document"
 import { hydrateImageReferences } from "./media"
-import { insertChatMessageV3 } from "./messages"
 import { generateDocumentTitleWithGemini } from "./title-generator"
 import { isDefaultTitle } from "../../../src/lib/document-title"
 import {
@@ -14,33 +13,28 @@ import {
   finishAgentTurn,
   isAgentTurnCancellationRequested,
   renewAgentTurnLease,
-  setAgentTurnWaiting,
 } from "./turns"
-import { claimPendingSteers, hasPendingSteers, markSteersApplied, withdrawUnappliedSteers } from "./steering"
+import { hasPendingSteers, withdrawUnappliedSteers } from "./steering"
 import { settleBudget } from "../utils/budget"
 import { SYSTEM_PROMPT } from "./prompts"
 import type { AgentSseWriter } from "./stream"
 import type { CanonicalAttachment, DocumentSnapshotV2 } from "../../../src/types/agent-protocol"
 import { hasExplicitNoChangeOutcome, isLikelyMutationRequest, summarizeDocumentDiff, type DocumentDiff } from "./integrity"
+import {
+  loadPromotedProviderContext,
+  loadStagedSnapshot,
+  saveStagedSnapshot,
+  type ProviderContextPayload,
+  type StagedSnapshotPayload,
+} from "./artifact-store"
+import { completeAgentTurn } from "./worker-completion"
+import { applyPendingSteersToWorker } from "./worker-steering"
+import { waitForCompile, waitForContinuation, waitForUser } from "./worker-wait"
+import { hydrateResumedExecution } from "./worker-hydration"
 
 const MAX_STEPS = 16
 
-export interface StagedSnapshotPayload {
-  title: string
-  content: DocumentContent
-  publishing: PublishingSettings
-  variables: VariableDefinition[]
-  cloudVersion: number
-  digest: string
-  initialContent?: DocumentContent
-  initialTitle?: string
-  initialPublishing?: PublishingSettings
-  initialVariables?: VariableDefinition[]
-  userRequest?: string
-  initialDigest?: string
-  compiledDigest?: string
-  compileAttempts?: number
-}
+export type { ProviderContextPayload, StagedSnapshotPayload }
 
 function initialStateForSnapshot(snapshot: StagedSnapshotPayload): {
   content: DocumentContent
@@ -72,122 +66,6 @@ function currentStateForSnapshot(snapshot: StagedSnapshotPayload): {
 
 function diffForSnapshot(snapshot: StagedSnapshotPayload): DocumentDiff {
   return summarizeDocumentDiff(initialStateForSnapshot(snapshot), currentStateForSnapshot(snapshot))
-}
-
-export async function saveStagedSnapshotToR2(
-  bucket: R2Bucket | undefined,
-  userId: string,
-  sessionId: string,
-  turnId: string,
-  snapshot: StagedSnapshotPayload,
-): Promise<string> {
-  const key = `agent-checkpoints/${userId}/${sessionId}/${turnId}/staged.json`
-  if (bucket) {
-    await bucket.put(key, JSON.stringify(snapshot), {
-      httpMetadata: { contentType: "application/json" },
-    })
-  }
-  return key
-}
-
-export async function loadStagedSnapshotFromR2(
-  bucket: R2Bucket | undefined,
-  userId: string,
-  sessionId: string,
-  turnId: string,
-): Promise<StagedSnapshotPayload | null> {
-  if (!bucket) return null
-  const key = `agent-checkpoints/${userId}/${sessionId}/${turnId}/staged.json`
-  const obj = await bucket.get(key)
-  if (!obj) return null
-  try {
-    const text = await obj.text()
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
-
-export async function saveProviderContextToR2(
-  bucket: R2Bucket | undefined,
-  userId: string,
-  sessionId: string,
-  turnId: string,
-  context: unknown,
-): Promise<string> {
-  const key = `agent-checkpoints/${userId}/${sessionId}/${turnId}/provider-context.json`
-  if (bucket) {
-    await bucket.put(key, JSON.stringify(context), {
-      httpMetadata: { contentType: "application/json" },
-    })
-  }
-  return key
-}
-
-export async function loadProviderContextFromR2(
-  bucket: R2Bucket | undefined,
-  ref: string,
-): Promise<any[] | null> {
-  if (!bucket || !ref) return null
-  const obj = await bucket.get(ref)
-  if (!obj) return null
-  try {
-    const text = await obj.text()
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
-
-export async function applyPendingSteersToWorker(
-  env: Env,
-  userId: string,
-  sessionId: string,
-  turnId: string,
-  providerMessages: any[],
-  writer: AgentSseWriter,
-): Promise<boolean> {
-  const steers = await claimPendingSteers(env.DB, userId, sessionId, turnId)
-  if (steers.length === 0) return false
-
-  for (const steer of steers) {
-    const steerParts: any[] = [{ type: "text", text: steer.input }]
-    for (const attachment of steer.attachments) {
-      steerParts.push({
-        type: attachment.contentType.startsWith("image/") ? "image_ref" : "file_ref",
-        url: attachment.url,
-        contentType: attachment.contentType,
-        filename: attachment.filename,
-      })
-    }
-
-    providerMessages.push({
-      id: steer.clientMessageId || crypto.randomUUID(),
-      turnId,
-      role: "user",
-      content: steerParts.length === 1 && steerParts[0].type === "text" ? steerParts[0].text : steerParts,
-      createdAt: Date.now(),
-    })
-
-    await insertChatMessageV3(env.DB, {
-      userId,
-      id: steer.clientMessageId || crypto.randomUUID(),
-      sessionId,
-      turnId,
-      role: "user",
-      displayKind: "text",
-      content: steer.input,
-    }).catch(() => undefined)
-
-    await writer.sendEvent("steer_applied", {
-      steerId: steer.id,
-      clientMessageId: steer.clientMessageId,
-      message: steer.input,
-    })
-  }
-
-  await markSteersApplied(env.DB, userId, sessionId, turnId, steers.map((s) => s.id))
-  return true
 }
 
 export interface RunAgentWorkerParams {
@@ -257,96 +135,41 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
   await writer.sendEvent("turn_started", { acceptedAt: Date.now() })
 
   let stagedSnapshot: StagedSnapshotPayload
-  let providerMessages: any[] = []
+  let providerMessages: ProviderContextPayload = []
   let turnUserRequest = userPrompt || ""
 
   // 2. Hydrate or initialize staged snapshot & provider messages
   if (resumeInput) {
-    // Resuming waiting turn: load staged snapshot and provider context
-    const loadedSnapshot = await loadStagedSnapshotFromR2(env.DATA_BUCKET, userId, sessionId, turnId)
-    if (!loadedSnapshot) {
-      await finishAgentTurn(env.DB, {
-        userId,
-        sessionId,
-        turnId,
-        leaseId,
-        status: "failed",
-        errorCode: "STAGED_SNAPSHOT_NOT_FOUND",
-        errorMessage: "Could not load staged snapshot to resume turn.",
-      })
-      await writer.sendEvent("turn_failed", {
-        code: "STAGED_SNAPSHOT_NOT_FOUND",
-        message: "Could not load staged snapshot to resume turn.",
-        retryable: false,
-      })
-      await writer.close()
-      return
-    }
-
-    const validatedLoaded = validateAgentState({
-      content: loadedSnapshot.content,
-      title: loadedSnapshot.title,
-      publishing: loadedSnapshot.publishing,
-      variables: loadedSnapshot.variables,
+    const hydrated = await hydrateResumedExecution({
+      env,
+      userId,
+      sessionId,
+      turnId,
+      resumeInput,
+      userPrompt,
     })
-    if (!validatedLoaded.success) {
+    if (!hydrated.ok) {
       await finishAgentTurn(env.DB, {
         userId,
         sessionId,
         turnId,
         leaseId,
         status: "failed",
-        errorCode: "INVALID_DOCUMENT_STATE",
-        errorMessage: "Recovered staged snapshot failed validation: " + validatedLoaded.message,
+        lastEventId: writer.lastEventId + 1,
+        errorCode: hydrated.code,
+        errorMessage: hydrated.message,
       })
       await writer.sendEvent("turn_failed", {
-        code: "INVALID_DOCUMENT_STATE",
-        message: "Recovered staged snapshot failed validation.",
+        code: hydrated.code,
+        message: hydrated.message,
         retryable: false,
       })
       await writer.close()
       return
     }
-    stagedSnapshot = loadedSnapshot
-    turnUserRequest = userPrompt || loadedSnapshot.userRequest || ""
-
-    // Waiting turns always resume from their own checkpoint. The session-level
-    // provider reference belongs to the previously completed turn and is only
-    // the starting context for a brand-new turn.
-    const loadedProviderContext = await loadProviderContextFromR2(
-      env.DATA_BUCKET,
-      `agent-checkpoints/${userId}/${sessionId}/${turnId}/provider-context.json`,
-    )
-
-    if (loadedProviderContext && Array.isArray(loadedProviderContext)) {
-      providerMessages = loadedProviderContext
-      // Apply resume input to tool result in place
-      const pseudoSession: any = { messages: providerMessages }
-      if (!applyAgentResume(pseudoSession, resumeInput)) {
-        throw new Error("The saved provider context has no matching tool call for this resume request.")
-      }
-      if (resumeInput.type === "compile_result") {
-        stagedSnapshot.compiledDigest = resumeInput.ok ? stagedSnapshot.digest : undefined
-      }
-      providerMessages = pseudoSession.messages
-    } else {
-      await finishAgentTurn(env.DB, {
-        userId,
-        sessionId,
-        turnId,
-        leaseId,
-        status: "failed",
-        errorCode: "PROVIDER_CONTEXT_NOT_FOUND",
-        errorMessage: "Could not load provider context to resume turn.",
-      })
-      await writer.sendEvent("turn_failed", {
-        code: "PROVIDER_CONTEXT_NOT_FOUND",
-        message: "Could not load provider context to resume turn.",
-        retryable: false,
-      })
-      await writer.close()
-      return
-    }
+    stagedSnapshot = hydrated.snapshot
+    providerMessages = hydrated.providerMessages
+    turnUserRequest = hydrated.userRequest
   } else if (params.initialSnapshot) {
     const validatedInitial = validateAgentState({
       content: params.initialSnapshot.content,
@@ -361,6 +184,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
         turnId,
         leaseId,
         status: "failed",
+        lastEventId: writer.lastEventId + 1,
         errorCode: "INVALID_DOCUMENT_STATE",
         errorMessage: "Initial document snapshot failed validation: " + validatedInitial.message,
       })
@@ -435,11 +259,11 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       userRequest: userPrompt || "",
     }
 
-    await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
+    await saveStagedSnapshot(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
 
     // Check if session has previous promoted provider context
     if (params.providerContextRef) {
-      const pastContext = await loadProviderContextFromR2(env.DATA_BUCKET, params.providerContextRef)
+      const pastContext = await loadPromotedProviderContext(env.DATA_BUCKET, params.providerContextRef, userId, sessionId)
       if (pastContext && Array.isArray(pastContext)) {
         providerMessages = [...pastContext]
       }
@@ -478,12 +302,12 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       createdAt: Date.now(),
     })
   } else {
-    const loadedFromR2 = await loadStagedSnapshotFromR2(env.DATA_BUCKET, userId, sessionId, turnId)
+    const loadedFromR2 = await loadStagedSnapshot(env.DATA_BUCKET, userId, sessionId, turnId)
     if (loadedFromR2) {
       stagedSnapshot = loadedFromR2
       turnUserRequest = userPrompt || loadedFromR2.userRequest || ""
       if (params.providerContextRef) {
-        const pastContext = await loadProviderContextFromR2(env.DATA_BUCKET, params.providerContextRef)
+        const pastContext = await loadPromotedProviderContext(env.DATA_BUCKET, params.providerContextRef, userId, sessionId)
         if (pastContext && Array.isArray(pastContext)) {
           providerMessages = [...pastContext]
         }
@@ -524,6 +348,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
         turnId,
         leaseId,
         status: "failed",
+        lastEventId: writer.lastEventId + 1,
         errorCode: "INVALID_TURN_STATE",
         errorMessage: "No snapshot provided for turn.",
       })
@@ -548,6 +373,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       turnId,
       leaseId,
       status: "failed",
+      lastEventId: writer.lastEventId + 1,
       errorCode: "MODEL_UNAVAILABLE",
       errorMessage: "No AI provider models available.",
     })
@@ -568,7 +394,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       // Check cancellation flag in DB
       if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) {
         await withdrawUnappliedSteers(env.DB, userId, sessionId, turnId, "Turn was cancelled by user")
-        const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled" })
+        const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled", lastEventId: writer.lastEventId + 1 })
         if (cancelled) await writer.sendEvent("turn_cancelled", { message: "Agent turn cancelled by user." })
         await writer.close()
         return
@@ -679,6 +505,10 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
                 logger,
                 onChunk,
                 reasoningEffort,
+                // Document mutations must stay inside the native tool path.
+                // Without this, the model can answer in prose twice and the
+                // worker reports INCOMPLETE_AGENT_RUN without applying edits.
+                forceToolChoice: isLikelyMutationRequest(turnUserRequest),
               })
               candidateTokens = openaiRes.usage.totalTokens
               response = {
@@ -707,7 +537,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
       if (abortedReason === "cancel" || (await isAgentTurnCancellationRequested(env.DB, userId, turnId))) {
         await withdrawUnappliedSteers(env.DB, userId, sessionId, turnId, "Turn was cancelled by user")
-        const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled" })
+        const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled", lastEventId: writer.lastEventId + 1 })
         if (cancelled) await writer.sendEvent("turn_cancelled", { message: "Agent turn cancelled by user." })
         await writer.close()
         return
@@ -728,7 +558,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       // Check cancellation again
       if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) {
         await withdrawUnappliedSteers(env.DB, userId, sessionId, turnId, "Turn was cancelled by user")
-        const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled" })
+        const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled", lastEventId: writer.lastEventId + 1 })
         if (cancelled) await writer.sendEvent("turn_cancelled", { message: "Agent turn cancelled by user." })
         await writer.close()
         return
@@ -906,7 +736,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
               variables: validatedNextState.data.variables,
             }),
           }
-          await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
+          await saveStagedSnapshot(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
 
           // Deterministic digest checks above prevent false-success no-ops.
           // The existing critic is a secondary request-vs-document check for
@@ -992,69 +822,23 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
         if (controlCallRequested) {
           if (controlCallRequested.type === "askUser") {
             const questionArgs = controlCallRequested.call.args
-            const questionId = String(questionArgs.questionId || crypto.randomUUID())
-            const resumeToken = crypto.randomUUID()
-            const questionText = String(questionArgs.question)
-            const options = Array.isArray(questionArgs.options) ? questionArgs.options : undefined
-
-            const checkpointKey = await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
-            await saveProviderContextToR2(env.DATA_BUCKET, userId, sessionId, turnId, providerMessages)
-
-            const waitingSet = await setAgentTurnWaiting(env.DB, {
+            const waiting = await waitForUser({
+              env,
               userId,
               sessionId,
               turnId,
               leaseId,
-              status: "waiting_user",
-              resumeToken,
-              resumeKind: "answer",
-              resumePayload: {
-                questionId,
-                question: questionText,
-                options,
-              },
-              lastEventId: writer.lastEventId + 2,
-              r2CheckpointKey: checkpointKey,
-              checkpointVersion: baseDraftVersion,
-              checkpointDigest: stagedSnapshot.digest,
-            })
-            if (!waitingSet) {
+              baseDraftVersion,
+              stagedSnapshot,
+              providerMessages,
+              writer,
+            }, questionArgs)
+            if (!waiting.transitioned) {
               if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) continue
               logger.warn("[agent worker] lost lease before waiting_user transition", { turnId })
               await writer.close()
               return
             }
-
-            // The resume payload is authoritative; transcript persistence is
-            // best-effort and must not turn a successfully waiting turn into a
-            // false streamed failure.
-            await insertChatMessageV3(env.DB, {
-              userId,
-              id: crypto.randomUUID(),
-              sessionId,
-              turnId,
-              role: "assistant",
-              displayKind: "question",
-              content: {
-                questionId,
-                question: questionText,
-                options,
-              },
-            }).catch((error) => {
-              logger.warn("[agent worker] failed to persist question transcript", { turnId, error: String(error) })
-            })
-
-            await writer.sendEvent("question", {
-              questionId,
-              question: questionText,
-              options,
-              resumeToken,
-            })
-            await writer.sendEvent("turn_finished", {
-              outcome: "waiting_user",
-              snapshot: { version: baseDraftVersion, digest: stagedSnapshot.digest },
-            })
-            await writer.close()
             return
           }
 
@@ -1062,75 +846,41 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             const attempt = (stagedSnapshot.compileAttempts ?? 0) + 1
             if (attempt > 5) throw new Error("The document could not be verified after five compilation attempts. Please inspect the compilation errors and retry.")
             stagedSnapshot.compileAttempts = attempt
-            const resumeToken = crypto.randomUUID()
-            const checkpointKey = await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
-            await saveProviderContextToR2(env.DATA_BUCKET, userId, sessionId, turnId, providerMessages)
-
-            const waitingSet = await setAgentTurnWaiting(env.DB, {
+            const waiting = await waitForCompile({
+              env,
               userId,
               sessionId,
               turnId,
               leaseId,
-              status: "waiting_compile",
-              resumeToken,
-              resumeKind: "compile_result",
-              resumePayload: {
-                attempt,
-              },
-              lastEventId: writer.lastEventId + 2,
-              r2CheckpointKey: checkpointKey,
-              checkpointVersion: baseDraftVersion,
-              checkpointDigest: stagedSnapshot.digest,
-            })
-            if (!waitingSet) {
+              baseDraftVersion,
+              stagedSnapshot,
+              providerMessages,
+              writer,
+            }, attempt)
+            if (!waiting.transitioned) {
               if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) continue
               logger.warn("[agent worker] lost lease before waiting_compile transition", { turnId })
               await writer.close()
               return
             }
-
-            await writer.sendEvent("compile_requested", {
-              resumeToken,
-              attempt,
-              snapshot: { version: baseDraftVersion, digest: stagedSnapshot.digest },
-            })
-            await writer.sendEvent("turn_finished", {
-              outcome: "waiting_compile",
-              snapshot: { version: baseDraftVersion, digest: stagedSnapshot.digest },
-            })
-            await writer.close()
             return
           }
 
           if (controlCallRequested.type === "complete") {
             const completeArgs = controlCallRequested.call.args
             const modelMessage = String(completeArgs.message || "Edits completed successfully.")
-            const actualDiff = diffForSnapshot(stagedSnapshot)
-            const message = actualDiff.changed
-              ? `${modelMessage}\n\nVerified changes: ${actualDiff.summary}`
-              : /^no document changes were applied\b/i.test(modelMessage.trim())
-                ? modelMessage
-                : `No document changes were applied. ${modelMessage}`
-            const checkpointKey = await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
-            const providerContextKey = await saveProviderContextToR2(env.DATA_BUCKET, userId, sessionId, turnId, providerMessages)
-
             // Atomically mark turn completed, insert final assistant message, and promote provider context
-            const finishSuccess = await finishAgentTurn(env.DB, {
+            const finishSuccess = await completeAgentTurn({
+              env,
               userId,
               sessionId,
               turnId,
               leaseId,
-              status: "completed",
-              lastEventId: writer.lastEventId + 1,
-              r2CheckpointKey: checkpointKey,
-              checkpointVersion: baseDraftVersion,
-              checkpointDigest: stagedSnapshot.digest,
-              finalAssistantMessage: {
-                id: crypto.randomUUID(),
-                displayKind: "text",
-                content: message,
-              },
-              providerContextRef: providerContextKey,
+              baseDraftVersion,
+              stagedSnapshot,
+              providerMessages,
+              writer,
+              modelMessage,
             })
 
             if (!finishSuccess) {
@@ -1144,18 +894,39 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
               await writer.close()
               return
             }
-
-            await writer.sendEvent("turn_finished", {
-              outcome: "completed",
-              message,
-              snapshot: { version: baseDraftVersion, digest: stagedSnapshot.digest },
-            })
-            await writer.close()
             return
           }
         }
       } else {
         // Provider returned text without tool calls
+        const actualDiff = diffForSnapshot(stagedSnapshot)
+        const isReadOnlyResponse = !isLikelyMutationRequest(turnUserRequest)
+        if (!actualDiff.changed && isReadOnlyResponse) {
+          const finishSuccess = await completeAgentTurn({
+            env,
+            userId,
+            sessionId,
+            turnId,
+            leaseId,
+            baseDraftVersion,
+            stagedSnapshot,
+            providerMessages,
+            writer,
+            modelMessage: response.textContent.trim() || "The document is already up to date.",
+          })
+          if (!finishSuccess) {
+            if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) continue
+            if (await hasPendingSteers(env.DB, userId, sessionId, turnId)) {
+              await applyPendingSteersToWorker(env, userId, sessionId, turnId, providerMessages, writer)
+              continue
+            }
+            logger.warn("[agent worker] failed to commit terminal text response", { turnId })
+            await writer.close()
+            return
+          }
+          return
+        }
+
         if (!warnedForMissingComplete) {
           warnedForMissingComplete = true
           providerMessages.push({
@@ -1178,6 +949,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             turnId,
             leaseId,
             status: "failed",
+            lastEventId: writer.lastEventId + 1,
             errorCode: "INCOMPLETE_AGENT_RUN",
             errorMessage: "The agent stopped without completing its task.",
           })
@@ -1193,24 +965,18 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
     }
 
     // If max steps reached without complete: provide continuation
-    const resumeToken = crypto.randomUUID()
-    const checkpointKey = await saveStagedSnapshotToR2(env.DATA_BUCKET, userId, sessionId, turnId, stagedSnapshot)
-    await saveProviderContextToR2(env.DATA_BUCKET, userId, sessionId, turnId, providerMessages)
-
-    const waitingSet = await setAgentTurnWaiting(env.DB, {
+    const waiting = await waitForContinuation({
+      env,
       userId,
       sessionId,
       turnId,
       leaseId,
-      status: "waiting_continue",
-      lastEventId: writer.lastEventId + 2,
-      resumeToken,
-      resumeKind: "continue",
-      r2CheckpointKey: checkpointKey,
-      checkpointVersion: baseDraftVersion,
-      checkpointDigest: stagedSnapshot.digest,
+      baseDraftVersion,
+      stagedSnapshot,
+      providerMessages,
+      writer,
     })
-    if (!waitingSet) {
+    if (!waiting.transitioned) {
       if (await isAgentTurnCancellationRequested(env.DB, userId, turnId)) {
         const cancelled = await finishAgentTurn(env.DB, { userId, sessionId, turnId, leaseId, status: "cancelled", lastEventId: writer.lastEventId + 1 })
         if (cancelled) await writer.sendEvent("turn_cancelled", { message: "Agent turn cancelled by user." })
@@ -1219,17 +985,6 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       await writer.close()
       return
     }
-
-    await writer.sendEvent("continuation_available", {
-      resumeToken,
-      reason: "step_limit",
-      expiresAt: Date.now() + 600_000,
-    })
-    await writer.sendEvent("turn_finished", {
-      outcome: "waiting_continue",
-      snapshot: { version: baseDraftVersion, digest: stagedSnapshot.digest },
-    })
-    await writer.close()
   } catch (error) {
     logger.error("[agent worker] uncaught error in turn loop", { error: String(error), turnId })
     const normalized = normalizeAgentModelError(error)
@@ -1239,6 +994,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       turnId,
       ...(leaseId ? { leaseId } : {}),
       status: "failed",
+      lastEventId: writer.lastEventId + 1,
       errorCode: normalized.code,
       errorMessage: normalized.message,
     })

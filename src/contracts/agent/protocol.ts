@@ -282,6 +282,132 @@ export const agentEventSchema = z.discriminatedUnion("type", [
 ])
 export type AgentEvent = z.infer<typeof agentEventSchema>
 
+const agentRecoveryMessageSchema = z.object({
+  id: z.string().min(1),
+  turnId: z.string().min(1),
+  sequence: z.number().int().nonnegative(),
+  role: z.enum(["user", "assistant"]),
+  displayKind: z.enum(["text", "activity", "question", "warning", "error"]),
+  content: z.string(),
+  createdAt: z.number().int().nonnegative(),
+}).strict()
+
+const agentStagedSnapshotFields = {
+  cloudVersion: z.number().int().nonnegative(),
+  digest: z.string().min(1),
+  initialContent: documentSnapshotV2Schema.shape.content.optional(),
+  initialTitle: documentSnapshotV2Schema.shape.title.optional(),
+  initialPublishing: documentSnapshotV2Schema.shape.publishing.optional(),
+  initialVariables: documentSnapshotV2Schema.shape.variables.optional(),
+  userRequest: z.string().max(100_000).optional(),
+  initialDigest: z.string().min(1).max(128).optional(),
+  compiledDigest: z.string().min(1).max(128).optional(),
+  compileAttempts: z.number().int().nonnegative().max(20).optional(),
+}
+
+const agentStagedSnapshotSchema = documentSnapshotV2Schema.extend(agentStagedSnapshotFields).strict()
+
+const agentRecoveryResumeStateSchema = z.object({
+  token: z.string().min(1),
+  kind: z.enum(["answer", "compile_result", "continue"]),
+  questionId: z.string().min(1).optional(),
+  question: z.string().min(1).optional(),
+  options: z.array(z.string()).optional(),
+  attempt: z.number().int().positive().optional(),
+}).strict()
+
+const agentRecoverySnapshotMetadataSchema = z.object({
+  baseDraftVersion: z.number().int().nonnegative(),
+  baseDraftDigest: z.string().min(1),
+  checkpointVersion: z.number().int().nonnegative().optional(),
+  checkpointDigest: z.string().min(1).optional(),
+}).strict()
+
+const agentUncommittedSteerSchema = z.object({
+  id: z.string().min(1),
+  clientMessageId: z.string().min(1),
+  input: z.string().min(1).max(100_000),
+  attachments: z.array(canonicalAttachmentSchema),
+  status: agentTurnSteerStatusSchema,
+  createdAt: z.number().int().nonnegative(),
+}).strict()
+
+export const agentTurnRecoveryPayloadSchema = z.object({
+  protocolVersion: z.literal(AGENT_PROTOCOL_VERSION),
+  sessionId: z.string().min(1),
+  turnId: z.string().min(1),
+  draftId: z.string().min(1),
+  status: agentTurnStatusSchema,
+  acknowledged: z.boolean(),
+  lastEventId: z.number().int().nonnegative(),
+  error: z.object({ code: z.string().min(1), message: z.string() }).strict().optional(),
+  resumeState: agentRecoveryResumeStateSchema.optional(),
+  snapshotMetadata: agentRecoverySnapshotMetadataSchema,
+  stagedSnapshot: agentStagedSnapshotSchema.nullable(),
+  messages: z.array(agentRecoveryMessageSchema),
+  uncommittedSteers: z.array(agentUncommittedSteerSchema).optional(),
+}).strict()
+export type AgentTurnRecoveryPayload = z.infer<typeof agentTurnRecoveryPayloadSchema>
+
+/**
+ * Snapshot-only reads still use the recovery endpoint, but the caller does not
+ * need to trust the transcript or turn metadata to apply the document. Keep
+ * the same key set and nested validators while allowing those fields to be
+ * absent in a snapshot-only response.
+ */
+const agentSnapshotOnlySchema = documentSnapshotV2Schema.extend({
+  cloudVersion: z.number().int().nonnegative().optional(),
+  digest: z.string().min(1).optional(),
+  initialContent: documentSnapshotV2Schema.shape.content.optional(),
+  initialTitle: documentSnapshotV2Schema.shape.title.optional(),
+  initialPublishing: documentSnapshotV2Schema.shape.publishing.optional(),
+  initialVariables: documentSnapshotV2Schema.shape.variables.optional(),
+  userRequest: z.string().max(100_000).optional(),
+  initialDigest: z.string().min(1).max(128).optional(),
+  compiledDigest: z.string().min(1).max(128).optional(),
+  compileAttempts: z.number().int().nonnegative().max(20).optional(),
+}).strict()
+
+export const agentTurnSnapshotRecoverySchema = z.object({
+  protocolVersion: z.literal(AGENT_PROTOCOL_VERSION).optional(),
+  sessionId: z.string().min(1).optional(),
+  turnId: z.string().min(1).optional(),
+  draftId: z.string().min(1).optional(),
+  status: agentTurnStatusSchema.optional(),
+  acknowledged: z.boolean().optional(),
+  lastEventId: z.number().int().nonnegative().optional(),
+  error: z.object({ code: z.string().min(1), message: z.string() }).strict().optional(),
+  resumeState: agentRecoveryResumeStateSchema.optional(),
+  snapshotMetadata: agentRecoverySnapshotMetadataSchema.partial().optional(),
+  stagedSnapshot: agentSnapshotOnlySchema.nullable().optional(),
+  messages: z.array(agentRecoveryMessageSchema).optional(),
+  uncommittedSteers: z.array(agentUncommittedSteerSchema).optional(),
+}).strict()
+export type AgentTurnSnapshotRecovery = z.infer<typeof agentTurnSnapshotRecoverySchema>
+
+export const agentSessionMessageSchema = z.object({
+  id: z.string().min(1),
+  turnId: z.string().min(1),
+  sequence: z.number().int().nonnegative(),
+  role: z.enum(["user", "assistant"]),
+  displayKind: z.enum(["text", "activity", "question", "warning", "error"]),
+  content: z.string(),
+  createdAt: z.number().int().nonnegative(),
+}).strict()
+
+export const agentSessionPayloadSchema = z.object({
+  id: z.string().min(1).optional(),
+  draftId: z.string().min(1).optional(),
+  conversationTitle: z.string().optional(),
+  title: z.string().optional(),
+  messages: z.array(agentSessionMessageSchema),
+  activeTurnId: z.string().min(1).optional(),
+  activeTurnStatus: agentTurnStatusSchema.optional(),
+  createdAt: z.number().int().nonnegative().optional(),
+  updatedAt: z.number().int().nonnegative().optional(),
+}).strict()
+export type AgentSessionPayload = z.infer<typeof agentSessionPayloadSchema>
+
 export function parseAgentEvent(value: unknown): AgentEvent {
   return agentEventSchema.parse(value)
 }
@@ -327,57 +453,4 @@ export async function computeAgentInputHash(value: unknown): Promise<string> {
   const bytes = new TextEncoder().encode(stableJson(value))
   const digest = await crypto.subtle.digest("SHA-256", bytes)
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
-}
-
-export interface AgentTurnRecoveryPayload {
-  protocolVersion: typeof AGENT_PROTOCOL_VERSION
-  sessionId: string
-  turnId: string
-  draftId: string
-  status: AgentTurnStatus
-  acknowledged: boolean
-  lastEventId: number
-  error?: {
-    code: string
-    message: string
-  }
-  resumeState?: {
-    token: string
-    kind: "answer" | "compile_result" | "continue"
-    questionId?: string
-    question?: string
-    options?: string[]
-    attempt?: number
-  }
-  snapshotMetadata?: {
-    baseDraftVersion: number
-    baseDraftDigest: string
-    checkpointVersion?: number
-    checkpointDigest?: string
-  }
-  stagedSnapshot?: {
-    title: string
-    content: unknown[]
-    publishing: Record<string, unknown>
-    variables: unknown[]
-    cloudVersion: number
-    digest: string
-  } | null
-  messages: Array<{
-    id: string
-    turnId: string
-    sequence: number
-    role: "user" | "assistant"
-    displayKind: "text" | "activity" | "question" | "warning" | "error"
-    content: string | Record<string, unknown>
-    createdAt: number
-  }>
-  uncommittedSteers?: Array<{
-    id: string
-    clientMessageId: string
-    input: string
-    attachments: CanonicalAttachment[]
-    status: AgentTurnSteerStatus
-    createdAt: number
-  }>
 }

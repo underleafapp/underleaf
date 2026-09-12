@@ -1,11 +1,12 @@
 import type { Value } from "platejs"
+import { CURRENT_DOCUMENT_SCHEMA_REVISION } from "../../contracts/document/schema"
 
 /**
  * The persistence version stays at V2. This revision is deliberately a
  * content contract revision: it lets us make a clean break from aliases and
  * retired blocks without inventing another document container format.
  */
-export const CURRENT_DOCUMENT_SCHEMA_REVISION = 2 as const
+export { CURRENT_DOCUMENT_SCHEMA_REVISION }
 
 const TYPE_ALIASES: Record<string, string> = {
   paragraph: "p",
@@ -175,6 +176,34 @@ function migrateNode(value: unknown): unknown[] {
 
 export function migrateDocumentContent(value: unknown): Value {
   return (Array.isArray(value) ? value.flatMap(migrateNode) : []) as Value
+}
+
+/**
+ * Plate's trailing-block plugin keeps an editable paragraph at the end of the
+ * live editor. It can create a fresh paragraph after an agent removes the old
+ * final paragraph, so that editor-only node must not make a staged snapshot
+ * look unapplied. Keep an expected content value so an intentional empty
+ * paragraph with the same stable id is never discarded.
+ */
+export function stripEditorGeneratedTrailingParagraph(value: unknown, expectedContent: unknown = []): Value {
+  const nodes = Array.isArray(value) ? [...value] : []
+  const last = nodes[nodes.length - 1]
+  if (!isRecord(last) || last.type !== "p" || !Array.isArray(last.children) || last.children.length !== 1) {
+    return nodes as Value
+  }
+
+  const onlyChild = last.children[0]
+  if (!isRecord(onlyChild) || onlyChild.text !== "") return nodes as Value
+
+  const expectedIds = new Set(
+    (Array.isArray(expectedContent) ? expectedContent : [])
+      .filter(isRecord)
+      .map((node) => typeof node.id === "string" ? node.id : null)
+      .filter((id): id is string => id !== null),
+  )
+  const lastId = typeof last.id === "string" ? last.id : null
+  if (lastId === null || !expectedIds.has(lastId)) nodes.pop()
+  return nodes as Value
 }
 
 /** Returns a fresh canonical document object without mutating the caller. */

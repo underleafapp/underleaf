@@ -12,7 +12,7 @@ import {
   recoverStaleAgentTurn,
 } from "../../../agent/turns"
 import { getSessionVisibleMessagesV3 } from "../../../agent/messages"
-import { loadStagedSnapshotFromR2 } from "../../../agent/run-agent"
+import { loadStagedSnapshot } from "../../../agent/artifact-store"
 import { getUncommittedSteers } from "../../../agent/steering"
 
 type Env = SessionApiEnv
@@ -61,7 +61,7 @@ export const onRequestGet: ApiFunction<Env> = async (context) => {
 
     let stagedSnapshot = null
     if (includeSnapshot && env.DATA_BUCKET) {
-      stagedSnapshot = await loadStagedSnapshotFromR2(env.DATA_BUCKET, userId, sessionId, turnId)
+      stagedSnapshot = await loadStagedSnapshot(env.DATA_BUCKET, userId, sessionId, turnId)
     }
 
     const uncommittedSteers = await getUncommittedSteers(env.DB, userId, sessionId, turnId).catch(() => [])

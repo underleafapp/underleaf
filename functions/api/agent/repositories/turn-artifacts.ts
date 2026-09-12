@@ -251,3 +251,28 @@ export async function loadProviderContextArtifact(
   const envelope = await getArtifact(bucket, key, "provider-context") as ProviderContextEnvelope | null
   return envelope?.payload ?? null
 }
+
+/**
+ * Load a provider context promoted from a previous turn.
+ *
+ * Session rows intentionally point at the last completed turn's context, so
+ * callers cannot validate the reference against the currently running turn.
+ * The reference is still validated as a turn-artifact key before reading;
+ * this keeps arbitrary R2 paths out of the repository without pretending the
+ * previous turn and current turn have the same identity.
+ */
+export async function loadProviderContextArtifactReference(
+  bucket: R2Bucket | undefined,
+  key: string,
+  scope?: Pick<TurnArtifactIdentity, "userId" | "sessionId">,
+): Promise<ProviderContextArtifact | null> {
+  const validatedKey = validateTurnArtifactKey(key, "provider-context")
+  if (scope) {
+    const [, userId, sessionId] = validatedKey.split("/")
+    if (userId !== scope.userId || sessionId !== scope.sessionId) {
+      throw new TurnArtifactError("INVALID_KEY", "Provider context reference does not belong to the expected session")
+    }
+  }
+  const envelope = await getArtifact(bucket, validatedKey, "provider-context") as ProviderContextEnvelope | null
+  return envelope?.payload ?? null
+}

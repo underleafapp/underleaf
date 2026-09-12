@@ -182,6 +182,43 @@ describe("V3 agent stream reconciliation", () => {
     vi.unstubAllGlobals()
   })
 
+  it("does not reject a valid snapshot when Plate adds its trailing paragraph", async () => {
+    const final = { content: finalContent, title: "Document", publishing: {}, variables: [] }
+    const editor = makeTestEditor()
+    const insertNodes = editor.tf.insertNodes.bind(editor.tf)
+    editor.tf.insertNodes = ((nodes: unknown[], options?: { at?: [number] }) => {
+      insertNodes(nodes as any, options as any)
+      editor.children.push({ id: "fresh-trailing-id", type: "p", children: [{ text: "" }] } as any)
+    }) as typeof editor.tf.insertNodes
+    const onComplete = vi.fn(async () => ({ success: true }))
+
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/agent")) {
+        const { sessionId: sid, turnId: tid } = JSON.parse(String(init?.body))
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const encoder = new TextEncoder()
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "completed", message: "Done", document: final }, 2, sid, tid))))
+            controller.close()
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ acknowledged: true }), { status: 200 }))
+    }))
+
+    render(<AgentChat embedded active editor={editor} content={initialContent} title="Document" publishing={{}} variables={[]} onTitleChange={vi.fn()} onComplete={onComplete} />)
+    const input = screen.getByPlaceholderText("Ask for document edits…")
+    fireEvent.change(input, { target: { value: "Apply an edit" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalled())
+    expect(screen.queryByText(/could not be verified after it was applied/i)).not.toBeInTheDocument()
+    expect(editor.children.at(-1)).toMatchObject({ id: "fresh-trailing-id", type: "p" })
+    vi.unstubAllGlobals()
+  })
+
   it("verifies editor and store state instead of trusting a stale snapshot callback", async () => {
     const final = { content: finalContent, title: "Document", publishing: {}, variables: [] }
     const editor = makeTestEditor()
@@ -587,8 +624,10 @@ describe("V3 agent stream reconciliation", () => {
           status: "waiting_user",
           acknowledged: false,
           lastEventId: 0,
+          snapshotMetadata: { baseDraftVersion: 1, baseDraftDigest: "00000000" },
+          stagedSnapshot: null,
           resumeState: { kind: "answer", token: "resume-b", questionId: "question-b", question: "Continue in the new chat?", options: ["Use new chat"] },
-          messages: [{ id: "question-b", turnId: "turn-b", role: "assistant", displayKind: "question", content: "Continue in the new chat?" }],
+          messages: [{ id: "question-b", turnId: "turn-b", sequence: 1, role: "assistant", displayKind: "question", content: "Continue in the new chat?", createdAt: 1 }],
         }), { status: 200 }))
       }
       return Promise.resolve(new Response(JSON.stringify({ messages: [] }), { status: 200 }))
@@ -688,7 +727,7 @@ describe("V3 agent stream reconciliation", () => {
           return Promise.resolve(new Response(second, { status: 200 }))
         }
       }
-      return Promise.resolve(new Response(JSON.stringify({ ok: true, stagedSnapshot: { title: "Document", content: initialContent, publishing: {}, variables: [], cloudVersion: 1, digest: computeDocumentDigest({ title: "Document", content: initialContent, publishing: {}, variables: [] }) } }), { status: 200 }))
+      return Promise.resolve(new Response(JSON.stringify({ stagedSnapshot: { title: "Document", content: initialContent, publishing: {}, variables: [], cloudVersion: 1, digest: computeDocumentDigest({ title: "Document", content: initialContent, publishing: {}, variables: [] }) } }), { status: 200 }))
     })
     vi.stubGlobal("fetch", fetchMock)
 
@@ -746,18 +785,26 @@ describe("V3 agent stream reconciliation", () => {
 
   it("hydrates a waiting askUser prompt without rendering protocol markers", async () => {
     const messages = [
-      { id: "heartbeat", role: "assistant", displayKind: "text", content: "heartbeat" },
-      { id: "question", role: "assistant", displayKind: "question", content: "Which source should I use?" },
+      { id: "heartbeat", turnId: "turn-1", sequence: 1, role: "assistant", displayKind: "text", content: "heartbeat", createdAt: 1 },
+      { id: "question", turnId: "turn-1", sequence: 2, role: "assistant", displayKind: "question", content: "Which source should I use?", createdAt: 2 },
     ]
     const fetchMock = vi.fn().mockImplementation((url: string) => {
       if (url.includes("/turns/")) {
         return Promise.resolve(new Response(JSON.stringify({
-          turn: { status: "waiting_user", activeQuestion: { question: "Which source should I use?", questionId: "q-1", resumeToken: "resume-1" } },
+          protocolVersion: 3,
+          sessionId: "session-1",
+          turnId: "turn-1",
+          draftId: "draft",
+          status: "waiting_user",
+          acknowledged: false,
+          lastEventId: 2,
+          snapshotMetadata: { baseDraftVersion: 1, baseDraftDigest: "00000000" },
+          stagedSnapshot: null,
           resumeState: { kind: "answer", question: "Which source should I use?", questionId: "q-1", token: "resume-1" },
           messages,
         }), { status: 200 }))
       }
-      return Promise.resolve(new Response(JSON.stringify({ messages, status: "waiting", activeTurnId: "turn-1", activeTurnStatus: "waiting_user" }), { status: 200 }))
+      return Promise.resolve(new Response(JSON.stringify({ id: "session-1", draftId: "draft", messages, activeTurnId: "turn-1", activeTurnStatus: "waiting_user" }), { status: 200 }))
     })
     vi.stubGlobal("fetch", fetchMock)
 
@@ -814,12 +861,21 @@ describe("V3 agent stream reconciliation", () => {
         })
         return Promise.resolve(new Response(stream, { status: 200 }))
       }
+      if (url.includes("/turns/") && init?.method === "POST") {
+        return Promise.resolve(new Response(JSON.stringify({ acknowledged: true }), { status: 200 }))
+      }
       if (url.includes("/turns/")) {
         return Promise.resolve(new Response(JSON.stringify({
+          protocolVersion: 3,
+          sessionId: sid,
+          turnId: tid,
+          draftId: "draft",
           status: "completed",
-          turn: { status: "completed" },
+          acknowledged: false,
+          lastEventId: 1,
+          snapshotMetadata: { baseDraftVersion: 1, baseDraftDigest: "00000000" },
           stagedSnapshot: initialStagedSnapshot,
-          messages: [{ id: "persisted-answer", turnId: tid, role: "assistant", displayKind: "text", content: "Recovered answer" }],
+          messages: [{ id: "persisted-answer", turnId: tid, sequence: 1, role: "assistant", displayKind: "text", content: "Recovered answer", createdAt: 1 }],
         }), { status: 200 }))
       }
       return Promise.resolve(new Response(JSON.stringify({ messages: [] }), { status: 200 }))
@@ -870,7 +926,7 @@ describe("V3 agent stream reconciliation", () => {
           return Promise.resolve(new Response(stream, { status: 200 }))
         }
       }
-      return Promise.resolve(new Response(JSON.stringify({ ok: true, stagedSnapshot: { title: "Document", content: initialContent, publishing: {}, variables: [], cloudVersion: 1, digest: computeDocumentDigest({ title: "Document", content: initialContent, publishing: {}, variables: [] }) } }), { status: 200 }))
+      return Promise.resolve(new Response(JSON.stringify({ stagedSnapshot: { title: "Document", content: initialContent, publishing: {}, variables: [], cloudVersion: 1, digest: computeDocumentDigest({ title: "Document", content: initialContent, publishing: {}, variables: [] }) } }), { status: 200 }))
     }))
 
     render(<AgentChat embedded active sessionId="s" content={initialContent} title="Document" publishing={{}} variables={[]} onTitleChange={vi.fn()} onComplete={vi.fn(async () => ({ success: true }))} />)
@@ -902,8 +958,16 @@ describe("V3 agent stream reconciliation", () => {
       }
       if (url.includes("/turns/")) {
         return Promise.resolve(new Response(JSON.stringify({
+          protocolVersion: 3,
+          sessionId: sid,
           turnId: tid,
+          draftId: "draft",
           status: "failed",
+          acknowledged: false,
+          lastEventId: 1,
+          snapshotMetadata: { baseDraftVersion: 1, baseDraftDigest: "00000000" },
+          stagedSnapshot: null,
+          messages: [],
           error: { code: "TURN_STATE_UNAVAILABLE", message: "The agent connection was interrupted." },
         }), { status: 200 }))
       }
@@ -1049,7 +1113,7 @@ describe("V3 agent stream reconciliation", () => {
         })
         return Promise.resolve(new Response(stream, { status: 200 }))
       }
-      return Promise.resolve(new Response(JSON.stringify({ ok: true, stagedSnapshot: initialStagedSnapshot, status: "completed" }), { status: 200 }))
+      return Promise.resolve(new Response(JSON.stringify({ stagedSnapshot: initialStagedSnapshot, status: "completed" }), { status: 200 }))
     })
     vi.stubGlobal("fetch", fetchMock)
     render(<AgentChat embedded active content={initialContent} title="Document" publishing={{}} reasoningEffort="xhigh" onTitleChange={vi.fn()} />)
