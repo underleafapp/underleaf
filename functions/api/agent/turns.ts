@@ -251,6 +251,11 @@ export interface SetTurnWaitingInput {
   r2CheckpointKey?: string
   checkpointVersion?: number
   checkpointDigest?: string
+  /** Optional assistant transcript committed atomically with the wait transition. */
+  questionTranscript?: {
+    id: string
+    content: string
+  }
 }
 
 export async function setAgentTurnWaiting(
@@ -258,7 +263,8 @@ export async function setAgentTurnWaiting(
   input: SetTurnWaitingInput,
 ): Promise<boolean> {
   const resumePayloadStr = input.resumePayload ? JSON.stringify(input.resumePayload) : null
-  const res = await db.prepare(
+  const statements: D1PreparedStatement[] = []
+  statements.push(db.prepare(
     `UPDATE chat_turns_v3
      SET status = ?,
          lease_id = NULL,
@@ -290,10 +296,53 @@ export async function setAgentTurnWaiting(
     input.sessionId,
     input.turnId,
     input.leaseId,
-  ).run()
+  ))
 
-  const changes = (res as { meta?: { changes?: number } } | undefined)?.meta?.changes
-  return (changes ?? 0) === 1
+  // A question is part of the durable wait state. Commit it in the same D1
+  // batch so a transcript write failure cannot leave a turn waiting without
+  // the question that the client must answer.
+  if (input.questionTranscript) {
+    statements.push(db.prepare(
+      `INSERT INTO chat_messages_v3 (
+         user_id, id, session_id, turn_id, sequence, role, display_kind, content, created_at
+       )
+       SELECT ?, ?, ?, ?,
+              (SELECT COALESCE(MAX(sequence), 0) + 1
+               FROM chat_messages_v3 WHERE user_id = ? AND session_id = ?),
+              'assistant', 'question', ?, unixepoch()
+       WHERE EXISTS (
+         SELECT 1 FROM chat_turns_v3
+         WHERE user_id = ? AND session_id = ? AND turn_id = ?
+           AND status = ? AND resume_token = ?
+       )`,
+    ).bind(
+      input.userId,
+      input.questionTranscript.id,
+      input.sessionId,
+      input.turnId,
+      input.userId,
+      input.sessionId,
+      input.questionTranscript.content,
+      input.userId,
+      input.sessionId,
+      input.turnId,
+      input.status,
+      input.resumeToken,
+    ))
+  }
+
+  const results = await db.batch(statements)
+  const changes = (results[0] as { meta?: { changes?: number } } | undefined)?.meta?.changes
+  if ((changes ?? 0) !== 1) return false
+
+  if (input.questionTranscript) {
+    const transcriptChanges = (results[1] as { meta?: { changes?: number } } | undefined)?.meta?.changes
+    if ((transcriptChanges ?? 0) !== 1) {
+      throw new Error("Waiting turn question transcript was not committed")
+    }
+  }
+
+  return true
 }
 
 export interface ResumeAgentTurnInput {
@@ -391,7 +440,14 @@ export async function finishAgentTurn(
        SET status = ?,
            lease_id = ?,
            lease_expires_at = NULL,
-           last_event_id = COALESCE(?, last_event_id),
+           -- Terminal transitions always advance the durable event cursor. If
+           -- a worker already emitted an event it may provide the exact next
+           -- id; compensation/failure paths omit it and still remain
+           -- recoverable after a reconnect.
+           last_event_id = CASE
+             WHEN ? IS NULL THEN last_event_id + 1
+             ELSE MAX(last_event_id, ?)
+           END,
            r2_checkpoint_key = COALESCE(?, r2_checkpoint_key),
            checkpoint_version = COALESCE(?, checkpoint_version),
            checkpoint_digest = COALESCE(?, checkpoint_digest),
@@ -417,6 +473,7 @@ export async function finishAgentTurn(
     ).bind(
       input.status,
       terminalCommitId,
+      input.lastEventId ?? null,
       input.lastEventId ?? null,
       input.r2CheckpointKey ?? null,
       input.checkpointVersion ?? null,
@@ -560,12 +617,13 @@ export async function requestAgentTurnCancellation(
          SET status = 'cancelled',
              cancel_requested = 1,
              cancel_requested_at = unixepoch(),
-             resume_token = NULL,
-             resume_kind = NULL,
-             resume_payload = NULL,
-             lease_id = NULL,
-             lease_expires_at = NULL,
-             updated_at = unixepoch()
+         resume_token = NULL,
+         resume_kind = NULL,
+         resume_payload = NULL,
+         lease_id = NULL,
+         lease_expires_at = NULL,
+         last_event_id = last_event_id + 1,
+         updated_at = unixepoch()
          WHERE user_id = ? AND session_id = ? AND turn_id = ?
            AND status IN ('queued', 'waiting_user', 'waiting_compile', 'waiting_continue')`,
       ).bind(userId, sessionId, turnId),
@@ -652,6 +710,7 @@ export async function recoverStaleAgentTurn(
          error_message = 'The agent turn lease expired without completion.',
          lease_id = NULL,
          lease_expires_at = NULL,
+         last_event_id = last_event_id + 1,
          updated_at = unixepoch()
      WHERE user_id = ?
        AND session_id = ?

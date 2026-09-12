@@ -31,8 +31,8 @@ describe("agent recovery transitions", () => {
     expect(result.messages.at(-1)?.text).toBe("Usage exhausted")
     expect(result.lastEventId).toBe(4)
   })
-  it("renders persisted questions as text instead of JSON", () => {
-    const result = agentReducer(waiting, { type: "APPLY_RECOVERY", payload: { ...recovery("waiting_user"), messages: [{ id: "q", role: "assistant", displayKind: "question", content: { question: "Which font?" } }] } })
+  it("renders persisted V3 questions as text", () => {
+    const result = agentReducer(waiting, { type: "APPLY_RECOVERY", payload: { ...recovery("waiting_user"), messages: [{ id: "q", role: "assistant", displayKind: "question", content: "Which font?" }] } })
     expect(result.messages[0].text).toBe("Which font?")
   })
 

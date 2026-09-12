@@ -293,6 +293,40 @@ function workerParams(ctx: ReturnType<typeof makeWorkerContext>) {
 
 describe("agent execution audit regressions", () => {
   beforeEach(() => { vi.mocked(streamOpenAI).mockReset() })
+  it("finalizes a read-only answer when the provider omits the complete tool", async () => {
+    const ctx = makeWorkerContext()
+    vi.mocked(streamOpenAI).mockResolvedValueOnce({
+      textContent: "The document is already valid.",
+      toolCalls: [],
+      usage: { totalTokens: 10 },
+      finishReason: "stop",
+    })
+
+    await runAgentTurnWorker({ ...workerParams(ctx), userPrompt: "Is the document valid?" })
+
+    const finishEvent = ctx.events.find((event) => event.type === "turn_finished")
+    expect(finishEvent?.outcome).toBe("completed")
+    expect(finishEvent?.message).toContain("The document is already valid.")
+    expect(ctx.events.find((event) => event.type === "turn_failed")).toBeUndefined()
+  })
+
+  it("forces the native tool path for mutation requests", async () => {
+    const ctx = makeWorkerContext()
+    vi.mocked(streamOpenAI).mockResolvedValueOnce(modelResult([{
+      ...completeCall,
+      args: {
+        changesMade: [],
+        validation: "The requested code is already present; no changes were needed.",
+        message: "No changes were needed.",
+      },
+    }]))
+
+    await runAgentTurnWorker({ ...workerParams(ctx), userPrompt: "add code solutions for the questions" })
+
+    expect(vi.mocked(streamOpenAI).mock.calls[0][0].forceToolChoice).toBe(true)
+    expect(ctx.events.find((event) => event.type === "turn_finished")?.outcome).toBe("completed")
+  })
+
   it("blocks completion of edited content until that exact snapshot compiles", async () => {
     const ctx = makeWorkerContext()
     vi.mocked(streamOpenAI)
@@ -368,7 +402,7 @@ describe("agent execution audit regressions", () => {
     vi.mocked(streamOpenAI).mockResolvedValueOnce(modelResult([completeCall]))
     await runAgentTurnWorker({ ...params, initialSnapshot: undefined, writer: resumed.sseWriter, resumeInput: { type: "compile_result", resumeToken: "token", ok: true, diagnostics: [] } })
     expect(resumed.events.find((event) => event.type === "turn_finished")?.outcome).toBe("completed")
-    expect(JSON.parse(saved.get("agent-checkpoints/user-1/session-1/turn-1/staged.json")!).compileAttempts).toBe(1)
+    expect(JSON.parse(saved.get("agent-checkpoints/user-1/session-1/turn-1/staged.json")!).payload.compileAttempts).toBe(1)
   })
   it("does not accept a successful compile after another edit", async () => {
     const ctx = makeWorkerContext()
@@ -415,7 +449,7 @@ describe("agent execution audit regressions", () => {
     const firstPut = putCalls.find((c) => (c[0] as string).includes("staged.json"))
     expect(firstPut).toBeDefined()
     const parsedSnapshot = JSON.parse(firstPut![1] as string)
-    expect(parsedSnapshot.title).toBe("Quantum Teleportation")
+    expect(parsedSnapshot.payload.title).toBe("Quantum Teleportation")
   })
 
   it("does not auto-title when document already has a custom title", async () => {

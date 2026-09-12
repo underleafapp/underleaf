@@ -6,6 +6,7 @@ import { describe, expect, it, beforeEach } from "vitest"
 import {
   createTurnSteer,
   claimPendingSteers,
+  persistClaimedSteersAndMarkApplied,
   markSteersApplied,
   getUncommittedSteers,
   hasPendingSteers,
@@ -189,6 +190,48 @@ describe("chat turn steering repository", () => {
     expect(uncommittedAfter).toHaveLength(0)
   })
 
+  it("commits steer transcripts and applied state atomically", async () => {
+    await createTurnSteer(d1, {
+      userId,
+      sessionId,
+      targetTurnId: turnId,
+      clientMessageId: "st-atomic",
+      input: "Keep the title concise",
+    })
+    const claimed = await claimPendingSteers(d1, userId, sessionId, turnId)
+    await persistClaimedSteersAndMarkApplied(d1, userId, sessionId, turnId, claimed)
+
+    const message = sqlite.prepare(
+      "SELECT id, content, role FROM chat_messages_v3 WHERE user_id = ? AND turn_id = ?",
+    ).get(userId, turnId) as { id: string; content: string; role: string }
+    expect(message).toMatchObject({ id: claimed[0].id, content: "Keep the title concise", role: "user" })
+
+    const steer = sqlite.prepare(
+      "SELECT status FROM chat_turn_steers_v3 WHERE user_id = ? AND id = ?",
+    ).get(userId, claimed[0].id) as { status: string }
+    expect(steer.status).toBe("applied")
+  })
+
+  it("does not mark claimed steers applied when transcript persistence fails", async () => {
+    await createTurnSteer(d1, {
+      userId,
+      sessionId,
+      targetTurnId: turnId,
+      clientMessageId: "st-atomic-failure",
+      input: "This should remain retryable",
+    })
+    const claimed = await claimPendingSteers(d1, userId, sessionId, turnId)
+    sqlite.prepare(
+      "INSERT INTO chat_messages_v3 (user_id, id, session_id, turn_id, sequence, role, display_kind, content) VALUES (?, ?, ?, ?, 1, 'user', 'text', 'existing')",
+    ).run(userId, claimed[0].id, sessionId, turnId)
+
+    await expect(persistClaimedSteersAndMarkApplied(d1, userId, sessionId, turnId, claimed)).rejects.toThrow()
+    const steer = sqlite.prepare(
+      "SELECT status FROM chat_turn_steers_v3 WHERE user_id = ? AND id = ?",
+    ).get(userId, claimed[0].id) as { status: string }
+    expect(steer.status).toBe("claimed")
+  })
+
   it("rejects steering instruction when turn has cancel_requested = 1", async () => {
     // Mark cancellation requested on the running turn
     sqlite.prepare(
@@ -278,4 +321,3 @@ describe("chat turn steering repository", () => {
     expect(uncommitted).toHaveLength(0)
   })
 })
-

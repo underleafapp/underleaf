@@ -400,7 +400,7 @@ export function agentReducer(
             activeContinuation: event.outcome === "waiting_continue" ? state.activeContinuation : null,
             terminalSnapshot: event.snapshot ?? null,
             terminalSnapshotMetadata: event.snapshot ?? null,
-            terminalDocument: (event as any).document ?? null,
+            terminalDocument: event.document ?? null,
             currentActivity: null,
             currentStatusMessage: null,
             pendingCompletionMessage: event.outcome === "completed" ? completionMessage : null,
@@ -488,9 +488,8 @@ export function agentReducer(
 
     case "APPLY_RECOVERY": {
       const { payload } = action
-      const resolvedStatus = (payload.status || (payload as any).turn?.status || state.phase) as AgentTurnPhase
-      const resolvedTurnId = payload.turnId || (payload as any).turnId || (payload as any).turn?.turnId || state.activeTurnId
-
+      const resolvedStatus = payload.status as AgentTurnPhase
+      const resolvedTurnId = payload.turnId
       if (state.activeTurnId && resolvedTurnId !== state.activeTurnId) return state
       if (resolvedTurnId === state.activeTurnId && payload.lastEventId < state.lastEventId) return state
       let activeQuestion: AgentControllerState["activeQuestion"] = null
@@ -521,34 +520,23 @@ export function agentReducer(
             expiresAt: Date.now() + 60_000,
           }
         }
-      } else if (resolvedStatus === "waiting_user" && (payload as any).turn?.activeQuestion) {
-        const q = (payload as any).turn.activeQuestion
-        activeQuestion = {
-          questionId: q.questionId,
-          question: q.question,
-          options: q.options,
-          resumeToken: q.resumeToken,
-        }
       }
-
-      const rawMessages = (payload.messages ?? (payload as any).turn?.messages ?? []) as Array<any>
-      let mappedMessages: AgentChatMessage[] = rawMessages
+      let mappedMessages: AgentChatMessage[] = payload.messages
         .filter((m) => {
-          const text = typeof m.content === "string" ? m.content : typeof m.text === "string" ? m.text : ""
-          return text !== "heartbeat" && m.id !== "heartbeat" && m.displayKind !== "heartbeat"
+          return m.content !== "heartbeat" && m.id !== "heartbeat"
         })
         .map((m) => {
-          const text = typeof m.content === "string" ? m.content : typeof m.text === "string" ? m.text : typeof m.content?.question === "string" ? m.content.question : JSON.stringify(m.content ?? "")
-          const isQuestion = m.displayKind === "question" || m.kind === "question"
+          const text = m.content
+          const isQuestion = m.displayKind === "question"
           return {
             id: m.id,
             turnId: m.turnId || resolvedTurnId || "",
             role: m.role,
-            kind: (m.displayKind || m.kind || "text") as AgentChatMessage["kind"],
+            kind: m.displayKind,
             text,
             question: isQuestion ? (activeQuestion?.question ?? text) : undefined,
-            questionId: isQuestion ? (activeQuestion?.questionId ?? m.questionId) : undefined,
-            options: isQuestion ? (activeQuestion?.options ?? m.options) : undefined,
+            questionId: isQuestion ? activeQuestion?.questionId : undefined,
+            options: isQuestion ? activeQuestion?.options : undefined,
           }
         })
 
@@ -567,13 +555,15 @@ export function agentReducer(
         }
       }
 
-      const rawStaged = payload.stagedSnapshot ?? (payload as any).turn?.stagedSnapshot
+      const rawStaged = payload.stagedSnapshot
       const terminalSnapshotMetadata = rawStaged
         ? { version: rawStaged.cloudVersion, digest: rawStaged.digest }
-        : (payload.snapshotMetadata ? { version: payload.snapshotMetadata.checkpointVersion ?? payload.snapshotMetadata.baseDraftVersion ?? 1, digest: payload.snapshotMetadata.checkpointDigest ?? payload.snapshotMetadata.baseDraftDigest ?? "" } : null)
-      const terminalDocument = rawStaged ? (rawStaged as DocumentSnapshotV2) : null
+        : payload.snapshotMetadata
+        ? { version: payload.snapshotMetadata.checkpointVersion ?? payload.snapshotMetadata.baseDraftVersion ?? 1, digest: payload.snapshotMetadata.checkpointDigest ?? payload.snapshotMetadata.baseDraftDigest ?? "" }
+        : null
+      const terminalDocument = rawStaged ? (rawStaged as unknown as DocumentSnapshotV2) : null
 
-      const resolvedError = payload.error ?? ((payload as any).turn?.errorCode ? { code: (payload as any).turn.errorCode, message: (payload as any).turn.errorMessage } : null)
+      const resolvedError = payload.error ?? null
 
       return {
         ...state,
@@ -587,7 +577,7 @@ export function agentReducer(
         terminalSnapshot: terminalSnapshotMetadata,
         terminalSnapshotMetadata,
         terminalDocument,
-        lastEventId: payload.lastEventId ?? state.lastEventId,
+        lastEventId: payload.lastEventId,
         eventSequenceGap: false,
         error: resolvedError ?? null,
         currentActivity: null,

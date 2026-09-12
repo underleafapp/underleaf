@@ -44,7 +44,6 @@ vi.mock("./session", () => ({
 }))
 vi.mock("./run-agent", () => ({
   runAgentTurnWorker: mocks.runAgentTurnWorker,
-  saveStagedSnapshotToR2: vi.fn().mockResolvedValue(undefined),
 }))
 
 const { onRequestPost } = await import("./index")
@@ -117,7 +116,13 @@ async function runRequest(
   overrides.configure?.()
   const context = {
     request: request(body),
-    env: { DB: {}, DATA_BUCKET: {} },
+    env: {
+      DB: {},
+      DATA_BUCKET: {
+        put: vi.fn(async () => undefined),
+        get: vi.fn(async () => null),
+      },
+    },
     data: { logger: { setUserId: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } },
     waitUntil: (promise: Promise<unknown>) => { waits.push(promise) },
   } as any

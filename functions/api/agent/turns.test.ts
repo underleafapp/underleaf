@@ -8,6 +8,7 @@ import {
   requestAgentTurnCancellation,
   getActiveSessionTurn,
   acknowledgeAgentTurn,
+  recoverStaleAgentTurn,
   mapAgentTurnRowV3,
 } from "./turns"
 
@@ -207,8 +208,30 @@ describe("durable agent turns v3", () => {
     expect(prepare.mock.calls[0]?.[0]).toContain("status = ?")
   })
 
+  it("commits a question transcript in the same batch as waiting_user", async () => {
+    const { db, batch, prepare } = makeDb({
+      batchValues: [{ meta: { changes: 1 } }, { meta: { changes: 1 } }],
+    })
+
+    const result = await setAgentTurnWaiting(db, {
+      userId: "user-1",
+      sessionId: "session-1",
+      turnId: "turn-1",
+      leaseId: "lease-1",
+      status: "waiting_user",
+      resumeToken: "token-1",
+      resumeKind: "answer",
+      questionTranscript: { id: "question-message-1", content: "{\"question\":\"Pick one\"}" },
+    })
+
+    expect(result).toBe(true)
+    expect(batch).toHaveBeenCalledOnce()
+    expect(batch.mock.calls[0]?.[0]).toHaveLength(2)
+    expect(prepare.mock.calls[1]?.[0]).toContain("INSERT INTO chat_messages_v3")
+  })
+
   it("finishes turn with terminal status and updates session active_turn_id", async () => {
-    const { db, batch } = makeDb()
+    const { db, batch, prepare } = makeDb()
 
     const result = await finishAgentTurn(db, {
       userId: "user-1",
@@ -220,6 +243,7 @@ describe("durable agent turns v3", () => {
 
     expect(result).toBe(true)
     expect(batch).toHaveBeenCalledOnce()
+    expect(prepare.mock.calls[0]?.[0]).toContain("last_event_id = CASE")
   })
 
   it("requests turn cancellation and returns updated turn", async () => {
@@ -235,7 +259,7 @@ describe("durable agent turns v3", () => {
   it("terminalizes a waiting turn and clears its session during cancellation", async () => {
     const waiting = { ...baseRow, status: "waiting_user", resume_token: "resume-1", resume_kind: "answer" }
     const cancelled = { ...waiting, status: "cancelled", cancel_requested: 1, resume_token: null, resume_kind: null }
-    const { db, batch } = makeDb({
+    const { db, batch, prepare } = makeDb({
       firstValues: [waiting, cancelled],
       batchValues: [{ meta: { changes: 1 } }, { meta: { changes: 1 } }],
     })
@@ -244,6 +268,15 @@ describe("durable agent turns v3", () => {
     expect(result?.status).toBe("cancelled")
     expect(result?.resumeToken).toBeUndefined()
     expect(batch).toHaveBeenCalledOnce()
+    expect(prepare.mock.calls.some(([sql]) => String(sql).includes("last_event_id = last_event_id + 1"))).toBe(true)
+  })
+
+  it("advances the durable event cursor when recovering an expired worker lease", async () => {
+    const { db, run, prepare } = makeDb({ runValues: [{ meta: { changes: 1 } }] })
+
+    expect(await recoverStaleAgentTurn(db, "user-1", "session-1", "turn-1", 2_000)).toBe(true)
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(prepare.mock.calls[0]?.[0]).toContain("last_event_id = last_event_id + 1")
   })
 
   it("acknowledges turn completion", async () => {

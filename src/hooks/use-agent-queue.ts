@@ -6,10 +6,8 @@ import type {
   TurnSteer,
   AgentReasoningEffort,
 } from "@/contracts/agent/protocol"
-import type { TurnPhase } from "@/components/agent-controller"
 
-export const ENABLE_AGENT_QUEUE = true
-export const ENABLE_AGENT_STEERING = true
+export type AgentQueueTurnPhase = "idle" | "queued" | "running" | "waiting_user" | "waiting_compile" | "waiting_continue" | "committing" | "completed" | "failed" | "cancelled"
 
 const FOLLOWUP_MODE_KEY = "underleaf:agent:followup-mode"
 
@@ -18,7 +16,7 @@ export interface UseAgentQueueOptions {
   draftId: string | null
   effectiveUserId?: string
   activeTurnId: string | null
-  turnPhase: TurnPhase
+  turnPhase: AgentQueueTurnPhase
   hasDocumentConflict: boolean
   isExistingSession?: boolean
   onStartQueuedTurn: (submissionId?: string) => Promise<boolean>
@@ -109,7 +107,7 @@ export function useAgentQueue({
   }
   const promotingRef = useRef(false)
   const fetchSequenceRef = useRef(0)
-  const prevTurnPhaseRef = useRef<TurnPhase | null>(null)
+  const prevTurnPhaseRef = useRef<AgentQueueTurnPhase | null>(null)
   const channelRef = useRef<BroadcastChannel | null>(null)
 
   useEffect(() => {

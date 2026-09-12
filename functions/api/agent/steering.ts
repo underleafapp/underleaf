@@ -197,6 +197,71 @@ export async function markSteersApplied(
   await db.batch(statements)
 }
 
+/**
+ * Persist the visible steering transcript and acknowledge the corresponding
+ * claimed rows in one atomic batch. A failed message insert therefore leaves
+ * the rows claimed/reclaimable instead of reporting them as applied.
+ */
+export async function persistClaimedSteersAndMarkApplied(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+  turnId: string,
+  steers: TurnSteer[],
+): Promise<void> {
+  if (steers.length === 0) return
+
+  const statements: D1PreparedStatement[] = []
+  for (const steer of steers) {
+    statements.push(db.prepare(
+      `INSERT INTO chat_messages_v3 (
+         user_id, id, session_id, turn_id, sequence, role, display_kind, content, created_at
+       )
+       SELECT ?, ?, ?, ?,
+              (SELECT COALESCE(MAX(sequence), 0) + 1
+               FROM chat_messages_v3 WHERE user_id = ? AND session_id = ?),
+              'user', 'text', ?, unixepoch()
+       WHERE EXISTS (
+         SELECT 1 FROM chat_turn_steers_v3
+         WHERE user_id = ? AND session_id = ? AND id = ?
+           AND target_turn_id = ? AND status = 'claimed'
+       )`,
+    ).bind(
+      userId,
+      steer.id,
+      sessionId,
+      turnId,
+      userId,
+      sessionId,
+      steer.input,
+      userId,
+      sessionId,
+      steer.id,
+      turnId,
+    ))
+  }
+
+  for (const steer of steers) {
+    statements.push(db.prepare(
+      `UPDATE chat_turn_steers_v3
+       SET status = 'applied', applied_at = unixepoch(), updated_at = unixepoch()
+       WHERE user_id = ? AND session_id = ? AND id = ?
+         AND target_turn_id = ? AND status = 'claimed'`,
+    ).bind(userId, sessionId, steer.id, turnId))
+  }
+
+  const results = await db.batch(statements)
+  const transcriptCount = results
+    .slice(0, steers.length)
+    .reduce((count, result) => count + Number((result as { meta?: { changes?: number } })?.meta?.changes ?? 0), 0)
+  const appliedCount = results
+    .slice(steers.length)
+    .reduce((count, result) => count + Number((result as { meta?: { changes?: number } })?.meta?.changes ?? 0), 0)
+  if (transcriptCount !== steers.length || appliedCount !== steers.length) {
+    throw new Error("Claimed steering instructions were not durably applied")
+  }
+}
+
 export async function getUncommittedSteers(
   db: D1Database,
   userId: string,

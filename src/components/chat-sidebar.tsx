@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { useDocumentStore } from "@/editor/document/store"
 import { CONTENT_SCHEMA, VARIABLE_SCHEMA, type PublishingSettings, type VariableDefinition } from "@/editor/document/schema"
-import { migrateDocumentContent } from "@/editor/document/migration"
+import { migrateDocumentContent, stripEditorGeneratedTrailingParagraph } from "@/editor/document/migration"
 import { computeDocumentDigest } from "@/lib/document-digest"
 import { cn } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
@@ -167,7 +167,8 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
     const normalizedContent = migrateDocumentContent(snapshot.content)
     if (!CONTENT_SCHEMA.safeParse(normalizedContent).success || !snapshot.variables.every((variable) => VARIABLE_SCHEMA.safeParse(variable).success)) return
     const normalizedSnapshot = { ...snapshot, content: normalizedContent }
-    const currentDigest = computeDocumentDigest({ content: editor.children as Value, title: useDocumentStore.getState().title, publishing: useDocumentStore.getState().publishing, variables: useDocumentStore.getState().variables })
+    const comparableCurrentContent = stripEditorGeneratedTrailingParagraph(editor.children as Value, normalizedContent)
+    const currentDigest = computeDocumentDigest({ content: comparableCurrentContent, title: useDocumentStore.getState().title, publishing: useDocumentStore.getState().publishing, variables: useDocumentStore.getState().variables })
     const nextDigest = computeDocumentDigest(normalizedSnapshot)
     if (currentDigest === nextDigest) return { content: editor.children as Value, title: useDocumentStore.getState().title, publishing: useDocumentStore.getState().publishing, variables: useDocumentStore.getState().variables }
     useDocumentStore.setState({ isApplyingRemote: true })

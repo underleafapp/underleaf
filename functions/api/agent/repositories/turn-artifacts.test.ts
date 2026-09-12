@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   TurnArtifactError,
   loadProviderContextArtifact,
+  loadProviderContextArtifactReference,
   loadStagedSnapshotArtifact,
   saveProviderContextArtifact,
   saveStagedSnapshotArtifact,
@@ -68,5 +69,22 @@ describe("turn artifact repository", () => {
     expect(await loadProviderContextArtifact(bucket, { ...identity, turnId: "missing" })).toBeNull()
     expect(() => validateProviderContextReference(key, { ...identity, userId: "other-user" })).toThrow(TurnArtifactError)
     await expect(loadProviderContextArtifact(bucket, key, { ...identity, sessionId: "other-session" })).rejects.toMatchObject({ code: "INVALID_KEY" })
+  })
+
+  it("loads a promoted context by a safe previous-turn reference", async () => {
+    const bucket = bucketWith()
+    const previousTurn = { ...identity, turnId: "previous-turn" }
+    const key = await saveProviderContextArtifact(bucket, previousTurn, [{ role: "user", content: "Earlier work" }])
+
+    await expect(loadProviderContextArtifactReference(bucket, key)).resolves.toEqual([
+      { role: "user", content: "Earlier work" },
+    ])
+    await expect(loadProviderContextArtifactReference(bucket, key, { userId: "other-user", sessionId: identity.sessionId }))
+      .rejects.toMatchObject({ code: "INVALID_KEY" })
+    await expect(loadProviderContextArtifactReference(bucket, key, { userId: identity.userId, sessionId: identity.sessionId })).resolves.toEqual([
+      { role: "user", content: "Earlier work" },
+    ])
+    await expect(loadProviderContextArtifactReference(bucket, "uploads/user/file.json"))
+      .rejects.toMatchObject({ code: "INVALID_KEY" })
   })
 })

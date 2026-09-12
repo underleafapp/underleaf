@@ -12,6 +12,7 @@ import {
   claimAndPromoteQueuedSubmission,
   listQueuedSubmissions,
 } from "./queue"
+import { restorePromotedQueuedSubmission } from "./queue-recovery"
 
 function createTestD1() {
   const sqlite = new DatabaseSync(":memory:")
@@ -304,5 +305,44 @@ describe("chat queue repository", () => {
     if (!busyRes.ok) {
       expect(busyRes.reason).toBe("session_busy")
     }
+  })
+
+  it("restores a promoted submission after turn startup failure", async () => {
+    const queued = await enqueueSubmission(d1, {
+      userId,
+      sessionId,
+      clientMessageId: "c-restore-promoted",
+      message: "Retryable startup failure",
+    })
+    const promoted = await claimAndPromoteQueuedSubmission(d1, {
+      userId,
+      sessionId,
+      draftId,
+      submissionId: queued.submission.id,
+      savedDraftVersion: 1,
+      baseDigest: "abcd1234",
+    })
+    expect(promoted.ok).toBe(true)
+    if (!promoted.ok) return
+
+    const restored = await restorePromotedQueuedSubmission(
+      d1,
+      userId,
+      sessionId,
+      queued.submission.id,
+      promoted.turn.turnId,
+    )
+    expect(restored).toBe(true)
+
+    const list = await listQueuedSubmissions(d1, userId, sessionId)
+    expect(list.submissions).toHaveLength(1)
+    expect(list.submissions[0]).toMatchObject({
+      id: queued.submission.id,
+      status: "pending",
+    })
+    const row = sqlite.prepare(
+      "SELECT status, promoted_turn_id FROM chat_queued_submissions_v3 WHERE user_id = ? AND id = ?",
+    ).get(userId, queued.submission.id) as { status: string; promoted_turn_id: string | null }
+    expect(row).toEqual({ status: "pending", promoted_turn_id: null })
   })
 })
