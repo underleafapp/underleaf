@@ -1,0 +1,11 @@
+{
+  "name": "@underleaf/document-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts",
+    "./digest": "./src/digest.ts"
+  },
+  "dependencies": { "@underleaf/contracts": "workspace:*", "zod": "^4.4.3" }
+}

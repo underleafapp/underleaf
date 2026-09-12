@@ -1,14 +1,12 @@
-import * as health from "../health"
-import * as log from "../log"
-import * as logError from "../log-error"
-import * as logVitals from "../log-vitals"
-import * as usageHistory from "../usage/history"
-import { createRouter, honoHandler, registerRoute } from "./route"
+import { health, log, logError, logVital, usageHistory } from "../telemetry/handlers"
+import { createRouter, registerRoute } from "./route"
 
 export const telemetryRouter = createRouter()
 
-registerRoute(telemetryRouter, "/health", { GET: honoHandler(health.onRequest) })
-registerRoute(telemetryRouter, "/log", { POST: honoHandler(log.onRequest) })
-registerRoute(telemetryRouter, "/log-error", { POST: honoHandler(logError.onRequest) })
-registerRoute(telemetryRouter, "/log-vitals", { POST: honoHandler(logVitals.onRequest) })
-registerRoute(telemetryRouter, "/usage/history", { GET: honoHandler(usageHistory.onRequestGet) })
+// Telemetry is the reference native Hono family. Handlers receive the typed
+// RequestContext installed by middleware and never cross the Pages adapter.
+registerRoute(telemetryRouter, "/health", { GET: health })
+registerRoute(telemetryRouter, "/log", { POST: log })
+registerRoute(telemetryRouter, "/log-error", { POST: logError })
+registerRoute(telemetryRouter, "/log-vitals", { POST: logVital })
+registerRoute(telemetryRouter, "/usage/history", { GET: usageHistory })

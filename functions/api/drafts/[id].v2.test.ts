@@ -91,7 +91,7 @@ describe("V2 draft endpoint", () => {
     expect((await onRequestGet(makeContext({ request }))).status).toBe(401)
   })
 
-  it("migrates and serves legacy equation nodes missing texExpression", async () => {
+  it("rejects an indexed document with a noncanonical equation node", async () => {
     const legacyDoc = {
       ...document,
       content: [
@@ -101,14 +101,8 @@ describe("V2 draft endpoint", () => {
     const { db } = makeDb([{ version: 3, user_id: "user-1", document_version: 2 }])
     const ctx = makeContext({ env: { DB: db, DATA_BUCKET: { get: vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue(legacyDoc) }) } } })
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(200)
-    const body = await response.json()
-    expect(body.content[0]).toMatchObject({
-      id: "node-1",
-      type: "equation",
-      texExpression: "E = mc^2",
-      children: [{ text: "" }],
-    })
+    expect(response.status).toBe(415)
+    expect((await response.json()).code).toBe("UNSUPPORTED_LEGACY_FORMAT")
   })
 
   it("applies rate limiting keyed by user id with 120/min limit on PUT", async () => {

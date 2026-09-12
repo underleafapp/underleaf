@@ -1,11 +1,10 @@
 import { useEffect } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { isDesktop } from "@/lib/desktop-env"
-import { authListenerReady, on, invoke } from "@/lib/desktop-bridge"
+import { desktop } from "@/lib/desktop-bridge"
 import { completeDesktopAuth } from "@/lib/desktop-auth"
 import { useAuth } from "@/lib/auth"
 import { toast } from "sonner"
-import type { MenuAction } from "@/lib/desktop-menu-actions"
 
 export function DesktopIpcHandler() {
   const navigate = useNavigate()
@@ -14,15 +13,11 @@ export function DesktopIpcHandler() {
   useEffect(() => {
     if (!isDesktop()) return
 
-    const unsubOpenFile = on("open-file-request", (payload: unknown) => {
-      if (typeof payload === "string" && payload.trim()) {
-        navigate({ to: "/new", search: { draft: payload } })
-      }
+    const unsubOpenFile = desktop.events.onOpenFileRequest((path) => {
+      if (path.trim()) navigate({ to: "/new", search: { draft: path } })
     })
 
-    const unsubMenu = on("menu-action", async (action: unknown) => {
-      if (typeof action !== "string") return
-      const act = action as MenuAction
+    const unsubMenu = desktop.events.onMenuAction(async (act) => {
 
       switch (act) {
         case "new-draft": {
@@ -31,7 +26,7 @@ export function DesktopIpcHandler() {
         }
         case "open-file": {
           try {
-            const picked = await invoke<string | null>("open_file_dialog")
+            const picked = await desktop.files.openDialog()
             if (picked) {
               navigate({ to: "/new", search: { draft: picked } })
             }
@@ -69,14 +64,14 @@ export function DesktopIpcHandler() {
       }
     })
 
-    const unsubAuth = on("auth-complete", (payload: unknown) => {
+    const unsubAuth = desktop.events.onAuthComplete((payload) => {
       void completeDesktopAuth(payload, refreshUser).catch((err) => {
         toast.error(err instanceof Error ? err.message : "Sign-in could not be completed. Please try again.")
       })
     })
     // `did-finish-load` precedes React effects. Let the main process know the
     // listener exists before it releases callbacks queued during a cold start.
-    void authListenerReady()
+    void desktop.authListenerReady()
 
     return () => {
       unsubOpenFile()

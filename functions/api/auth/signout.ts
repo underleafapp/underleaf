@@ -1,6 +1,6 @@
 import { deleteSession, parseCookies } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
-import { getCorsHeaders, json } from "../utils/cors"
+import { getCorsHeaders, json } from "../utils/response"
 import type { ApiEnv, SessionStoreEnv } from "../types/environment"
 
 type Env = ApiEnv & SessionStoreEnv

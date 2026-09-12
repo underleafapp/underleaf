@@ -1,6 +1,6 @@
 import { getApiUrl } from "@/lib/api-url"
 import { isDesktop } from "@/lib/desktop-env"
-import { openExternal } from "@/lib/desktop-bridge"
+import { desktop } from "@/lib/desktop-bridge"
 
 const PENDING_AUTH_KEY = "underleaf:desktop-oauth-pending"
 const AUTH_TTL_MS = 10 * 60_000
@@ -89,7 +89,7 @@ async function beginDesktopAuthRequest(): Promise<void> {
   url.searchParams.set("desktop_challenge", challenge)
   url.searchParams.set("desktop_state", state)
   try {
-    await openExternal(url.toString())
+    await desktop.openExternal(url.toString())
   } catch (error) {
     clearPendingDesktopAuth()
     throw error

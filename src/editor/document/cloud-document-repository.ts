@@ -6,7 +6,6 @@ import { draftApiClient, type DraftApiClient } from "@/lib/draft-api-client"
 import { KeyedOperationQueue } from "./operation-queue"
 import { CloudSnapshotRepository, type SnapshotRepository } from "./snapshot-repository"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "./schema"
-import { migrateDocumentToCurrent } from "./migration"
 import { mapDraftMeta } from "./draft-meta"
 
 const MAX_DOCUMENT_BODY_BYTES = 60_000
@@ -14,7 +13,9 @@ const MAX_DOCUMENT_BODY_BYTES = 60_000
 function parseCloudDocument(body: Record<string, unknown>, id: string): LoadDocumentV2Result {
   if (body.version !== 2) return { ok: false, reason: "legacy-format" }
   if (!Array.isArray(body.content)) return { ok: false, reason: "invalid" }
-  const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(migrateDocumentToCurrent(body))
+  // The storage boundary accepts only the canonical persisted shape. Legacy
+  // rewrites belong in an explicit offline migration tool, never in a read.
+  const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(body)
   if (!parsed.success) {
     logger.warn(`[document/repository] invalid V2 document payload for ${id}`, {
       issues: parsed.error.issues.slice(0, 5),

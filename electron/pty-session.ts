@@ -1,4 +1,5 @@
-import type { PtyPort } from "./commands.ts"
+import type { PtyPort } from "./command-context.ts"
+import type { DesktopEventChannel, DesktopEventPayload } from "../src/lib/desktop-contract.ts"
 
 export interface PtyLike {
   onData(cb: (data: string) => void): void
@@ -13,7 +14,7 @@ export type PtySpawn = (shell: string) => PtyLike
 export function createPtyPort(
   spawn: PtySpawn,
   shell: string,
-  send: (channel: string, payload?: unknown) => void,
+  send: <C extends DesktopEventChannel>(channel: C, payload?: DesktopEventPayload<C>) => void,
 ): PtyPort {
   let proc: PtyLike | null = null
 

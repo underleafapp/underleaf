@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/auth"
 import { useSubscription } from "@/hooks/use-subscription"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
 import { isDesktop } from "@/lib/desktop-env"
-import { openExternal } from "@/lib/desktop-bridge"
+import { desktop } from "@/lib/desktop-bridge"
 import { toast } from "sonner"
 import { CardGroup, SettingRow } from "./settings-primitives"
 
@@ -24,7 +24,7 @@ export function BillingSection() {
     try {
       const url = await createCheckoutSession(plan)
       if (isDesktop()) {
-        await openExternal(url)
+        await desktop.openExternal(url)
         setLoading(null)
       } else {
         window.location.href = url
@@ -40,7 +40,7 @@ export function BillingSection() {
     try {
       const url = await createPortalSession()
       if (isDesktop()) {
-        await openExternal(url)
+        await desktop.openExternal(url)
         setLoading(null)
       } else {
         window.location.href = url
@@ -167,5 +167,4 @@ export function BillingSection() {
     </div>
   )
 }
-
 

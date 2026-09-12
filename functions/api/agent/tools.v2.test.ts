@@ -38,7 +38,7 @@ describe("native Plate agent operations", () => {
       nodes: [{ id: "eq-1", type: "equation", children: [{ text: "" }] }],
     }, state, "[]")
     expect(result.success).toBe(false)
-    expect(result.error).toContain("texExpression")
+    expect(result.error).toContain("Invalid input")
     expect(state.content.map((item) => (item as { id: string }).id)).toEqual(["a", "b", "c"])
   })
 

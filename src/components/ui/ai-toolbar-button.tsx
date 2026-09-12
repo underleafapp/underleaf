@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useEditorRef } from 'platejs/react';
-import { Sparkles, SpellCheck, GraduationCap, FileText, ArrowRight, Loader2 } from 'lucide-react';
+import { Sparkles, SpellCheck, GraduationCap, FileText, ArrowRight, Loader2 } from "@/components/ui/icons";
 import { toast } from 'sonner';
 
 import {

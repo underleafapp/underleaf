@@ -1,5 +1,5 @@
 import { getSessionUser } from "../utils/auth"
-import { getCorsHeaders, json } from "../utils/cors"
+import { getCorsHeaders, json } from "../utils/response"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
 import { readJsonBody } from "../utils/limits"
 import type { ApiEnv, DraftRateLimitEnv } from "../types/environment"

@@ -1,6 +1,6 @@
 import { getSessionUser, expiredCookie } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
-import { json, getCorsHeaders } from "../utils/cors"
+import { json, getCorsHeaders } from "../utils/response"
 import type { ApiEnv, OptionalPaymentsEnv } from "../types/environment"
 import { createDodoClient } from "../payments/dodo-client"
 

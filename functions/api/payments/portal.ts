@@ -1,5 +1,5 @@
 import { getSessionUser } from "../utils/auth"
-import { getCorsHeaders } from "../utils/cors"
+import { getCorsHeaders } from "../utils/response"
 import type { ApiEnv, PaymentsEnv } from "../types/environment"
 import { getLogger } from "../types/context"
 import { createDodoClient, readDodoJson, type DodoCustomerListResponse, type DodoPortalResponse } from "./dodo-client"

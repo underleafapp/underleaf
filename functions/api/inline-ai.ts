@@ -1,6 +1,6 @@
 import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
-import { getCorsHeaders } from "./utils/cors"
+import { getCorsHeaders } from "./utils/response"
 import { readJsonBody, MAX_AI_TEXT } from "./utils/limits"
 import { runAiChain, NoAiServiceConfiguredError } from "./utils/ai-chain"
 import {

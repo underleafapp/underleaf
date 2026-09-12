@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { PlateElement, useEditorRef, useReadOnly } from 'platejs/react';
-import { BarChart3, Plus, Trash2, Table as TableIcon } from 'lucide-react';
+import { BarChart3, Plus, Trash2, Table as TableIcon } from "@/components/ui/icons";
 import { Button } from '@/components/ui/plate/button';
 import { cn } from '@/lib/utils';
 import { ChartPreview, readChartData, type ChartDataset } from './chart-preview';

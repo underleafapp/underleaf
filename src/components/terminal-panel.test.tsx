@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, waitFor, act } from "@testing-library/react"
 import { TerminalPanel, parseRunResult, type RunState } from "./terminal-panel"
 
-const { invokeMock, onMock, terminalInstances } = vi.hoisted(() => ({
+const { invokeMock, onMock, terminalInstances, desktopMock } = vi.hoisted(() => ({
   invokeMock: vi.fn().mockResolvedValue(undefined),
   onMock: vi.fn<(channel: string, callback: (payload: unknown) => void) => (() => void)>(() => () => {}),
   terminalInstances: [] as Array<{
@@ -16,6 +16,19 @@ const { invokeMock, onMock, terminalInstances } = vi.hoisted(() => ({
     cols: number
     rows: number
   }>,
+  desktopMock: {
+    terminal: {
+      start: () => invokeMock("start_terminal"),
+      stop: () => invokeMock("stop_terminal"),
+      write: (data: string) => invokeMock("write_terminal", { data }),
+      resize: (cols: number, rows: number) => invokeMock("resize_terminal", { cols, rows }),
+    },
+    events: {
+      onPtyOutput: (callback: (payload: unknown) => void) => onMock("pty-output", callback),
+      onPtyClose: (callback: () => void) => onMock("pty-close", callback),
+      onRunOutput: (callback: (payload: unknown) => void) => onMock("run-output", callback),
+    },
+  },
 }))
 
 vi.mock("@/lib/desktop-env", () => ({
@@ -27,6 +40,7 @@ vi.mock("@/lib/desktop-bridge", () => ({
   invoke: invokeMock,
   on: onMock,
   openExternal: vi.fn(),
+  desktop: desktopMock,
 }))
 
 vi.mock("@/lib/theme-provider", () => ({

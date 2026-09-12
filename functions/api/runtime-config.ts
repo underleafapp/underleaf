@@ -1,5 +1,5 @@
-import { ConfigDomainError } from '../../src/contracts/errors';
-import { parseAppEnvironment, type AppEnvironment } from '../../src/contracts/config/policy';
+import { ConfigDomainError } from '@underleaf/contracts/errors';
+import { parseAppEnvironment, type AppEnvironment } from '@underleaf/contracts/config/policy';
 
 export interface WorkerConfigInput {
   APP_ENV?: string;

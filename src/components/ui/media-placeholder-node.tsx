@@ -10,7 +10,7 @@ import {
   PlaceholderProvider,
   updateUploadHistory,
 } from '@platejs/media/react';
-import { ImageIcon, Loader2Icon } from 'lucide-react';
+import { ImageIcon, Loader2Icon } from "@/components/ui/icons";
 import prettyBytes from 'pretty-bytes';
 import { KEYS } from 'platejs';
 import { PlateElement, useEditorPlugin, withHOC } from 'platejs/react';

@@ -14,7 +14,7 @@ import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-m
 import { genDraftId } from "@/lib/utils"
 import { EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { validateImageFile } from "@/lib/validation"
-import { uploadWithRetry } from "@/lib/upload-service"
+import { assetService } from "@/lib/asset-service"
 import { assertImageDecodable } from "@/lib/image-compression"
 
 export type ImportKind = "underleaf" | "markdown" | "html" | "pdf" | "docx" | "code" | "image" | "text"
@@ -48,14 +48,19 @@ interface DraftPlan {
   finalize?: (saved: { version: number; filePath?: string }, draftId: string) => Promise<void>
 }
 
-interface ImportAdapter {
+/**
+ * A format converter owns detection metadata and conversion only. UI entry
+ * points consume the registry/use case below and never need format-specific
+ * branches or parser imports.
+ */
+export interface ImportConverter {
   kind: ImportKind
   /** Extensions used for deterministic dispatch before MIME fallback. */
   extensions: readonly string[]
   /** Patterns shown to users by file inputs; may be broader than dispatch. */
   acceptedExtensions: readonly string[]
   mimeTypes?: readonly string[]
-  prepare: (file: File, draftId: string, options: ImportRegistryOptions) => Promise<DraftPlan | HomeImportResult>
+  convert: (file: File, draftId: string, options: ImportRegistryOptions) => Promise<DraftPlan | HomeImportResult>
 }
 
 function extension(file: File): string {
@@ -91,7 +96,7 @@ function matchesMime(file: File, mimeTypes: readonly string[] | undefined): bool
     : file.type === mime) ?? false
 }
 
-function resolveAdapter(file: File): ImportAdapter {
+export function detectImportConverter(file: File): ImportConverter {
   const fileExtension = extension(file)
   // An explicit supported extension wins over a possibly stale or generic
   // browser MIME type (for example, a `.docx` reported as `application/zip`).
@@ -100,12 +105,12 @@ function resolveAdapter(file: File): ImportAdapter {
   return registry.find((adapter) => matchesMime(file, adapter.mimeTypes)) ?? textAdapter
 }
 
-const registry: readonly ImportAdapter[] = [
+const registry: readonly ImportConverter[] = [
   {
     kind: "underleaf",
     extensions: ["underleaf"],
     acceptedExtensions: ["underleaf"],
-    prepare: async (file, draftId) => {
+    convert: async (file, draftId) => {
       const parsed = JSON.parse(await file.text()) as unknown
       const validation = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(parsed)
       if (!validation.success) throw new Error("unsupported legacy format")
@@ -120,7 +125,7 @@ const registry: readonly ImportAdapter[] = [
     kind: "markdown",
     extensions: ["md", "markdown"],
     acceptedExtensions: ["md", "markdown"],
-    prepare: async (file, draftId, options) => {
+    convert: async (file, draftId, options) => {
       const { importMarkdownToPlateValue, materializeMarkdownImages } = await import("@/editor/export/markdown")
       const content = await importMarkdownToPlateValue(await file.text(), draftId, undefined, { materialize: false })
       const document = draftFor(draftId, titleFor(file), content as UnderleafDocument["content"])
@@ -143,7 +148,7 @@ const registry: readonly ImportAdapter[] = [
     kind: "html",
     extensions: ["html", "htm"],
     acceptedExtensions: ["html", "htm"],
-    prepare: async (file, draftId) => {
+    convert: async (file, draftId) => {
       const { htmlToPlateValue } = await import("@/editor/export/html")
       const content = htmlToPlateValue(await file.text())
       return { format: "html", document: draftFor(draftId, titleFor(file), content as UnderleafDocument["content"]) }
@@ -154,7 +159,7 @@ const registry: readonly ImportAdapter[] = [
     extensions: ["pdf"],
     acceptedExtensions: ["pdf"],
     mimeTypes: ["application/pdf"],
-    prepare: async (file, _draftId, options) => {
+    convert: async (file, _draftId, options) => {
       const pipeline = await runImportPipeline(file, { localOcr: true, onProgress: options.onProgress })
       const result = pipeline.review.result
       return {
@@ -180,7 +185,7 @@ const registry: readonly ImportAdapter[] = [
     extensions: ["docx"],
     acceptedExtensions: ["docx"],
     mimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-    prepare: async (file, _draftId, options) => {
+    convert: async (file, _draftId, options) => {
       const pipeline = await runImportPipeline(file, { localOcr: false, onProgress: options.onProgress })
       return {
         kind: "review",
@@ -196,7 +201,7 @@ const registry: readonly ImportAdapter[] = [
     kind: "code",
     extensions: Object.keys(EXTENSION_TO_LANGUAGE),
     acceptedExtensions: [...CODE_ACCEPT_EXTENSIONS],
-    prepare: async (file, draftId) => {
+    convert: async (file, draftId) => {
       if (file.size > 1024 * 1024) throw new Error(`${file.name}: File must be smaller than 1MB`)
       const language = EXTENSION_TO_LANGUAGE[extension(file)] || extension(file)
       const content = [{
@@ -213,12 +218,12 @@ const registry: readonly ImportAdapter[] = [
     extensions: [...IMAGE_EXTENSIONS],
     acceptedExtensions: ["image/*"],
     mimeTypes: ["image/*"],
-    prepare: async (file, draftId) => {
+    convert: async (file, draftId) => {
       const validationError = validateImageFile(file)
       if (validationError) throw new Error(validationError)
       await assertImageDecodable(file)
       const blockId = crypto.randomUUID()
-      const result = await uploadWithRetry(blockId, file, { type: "draft-image", draftId, compress: true })
+      const result = await assetService.upload(blockId, file, { type: "draft-image", draftId, compress: true })
       const content = [{ id: blockId, type: "img", url: result.url, children: [{ text: "" }] }]
       return { format: "image", document: draftFor(draftId, titleFor(file), content as UnderleafDocument["content"]) }
     },
@@ -227,7 +232,7 @@ const registry: readonly ImportAdapter[] = [
     kind: "text",
     extensions: ["txt", "typ", "tex"],
     acceptedExtensions: ["txt", "typ", "tex"],
-    prepare: async (file, draftId) => {
+    convert: async (file, draftId) => {
       const content = [{ id: crypto.randomUUID(), type: "p", children: [{ text: await file.text() }] }]
       return { format: "text", document: draftFor(draftId, titleFor(file), content as UnderleafDocument["content"]) }
     },
@@ -243,15 +248,14 @@ export const HOME_IMPORT_ACCEPT = [...new Set(registry.flatMap((adapter) => adap
 export const IMPORT_REGISTRY = registry
 
 export function detectImportKind(file: File): ImportKind {
-  return resolveAdapter(file).kind
+  return detectImportConverter(file).kind
 }
 
 /** Resolve a file through the registry and persist ordinary draft imports. */
 export async function importFileWithRegistry(file: File, options: ImportRegistryOptions): Promise<HomeImportResult> {
   const draftId = genDraftId()
-  const adapter = resolveAdapter(file)
-  if (!adapter) throw new Error("No file import adapter is registered")
-  const prepared = await adapter.prepare(file, draftId, options)
+  const converter = detectImportConverter(file)
+  const prepared = await converter.convert(file, draftId, options)
   if (!("document" in prepared)) {
     if (prepared.kind !== "review") throw new Error("Import adapter returned an invalid draft result")
     if (prepared.result.items.length === 0) {

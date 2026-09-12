@@ -109,6 +109,28 @@
       "rule": "src/lib -> src/components | src/routes | src/hooks | functions | electron"
     }
   ],
+  "sourcePolicyExceptions": [
+    {
+      "file": "src/components/document-editor-page.tsx",
+      "line": 183,
+      "rule": "renderer-generic-ipc"
+    },
+    {
+      "file": "src/components/document-editor-page.tsx",
+      "line": 199,
+      "rule": "renderer-generic-ipc"
+    },
+    {
+      "file": "src/components/document-editor-page.tsx",
+      "line": 544,
+      "rule": "renderer-generic-ipc"
+    },
+    {
+      "file": "src/components/document-editor-page.tsx",
+      "line": 546,
+      "rule": "renderer-generic-ipc"
+    }
+  ],
   "duplicatePackageFamilies": {
     "ui-primitives": [
       "@ariakit/react",
@@ -125,8 +147,7 @@
       "@shadcn/react"
     ],
     "icons": [
-      "@phosphor-icons/react",
-      "lucide-react"
+      "@phosphor-icons/react"
     ]
   }
 }

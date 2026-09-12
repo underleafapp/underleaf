@@ -7,6 +7,23 @@ const DEFAULT_MAX_LINES = 500
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"])
 const IMPORT_RE = /\b(?:import|export)\s+(type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g
 
+// Source-level policies close the two most common glue regressions: adding a
+// second icon runtime and reaching across the renderer/native boundary with a
+// stringly command. Existing, reviewed exceptions are checked in alongside
+// the architecture baseline and cannot silently grow.
+const SOURCE_POLICY_RULES = [
+  {
+    name: "renderer-generic-ipc",
+    pattern: /(?<![.\w])(?:invoke|on)\s*\(\s*["']/g,
+    files: (file) => file.startsWith("src/"),
+  },
+  {
+    name: "legacy-lucide-import",
+    pattern: /from\s+["']lucide-react["']/g,
+    files: (file) => file.startsWith("src/") || file.startsWith("electron/"),
+  },
+]
+
 // These are intentionally small, directional rules. They protect runtime
 // boundaries without pretending that every src directory is a fully isolated
 // package during the ongoing refactor.
@@ -157,12 +174,20 @@ export async function scanArchitecture() {
   const graph = new Map()
   const moduleSizes = {}
   const forbiddenImports = []
+  const sourcePolicyViolations = []
   const packageImportCounts = new Map()
 
   for (const file of files) {
     const source = await readFile(file, "utf8")
     const from = relativePath(file)
     moduleSizes[from] = source.split(/\r?\n/).length - 1
+    for (const rule of SOURCE_POLICY_RULES) {
+      if (!rule.files(from)) continue
+      for (const match of source.matchAll(rule.pattern)) {
+        const line = source.slice(0, match.index ?? 0).split(/\r?\n/).length
+        sourcePolicyViolations.push({ file: from, line, rule: rule.name })
+      }
+    }
     const localImports = []
     for (const { specifier, typeOnly } of extractImports(source)) {
       if (!specifier.startsWith(".") && !specifier.startsWith("@/")) {
@@ -194,6 +219,7 @@ export async function scanArchitecture() {
     moduleSizes,
     cycles: findCycles(graph).map((cycle) => cycle.map(relativePath)),
     forbiddenImports: forbiddenImports.sort((a, b) => `${a.from}\u0000${a.to}`.localeCompare(`${b.from}\u0000${b.to}`)),
+    sourcePolicyViolations: sourcePolicyViolations.sort((a, b) => `${a.file}\u0000${a.line}`.localeCompare(`${b.file}\u0000${b.line}`)),
     packageFamilies,
   }
 }
@@ -211,12 +237,17 @@ function baselineFromReport(report) {
     moduleSizeExceptions,
     importCycleExceptions: report.cycles,
     forbiddenImportExceptions: report.forbiddenImports,
+    sourcePolicyExceptions: report.sourcePolicyViolations,
     duplicatePackageFamilies: Object.fromEntries(report.packageFamilies.map((family) => [family.name, family.packages])),
   }
 }
 
 function exceptionEdgeKey(edge) {
   return `${edge.from}\u0000${edge.to}`
+}
+
+function sourcePolicyKey(violation) {
+  return `${violation.file}\u0000${violation.line}\u0000${violation.rule}`
 }
 
 function reportAgainstBaseline(report, baseline) {
@@ -237,6 +268,8 @@ function reportAgainstBaseline(report, baseline) {
   const cycleViolations = report.cycles.filter((cycle) => !baselineCycles.has(cycleKey(cycle)))
   const baselineEdges = new Set((baseline.forbiddenImportExceptions ?? []).map(exceptionEdgeKey))
   const forbiddenViolations = report.forbiddenImports.filter((edge) => !baselineEdges.has(exceptionEdgeKey(edge)))
+  const baselineSourcePolicies = new Set((baseline.sourcePolicyExceptions ?? []).map(sourcePolicyKey))
+  const sourcePolicyViolations = report.sourcePolicyViolations.filter((violation) => !baselineSourcePolicies.has(sourcePolicyKey(violation)))
   const duplicateViolations = []
   const duplicateImprovements = []
   for (const family of report.packageFamilies) {
@@ -251,10 +284,11 @@ function reportAgainstBaseline(report, baseline) {
     sizeViolations,
     cycleViolations,
     forbiddenViolations,
+    sourcePolicyViolations,
     duplicateViolations,
     improvedExceptions,
     duplicateImprovements,
-    passed: sizeViolations.length + cycleViolations.length + forbiddenViolations.length + duplicateViolations.length === 0,
+    passed: sizeViolations.length + cycleViolations.length + forbiddenViolations.length + sourcePolicyViolations.length + duplicateViolations.length === 0,
   }
 }
 
@@ -274,6 +308,7 @@ function printReport(report, comparison, asJson) {
     ...comparison.sizeViolations,
     ...comparison.cycleViolations.map((cycle) => `new import cycle: ${cycle.join(" -> ")} -> ${cycle[0]}`),
     ...comparison.forbiddenViolations.map((edge) => `new forbidden import: ${edge.from} -> ${edge.to}`),
+    ...comparison.sourcePolicyViolations.map((violation) => `new ${violation.rule} violation: ${violation.file}:${violation.line}`),
     ...comparison.duplicateViolations,
   ]
   if (violations.length > 0) {
@@ -291,7 +326,7 @@ if (args.has("--write-baseline") || args.has("--json") || process.argv[1]?.endsW
     await mkdir(path.dirname(BASELINE_PATH), { recursive: true })
     await writeFile(BASELINE_PATH, `${JSON.stringify(baselineFromReport(report), null, 2)}\n`)
     if (!args.has("--json")) console.log(`Wrote architecture baseline: ${path.relative(ROOT, BASELINE_PATH)}`)
-    printReport(report, { passed: true, improvedExceptions: [], duplicateImprovements: [], sizeViolations: [], cycleViolations: [], forbiddenViolations: [], duplicateViolations: [] }, args.has("--json"))
+    printReport(report, { passed: true, improvedExceptions: [], duplicateImprovements: [], sizeViolations: [], cycleViolations: [], forbiddenViolations: [], sourcePolicyViolations: [], duplicateViolations: [] }, args.has("--json"))
   } else {
     let baseline
     try {

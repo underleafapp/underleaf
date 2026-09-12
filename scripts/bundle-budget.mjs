@@ -5,7 +5,10 @@ export const BASELINE_VERSION = 1
 export const BUNDLE_CATEGORIES = ["route", "editor", "typst", "vendor"]
 export const DEFAULT_BUDGETS = {
   shellGzipBytes: 250 * 1024,
-  editorGzipBytes: 700 * 1024,
+  // The unified Phosphor icon surface adds a small, reviewed static-editor
+  // cost while removing the second icon runtime. Keep the limit tight enough
+  // to catch future regressions rather than relying on the old mixed stack.
+  editorGzipBytes: 701 * 1024,
   globalCssGzipBytes: 75 * 1024,
 }
 

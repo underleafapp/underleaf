@@ -1,6 +1,6 @@
 import { isRateLimited } from "../utils/rate-limit"
 import { getContextSessionUser } from "../utils/auth"
-import { getCorsHeaders } from "../utils/cors"
+import { getCorsHeaders } from "../utils/response"
 import { json, problem, rateLimited } from "../utils/response"
 import { parseQuery, sessionListQuerySchema } from "../utils/request-schemas"
 import type { SessionApiEnv } from "../types/environment"

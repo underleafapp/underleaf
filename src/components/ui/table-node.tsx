@@ -39,7 +39,7 @@ import {
   SquareSplitHorizontalIcon,
   Trash2Icon,
   XIcon,
-} from 'lucide-react';
+} from "@/components/ui/icons";
 import {
   type TElement,
   type TTableCellElement,

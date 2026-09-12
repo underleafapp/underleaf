@@ -8,7 +8,7 @@ import {
   ItalicIcon,
   StrikethroughIcon,
   UnderlineIcon,
-} from 'lucide-react';
+} from "@/components/ui/icons";
 import { KEYS } from 'platejs';
 import { useEditorReadOnly } from 'platejs/react';
 

@@ -1,6 +1,6 @@
 'use client';
 
-import type { LucideProps } from 'lucide-react';
+import type { LucideProps } from "@/components/ui/icons";
 
 export function BorderTopIcon(props: LucideProps) {
   return (

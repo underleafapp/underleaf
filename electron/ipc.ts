@@ -2,7 +2,7 @@ import { dispatch, type CommandContext } from "./commands.ts"
 import {
   DESKTOP_INVOKE_CHANNEL,
   isDesktopCommand,
-} from "./ipc-contract.ts"
+} from "../src/lib/desktop-contract.ts"
 
 export interface IpcEventLike {
   sender: unknown

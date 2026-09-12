@@ -1,5 +1,5 @@
 import { isRateLimited } from "./utils/rate-limit"
-import { json } from "./utils/cors"
+import { json } from "./utils/response"
 import { truncate, readJsonBody, MAX_LOG_BODY } from "./utils/limits"
 import type { ApiEnv } from "./types/environment"
 import { getLogger } from "./types/context"
