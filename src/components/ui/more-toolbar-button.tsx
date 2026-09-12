@@ -2,7 +2,6 @@
 
 import * as React from 'react';
 
-import type { DropdownMenuProps } from '@radix-ui/react-dropdown-menu';
 
 import { KEYS } from 'platejs';
 import { useEditorRef } from 'platejs/react';
@@ -31,7 +30,7 @@ import {
 export function MoreToolbarButton({
   includeExtended = false,
   ...props
-}: DropdownMenuProps & { includeExtended?: boolean }) {
+}: React.ComponentProps<typeof DropdownMenu> & { includeExtended?: boolean }) {
   const editor = useEditorRef();
   const [open, setOpen] = React.useState(false);
 

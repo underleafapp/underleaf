@@ -1,17 +1,15 @@
 import { describe, expect, it } from "vitest"
-import {
-  CUSTOM_DOCUMENT_NODE_TYPES,
-  CustomEditorKit,
-  CustomStaticKit,
-  DocumentNodeRegistry,
-  createCustomDocumentNode,
-} from "./node-registry"
+import { CUSTOM_DOCUMENT_NODE_DEFINITIONS, CUSTOM_DOCUMENT_NODE_TYPES, createCustomDocumentNode } from "./custom-node-definitions"
+import { INTERACTIVE_CUSTOM_NODE_REGISTRY } from "./interactive-node-registry"
+import { STATIC_CUSTOM_NODE_REGISTRY } from "./static-node-registry"
 
-describe("DocumentNodeRegistry", () => {
-  it("is the single custom-node source for both editor kits", () => {
-    expect(DocumentNodeRegistry.map((node) => node.type)).toEqual(CUSTOM_DOCUMENT_NODE_TYPES)
-    expect(CustomEditorKit.length).toBe(DocumentNodeRegistry.reduce((total, node) => total + node.editorKit.length, 0))
-    expect(CustomStaticKit.length).toBe(DocumentNodeRegistry.reduce((total, node) => total + node.staticKit.length, 0))
+describe("custom document definitions", () => {
+  it("share one custom-node vocabulary across editor surfaces", () => {
+    expect(CUSTOM_DOCUMENT_NODE_DEFINITIONS.map((node) => node.type)).toEqual(CUSTOM_DOCUMENT_NODE_TYPES)
+    expect(INTERACTIVE_CUSTOM_NODE_REGISTRY.map((node) => node.type)).toEqual(CUSTOM_DOCUMENT_NODE_TYPES)
+    expect(STATIC_CUSTOM_NODE_REGISTRY.map((node) => node.type)).toEqual(CUSTOM_DOCUMENT_NODE_TYPES)
+    expect(INTERACTIVE_CUSTOM_NODE_REGISTRY.every((node) => node.editorKit.length > 0)).toBe(true)
+    expect(STATIC_CUSTOM_NODE_REGISTRY.every((node) => node.staticKit.length > 0)).toBe(true)
   })
 
   it.each(CUSTOM_DOCUMENT_NODE_TYPES)("creates a canonical %s node", (type) => {

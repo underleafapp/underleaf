@@ -1,4 +1,4 @@
-import { getContextSessionUser } from "../utils/auth"
+import { getContextSessionUser, type User } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/response"
 import { deleteDraftResource, draftVersionKey, r2Key } from "../utils/drafts"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
@@ -14,6 +14,8 @@ interface SaveReceipt {
   request_hash: string
   version: number
 }
+
+type SessionUser = { user: User }
 
 function apiError(
   cors: Record<string, string>,
@@ -97,12 +99,15 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request, params } = context
+export async function handleDraftGet(
+  request: Request,
+  env: Env,
+  rawDraftId: string | undefined,
+  sessionUser: SessionUser | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
@@ -110,7 +115,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { limited } = await isRateLimitedWithBinding(env.DB, rateKey, 120, 60, "drafts", env.RATE_LIMITER_DRAFTS)
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
-  const rawDraftId = params.id as string
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
   const draftId = decodeURIComponent(rawDraftId)
 
@@ -158,12 +162,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 }
 
-export const onRequestPut: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request, params } = context
+export async function handleDraftPut(
+  request: Request,
+  env: Env,
+  rawDraftId: string | undefined,
+  sessionUser: SessionUser | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
@@ -171,7 +178,6 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   const { limited } = await isRateLimitedWithBinding(env.DB, rateKey, 120, 60, "drafts", env.RATE_LIMITER_DRAFTS)
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
-  const rawDraftId = params.id as string
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
   const draftId = decodeURIComponent(rawDraftId)
 
@@ -299,12 +305,15 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   }
 }
 
-export const onRequestDelete: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request, params } = context
+export async function handleDraftDelete(
+  request: Request,
+  env: Env,
+  rawDraftId: string | undefined,
+  sessionUser: SessionUser | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
@@ -312,7 +321,6 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   const { limited } = await isRateLimitedWithBinding(env.DB, rateKey, 60, 60, "drafts", env.RATE_LIMITER_DRAFTS)
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
-  const rawDraftId = params.id as string
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
   const draftId = decodeURIComponent(rawDraftId)
 
@@ -325,4 +333,20 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     logger.error("Failed to delete draft", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)
   }
+}
+
+/** Pages compatibility adapters for direct endpoint tests and local tooling. */
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
+  return handleDraftGet(context.request, context.env, context.params.id as string | undefined, sessionUser, getLogger(context))
+}
+
+export const onRequestPut: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
+  return handleDraftPut(context.request, context.env, context.params.id as string | undefined, sessionUser, getLogger(context))
+}
+
+export const onRequestDelete: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
+  return handleDraftDelete(context.request, context.env, context.params.id as string | undefined, sessionUser, getLogger(context))
 }

@@ -1,12 +1,14 @@
 import type { Value } from "platejs"
 
 import { MarkdownPlugin } from "@platejs/markdown"
+import { ensureContentIds } from "@underleaf/document-core"
 
 import { createEditorCodecContext } from "./editor-codec-context"
+import { canonicalizeForCodec } from "./document-ir"
 import { assetService } from "@/lib/asset-service"
 import { CONTENT_SCHEMA } from "@/editor/document/schema"
 import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
-import { DocumentNodeRegistry } from "@/editor/document/node-registry"
+import { CUSTOM_DOCUMENT_NODE_DEFINITIONS } from "@/editor/document/custom-node-definitions"
 import { applyVariablesToValue } from "@/lib/templates/variables"
 
 export { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
@@ -16,7 +18,7 @@ function createMarkdownEditor(value?: Value) {
 }
 
 const CUSTOM_MARKDOWN_TAG = new RegExp(
-  `<(${[...DocumentNodeRegistry.map((node) => node.markdownTag), "underleaf-toggle", "underleaf-pagebreak"].join("|")}) data-underleaf="([A-Za-z0-9+/=]+)"\\s*/>`,
+  `<(${[...CUSTOM_DOCUMENT_NODE_DEFINITIONS.map((node) => node.markdownTag), "underleaf-toggle", "underleaf-pagebreak"].join("|")}) data-underleaf="([A-Za-z0-9+/=]+)"\\s*/>`,
   "g",
 )
 
@@ -28,7 +30,7 @@ function encodeJson(obj: unknown): string {
 }
 
 function encodeCustomNode(node: Record<string, unknown>): string {
-  const descriptor = DocumentNodeRegistry.find((entry) => entry.type === node.type)
+  const descriptor = CUSTOM_DOCUMENT_NODE_DEFINITIONS.find((entry) => entry.type === node.type)
   if (descriptor) {
     return `<${descriptor.markdownTag} data-underleaf="${encodeJson(node)}" />`
   }
@@ -50,7 +52,7 @@ function decodeCustomNode(tag: string, encoded: string): Record<string, unknown>
     const node = parsed as Record<string, unknown>
     if (tag === "underleaf-toggle" && node.type === "toggle" && Array.isArray(node.children)) return node
     if (tag === "underleaf-pagebreak" && node.type === "pagebreak" && Array.isArray(node.children)) return node
-    const descriptor = DocumentNodeRegistry.find((entry) => entry.markdownTag === tag)
+    const descriptor = CUSTOM_DOCUMENT_NODE_DEFINITIONS.find((entry) => entry.markdownTag === tag)
     if (!descriptor || node.type !== descriptor.type || !Array.isArray(node.children)) return null
     const validated = descriptor.dataSchema.safeParse(node)
     if (!validated.success) return null
@@ -73,7 +75,7 @@ function deserializeMarkdown(markdown: string): Value {
   })
 
   const editor = createMarkdownEditor()
-  const rawNodes = editor.getApi(MarkdownPlugin).markdown.deserialize(cleanMarkdown)
+  const rawNodes = canonicalizeForCodec(editor.getApi(MarkdownPlugin).markdown.deserialize(cleanMarkdown) as Value)
   if (customMap.size === 0) return rawNodes
 
   const restore = (node: unknown): unknown => {
@@ -114,7 +116,7 @@ function replaceCustomNodesForMarkdown(value: Value, attempt = 0): { value: Valu
     if (Array.isArray(node)) return node.map(visit)
     const record = node as Record<string, unknown>
     const type = typeof record.type === "string" ? record.type : ""
-    const isCustom = DocumentNodeRegistry.some((entry) => entry.type === type) || type === "toggle" || type === "pagebreak"
+    const isCustom = CUSTOM_DOCUMENT_NODE_DEFINITIONS.some((entry) => entry.type === type) || type === "toggle" || type === "pagebreak"
     if (isCustom) {
       const token = `UNDERLEAFCUSTOMBLOCK${attempt}${index++}${crypto.randomUUID().replaceAll("-", "")}`
       tokens.set(token, encodeCustomNode(record))
@@ -132,6 +134,16 @@ function replaceCustomNodesForMarkdown(value: Value, attempt = 0): { value: Valu
   }
 }
 
+function generateUniqueId(seen: Set<string>): string {
+  const base = crypto.randomUUID()
+  if (!seen.has(base)) return base
+  let collision = 1
+  while (true) {
+    const candidate = `${base}-${collision++}`
+    if (!seen.has(candidate)) return candidate
+  }
+}
+
 export interface PlateToMarkdownOptions {
   variables?: Array<{ key: string; value: string }>
 }
@@ -145,7 +157,7 @@ export function plateToMarkdown(value: Value, options?: PlateToMarkdownOptions):
   let markdown: string
   while (true) {
     custom = replaceCustomNodesForMarkdown(transformedValue, attempt++)
-    const editor = createMarkdownEditor(custom.value)
+    const editor = createMarkdownEditor(canonicalizeForCodec(custom.value))
     markdown = editor.getApi(MarkdownPlugin).markdown.serialize()
     const collision = [...custom.tokens.keys()].some((token) =>
       (markdown.match(new RegExp(token, "g")) ?? []).length > 1)
@@ -153,61 +165,6 @@ export function plateToMarkdown(value: Value, options?: PlateToMarkdownOptions):
   }
   for (const [token, serialized] of custom.tokens) markdown = markdown.replace(token, serialized)
   return markdown
-}
-
-function generateUniqueId(seen: Set<string>): string {
-  const base = crypto.randomUUID()
-  if (!seen.has(base)) return base
-  let collision = 1
-  while (true) {
-    const hex = (collision++).toString(16).padStart(12, "0")
-    const candidate = base.length === 36 ? `${base.slice(0, 24)}${hex}` : `${base}-${collision}`
-    if (!seen.has(candidate)) return candidate
-  }
-}
-
-export function ensureContentIds(value: Value): Value {
-  if (!Array.isArray(value) || value.length === 0) {
-    return [{ id: crypto.randomUUID(), type: "p", children: [{ text: "" }] }]
-  }
-  const seen = new Set<string>()
-
-  const visitChild = (node: unknown): unknown => {
-    if (!node || typeof node !== "object") return node
-    if (Array.isArray(node)) return node.map(visitChild)
-    const record = node as Record<string, unknown>
-    const isElement = typeof record.type === "string" && Array.isArray(record.children)
-    if (!isElement) return record
-
-    let id = typeof record.id === "string" && record.id.trim() ? record.id : generateUniqueId(seen)
-    if (seen.has(id)) id = generateUniqueId(seen)
-    seen.add(id)
-
-    const children = Array.isArray(record.children) && record.children.length > 0
-      ? record.children.map(visitChild)
-      : [{ text: "" }]
-
-    return { ...record, id, children }
-  }
-
-  return value.map((node) => {
-    if (typeof node === "object" && node !== null) {
-      const el = node as Record<string, unknown>
-      let id = typeof el.id === "string" && el.id.trim() ? el.id : generateUniqueId(seen)
-      if (seen.has(id)) id = generateUniqueId(seen)
-      seen.add(id)
-
-      const type = typeof el.type === "string" && el.type.length > 0 ? el.type : "p"
-      const children = Array.isArray(el.children) && el.children.length > 0
-        ? el.children.map(visitChild)
-        : [{ text: "" }]
-
-      return { ...el, id, type, children }
-    }
-    const id = generateUniqueId(seen)
-    seen.add(id)
-    return { id, type: "p", children: [{ text: "" }] }
-  }) as Value
 }
 
 /** Markdown → Plate value. Node ids are assigned here so the parsed

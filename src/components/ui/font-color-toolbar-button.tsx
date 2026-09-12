@@ -2,10 +2,6 @@
 
 import React from 'react';
 
-import type {
-  DropdownMenuItemProps,
-  DropdownMenuProps,
-} from '@radix-ui/react-dropdown-menu';
 
 import { useComposedRef } from '@udecode/cn';
 import debounce from 'lodash.debounce';
@@ -66,7 +62,7 @@ export function FontColorToolbarButton({
 }: {
   nodeType: string;
   tooltip?: string;
-} & DropdownMenuProps) {
+} & React.ComponentProps<typeof DropdownMenu>) {
   const editor = useEditorRef();
 
   const selectionDefined = useEditorSelector(
@@ -455,7 +451,7 @@ function ColorDropdownMenuItem({
   value: string;
   updateColor: (color: string) => void;
   name?: string;
-} & DropdownMenuItemProps) {
+} & React.ComponentProps<typeof DropdownMenuItem>) {
   const content = (
     <DropdownMenuItem
       className={cn(

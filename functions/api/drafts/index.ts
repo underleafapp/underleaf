@@ -1,4 +1,4 @@
-import { getContextSessionUser } from "../utils/auth"
+import { getContextSessionUser, type User } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/response"
 import { deleteDraftResources } from "../utils/drafts"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
@@ -8,6 +8,7 @@ import { parseJsonBody } from "../utils/request"
 import { draftIdSchema } from "../utils/request-schemas"
 import { mapDraftMeta } from "../../../src/editor/document/draft-meta"
 import { z } from "zod"
+import type { Logger } from "../utils/logger"
 
 type Env = DraftApiEnv
 
@@ -26,6 +27,8 @@ interface DraftListRow {
 }
 
 const batchDeleteSchema = z.object({ ids: z.array(draftIdSchema).min(1).max(MAX_BATCH_DELETE) })
+
+type SessionUser = { user: User }
 
 function trashFilter(request: Request): "active" | "all" | "trash" {
   const url = new URL(request.url)
@@ -61,16 +64,18 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request } = context
+export async function handleDraftList(
+  request: Request,
+  env: Env,
+  sessionUser: SessionUser | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited } = await isRateLimitedWithBinding(env.DB, ip, 60, 60, "draft-list", env.RATE_LIMITER_DRAFTS)
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
-  const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
@@ -112,16 +117,18 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 }
 
-export const onRequestDelete: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request } = context
+export async function handleDraftBatchDelete(
+  request: Request,
+  env: Env,
+  sessionUser: SessionUser | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited } = await isRateLimitedWithBinding(env.DB, ip, 10, 60, "draft-batch-delete", env.RATE_LIMITER_DRAFTS)
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
-  const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
@@ -144,4 +151,15 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     logger.error("Failed to delete drafts", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
+}
+
+/** Pages compatibility adapters for direct endpoint tests and local tooling. */
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
+  return handleDraftList(context.request, context.env, sessionUser, getLogger(context))
+}
+
+export const onRequestDelete: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
+  return handleDraftBatchDelete(context.request, context.env, sessionUser, getLogger(context))
 }

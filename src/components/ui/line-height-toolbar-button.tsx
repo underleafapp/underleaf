@@ -2,10 +2,8 @@
 
 import * as React from 'react';
 
-import type { DropdownMenuProps } from '@radix-ui/react-dropdown-menu';
 
 import { LineHeightPlugin } from '@platejs/basic-styles/react';
-import { DropdownMenuItemIndicator } from '@radix-ui/react-dropdown-menu';
 import { useEditorRef, useSelectionFragmentProp } from 'platejs/react';
 
 import {
@@ -14,12 +12,13 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
+  DropdownMenuItemIndicator,
 } from '@/components/ui/plate/dropdown-menu';
 
 import { ToolbarButton } from './toolbar';
 import { CheckmarkIcon, LineHeightIcon } from './semantic-icons';
 
-export function LineHeightToolbarButton(props: DropdownMenuProps) {
+export function LineHeightToolbarButton(props: React.ComponentProps<typeof DropdownMenu>) {
   const editor = useEditorRef();
   const { defaultNodeValue, validNodeValues: values = [] } =
     editor.getInjectProps(LineHeightPlugin);

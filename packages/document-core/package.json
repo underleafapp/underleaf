@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./schema": "./src/schema.ts",
-    "./digest": "./src/digest.ts"
+    "./digest": "./src/digest.ts",
+    "./identity": "./src/identity.ts"
   },
   "dependencies": { "@underleaf/contracts": "workspace:*", "zod": "^4.4.3" }
 }

@@ -3,7 +3,7 @@ import * as fixWithAi from "../fix-with-ai"
 import * as inlineAi from "../inline-ai"
 import * as ocr from "../ocr"
 import * as title from "../title"
-import * as upload from "../uploads/[key]"
+import { handleUploadGet, handleUploadPut } from "../uploads/[key]"
 import * as cleanup from "../admin/cleanup-draft-versions"
 import * as migrate from "../admin/migrate-v2-content"
 import * as reindex from "../admin/reindex-v2"
@@ -16,14 +16,22 @@ const docx = withDatabase<Parameters<typeof handleDocxExport>[1]>(
   ({ request, env, sessionUser }) => handleDocxExport(request, env, sessionUser),
 )
 
+const uploadPut = withDatabase<Parameters<typeof handleUploadPut>[1]>(
+  ({ request, env, param, sessionUser, logger }) => handleUploadPut(request, env, param("key"), sessionUser, logger),
+)
+
+const uploadGet = withDatabase<Parameters<typeof handleUploadGet>[1]>(
+  ({ request, env, param, sessionUser, logger }) => handleUploadGet(request, env, param("key"), sessionUser, logger),
+)
+
 registerRoute(miscRouter, "/exports/docx", { POST: docx })
 registerRoute(miscRouter, "/fix-with-ai", { POST: honoHandler(fixWithAi.onRequest) })
 registerRoute(miscRouter, "/inline-ai", { POST: honoHandler(inlineAi.onRequest) })
 registerRoute(miscRouter, "/ocr", { POST: honoHandler(ocr.onRequest) })
 registerRoute(miscRouter, "/title", { POST: honoHandler(title.onRequest) })
 registerRoute(miscRouter, "/uploads/:key", {
-  GET: honoHandler(upload.onRequestGet),
-  PUT: honoHandler(upload.onRequestPut),
+  GET: uploadGet,
+  PUT: uploadPut,
 })
 registerRoute(miscRouter, "/admin/cleanup-draft-versions", { POST: honoHandler(cleanup.onRequestPost) })
 registerRoute(miscRouter, "/admin/migrate-v2-content", { POST: honoHandler(migrate.onRequestPost) })
