@@ -7,18 +7,14 @@ import * as upload from "../uploads/[key]"
 import * as cleanup from "../admin/cleanup-draft-versions"
 import * as migrate from "../admin/migrate-v2-content"
 import * as reindex from "../admin/reindex-v2"
-import { createRouter, honoHandler, registerRoute } from "./route"
-import type { ApiHandler } from "../types/hono"
-import { problem } from "../utils/response"
+import { createRouter, honoHandler, registerRoute, withDatabase } from "./route"
 
 /** Routes that do not share one of the seven primary API domain contracts. */
 export const miscRouter = createRouter()
 
-const docx: ApiHandler = (c) => {
-  if (!c.env.DB) return problem("Database unavailable", 503, "DATABASE_UNAVAILABLE")
-  const user = c.get("user")
-  return handleDocxExport(c.req.raw, c.env as Parameters<typeof handleDocxExport>[1], user ? { user } : null)
-}
+const docx = withDatabase<Parameters<typeof handleDocxExport>[1]>(
+  ({ request, env, sessionUser }) => handleDocxExport(request, env, sessionUser),
+)
 
 registerRoute(miscRouter, "/exports/docx", { POST: docx })
 registerRoute(miscRouter, "/fix-with-ai", { POST: honoHandler(fixWithAi.onRequest) })

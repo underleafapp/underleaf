@@ -31,16 +31,16 @@ import {
 import type { SessionListItem } from "@/types/session"
 import type { ReactNode } from "react"
 import { lazy, Suspense, useMemo, useState, useRef, useEffect } from "react"
-import { SidebarShell } from "./sidebar/sidebar-shell"
-import type { SidebarShellActions } from "./sidebar/sidebar-view-model"
-import { createSidebarViewModel } from "./sidebar/sidebar-view-model"
+import { SidebarShell } from "@/components/sidebar/sidebar-shell"
+import type { SidebarShellActions } from "@/components/sidebar/sidebar-view-model"
+import { createSidebarViewModel } from "@/components/sidebar/sidebar-view-model"
 import { importSidebarFile } from "@/features/imports/sidebar-import"
 import { HOME_IMPORT_ACCEPT } from "@/features/imports/import-registry"
 import { selectDrafts, selectPinnedDrafts, selectRecentDrafts } from "@/features/documents/selectors"
 // The picker and its template data are only needed after an explicit user
 // action. Keeping this import lazy prevents template UI from contributing to
 // every editor's startup path while retaining the complete picker behavior.
-const TemplatePicker = lazy(() => import("./template-picker").then((module) => ({ default: module.TemplatePicker })))
+const TemplatePicker = lazy(() => import("@/components/template-picker").then((module) => ({ default: module.TemplatePicker })))
 
 export interface AppSidebarProps {
   children?: ReactNode

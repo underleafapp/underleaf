@@ -12,7 +12,7 @@ vi.mock("@tanstack/react-router", () => ({
   lazyRouteComponent: (loader: any) => Object.assign(() => null, { __routeLoader: loader }),
 }))
 
-vi.mock("@/components/app-sidebar", () => ({
+vi.mock("@/features/navigation/app-sidebar", () => ({
   AppSidebar: () => <aside data-testid="sidebar" />,
 }))
 

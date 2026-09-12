@@ -3,7 +3,7 @@ import { MagnifyingGlassIcon, ArrowRightIcon, BookIcon, FileTextIcon, KeyboardIc
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
-import { AppSidebar } from "@/components/app-sidebar"
+import { AppSidebar } from "@/features/navigation/app-sidebar"
 import { guides } from "@/lib/help-content"
 import { searchHelpContent } from "@/lib/help-search"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"

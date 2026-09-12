@@ -12,7 +12,7 @@ import { TooltipProvider } from '@/components/ui/plate/tooltip';
 import { Button } from '@/components/ui/button';
 import { DocumentEditorHeader } from '@/components/document-editor-header';
 import { EditorBlocksNav } from '@/components/editor-blocks-nav';
-import { BlocksPanel } from '@/components/blocks-panel';
+import { BlocksPanel } from '@/features/document-workspace/blocks-panel';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { handleMarkdownPaste } from '@/editor/markdown-paste';
@@ -34,16 +34,16 @@ import { DocumentWorkspace, LeftDocumentWorkspace, WorkspacePanelView } from '@/
 import type { WorkspaceView } from '@/lib/editor-ui-store';
 import { DocumentWorkspaceProvider, useDocumentWorkspace } from '@/features/document-workspace/workspace-provider';
 import { CodeRunContext, type CodeRunRequest } from '@/components/code-run-context';
-import { TerminalPanel, parseRunResult, type RunState } from '@/components/terminal-panel';
+import { TerminalPanel, parseRunResult, type RunState } from '@/features/terminal/terminal-panel';
 import { invoke, on } from '@/lib/desktop-bridge';
 import { isDesktop } from '@/lib/desktop-env';
 import { createCommandBus, PLATFORM_COMMAND_IDS, type CommandBus } from '@/features/commands/command-bus';
 import { installKeyboardCommandAdapter, type KeyboardCommandBinding } from '@/features/commands/keyboard-adapter';
 import { installMenuCommandAdapter } from '@/features/commands/menu-adapter';
-const ExportDialog = lazy(() => import('@/components/export-dialog').then((module) => ({ default: module.ExportDialog })));
+const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
-const DocumentDiff = lazy(() => import('@/components/document-diff').then((module) => ({ default: module.DocumentDiff })));
+const DocumentDiff = lazy(() => import('@/features/document-diff/document-diff').then((module) => ({ default: module.DocumentDiff })));
 const ChatSidebar = lazy(() => import('@/components/chat-sidebar').then((module) => ({ default: module.ChatSidebar })));
 
 /**
@@ -199,11 +199,11 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     if (current) void invoke('cleanup_code_block', { draftId: current.draftId, blockId: current.blockId }).catch(() => undefined);
   }, [runState]);
 
-  const insertOutput = useCallback((result: import('@/components/terminal-panel').RunResultPayload) => {
+  const insertOutput = useCallback((result: import('@/features/terminal/terminal-panel').RunResultPayload) => {
     const text = [result.stdout, result.stderr].filter(Boolean).join('\n');
     if (text) editor.tf.insertNodes({ id: crypto.randomUUID(), type: 'code_block', lang: 'plaintext', children: [{ text }] } as never);
   }, [editor]);
-  const insertFigures = useCallback((result: import('@/components/terminal-panel').RunResultPayload) => {
+  const insertFigures = useCallback((result: import('@/features/terminal/terminal-panel').RunResultPayload) => {
     const nodes = result.artifacts.map((artifact) => ({ id: crypto.randomUUID(), type: 'img', url: artifact.dataUrl, children: [{ text: '' }] }));
     if (nodes.length) editor.tf.insertNodes(nodes as never);
   }, [editor]);

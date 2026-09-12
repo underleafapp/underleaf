@@ -3,21 +3,13 @@ import { handleDeleteAccount } from "../auth/delete-account"
 import * as desktopExchange from "../auth/desktop-exchange"
 import * as google from "../auth/google"
 import { me, onboardingComplete, signout } from "../auth/native"
-import { createRouter, honoHandler, registerRoute } from "./route"
-import type { ApiHandler } from "../types/hono"
-import { problem } from "../utils/response"
+import { createRouter, honoHandler, registerRoute, withDatabase } from "./route"
 
 export const authRouter = createRouter()
 
-const deleteAccountHandler: ApiHandler = (c) => {
-  if (!c.env.DB) return problem("Database unavailable", 503, "DATABASE_UNAVAILABLE")
-  const user = c.get("user")
-  return handleDeleteAccount(
-    c.req.raw,
-    c.env as Parameters<typeof handleDeleteAccount>[1],
-    user ? { user } : null,
-  )
-}
+const deleteAccountHandler = withDatabase<Parameters<typeof handleDeleteAccount>[1]>(
+  ({ request, env, sessionUser }) => handleDeleteAccount(request, env, sessionUser),
+)
 
 registerRoute(authRouter, "/auth/callback", { GET: honoHandler(callback.onRequestGet) })
 registerRoute(authRouter, "/auth/google", { GET: honoHandler(google.onRequestGet) })
