@@ -4,19 +4,7 @@ import * as React from 'react';
 
 import type { PointRef, TElement } from 'platejs';
 
-import {
-  type ComboboxItemProps,
-  Combobox,
-  ComboboxGroup,
-  ComboboxGroupLabel,
-  ComboboxItem,
-  ComboboxPopover,
-  ComboboxProvider,
-  ComboboxRow,
-  Portal,
-  useComboboxContext,
-  useComboboxStore,
-} from '@ariakit/react';
+import { Combobox } from '@base-ui/react/combobox';
 import { filterWords } from '@platejs/combobox';
 import {
   type UseComboboxInputResult,
@@ -38,9 +26,10 @@ type InlineComboboxContextValue = {
   inputProps: UseComboboxInputResult['props'];
   inputRef: React.RefObject<HTMLInputElement | null>;
   removeInput: UseComboboxInputResult['removeInput'];
+  search: string;
   showTrigger: boolean;
   trigger: string;
-  setHasEmpty: (hasEmpty: boolean) => void;
+  visibleItemCount: number;
 };
 
 const InlineComboboxContext = React.createContext<InlineComboboxContextValue>(
@@ -70,6 +59,60 @@ type InlineComboboxProps = {
   value?: string;
   setValue?: (value: string) => void;
 };
+
+type InlineComboboxItemMetadata = {
+  group?: string;
+  keywords?: string[];
+  label?: string;
+  value: string;
+};
+
+type InlineComboboxItemProps =
+  React.ComponentProps<typeof Combobox.Item> &
+  InlineComboboxItemMetadata & {
+    focusEditor?: boolean;
+  };
+
+type InlineComboboxChildCollection = {
+  hasEmpty: boolean;
+  items: InlineComboboxItemMetadata[];
+};
+
+/**
+ * Base UI can filter a static `items` collection before it mounts the popup.
+ * Inline combobox callers provide their options as JSX, so collect the option
+ * metadata from that JSX and use the same predicate for the rendered items.
+ * This keeps the popup's lifecycle deterministic while retaining the rich
+ * labels/keywords used by Plate's slash menu.
+ */
+function collectInlineComboboxChildren(
+  children: React.ReactNode,
+  collection: InlineComboboxChildCollection = { hasEmpty: false, items: [] }
+): InlineComboboxChildCollection {
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+
+    if (child.type === InlineComboboxItem) {
+      const props = child.props as InlineComboboxItemProps;
+      collection.items.push({
+        group: props.group,
+        keywords: props.keywords,
+        label: props.label,
+        value: props.value,
+      });
+    } else if (child.type === InlineComboboxEmpty) {
+      collection.hasEmpty = true;
+    }
+
+    const nestedChildren = (child.props as { children?: React.ReactNode })
+      .children;
+    if (nestedChildren) {
+      collectInlineComboboxChildren(nestedChildren, collection);
+    }
+  });
+
+  return collection;
+}
 
 const InlineCombobox = ({
   children,
@@ -149,7 +192,29 @@ const InlineCombobox = ({
     },
   });
 
-  const [hasEmpty, setHasEmpty] = React.useState(false);
+  const { hasEmpty, items } = React.useMemo(
+    () => collectInlineComboboxChildren(children),
+    [children]
+  );
+  const itemMetadata = React.useMemo(
+    () => new Map(items.map((item) => [item.value, item])),
+    [items]
+  );
+  const rootFilter = React.useCallback(
+    (item: string, search: string) => {
+      if (filter === false) return true;
+
+      return filter(
+        itemMetadata.get(item) ?? { value: item },
+        search
+      );
+    },
+    [filter, itemMetadata]
+  );
+  const visibleItemCount = React.useMemo(
+    () => items.filter((item) => rootFilter(item.value, value)).length,
+    [items, rootFilter, value]
+  );
 
   const contextValue: InlineComboboxContextValue = React.useMemo(
     () => ({
@@ -157,9 +222,10 @@ const InlineCombobox = ({
       inputProps,
       inputRef,
       removeInput,
-      setHasEmpty,
+      search: value,
       showTrigger,
       trigger,
+      visibleItemCount,
     }),
     [
       trigger,
@@ -168,40 +234,33 @@ const InlineCombobox = ({
       inputRef,
       inputProps,
       removeInput,
-      setHasEmpty,
+      value,
+      visibleItemCount,
     ]
   );
 
-  const store = useComboboxStore({
-    // open: ,
-    setValue: (newValue) => React.startTransition(() => setValue(newValue)),
-  });
-
-  const items = store.useState('items');
-
-  /**
-   * If there is no active ID and the list of items changes, select the first
-   * item.
-   */
-  React.useEffect(() => {
-    if (!store.getState().activeId) {
-      store.setActiveId(store.first());
-    }
-  }, [items, store]);
+  const open =
+    (items.length > 0 || hasEmpty) &&
+    (!hideWhenNoValue || value.length > 0);
 
   return (
     <span contentEditable={false}>
-      <ComboboxProvider
-        open={
-          (items.length > 0 || hasEmpty) &&
-          (!hideWhenNoValue || value.length > 0)
+      <Combobox.Root
+        items={items.map((item) => item.value)}
+        inputValue={value}
+        onInputValueChange={(nextValue) =>
+          React.startTransition(() => setValue(nextValue))
         }
-        store={store}
+        open={open}
+        filter={rootFilter}
+        itemToStringLabel={(item) => itemMetadata.get(item)?.label ?? item}
+        autoHighlight
+        inline
       >
         <InlineComboboxContext.Provider value={contextValue}>
           {children}
         </InlineComboboxContext.Provider>
-      </ComboboxProvider>
+      </Combobox.Root>
     </span>
   );
 };
@@ -216,12 +275,10 @@ const InlineComboboxInput = ({
   const {
     inputProps,
     inputRef: contextRef,
+    search: value,
     showTrigger,
     trigger,
   } = React.useContext(InlineComboboxContext);
-
-  const store = useComboboxContext()!;
-  const value = store.useState('value');
 
   const ref = useComposedRef(propRef, contextRef);
 
@@ -244,14 +301,12 @@ const InlineComboboxInput = ({
           {value || '\u200B'}
         </span>
 
-        <Combobox
+        <Combobox.Input
           ref={ref}
           className={cn(
             'absolute top-0 left-0 size-full bg-transparent outline-none',
             className
           )}
-          value={value}
-          autoSelect
           {...inputProps}
           {...props}
         />
@@ -262,43 +317,30 @@ const InlineComboboxInput = ({
 
 InlineComboboxInput.displayName = 'InlineComboboxInput';
 
-const InlineComboboxContent: typeof ComboboxPopover = ({
+const InlineComboboxContent = ({
   className,
   ...props
-}) => {
-  // Portal prevents CSS from leaking into popover
-  const store = useComboboxContext();
-
-  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (!store) return;
-
-    const state = store.getState();
-    const { items, activeId } = state;
-
-    if (!items.length) return;
-
-    const currentIndex = items.findIndex((item) => item.id === activeId);
-
-    if (event.key === 'ArrowUp' && currentIndex <= 0) {
-      event.preventDefault();
-      store.setActiveId(store.last());
-    } else if (event.key === 'ArrowDown' && currentIndex >= items.length - 1) {
-      event.preventDefault();
-      store.setActiveId(store.first());
-    }
-  }
+}: React.ComponentProps<typeof Combobox.Popup>) => {
+  const { inputRef } = React.useContext(InlineComboboxContext);
 
   return (
-    <Portal>
-      <ComboboxPopover
-        className={cn(
-          'z-500 max-h-[288px] w-[300px] overflow-y-auto rounded-md bg-popover shadow-md',
-          className
-        )}
-        onKeyDownCapture={handleKeyDown}
-        {...props}
-      />
-    </Portal>
+    <Combobox.Portal>
+      <Combobox.Positioner
+        anchor={inputRef}
+        className="z-500 outline-none"
+        sideOffset={4}
+      >
+        <Combobox.Popup
+          className={cn(
+            'z-500 max-h-[288px] w-[300px] overflow-y-auto rounded-md bg-popover shadow-md',
+            className
+          )}
+          {...props}
+        >
+          <Combobox.List>{props.children}</Combobox.List>
+        </Combobox.Popup>
+      </Combobox.Positioner>
+    </Combobox.Portal>
   );
 };
 
@@ -317,7 +359,7 @@ const comboboxItemVariants = cva(
   }
 );
 
-const InlineComboboxItem = ({
+function InlineComboboxItem({
   className,
   focusEditor = true,
   group,
@@ -325,21 +367,9 @@ const InlineComboboxItem = ({
   label,
   onClick,
   ...props
-}: {
-  focusEditor?: boolean;
-  group?: string;
-  keywords?: string[];
-  label?: string;
-} & ComboboxItemProps &
-  Required<Pick<ComboboxItemProps, 'value'>>) => {
-  const { value } = props;
-
-  const { filter, removeInput } = React.useContext(InlineComboboxContext);
-
-  const store = useComboboxContext()!;
-
-  // Optimization: Do not subscribe to value if filter is false
-  const search = filter && store.useState('value');
+}: InlineComboboxItemProps & Required<Pick<InlineComboboxItemProps, 'value'>>) {
+  const { filter, removeInput, search } = React.useContext(InlineComboboxContext);
+  const value = props.value;
 
   const visible = React.useMemo(
     () =>
@@ -350,7 +380,7 @@ const InlineComboboxItem = ({
   if (!visible) return null;
 
   return (
-    <ComboboxItem
+    <Combobox.Item
       className={cn(comboboxItemVariants(), className)}
       onClick={(event) => {
         removeInput(focusEditor);
@@ -359,25 +389,15 @@ const InlineComboboxItem = ({
       {...props}
     />
   );
-};
+}
 
 const InlineComboboxEmpty = ({
   children,
   className,
 }: React.HTMLAttributes<HTMLDivElement>) => {
-  const { setHasEmpty } = React.useContext(InlineComboboxContext);
-  const store = useComboboxContext()!;
-  const items = store.useState('items');
+  const { visibleItemCount } = React.useContext(InlineComboboxContext);
 
-  React.useEffect(() => {
-    setHasEmpty(true);
-
-    return () => {
-      setHasEmpty(false);
-    };
-  }, [setHasEmpty]);
-
-  if (items.length > 0) return null;
+  if (visibleItemCount > 0) return null;
 
   return (
     <div
@@ -388,14 +408,14 @@ const InlineComboboxEmpty = ({
   );
 };
 
-const InlineComboboxRow = ComboboxRow;
+const InlineComboboxRow = Combobox.Row;
 
 function InlineComboboxGroup({
   className,
   ...props
-}: React.ComponentProps<typeof ComboboxGroup>) {
+}: React.ComponentProps<typeof Combobox.Group>) {
   return (
-    <ComboboxGroup
+    <Combobox.Group
       {...props}
       className={cn(
         'hidden not-last:border-b py-1.5 [&:has([role=option])]:block',
@@ -408,9 +428,9 @@ function InlineComboboxGroup({
 function InlineComboboxGroupLabel({
   className,
   ...props
-}: React.ComponentProps<typeof ComboboxGroupLabel>) {
+}: React.ComponentProps<typeof Combobox.GroupLabel>) {
   return (
-    <ComboboxGroupLabel
+    <Combobox.GroupLabel
       {...props}
       className={cn(
         'mt-1.5 mb-2 px-3 font-medium text-muted-foreground text-xs',

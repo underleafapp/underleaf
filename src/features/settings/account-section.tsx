@@ -10,7 +10,7 @@ import { useTheme } from "@/lib/theme-provider"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
 import { isDesktop } from "@/lib/desktop-env"
 import { desktop } from "@/lib/desktop-bridge"
-import { getApiUrl } from "@/lib/api-url"
+import { apiClient, ApiError } from "@/lib/api-client"
 import { Analytics } from "@/lib/analytics"
 import { captureSentryException } from "@/lib/sentry"
 import { toast } from "sonner"
@@ -65,21 +65,17 @@ export function AccountSection() {
   const handleDeleteAccount = async () => {
     setDeleting(true)
     try {
-      const deleteUrl = isDesktop() ? getApiUrl("/api/auth/delete-account") : "/api/auth/delete-account"
-      const res = await fetch(deleteUrl, {
-        method: "POST",
-        credentials: isDesktop() ? "include" : "same-origin",
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({ error: "Unknown error" }))
-        toast.error(data.error ?? "Failed to deactivate account")
-        setDeleting(false)
-        return
-      }
+      await apiClient.auth.deleteAccount()
       toast.success("Account deactivated. You can reactivate it by signing in again.")
       await signOut()
       window.location.reload()
     } catch (err) {
+      if (err instanceof ApiError && err.code !== "NETWORK_ERROR") {
+        const fallback = `Request failed (${err.status})`
+        toast.error(err.message === fallback ? "Unknown error" : err.message)
+        setDeleting(false)
+        return
+      }
       toast.error("Failed to deactivate account")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "settingsDeleteAccount" })
       setDeleting(false)
@@ -221,4 +217,3 @@ export function AccountSection() {
     </div>
   )
 }
-

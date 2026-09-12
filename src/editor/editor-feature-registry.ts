@@ -2,7 +2,10 @@ import {
   NODE_DEFINITION_REGISTRY,
   type CanonicalNodeType,
 } from "./document/node-definition-registry"
-import { EDITOR_FEATURE_DESCRIPTORS } from "./editor-feature-descriptors"
+import {
+  EDITOR_FEATURE_DESCRIPTORS,
+  type EditorFeatureDescriptor,
+} from "./editor-feature-descriptors"
 
 export interface EditorFeatureManifest {
   id: string
@@ -64,7 +67,7 @@ function runtimeFeature(
  * or schema consumers, and so interactive/static registries cannot cycle.
  */
 export const EDITOR_FEATURE_MANIFESTS: readonly EditorFeatureManifest[] = Object.freeze(
-  EDITOR_FEATURE_DESCRIPTORS.map((descriptor) => {
+  EDITOR_FEATURE_DESCRIPTORS.map((descriptor: EditorFeatureDescriptor) => {
     const nodeTypes = nodeTypesForFeature(descriptor.id)
     return nodeTypes.length > 0
       ? nodeFeature(descriptor.id)

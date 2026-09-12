@@ -6,6 +6,9 @@ export async function createCheckoutSession(plan: "monthly"): Promise<string> {
   try {
     body = await apiClient.payments.createCheckout(plan)
   } catch (error) {
+    if (error instanceof ApiError && error.code === "MALFORMED_RESPONSE") {
+      throw new Error("Invalid checkout response from server", { cause: error })
+    }
     if (error instanceof ApiError && error.message.startsWith("Request failed")) {
       throw new Error("Failed to create checkout session")
     }
@@ -23,6 +26,9 @@ export async function createPortalSession(): Promise<string> {
   try {
     body = await apiClient.payments.createPortal()
   } catch (error) {
+    if (error instanceof ApiError && error.code === "MALFORMED_RESPONSE") {
+      throw new Error("Invalid portal response from server", { cause: error })
+    }
     if (error instanceof ApiError && error.message.startsWith("Request failed")) {
       throw new Error("Failed to create portal session")
     }
@@ -39,7 +45,10 @@ export async function checkDocxExport(): Promise<DocxExportResponse> {
   try {
     return await apiClient.exports.docx()
   } catch (error) {
-    if (error instanceof ApiError || error instanceof SyntaxError) {
+    // A server response (including malformed JSON) means the export is not
+    // available right now. Preserve network failures so callers can surface
+    // connectivity issues and retry intentionally.
+    if ((error instanceof ApiError && error.code !== "NETWORK_ERROR") || error instanceof SyntaxError) {
       return { allowed: false, remaining: 0 }
     }
     throw error

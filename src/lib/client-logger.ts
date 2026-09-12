@@ -1,3 +1,5 @@
+import { apiBeacon, apiJson } from "@/lib/api-client"
+
 export type LogLevel = "debug" | "info" | "warn" | "error"
 
 interface LogEvent {
@@ -95,34 +97,22 @@ class ClientLogger {
   private async flush() {
     if (!isPageContext() || this.buffer.length === 0) return
     const batch = this.buffer.splice(0)
-    const body = JSON.stringify({ events: batch, traceId: this.traceId, environment: ENV })
 
     try {
-      if (typeof navigator.sendBeacon === "function") {
-        navigator.sendBeacon("/api/log", body)
-      } else {
-        fetch("/api/log", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body,
-          keepalive: true,
-        }).catch(() => {
-          if (import.meta.env.DEV) console.warn("[logger] fetch flush failed")
-        })
-      }
+      if (apiBeacon("/api/log", { events: batch, traceId: this.traceId, environment: ENV })) return
+      void apiJson("/api/log", { events: batch, traceId: this.traceId, environment: ENV }, { keepalive: true }).catch(() => {
+        if (import.meta.env.DEV) console.warn("[logger] fetch flush failed")
+      })
     } catch {
       if (import.meta.env.DEV) console.warn("[logger] sendBeacon flush failed")
     }
   }
 
   private flushSync() {
-    if (!isPageContext() || this.buffer.length === 0 || typeof navigator.sendBeacon !== "function") return
+    if (!isPageContext() || this.buffer.length === 0) return
     const batch = this.buffer.splice(0)
-    const body = JSON.stringify({ events: batch, traceId: this.traceId, environment: ENV })
-    try {
-      navigator.sendBeacon("/api/log", body)
-    } catch {
-      if (import.meta.env.DEV) console.warn("[logger] sync flush failed")
+    if (!apiBeacon("/api/log", { events: batch, traceId: this.traceId, environment: ENV }) && import.meta.env.DEV) {
+      console.warn("[logger] sync flush failed")
     }
   }
 

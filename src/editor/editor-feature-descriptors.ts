@@ -14,7 +14,7 @@ export interface EditorFeatureDescriptor {
  * independently, while contract tests can compare both projections against
  * this list without importing React or Plate implementations.
  */
-export const EDITOR_FEATURE_DESCRIPTORS: readonly EditorFeatureDescriptor[] = Object.freeze([
+export const EDITOR_FEATURE_DESCRIPTORS = Object.freeze([
   { id: "block-selection", interactiveOnly: true },
   { id: "history", interactiveOnly: true },
   { id: "basic-blocks" },
@@ -46,5 +46,7 @@ export const EDITOR_FEATURE_DESCRIPTORS: readonly EditorFeatureDescriptor[] = Ob
   { id: "markdown", staticOnly: true },
   { id: "footnote" },
   { id: "floating-toolbar", interactiveOnly: true },
-])
+] as const satisfies readonly EditorFeatureDescriptor[])
 
+/** The closed feature vocabulary shared by every editor surface. */
+export type EditorFeatureId = (typeof EDITOR_FEATURE_DESCRIPTORS)[number]["id"]
