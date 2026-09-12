@@ -1,5 +1,5 @@
 import { getSessionUser } from "../utils/auth"
-import { getCorsHeaders } from "../utils/cors"
+import { getCorsHeaders } from "../utils/response"
 import { parseJsonBody } from "../utils/request"
 import type { ApiEnv, CheckoutPaymentsEnv } from "../types/environment"
 import { getLogger } from "../types/context"

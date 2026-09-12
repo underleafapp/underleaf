@@ -8,7 +8,7 @@ import {
   BlockMenuPlugin,
   BlockSelectionPlugin,
 } from '@platejs/selection/react';
-import { GripVertical, Plus } from 'lucide-react';
+import { GripVertical, Plus } from "@/components/ui/icons";
 import { type TElement, getPluginByType, isType, KEYS, PathApi } from 'platejs';
 import {
   type PlateEditor,

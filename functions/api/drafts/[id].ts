@@ -1,10 +1,9 @@
 import { getContextSessionUser } from "../utils/auth"
-import { getCorsHeaders, json } from "../utils/cors"
+import { getCorsHeaders, json } from "../utils/response"
 import { deleteDraftResource, draftVersionKey, r2Key } from "../utils/drafts"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
 import { readJsonBody, serializedSize, MAX_DRAFT_BODY, MAX_DOC_NODES, MAX_NODE_DATA, MAX_TITLE } from "../utils/limits"
-import { validateDocument } from "../utils/document-validation"
-import { migrateDocumentToCurrent } from "../../../src/editor/document/migration"
+import { UNDERLEAF_DOCUMENT_SCHEMA as documentSchema } from "@underleaf/document-core/schema"
 import type { Logger } from "../utils/logger"
 import type { DraftApiEnv } from "../types/environment"
 import { getLogger } from "../types/context"
@@ -139,7 +138,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
     const data = await obj.json() as unknown
-    const validation = validateDocument(migrateDocumentToCurrent(data))
+    const validation = documentSchema.safeParse(data)
     if (!validation.success) {
       return json({ error: "unsupported legacy format", code: "UNSUPPORTED_LEGACY_FORMAT" }, 415, cors)
     }
@@ -190,7 +189,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     const replay = await replayReceipt(env.DB, userId, draftId, mutationId, hash, cors)
     if (replay) return replay
 
-    const validation = validateDocument(body)
+    const validation = documentSchema.safeParse(body)
     if (!validation.success || validation.data.id !== draftId) {
       return apiError(cors, 400, "DOCUMENT_VALIDATION_FAILED", "Invalid V2 document content")
     }

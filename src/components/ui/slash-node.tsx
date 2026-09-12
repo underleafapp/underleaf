@@ -26,7 +26,7 @@ import {
   SuperscriptIcon,
   Table,
   TableOfContentsIcon,
-} from 'lucide-react';
+} from "@/components/ui/icons";
 import { type TComboboxInputElement, KEYS } from 'platejs';
 import { PlateElement } from 'platejs/react';
 

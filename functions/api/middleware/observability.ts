@@ -2,7 +2,7 @@ import type { Context, MiddlewareHandler } from "hono"
 import { getSessionUser } from "../utils/auth"
 import { Logger } from "../utils/logger"
 import { formatTraceparent, generateTraceId, parseTraceparent, type Span } from "../utils/trace"
-import type { ApiContextData } from "../types/context"
+import { createRequestContext, type ApiContextData } from "../types/context"
 import type { ApiHonoEnv } from "../types/hono"
 
 function withTraceHeaders(response: Response, traceId: string, span: Span, durationMs: number): Response {
@@ -61,11 +61,20 @@ export const observability: MiddlewareHandler<ApiHonoEnv> = async (c, next) => {
     "http.user_agent": c.req.header("user-agent"),
     "http.ip": c.req.header("CF-Connecting-IP"),
   })
-  const data: ApiContextData = { logger, traceId }
+  const requestContext = createRequestContext({
+    request: c.req.raw,
+    env,
+    logger,
+    traceId,
+    waitUntil,
+    clock: { now: () => Date.now() },
+  })
+  const data: ApiContextData = { logger, traceId, requestContext }
   if (c.req.header("Cookie")?.includes("__session=") && env.DB) {
     data.sessionUser = getSessionUser(c.req.raw, { DB: env.DB }).catch(() => null)
   }
   c.set("data", data)
+  c.set("requestContext", requestContext)
   c.set("logger", logger)
   c.set("user", null)
   c.set("requestStart", startedAt)

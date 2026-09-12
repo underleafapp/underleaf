@@ -1,6 +1,6 @@
 import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
-import { getCorsHeaders } from "./utils/cors"
+import { getCorsHeaders } from "./utils/response"
 import { runAiChain, NoAiServiceConfiguredError } from "./utils/ai-chain"
 import { generateDocumentTitleWithGemini } from "./agent/title-generator"
 import type { AiEnv, ApiEnv } from "./types/environment"

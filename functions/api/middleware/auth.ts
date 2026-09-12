@@ -15,11 +15,16 @@ export const requireUser: MiddlewareHandler<ApiHonoEnv> = async (c, next) => {
   const session = await resolveUser(c)
   if (!session) return unauthorized()
   c.set("user", session.user)
+  const requestContext = c.get("requestContext")
+  if (requestContext) requestContext.principal = session.user
   await next()
 }
 
 /** Resolve a user when present, but never block public routes on auth failure. */
 export const optionalUser: MiddlewareHandler<ApiHonoEnv> = async (c, next) => {
-  c.set("user", (await resolveUser(c))?.user ?? null)
+  const user = (await resolveUser(c))?.user ?? null
+  c.set("user", user)
+  const requestContext = c.get("requestContext")
+  if (requestContext) requestContext.principal = user
   await next()
 }

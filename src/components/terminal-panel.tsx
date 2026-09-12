@@ -5,7 +5,7 @@ import "@xterm/xterm/css/xterm.css"
 import { Button } from "@/components/ui/button"
 import { XIcon, StopIcon, TrashIcon, SpinnerGapIcon, CheckCircleIcon, WarningCircleIcon, TextAlignLeftIcon, ImageSquareIcon } from "@phosphor-icons/react"
 import { isDesktop } from "@/lib/desktop-env"
-import { invoke, on } from "@/lib/desktop-bridge"
+import { desktop } from "@/lib/desktop-bridge"
 import { decodePtyOutput } from "@/lib/pty-codec"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme-provider"
@@ -100,7 +100,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     const startTerminal = useCallback(async () => {
       if (!isDesktop()) return
       try {
-        await invoke("start_terminal")
+        await desktop.terminal.start()
         isRunning.current = true
         setConnected(true)
         terminalRef.current?.write(MOTD)
@@ -114,7 +114,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     const stopTerminal = useCallback(async () => {
       if (!isDesktop()) return
       try {
-        await invoke("stop_terminal")
+        await desktop.terminal.stop()
       } catch (err) {
         logger.warn(`[terminal] stop_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
         captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalStop" })
@@ -226,7 +226,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       // Sync initial PTY size to kernel
       ;(async () => {
         try {
-          await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
+          await desktop.terminal.resize(term.cols, term.rows)
         } catch (err) {
           logger.warn(`[terminal] resize_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
           captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalResize" })
@@ -246,7 +246,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
               try {
                 const cols = dims.cols
                 const rows = dims.rows
-                await invoke("resize_terminal", { cols, rows })
+                await desktop.terminal.resize(cols, rows)
               } catch (err) {
                 logger.warn(`[terminal] resize_terminal (observer) failed: ${err instanceof Error ? err.message : String(err)}`)
                 captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalResizeObserver" })
@@ -275,23 +275,21 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       let unlistenClose: (() => void) | null = null
       let unlistenRunOutput: (() => void) | null = null
 
-      unlistenOutput = on("pty-output", (payload) => {
+      unlistenOutput = desktop.events.onPtyOutput((payload) => {
         try {
-          term.write(decodePtyOutput(payload as string))
+          term.write(decodePtyOutput(payload))
         } catch (err) {
           logger.warn(`[terminal] term.write failed: ${err instanceof Error ? err.message : String(err)}`)
           captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalWrite" })
         }
       })
-      unlistenClose = on("pty-close", () => {
+      unlistenClose = desktop.events.onPtyClose(() => {
         isRunning.current = false
         setConnected(false)
         term.write("\r\n\x1b[31m[Process exited]\x1b[0m\r\n")
       })
-      unlistenRunOutput = on("run-output", (payload) => {
-        if (payload === null || typeof payload !== "object") return
-        const raw = payload as Record<string, unknown>
-        if (typeof raw.run_id !== "string" || typeof raw.data !== "string") return
+      unlistenRunOutput = desktop.events.onRunOutput((payload) => {
+        const raw = payload
         const active = activeRunRef.current
         if (!active || active.runId !== raw.run_id) return
         if (!active.received) {
@@ -311,7 +309,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         if (!isDesktop() || !isRunning.current) return
         ;(async () => {
           try {
-            await invoke("write_terminal", { data })
+                await desktop.terminal.write(data)
           } catch (err) {
             logger.warn(`[terminal] write_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
             captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalWriteInput" })
@@ -349,7 +347,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
             if (term && isDesktop()) {
               ;(async () => {
                 try {
-                  await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
+                  await desktop.terminal.resize(term.cols, term.rows)
                 } catch (err) {
                   logger.warn(`[terminal] resize_terminal (refit) failed: ${err instanceof Error ? err.message : String(err)}`)
                   captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalResizeRefit" })

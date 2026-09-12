@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron"
+import { createDesktopCapabilities, type DesktopCapabilities } from "../src/lib/desktop-capabilities.ts"
 import {
   DESKTOP_AUTH_LISTENER_READY_CHANNEL,
   DESKTOP_EVENT_CHANNELS,
@@ -11,7 +12,7 @@ import {
   type DesktopCommandResult,
   type DesktopEventChannel,
   type DesktopEventPayload,
-} from "./ipc-contract.ts"
+} from "../src/lib/desktop-contract.ts"
 
 const ALLOWED_CHANNELS = new Set<DesktopEventChannel>(DESKTOP_EVENT_CHANNELS)
 
@@ -27,6 +28,7 @@ type DesktopBridge = {
   ): () => void
   openExternal(url: string): Promise<void>
   authListenerReady(): Promise<unknown>
+  capabilities: DesktopCapabilities
 }
 
 const invoke = <C extends DesktopCommand>(
@@ -42,8 +44,7 @@ const invoke = <C extends DesktopCommand>(
   return ipcRenderer.invoke(DESKTOP_INVOKE_CHANNEL, cmd, args) as Promise<DesktopCommandResult<C>>
 }
 
-contextBridge.exposeInMainWorld("underleafDesktop", {
-  platform: process.platform,
+const transport = {
   invoke,
   on: <C extends DesktopEventChannel>(channel: C, cb: (payload: DesktopEventPayload<C>) => void) => {
     if (!isDesktopEventChannel(channel) || !ALLOWED_CHANNELS.has(channel)) {
@@ -61,5 +62,16 @@ contextBridge.exposeInMainWorld("underleafDesktop", {
     return () => ipcRenderer.removeListener(channel, listener)
   },
   openExternal: (url: string) => invoke("open_external", { url }),
-  authListenerReady: () => ipcRenderer.invoke(DESKTOP_AUTH_LISTENER_READY_CHANNEL),
+  authListenerReady: () => ipcRenderer.invoke(DESKTOP_AUTH_LISTENER_READY_CHANNEL).then(() => undefined),
+}
+
+const capabilities = createDesktopCapabilities(transport)
+
+contextBridge.exposeInMainWorld("underleafDesktop", {
+  platform: process.platform,
+  invoke,
+  on: transport.on,
+  capabilities,
+  openExternal: (url: string) => invoke("open_external", { url }),
+  authListenerReady: transport.authListenerReady,
 } satisfies DesktopBridge)

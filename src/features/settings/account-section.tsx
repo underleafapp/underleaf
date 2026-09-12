@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth"
 import { useTheme } from "@/lib/theme-provider"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
 import { isDesktop } from "@/lib/desktop-env"
-import { openExternal } from "@/lib/desktop-bridge"
+import { desktop } from "@/lib/desktop-bridge"
 import { getApiUrl } from "@/lib/api-url"
 import { Analytics } from "@/lib/analytics"
 import { captureSentryException } from "@/lib/sentry"
@@ -33,7 +33,7 @@ export function AccountSection() {
     try {
       const url = await createCheckoutSession(plan)
       if (isDesktop()) {
-        await openExternal(url)
+        await desktop.openExternal(url)
         setLoading(null)
       } else {
         window.location.href = url
@@ -50,7 +50,7 @@ export function AccountSection() {
     try {
       const url = await createPortalSession()
       if (isDesktop()) {
-        await openExternal(url)
+        await desktop.openExternal(url)
         setLoading(null)
       } else {
         window.location.href = url
@@ -221,5 +221,4 @@ export function AccountSection() {
     </div>
   )
 }
-
 

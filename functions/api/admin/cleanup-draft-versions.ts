@@ -1,5 +1,5 @@
 import { getContextSessionUser, isAdminUser } from "../utils/auth"
-import { getCorsHeaders, json } from "../utils/cors"
+import { getCorsHeaders, json } from "../utils/response"
 import { parseJsonBody } from "../utils/request"
 import { draftIdSchema } from "../utils/request-schemas"
 import type { AdminEnv, ApiEnv, ObjectStorageEnv } from "../types/environment"

@@ -1,4 +1,4 @@
-import { AuthDomainError } from "../../../src/contracts/errors"
+import { AuthDomainError } from "@underleaf/contracts/errors"
 import { getSessionPromise, type ApiContextData } from "../types/context"
 
 const SESSION_TTL_DAYS = 30

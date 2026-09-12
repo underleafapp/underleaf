@@ -1,6 +1,6 @@
 import { isRateLimited } from "../../../utils/rate-limit"
 import { getContextSessionUser } from "../../../utils/auth"
-import { getCorsHeaders } from "../../../utils/cors"
+import { getCorsHeaders } from "../../../utils/response"
 import { MAX_AGENT_BODY } from "../../../utils/limits"
 import { parseJsonBody } from "../../../utils/request"
 import { parseRouteParam, sessionIdSchema } from "../../../utils/request-schemas"

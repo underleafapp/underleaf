@@ -16,7 +16,11 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@underleaf/contracts": ["./packages/contracts/src/index.ts"],
+      "@underleaf/contracts/*": ["./packages/contracts/src/*"],
+      "@underleaf/document-core": ["./packages/document-core/src/index.ts"],
+      "@underleaf/document-core/*": ["./packages/document-core/src/*"]
     }
   },
   "include": ["src"],

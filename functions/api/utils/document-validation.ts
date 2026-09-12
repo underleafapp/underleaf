@@ -13,8 +13,7 @@ import {
   type PublishingSettings,
   type UnderleafDocument,
   type VariableDefinition,
-} from "../../../src/contracts/document/schema"
-import { migrateDocumentToCurrent } from "../../../src/editor/document/migration"
+} from "@underleaf/document-core/schema"
 
 export const documentContentSchema = CONTENT_SCHEMA
 export const publishingSchema = PUBLISHING_SCHEMA
@@ -28,7 +27,7 @@ export type ServerPublishingSettings = PublishingSettings
 export type ServerVariableDefinition = VariableDefinition
 
 export function validateDocument(value: unknown): { success: true; data: ServerDocument } | { success: false; message: string } {
-  const result = underleafDocumentSchema.safeParse(migrateDocumentToCurrent(value))
+  const result = underleafDocumentSchema.safeParse(value)
   return result.success
     ? result
     : { success: false, message: result.error.issues[0]?.message ?? "Invalid V2 document" }

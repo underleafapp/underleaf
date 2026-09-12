@@ -26,7 +26,7 @@ import {
   SuperscriptIcon,
   TableIcon,
   TableOfContentsIcon,
-} from 'lucide-react';
+} from "@/components/ui/icons";
 import { KEYS } from 'platejs';
 import { type PlateEditor, useEditorRef } from 'platejs/react';
 

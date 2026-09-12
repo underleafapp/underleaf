@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { PlateElement, useEditorRef } from 'platejs/react';
-import { Code2, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Code2, RefreshCw, AlertTriangle } from "@/components/ui/icons";
 import { renderMermaid, type MermaidTheme } from '@/lib/mermaid';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/plate/button';

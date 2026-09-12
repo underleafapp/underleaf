@@ -1,4 +1,4 @@
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons"
 import { DayPicker, type DayPickerSingleProps } from "react-day-picker"
 
 import { cn } from "@/lib/utils"

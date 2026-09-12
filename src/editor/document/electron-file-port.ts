@@ -1,4 +1,4 @@
-import { invoke } from "@/lib/desktop-bridge"
+import { desktop } from "@/lib/desktop-bridge"
 
 /** The only file-system capability used by the renderer-side local adapter. */
 export interface ElectronDocumentFilePort {
@@ -10,10 +10,10 @@ export interface ElectronDocumentFilePort {
 }
 export function createElectronDocumentFilePort(): ElectronDocumentFilePort {
   return {
-    read: (filePath) => invoke<string>("read_underleaf_file", { path: filePath }),
-    write: (filePath, data) => invoke("write_underleaf_file", { path: filePath, data }),
-    list: (directory) => invoke<string[]>("list_directory", { path: directory }),
-    documentsDirectory: () => invoke<string>("get_documents_dir"),
-    delete: (filePath) => invoke("delete_file", { path: filePath }),
+    read: (filePath) => desktop.files.read(filePath),
+    write: (filePath, data) => desktop.files.write(filePath, data),
+    list: (directory) => desktop.files.list(directory),
+    documentsDirectory: () => desktop.files.documentsDirectory(),
+    delete: (filePath) => desktop.files.delete(filePath),
   }
 }

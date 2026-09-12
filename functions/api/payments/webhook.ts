@@ -1,5 +1,5 @@
-import { verifyWebhook, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handleSubscriptionUpdated, handlePaymentSucceeded, handlePaymentFailed, type Env, type WebhookPayload } from "./webhook-utils"
-import { decodeWebhookPayload } from "./webhook-decoder"
+import { createBillingAdapters } from "./billing-provider"
+import type { Env } from "./webhook-utils"
 import { WebhookDeliveryRepository } from "./webhook-delivery"
 import { getLogger } from "../types/context"
 
@@ -18,9 +18,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return new Response("Webhook secret not configured", { status: 500 })
   }
 
+  const { provider, subscriptions } = createBillingAdapters(env)
   let isValid = false
   try {
-    isValid = await verifyWebhook(rawBody, whId, whTimestamp, whSignature, env.DODO_WEBHOOK_SECRET)
+    isValid = await provider.verify(rawBody, { id: whId, timestamp: whTimestamp, signature: whSignature }, env.DODO_WEBHOOK_SECRET)
   } catch (err) {
     logger.error("Webhook verification error", { error: err })
     return new Response("Invalid signature", { status: 401 })
@@ -31,14 +32,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return new Response("Invalid signature", { status: 401 })
   }
 
-  let event: WebhookPayload
+  let event: ReturnType<typeof provider.decode>
   try {
-    event = decodeWebhookPayload(rawBody)
+    event = provider.decode(rawBody)
   } catch {
     return new Response("Invalid JSON", { status: 400 })
   }
 
-  logger.info("Webhook event received", { type: event.type, subscriptionId: event.data?.subscription_id })
+  logger.info("Webhook event received", { type: event.type })
 
   let claimedIdempotencyKey = false
   const delivery = new WebhookDeliveryRepository(env.DB)
@@ -59,39 +60,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   // Pass the verified delivery ID to lifecycle handlers so they can persist
   // provider ordering alongside the subscription state.
-  event.webhook_id = whId ?? undefined
+  event.deliveryId = whId ?? undefined
 
   try {
-    switch (event.type) {
-      case "subscription.active":
-      case "subscription.renewed":
-        await activateSubscription(env, event, logger)
-        break
-      case "subscription.cancelled":
-        await deactivateSubscription(env, event, "cancelled", logger)
-        break
-      case "subscription.expired":
-        await deactivateSubscription(env, event, "expired", logger)
-        break
-      case "subscription.failed":
-        await handleSubscriptionFailed(env, event, logger)
-        break
-      case "subscription.on_hold":
-        await handleSubscriptionOnHold(env, event, logger)
-        break
-      case "subscription.updated":
-      case "subscription.plan_changed":
-        await handleSubscriptionUpdated(env, event, logger)
-        break
-      case "payment.succeeded":
-        await handlePaymentSucceeded(env, event, logger)
-        break
-      case "payment.failed":
-        await handlePaymentFailed(env, event, logger)
-        break
-      default:
-        logger.info("Unhandled webhook event", { type: event.type })
-    }
+    await subscriptions.apply(event, logger)
   } catch (err) {
     if (whId && claimedIdempotencyKey) {
       await delivery.markFailed(whId).catch((releaseErr) => {

@@ -1,4 +1,4 @@
-import { json } from "./cors"
+import { json } from "./response"
 
 export const MAX_DOC_NODES = 500
 export const MAX_NODE_DATA = 256_000

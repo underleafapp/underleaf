@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest"
 import { HTTPException } from "hono/http-exception"
-import { AgentDomainError } from "../../../src/contracts/errors"
+import { AgentDomainError } from "@underleaf/contracts/errors"
 import { createApiTestApp } from "../testing"
 import { Logger } from "../utils/logger"
 

@@ -1,7 +1,5 @@
 import path from "node:path"
-import type { CommandContext } from "./commands.ts"
-
-export const OPEN_FILE_CHANNEL = "open-file-request"
+import type { CommandContext } from "./command-context.ts"
 
 export function isUnderleafPath(raw: unknown): raw is string {
   return typeof raw === "string" && raw.toLowerCase().endsWith(".underleaf")

@@ -1,5 +1,5 @@
 import type { Context, Handler, Hono } from "hono"
-import type { ApiContextData } from "./context"
+import type { ApiContextData, ApiRequestContext } from "./context"
 import type { CoreEnv, AiEnv, AdminEnv, DatabaseEnv, OptionalObjectStorageEnv, OptionalPaymentsEnv, SessionStoreEnv } from "./environment"
 import type { Logger } from "../utils/logger"
 import type { Span } from "../utils/trace"
@@ -21,6 +21,7 @@ export type ApiBindings = CoreEnv &
 
 export interface ApiVariables {
   data: ApiContextData
+  requestContext: ApiRequestContext<ApiBindings>
   logger: Logger
   user: import("../utils/auth").User | null
   requestStart: number

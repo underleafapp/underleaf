@@ -1,7 +1,8 @@
 import { isDesktop } from "@/lib/desktop-env"
-import { CloudDocumentRepository } from "./cloud-document-repository"
-import { ElectronFileDocumentRepository } from "./electron-file-document-repository"
 import { isUnderleafDocumentPath } from "./electron-document-path"
+import {
+  createDocumentRepository,
+} from "./repository-factory"
 import type { DocumentRepository } from "./document-storage-types"
 import type { UnderleafDocument } from "./schema"
 import type {
@@ -20,6 +21,13 @@ export {
   type LoadDocumentV2Result,
   type SaveDocumentV2Options,
 } from "./document-storage-types"
+import { DocumentStorageError } from "./document-storage-types"
+export {
+  createDocumentRepository,
+  createDocumentRepositoryProvider,
+  type DocumentRepositoryFactoryOptions,
+  type DocumentRepositoryProvider,
+} from "./repository-factory"
 export {
   type DocumentSnapshotData,
   type DocumentVersionSnapshot,
@@ -47,14 +55,15 @@ import type {
   SaveDocumentV2Options,
 } from "./document-storage-types"
 
-// Adapters are created once. The public functions below are compatibility
-// facades for older callers; new code should select this repository once and
-// use its methods directly.
-const cloudDocumentRepository = new CloudDocumentRepository()
-const electronDocumentRepository = new ElectronFileDocumentRepository()
+/**
+ * Application composition root.  Runtime selection happens once here; all
+ * consumers receive the resulting capability and never branch on desktop
+ * state while reading or writing a document.
+ */
+export const documentRepository = createDocumentRepository()
 
 export function getDocumentRepository(): DocumentRepository {
-  return isDesktop() ? electronDocumentRepository : cloudDocumentRepository
+  return documentRepository
 }
 
 export function isLocalDocumentPath(id: string | null | undefined): id is string {
@@ -65,22 +74,24 @@ export async function loadLocalDocumentV2(
   filePath: string,
   options: LoadDocumentV2Options = {},
 ): Promise<LoadDocumentV2Result> {
-  return electronDocumentRepository.load(filePath, options)
+  return documentRepository.load(filePath, options)
 }
 
 export async function saveLocalDocumentV2(
   document: UnderleafDocument,
   options: { filePath?: string } = {},
 ): Promise<{ version: number; filePath: string }> {
-  return electronDocumentRepository.save(document, options)
+  const saved = await documentRepository.save(document, options)
+  if (!saved.filePath) throw new DocumentStorageError("Local document path was not returned")
+  return { ...saved, filePath: saved.filePath }
 }
 
 export async function deleteLocalDocumentV2(filePath: string): Promise<void> {
-  return electronDocumentRepository.deleteMany([filePath])
+  return documentRepository.deleteMany([filePath])
 }
 
 export async function loadLocalDocumentMetas(): Promise<import("./document-storage-types").DraftMeta[]> {
-  return electronDocumentRepository.listMetas()
+  return documentRepository.listMetas()
 }
 
 export async function saveDocumentV2(

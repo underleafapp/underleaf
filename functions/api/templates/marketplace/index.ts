@@ -1,9 +1,9 @@
 import { getSessionUser } from "../../utils/auth"
-import { getCorsHeaders, json } from "../../utils/cors"
+import { getCorsHeaders, json } from "../../utils/response"
 import { isRateLimited } from "../../utils/rate-limit"
 import { readJsonBody, sanitizeInt, truncate, serializedSize, MAX_MARKETPLACE_CONTENT, MAX_MARKETPLACE_PREAMBLE, MAX_MARKETPLACE_TAGS, MAX_MARKETPLACE_TAG_LENGTH, MAX_MARKETPLACE_NAME, MAX_MARKETPLACE_DESCRIPTION } from "../../utils/limits"
 import { topScoreExpression, decodeMarketplaceCursor, encodeMarketplaceCursor } from "./ranking"
-import { documentContentSchema } from "../../utils/document-validation"
+import { CONTENT_SCHEMA as documentContentSchema } from "@underleaf/document-core/schema"
 import type { CoreEnv, DatabaseEnv, SessionStoreEnv } from "../../types/environment"
 import { getLogger } from "../../types/context"
 

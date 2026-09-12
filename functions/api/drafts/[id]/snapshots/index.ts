@@ -1,8 +1,8 @@
 import { getSessionUser } from "../../../utils/auth"
-import { getCorsHeaders, json } from "../../../utils/cors"
+import { getCorsHeaders, json } from "../../../utils/response"
 import { isRateLimited } from "../../../utils/rate-limit"
 import { readJsonBody, serializedSize, MAX_SNAPSHOT_DATA, MAX_SNAPSHOTS_PER_DRAFT } from "../../../utils/limits"
-import { documentSnapshotDataSchema } from "../../../utils/document-validation"
+import { DOCUMENT_SNAPSHOT_DATA_SCHEMA as documentSnapshotDataSchema } from "@underleaf/document-core/schema"
 import type { ApiEnv } from "../../../types/environment"
 import { getLogger } from "../../../types/context"
 

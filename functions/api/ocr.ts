@@ -1,5 +1,5 @@
 import OpenAI from "openai"
-import { getCorsHeaders, json } from "./utils/cors"
+import { getCorsHeaders, json } from "./utils/response"
 import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
 import { reserveBudget, releaseBudget, settleBudget, getBudgetRetryAfter } from "./utils/budget"

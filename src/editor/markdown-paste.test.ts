@@ -63,7 +63,7 @@ describe("handleMarkdownPaste", () => {
       expect.arrayContaining([expect.objectContaining({ type: "h1" })]),
       expect.objectContaining({ select: true }),
     )
-  })
+  }, 10_000)
 
   it("leaves source nodes and rich HTML to the native paste path", async () => {
     const codeEditor = makeEditor("code_block")

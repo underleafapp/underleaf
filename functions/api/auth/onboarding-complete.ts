@@ -1,6 +1,6 @@
 import { getSessionUser } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
-import { getCorsHeaders } from "../utils/cors"
+import { getCorsHeaders } from "../utils/response"
 import type { ApiEnv } from "../types/environment"
 import { getLogger } from "../types/context"
 

@@ -5,32 +5,26 @@ import { ElectronDocumentPathService, isUnderleafDocumentPath } from "./electron
 import { KeyedOperationQueue } from "./operation-queue"
 import { ElectronSnapshotRepository, type SnapshotRepository } from "./snapshot-repository"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "./schema"
-import { migrateDocumentToCurrent } from "./migration"
 import { draftMetaFromDocument } from "./draft-meta"
 
-function parseLocalDocument(raw: string, id: string): { result: LoadDocumentV2Result; migrated: boolean; document?: UnderleafDocument } {
+function parseLocalDocument(raw: string, id: string): LoadDocumentV2Result {
   let body: unknown
   try {
     body = JSON.parse(raw)
   } catch {
-    return { result: { ok: false, reason: "invalid" }, migrated: false }
+    return { ok: false, reason: "invalid" }
   }
   if (!body || typeof body !== "object" || (body as Record<string, unknown>).version !== 2) {
-    return { result: { ok: false, reason: "legacy-format" }, migrated: false }
+    return { ok: false, reason: "legacy-format" }
   }
-  const migratedValue = migrateDocumentToCurrent(body)
-  const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(migratedValue)
+  const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(body)
   if (!parsed.success) {
     logger.warn(`[document/repository] invalid local V2 document payload for ${id}`, {
       issues: parsed.error.issues.slice(0, 5),
     })
-    return { result: { ok: false, reason: "invalid" }, migrated: false }
+    return { ok: false, reason: "invalid" }
   }
-  return {
-    result: { ok: true, document: parsed.data, cloudVersion: 1, filePath: id },
-    migrated: JSON.stringify(body) !== JSON.stringify(parsed.data),
-    document: parsed.data,
-  }
+  return { ok: true, document: parsed.data, cloudVersion: 1, filePath: id }
 }
 
 function isAbortError(error: unknown): boolean {
@@ -55,14 +49,7 @@ export class ElectronFileDocumentRepository implements DocumentRepository {
     try {
       const raw = await this.files.read(filePath)
       if (options.signal?.aborted) throw new DOMException("Document load aborted", "AbortError")
-      const parsed = parseLocalDocument(raw, filePath)
-      if (parsed.result.ok && parsed.migrated && parsed.document) {
-        // Preserve the exact source before replacing it with the canonical V2
-        // representation so interrupted migrations remain recoverable.
-        await this.files.write(this.paths.migrationBackupPath(filePath), raw)
-        await this.files.write(filePath, JSON.stringify(parsed.document, null, 2))
-      }
-      return parsed.result
+      return parseLocalDocument(raw, filePath)
     } catch (error) {
       if (isAbortError(error)) throw error
       const message = error instanceof Error ? error.message : String(error)

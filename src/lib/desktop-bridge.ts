@@ -6,6 +6,7 @@ import type {
   DesktopEventChannel,
   DesktopEventPayload,
 } from "./desktop-contract"
+import { createDesktopCapabilities, type DesktopCapabilities } from "./desktop-capabilities"
 
 function getApi(): UnderleafDesktopApi | null {
   if (!isDesktop()) return null
@@ -56,3 +57,16 @@ export async function authListenerReady(): Promise<void> {
   const api = getApi()
   if (api) await api.authListenerReady()
 }
+
+/**
+ * Feature-oriented desktop API. New code should depend on this capability
+ * surface instead of spelling IPC command or event names. The generic bridge
+ * above remains temporarily available for the editor page while that large
+ * surface is split into feature modules.
+ */
+export const desktop: DesktopCapabilities = createDesktopCapabilities({
+  invoke: (command, args) => invoke(command, args),
+  on: (channel, callback) => on(channel, callback),
+  openExternal,
+  authListenerReady,
+})

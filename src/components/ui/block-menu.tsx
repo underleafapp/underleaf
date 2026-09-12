@@ -18,7 +18,7 @@ import {
   Trash2Icon,
   TypeIcon,
   XIcon,
-} from 'lucide-react'
+} from "@/components/ui/icons"
 import { KEYS, NodeApi } from 'platejs'
 import { useEditorRef, usePluginOption } from 'platejs/react'
 import { BlockMenuPlugin, BlockSelectionPlugin } from '@platejs/selection/react'

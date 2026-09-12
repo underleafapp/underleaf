@@ -3,7 +3,7 @@ import type { Value } from "platejs"
 import { MarkdownPlugin } from "@platejs/markdown"
 
 import { createEditorCodecContext } from "./editor-codec-context"
-import { uploadWithRetry } from "@/lib/upload-service"
+import { assetService } from "@/lib/asset-service"
 import { CONTENT_SCHEMA } from "@/editor/document/schema"
 import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
 import { DocumentNodeRegistry } from "@/editor/document/node-registry"
@@ -327,7 +327,7 @@ export async function materializeMarkdownImages(
           ? node.id
           : crypto.randomUUID()
         node.id = uploadKey
-        const result = await uploadWithRetry(uploadKey, file, {
+        const result = await assetService.upload(uploadKey, file, {
           type: "draft-image",
           draftId,
           compress: true,

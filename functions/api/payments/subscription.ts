@@ -1,5 +1,5 @@
 import { getSessionUser } from "../utils/auth"
-import { getCorsHeaders } from "../utils/cors"
+import { getCorsHeaders } from "../utils/response"
 import type { ApiEnv } from "../types/environment"
 import { buildSubscriptionEntitlement } from "../usage/read-model"
 

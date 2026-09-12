@@ -1,4 +1,4 @@
-import { allD1 } from "../utils/d1"
+import { D1Repository } from "../utils/d1"
 
 export interface SessionListQuery {
   userId: string
@@ -37,17 +37,28 @@ const LIST_SESSIONS_QUERY = "SELECT id, conversation_title AS title, updated_at,
 const LIST_DRAFT_SESSIONS_QUERY = "SELECT id, conversation_title AS title, updated_at, draft_id FROM chat_sessions_v3 WHERE user_id = ? AND draft_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
 
 /** Named sessions query and row-to-API mapping for the list endpoint. */
+class SessionRepository extends D1Repository {
+  async list(query: SessionListQuery): Promise<SessionListItem[]> {
+    const statement = query.draftId
+      ? { sql: LIST_DRAFT_SESSIONS_QUERY, bindings: [query.userId, query.draftId, query.limit, query.offset] }
+      : { sql: LIST_SESSIONS_QUERY, bindings: [query.userId, query.limit, query.offset] }
+    const rows = await this.listRows(statement)
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title?.trim() || "Untitled Session",
+      updatedAt: row.updated_at * 1000,
+      ...(row.draft_id ? { draftId: row.draft_id } : {}),
+    }))
+  }
+
+  private listRows(query: { sql: string; bindings: unknown[] }): Promise<SessionListRow[]> {
+    return this.many(query, parseSessionListRow)
+  }
+}
+
 export async function listSessions(db: D1Database, query: SessionListQuery): Promise<SessionListItem[]> {
-  const statement = query.draftId
-    ? db.prepare(LIST_DRAFT_SESSIONS_QUERY).bind(query.userId, query.draftId, query.limit, query.offset)
-    : db.prepare(LIST_SESSIONS_QUERY).bind(query.userId, query.limit, query.offset)
-  const rows = await allD1(statement, parseSessionListRow)
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.title?.trim() || "Untitled Session",
-    updatedAt: row.updated_at * 1000,
-    ...(row.draft_id ? { draftId: row.draft_id } : {}),
-  }))
+  const repository = new SessionRepository(db)
+  return repository.list(query)
 }
 
 export { parseSessionListRow }

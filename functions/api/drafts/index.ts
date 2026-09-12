@@ -1,5 +1,5 @@
 import { getContextSessionUser } from "../utils/auth"
-import { getCorsHeaders, json } from "../utils/cors"
+import { getCorsHeaders, json } from "../utils/response"
 import { deleteDraftResources } from "../utils/drafts"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
 import type { DraftApiEnv } from "../types/environment"

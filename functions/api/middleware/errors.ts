@@ -1,11 +1,11 @@
 import { HTTPException } from "hono/http-exception"
 import type { ErrorHandler, NotFoundHandler } from "hono"
-import { isDomainError, type DomainError } from "../../../src/contracts/errors"
+import { isAppError, type AppError } from "@underleaf/contracts/errors"
 import { getCorsHeaders, problem } from "../utils/response"
 import type { ApiHonoEnv } from "../types/hono"
 import { traceResponse } from "./observability"
 
-function statusForDomainError(error: DomainError): number {
+function statusForDomainError(error: AppError): number {
   if (typeof error.status === "number" && error.status >= 400 && error.status <= 599) return error.status
   switch (error.code) {
     case "AUTH_REQUIRED":
@@ -66,6 +66,8 @@ function statusForDomainError(error: DomainError): number {
       return 500
     case "CONFIG_INVALID":
       return 500
+    case "DATA_ACCESS_FAILED":
+      return 503
     default:
       return 500
   }
@@ -89,7 +91,7 @@ function responseHeaders(response: Response): Record<string, string> {
 }
 
 function mapError(error: unknown): ErrorMapping {
-  if (isDomainError(error)) {
+  if (isAppError(error)) {
     return {
       status: statusForDomainError(error),
       code: error.code,
@@ -137,7 +139,7 @@ function withErrorCors(response: Response, origin: string | null): Response {
 /** Convert domain/HTTP exceptions and unknown failures at one API edge. */
 export const onError: ErrorHandler<ApiHonoEnv> = (error, c) => {
   const mapping = mapError(error)
-  if (!isDomainError(error) && !(error instanceof HTTPException)) logUnknown(error, c, mapping)
+  if (!isAppError(error) && !(error instanceof HTTPException)) logUnknown(error, c, mapping)
   // The observability middleware resumes after Hono converts the exception
   // into this response and owns the single span completion. Ending it here as
   // well produces duplicate lifecycle calls and can flush the same span twice.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ConfigDomainError } from '../../src/contracts/errors';
+import { ConfigDomainError } from '@underleaf/contracts/errors';
 import { readWorkerConfig } from './runtime-config';
 
 describe('Worker runtime configuration contract', () => {

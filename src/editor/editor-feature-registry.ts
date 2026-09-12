@@ -2,6 +2,7 @@ import {
   NODE_DEFINITION_REGISTRY,
   type CanonicalNodeType,
 } from "./document/node-definition-registry"
+import { EDITOR_FEATURE_DESCRIPTORS } from "./editor-feature-descriptors"
 
 export interface EditorFeatureManifest {
   id: string
@@ -62,41 +63,17 @@ function runtimeFeature(
  * absent so importing the manifest cannot pull a browser editor into Worker
  * or schema consumers, and so interactive/static registries cannot cycle.
  */
-export const EDITOR_FEATURE_MANIFESTS: readonly EditorFeatureManifest[] = Object.freeze([
-  runtimeFeature("block-selection", { interactiveOnly: true }),
-  runtimeFeature("history", { interactiveOnly: true }),
-
-  nodeFeature("basic-blocks"),
-  nodeFeature("code-block"),
-  nodeFeature("table"),
-  nodeFeature("toggle"),
-  nodeFeature("toc"),
-  nodeFeature("media"),
-  nodeFeature("callout"),
-  nodeFeature("column"),
-  nodeFeature("math"),
-  nodeFeature("date"),
-  nodeFeature("link"),
-  nodeFeature("page-break"),
-  nodeFeature("custom:mermaid"),
-  nodeFeature("custom:drawing"),
-  nodeFeature("custom:barchart"),
-
-  runtimeFeature("basic-marks"),
-  runtimeFeature("font"),
-  nodeFeature("list"),
-  runtimeFeature("align"),
-  runtimeFeature("line-height"),
-  runtimeFeature("indent", { interactiveOnly: true }),
-  runtimeFeature("slash", { interactiveOnly: true }),
-  runtimeFeature("autoformat", { interactiveOnly: true }),
-  runtimeFeature("dnd", { interactiveOnly: true }),
-  runtimeFeature("exit-break", { interactiveOnly: true }),
-  runtimeFeature("trailing-block", { interactiveOnly: true }),
-  runtimeFeature("markdown", { staticOnly: true }),
-  nodeFeature("footnote"),
-  runtimeFeature("floating-toolbar", { interactiveOnly: true }),
-])
+export const EDITOR_FEATURE_MANIFESTS: readonly EditorFeatureManifest[] = Object.freeze(
+  EDITOR_FEATURE_DESCRIPTORS.map((descriptor) => {
+    const nodeTypes = nodeTypesForFeature(descriptor.id)
+    return nodeTypes.length > 0
+      ? nodeFeature(descriptor.id)
+      : runtimeFeature(descriptor.id, {
+        ...(descriptor.interactiveOnly ? { interactiveOnly: true } : {}),
+        ...(descriptor.staticOnly ? { staticOnly: true } : {}),
+      })
+  }),
+)
 
 /** Compatibility name for callers that need the ordered feature manifest. */
 export const EDITOR_FEATURE_REGISTRY = EDITOR_FEATURE_MANIFESTS

@@ -1,10 +1,9 @@
 import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
-import { getCorsHeaders, json } from "./utils/cors"
+import { getCorsHeaders, json } from "./utils/response"
 import { readJsonBody, truncate, serializedSize, MAX_AI_NODES, MAX_AI_NODE_DATA, MAX_ERROR_TEXT } from "./utils/limits"
 import { runAiChain, NoAiServiceConfiguredError } from "./utils/ai-chain"
-import { documentContentSchema } from "./utils/document-validation"
-import type { DocumentContent } from "./utils/document-validation"
+import { CONTENT_SCHEMA as documentContentSchema, type DocumentContent } from "@underleaf/document-core/schema"
 import type { AiEnv, ApiEnv } from "./types/environment"
 import { getLogger } from "./types/context"
 

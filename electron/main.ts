@@ -15,38 +15,28 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { createCodeRunManager } from "./code-run.ts"
 import {
-  PathAuthorizer,
-  type CommandContext,
-  type DialogPort,
-  type FileSystemPort,
-  type MenuPort,
-  type NotifierPort,
-  type OpenFilePort,
-  type PtyPort,
-  type RecentsPort,
-  type SystemPort,
-  type UpdaterPort,
-  type WindowPort,
   DEFAULT_ACCENT,
   normalizeAccentColor,
-} from "./commands.ts"
+} from "./commands/appearance.ts"
+import { PathAuthorizer, type CommandContext, type DialogPort, type FileSystemPort, type MenuPort, type NotifierPort, type OpenFilePort, type PtyPort, type RecentsPort, type SystemPort, type UpdaterPort, type WindowPort } from "./command-context.ts"
 import { buildMenuTemplate } from "./menu.ts"
 import { registerIpcHandlers } from "./ipc.ts"
 import { patchApiCors } from "./cors-patch.ts"
 import { createPtyPort, type PtyLike } from "./pty-session.ts"
 import type { TrayLike } from "./tray.ts"
 import { setupSystemTray as wireSystemTray } from "./tray-wiring.ts"
-import { OPEN_FILE_CHANNEL, openFilePath } from "./open-file.ts"
+import { openFilePath } from "./open-file.ts"
 import { DEEP_LINK_PROTOCOL } from "./url-scheme.ts"
 import { buildContextMenuTemplate } from "./context-menu.ts"
 import { externalHttpUrl, isTrustedRendererNavigation } from "./navigation.ts"
-import { DESKTOP_AUTH_LISTENER_READY_CHANNEL } from "./ipc-contract.ts"
+import { DESKTOP_AUTH_LISTENER_READY_CHANNEL } from "../src/lib/desktop-contract.ts"
 import { createUpdaterPort, configureUpdater as configureNativeUpdater } from "./updater.ts"
 import { createRecentsStore } from "./recents.ts"
 import { createDeepLinkRouter } from "./deep-link-router.ts"
 import { createCodeRunService } from "./code-run-service.ts"
 import { createCapabilityFileService } from "./file-service.ts"
 import { createBrowserWindowFactory, type DesktopWindow } from "./window-factory.ts"
+import { createRendererEventPort } from "./renderer-events.ts"
 
 // Name the app properly for the About panel / macOS menu (affects userData
 // path: ~/Library/Application Support/Underleaf). Must run before ready.
@@ -69,6 +59,8 @@ const pendingOpenFiles: string[] = []
 const pendingRendererFiles: string[] = []
 const pendingMenuActions: string[] = []
 let authListenerReady = false
+
+const rendererEvents = createRendererEventPort(() => mainWindow?.webContents ?? null)
 
 const fsPort: FileSystemPort = {
   readFileText: (filePath) => fsp.readFile(filePath, "utf8"),
@@ -188,7 +180,7 @@ function createLazyPtyPort(): PtyPort {
           env: { ...process.env, TERM: "xterm-256color" },
         }) as PtyLike,
         systemPort.shell,
-        (channel, payload) => mainWindow?.webContents.send(channel, payload),
+        (channel, payload) => rendererEvents.send(channel, payload),
       )
       port.start()
     },
@@ -259,7 +251,7 @@ const openFilePort: OpenFilePort = {
       pendingRendererFiles.push(filePath)
       return
     }
-    mainWindow.webContents.send(OPEN_FILE_CHANNEL, filePath)
+    rendererEvents.send("open-file-request", filePath)
   },
 }
 
@@ -271,7 +263,7 @@ function sendMenuAction(action: string): void {
     pendingMenuActions.push(action)
     return
   }
-  mainWindow.webContents.send("menu-action", action)
+  rendererEvents.send("menu-action", action)
 }
 
 async function processOpenPath(raw: unknown, opts: { trust: boolean }): Promise<void> {
@@ -289,7 +281,7 @@ const deepLinkRouter = createDeepLinkRouter({
   showAndFocus: () => windowPort.showAndFocus(),
   openPath: (filePath) => processOpenPath(filePath, { trust: false }),
   sendMenuAction,
-  sendAuth: (callback) => mainWindow?.webContents.send("auth-complete", callback),
+  sendAuth: (callback) => rendererEvents.send("auth-complete", callback),
 })
 
 function findArgvTarget(argv: string[]): string | null {
@@ -359,8 +351,8 @@ const createWindow = createBrowserWindowFactory({
     mainWindow = window as unknown as BrowserWindow
     rendererReady = true
     console.info(`[main] editor-renderer-ready ${Math.round(performance.now() - appStartTime)}ms`)
-    for (const filePath of pendingRendererFiles.splice(0)) mainWindow?.webContents.send(OPEN_FILE_CHANNEL, filePath)
-    for (const action of pendingMenuActions.splice(0)) mainWindow?.webContents.send("menu-action", action)
+    for (const filePath of pendingRendererFiles.splice(0)) rendererEvents.send("open-file-request", filePath)
+    for (const action of pendingMenuActions.splice(0)) rendererEvents.send("menu-action", action)
     deepLinkRouter.drain()
   },
   onClosed: (window) => {
@@ -424,7 +416,7 @@ if (!hasSingleInstanceLock) {
       pty: ptyPort,
       runs: createCodeRunManager(),
       codeRuns: createCodeRunService(),
-      send: (channel, payload) => mainWindow?.webContents.send(channel, payload),
+      send: (channel, payload) => rendererEvents.send(channel, payload),
       updater: updaterPort,
       theme: {
         setThemeSource: (theme) => {

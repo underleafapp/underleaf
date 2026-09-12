@@ -25,6 +25,7 @@ vi.mock("@platejs/math/react", async () => {
 vi.mock("react-tweet", () => ({ Tweet: () => null, EmbeddedTweet: () => null }))
 
 import { composeEditorKit } from "./editor-feature"
+import { EDITOR_FEATURE_DESCRIPTORS } from "./editor-feature-descriptors"
 import {
   EDITOR_FEATURE_MANIFESTS,
   findEditorFeatureParityIssues,
@@ -38,6 +39,12 @@ const keys = (plugins: readonly unknown[]) => plugins.map((plugin) => {
 })
 
 describe("editor feature registry", () => {
+  it("derives manifest order from the runtime-neutral descriptor list", () => {
+    expect(EDITOR_FEATURE_MANIFESTS.map((feature) => feature.id)).toEqual(
+      EDITOR_FEATURE_DESCRIPTORS.map((feature) => feature.id),
+    )
+  })
+
   it("covers every canonical node on both runtime surfaces", () => {
     const interactiveById = new Map(INTERACTIVE_EDITOR_FEATURE_REGISTRY.map((feature) => [feature.id, feature]))
     const staticById = new Map(STATIC_EDITOR_FEATURE_REGISTRY.map((feature) => [feature.id, feature]))

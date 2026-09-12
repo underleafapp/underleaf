@@ -9,6 +9,15 @@ vi.mock("@/lib/desktop-env", () => ({
 
 vi.mock("@/lib/desktop-bridge", () => ({
   invoke: (command: string, args?: Record<string, unknown>) => invokeMock(command, args),
+  desktop: {
+    files: {
+      read: (path: string) => invokeMock("read_underleaf_file", { path }),
+      write: (path: string, data: string) => invokeMock("write_underleaf_file", { path, data }),
+      list: (path: string) => invokeMock("list_directory", { path }),
+      documentsDirectory: () => invokeMock("get_documents_dir"),
+      delete: (path: string) => invokeMock("delete_file", { path }),
+    },
+  },
 }))
 
 import {
@@ -45,7 +54,7 @@ describe("desktop document storage", () => {
     expect(invokeMock).toHaveBeenCalledWith("read_underleaf_file", { path: filePath })
   })
 
-  it("snapshots and upgrades a local pre-revision document before opening it", async () => {
+  it("rejects a local document from a previous schema revision", async () => {
     const filePath = "/Users/test/Documents/Underleaf/legacy-v2.underleaf"
     const legacy = {
       ...document,
@@ -56,15 +65,8 @@ describe("desktop document storage", () => {
 
     const result = await loadDocumentV2(filePath)
 
-    expect(result).toMatchObject({ ok: true, document: { schemaRevision: 2, content: [{ type: "p" }] } })
-    expect(invokeMock).toHaveBeenCalledWith("write_underleaf_file", {
-      path: `${filePath}.schema-1.backup`,
-      data: JSON.stringify(legacy),
-    })
-    expect(invokeMock).toHaveBeenCalledWith("write_underleaf_file", expect.objectContaining({
-      path: filePath,
-      data: expect.stringContaining('"schemaRevision": 2'),
-    }))
+    expect(result).toEqual({ ok: false, reason: "invalid" })
+    expect(invokeMock).not.toHaveBeenCalledWith("write_underleaf_file", expect.anything())
   })
 
   it("reports malformed native documents as invalid", async () => {
