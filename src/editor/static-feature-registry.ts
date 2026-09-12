@@ -19,33 +19,41 @@ import { BaseToggleKit } from "@/components/editor/plugins/toggle-base-kit"
 import { BasePageBreakKit } from "@/components/editor/plugins/page-break-base-kit"
 
 import { DocumentNodeRegistry } from "./document/node-registry"
-import { defineSurfaceFeature } from "./editor-feature-surface"
+import {
+  createSurfaceFeatureRegistry,
+  type SurfaceFeaturePluginBindings,
+} from "./editor-feature-surface"
 
-const customFeatures = DocumentNodeRegistry.map((node) =>
-  defineSurfaceFeature(`custom:${node.type}`, "static", node.staticKit),
+const customFeatureBindings = Object.fromEntries(
+  DocumentNodeRegistry.map((node) => [`custom:${node.type}`, node.staticKit]),
+) as SurfaceFeaturePluginBindings
+
+/** Static package bindings projected through the canonical descriptor order. */
+const staticFeatureBindings: SurfaceFeaturePluginBindings = {
+  "basic-blocks": BaseBasicBlocksKit,
+  "code-block": BaseCodeBlockKit,
+  table: BaseTableKit,
+  toggle: BaseToggleKit,
+  toc: BaseTocKit,
+  media: BaseMediaKit,
+  callout: BaseCalloutKit,
+  column: BaseColumnKit,
+  math: BaseMathKit,
+  date: BaseDateKit,
+  link: BaseLinkKit,
+  "page-break": BasePageBreakKit,
+  ...customFeatureBindings,
+  "basic-marks": BaseBasicMarksKit,
+  font: BaseFontKit,
+  list: BaseListKit,
+  align: BaseAlignKit,
+  "line-height": BaseLineHeightKit,
+  markdown: MarkdownKit,
+  footnote: BaseFootnoteKit,
+}
+
+/** Static feature registrations in descriptor-defined order. */
+export const STATIC_EDITOR_FEATURE_REGISTRY = createSurfaceFeatureRegistry(
+  "static",
+  staticFeatureBindings,
 )
-
-/** Ordered static feature registrations for codecs and read-only surfaces. */
-export const STATIC_EDITOR_FEATURE_REGISTRY = Object.freeze([
-  defineSurfaceFeature("basic-blocks", "static", BaseBasicBlocksKit),
-  defineSurfaceFeature("code-block", "static", BaseCodeBlockKit),
-  defineSurfaceFeature("table", "static", BaseTableKit),
-  defineSurfaceFeature("toggle", "static", BaseToggleKit),
-  defineSurfaceFeature("toc", "static", BaseTocKit),
-  defineSurfaceFeature("media", "static", BaseMediaKit),
-  defineSurfaceFeature("callout", "static", BaseCalloutKit),
-  defineSurfaceFeature("column", "static", BaseColumnKit),
-  defineSurfaceFeature("math", "static", BaseMathKit),
-  defineSurfaceFeature("date", "static", BaseDateKit),
-  defineSurfaceFeature("link", "static", BaseLinkKit),
-  defineSurfaceFeature("page-break", "static", BasePageBreakKit),
-  ...customFeatures,
-  defineSurfaceFeature("basic-marks", "static", BaseBasicMarksKit),
-  defineSurfaceFeature("font", "static", BaseFontKit),
-  defineSurfaceFeature("list", "static", BaseListKit),
-  defineSurfaceFeature("align", "static", BaseAlignKit),
-  defineSurfaceFeature("line-height", "static", BaseLineHeightKit),
-  defineSurfaceFeature("markdown", "static", MarkdownKit),
-  defineSurfaceFeature("footnote", "static", BaseFootnoteKit),
-])
-

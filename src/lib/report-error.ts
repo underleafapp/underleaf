@@ -1,4 +1,5 @@
 import { logger } from "@/lib/client-logger"
+import { apiBeacon, apiJson } from "@/lib/api-client"
 
 export interface ErrorReport {
   message: string
@@ -106,18 +107,10 @@ function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
 
   captureSentryExceptionDeferred(toError(body), { componentStack: body.componentStack })
 
-  if (navigator.sendBeacon) {
-    navigator.sendBeacon("/api/log-error", JSON.stringify(payload))
-  } else {
-    fetch("/api/log-error", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      keepalive: true,
-    }).catch(() => {
-      if (import.meta.env.DEV) console.warn("[reportError] fetch failed")
-    })
-  }
+  if (apiBeacon("/api/log-error", payload)) return
+  void apiJson("/api/log-error", payload, { keepalive: true }).catch(() => {
+    if (import.meta.env.DEV) console.warn("[reportError] fetch failed")
+  })
 }
 
 export function reportError(error: Error, componentStack?: string) {

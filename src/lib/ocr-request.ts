@@ -1,6 +1,7 @@
 import ky from "ky"
 import { getApiUrl } from "@/lib/api-url"
 import { isDesktop } from "@/lib/desktop-env"
+import { ocrResponseSchema } from "@/contracts/api"
 
 const OCR_MAX_RETRIES = 2
 const OCR_BASE_DELAY_MS = 1_000
@@ -37,18 +38,20 @@ export interface OcrRequestOptions {
 
 /** Returns null for a rejected request, malformed JSON, or a non-2xx response. */
 export async function postOcr<T>(file: Blob, options: OcrRequestOptions = {}): Promise<T | null> {
-  const body = new FormData()
+  const formData = new FormData()
   const filename = file instanceof File && file.name ? file.name : "page.png"
-  body.append("file", file, filename)
-  if (options.mode) body.append("mode", options.mode)
+  formData.append("file", file, filename)
+  if (options.mode) formData.append("mode", options.mode)
 
   try {
     const response = await ocrClient.post(getApiUrl("/api/ocr"), {
-      body,
+      body: formData,
       signal: options.signal,
       credentials: isDesktop() ? "include" : "same-origin",
     })
-    return await response.json() as T
+    const body: unknown = await response.json()
+    const parsed = ocrResponseSchema.safeParse(body)
+    return parsed.success ? parsed.data as T : null
   } catch {
     return null
   }

@@ -1,6 +1,5 @@
-import { getApiUrl } from "@/lib/api-url"
-import { isDesktop } from "@/lib/desktop-env"
 import { createSessionStoragePort, createStoragePort, type StoragePort } from "@/lib/browser-ports"
+import { apiClient } from "@/lib/api-client"
 
 const TOUR_COMPLETED_KEY = "underleaf:tour-completed"
 const NEW_SIGNUP_PENDING_KEY = "underleaf:new-signup-pending"
@@ -72,10 +71,7 @@ export function consumeNewSignupPending(storage?: StoragePort): boolean {
  */
 export function persistTourCompletion(user?: { onboarding_completed_at?: number | null } | null): void {
   if (!user || user.onboarding_completed_at) return
-  fetch(getApiUrl("/api/auth/onboarding-complete"), {
-    method: "POST",
-    credentials: isDesktop() ? "include" : "same-origin",
-  }).catch(() => {})
+  apiClient.auth.completeOnboarding().catch(() => {})
 }
 
 /**

@@ -96,7 +96,8 @@ async function withSaveRetry<T>(request: () => Promise<T>, keepalive: boolean, s
     } catch (error) {
       lastError = error
       if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) throw error
-      if (error instanceof ApiError && (error.status < 500 || error.code === "MALFORMED_RESPONSE")) throw error
+      if (error instanceof ApiError && error.code === "MALFORMED_RESPONSE") throw error
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) throw error
       if (attempt + 1 < attempts) await waitForRetry(200 * (attempt + 1), signal)
     }
   }

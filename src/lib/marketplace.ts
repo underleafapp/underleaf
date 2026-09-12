@@ -1,8 +1,7 @@
 import type { TemplateDefinition } from "@/types/template"
-import { getApiUrl } from "@/lib/api-url"
+import { apiClient, ApiError, type ApiRequestOptions } from "@/lib/api-client"
 import { useAuthStore } from "@/lib/auth-store"
 import { getUserId } from "@/lib/utils"
-import { isDesktop } from "@/lib/desktop-env"
 
 export interface MarketplaceListParams {
   category?: string
@@ -30,29 +29,22 @@ function apiHeaders(): Record<string, string> {
   }
 }
 
+function requestOptions(): ApiRequestOptions {
+  return { headers: apiHeaders() }
+}
+
 export async function listMarketplaceTemplates(
   params: MarketplaceListParams = {}
 ): Promise<MarketplaceListResult> {
-  const url = new URL(getApiUrl("/api/templates/marketplace"))
-  if (params.category) url.searchParams.set("category", params.category)
-  if (params.sort) url.searchParams.set("sort", params.sort)
-  if (params.search) url.searchParams.set("search", params.search)
-  if (params.cursor) url.searchParams.set("cursor", params.cursor)
-  if (params.limit) url.searchParams.set("limit", String(params.limit))
-
-  const res = await fetch(url.toString(), {
-    headers: apiHeaders(),
-    credentials: isDesktop() ? "include" : "same-origin",
-  })
-
-  if (!res.ok) {
-    let body: Record<string, unknown> | undefined
-    try { body = await res.json() as Record<string, unknown> } catch {}
-    throw new Error(body?.error ? String(body.error) : `Failed to load marketplace templates (${res.status})`)
-  }
-  const data = (await res.json()) as {
-    templates: Record<string, unknown>[]
-    nextCursor: string | null
+  let data: { templates: Record<string, unknown>[]; nextCursor: string | null }
+  try {
+    data = await apiClient.templates.marketplace.list(params, requestOptions())
+  } catch (error) {
+    if (error instanceof ApiError && error.status > 0 && !error.message.startsWith("Request failed")) throw error
+    if (error instanceof ApiError && error.status > 0) {
+      throw new Error(`Failed to load marketplace templates (${error.status})`, { cause: error })
+    }
+    throw error
   }
   return {
     templates: data.templates.map(normalizeMarketplaceTemplate),
@@ -63,17 +55,13 @@ export async function listMarketplaceTemplates(
 export async function getMarketplaceTemplate(
   id: string
 ): Promise<{ template: TemplateDefinition; hasUpvoted: boolean }> {
-  const res = await fetch(getApiUrl(`/api/templates/marketplace/${id}`), {
-    headers: apiHeaders(),
-    credentials: isDesktop() ? "include" : "same-origin",
-  })
-  if (!res.ok) {
-    if (res.status === 404) throw new Error("Template not found")
-    throw new Error("Failed to load template")
-  }
-  const data = (await res.json()) as {
-    template: Record<string, unknown>
-    hasUpvoted: boolean
+  let data: { template: Record<string, unknown>; hasUpvoted: boolean }
+  try {
+    data = await apiClient.templates.marketplace.get(id, requestOptions())
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) throw new Error("Template not found", { cause: error })
+    if (error instanceof ApiError) throw new Error("Failed to load template", { cause: error })
+    throw error
   }
   return {
     template: normalizeMarketplaceTemplate(data.template),
@@ -84,11 +72,8 @@ export async function getMarketplaceTemplate(
 export async function publishMarketplaceTemplate(
   template: TemplateDefinition
 ): Promise<void> {
-  const res = await fetch(getApiUrl("/api/templates/marketplace"), {
-    method: "POST",
-    headers: apiHeaders(),
-    credentials: isDesktop() ? "include" : "same-origin",
-    body: JSON.stringify({
+  try {
+    await apiClient.templates.marketplace.publish({
       id: template.id,
       name: template.name,
       description: template.description,
@@ -99,42 +84,39 @@ export async function publishMarketplaceTemplate(
       styleDefaults: template.styleDefaults,
       preamble: template.preamble,
       tags: template.tags,
-    }),
-  })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    if (res.status === 403) {
-      throw new Error((body as any).error || "Publishing requires a Premium plan")
+    }, requestOptions())
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 403) {
+        throw new Error(error.message.startsWith("Request failed") ? "Publishing requires a Premium plan" : error.message, { cause: error })
+      }
+      throw new Error(error.message.startsWith("Request failed") ? "Failed to publish template" : error.message, { cause: error })
     }
-    throw new Error((body as any).error || "Failed to publish template")
+    throw error
   }
 }
 
 export async function deleteMarketplaceTemplate(id: string): Promise<void> {
-  const res = await fetch(getApiUrl(`/api/templates/marketplace/${id}`), {
-    method: "DELETE",
-    headers: apiHeaders(),
-    credentials: isDesktop() ? "include" : "same-origin",
-  })
-  if (!res.ok && res.status !== 404) {
-    throw new Error("Failed to delete marketplace template")
+  try {
+    await apiClient.templates.marketplace.remove(id, requestOptions())
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return
+    if (error instanceof ApiError) throw new Error("Failed to delete marketplace template", { cause: error })
+    throw error
   }
 }
 
 export async function toggleUpvote(
   id: string
 ): Promise<{ upvoted: boolean; upvotes: number }> {
-  const res = await fetch(getApiUrl(`/api/templates/marketplace/${id}/upvote`), {
-    method: "POST",
-    headers: apiHeaders(),
-    credentials: isDesktop() ? "include" : "same-origin",
-  })
-  if (!res.ok) {
-    let body: Record<string, unknown> | undefined
-    try { body = await res.json() as Record<string, unknown> } catch {}
-    throw new Error(body?.error ? String(body.error) : "Failed to toggle upvote")
+  try {
+    return await apiClient.templates.marketplace.upvote(id, requestOptions())
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw new Error(error.message.startsWith("Request failed") ? "Failed to toggle upvote" : error.message, { cause: error })
+    }
+    throw error
   }
-  return (await res.json()) as { upvoted: boolean; upvotes: number }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -154,25 +136,30 @@ export function normalizeMarketplaceTemplate(raw: Record<string, unknown>): Temp
     ? parsedTags
     : []
 
+  const categories = ["blank", "academic", "report", "technical", "custom"] as const
+  const category = categories.includes(raw.category as typeof categories[number])
+    ? raw.category as TemplateDefinition["category"]
+    : "custom"
+
   return {
-    id: raw.id as string,
-    name: raw.name as string,
-    description: (raw.description as string) ?? "",
-    category: (raw.category as string) as TemplateDefinition["category"],
-    icon: (raw.icon as string) ?? undefined,
+    id: typeof raw.id === "string" ? raw.id : "",
+    name: typeof raw.name === "string" ? raw.name : "Untitled template",
+    description: typeof raw.description === "string" ? raw.description : "",
+    category,
+    icon: typeof raw.icon === "string" ? raw.icon : undefined,
     content: content as TemplateDefinition["content"],
     pdfDefaults,
     styleDefaults,
-    preamble: (raw.preamble as string) ?? undefined,
+    preamble: typeof raw.preamble === "string" ? raw.preamble : undefined,
     tags,
     featured: (raw.featured as number) === 1,
-    upvotes: (raw.upvotes as number) ?? 0,
-    hasUpvoted: (raw.hasUpvoted as boolean) ?? false,
-    usageCount: (raw.usage_count as number) ?? 0,
+    upvotes: typeof raw.upvotes === "number" ? raw.upvotes : 0,
+    hasUpvoted: typeof raw.hasUpvoted === "boolean" ? raw.hasUpvoted : false,
+    usageCount: typeof raw.usage_count === "number" ? raw.usage_count : 0,
     author: {
-      id: raw.author_id as string,
-      name: (raw.author_name as string) ?? "Anonymous",
-      avatar: (raw.author_avatar as string) ?? null,
+      id: typeof raw.author_id === "string" ? raw.author_id : "",
+      name: typeof raw.author_name === "string" ? raw.author_name : "Anonymous",
+      avatar: typeof raw.author_avatar === "string" ? raw.author_avatar : null,
     },
     createdAt: raw.created_at ? String(raw.created_at) : undefined,
     updatedAt: raw.updated_at ? String(raw.updated_at) : undefined,
