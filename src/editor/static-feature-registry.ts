@@ -1,7 +1,7 @@
 import { BaseAlignKit } from "@/components/editor/plugins/align-base-kit"
 import { BaseBasicBlocksKit } from "@/components/editor/plugins/basic-blocks-base-kit"
 import { BaseBasicMarksKit } from "@/components/editor/plugins/basic-marks-base-kit"
-import { BaseCalloutKit } from "@/components/editor/plugins/callout-base-kit"
+import { createStaticCalloutKit } from "@/editor/features/callout/callout-static"
 import { BaseCodeBlockKit } from "@/components/editor/plugins/code-block-base-kit"
 import { BaseColumnKit } from "@/components/editor/plugins/column-base-kit"
 import { BaseDateKit } from "@/components/editor/plugins/date-base-kit"
@@ -36,7 +36,7 @@ const staticFeatureBindings: SurfaceFeaturePluginBindings = {
   toggle: BaseToggleKit,
   toc: BaseTocKit,
   media: BaseMediaKit,
-  callout: BaseCalloutKit,
+  callout: createStaticCalloutKit(),
   column: BaseColumnKit,
   math: BaseMathKit,
   date: BaseDateKit,

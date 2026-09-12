@@ -1,98 +1,57 @@
 {
-  "version": 1,
+  "version": 2,
   "defaultMaxLines": 500,
   "moduleSizeExceptions": {
-    "electron/main.ts": {
-      "maxLines": 659
-    },
-    "functions/api/agent/index.ts": {
-      "maxLines": 604
-    },
     "functions/api/agent/messages.ts": {
       "maxLines": 635
     },
-    "functions/api/agent/model.ts": {
-      "maxLines": 1221
-    },
     "functions/api/agent/run-agent.ts": {
-      "maxLines": 1283
-    },
-    "functions/api/agent/tools.ts": {
-      "maxLines": 556
+      "maxLines": 1016
     },
     "functions/api/agent/turns.ts": {
-      "maxLines": 759
+      "maxLines": 731
     },
     "functions/api/ocr.ts": {
       "maxLines": 507
     },
-    "functions/api/payments/webhook-utils.ts": {
-      "maxLines": 614
-    },
-    "src/components/agent-chat.tsx": {
-      "maxLines": 1603
-    },
     "src/components/agent-controller.ts": {
-      "maxLines": 601
-    },
-    "src/features/document-workspace/blocks-panel.tsx": {
-      "maxLines": 667
+      "maxLines": 591
     },
     "src/components/chat-input.tsx": {
-      "maxLines": 858
+      "maxLines": 637
     },
     "src/components/document-editor-page.tsx": {
-      "maxLines": 784
-    },
-    "src/features/exports/export-dialog.tsx": {
-      "maxLines": 893
+      "maxLines": 717
     },
     "src/components/inline-ai.tsx": {
-      "maxLines": 667
+      "maxLines": 652
     },
     "src/components/ui/block-draggable.tsx": {
       "maxLines": 592
     },
     "src/components/ui/font-color-toolbar-button.tsx": {
-      "maxLines": 982
-    },
-    "src/components/ui/table-icons.tsx": {
-      "maxLines": 862
+      "maxLines": 529
     },
     "src/components/ui/table-node.tsx": {
-      "maxLines": 1460
+      "maxLines": 1385
     },
-    "src/editor/document/storage.ts": {
-      "maxLines": 653
+    "src/features/document-workspace/blocks-panel.tsx": {
+      "maxLines": 667
     },
-    "src/editor/document/use-document.ts": {
-      "maxLines": 685
-    },
-    "src/editor/export/typst/serialize-node.ts": {
-      "maxLines": 810
+    "src/features/exports/export-dialog.tsx": {
+      "maxLines": 885
     },
     "src/hooks/use-agent-queue.ts": {
-      "maxLines": 729
+      "maxLines": 727
     },
     "src/lib/import-model.ts": {
       "maxLines": 572
     },
     "src/lib/typst.ts": {
       "maxLines": 626
-    },
-    "src/routes/home.tsx": {
-      "maxLines": 1462
-    },
-    "src/routes/settings.tsx": {
-      "maxLines": 772
     }
   },
-  "importCycleExceptions": [
-    [
-      "src/editor/export/typst/types.ts",
-      "src/lib/compile-errors.ts"
-    ]
-  ],
+  "importCycleExceptions": [],
   "forbiddenImportExceptions": [
     {
       "from": "src/lib/blog-content.ts",
@@ -122,19 +81,163 @@
       "rule": "renderer-generic-ipc"
     }
   ],
+  "sourcePolicyCounts": {
+    "electron/commands/code.ts": {
+      "electron-raw-ipc-channel": 2
+    },
+    "electron/main.ts": {
+      "electron-raw-ipc-channel": 5
+    },
+    "functions/api/admin/cleanup-draft-versions.ts": {
+      "server-direct-storage-binding": 3
+    },
+    "functions/api/admin/reindex-v2.ts": {
+      "server-direct-storage-binding": 5
+    },
+    "functions/api/auth/callback.ts": {
+      "server-direct-storage-binding": 5
+    },
+    "functions/api/auth/delete-account.ts": {
+      "server-direct-storage-binding": 8
+    },
+    "functions/api/auth/desktop-exchange.ts": {
+      "server-direct-storage-binding": 4
+    },
+    "functions/api/auth/google.ts": {
+      "server-direct-storage-binding": 2
+    },
+    "functions/api/auth/native.ts": {
+      "server-direct-storage-binding": 2
+    },
+    "functions/api/auth/onboarding-complete.ts": {
+      "server-direct-storage-binding": 2
+    },
+    "functions/api/auth/signout.ts": {
+      "server-direct-storage-binding": 2
+    },
+    "functions/api/drafts/[id].ts": {
+      "server-direct-storage-binding": 18
+    },
+    "functions/api/drafts/[id]/snapshots/index.ts": {
+      "server-direct-storage-binding": 9
+    },
+    "functions/api/drafts/index.ts": {
+      "server-direct-storage-binding": 7
+    },
+    "functions/api/drafts/metadata.ts": {
+      "server-direct-storage-binding": 4
+    },
+    "functions/api/exports/docx.ts": {
+      "server-direct-storage-binding": 2
+    },
+    "functions/api/fix-with-ai.ts": {
+      "server-direct-storage-binding": 1
+    },
+    "functions/api/inline-ai.ts": {
+      "server-direct-storage-binding": 1
+    },
+    "functions/api/log-error.ts": {
+      "server-direct-storage-binding": 1
+    },
+    "functions/api/log-vitals.ts": {
+      "server-direct-storage-binding": 1
+    },
+    "functions/api/log.ts": {
+      "server-direct-storage-binding": 1
+    },
+    "functions/api/middleware/auth.ts": {
+      "server-direct-storage-binding": 2
+    },
+    "functions/api/middleware/observability.ts": {
+      "server-direct-storage-binding": 2
+    },
+    "functions/api/middleware/rate-limit.ts": {
+      "server-direct-storage-binding": 2
+    },
+    "functions/api/ocr.ts": {
+      "server-direct-storage-binding": 1
+    },
+    "functions/api/payments/create-checkout.ts": {
+      "server-direct-storage-binding": 3
+    },
+    "functions/api/payments/portal.ts": {
+      "server-direct-storage-binding": 4
+    },
+    "functions/api/payments/subscription.ts": {
+      "server-direct-storage-binding": 3
+    },
+    "functions/api/payments/webhook-repository.ts": {
+      "server-direct-storage-binding": 4
+    },
+    "functions/api/payments/webhook-utils.ts": {
+      "server-direct-storage-binding": 20
+    },
+    "functions/api/payments/webhook.ts": {
+      "server-direct-storage-binding": 1
+    },
+    "functions/api/sessions/[id].ts": {
+      "server-direct-storage-binding": 9
+    },
+    "functions/api/sessions/[id]/queue/[submissionId].ts": {
+      "server-direct-storage-binding": 6
+    },
+    "functions/api/sessions/[id]/queue/index.ts": {
+      "server-direct-storage-binding": 4
+    },
+    "functions/api/sessions/[id]/queue/reorder.ts": {
+      "server-direct-storage-binding": 2
+    },
+    "functions/api/sessions/[id]/turns/[turnId].ts": {
+      "server-direct-storage-binding": 9
+    },
+    "functions/api/sessions/index.ts": {
+      "server-direct-storage-binding": 2
+    },
+    "functions/api/telemetry/handlers.ts": {
+      "server-direct-storage-binding": 6
+    },
+    "functions/api/templates/[id].ts": {
+      "server-direct-storage-binding": 3
+    },
+    "functions/api/templates/index.ts": {
+      "server-direct-storage-binding": 5
+    },
+    "functions/api/templates/marketplace/[id]/index.ts": {
+      "server-direct-storage-binding": 7
+    },
+    "functions/api/templates/marketplace/[id]/upvote.ts": {
+      "server-direct-storage-binding": 11
+    },
+    "functions/api/templates/marketplace/index.ts": {
+      "server-direct-storage-binding": 4
+    },
+    "functions/api/title.ts": {
+      "server-direct-storage-binding": 1
+    },
+    "functions/api/uploads/[key].ts": {
+      "server-direct-storage-binding": 11
+    },
+    "functions/api/usage/history.ts": {
+      "server-direct-storage-binding": 2
+    },
+    "functions/updates/[file].ts": {
+      "server-direct-storage-binding": 1
+    },
+    "functions/updates/latest.ts": {
+      "server-direct-storage-binding": 1
+    },
+    "src/editor/ai/transforms.ts": {
+      "browser-raw-fetch": 1,
+      "browser-get-api-url": 1
+    },
+    "src/lib/performance.ts": {
+      "browser-raw-fetch": 1
+    }
+  },
   "duplicatePackageFamilies": {
     "ui-primitives": [
-      "@ariakit/react",
       "@base-ui/react",
-      "@radix-ui/react-alert-dialog",
-      "@radix-ui/react-checkbox",
       "@radix-ui/react-dropdown-menu",
-      "@radix-ui/react-hover-card",
-      "@radix-ui/react-popover",
-      "@radix-ui/react-separator",
-      "@radix-ui/react-slot",
-      "@radix-ui/react-toolbar",
-      "@radix-ui/react-tooltip",
       "@shadcn/react"
     ],
     "icons": [

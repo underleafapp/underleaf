@@ -5,7 +5,7 @@ import { AutoformatKit } from "@/components/editor/plugins/autoformat-kit"
 import { BasicBlocksKit } from "@/components/editor/plugins/basic-blocks-kit"
 import { BasicMarksKit } from "@/components/editor/plugins/basic-marks-kit"
 import { BlockSelectionKit } from "@/components/editor/plugins/block-selection-kit"
-import { CalloutKit } from "@/components/editor/plugins/callout-kit"
+import { createInteractiveCalloutKit } from "@/editor/features/callout/callout-element"
 import { CodeBlockKit } from "@/components/editor/plugins/code-block-kit"
 import { ColumnKit } from "@/components/editor/plugins/column-kit"
 import { DateKit } from "@/components/editor/plugins/date-kit"
@@ -46,7 +46,7 @@ const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   toggle: ToggleKit,
   toc: TocKit,
   media: MediaKit,
-  callout: CalloutKit,
+  callout: createInteractiveCalloutKit(),
   column: ColumnKit,
   math: MathKit,
   date: DateKit,

@@ -7,10 +7,54 @@ const DEFAULT_MAX_LINES = 500
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"])
 const IMPORT_RE = /\b(?:import|export)\s+(type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g
 
-// Source-level policies close the two most common glue regressions: adding a
-// second icon runtime and reaching across the renderer/native boundary with a
-// stringly command. Existing, reviewed exceptions are checked in alongside
-// the architecture baseline and cannot silently grow.
+const APPROVED_BROWSER_TRANSPORT_FILES = new Set([
+  // Typed API transport and its domain adapters.
+  "src/lib/api-client.ts",
+  "src/lib/api-url.ts",
+  "src/lib/draft-api-client.ts",
+  "src/lib/desktop-auth.ts",
+  "src/lib/ocr-request.ts",
+  "src/lib/upload-service.ts",
+  "src/features/inline-ai/inline-ai-service.ts",
+  // These fetch external assets, rather than application API endpoints.
+  "src/editor/export/markdown.ts",
+  "src/editor/export/typst/media-fetch.ts",
+  "src/lib/typst.ts",
+])
+
+const APPROVED_SERVER_STORAGE_ADAPTERS = (file) => (
+  file.startsWith("functions/api/utils/")
+  || /\/repository\.ts$/.test(file)
+  || /\/service\.ts$/.test(file)
+  || file === "functions/api/routes/route.ts"
+)
+
+function isAgentSource(file) {
+  return file.startsWith("functions/api/agent/")
+    || file.startsWith("src/features/agent-runtime/")
+    || file === "src/hooks/use-agent-queue.ts"
+}
+
+function isMigrationSource(file) {
+  return file.includes("/migrations/")
+    || file.includes("/migration/")
+    || /\/migrate[-.]/.test(file)
+}
+
+function isNonProductionSource(file) {
+  return file === "src/routeTree.gen.ts"
+    || /(?:^|\/)(?:test|tests|__tests__|__fixtures__)(?:\/|$)/.test(file)
+    || /(?:^|[-_.])(?:test|spec|harness)(?:[-_.]|$)/i.test(path.basename(file))
+}
+
+// Source-level policies close the most common glue regressions: adding a
+// second icon runtime, reaching across the renderer/native boundary with a
+// stringly command, bypassing the typed browser transport, and plumbing
+// Cloudflare bindings through route code. Existing, reviewed exceptions are
+// checked in alongside the architecture baseline and cannot silently grow.
+// The ratchet policies also record a per-file count. That keeps the baseline
+// readable and makes harmless line movement safe while still failing any
+// increase in legacy glue until the file is migrated.
 const SOURCE_POLICY_RULES = [
   {
     name: "renderer-generic-ipc",
@@ -21,6 +65,46 @@ const SOURCE_POLICY_RULES = [
     name: "legacy-lucide-import",
     pattern: /from\s+["']lucide-react["']/g,
     files: (file) => file.startsWith("src/") || file.startsWith("electron/"),
+  },
+  {
+    name: "browser-raw-fetch",
+    pattern: /(?<![.\w])(?:globalThis\.)?fetch\s*\(/g,
+    ratchet: "count",
+    files: (file) => file.startsWith("src/")
+      && !APPROVED_BROWSER_TRANSPORT_FILES.has(file)
+      && !isAgentSource(file),
+  },
+  {
+    name: "browser-get-api-url",
+    pattern: /\bgetApiUrl\s*\(/g,
+    ratchet: "count",
+    files: (file) => file.startsWith("src/")
+      && !APPROVED_BROWSER_TRANSPORT_FILES.has(file)
+      && !isAgentSource(file),
+  },
+  {
+    name: "electron-raw-ipc-channel",
+    pattern: /\b(?:ipcRenderer|ipcMain|rendererEvents|ctx)\.(?:invoke|on|once|send|handle|removeListener)\s*\(\s*["']/g,
+    ratchet: "count",
+    files: (file) => file.startsWith("electron/") && file !== "electron/preload.ts",
+  },
+  {
+    name: "server-direct-storage-binding",
+    pattern: /\b(?:[A-Za-z_$][\w$]*\.)*env(?:\?\.(?:DB|DATA_BUCKET|AGENT_SESSIONS|RELEASES_BUCKET|RELEASES_DIST_BUCKET)\b|\.(?:DB|DATA_BUCKET|AGENT_SESSIONS|RELEASES_BUCKET|RELEASES_DIST_BUCKET)\b|\s*\[\s*["'](?:DB|DATA_BUCKET|AGENT_SESSIONS|RELEASES_BUCKET|RELEASES_DIST_BUCKET)["']\s*\])/g,
+    ratchet: "count",
+    files: (file) => file.startsWith("functions/")
+      && !isAgentSource(file)
+      && !isMigrationSource(file)
+      && !APPROVED_SERVER_STORAGE_ADAPTERS(file),
+  },
+  {
+    name: "server-destructured-storage-binding",
+    pattern: /\b(?:const|let|var)\s*\{[^}\n]*\b(?:DB|DATA_BUCKET|AGENT_SESSIONS|RELEASES_BUCKET|RELEASES_DIST_BUCKET)\b[^}\n]*\}\s*=\s*(?:[A-Za-z_$][\w$]*\.)*env\b/g,
+    ratchet: "count",
+    files: (file) => file.startsWith("functions/")
+      && !isAgentSource(file)
+      && !isMigrationSource(file)
+      && !APPROVED_SERVER_STORAGE_ADAPTERS(file),
   },
 ]
 
@@ -60,11 +144,12 @@ async function walk(directory) {
   const nested = await Promise.all(entries.map(async (entry) => {
     const entryPath = path.join(directory, entry.name)
     if (entry.isDirectory()) {
-      if (["node_modules", "dist", ".git", "coverage"].includes(entry.name)) return []
+      if (["node_modules", "dist", ".git", "coverage", "test", "tests", "__tests__", "__fixtures__"].includes(entry.name)) return []
       return walk(entryPath)
     }
     if (!entry.isFile() || !SOURCE_EXTENSIONS.has(path.extname(entry.name))) return []
     if (/\.(?:test|spec|adversarial|fragile)\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name)) return []
+    if (/(?:^|[-_.])(?:test|spec|harness)(?:[-_.]|$)/i.test(entry.name)) return []
     if (entry.name === "routeTree.gen.ts" || entry.name.endsWith(".d.ts")) return []
     return [entryPath]
   }))
@@ -168,6 +253,80 @@ async function readPackageFamilies() {
   })
 }
 
+/**
+ * Preserve source offsets while blanking comments before policy matching.
+ * Policies intentionally use small lexical patterns rather than a compiler
+ * parser, so comments must not look like executable glue. String literals are
+ * copied verbatim because the IPC policy needs to inspect channel literals.
+ */
+export function maskComments(source) {
+  const chars = [...source]
+  let state = "code"
+  for (let index = 0; index < chars.length; index += 1) {
+    const current = chars[index]
+    const next = chars[index + 1]
+    if (state === "line-comment") {
+      if (current === "\n") state = "code"
+      else chars[index] = " "
+      continue
+    }
+    if (state === "block-comment") {
+      if (current === "*" && next === "/") {
+        chars[index] = " "
+        chars[index + 1] = " "
+        index += 1
+        state = "code"
+      } else if (current !== "\n" && current !== "\r") {
+        chars[index] = " "
+      }
+      continue
+    }
+    if (state === "single-quote" || state === "double-quote" || state === "template") {
+      if (current === "\\") {
+        index += 1
+      } else if ((state === "single-quote" && current === "'")
+        || (state === "double-quote" && current === '"')
+        || (state === "template" && current === "`")) {
+        state = "code"
+      }
+      continue
+    }
+    if (current === "/" && next === "/") {
+      chars[index] = " "
+      chars[index + 1] = " "
+      index += 1
+      state = "line-comment"
+    } else if (current === "/" && next === "*") {
+      chars[index] = " "
+      chars[index + 1] = " "
+      index += 1
+      state = "block-comment"
+    } else if (current === "'") {
+      state = "single-quote"
+    } else if (current === '"') {
+      state = "double-quote"
+    } else if (current === "`") {
+      state = "template"
+    }
+  }
+  return chars.join("")
+}
+
+export function scanSourcePolicyViolations(file, source) {
+  if (isNonProductionSource(file)) return []
+  const maskedSource = maskComments(source)
+  const violations = []
+  for (const rule of SOURCE_POLICY_RULES) {
+    if (!rule.files(file)) continue
+    rule.pattern.lastIndex = 0
+    for (const match of maskedSource.matchAll(rule.pattern)) {
+      const line = maskedSource.slice(0, match.index ?? 0).split(/\r?\n/).length
+      violations.push({ file, line, rule: rule.name })
+    }
+  }
+  return violations.sort((a, b) => `${a.file}\u0000${a.line}\u0000${a.rule}`.localeCompare(`${b.file}\u0000${b.line}\u0000${b.rule}`))
+}
+
 export async function scanArchitecture() {
   const files = await discoverProductionFiles()
   const fileSet = new Set(files)
@@ -181,13 +340,7 @@ export async function scanArchitecture() {
     const source = await readFile(file, "utf8")
     const from = relativePath(file)
     moduleSizes[from] = source.split(/\r?\n/).length - 1
-    for (const rule of SOURCE_POLICY_RULES) {
-      if (!rule.files(from)) continue
-      for (const match of source.matchAll(rule.pattern)) {
-        const line = source.slice(0, match.index ?? 0).split(/\r?\n/).length
-        sourcePolicyViolations.push({ file: from, line, rule: rule.name })
-      }
-    }
+    sourcePolicyViolations.push(...scanSourcePolicyViolations(from, source))
     const localImports = []
     for (const { specifier, typeOnly } of extractImports(source)) {
       if (!specifier.startsWith(".") && !specifier.startsWith("@/")) {
@@ -231,13 +384,21 @@ function baselineFromReport(report) {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([file, lineCount]) => [file, { maxLines: lineCount }]),
   )
+  const ratchetRules = new Set(SOURCE_POLICY_RULES.filter((rule) => rule.ratchet === "count").map((rule) => rule.name))
+  const sourcePolicyCounts = {}
+  for (const violation of report.sourcePolicyViolations) {
+    if (!ratchetRules.has(violation.rule)) continue
+    sourcePolicyCounts[violation.file] ??= {}
+    sourcePolicyCounts[violation.file][violation.rule] = (sourcePolicyCounts[violation.file][violation.rule] ?? 0) + 1
+  }
   return {
-    version: 1,
+    version: 2,
     defaultMaxLines: DEFAULT_MAX_LINES,
     moduleSizeExceptions,
     importCycleExceptions: report.cycles,
     forbiddenImportExceptions: report.forbiddenImports,
-    sourcePolicyExceptions: report.sourcePolicyViolations,
+    sourcePolicyExceptions: report.sourcePolicyViolations.filter((violation) => !ratchetRules.has(violation.rule)),
+    sourcePolicyCounts,
     duplicatePackageFamilies: Object.fromEntries(report.packageFamilies.map((family) => [family.name, family.packages])),
   }
 }
@@ -250,7 +411,16 @@ function sourcePolicyKey(violation) {
   return `${violation.file}\u0000${violation.line}\u0000${violation.rule}`
 }
 
-function reportAgainstBaseline(report, baseline) {
+function sourcePolicyCountMap(violations) {
+  const counts = {}
+  for (const violation of violations) {
+    counts[violation.file] ??= {}
+    counts[violation.file][violation.rule] = (counts[violation.file][violation.rule] ?? 0) + 1
+  }
+  return counts
+}
+
+export function reportAgainstBaseline(report, baseline) {
   const maxLines = Number(baseline.defaultMaxLines ?? DEFAULT_MAX_LINES)
   const sizeViolations = []
   const improvedExceptions = []
@@ -269,7 +439,23 @@ function reportAgainstBaseline(report, baseline) {
   const baselineEdges = new Set((baseline.forbiddenImportExceptions ?? []).map(exceptionEdgeKey))
   const forbiddenViolations = report.forbiddenImports.filter((edge) => !baselineEdges.has(exceptionEdgeKey(edge)))
   const baselineSourcePolicies = new Set((baseline.sourcePolicyExceptions ?? []).map(sourcePolicyKey))
-  const sourcePolicyViolations = report.sourcePolicyViolations.filter((violation) => !baselineSourcePolicies.has(sourcePolicyKey(violation)))
+  const ratchetRules = new Set(SOURCE_POLICY_RULES.filter((rule) => rule.ratchet === "count").map((rule) => rule.name))
+  const sourcePolicyViolations = report.sourcePolicyViolations.filter((violation) => (
+    !ratchetRules.has(violation.rule) && !baselineSourcePolicies.has(sourcePolicyKey(violation))
+  ))
+  const currentSourcePolicyCounts = sourcePolicyCountMap(report.sourcePolicyViolations)
+  const sourcePolicyRatchetViolations = []
+  for (const [file, rules] of Object.entries(currentSourcePolicyCounts)) {
+    for (const [rule, count] of Object.entries(rules)) {
+      if (!ratchetRules.has(rule)) continue
+      const baselineCount = baseline.sourcePolicyCounts?.[file]?.[rule]
+      if (baselineCount === undefined) {
+        sourcePolicyRatchetViolations.push(`${file} has ${count} new ${rule} violation${count === 1 ? "" : "s"}`)
+      } else if (count > baselineCount) {
+        sourcePolicyRatchetViolations.push(`${file} added ${count - baselineCount} ${rule} violation${count - baselineCount === 1 ? "" : "s"} (${baselineCount} -> ${count})`)
+      }
+    }
+  }
   const duplicateViolations = []
   const duplicateImprovements = []
   for (const family of report.packageFamilies) {
@@ -285,10 +471,11 @@ function reportAgainstBaseline(report, baseline) {
     cycleViolations,
     forbiddenViolations,
     sourcePolicyViolations,
+    sourcePolicyRatchetViolations,
     duplicateViolations,
     improvedExceptions,
     duplicateImprovements,
-    passed: sizeViolations.length + cycleViolations.length + forbiddenViolations.length + sourcePolicyViolations.length + duplicateViolations.length === 0,
+    passed: sizeViolations.length + cycleViolations.length + forbiddenViolations.length + sourcePolicyViolations.length + sourcePolicyRatchetViolations.length + duplicateViolations.length === 0,
   }
 }
 
@@ -309,6 +496,7 @@ function printReport(report, comparison, asJson) {
     ...comparison.cycleViolations.map((cycle) => `new import cycle: ${cycle.join(" -> ")} -> ${cycle[0]}`),
     ...comparison.forbiddenViolations.map((edge) => `new forbidden import: ${edge.from} -> ${edge.to}`),
     ...comparison.sourcePolicyViolations.map((violation) => `new ${violation.rule} violation: ${violation.file}:${violation.line}`),
+    ...comparison.sourcePolicyRatchetViolations,
     ...comparison.duplicateViolations,
   ]
   if (violations.length > 0) {
@@ -326,7 +514,7 @@ if (args.has("--write-baseline") || args.has("--json") || process.argv[1]?.endsW
     await mkdir(path.dirname(BASELINE_PATH), { recursive: true })
     await writeFile(BASELINE_PATH, `${JSON.stringify(baselineFromReport(report), null, 2)}\n`)
     if (!args.has("--json")) console.log(`Wrote architecture baseline: ${path.relative(ROOT, BASELINE_PATH)}`)
-    printReport(report, { passed: true, improvedExceptions: [], duplicateImprovements: [], sizeViolations: [], cycleViolations: [], forbiddenViolations: [], sourcePolicyViolations: [], duplicateViolations: [] }, args.has("--json"))
+    printReport(report, { passed: true, improvedExceptions: [], duplicateImprovements: [], sizeViolations: [], cycleViolations: [], forbiddenViolations: [], sourcePolicyViolations: [], sourcePolicyRatchetViolations: [], duplicateViolations: [] }, args.has("--json"))
   } else {
     let baseline
     try {
