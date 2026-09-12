@@ -7,11 +7,12 @@ import { BaseCodeBlockPlugin, BaseCodeLinePlugin, BaseCodeSyntaxPlugin } from "@
 import { BaseMediaEmbedPlugin } from "@platejs/media"
 
 import { StaticEditorKit } from "@/editor/static-editor-kit"
+import { canonicalizeForCodec } from "./document-ir"
 import { CalloutElementDocx } from "@/editor/features/callout/callout-static"
 import { CodeBlockElementDocx, CodeLineElementDocx, CodeSyntaxLeafDocx } from "@/components/ui/code-block-node-static"
 import { MediaEmbedElementDocx } from "@/components/ui/media-embed-node-static"
 import { applyVariablesToValue } from "@/lib/templates/variables"
-import { ensureContentIds } from "./markdown"
+import { ensureContentIds } from "@underleaf/document-core"
 
 export { applyVariablesToValue }
 
@@ -50,7 +51,7 @@ export async function plateToDocxBlob(
     margins = { top: twips, bottom: twips, left: twips, right: twips }
   }
 
-  const transformedValue = applyVariablesToValue(value, options.variables)
+  const transformedValue = canonicalizeForCodec(applyVariablesToValue(value, options.variables))
 
   return exportToDocx(transformedValue, {
     title: options.title,
@@ -68,7 +69,7 @@ export async function docxToPlateValue(arrayBuffer: ArrayBuffer): Promise<Value>
   // Mammoth/Plate import nodes do not guarantee the V2 identity invariant.
   // Normalize at the DOCX boundary so a direct save cannot be rejected or
   // produce source-map collisions later.
-  return ensureContentIds(result.nodes as Value)
+  return ensureContentIds(canonicalizeForCodec(result.nodes as Value))
 }
 
 /** Stable adapter boundary for callers that do not need DOCX implementation details. */

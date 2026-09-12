@@ -24,13 +24,13 @@ function cors(request: Request): Record<string, string> {
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => new Response(null, { headers: cors(context.request) })
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const headers = cors(context.request)
-  const ip = context.request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const limited = await isRateLimited(context.env.DB, ip, 10, 60, "desktop-auth-exchange")
+export async function handleDesktopExchange(request: Request, env: Env): Promise<Response> {
+  const headers = cors(request)
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const limited = await isRateLimited(env.DB, ip, 10, 60, "desktop-auth-exchange")
   if (limited.limited) return json({ error: "Too many attempts" }, 429, { ...headers, "Retry-After": String(limited.retryAfter ?? 60) })
 
-  const parsedBody = await parseJsonBody(context.request, desktopExchangeSchema, 16 * 1024, headers)
+  const parsedBody = await parseJsonBody(request, desktopExchangeSchema, 16 * 1024, headers)
   if (!parsedBody.ok) return parsedBody.response
   const { code, verifier } = parsedBody.data
 
@@ -39,17 +39,22 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   // D1 has no TTL. Keep this bounded without making cleanup availability part
   // of the authentication outcome.
   try {
-    await context.env.DB.prepare("DELETE FROM desktop_auth_codes WHERE expires_at <= ?").bind(Date.now()).run()
+    await env.DB.prepare("DELETE FROM desktop_auth_codes WHERE expires_at <= ?").bind(Date.now()).run()
   } catch {}
-  const claimed = await context.env.DB.prepare(
+  const claimed = await env.DB.prepare(
     "DELETE FROM desktop_auth_codes WHERE code_hash = ? AND code_challenge = ? AND expires_at > ? RETURNING user_id",
   ).bind(await sha256Hex(code), challenge, Date.now()).first<{ user_id: string }>()
   if (!claimed) return json({ error: "Authorization code is invalid or expired" }, 401, headers)
 
   try {
-    const { cookie } = await createSession(context.env.DB, claimed.user_id)
+    const { cookie } = await createSession(env.DB, claimed.user_id)
     return json({ ok: true }, 200, { ...headers, "Set-Cookie": `${cookie.replace("SameSite=Lax", "SameSite=None")}; Secure` })
   } catch {
     return json({ error: "Unable to create session. Please sign in again." }, 503, headers)
   }
+}
+
+/** Pages compatibility adapter for direct endpoint tests and local tooling. */
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  return handleDesktopExchange(context.request, context.env)
 }

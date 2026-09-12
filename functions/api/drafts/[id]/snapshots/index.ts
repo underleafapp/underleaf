@@ -1,10 +1,11 @@
-import { getSessionUser } from "../../../utils/auth"
+import { getSessionUser, type User } from "../../../utils/auth"
 import { getCorsHeaders, json } from "../../../utils/response"
 import { isRateLimited } from "../../../utils/rate-limit"
 import { readJsonBody, serializedSize, MAX_SNAPSHOT_DATA, MAX_SNAPSHOTS_PER_DRAFT } from "../../../utils/limits"
 import { DOCUMENT_SNAPSHOT_DATA_SCHEMA as documentSnapshotDataSchema } from "@underleaf/document-core/schema"
 import type { ApiEnv } from "../../../types/environment"
 import { getLogger } from "../../../types/context"
+import type { Logger } from "../../../utils/logger"
 
 type Env = ApiEnv
 
@@ -12,24 +13,28 @@ const MAX_SNAPSHOT_ID_LENGTH = 128
 const MAX_SNAPSHOT_LABEL_LENGTH = 500
 const MAX_AGENT_SESSION_ID_LENGTH = 128
 
+type SessionUser = { user: User }
+
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request, params } = context
+export async function handleSnapshotList(
+  request: Request,
+  env: Env,
+  rawDraftId: string | undefined,
+  sessionUser: SessionUser | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited } = await isRateLimited(env.DB, ip, 120, 60, "snapshots")
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
-  const sessionUser = await getSessionUser(request, env).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
-  const rawDraftId = params.id as string
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
   const draftId = decodeURIComponent(rawDraftId)
 
@@ -74,20 +79,22 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 }
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request, params } = context
+export async function handleSnapshotSave(
+  request: Request,
+  env: Env,
+  rawDraftId: string | undefined,
+  sessionUser: SessionUser | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited } = await isRateLimited(env.DB, ip, 30, 60, "snapshots")
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
-  const sessionUser = await getSessionUser(request, env).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
-    const rawDraftId = params.id as string
     if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
     const draftId = decodeURIComponent(rawDraftId)
 
@@ -198,20 +205,22 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 }
 
-export const onRequestDelete: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request, params } = context
+export async function handleSnapshotDelete(
+  request: Request,
+  env: Env,
+  rawDraftId: string | undefined,
+  sessionUser: SessionUser | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited } = await isRateLimited(env.DB, ip, 30, 60, "snapshots")
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
-  const sessionUser = await getSessionUser(request, env).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
-  const rawDraftId = params.id as string
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
   const draftId = decodeURIComponent(rawDraftId)
 
@@ -232,4 +241,20 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     logger.error("Failed to delete snapshot", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)
   }
+}
+
+/** Pages compatibility adapters for direct endpoint tests and local tooling. */
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env).catch(() => null)
+  return handleSnapshotList(context.request, context.env, context.params.id as string | undefined, sessionUser, getLogger(context))
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env).catch(() => null)
+  return handleSnapshotSave(context.request, context.env, context.params.id as string | undefined, sessionUser, getLogger(context))
+}
+
+export const onRequestDelete: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env).catch(() => null)
+  return handleSnapshotDelete(context.request, context.env, context.params.id as string | undefined, sessionUser, getLogger(context))
 }

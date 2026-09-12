@@ -2,10 +2,8 @@
 
 import * as React from 'react';
 
-import type { DropdownMenuProps } from '@radix-ui/react-dropdown-menu';
 import type { TElement } from 'platejs';
 
-import { DropdownMenuItemIndicator } from '@radix-ui/react-dropdown-menu';
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -30,6 +28,7 @@ import { useEditorRef, useSelectionFragmentProp } from 'platejs/react';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItemIndicator,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/plate/dropdown-menu';
@@ -132,7 +131,7 @@ export const turnIntoItems = [
   },
 ];
 
-export function TurnIntoToolbarButton(props: DropdownMenuProps) {
+export function TurnIntoToolbarButton(props: React.ComponentProps<typeof DropdownMenu>) {
   const editor = useEditorRef();
   const [open, setOpen] = React.useState(false);
 

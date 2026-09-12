@@ -25,7 +25,7 @@ import {
   KEYS,
   PathApi,
 } from 'platejs';
-import { createCustomDocumentNode } from '@/editor/document/node-registry';
+import { createCustomDocumentNode } from '@/editor/document/custom-node-definitions';
 import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 
 const ACTION_THREE_COLUMNS = 'action_three_columns';

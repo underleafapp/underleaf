@@ -1,8 +1,8 @@
 import { handleCheckout } from "../payments/create-checkout"
 import { handlePortal } from "../payments/portal"
 import { handleSubscription } from "../payments/subscription"
-import * as webhook from "../payments/webhook"
-import { createRouter, honoHandler, registerRoute, withDatabase } from "./route"
+import { handleWebhook } from "../payments/webhook"
+import { createRouter, registerRoute, withDatabase } from "./route"
 
 export const paymentsRouter = createRouter()
 
@@ -18,7 +18,11 @@ const portalHandler = withDatabase<Parameters<typeof handlePortal>[1]>(
   ({ request, env, sessionUser, logger }) => handlePortal(request, env, sessionUser, logger),
 )
 
+const webhookHandler = withDatabase<Parameters<typeof handleWebhook>[1]>(
+  ({ request, env, logger }) => handleWebhook(request, env, logger),
+)
+
 registerRoute(paymentsRouter, "/payments/create-checkout", { POST: checkoutHandler })
 registerRoute(paymentsRouter, "/payments/portal", { POST: portalHandler })
 registerRoute(paymentsRouter, "/payments/subscription", { GET: subscription })
-registerRoute(paymentsRouter, "/payments/webhook", { POST: honoHandler(webhook.onRequestPost) })
+registerRoute(paymentsRouter, "/payments/webhook", { POST: webhookHandler })

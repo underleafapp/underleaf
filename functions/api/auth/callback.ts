@@ -2,6 +2,7 @@ import { parseCookies } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import type { AdminEnv, ApiEnv, GoogleOAuthSecretEnv, SessionStoreEnv } from "../types/environment"
 import { getLogger } from "../types/context"
+import type { Logger } from "../utils/logger"
 import {
   GoogleOAuthClient,
   GoogleOAuthProviderError,
@@ -26,11 +27,8 @@ function errorRedirect(env: Env, requestUrl: URL, code: string): Response {
   return new Response(null, { status: 302, headers: { Location: redirectUrl.toString() } })
 }
 
-export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
+export async function handleCallback(request: Request, env: Env, logger: Logger): Promise<Response> {
   try {
-    const { env, request } = context
-
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
     const { limited } = await isRateLimited(env.DB, ip, 10, 60, "auth")
     if (limited) {
@@ -142,4 +140,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     logger.error("auth/callback failed", { error: err })
     return new Response("Authentication failed", { status: 500 })
   }
+}
+
+/** Pages compatibility adapter for direct endpoint tests and local tooling. */
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  return handleCallback(context.request, context.env, getLogger(context))
 }

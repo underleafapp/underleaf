@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
+import type { Value } from "platejs"
 
-import { documentIrToPlateValue } from "./document-ir"
+import { documentIrToPlateValue, plateValueToDocumentIr } from "./document-ir"
 
 describe("document IR", () => {
   it("converts typed blocks to canonical Plate nodes at one boundary", () => {
@@ -41,5 +42,41 @@ describe("document IR", () => {
       caption: [{ text: "Figure one" }],
     })
   })
-})
 
+  it("round-trips marks, node attributes, and product nodes without codec casts", () => {
+    const source = [
+      {
+        id: "paragraph",
+        type: "p",
+        align: "center",
+        children: [{ text: "Important", bold: true }],
+      },
+      {
+        id: "diagram",
+        type: "mermaid",
+        source: "graph TD; A-->B",
+        theme: "dark",
+        children: [{ text: "" }],
+      },
+    ] as Value
+
+    const ir = plateValueToDocumentIr(source)
+    expect(ir).toMatchObject([
+      { kind: "paragraph", id: "paragraph", attributes: { align: "center" }, children: [{ marks: { bold: true } }] },
+      { kind: "container", nodeType: "mermaid", attributes: { source: "graph TD; A-->B", theme: "dark" } },
+    ])
+    expect(documentIrToPlateValue(ir)).toEqual(source)
+  })
+
+  it("represents inline equations as a distinct typed variant", () => {
+    const ir = plateValueToDocumentIr([{
+      id: "inline",
+      type: "inline_equation",
+      texExpression: "x^2",
+      children: [{ text: "" }],
+    }] as Value)
+
+    expect(ir[0]).toMatchObject({ kind: "equation", inline: true, expression: "x^2" })
+    expect(documentIrToPlateValue(ir)).toMatchObject([{ id: "inline", type: "inline_equation", texExpression: "x^2" }])
+  })
+})

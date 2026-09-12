@@ -1,9 +1,10 @@
-import { getSessionUser } from "../utils/auth"
+import { getSessionUser, type User } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/response"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
 import { readJsonBody } from "../utils/limits"
 import type { ApiEnv, DraftRateLimitEnv } from "../types/environment"
 import { getLogger } from "../types/context"
+import type { Logger } from "../utils/logger"
 
 type Env = ApiEnv & DraftRateLimitEnv
 
@@ -16,14 +17,19 @@ interface DraftMetadataRow {
   trashed_at: number | null
 }
 
+type SessionUser = { user: User }
+
 /**
  * Update server-backed sidebar metadata without touching document versions.
  * The operation is deliberately partial: omitted flags keep their current
  * value, allowing clients to update starred and trash state independently.
  */
-export const onRequestPatch: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request } = context
+export async function handleDraftMetadata(
+  request: Request,
+  env: Env,
+  sessionUser: SessionUser | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
@@ -42,7 +48,6 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     })
   }
 
-  const sessionUser = await getSessionUser(request, env).catch(() => null)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
   const userId = sessionUser.user.id
 
@@ -119,6 +124,12 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     logger.error("Failed to update draft metadata", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
+}
+
+/** Pages compatibility adapter for direct endpoint tests and local tooling. */
+export const onRequestPatch: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env).catch(() => null)
+  return handleDraftMetadata(context.request, context.env, sessionUser, getLogger(context))
 }
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {

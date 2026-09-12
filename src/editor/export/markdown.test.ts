@@ -21,7 +21,8 @@ vi.mock("@/lib/upload-service", () => ({
   uploadWithRetry: vi.fn(),
 }))
 
-import { ensureContentIds, importMarkdownToPlateValue, markdownPasteToPlateValue, markdownToPlateValue, materializeMarkdownImages, MarkdownAssetError, plateToMarkdown } from "./markdown"
+import { ensureContentIds } from "@underleaf/document-core"
+import { importMarkdownToPlateValue, markdownPasteToPlateValue, markdownToPlateValue, materializeMarkdownImages, MarkdownAssetError, plateToMarkdown } from "./markdown"
 import { uploadWithRetry } from "@/lib/upload-service"
 
 const testDocumentValue = [

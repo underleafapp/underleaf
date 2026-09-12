@@ -18,14 +18,14 @@ import { BaseTocKit } from "@/components/editor/plugins/toc-base-kit"
 import { BaseToggleKit } from "@/components/editor/plugins/toggle-base-kit"
 import { BasePageBreakKit } from "@/components/editor/plugins/page-break-base-kit"
 
-import { DocumentNodeRegistry } from "./document/node-registry"
+import { STATIC_CUSTOM_NODE_REGISTRY } from "./document/static-node-registry"
 import {
   createSurfaceFeatureRegistry,
   type SurfaceFeaturePluginBindings,
 } from "./editor-feature-surface"
 
 const customFeatureBindings = Object.fromEntries(
-  DocumentNodeRegistry.map((node) => [`custom:${node.type}`, node.staticKit]),
+  STATIC_CUSTOM_NODE_REGISTRY.map((node) => [`custom:${node.type}`, node.staticKit]),
 ) as SurfaceFeaturePluginBindings
 
 /** Static package bindings projected through the canonical descriptor order. */

@@ -60,15 +60,17 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   )
 }
 
-export const onRequestPut: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request, params } = context
+export async function handleMarketplaceTemplateUpdate(
+  request: Request,
+  env: Env,
+  templateId: string | undefined,
+  sessionUser: { user: User } | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const sessionUser = await getSessionUser(request, env)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
 
-  const templateId = params.id as string
   if (!templateId) return json({ error: "Missing template id" }, 400, cors)
 
   try {
@@ -128,15 +130,17 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   }
 }
 
-export const onRequestDelete: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request, params } = context
+export async function handleMarketplaceTemplateDelete(
+  request: Request,
+  env: Env,
+  templateId: string | undefined,
+  sessionUser: { user: User } | null,
+  logger: Logger,
+): Promise<Response> {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const sessionUser = await getSessionUser(request, env)
   if (!sessionUser) return json({ error: "Authentication required" }, 401, cors)
 
-  const templateId = params.id as string
   if (!templateId) return json({ error: "Missing template id" }, 400, cors)
 
   try {
@@ -157,4 +161,27 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     logger.error("Failed to delete template", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
+}
+
+/** Pages compatibility adapters for direct endpoint tests and local tooling. */
+export const onRequestPut: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env).catch(() => null)
+  return handleMarketplaceTemplateUpdate(
+    context.request,
+    context.env,
+    context.params.id as string | undefined,
+    sessionUser,
+    getLogger(context),
+  )
+}
+
+export const onRequestDelete: PagesFunction<Env> = async (context) => {
+  const sessionUser = await getSessionUser(context.request, context.env).catch(() => null)
+  return handleMarketplaceTemplateDelete(
+    context.request,
+    context.env,
+    context.params.id as string | undefined,
+    sessionUser,
+    getLogger(context),
+  )
 }

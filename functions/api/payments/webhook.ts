@@ -2,10 +2,9 @@ import { createBillingAdapters } from "./billing-provider"
 import type { Env } from "./webhook-utils"
 import { WebhookDeliveryRepository } from "./webhook-delivery"
 import { getLogger } from "../types/context"
+import type { Logger } from "../utils/logger"
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const logger = getLogger(context)
-  const { env, request } = context
+export async function handleWebhook(request: Request, env: Env, logger: Logger): Promise<Response> {
 
   const rawBody = await request.text()
 
@@ -87,6 +86,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   return receivedResponse()
+}
+
+/** Pages compatibility adapter for direct endpoint tests and local tooling. */
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  return handleWebhook(context.request, context.env, getLogger(context))
 }
 
 function receivedResponse(): Response {

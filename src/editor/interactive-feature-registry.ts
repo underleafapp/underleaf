@@ -26,14 +26,14 @@ import { TocKit } from "@/components/editor/plugins/toc-kit"
 import { ToggleKit } from "@/components/editor/plugins/toggle-kit"
 import { PageBreakKit } from "@/components/editor/plugins/page-break-kit"
 
-import { DocumentNodeRegistry } from "./document/node-registry"
+import { INTERACTIVE_CUSTOM_NODE_REGISTRY } from "./document/interactive-node-registry"
 import {
   createSurfaceFeatureRegistry,
   type SurfaceFeaturePluginBindings,
 } from "./editor-feature-surface"
 
 const customFeatureBindings = Object.fromEntries(
-  DocumentNodeRegistry.map((node) => [`custom:${node.type}`, node.editorKit]),
+  INTERACTIVE_CUSTOM_NODE_REGISTRY.map((node) => [`custom:${node.type}`, node.editorKit]),
 ) as SurfaceFeaturePluginBindings
 
 /** Interactive package bindings projected through the canonical descriptor order. */

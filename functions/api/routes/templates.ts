@@ -1,12 +1,27 @@
-import * as template from "../templates/[id]"
-import * as templates from "../templates/index"
-import { handleMarketplaceTemplateGet } from "../templates/marketplace/[id]/index"
-import * as marketplaceTemplate from "../templates/marketplace/[id]/index"
+import { handleTemplateDelete } from "../templates/[id]"
+import { handleTemplateList, handleTemplateSave } from "../templates/index"
+import {
+  handleMarketplaceTemplateDelete,
+  handleMarketplaceTemplateGet,
+  handleMarketplaceTemplateUpdate,
+} from "../templates/marketplace/[id]/index"
 import { handleMarketplaceList, handleMarketplacePublish } from "../templates/marketplace/index"
 import { handleMarketplaceUpvote } from "../templates/marketplace/[id]/upvote"
-import { createRouter, honoHandler, registerRoute, withDatabase } from "./route"
+import { createRouter, registerRoute, withDatabase } from "./route"
 
 export const templatesRouter = createRouter()
+
+const templateList = withDatabase<Parameters<typeof handleTemplateList>[1]>(
+  ({ request, env, sessionUser, logger }) => handleTemplateList(request, env, sessionUser, logger),
+)
+
+const templateSave = withDatabase<Parameters<typeof handleTemplateSave>[1]>(
+  ({ request, env, sessionUser, logger }) => handleTemplateSave(request, env, sessionUser, logger),
+)
+
+const templateDelete = withDatabase<Parameters<typeof handleTemplateDelete>[1]>(
+  ({ request, env, param, sessionUser, logger }) => handleTemplateDelete(request, env, param("id"), sessionUser, logger),
+)
 
 const marketplaceList = withDatabase<Parameters<typeof handleMarketplaceList>[1]>(
   ({ request, env, logger, sessionUser }) => handleMarketplaceList(request, env, logger, sessionUser),
@@ -14,6 +29,14 @@ const marketplaceList = withDatabase<Parameters<typeof handleMarketplaceList>[1]
 
 const marketplaceTemplateGet = withDatabase<Parameters<typeof handleMarketplaceTemplateGet>[1]>(
   ({ request, env, param, sessionUser, logger }) => handleMarketplaceTemplateGet(request, env, param("id"), sessionUser, logger),
+)
+
+const marketplaceTemplateUpdate = withDatabase<Parameters<typeof handleMarketplaceTemplateUpdate>[1]>(
+  ({ request, env, param, sessionUser, logger }) => handleMarketplaceTemplateUpdate(request, env, param("id"), sessionUser, logger),
+)
+
+const marketplaceTemplateDelete = withDatabase<Parameters<typeof handleMarketplaceTemplateDelete>[1]>(
+  ({ request, env, param, sessionUser, logger }) => handleMarketplaceTemplateDelete(request, env, param("id"), sessionUser, logger),
 )
 
 const marketplacePublish = withDatabase<Parameters<typeof handleMarketplacePublish>[1]>(
@@ -27,15 +50,15 @@ const marketplaceUpvote = withDatabase<Parameters<typeof handleMarketplaceUpvote
 registerRoute(templatesRouter, "/templates/marketplace/:id/upvote", { POST: marketplaceUpvote })
 registerRoute(templatesRouter, "/templates/marketplace/:id", {
   GET: marketplaceTemplateGet,
-  PUT: honoHandler(marketplaceTemplate.onRequestPut),
-  DELETE: honoHandler(marketplaceTemplate.onRequestDelete),
+  PUT: marketplaceTemplateUpdate,
+  DELETE: marketplaceTemplateDelete,
 })
 registerRoute(templatesRouter, "/templates/marketplace", {
   GET: marketplaceList,
   POST: marketplacePublish,
 })
-registerRoute(templatesRouter, "/templates/:id", { DELETE: honoHandler(template.onRequestDelete) })
+registerRoute(templatesRouter, "/templates/:id", { DELETE: templateDelete })
 registerRoute(templatesRouter, "/templates", {
-  GET: honoHandler(templates.onRequestGet),
-  POST: honoHandler(templates.onRequestPost),
+  GET: templateList,
+  POST: templateSave,
 })

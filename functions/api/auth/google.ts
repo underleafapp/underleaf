@@ -13,8 +13,7 @@ function serializeStateCookie(value: string, request: Request): string {
   return parts.join("; ")
 }
 
-export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const { env, request } = context
+export async function handleGoogle(request: Request, env: Env): Promise<Response> {
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited } = await isRateLimited(env.DB, ip, 10, 60, "auth")
@@ -70,4 +69,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       "Set-Cookie": serializeStateCookie(browserBinding, request),
     },
   })
+}
+
+/** Pages compatibility adapter for direct endpoint tests and local tooling. */
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  return handleGoogle(context.request, context.env)
 }

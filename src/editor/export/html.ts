@@ -4,6 +4,7 @@ import { deserializeHtml } from "@platejs/core"
 import { serializeHtml } from "platejs/static"
 
 import { createEditorCodecContext } from "./editor-codec-context"
+import { canonicalizeForCodec } from "./document-ir"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 import { applyVariablesToValue } from "@/lib/templates/variables"
 
@@ -20,7 +21,7 @@ export interface PlateToHtmlOptions {
  * `data-block-id` is kept so exported HTML preserves Underleaf node identity. */
 export async function plateToHtml(value: Value, options?: PlateToHtmlOptions): Promise<string> {
   const transformedValue = options?.variables ? applyVariablesToValue(value, options.variables) : value
-  const editor = createHtmlEditor(transformedValue)
+  const editor = createHtmlEditor(canonicalizeForCodec(transformedValue))
   const html = await serializeHtml(editor, {
     stripClassNames: true,
     preserveClassNames: [],
@@ -29,7 +30,7 @@ export async function plateToHtml(value: Value, options?: PlateToHtmlOptions): P
   return html.replace(/ data-slate-[a-z-]+="[^"]*"/g, "")
 }
 
-import { ensureContentIds } from "./markdown"
+import { ensureContentIds } from "@underleaf/document-core"
 
 export interface PlateToHtmlDocumentOptions {
   title?: string
@@ -87,5 +88,5 @@ ${bodyHtml}
 export function htmlToPlateValue(html: string): Value {
   const editor = createHtmlEditor()
   const val = deserializeHtml(editor, { element: html }) as unknown as Value
-  return ensureContentIds(val)
+  return ensureContentIds(canonicalizeForCodec(val))
 }

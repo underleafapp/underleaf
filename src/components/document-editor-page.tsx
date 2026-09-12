@@ -35,7 +35,7 @@ import type { WorkspaceView } from '@/lib/editor-ui-store';
 import { DocumentWorkspaceProvider, useDocumentWorkspace } from '@/features/document-workspace/workspace-provider';
 import { CodeRunContext, type CodeRunRequest } from '@/components/code-run-context';
 import { TerminalPanel, parseRunResult, type RunState } from '@/features/terminal/terminal-panel';
-import { invoke, on } from '@/lib/desktop-bridge';
+import { desktop } from '@/lib/desktop-bridge';
 import { isDesktop } from '@/lib/desktop-env';
 import { createCommandBus, PLATFORM_COMMAND_IDS, type CommandBus } from '@/features/commands/command-bus';
 import { installKeyboardCommandAdapter, type KeyboardCommandBinding } from '@/features/commands/keyboard-adapter';
@@ -168,7 +168,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     if (!isDesktop() || runStartingRef.current || runState?.status === 'running') return;
     runStartingRef.current = true;
     setTerminalVisible(true);
-    void invoke<{ run_id: string; command: string }>('run_code_block', { ...request, args: '' })
+    void desktop.code.run({ ...request, args: '' })
       .then((result) => {
         runStartingRef.current = false;
         const early = earlyResultsRef.current.get(result.run_id);
@@ -180,7 +180,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
 
   useEffect(() => {
     if (!isDesktop()) return;
-    return on('run-result', (payload) => {
+    return desktop.events.onRunResult((payload) => {
       const result = parseRunResult(payload);
       if (!result) return;
       setRunState((current) => {
@@ -196,7 +196,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
   const dismissRun = useCallback(() => {
     const current = runState;
     setRunState(null);
-    if (current) void invoke('cleanup_code_block', { draftId: current.draftId, blockId: current.blockId }).catch(() => undefined);
+    if (current) void desktop.code.cleanup(current.draftId, current.blockId).catch(() => undefined);
   }, [runState]);
 
   const insertOutput = useCallback((result: import('@/features/terminal/terminal-panel').RunResultPayload) => {
@@ -541,9 +541,9 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
         )}
         <TerminalPanel
           visible={terminalVisible}
-          onClose={() => { if (runState?.status === 'running') void invoke('kill_code_run').catch(() => undefined); else dismissRun(); setTerminalVisible(false); }}
+          onClose={() => { if (runState?.status === 'running') void desktop.code.kill().catch(() => undefined); else dismissRun(); setTerminalVisible(false); }}
           runState={runState}
-          onKillRun={() => { void invoke('kill_code_run').catch(() => undefined) }}
+          onKillRun={() => { void desktop.code.kill().catch(() => undefined) }}
           onInsertOutput={insertOutput}
           onInsertFigures={insertFigures}
           onDismissResult={dismissRun}
