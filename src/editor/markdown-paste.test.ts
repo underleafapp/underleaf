@@ -65,16 +65,31 @@ describe("handleMarkdownPaste", () => {
     )
   }, 10_000)
 
-  it("leaves source nodes and rich HTML to the native paste path", async () => {
+  it("pastes source nodes literally and leaves rich HTML to the native path", async () => {
     const codeEditor = makeEditor("code_block")
     const codeEvent = pasteEvent("# Heading\n\n- one\n- two")
-    await expect(handleMarkdownPaste(codeEvent, codeEditor)).resolves.toBe(false)
-    expect(codeEvent.preventDefault).not.toHaveBeenCalled()
+    await expect(handleMarkdownPaste(codeEvent, codeEditor)).resolves.toBe(true)
+    expect(codeEvent.preventDefault).toHaveBeenCalledTimes(1)
+    expect(codeEvent.stopPropagation).toHaveBeenCalledTimes(1)
+    expect(codeEditor.insertText).toHaveBeenCalledWith(
+      "# Heading\n\n- one\n- two",
+      expect.objectContaining({ at: expect.anything() }),
+    )
 
     const richEditor = makeEditor()
     const richEvent = pasteEvent("# Heading\n\n- one\n- two", { html: "<h1>Heading</h1>" })
     await expect(handleMarkdownPaste(richEvent, richEditor)).resolves.toBe(false)
     expect(richEvent.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it("does not intercept Markdown-looking text pasted into a toolbar input", async () => {
+    const editor = makeEditor()
+    const input = document.createElement("input")
+    const event = pasteEvent("# Heading\n\n- one")
+    Object.defineProperty(event, "target", { value: input })
+
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(false)
+    expect(event.preventDefault).not.toHaveBeenCalled()
   })
 
   it("converts structured Markdown despite browser-added wrapper-only HTML", async () => {
@@ -103,8 +118,12 @@ describe("handleMarkdownPaste", () => {
       hasPath: vi.fn().mockReturnValue(true),
     } as any
     const event = pasteEvent("# Heading\n\n- one\n- two")
-    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(false)
-    expect(event.preventDefault).not.toHaveBeenCalled()
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
+    expect(event.preventDefault).toHaveBeenCalledTimes(1)
+    expect(editor.insertText).toHaveBeenCalledWith(
+      "# Heading\n\n- one\n- two",
+      expect.objectContaining({ at: expect.anything() }),
+    )
   })
 
   it("permits structured markdown with single-hyphen tables, single-line math, and underleaf tags", async () => {

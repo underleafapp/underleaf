@@ -98,7 +98,7 @@ export function FontSizeToolbarButton() {
       </ToolbarButton>
 
       <Popover open={isFocused} modal={false}>
-        <PopoverTrigger asChild>
+        <PopoverTrigger asChild nativeButton={false}>
           <input
             className={cn(
               'h-full w-10 shrink-0 bg-transparent px-1 text-center text-sm hover:bg-muted'

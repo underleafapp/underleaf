@@ -13,6 +13,8 @@ export interface KeyboardCommandTarget {
   removeEventListener(type: "keydown", listener: (event: KeyboardEvent) => void): void
 }
 
+export type KeyboardPlatform = "mac" | "other"
+
 function normalizedKey(key: string): string {
   return key.length === 1 ? key.toLowerCase() : key.toLowerCase()
 }
@@ -20,11 +22,21 @@ function normalizedKey(key: string): string {
 export function matchesKeyboardBinding(
   event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
   binding: KeyboardCommandBinding,
+  platform: KeyboardPlatform = detectKeyboardPlatform(),
 ): boolean {
+  const platformModifier = platform === "mac" ? event.metaKey : event.ctrlKey
+
   return normalizedKey(event.key) === normalizedKey(binding.key)
-    && (binding.mod === undefined || (event.metaKey || event.ctrlKey) === binding.mod)
+    && (binding.mod === undefined || platformModifier === binding.mod)
     && (binding.alt === undefined || event.altKey === binding.alt)
     && (binding.shift === undefined || event.shiftKey === binding.shift)
+}
+
+export function detectKeyboardPlatform(): KeyboardPlatform {
+  if (typeof navigator === "undefined") return "other"
+
+  const platform = `${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`
+  return /Mac|iPhone|iPad|iPod/i.test(platform) ? "mac" : "other"
 }
 
 export interface KeyboardCommandAdapterOptions {
@@ -38,11 +50,31 @@ export function installKeyboardCommandAdapter({
   bus,
   bindings,
   target = typeof document !== "undefined" ? document : null,
-  shouldIgnoreTarget = (eventTarget) => Boolean((eventTarget as HTMLElement | null)?.closest?.("input, textarea, [contenteditable=\"false\"]")),
+  shouldIgnoreTarget = (eventTarget) => {
+    if (typeof Element === "undefined" || !(eventTarget instanceof Element)) return false
+
+    return Boolean(eventTarget.closest([
+      "input",
+      "textarea",
+      "select",
+      "button",
+      "[role=button]",
+      "[role=dialog]",
+      "[role=listbox]",
+      "[role=menu]",
+      "[role=menuitem]",
+      "[contenteditable=\"false\"]",
+      "[data-plate-menu]",
+      "[data-keyboard-shortcuts=\"false\"]",
+    ].join(", ")))
+  },
 }: KeyboardCommandAdapterOptions): () => void {
   if (!target) return () => undefined
 
   const handleKeyDown = (event: KeyboardEvent) => {
+    // Plate's own shortcut handlers run on the editable before this document
+    // listener. Never let a global command shadow a handled editor shortcut.
+    if (event.defaultPrevented) return
     if (shouldIgnoreTarget(event.target)) return
     const binding = bindings.find((candidate) => matchesKeyboardBinding(event, candidate))
     if (!binding || !bus.execute(binding.id, event)) return

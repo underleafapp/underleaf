@@ -181,15 +181,16 @@ const setList = (
   type: string,
   entry: NodeEntry<TElement>
 ) => {
-  editor.tf.setNodes(
-    editor.api.create.block({
-      indent: 1,
-      listStyleType: type,
-    }),
-    {
-      at: entry[1],
-    }
-  );
+  const [, path] = entry;
+  editor.tf.setNodes({
+    indent: 1,
+    listStyleType: type,
+    ...(type === KEYS.listTodo ? { checked: false } : {}),
+  }, { at: path });
+
+  if (type !== KEYS.listTodo) {
+    editor.tf.unsetNodes('checked', { at: path });
+  }
 };
 
 const setBlockMap: Record<
@@ -209,8 +210,23 @@ export const setBlockType = (
   { at }: { at?: Path } = {}
 ) => {
   editor.tf.withoutNormalizing(() => {
+    const selectionApi = editor.getApi(BlockSelectionPlugin)?.blockSelection;
+    const selectedEntries = at ? [] : (selectionApi?.getNodes({ sort: true }) ?? []);
+
     if (type === KEYS.blockquote) {
-      const target = at ?? editor.selection;
+      if (selectedEntries.length > 1) {
+        if (selectedEntries.some(([node]) => node.type === type)) return;
+
+        editor.tf.select(editor.api.nodesRange(selectedEntries));
+        editor.tf.toggleBlock(type, { wrap: true });
+        selectionApi?.set(selectedEntries
+          .map(([node]) => node.id)
+          .filter((id): id is string => typeof id === 'string'));
+        return;
+      }
+
+      const selectedPath = selectedEntries[0]?.[1];
+      const target = at ?? selectedPath ?? editor.selection;
 
       if (!target || editor.api.some({ at: target, match: { type } })) {
         return;
@@ -230,6 +246,9 @@ export const setBlockType = (
       if (node[KEYS.listType]) {
         editor.tf.unsetNodes([KEYS.listType, 'indent'], { at: path });
       }
+      if (type !== KEYS.listTodo && node.checked !== undefined) {
+        editor.tf.unsetNodes('checked', { at: path });
+      }
       if (type in setBlockMap) {
         return setBlockMap[type](editor, type, entry);
       }
@@ -237,6 +256,15 @@ export const setBlockType = (
         editor.tf.setNodes({ type }, { at: path });
       }
     };
+
+    if (type === ACTION_THREE_COLUMNS && selectedEntries.length > 0) {
+      editor.tf.select(editor.api.nodesRange(selectedEntries));
+      setBlockMap[type](editor, type, selectedEntries[0]);
+      selectionApi?.set(selectedEntries
+        .map(([node]) => node.id)
+        .filter((id): id is string => typeof id === 'string'));
+      return;
+    }
 
     if (at) {
       const entry = editor.api.node<TElement>(at);
@@ -248,7 +276,9 @@ export const setBlockType = (
       }
     }
 
-    const entries = editor.api.blocks({ mode: 'lowest' });
+    const entries = selectedEntries.length > 0
+      ? selectedEntries
+      : editor.api.blocks({ mode: 'lowest' });
 
     entries.forEach((entry) => {
       setEntry(entry);
@@ -270,29 +300,51 @@ export const getBlockType = (block: TElement) => {
   return block.type;
 };
 
+function getMovableSelectedEntries(editor: PlateEditor): NodeEntry<TElement>[] {
+  const selectionApi = editor.getApi(BlockSelectionPlugin)?.blockSelection;
+  const selectedEntries = selectionApi?.getNodes({ sort: true }) ?? [];
+
+  if (selectedEntries.length > 0) {
+    return selectedEntries.every(([, path]) => path.length === 1)
+      ? selectedEntries
+      : [];
+  }
+
+  if (!editor.selection) return [];
+
+  const topIndex = editor.selection.anchor.path[0];
+  const topNode = editor.children[topIndex];
+  if (!topNode) return [];
+
+  return [[topNode as TElement, [topIndex]]];
+}
+
+export function canMoveSelectedBlocks(
+  editor: PlateEditor,
+  direction: 'up' | 'down',
+): boolean {
+  const entries = getMovableSelectedEntries(editor);
+  if (entries.length === 0) return false;
+
+  const indices = entries.map(([, path]) => path[0]);
+  return direction === 'up'
+    ? indices[0] > 0
+    : indices.at(-1)! < editor.children.length - 1;
+}
+
 /** Move the selected top-level blocks as a group, preserving their IDs. */
 export const moveSelectedBlocks = (
   editor: PlateEditor,
   direction: 'up' | 'down',
 ) => {
   const selectionApi = editor.getApi(BlockSelectionPlugin)?.blockSelection;
-  let entries = selectionApi
-    ? selectionApi
-        .getNodes({ sort: true })
-        .filter(([, path]) => path.length === 1)
-    : [];
-
-  if (entries.length === 0 && editor.selection) {
-    const topIndex = editor.selection.anchor.path[0];
-    const topNode = editor.children[topIndex];
-    if (topNode) {
-      entries = [[topNode as any, [topIndex]]];
-    }
-  }
+  const entries = getMovableSelectedEntries(editor);
 
   if (entries.length === 0) return;
 
   const indices = entries.map(([, path]) => path[0]);
+  if (!canMoveSelectedBlocks(editor, direction)) return;
+
   if (direction === 'up') {
     if (indices[0] <= 0) return;
   } else {

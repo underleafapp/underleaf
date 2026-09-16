@@ -12,6 +12,7 @@ import { DateKit } from "@/components/editor/plugins/date-kit"
 import { DndKit } from "@/components/editor/plugins/dnd-kit"
 import { ExitBreakKit } from "@/components/editor/plugins/exit-break-kit"
 import { FloatingToolbarKit } from "@/components/editor/plugins/floating-toolbar-kit"
+import { FixedToolbarKit } from "@/components/editor/plugins/fixed-toolbar-kit"
 import { FontKit } from "@/components/editor/plugins/font-kit"
 import { FootnoteKit } from "@/components/editor/plugins/footnote-kit"
 import { IndentKit } from "@/components/editor/plugins/indent-kit"
@@ -20,6 +21,7 @@ import { LinkKit } from "@/components/editor/plugins/link-kit"
 import { ListKit } from "@/components/editor/plugins/list-kit"
 import { MathKit } from "@/components/editor/plugins/math-kit"
 import { MediaKit } from "@/components/editor/plugins/media-kit"
+import { MarkdownPluginConfig } from "@/components/editor/plugins/markdown-kit"
 import { SlashKit } from "@/components/editor/plugins/slash-kit"
 import { TableKit } from "@/components/editor/plugins/table-kit"
 import { TocKit } from "@/components/editor/plugins/toc-kit"
@@ -65,6 +67,8 @@ const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   "exit-break": ExitBreakKit,
   "trailing-block": [TrailingBlockPlugin],
   footnote: FootnoteKit,
+  markdown: [MarkdownPluginConfig],
+  "fixed-toolbar": FixedToolbarKit,
   "floating-toolbar": FloatingToolbarKit,
 }
 

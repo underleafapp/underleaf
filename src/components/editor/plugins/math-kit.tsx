@@ -16,7 +16,7 @@ export const MathKit = [
     },
   }),
   EquationPlugin.configure({
-    inputRules: [MathRules.markdown({ on: 'break', variant: '$$' })],
+    inputRules: [MathRules.markdown({ on: 'match', variant: '$$' })],
     node: {
       component: EquationElement,
     },

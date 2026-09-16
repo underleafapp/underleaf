@@ -99,7 +99,22 @@ export async function handleMarkdownPaste(
   draftId?: string,
 ): Promise<boolean> {
   const clipboard = event.clipboardData
-  if (!clipboard || hasFiles(clipboard) || hasNativeEditorFragment(clipboard) || isSourceContext(editor)) return false
+  if (!clipboard || hasFiles(clipboard) || hasNativeEditorFragment(clipboard)) return false
+
+  // MarkdownPlugin owns ordinary text paste on the visual surface, but source
+  // blocks must remain literal. Handle this synchronously in the capture phase
+  // so the Markdown parser cannot turn code/diagram source into paragraphs.
+  if (isSourceContext(editor)) {
+    const sourceText = clipboard.getData("text/plain")
+    if (!sourceText) return false
+
+    event.preventDefault()
+    event.stopPropagation()
+    insertLiteral(editor, sourceText)
+    return true
+  }
+
+  if ((event.target as Element | null)?.closest?.("input, textarea, select")) return false
 
   const text = clipboard.getData("text/plain")
   const html = clipboard.getData("text/html")
@@ -117,6 +132,11 @@ export async function handleMarkdownPaste(
   // paste plugins from consuming the same clipboard event first.
   event.stopPropagation()
   const targetSelection = editor.selection
+    ? {
+        anchor: { ...editor.selection.anchor },
+        focus: { ...editor.selection.focus },
+      }
+    : null
   let nodes: Value | null = null
   try {
     const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
@@ -147,8 +167,12 @@ export async function handleMarkdownPaste(
           return false
         }
       }
-      const at = (isRangeValid(editor.selection) ? editor.selection : undefined) ??
-        (isRangeValid(targetSelection) ? targetSelection : undefined)
+      // The selection at paste time is authoritative. Async media
+      // materialization can take long enough for the caret to move; using the
+      // later selection would insert the original paste into an unrelated
+      // block.
+      const at = (isRangeValid(targetSelection) ? targetSelection : undefined) ??
+        (isRangeValid(editor.selection) ? editor.selection : undefined)
       if (at) editor.tf.insertNodes(nodes as Value, { at, select: true })
       else editor.tf.insertNodes(nodes as Value, { select: true })
     })
