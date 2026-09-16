@@ -15,6 +15,7 @@ import { EditorBlocksNav } from '@/components/editor-blocks-nav';
 import { BlocksPanel } from '@/features/document-workspace/blocks-panel';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
+import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
 import { handleMarkdownPaste } from '@/editor/markdown-paste';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import {
@@ -299,7 +300,6 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
   const keyboardBindings = useMemo<KeyboardCommandBinding[]>(() => [
     { id: PLATFORM_COMMAND_IDS.save, key: 's', mod: true, alt: false, shift: false },
     { id: EDITOR_ACTIONS.toggleLeftPanel.id, key: '\\', mod: true, alt: false, shift: false },
-    { id: EDITOR_ACTIONS.toggleLeftPanel.id, key: 'b', mod: true, alt: false, shift: false },
     { id: EDITOR_ACTIONS.showEditor.id, key: 'e', mod: true, alt: false, shift: true },
     { id: PLATFORM_COMMAND_IDS.togglePreview, key: 'p', mod: true, alt: false, shift: true },
     { id: EDITOR_ACTIONS.showBlocksPanel.id, key: 'b', mod: true, alt: false, shift: true },
@@ -312,8 +312,6 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: true, shift: true },
     { id: EDITOR_ACTIONS.toggleChatSidebar.id, key: 'j', mod: true, alt: false, shift: false },
     { id: EDITOR_ACTIONS.toggleChatSidebar.id, key: 'a', mod: true, alt: false, shift: true },
-    { id: 'editor.select-current-block', key: 'Escape', mod: false, alt: false, shift: false },
-    { id: 'editor.edit-selected-block', key: 'Enter', mod: false, alt: false, shift: false },
   ], []);
 
   useEffect(() => installMenuCommandAdapter(commandBus), [commandBus]);
@@ -686,6 +684,7 @@ function DocumentEditorCanvas({
   return (
     <div
       ref={setScrollContainerRef}
+      {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
       className="absolute inset-0 overflow-x-hidden overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
     >
       <div className="relative mx-auto flex w-full justify-center px-3">

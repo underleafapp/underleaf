@@ -171,11 +171,11 @@ function Draggable(props: PlateElementProps) {
         data-block-id={typeof element.id === 'string' ? element.id : undefined}
         className="slate-blockWrapper flow-root relative"
         onContextMenu={(event) => {
-          event.preventDefault();
+          if ((event.nativeEvent as MouseEvent & { pointerType?: string }).pointerType === 'touch' || (event.target as Element | null)?.closest?.('[data-plate-open-context-menu="false"]')) return;
           const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
-          if (!blockSelection.has(element.id as string)) {
-            blockSelection.set(element.id as string);
-          }
+          blockSelection.addOnContextMenu({ element, event });
+          if (!element.id) return;
+          event.preventDefault();
           editor.getApi(BlockMenuPlugin).blockMenu.show('context', {
             x: event.clientX,
             y: event.clientY,
@@ -201,6 +201,7 @@ function QuickAddButton() {
           type="button"
           aria-label="Add block below"
           data-plate-prevent-deselect
+          data-plate-prevent-unselect
           onPointerDown={(event) => event.preventDefault()}
           onClick={(event) => {
             event.preventDefault();
@@ -274,12 +275,13 @@ const DragHandle = React.memo(function DragHandle({
   const editor = useEditorRef();
   const element = useElement();
   const hasDraggedRef = React.useRef(false);
-
+  const dragBlockIdsRef = React.useRef<string[]>([]);
   React.useEffect(() => {
     if (isDragging) {
       hasDraggedRef.current = true;
+      if (dragBlockIdsRef.current.length > 0) editor.getApi(BlockSelectionPlugin)?.blockSelection?.set(dragBlockIdsRef.current);
     }
-  }, [isDragging]);
+  }, [editor, isDragging]);
 
   return (
     <Tooltip>
@@ -310,7 +312,7 @@ const DragHandle = React.memo(function DragHandle({
             hasDraggedRef.current = false;
             resetPreview();
 
-            if ((e.button !== 0 && e.button !== 2) || e.shiftKey) return;
+            if (e.button !== 0 || e.shiftKey) return;
 
             const blockSelectionApi = editor.getApi(BlockSelectionPlugin)?.blockSelection;
             const blockSelection = blockSelectionApi
@@ -335,16 +337,13 @@ const DragHandle = React.memo(function DragHandle({
               editor,
               selectionNodes
             ).map(([node]) => node);
+            dragBlockIdsRef.current = blocks.map((block) => block.id).filter((id): id is string => typeof id === 'string');
 
             const elements = createDragPreviewElements(editor, blocks);
             previewRef.current?.append(...elements);
             previewRef.current?.classList.remove('hidden');
             previewRef.current?.classList.add('opacity-0');
             editor.setOption(DndPlugin, 'multiplePreviewRef', previewRef);
-
-            if (blockSelectionApi) {
-              blockSelectionApi.set(blocks.map((block) => block.id as string));
-            }
           }}
           onMouseEnter={() => {
             if (isDragging) return;
@@ -389,6 +388,7 @@ const DragHandle = React.memo(function DragHandle({
             resetPreview();
           }}
           data-plate-prevent-deselect
+          data-plate-prevent-unselect
           role="button"
         >
           <GripVertical className="size-4 text-muted-foreground" />

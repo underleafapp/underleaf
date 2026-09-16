@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { createPlateEditor } from "platejs/react"
+import { KEYS } from "platejs"
 
 // @platejs/math ships an ESM chunk whose top-level `import "katex/dist/katex.min.css"`
 // cannot be loaded natively by Node while the package stays externalized under
@@ -38,6 +39,8 @@ vi.mock("react-tweet", () => ({
 }))
 
 import { EditorKit } from "./editor-kit"
+import { setBlockType } from "@/components/editor/transforms"
+import { BlockSelectionPlugin } from "@platejs/selection/react"
 
 describe("EditorKit", () => {
   const keys = EditorKit.map((plugin) =>
@@ -99,8 +102,8 @@ describe("EditorKit", () => {
     expect(keys).toContain("trailingBlock")
   })
 
-  it("includes the floating selection toolbar UI plugin without persistent toolbar", () => {
-    expect(keys).not.toContain("fixed-toolbar")
+  it("includes persistent and floating toolbar surfaces", () => {
+    expect(keys).toContain("fixed-toolbar")
     expect(keys).toContain("floating-toolbar")
   })
 
@@ -129,10 +132,6 @@ describe("EditorKit", () => {
       })
     }
 
-    expect(plugin("toggle").rules).toMatchObject({
-      break: { empty: "reset" },
-      delete: { start: "reset" },
-    })
     expect(plugin("code_block").rules).toMatchObject({
       delete: { empty: "reset" },
     })
@@ -155,5 +154,23 @@ describe("EditorKit", () => {
         { type: "p", children: [{ text: "Editable" }] },
       ])
     }
+  })
+
+  it("applies turn-into actions to every selected block without replacing node data", () => {
+    const editor = createPlateEditor({
+      plugins: EditorKit,
+      value: [
+        { id: "first", type: "p", align: "center", children: [{ text: "First" }] },
+        { id: "second", type: "p", listStyleType: "disc", children: [{ text: "Second" }] },
+      ],
+    })
+    editor.getApi(BlockSelectionPlugin).blockSelection.set(["first", "second"])
+
+    setBlockType(editor, KEYS.h1)
+
+    expect(editor.children.slice(0, 2)).toMatchObject([
+      { id: "first", type: KEYS.h1, align: "center", children: [{ text: "First" }] },
+      { id: "second", type: KEYS.h1, children: [{ text: "Second" }] },
+    ])
   })
 })

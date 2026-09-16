@@ -22,7 +22,7 @@ export function Toolbar({
 }: React.ComponentProps<typeof ToolbarPrimitive.Root>) {
   return (
     <ToolbarPrimitive.Root
-      className={cn('relative flex select-none items-center', className)}
+      className={cn('relative flex flex-wrap select-none items-center', className)}
       {...props}
     />
   );
@@ -258,7 +258,7 @@ export function ToolbarGroup({
         className
       )}
     >
-      <div className="flex items-center">{children}</div>
+      <div className="flex flex-wrap items-center">{children}</div>
 
       <div className="group-last/toolbar-group:hidden! mx-1.5 py-0.5">
         <Separator orientation="vertical" />

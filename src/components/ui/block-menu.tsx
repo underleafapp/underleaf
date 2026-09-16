@@ -19,12 +19,21 @@ import {
   TypeIcon,
   XIcon,
 } from "@/components/ui/icons"
-import { KEYS, NodeApi } from 'platejs'
+import {
+  AlignTextCenterIcon,
+  AlignTextJustifyIcon,
+  AlignTextLeftIcon,
+  AlignTextRightIcon,
+  DecreaseIndentIcon,
+  IncreaseIndentIcon,
+} from './semantic-icons'
+import { KEYS, NodeApi, type TElement } from 'platejs'
 import { useEditorRef, usePluginOption } from 'platejs/react'
 import { BlockMenuPlugin, BlockSelectionPlugin } from '@platejs/selection/react'
 import { toast } from 'sonner'
 
 import {
+  canMoveSelectedBlocks,
   moveSelectedBlocks,
   setBlockType,
 } from '@/components/editor/transforms'
@@ -55,6 +64,52 @@ const typeActions = [
   { label: 'Divider', type: KEYS.hr, icon: MinusIcon },
 ]
 
+const alignmentActions = [
+  { label: 'Align left', value: 'left', icon: AlignTextLeftIcon },
+  { label: 'Align center', value: 'center', icon: AlignTextCenterIcon },
+  { label: 'Align right', value: 'right', icon: AlignTextRightIcon },
+  { label: 'Justify', value: 'justify', icon: AlignTextJustifyIcon },
+]
+
+function firstTextLeaf(node: unknown): Record<string, unknown> {
+  if (!node || typeof node !== 'object') return {}
+
+  const record = node as Record<string, unknown>
+  if (typeof record.text === 'string') return record
+
+  if (Array.isArray(record.children)) {
+    for (const child of record.children) {
+      const leaf = firstTextLeaf(child)
+      if (typeof leaf.text === 'string') return leaf
+    }
+  }
+
+  return {}
+}
+
+function replaceBlockText(
+  editor: ReturnType<typeof useEditorRef>,
+  target: { id?: string; path: number[] },
+  text: string,
+): boolean {
+  const entry = target.id
+    ? editor.api.node<TElement>({
+        at: [],
+        match: (node) => node.id === target.id,
+      })
+    : editor.api.node<TElement>(target.path)
+
+  if (!entry) return false
+
+  const [node, path] = entry
+  const { text: _previousText, ...marks } = firstTextLeaf(node)
+  editor.tf.setNodes(
+    { children: [{ ...marks, text }] } as Partial<TElement>,
+    { at: path },
+  )
+  return true
+}
+
 function emitBlockAction(action: string, ids: string[]) {
   if (typeof window === 'undefined') return
 
@@ -81,6 +136,7 @@ function BlockMenuItem({
       tabIndex={-1}
       disabled={action.disabled}
       data-plate-prevent-deselect
+      data-plate-prevent-unselect
       onPointerDown={(event) => event.preventDefault()}
       onClick={action.onSelect}
       className={cn(
@@ -125,6 +181,18 @@ export function BlockMenu() {
         .filter((id): id is string => typeof id === 'string'),
     [editor, openId],
   )
+  const selectedEntries = React.useMemo(
+    () => editor.getApi(BlockSelectionPlugin).blockSelection.getNodes({ sort: true }),
+    [editor, openId],
+  )
+  const [measuredMenuSize, setMeasuredMenuSize] = React.useState({ width: 224, height: 420 })
+
+  React.useLayoutEffect(() => {
+    if (!openId || !menuRef.current) return
+
+    const rect = menuRef.current.getBoundingClientRect()
+    setMeasuredMenuSize({ width: rect.width, height: rect.height })
+  }, [openId, selectedIds.length, setMeasuredMenuSize])
 
   React.useEffect(() => {
     if (!openId) return
@@ -189,36 +257,52 @@ export function BlockMenu() {
       label: 'Improve with AI',
       icon: SparklesIcon,
       onSelect: async () => {
-        const nodes = editor
-          .getApi(BlockSelectionPlugin)
-          .blockSelection.getNodes({ sort: true })
-        if (nodes.length > 0) {
-          const [node, path] = nodes[0]
-          const text = NodeApi.string(node)
-          if (text) {
-            const toastId = toast.loading('Improving writing with AI…')
+        const targets = selectedEntries
+          .map(([node, path]) => ({
+            id: typeof node.id === 'string' ? node.id : undefined,
+            path: [...path],
+            text: NodeApi.string(node),
+          }))
+          .filter((target) => target.text.length > 0)
+
+        if (targets.length > 0) {
+          const toastId = toast.loading(
+            targets.length === 1
+              ? 'Improving writing with AI…'
+              : `Improving ${targets.length} blocks with AI…`,
+          )
+          const results = await Promise.all(targets.map(async (target) => {
             try {
-              const res = await requestInlineAi(text, { action: 'rewrite' })
-              if (res) {
-                editor.tf.withoutNormalizing(() => {
-                  editor.tf.removeNodes({ at: path })
-                  editor.tf.insertNodes(
-                    {
-                      id: (node as any).id ?? crypto.randomUUID(),
-                      type: (node as any).type ?? 'p',
-                      children: [{ text: res }],
-                    },
-                    { at: path },
-                  )
-                })
-                toast.success('Improved writing', { id: toastId })
+              return { target, result: await requestInlineAi(target.text, { action: 'rewrite' }) }
+            } catch (error: unknown) {
+              return {
+                target,
+                error: error instanceof Error ? error.message : 'AI rewrite failed',
               }
-            } catch (err: unknown) {
-              toast.error(
-                err instanceof Error ? err.message : 'AI rewrite failed',
-                { id: toastId },
-              )
             }
+          }))
+
+          const successful = results.filter(
+            (result): result is { target: (typeof targets)[number]; result: string } =>
+              typeof result.result === 'string' && result.result.length > 0,
+          )
+
+          editor.tf.withoutNormalizing(() => {
+            for (const { target, result } of successful) {
+              replaceBlockText(editor, target, result)
+            }
+          })
+
+          if (successful.length > 0) {
+            toast.success(
+              successful.length === 1
+                ? 'Improved writing'
+                : `Improved ${successful.length} blocks`,
+              { id: toastId },
+            )
+          } else {
+            const firstError = results.find((result) => 'error' in result)?.error
+            toast.error(firstError ?? 'AI rewrite returned no text', { id: toastId })
           }
         }
         emitBlockAction('ask-ai', selectedIds)
@@ -255,6 +339,7 @@ export function BlockMenu() {
       label: EDITOR_ACTIONS.moveBlockUp.label,
       icon: ArrowUpIcon,
       shortcut: EDITOR_ACTIONS.moveBlockUp.shortcut,
+      disabled: !canMoveSelectedBlocks(editor, 'up'),
       onSelect: () =>
         run('move-up', () => moveSelectedBlocks(editor, 'up')),
     },
@@ -262,8 +347,28 @@ export function BlockMenu() {
       label: EDITOR_ACTIONS.moveBlockDown.label,
       icon: ArrowDownIcon,
       shortcut: EDITOR_ACTIONS.moveBlockDown.shortcut,
+      disabled: !canMoveSelectedBlocks(editor, 'down'),
       onSelect: () =>
         run('move-down', () => moveSelectedBlocks(editor, 'down')),
+    },
+  ]
+
+  const formatActions: MenuAction[] = [
+    {
+      label: 'Indent',
+      icon: IncreaseIndentIcon,
+      onSelect: () =>
+        run('indent', () =>
+          editor.getTransforms(BlockSelectionPlugin).blockSelection.setIndent(1),
+        ),
+    },
+    {
+      label: 'Outdent',
+      icon: DecreaseIndentIcon,
+      onSelect: () =>
+        run('outdent', () =>
+          editor.getTransforms(BlockSelectionPlugin).blockSelection.setIndent(-1),
+        ),
     },
   ]
 
@@ -284,10 +389,11 @@ export function BlockMenu() {
       aria-label="Block actions"
       data-testid="block-menu"
       data-plate-prevent-deselect
+      data-plate-prevent-unselect
       className="fixed z-50 w-56 origin-top-left rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl shadow-black/10 duration-100 motion-reduce:animate-none motion-reduce:transition-none animate-in fade-in-0 zoom-in-95"
       style={{
-        left: Math.max(8, Math.min(position.x, window.innerWidth - 232)),
-        top: Math.max(8, Math.min(position.y, window.innerHeight - 420)),
+        left: Math.max(8, Math.min(position.x, window.innerWidth - measuredMenuSize.width - 8)),
+        top: Math.max(8, Math.min(position.y, window.innerHeight - measuredMenuSize.height - 8)),
       }}
       onPointerDown={(event) => event.stopPropagation()}
     >
@@ -299,6 +405,7 @@ export function BlockMenu() {
           type="button"
           aria-label="Close block menu"
           data-plate-prevent-deselect
+          data-plate-prevent-unselect
           onPointerDown={(event) => event.preventDefault()}
           onClick={close}
           className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
@@ -326,9 +433,37 @@ export function BlockMenu() {
             role="menuitem"
             tabIndex={-1}
             data-plate-prevent-deselect
+            data-plate-prevent-unselect
             onPointerDown={(event) => event.preventDefault()}
             onClick={() =>
               run(`turn-into:${type}`, () => setBlockType(editor, type))
+            }
+            className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none"
+          >
+            <Icon className="size-3.5 shrink-0 opacity-70" />
+            <span className="truncate">{label}</span>
+          </button>
+        ))}
+      </div>
+
+      <MenuDivider />
+      <div className="grid grid-cols-2 gap-0.5">
+        {formatActions.map((action) => (
+          <BlockMenuItem key={action.label} action={action} />
+        ))}
+        {alignmentActions.map(({ label, value, icon: Icon }) => (
+          <button
+            key={value}
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            data-plate-prevent-deselect
+            data-plate-prevent-unselect
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() =>
+              run(`align:${value}`, () =>
+                editor.getTransforms(BlockSelectionPlugin).blockSelection.setNodes({ align: value }),
+              )
             }
             className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none"
           >

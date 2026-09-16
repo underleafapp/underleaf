@@ -65,7 +65,7 @@ describe("editor feature registry", () => {
     )
   })
 
-  it("preserves selection precedence and static-only codec isolation", () => {
+  it("preserves selection precedence and codec isolation", () => {
     const interactive = composeEditorKit(INTERACTIVE_EDITOR_FEATURE_REGISTRY, "interactive")
     const statics = composeEditorKit(STATIC_EDITOR_FEATURE_REGISTRY, "static")
     const interactiveKeys = keys(interactive)
@@ -75,9 +75,24 @@ describe("editor feature registry", () => {
     expect(indexOf(interactiveKeys, "blockSelection")).toBeLessThan(indexOf(interactiveKeys, "table"))
     expect(indexOf(interactiveKeys, "blockSelection")).toBeLessThan(indexOf(interactiveKeys, "code_block"))
     expect(indexOf(interactiveKeys, "blockSelection")).toBeLessThan(indexOf(interactiveKeys, "column"))
-    expect(interactiveKeys).not.toContain("markdown")
+    expect(interactiveKeys).toContain("markdown")
     expect(staticKeys).not.toContain("blockSelection")
     expect(staticKeys).not.toContain("slash_command")
+  })
+
+  it("does not compose duplicate plugin keys", () => {
+    const duplicateKeys = (plugins: readonly unknown[]) => {
+      const seen = new Set<string>()
+      return plugins
+        .map((plugin) => (plugin && typeof plugin === "object" && "key" in plugin
+          ? (plugin as { key?: unknown }).key
+          : undefined))
+        .filter((key): key is string => typeof key === "string")
+        .filter((key) => seen.has(key))
+    }
+
+    expect(duplicateKeys(composeEditorKit(INTERACTIVE_EDITOR_FEATURE_REGISTRY, "interactive"))).toEqual([])
+    expect(duplicateKeys(composeEditorKit(STATIC_EDITOR_FEATURE_REGISTRY, "static"))).toEqual([])
   })
 
   it("detects a missing feature or node registration in a copied surface", () => {
