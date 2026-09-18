@@ -9,6 +9,7 @@ import { useCompileStore } from "@/lib/compile-store"
 import { compileInWorker, prepareDocumentInWorker, type WorkerAsset } from "./worker-client"
 import type { AssetManifest } from "./types"
 import { CONTENT_SCHEMA } from "@/editor/document/schema"
+import { stripTransientEditorNodes } from "@/editor/document/document-persistence-utils"
 
 /** Immutable compilation input shared by PDF, source preview, and validation. */
 export interface DocumentArtifact {
@@ -42,7 +43,7 @@ export async function buildDocumentArtifact(
   signal?: AbortSignal,
 ): Promise<DocumentArtifact> {
   if (signal?.aborted) throw new DOMException("Compilation aborted", "AbortError")
-  value = copyCompilationInput(value)
+  value = copyCompilationInput(stripTransientEditorNodes(value))
   options = copyCompilationInput(options)
   if (hasUploadingImages(useUploadStore.getState().uploads)) {
     throw new CompileError("Uploads are still in progress", {

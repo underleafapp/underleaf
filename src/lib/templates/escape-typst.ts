@@ -28,6 +28,13 @@ export function escapeTypst(text: string): string {
       i++
       continue
     }
+    // A standalone slash at the beginning of a Typst markup line is parsed as
+    // syntax rather than text. Slash-command cancellation intentionally leaves
+    // a literal "/" behind, so escape every remaining slash as text too.
+    if (char === "/") {
+      out += "\\/"
+      continue
+    }
     if (char === "=" && (i === 0 || sanitized[i - 1] === "\n")) {
       out += "\\="
       continue

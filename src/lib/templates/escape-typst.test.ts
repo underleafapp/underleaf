@@ -53,6 +53,12 @@ describe("escapeTypst", () => {
     expect(escapeTypst("// comment")).toBe("\\/\\/ comment")
   })
 
+  it("escapes literal slashes so dismissed slash commands stay text", () => {
+    expect(escapeTypst("/")).toBe("\\/")
+    expect(escapeTypst("line\n/ ")).toBe("line\n\\/ ")
+    expect(escapeTypst("path/to")).toBe("path\\/to")
+  })
+
   it("escapes leading = to avoid heading interpretation", () => {
     expect(escapeTypst("= Heading")).toBe("\\= Heading")
     expect(escapeTypst("line 1\n= heading 2")).toBe("line 1\n\\= heading 2")

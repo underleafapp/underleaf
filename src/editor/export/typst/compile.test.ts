@@ -8,6 +8,7 @@ afterAll(() => stopWasmServer())
 const compileCases = [
   { id: "compile-heading", type: "h1", children: [{ text: "Heading" }] },
   { id: "compile-paragraph", type: "p", children: [{ text: "Paragraph" }] },
+  { id: "compile-dismissed-slash-command", type: "p", children: [{ text: "/" }] },
   { id: "compile-h3", type: "h3", children: [{ text: "Heading 3" }] },
   { id: "compile-h4", type: "h4", children: [{ text: "Heading 4" }] },
   { id: "compile-h5", type: "h5", children: [{ text: "Heading 5" }] },
