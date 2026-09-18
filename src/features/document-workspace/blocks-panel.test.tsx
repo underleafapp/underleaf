@@ -122,6 +122,18 @@ describe("extractBlockCards", () => {
     expect(cards[1].id).toBe("block-1")
     expect(cards[1].description).toBe("Heading 2")
   })
+
+  it("uses persisted labels and exposes disabled state", () => {
+    const cards = extractBlockCards([
+      { id: "labeled", type: "p", label: "Executive summary", disabled: true, children: [{ text: "Summary" }] },
+    ])
+
+    expect(cards[0]).toMatchObject({
+      name: "Executive summary",
+      label: "Executive summary",
+      isDisabled: true,
+    })
+  })
 })
 
 describe("calculateDestinationIndex", () => {
@@ -223,6 +235,54 @@ describe("BlocksPanel component", () => {
     expect(touchSpy).toHaveBeenCalled()
   })
 
+  it("renames a block from its overflow menu", () => {
+    const touchSpy = vi.spyOn(useDocumentStore.getState(), "touchContent")
+
+    renderPanel({ editor })
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions for Paragraph" })[0])
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename block" }))
+
+    const input = screen.getByRole("textbox", { name: "Rename Paragraph" })
+    fireEvent.change(input, { target: { value: "Overview" } })
+    fireEvent.submit(input.closest("form") as HTMLFormElement)
+
+    expect(editor.children[1]).toMatchObject({ label: "Overview" })
+    expect(screen.getByText("Overview")).toBeInTheDocument()
+    expect(touchSpy).toHaveBeenCalled()
+  })
+
+  it("disables and re-enables a block from its overflow menu", () => {
+    const touchSpy = vi.spyOn(useDocumentStore.getState(), "touchContent")
+
+    renderPanel({ editor })
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions for Paragraph" })[0])
+    fireEvent.click(screen.getByRole("menuitem", { name: "Disable block" }))
+
+    expect(editor.children[1]).toMatchObject({ disabled: true })
+    expect(screen.getByRole("listitem", { name: "Paragraph: First paragraph content." })).toHaveAttribute("aria-disabled", "true")
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions for Paragraph" })[0])
+    fireEvent.click(screen.getByRole("menuitem", { name: "Enable block" }))
+
+    expect(editor.children[1]).toMatchObject({ disabled: false })
+    expect(touchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it("deletes a block from its overflow menu", () => {
+    const touchSpy = vi.spyOn(useDocumentStore.getState(), "touchContent")
+
+    renderPanel({ editor })
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions for Paragraph" })[0])
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete block" }))
+
+    expect(editor.children).toHaveLength(3)
+    expect(editor.children).not.toContainEqual(paragraph("p-1", "First paragraph content."))
+    expect(touchSpy).toHaveBeenCalled()
+  })
+
   it("reorders blocks using HTML5 drag and drop", () => {
     const touchSpy = vi.spyOn(useDocumentStore.getState(), "touchContent")
 
@@ -304,5 +364,16 @@ describe("BlocksPanel component", () => {
     // Verify callout cards rendered with proper titles and labels
     expect(screen.getByRole("listitem", { name: "Callout: Pro tip" })).toBeInTheDocument()
     expect(screen.getByRole("listitem", { name: "Callout: Caution" })).toBeInTheDocument()
+  })
+
+  it("renders block type icons without a background and at the larger size", () => {
+    renderPanel({ editor })
+
+    const icon = screen
+      .getByRole("listitem", { name: "Paragraph: First paragraph content." })
+      .querySelectorAll("svg")[1]
+
+    expect(icon).toHaveClass("size-5")
+    expect(icon?.className.baseVal).not.toMatch(/(?:^|\s)(?:bg|dark:bg)-/)
   })
 })
