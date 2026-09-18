@@ -70,6 +70,8 @@ interface ChatInputProps {
   onAuthRequired?: () => void
   /** Gate sends without making the host guess whether an anonymous id is real auth. */
   requiresAuth?: boolean
+  /** Changes when the composer should become the active input after opening. */
+  focusRequestId?: string
   onUploadAttachment?: (file: File, attachmentId: string, onProgress?: (pct: number) => void) => Promise<string | UploadAttachmentResult>
   /** @deprecated Use onUploadAttachment. */
   onUploadImage?: (file: File, attachmentId: string, onProgress?: (pct: number) => void) => Promise<string>
@@ -93,6 +95,7 @@ export function ChatInput({
   userPlan,
   onAuthRequired,
   requiresAuth = false,
+  focusRequestId,
   onUploadAttachment,
   onUploadImage,
 }: ChatInputProps) {
@@ -322,6 +325,12 @@ export function ChatInput({
     if (!isRecording && composer.dictationActive) dispatchComposer({ type: "stop-dictation" })
   }, [isRecording])
 
+  useEffect(() => {
+    if (!focusRequestId) return
+    const frame = window.requestAnimationFrame(() => textareaRef.current?.focus())
+    return () => window.cancelAnimationFrame(frame)
+  }, [focusRequestId])
+
   const charsRemaining = MAX_CHARS - input.length
   const isNearLimit = charsRemaining < 100
   const selectedPremiumModelId = modelPreference === "gpt-5.4-mini" ? "gpt-5.4-mini" : "gpt-5.6-luna"
@@ -339,7 +348,7 @@ export function ChatInput({
       onDrop={handleDrop}
       onPaste={handlePaste}
       className={cn(
-        "p-3 shrink-0 transition-all rounded-2xl bg-[#F5F5F5] shadow-xs mx-3 mb-3 dark:bg-[oklch(0.23_0_0/90%)]",
+        "p-3 shrink-0 transition-all rounded-2xl bg-muted shadow-xs mx-3 mb-3 dark:bg-card",
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
     >

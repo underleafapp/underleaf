@@ -1127,7 +1127,7 @@ describe("V3 agent stream reconciliation", () => {
     vi.unstubAllGlobals()
   })
 
-  it("does not render raw tool validation errors", async () => {
+  it("keeps tool activity markers in the transcript", async () => {
     const encoder = new TextEncoder()
     const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
       if (url.endsWith("/api/agent")) {
@@ -1137,8 +1137,9 @@ describe("V3 agent stream reconciliation", () => {
         const stream = new ReadableStream<Uint8Array>({
           start(controller) {
             controller.enqueue(encoder.encode(sseString(makeEvent("turn_started", { acceptedAt: Date.now() }, 1, sid, tid))))
-            controller.enqueue(encoder.encode(sseString(makeEvent("activity", { kind: "tool", message: "Executing tool" }, 2, sid, tid))))
-            controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "completed", message: "Fixed the equation.", stagedSnapshotKey: "k" }, 3, sid, tid))))
+            controller.enqueue(encoder.encode(sseString(makeEvent("activity", { kind: "tool", message: "Reviewing the document" }, 2, sid, tid))))
+            controller.enqueue(encoder.encode(sseString(makeEvent("activity", { kind: "tool", message: "Adding content to the document" }, 3, sid, tid))))
+            controller.enqueue(encoder.encode(sseString(makeEvent("turn_finished", { outcome: "completed", message: "Fixed the equation.", stagedSnapshotKey: "k" }, 4, sid, tid))))
             controller.close()
           },
         })
@@ -1153,7 +1154,8 @@ describe("V3 agent stream reconciliation", () => {
     fireEvent.keyDown(input, { key: "Enter" })
 
     expect(await screen.findByText("Fixed the equation.")).toBeInTheDocument()
-    expect(screen.queryByText("Executing tool")).not.toBeInTheDocument()
+    expect(screen.getByText("Reviewing the document")).toBeInTheDocument()
+    expect(screen.getByText("Adding content to the document")).toBeInTheDocument()
     vi.unstubAllGlobals()
   })
 

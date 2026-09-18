@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { useCopyToClipboard } from "usehooks-ts"
 
-export type ChatMessageKind = "normal" | "warning" | "error" | "cancelled" | "question" | "complete"
+export type ChatMessageKind = "normal" | "activity" | "warning" | "error" | "cancelled" | "question" | "complete"
 
 export interface ChatMessageProps {
   role: "user" | "assistant"
@@ -336,6 +336,21 @@ export const ChatMessage = memo(function ChatMessage({ role, content, reasoning,
   const variant = role === "user" ? "default" : "ghost"
   const cleanedContent = content
   const visibleContent = question || content
+
+  if (kind === "activity") {
+    return (
+      <Message align="start">
+        <MessageContent className="w-full max-w-none">
+          <div data-testid="agent-activity-marker" className="flex items-center gap-2 px-1 py-0.5 text-xs text-muted-foreground">
+            <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-muted/70 text-primary/70">
+              <CheckIcon className="size-2.5" />
+            </span>
+            <span>{content}</span>
+          </div>
+        </MessageContent>
+      </Message>
+    )
+  }
 
   return (
     <Message align={align}>

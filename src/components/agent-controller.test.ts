@@ -64,4 +64,43 @@ describe("agent recovery transitions", () => {
     expect(settled.messages.at(-1)?.text).toBe("Added the code")
     expect(settled.pendingCompletionMessage).toBeNull()
   })
+
+  it("appends activity markers instead of replacing the previous tool step", () => {
+    const running: AgentControllerState = {
+      ...initialAgentState,
+      phase: "running",
+      activeTurnId: "turn",
+      lastEventId: 1,
+    }
+    const first = agentReducer(running, {
+      type: "APPLY_SSE_EVENT",
+      event: {
+        protocolVersion: 3,
+        sessionId: "session",
+        turnId: "turn",
+        eventId: 2,
+        type: "activity",
+        kind: "edit",
+        message: "Prepared insertNodes in the staged document",
+      },
+    })
+    const second = agentReducer(first, {
+      type: "APPLY_SSE_EVENT",
+      event: {
+        protocolVersion: 3,
+        sessionId: "session",
+        turnId: "turn",
+        eventId: 3,
+        type: "activity",
+        kind: "edit",
+        message: "Updating the document title",
+      },
+    })
+
+    expect(second.messages.map((message) => message.text)).toEqual([
+      "Adding content to the document",
+      "Updating the document title",
+    ])
+    expect(second.messages.every((message) => message.kind === "activity")).toBe(true)
+  })
 })

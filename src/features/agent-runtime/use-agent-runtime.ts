@@ -11,6 +11,7 @@ import {
   type DocumentSnapshotV2,
 } from "@/contracts/agent/protocol"
 import { getApiUrl } from "@/lib/api-url"
+import { normalizeAgentActivityMessage } from "@/lib/agent-activity"
 import { computeDocumentDigest } from "@/lib/document-digest"
 import { getDocumentSnapshotKey, saveDocumentSnapshot } from "@/editor/document/storage"
 import { useDocumentStore } from "@/editor/document/store"
@@ -24,10 +25,11 @@ import {
 } from "@/components/agent-controller"
 import type { ParsedAttachment } from "@/components/chat-message"
 import type { InputAttachment } from "@/components/chat-input"
-import type {
-  AgentRuntimeOptions,
-  AgentRuntimeResult,
-  AgentRuntimeQueuePort,
+import {
+  scopeAgentMessage,
+  type AgentRuntimeOptions,
+  type AgentRuntimeResult,
+  type AgentRuntimeQueuePort,
 } from "./runtime-types"
 import { useAgentCommit } from "./use-agent-commit"
 import { readSessionPayload } from "./agent-client"
@@ -120,6 +122,7 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
     onTitleChange,
     onPublishingChange,
     onVariablesChange,
+    scopeBlockIds,
     onStateSnapshot,
     onOperation,
     queueRef,
@@ -134,6 +137,7 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
   const editorRef = useRef(editor)
   const saveNowRef = useRef(saveNow)
   const saveBarrierRef = useRef(saveBarrier)
+  const scopeBlockIdsRef = useRef<string[]>(scopeBlockIds ?? [])
   const turnBaseDigestRef = useRef("")
   const mountedRef = useRef(true)
   const lifecycleAbortRef = useRef<AbortController | null>(null)
@@ -144,6 +148,7 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
   editorRef.current = editor
   saveNowRef.current = saveNow
   saveBarrierRef.current = saveBarrier
+  scopeBlockIdsRef.current = scopeBlockIds ?? []
 
   const requests = useAgentRequests({
     effectiveUserId,
@@ -221,7 +226,10 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
             .filter((message) => message.content !== "heartbeat" && message.id !== "heartbeat")
             .map((message) => {
               const isQuestion = message.displayKind === "question"
-              return { id: message.id, turnId: message.turnId, role: message.role, kind: message.displayKind, text: message.content, question: isQuestion ? message.content : undefined }
+              const text = message.displayKind === "activity"
+                ? normalizeAgentActivityMessage(message.content)
+                : message.content
+              return { id: message.id, turnId: message.turnId, role: message.role, kind: message.displayKind, text, question: isQuestion ? message.content : undefined }
             })
           dispatch({ type: "SET_MESSAGES", messages })
         }
@@ -301,7 +309,8 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
     if (!prepared) return false
     const tid = nextTurnId()
     contextGenerationRef.current += 1
-    const userMessage = snapshotUserMessage(`msg-user-${tid}`, tid, text, attachments)
+    const agentMessage = scopeAgentMessage(text, scopeBlockIdsRef.current)
+    const userMessage = snapshotUserMessage(`msg-user-${tid}`, tid, agentMessage, attachments)
     const request: AgentStartRequest = {
       protocolVersion: AGENT_PROTOCOL_VERSION,
       type: "start",
@@ -310,7 +319,7 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
       draftId: draftIdRef.current,
       modelPreference: selectedModelPreference,
       reasoningEffort,
-      message: text,
+      message: agentMessage,
       attachments: canonicalAttachments(attachments),
       savedDraftVersion: prepared.savedDraftVersion,
       baseDigest: prepared.baseDigest,

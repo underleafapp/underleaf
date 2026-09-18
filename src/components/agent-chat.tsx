@@ -56,6 +56,8 @@ export interface AgentChatProps {
   onContentChange?: (content: Value) => void
   onOperation?: (operation: PlateAgentOperation) => unknown
   onStateSnapshot?: (state: AgentSnapshotState) => unknown | Promise<unknown>
+  /** Focus and scope the composer when the agent is opened from a block menu. */
+  initialPrompt?: { id: string; blockIds: string[] } | null
 }
 
 export function AgentChat({
@@ -84,6 +86,7 @@ export function AgentChat({
   embedded = false,
   onOperation,
   onStateSnapshot,
+  initialPrompt,
 }: AgentChatProps) {
   const { user, effectiveUserId } = useAuth()
   const queueRef = useRef<AgentRuntimeQueuePort | null>(null)
@@ -110,6 +113,7 @@ export function AgentChat({
     onVariablesChange,
     onStateSnapshot,
     onOperation: (operation) => onOperation?.(operation),
+    scopeBlockIds: initialPrompt?.blockIds,
     queueRef,
   })
   const queue = useAgentQueue({
@@ -124,5 +128,5 @@ export function AgentChat({
   })
   queueRef.current = queue
 
-  return <AgentChatView runtime={runtime} queue={queue} user={user} reasoningEffort={reasoningEffort} onReasoningEffortChange={onReasoningEffortChange} open={open} onOpenChange={onOpenChange} hideTrigger={hideTrigger} embedded={embedded} />
+  return <AgentChatView runtime={runtime} queue={queue} user={user} reasoningEffort={reasoningEffort} onReasoningEffortChange={onReasoningEffortChange} open={open} onOpenChange={onOpenChange} hideTrigger={hideTrigger} embedded={embedded} initialPrompt={initialPrompt} />
 }
