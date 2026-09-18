@@ -8,6 +8,77 @@
 
 export type PerformanceDetail = Record<string, string | number | boolean | null | undefined>
 
+/**
+ * Performance spans for the live PDF preview. The sequence only disambiguates
+ * overlapping editor revisions; it is never sent as telemetry. Keeping the
+ * measure names stable lets the existing field observer aggregate them while
+ * the mark names stay unique enough for concurrent/stale previews.
+ */
+export interface PreviewPerformanceTrace {
+  readonly scheduledMark: string
+  readonly startMark: string
+  readonly artifactMark: string
+  readonly pdfMark: string
+  readonly paintMark: string
+  pdfUrl?: string
+  cancelled?: boolean
+  completed?: boolean
+}
+
+const PREVIEW_METRICS = {
+  debounce: "underleaf.preview-debounce",
+  artifact: "underleaf.preview-artifact",
+  compile: "underleaf.preview-compile",
+  pdfLoad: "underleaf.preview-pdf-load",
+  total: "underleaf.preview-total",
+} as const
+
+export const PREVIEW_PERFORMANCE_METRICS = PREVIEW_METRICS
+
+export function createPreviewPerformance(sequence: number): PreviewPerformanceTrace {
+  const prefix = `underleaf.preview.${sequence}`
+  const trace: PreviewPerformanceTrace = {
+    scheduledMark: `${prefix}.scheduled`,
+    startMark: `${prefix}.start`,
+    artifactMark: `${prefix}.artifact`,
+    pdfMark: `${prefix}.pdf`,
+    paintMark: `${prefix}.paint`,
+  }
+  markPerformance(trace.scheduledMark)
+  return trace
+}
+
+export function startPreviewPerformance(trace: PreviewPerformanceTrace): number | null {
+  if (trace.cancelled || trace.completed) return null
+  markPerformance(trace.startMark)
+  return measurePerformance(PREVIEW_METRICS.debounce, trace.scheduledMark, trace.startMark)
+}
+
+export function markPreviewArtifactReady(trace: PreviewPerformanceTrace): number | null {
+  if (trace.cancelled || trace.completed) return null
+  markPerformance(trace.artifactMark)
+  return measurePerformance(PREVIEW_METRICS.artifact, trace.startMark, trace.artifactMark)
+}
+
+export function markPreviewPdfReady(trace: PreviewPerformanceTrace): number | null {
+  if (trace.cancelled || trace.completed) return null
+  markPerformance(trace.pdfMark)
+  return measurePerformance(PREVIEW_METRICS.compile, trace.artifactMark, trace.pdfMark)
+}
+
+export function finishPreviewPerformance(trace: PreviewPerformanceTrace): void {
+  if (trace.cancelled || trace.completed) return
+  trace.completed = true
+  markPerformance(trace.paintMark)
+  measurePerformance(PREVIEW_METRICS.pdfLoad, trace.pdfMark, trace.paintMark)
+  measurePerformance(PREVIEW_METRICS.total, trace.scheduledMark, trace.paintMark)
+}
+
+export function clearPreviewPerformance(trace: PreviewPerformanceTrace): void {
+  trace.cancelled = true
+  clearPerformanceMarks(trace.scheduledMark, trace.startMark, trace.artifactMark, trace.pdfMark, trace.paintMark)
+}
+
 function canMeasure(): boolean {
   return typeof performance !== "undefined" && typeof performance.mark === "function"
 }
@@ -64,7 +135,17 @@ export function observePerformanceMeasures(onMeasure: (name: string, durationMs:
   try {
     const observer = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
-        if (entry.name.startsWith("underleaf.")) onMeasure(entry.name, entry.duration)
+        if (!entry.name.startsWith("underleaf.")) continue
+        try {
+          onMeasure(entry.name, entry.duration)
+        } finally {
+          // The field observer has consumed this entry. Preview revisions can
+          // be frequent, so retaining every stable measure would grow the
+          // Performance Timeline for the lifetime of a long editing session.
+          if (entry.name.startsWith("underleaf.preview-")) {
+            try { performance.clearMeasures(entry.name) } catch { /* unsupported */ }
+          }
+        }
       }
     })
     observer.observe({ type: "measure", buffered: true })
