@@ -368,7 +368,7 @@ describe("agent execution audit regressions", () => {
       .mockResolvedValueOnce(modelResult([{ id: "edit", name: "setTitle", args: { title: "Verified title" } }, compileCall]))
     const params = workerParams(ctx)
     await runAgentTurnWorker(params)
-    expect(ctx.events.find((event) => event.type === "activity" && event.kind === "edit")?.message).toBe("Prepared setTitle in the staged document")
+    expect(ctx.events.find((event) => event.type === "activity" && event.kind === "edit")?.message).toBe("Updating the document title")
 
     const resumed = makeWorkerContext()
     vi.mocked(streamOpenAI).mockResolvedValueOnce(modelResult([completeCall]))

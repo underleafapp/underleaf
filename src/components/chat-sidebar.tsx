@@ -30,9 +30,10 @@ export interface ChatSidebarProps {
   className?: string
   sessionId?: string | null
   onSessionIdChange?: (sessionId: string | null) => void
+  initialPrompt?: { id: string; blockIds: string[] } | null
 }
 
-export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, mobileOpen, onMobileOpenChange, contentOnly = false, className, sessionId: requestedSessionId, onSessionIdChange: onRequestedSessionIdChange }: ChatSidebarProps) {
+export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, mobileOpen, onMobileOpenChange, contentOnly = false, className, sessionId: requestedSessionId, onSessionIdChange: onRequestedSessionIdChange, initialPrompt }: ChatSidebarProps) {
   const queryClient = useQueryClient()
   const title = useDocumentStore((state) => state.title)
   const setTitle = useDocumentStore((state) => state.setTitle)
@@ -244,6 +245,7 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
           onStatusChange={handleAgentStatusChange}
           onComplete={(nextTitle, nextPublishing, nextContent, nextVariables) => compile(nextTitle, nextPublishing, nextContent, nextVariables)}
           draftId={draftId}
+          initialPrompt={initialPrompt}
           embedded
           active={isMobile ? Boolean(mobileOpen) : open}
           hideTrigger

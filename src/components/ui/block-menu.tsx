@@ -27,17 +27,15 @@ import {
   DecreaseIndentIcon,
   IncreaseIndentIcon,
 } from './semantic-icons'
-import { KEYS, NodeApi, type TElement } from 'platejs'
+import { KEYS } from 'platejs'
 import { useEditorRef, usePluginOption } from 'platejs/react'
 import { BlockMenuPlugin, BlockSelectionPlugin } from '@platejs/selection/react'
-import { toast } from 'sonner'
 
 import {
   canMoveSelectedBlocks,
   moveSelectedBlocks,
   setBlockType,
 } from '@/components/editor/transforms'
-import { requestInlineAi } from '@/editor/ai/transforms'
 import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
 import { EDITOR_ACTIONS } from '@/editor/action-registry'
@@ -71,51 +69,22 @@ const alignmentActions = [
   { label: 'Justify', value: 'justify', icon: AlignTextJustifyIcon },
 ]
 
-function firstTextLeaf(node: unknown): Record<string, unknown> {
-  if (!node || typeof node !== 'object') return {}
-
-  const record = node as Record<string, unknown>
-  if (typeof record.text === 'string') return record
-
-  if (Array.isArray(record.children)) {
-    for (const child of record.children) {
-      const leaf = firstTextLeaf(child)
-      if (typeof leaf.text === 'string') return leaf
-    }
-  }
-
-  return {}
-}
-
-function replaceBlockText(
-  editor: ReturnType<typeof useEditorRef>,
-  target: { id?: string; path: number[] },
-  text: string,
-): boolean {
-  const entry = target.id
-    ? editor.api.node<TElement>({
-        at: [],
-        match: (node) => node.id === target.id,
-      })
-    : editor.api.node<TElement>(target.path)
-
-  if (!entry) return false
-
-  const [node, path] = entry
-  const { text: _previousText, ...marks } = firstTextLeaf(node)
-  editor.tf.setNodes(
-    { children: [{ ...marks, text }] } as Partial<TElement>,
-    { at: path },
-  )
-  return true
-}
-
 function emitBlockAction(action: string, ids: string[]) {
   if (typeof window === 'undefined') return
 
   window.dispatchEvent(
     new CustomEvent('underleaf:block-action', {
       detail: { action, ids },
+    }),
+  )
+}
+
+function emitAskAgent(ids: string[]) {
+  if (typeof window === 'undefined') return
+
+  window.dispatchEvent(
+    new CustomEvent('underleaf:ask-agent', {
+      detail: { blockIds: ids },
     }),
   )
 }
@@ -165,6 +134,7 @@ export function BlockMenu() {
   const editor = useEditorRef()
   const openId = usePluginOption(BlockMenuPlugin, 'openId')
   const position = usePluginOption(BlockMenuPlugin, 'position')
+  const selectedIdsOption = usePluginOption(BlockSelectionPlugin, 'selectedIds')
   const menuRef = React.useRef<HTMLDivElement>(null)
   const returnFocusRef = React.useRef<HTMLElement | null>(null)
 
@@ -172,19 +142,19 @@ export function BlockMenu() {
     editor.getApi(BlockMenuPlugin).blockMenu.hide()
   }, [editor])
 
-  const selectedIds = React.useMemo(
-    () =>
-      editor
-        .getApi(BlockSelectionPlugin)
-        .blockSelection.getNodes({ sort: true })
-        .map(([node]) => node.id)
-        .filter((id): id is string => typeof id === 'string'),
-    [editor, openId],
-  )
-  const selectedEntries = React.useMemo(
-    () => editor.getApi(BlockSelectionPlugin).blockSelection.getNodes({ sort: true }),
-    [editor, openId],
-  )
+  const selectedIds = React.useMemo(() => {
+    const ids = editor
+      .getApi(BlockSelectionPlugin)
+      .blockSelection.getNodes({ sort: true })
+      .map(([node]) => node.id)
+      .filter((id): id is string => typeof id === 'string')
+
+    // The drag handle opens the menu immediately after selecting its block.
+    // If the selection update has not reached the editor API yet, openId is
+    // still the concrete block id and is a safe fallback for menu actions.
+    if (ids.length === 0 && openId && openId !== 'context') return [openId]
+    return ids
+  }, [editor, openId, selectedIdsOption])
   const [measuredMenuSize, setMeasuredMenuSize] = React.useState({ width: 224, height: 420 })
 
   React.useLayoutEffect(() => {
@@ -254,58 +224,11 @@ export function BlockMenu() {
 
   const primaryActions: MenuAction[] = [
     {
-      label: 'Improve with AI',
+      label: 'Ask agent',
       icon: SparklesIcon,
-      onSelect: async () => {
-        const targets = selectedEntries
-          .map(([node, path]) => ({
-            id: typeof node.id === 'string' ? node.id : undefined,
-            path: [...path],
-            text: NodeApi.string(node),
-          }))
-          .filter((target) => target.text.length > 0)
-
-        if (targets.length > 0) {
-          const toastId = toast.loading(
-            targets.length === 1
-              ? 'Improving writing with AI…'
-              : `Improving ${targets.length} blocks with AI…`,
-          )
-          const results = await Promise.all(targets.map(async (target) => {
-            try {
-              return { target, result: await requestInlineAi(target.text, { action: 'rewrite' }) }
-            } catch (error: unknown) {
-              return {
-                target,
-                error: error instanceof Error ? error.message : 'AI rewrite failed',
-              }
-            }
-          }))
-
-          const successful = results.filter(
-            (result): result is { target: (typeof targets)[number]; result: string } =>
-              typeof result.result === 'string' && result.result.length > 0,
-          )
-
-          editor.tf.withoutNormalizing(() => {
-            for (const { target, result } of successful) {
-              replaceBlockText(editor, target, result)
-            }
-          })
-
-          if (successful.length > 0) {
-            toast.success(
-              successful.length === 1
-                ? 'Improved writing'
-                : `Improved ${successful.length} blocks`,
-              { id: toastId },
-            )
-          } else {
-            const firstError = results.find((result) => 'error' in result)?.error
-            toast.error(firstError ?? 'AI rewrite returned no text', { id: toastId })
-          }
-        }
-        emitBlockAction('ask-ai', selectedIds)
+      onSelect: () => {
+        emitBlockAction('ask-agent', selectedIds)
+        emitAskAgent(selectedIds)
         close()
       },
     },

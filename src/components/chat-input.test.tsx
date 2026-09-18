@@ -31,11 +31,18 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
+
 describe("ChatInput", () => {
   it("renders textarea and send button", () => {
     render(<ChatInput onSend={() => {}} />)
     expect(screen.getByPlaceholderText("Type a message...")).toBeInTheDocument()
     expect(getSendButton()).toBeInTheDocument()
+  })
+
+  it("focuses the composer when a focus request is issued", async () => {
+    render(<ChatInput onSend={() => {}} focusRequestId="block-edit-1" />)
+    const textarea = screen.getByPlaceholderText("Type a message...")
+    await waitFor(() => expect(textarea).toHaveFocus())
   })
 
   it("disables button when input is empty", () => {
@@ -324,4 +331,3 @@ describe("ChatInput", () => {
     expect(onQueue).toHaveBeenCalledWith("queue this", undefined)
   })
 })
-

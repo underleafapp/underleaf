@@ -161,6 +161,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
   const commandMenu = useOptionalCommandMenu();
   const [terminalVisible, setTerminalVisible] = useState(false);
   const [runState, setRunState] = useState<RunState | null>(null);
+  const [agentPromptRequest, setAgentPromptRequest] = useState<{ id: string; blockIds: string[] } | null>(null);
   const runStartingRef = useRef(false);
   const earlyResultsRef = useRef(new Map<string, ReturnType<typeof parseRunResult>>());
   const commandBus = useMemo(() => createCommandBus(), []);
@@ -227,6 +228,25 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
   const openMobileChatSidebar = useCallback(() => {
     setRightPanelOpen(true);
   }, [setRightPanelOpen]);
+
+  useEffect(() => {
+    const handleAskAgent = (event: Event) => {
+      const detail = (event as CustomEvent<{ blockIds?: unknown }>).detail;
+      const blockIds = Array.isArray(detail?.blockIds)
+        ? detail.blockIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+        : [];
+      if (blockIds.length === 0) return;
+
+      setAgentPromptRequest({
+        id: crypto.randomUUID(),
+        blockIds: [...new Set(blockIds)],
+      });
+      showWorkspaceView('agent');
+    };
+
+    window.addEventListener('underleaf:ask-agent', handleAskAgent);
+    return () => window.removeEventListener('underleaf:ask-agent', handleAskAgent);
+  }, [showWorkspaceView]);
 
   useEffect(() => {
     markPerformance('underleaf.editor-ready', { nodeCount: editor.children.length });
@@ -370,6 +390,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
                 replace: true,
               });
             }}
+            initialPrompt={agentPromptRequest}
           />
         </Suspense>
       );
@@ -415,12 +436,12 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     }
 
     return null;
-  }, [document.filePath, document.id, editor, handleEditorPaste, isMutationLocked, navigate, saveBarrier, saveNow, sessionId, showBlocksNav]);
+  }, [agentPromptRequest, document.filePath, document.id, editor, handleEditorPaste, isMutationLocked, navigate, saveBarrier, saveNow, sessionId, showBlocksNav]);
 
   return (
     <CodeRunContext.Provider value={runCodeBlock}>
     <TooltipProvider>
-      <div className="flex h-dvh overflow-hidden select-text bg-[#F5F5F5] dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
+      <div className="flex h-dvh overflow-hidden select-text bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
         {/* Flat document workspace canvas */}
         <main
           className={cn(
@@ -453,7 +474,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
                 documentSettingsOpen={documentSettingsOpen && !isMutationLocked}
                 onDocumentSettingsOpenChange={(open) => !isMutationLocked && setDocumentSettingsOpen(open)}
               />
-              <div className="flex flex-1 min-h-0 relative overflow-hidden bg-[#F5F5F5] dark:bg-background">
+              <div className="flex flex-1 min-h-0 relative overflow-hidden bg-muted dark:bg-background">
                 <LeftDocumentWorkspace
                   open={leftPanelOpen}
                   onClose={() => setLeftPanelOpen(false)}

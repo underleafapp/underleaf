@@ -10,7 +10,7 @@ import { uploadWithRetry } from "@/lib/upload-service"
 import { toast } from "sonner"
 import type { AgentChatMessage } from "@/components/agent-controller"
 import type { UseAgentQueueReturn } from "@/hooks/use-agent-queue"
-import type { AgentRuntimeResult } from "./runtime-types"
+import { scopeAgentMessage, type AgentRuntimeResult } from "./runtime-types"
 
 function friendlyError(code: string | undefined, message: string | undefined): string {
   if (code === "ACCOUNT_REQUIRED") return "Sign in to use the AI agent."
@@ -33,9 +33,10 @@ export interface AgentChatViewProps {
   onOpenChange?: (open: boolean) => void
   hideTrigger: boolean
   embedded: boolean
+  initialPrompt?: { id: string; blockIds: string[] } | null
 }
 
-export function AgentChatView({ runtime, queue, user, reasoningEffort, onReasoningEffortChange, open, onOpenChange, hideTrigger, embedded }: AgentChatViewProps) {
+export function AgentChatView({ runtime, queue, user, reasoningEffort, onReasoningEffortChange, open, onOpenChange, hideTrigger, embedded, initialPrompt }: AgentChatViewProps) {
   const { state, sessionId, authOpen, setAuthOpen, selectedModelPreference, setSelectedModelPreference, compileRetryNeeded, conflictState, requireAuth, retryTurn } = runtime
   const [newResponse, setNewResponse] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -54,6 +55,10 @@ export function AgentChatView({ runtime, queue, user, reasoningEffort, onReasoni
   }, [state.messages, state.phase])
 
   const selectedModelId = selectedModelPreference === "gpt-5.4-mini" ? "gpt-5.4-mini" : "gpt-5.6-luna"
+  const scopedBlockIds = initialPrompt?.blockIds ?? []
+  const scopedPlaceholder = scopedBlockIds.length === 1
+    ? "Tell the agent what to change in this block…"
+    : "Tell the agent what to change in these blocks…"
   const hasMessages = state.messages.length > 0
   const isTurnActive = state.phase === "queued" || state.phase === "running" || state.phase === "committing" || state.phase === "waiting_user" || state.phase === "waiting_compile" || state.phase === "waiting_continue"
   const feedback = (
@@ -74,8 +79,16 @@ export function AgentChatView({ runtime, queue, user, reasoningEffort, onReasoni
       </div>{newResponse && <Button variant="outline" size="sm" className="sticky bottom-2 left-1/2 -translate-x-1/2" onClick={() => { isNearBottomRef.current = true; setNewResponse(false); if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight }}>New response</Button>}</div>}
       {!hasMessages && feedback}
       <div className="mx-auto w-full max-w-3xl">
+        {scopedBlockIds.length > 0 && (
+          <div className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-muted-foreground" role="status">
+            <CursorIcon className="size-3.5 shrink-0 text-primary" />
+            <span>
+              The agent will edit {scopedBlockIds.length === 1 ? "the selected block" : `${scopedBlockIds.length} selected blocks`} only.
+            </span>
+          </div>
+        )}
         <AgentQueueTray submissions={queue.submissions} pendingSteers={queue.pendingSteers} activeTurnId={state.activeTurnId} isBusy={isTurnActive} isDrainingPaused={queue.isDrainingPaused} pauseReason={queue.pauseReason} lastRemovedItem={queue.lastRemovedItem} onEdit={async (id, updates) => queue.editSubmission(id, updates)} onRemove={async (id) => queue.removeSubmission(id)} onRestore={async (id) => queue.restoreSubmission(id)} onReorder={async (ids) => queue.reorderSubmissions(ids)} onSteerNow={async (submission) => { const result = await queue.steerActiveTurn(submission.message, submission.attachments); if (result.ok) { await queue.removeSubmission(submission.id); toast.success("Steering instruction sent") } else if (result.rejectionReason === "TURN_ALREADY_TERMINAL") toast.error("Turn already finished. Message remains in queue."); else toast.error(result.error || "Failed to send steering instruction") }} onRunNext={async (id) => queue.promoteNext(id)} onResumeDraining={() => { queue.resumeDraining(); void queue.promoteNext() }} />
-        <ChatInput onSend={runtime.startTurn} onQueue={async (text, attachments) => { const canonical = (attachments ?? []).map((attachment) => ({ url: attachment.preview, contentType: attachment.contentType, filename: attachment.filename })); return (await queue.enqueue(text, canonical, selectedModelPreference, reasoningEffort)).ok }} onSteer={async (text, attachments) => { const canonical = (attachments ?? []).map((attachment) => ({ url: attachment.preview, contentType: attachment.contentType, filename: attachment.filename })); const result = await queue.steerActiveTurn(text, canonical); if (!result.ok && result.rejectionReason === "TURN_ALREADY_TERMINAL") { toast.info("Turn already finished. Queueing message instead."); return (await queue.enqueue(text, canonical, selectedModelPreference, reasoningEffort)).ok } if (result.ok) toast.success("Steering instruction sent"); return result.ok }} followUpMode={queue.lastFollowUpMode} onFollowUpModeChange={queue.setLastFollowUpMode} onAbort={isTurnActive ? runtime.cancelTurn : undefined} requiresAuth={!user} onAuthRequired={requireAuth} blockSend={isTurnActive && state.phase !== "waiting_user"} modelName={user?.plan === "premium" ? MODEL_REGISTRY[selectedModelId].name : "GPT-5.4 Mini"} modelPreference={selectedModelPreference} onModelPreferenceChange={setSelectedModelPreference} reasoningEffort={reasoningEffort} onReasoningEffortChange={onReasoningEffortChange} onUploadAttachment={(file, attachmentId, onProgress) => uploadWithRetry(attachmentId, file, { type: file.type === "application/pdf" ? "chat-attachment" : "chat-image", compress: true, onProgress }).then((result) => ({ url: result.url, contentType: result.contentType }))} placeholder="Ask for document edits…" userPlan={user?.plan ?? "anonymous"} />
+        <ChatInput onSend={runtime.startTurn} onQueue={async (text, attachments) => { const canonical = (attachments ?? []).map((attachment) => ({ url: attachment.preview, contentType: attachment.contentType, filename: attachment.filename })); return (await queue.enqueue(scopeAgentMessage(text, scopedBlockIds), canonical, selectedModelPreference, reasoningEffort)).ok }} onSteer={async (text, attachments) => { const canonical = (attachments ?? []).map((attachment) => ({ url: attachment.preview, contentType: attachment.contentType, filename: attachment.filename })); const scopedText = scopeAgentMessage(text, scopedBlockIds); const result = await queue.steerActiveTurn(scopedText, canonical); if (!result.ok && result.rejectionReason === "TURN_ALREADY_TERMINAL") { toast.info("Turn already finished. Queueing message instead."); return (await queue.enqueue(scopedText, canonical, selectedModelPreference, reasoningEffort)).ok } if (result.ok) toast.success("Steering instruction sent"); return result.ok }} followUpMode={queue.lastFollowUpMode} onFollowUpModeChange={queue.setLastFollowUpMode} onAbort={isTurnActive ? runtime.cancelTurn : undefined} requiresAuth={!user} onAuthRequired={requireAuth} blockSend={isTurnActive && state.phase !== "waiting_user"} modelName={user?.plan === "premium" ? MODEL_REGISTRY[selectedModelId].name : "GPT-5.4 Mini"} modelPreference={selectedModelPreference} onModelPreferenceChange={setSelectedModelPreference} reasoningEffort={reasoningEffort} onReasoningEffortChange={onReasoningEffortChange} onUploadAttachment={(file, attachmentId, onProgress) => uploadWithRetry(attachmentId, file, { type: file.type === "application/pdf" ? "chat-attachment" : "chat-image", compress: true, onProgress }).then((result) => ({ url: result.url, contentType: result.contentType }))} focusRequestId={initialPrompt?.id} placeholder={scopedBlockIds.length > 0 ? scopedPlaceholder : "Ask for document edits…"} userPlan={user?.plan ?? "anonymous"} />
       </div>
       <SignInDialog open={authOpen} onOpenChange={setAuthOpen} title="Sign in to use the AI agent" description="Sign in to chat with the document agent and keep your work synced." />
     </div>

@@ -76,6 +76,13 @@ describe("ChatMessage", () => {
     expect(screen.getByText("text")).toBeInTheDocument()
   })
 
+  it("renders activity as a compact history marker", () => {
+    render(<ChatMessage role="assistant" content="Adding content to the document" kind="activity" />)
+
+    expect(screen.getByTestId("agent-activity-marker")).toHaveTextContent("Adding content to the document")
+    expect(screen.queryByRole("button", { name: "Copy message" })).not.toBeInTheDocument()
+  })
+
   it("highlights constant-like identifiers in assistant messages", () => {
     const { container } = render(<ChatMessage role="assistant" content="IMPORTANT NOTE: Set API_KEY or api_key before using HTTP_404." />)
 

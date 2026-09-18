@@ -1,7 +1,7 @@
 import type { Env, StreamChunk, DocumentContent, PublishingSettings, VariableDefinition } from "./types"
 import type { BudgetReservation } from "../utils/budget"
 import type { Logger } from "../utils/logger"
-import { sanitizeMessages, boundProviderMessages, buildDocumentManifest } from "./messages"
+import { sanitizeMessages, boundProviderMessages, buildDocumentManifest, insertChatMessageV3 } from "./messages"
 import { streamOpenAI, streamGemini, resolveAgentModelCandidates, normalizeAgentModelError, verifyDocumentState } from "./model"
 import { TOOL_DEFINITIONS, executeTool, validateToolBatch, type AgentResumeInput, type ToolResult } from "./tools"
 import { computeAgentDocumentDigest, validateAgentState } from "./document"
@@ -31,6 +31,7 @@ import { completeAgentTurn } from "./worker-completion"
 import { applyPendingSteersToWorker } from "./worker-steering"
 import { waitForCompile, waitForContinuation, waitForUser } from "./worker-wait"
 import { hydrateResumedExecution } from "./worker-hydration"
+import { agentToolActivityMessage, normalizeAgentActivityMessage } from "../../../src/lib/agent-activity"
 
 const MAX_STEPS = 16
 
@@ -138,6 +139,36 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
   let providerMessages: ProviderContextPayload = []
   let turnUserRequest = userPrompt || ""
 
+  // Activity is both a live SSE marker and a durable transcript entry. The
+  // client can therefore show every tool step after a reconnect instead of
+  // only whichever step happened most recently.
+  const emitActivity = async (kind: string, message: string): Promise<void> => {
+    const visibleMessage = normalizeAgentActivityMessage(message)
+    let streamError: unknown
+    try {
+      await writer.sendEvent("activity", { kind, message: visibleMessage })
+    } catch (error) {
+      streamError = error
+    }
+    try {
+      await insertChatMessageV3(env.DB, {
+        userId,
+        id: crypto.randomUUID(),
+        sessionId,
+        turnId,
+        role: "assistant",
+        displayKind: "activity",
+        content: visibleMessage,
+      })
+    } catch (error) {
+      logger.warn("[agent worker] failed to persist activity marker", {
+        turnId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+    if (streamError) throw streamError
+  }
+
   // 2. Hydrate or initialize staged snapshot & provider messages
   if (resumeInput) {
     const hydrated = await hydrateResumedExecution({
@@ -224,10 +255,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
             // Broadcast title_updated event and activity to client immediately
             await writer.sendEvent("title_updated", { title: autoTitle }).catch(() => undefined)
-            await writer.sendEvent("activity", {
-              kind: "title",
-              message: `Titled document "${autoTitle}"`,
-            }).catch(() => undefined)
+            await emitActivity("title", `Titled document "${autoTitle}"`).catch(() => undefined)
           }
         } catch (err) {
           logger.warn("[agent worker] auto-titling failed", { error: err instanceof Error ? err.message : String(err) })
@@ -545,7 +573,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
       if (abortedReason === "steer") {
         await applyPendingSteersToWorker(env, userId, sessionId, turnId, providerMessages, writer)
-        await writer.sendEvent("activity", { kind: "steer", message: "Steering active run..." })
+        await emitActivity("steer", "Steering active run...")
         continue
       }
 
@@ -606,10 +634,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             createdAt: Date.now(),
           })
         }
-        await writer.sendEvent("activity", {
-          kind: "steer",
-          message: "Applying steering instruction...",
-        })
+        await emitActivity("steer", "Applying steering instruction...")
         continue
       }
 
@@ -632,10 +657,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             })),
             createdAt: Date.now(),
           })
-          await writer.sendEvent("activity", {
-            kind: "warning",
-            message: "Self-correcting tool call sequence...",
-          })
+          await emitActivity("warning", "Self-correcting tool call sequence...")
           continue
         }
 
@@ -696,10 +718,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             } else if (call.name === "complete") {
               controlCallRequested = { type: "complete", call }
             } else {
-              await writer.sendEvent("activity", {
-                kind: "edit",
-                message: `Prepared ${call.name} in the staged document`,
-              })
+              await emitActivity("edit", agentToolActivityMessage(call.name))
             }
           }
         }
@@ -746,10 +765,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             const candidate = modelCandidates[0]
             if (candidate?.apiKeys[0]) {
               const diff = diffForSnapshot(stagedSnapshot)
-              await writer.sendEvent("activity", {
-                kind: "status",
-                message: "Verifying the staged document...",
-              }).catch(() => undefined)
+              await emitActivity("status", "Verifying the staged document...").catch(() => undefined)
 
               let verification: { ok: boolean; issues: string[] } | null = null
               try {
@@ -780,10 +796,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
                   }
                 }
                 controlCallRequested = null
-                await writer.sendEvent("activity", {
-                  kind: "warning",
-                  message: "The final document needs another edit; asking the agent to repair it.",
-                }).catch(() => undefined)
+                await emitActivity("warning", "The final document needs another edit; asking the agent to repair it.").catch(() => undefined)
               }
             }
           }
@@ -936,10 +949,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             content: "You must call the complete tool to finish this turn and record your changes.",
             createdAt: Date.now(),
           })
-          await writer.sendEvent("activity", {
-            kind: "warning",
-            message: "Awaiting complete tool call...",
-          })
+          await emitActivity("warning", "Awaiting complete tool call...")
           continue
         } else {
           // Second time stopping without complete tool call -> fail with INCOMPLETE_AGENT_RUN

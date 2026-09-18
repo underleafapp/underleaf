@@ -3,6 +3,7 @@ import type {
   AgentTurnRecoveryPayload,
   DocumentSnapshotV2,
 } from "@/types/agent-protocol"
+import { normalizeAgentActivityMessage } from "@/lib/agent-activity"
 import type { InputAttachment } from "./chat-input"
 import type { ParsedAttachment } from "./chat-message"
 
@@ -311,9 +312,19 @@ export function agentReducer(
         }
 
         case "activity": {
+          const activityMessage: AgentChatMessage = {
+            id: `msg-activity-${event.turnId}-${event.eventId}`,
+            turnId: event.turnId,
+            role: "assistant",
+            kind: "activity",
+            text: normalizeAgentActivityMessage(event.message),
+          }
           return {
             ...state,
-            currentActivity: { kind: event.kind, message: event.message },
+            // Activities are transcript entries, not a single transient status.
+            // Keep the latest status line clear so it is not rendered twice.
+            currentActivity: null,
+            messages: [...state.messages, activityMessage],
             lastEventId: nextLastEventId,
           }
         }
@@ -526,7 +537,9 @@ export function agentReducer(
           return m.content !== "heartbeat" && m.id !== "heartbeat"
         })
         .map((m) => {
-          const text = m.content
+          const text = m.displayKind === "activity"
+            ? normalizeAgentActivityMessage(m.content)
+            : m.content
           const isQuestion = m.displayKind === "question"
           return {
             id: m.id,
