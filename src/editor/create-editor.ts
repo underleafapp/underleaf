@@ -1,8 +1,10 @@
 import type { Value } from "platejs"
 
 import { usePlateEditor } from "platejs/react"
+import { useEffect } from "react"
 
 import { EditorKit } from "./editor-kit"
+import { scheduleTypstWorkerWarmup } from "./export/typst/worker-warmup"
 
 export interface CreateUnderleafEditorOptions {
   value?: Value
@@ -29,5 +31,9 @@ export function underleafEditorOptions(
 }
 
 export function useUnderleafEditor(options: CreateUnderleafEditorOptions = {}) {
-  return usePlateEditor(underleafEditorOptions(options))
+  const editor = usePlateEditor(underleafEditorOptions(options))
+
+  useEffect(() => scheduleTypstWorkerWarmup(), [editor])
+
+  return editor
 }
