@@ -102,8 +102,8 @@ describe("EditorKit", () => {
     expect(keys).toContain("trailingBlock")
   })
 
-  it("includes persistent and floating toolbar surfaces", () => {
-    expect(keys).toContain("fixed-toolbar")
+  it("includes the floating toolbar without a persistent toolbar", () => {
+    expect(keys).not.toContain("fixed-toolbar")
     expect(keys).toContain("floating-toolbar")
   })
 
