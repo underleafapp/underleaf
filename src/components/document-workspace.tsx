@@ -29,8 +29,7 @@ export function getWorkspaceView(view: WorkspaceView) {
 /**
  * Calculates available views for a panel:
  * 1. A panel cannot have duplicate tabs of the same view.
- * 2. If the AI Agent panel is currently open in another panel, it cannot be opened in this panel.
- * 3. Other tool views (Editor, Preview, Diff, Blocks) remain available and move between panels on selection.
+ * 2. A view that is already open in another panel cannot be opened in this panel.
  */
 export function getAvailableViewsForPanel(
   currentPanelId: string,
@@ -39,17 +38,36 @@ export function getAvailableViewsForPanel(
   const otherPanels = allPanels.filter((p) => p.id !== currentPanelId)
   const currentPanel = allPanels.find((p) => p.id === currentPanelId)
   const currentTabs = new Set(currentPanel?.tabs ?? [])
-  const otherHasAgent = otherPanels.some((p) => p.tabs.includes("agent"))
+  const viewsOpenInOtherPanels = new Set(otherPanels.flatMap((panel) => panel.tabs))
 
   return WORKSPACE_VIEWS.filter((item) => {
     // Cannot add a view that is already open as a tab in this panel
     if (currentTabs.has(item.view)) return false
 
-    // "so if one panel has agent panel agent panel won't be an option in their empty states"
-    if (item.view === "agent" && otherHasAgent) return false
+    // Do not offer a view that is already open elsewhere in the workspace.
+    if (viewsOpenInOtherPanels.has(item.view)) return false
 
     return true
   })
+}
+
+/**
+ * Calculates views that can be launched from an existing panel tab strip.
+ * Unlike an empty state, this intentionally includes views from other panels
+ * so selecting one can move it into the current panel.
+ */
+function getLauncherViewsForPanel(
+  currentPanelId: string,
+  allPanels: WorkspacePanel[],
+): readonly (typeof WORKSPACE_VIEWS)[number][] {
+  const otherPanels = allPanels.filter((p) => p.id !== currentPanelId)
+  const currentPanel = allPanels.find((p) => p.id === currentPanelId)
+  const currentTabs = new Set(currentPanel?.tabs ?? [])
+  const otherHasAgent = otherPanels.some((p) => p.tabs.includes("agent"))
+
+  return WORKSPACE_VIEWS.filter((item) => (
+    !currentTabs.has(item.view) && !(item.view === "agent" && otherHasAgent)
+  ))
 }
 
 export interface WorkspacePanelViewProps {
@@ -82,7 +100,10 @@ export function WorkspacePanelView({
   const availableViews = allPanels
     ? getAvailableViewsForPanel(panel.id, allPanels)
     : WORKSPACE_VIEWS.filter((item) => !panel.tabs.includes(item.view))
-  const canAddTab = availableViews.length > 0
+  const launcherViews = allPanels
+    ? getLauncherViewsForPanel(panel.id, allPanels)
+    : availableViews
+  const canAddTab = (panel.tabs.length === 0 ? availableViews : launcherViews).length > 0
 
   return (
     <section
@@ -186,7 +207,7 @@ export function WorkspacePanelView({
           ) : launcherOpen && canAddTab ? (
             <div className="flex h-full w-full flex-col pt-12">
               <EmptyWorkspace
-                availableViews={availableViews}
+                availableViews={launcherViews}
                 onAdd={(view) => {
                   onAddTab(panel.id, view)
                   setLauncherOpen(false)
@@ -296,7 +317,7 @@ export function LeftDocumentWorkspace({
     <aside
       style={width ? { width: `${width}px` } : undefined}
       className={cn(
-        "relative flex min-h-0 w-full shrink-0 flex-col bg-[#F5F5F5] dark:bg-background max-md:!w-full",
+        "relative flex min-h-0 w-full shrink-0 flex-col bg-muted dark:bg-background max-md:!w-full",
         !width && "md:w-[min(28rem,36vw)]",
       )}
       aria-label="Left workspace panel"
@@ -355,7 +376,7 @@ export function DocumentWorkspace({
     <aside
       style={width ? { width: `${width}px` } : undefined}
       className={cn(
-        "relative flex min-h-0 w-full shrink-0 flex-col bg-[#F5F5F5] dark:bg-background max-md:!w-full",
+        "relative flex min-h-0 w-full shrink-0 flex-col bg-muted dark:bg-background max-md:!w-full",
         !width && "md:w-[min(32rem,42vw)]",
       )}
       aria-label="Workspace sidebar"
