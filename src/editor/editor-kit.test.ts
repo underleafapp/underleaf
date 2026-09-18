@@ -41,6 +41,7 @@ vi.mock("react-tweet", () => ({
 import { EditorKit } from "./editor-kit"
 import { setBlockType } from "@/components/editor/transforms"
 import { BlockSelectionPlugin } from "@platejs/selection/react"
+import { CodeBlockPlugin } from "@platejs/code-block/react"
 
 describe("EditorKit", () => {
   const keys = EditorKit.map((plugin) =>
@@ -135,6 +136,7 @@ describe("EditorKit", () => {
     expect(plugin("code_block").rules).toMatchObject({
       delete: { empty: "reset" },
     })
+    expect(editor.getOptions(CodeBlockPlugin).defaultLanguage).toBe("auto")
   })
 
   it("removes visual block formatting with Backspace at the block start", () => {

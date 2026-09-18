@@ -113,7 +113,9 @@ function CodeBlockCombobox({
   const readOnly = useReadOnly();
   const editor = useEditorRef();
   const element = useElement<TCodeBlockElement>();
-  const value = element.lang || 'plaintext';
+  // Code blocks without an explicit language use the plugin's auto-detection
+  // default. Keep the control in sync with that effective language.
+  const value = element.lang?.trim() || 'auto';
   const [searchValue, setSearchValue] = React.useState('');
 
   const items = React.useMemo(
@@ -129,7 +131,7 @@ function CodeBlockCombobox({
   if (readOnly) {
     if (!showLanguageLabel) return null;
 
-    return <CodeBlockLanguageLabel lang={element.lang} />;
+    return <CodeBlockLanguageLabel lang={value} />;
   }
 
   return (

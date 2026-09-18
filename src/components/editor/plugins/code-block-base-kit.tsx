@@ -13,7 +13,7 @@ import { lowlight } from './lowlight';
 export const BaseCodeBlockKit = [
   BaseCodeBlockPlugin.configure({
     node: { component: CodeBlockElementStatic },
-    options: { lowlight },
+    options: { defaultLanguage: 'auto', lowlight },
   }),
   BaseCodeLinePlugin.withComponent(CodeLineElementStatic),
   BaseCodeSyntaxPlugin.withComponent(CodeSyntaxLeafStatic),
