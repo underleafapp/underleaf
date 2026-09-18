@@ -1,15 +1,11 @@
 "use client"
 
-import { memo, useCallback, useMemo, useState, type DragEvent } from "react"
+import { memo, useCallback, useMemo, useState, type DragEvent, type FormEvent } from "react"
 import {
-  CaretDownIcon,
   CaretRightIcon,
-  CaretUpIcon,
   ChartBarHorizontalIcon,
   CodeSimpleIcon,
   ColumnsIcon,
-  DotsThreeIcon,
-  DotsSixVerticalIcon,
   FileDashedIcon,
   ImageIcon,
   ListNumbersIcon,
@@ -30,20 +26,17 @@ import {
   CalculatorIcon,
   type Icon,
 } from "@phosphor-icons/react"
+import { Input } from "@/components/ui/input"
 import { useEditorSelector, type PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import { scrollToBlock } from "@/components/editor-blocks-nav"
 import { useDocumentStore } from "@/editor/document/store"
 import { resolveCalloutIcon } from "@/lib/callout-icons"
 import { cn } from "@/lib/utils"
+import { BlockCardRow } from "./block-card-row"
+
+export { BlockCardIcon } from "./block-card-row"
 
 export interface BlockCardData {
   id: string
@@ -56,6 +49,8 @@ export interface BlockCardData {
   colorStyle: string
   badgeStyle?: string
   imageUrl?: string
+  label?: string
+  isDisabled?: boolean
 }
 
 function getNodeText(node: unknown): string {
@@ -77,12 +72,6 @@ function getNodeId(node: unknown, index: number): string {
   return `block-${index}`
 }
 
-function formatBlockTypeLabel(typeLabel: string): string {
-  return typeLabel
-    .toLowerCase()
-    .replace(/\b\w/g, (character) => character.toUpperCase())
-}
-
 /**
  * Extracts structured metadata for each top-level block in the document.
  */
@@ -93,11 +82,15 @@ export function extractBlockCards(nodes: unknown): BlockCardData[] {
 
   nodes.forEach((node, index) => {
     if (!node || typeof node !== "object") return
+    const record = node as Record<string, unknown>
     const id = getNodeId(node, index)
-    const rawType = typeof (node as Record<string, unknown>).type === "string"
-      ? ((node as Record<string, unknown>).type as string)
+    const rawType = typeof record.type === "string"
+      ? record.type
       : "p"
     const text = getNodeText(node).trim()
+    const label = typeof record.label === "string" && record.label.trim().length > 0
+      ? record.label.trim()
+      : undefined
 
     let name = "Block"
     let typeLabel = rawType.toUpperCase()
@@ -322,6 +315,8 @@ export function extractBlockCards(nodes: unknown): BlockCardData[] {
       description = `${description.slice(0, 70)}…`
     }
 
+    if (label) name = label
+
     cards.push({
       id,
       index,
@@ -333,6 +328,8 @@ export function extractBlockCards(nodes: unknown): BlockCardData[] {
       colorStyle,
       badgeStyle,
       imageUrl,
+      label,
+      isDisabled: record.disabled === true,
     })
   })
 
@@ -363,37 +360,7 @@ export interface BlocksPanelProps {
 interface BlocksPanelStaticProps extends BlocksPanelProps {
   nodes: Value
   selectedBlockId?: string | null
-}
-
-export function BlockCardIcon({ card }: { card: BlockCardData }) {
-  const [imageError, setImageError] = useState(false)
-  const Icon = card.icon
-
-  if (card.imageUrl && !imageError) {
-    return (
-      <div className="relative size-7 shrink-0 overflow-hidden rounded-md bg-muted">
-        <img
-          src={card.imageUrl}
-          alt={card.name}
-          onError={() => setImageError(true)}
-          className="size-full object-cover"
-          loading="lazy"
-        />
-      </div>
-    )
-  }
-
-  return (
-    <div
-      className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-md transition-colors",
-        card.colorStyle,
-        "border-0"
-      )}
-    >
-      <Icon className="size-3.5" weight="regular" />
-    </div>
-  )
+  live?: boolean
 }
 
 export const BlocksPanelStatic = memo(function BlocksPanelStatic({
@@ -403,12 +370,22 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
   isMutationLocked = false,
   className,
   selectedBlockId,
+  live = false,
 }: BlocksPanelStaticProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
   const [dropTarget, setDropTarget] = useState<{ index: number; position: "before" | "after" } | null>(null)
+  const [renamingBlockId, setRenamingBlockId] = useState<string | null>(null)
+  const [renameValue, setRenameValue] = useState("")
+  const [panelRevision, setPanelRevision] = useState(0)
 
-  const cards = useMemo(() => extractBlockCards(nodes), [nodes])
+  const markMutation = useCallback(() => {
+    useDocumentStore.getState().touchContent()
+    setPanelRevision((revision) => revision + 1)
+  }, [])
+
+  const cardNodes = live || panelRevision > 0 ? editor.children as Value : nodes
+  const cards = useMemo(() => extractBlockCards(cardNodes), [cardNodes, panelRevision])
 
   const selectionBlockId = useMemo(() => {
     const topLevelIndex = editor.selection?.anchor.path[0]
@@ -447,8 +424,51 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
     if (targetIndex < 0 || targetIndex >= editor.children.length) return
 
     editor.tf.moveNodes({ at: [fromIndex], to: [targetIndex] })
-    useDocumentStore.getState().touchContent()
+    markMutation()
+  }, [editor, isMutationLocked, markMutation])
+
+  const handleRenameBlock = useCallback((card: BlockCardData) => {
+    if (isMutationLocked) return
+    const node = editor.children[card.index] as Record<string, unknown> | undefined
+    const currentLabel = typeof node?.label === "string" && node.label.trim().length > 0
+      ? node.label
+      : card.name
+    setRenamingBlockId(card.id)
+    setRenameValue(currentLabel)
   }, [editor, isMutationLocked])
+
+  const handleCommitRename = useCallback((event: FormEvent<HTMLFormElement>, card: BlockCardData) => {
+    event.preventDefault()
+    if (isMutationLocked) return
+
+    const nextLabel = renameValue.trim()
+    if (nextLabel) {
+      editor.tf.setNodes({ label: nextLabel }, { at: [card.index] })
+    } else {
+      editor.tf.unsetNodes("label", { at: [card.index] })
+    }
+    markMutation()
+    setRenamingBlockId(null)
+    setRenameValue("")
+  }, [editor, isMutationLocked, markMutation, renameValue])
+
+  const handleCancelRename = useCallback(() => {
+    setRenamingBlockId(null)
+    setRenameValue("")
+  }, [])
+
+  const handleToggleDisabled = useCallback((card: BlockCardData) => {
+    if (isMutationLocked) return
+    editor.tf.setNodes({ disabled: !card.isDisabled }, { at: [card.index] })
+    markMutation()
+  }, [editor, isMutationLocked, markMutation])
+
+  const handleDeleteBlock = useCallback((card: BlockCardData) => {
+    if (isMutationLocked) return
+    editor.tf.removeNodes({ at: [card.index] })
+    markMutation()
+    if (renamingBlockId === card.id) handleCancelRename()
+  }, [editor, handleCancelRename, isMutationLocked, markMutation, renamingBlockId])
 
   const handleDragStart = useCallback((event: DragEvent<HTMLDivElement>, index: number, cardId: string) => {
     if (isMutationLocked) {
@@ -492,12 +512,12 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
 
     if (draggedIndex !== destinationIndex) {
       editor.tf.moveNodes({ at: [draggedIndex], to: [destinationIndex] })
-      useDocumentStore.getState().touchContent()
+      markMutation()
     }
 
     setDraggedIndex(null)
     setDropTarget(null)
-  }, [draggedIndex, dropTarget, editor, isMutationLocked])
+  }, [draggedIndex, dropTarget, editor, isMutationLocked, markMutation])
 
   const handleDragEnd = useCallback(() => {
     setDraggedIndex(null)
@@ -548,95 +568,30 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
             const isActive = activeBlockId === card.id
 
             return (
-              <div key={card.id} className="relative">
-                {/* Drop Indicator Top */}
-                {showDropBefore && (
-                  <div
-                    data-testid="drop-indicator-before"
-                    className="absolute -top-1 left-0 right-0 z-10 h-0.5 rounded-full bg-primary shadow-xs"
-                  />
-                )}
-
-                <div
-                  role="listitem"
-                  aria-label={`${card.name}: ${card.description}`}
-                  draggable={!isMutationLocked}
-                  onDragStart={(e) => handleDragStart(e, card.index, card.id)}
-                  onDragOver={(e) => handleDragOver(e, card.index)}
-                  onDragLeave={handleDragLeave}
-                  onDragEnd={handleDragEnd}
-                  onClick={() => handleCardClick(card.id, card.index)}
-                  className={cn(
-                    "group relative flex w-full min-w-0 items-center gap-2.5 rounded-xl border px-2.5 py-2.5 transition-[background-color,border-color,transform,opacity] duration-150 cursor-pointer",
-                    "border-border/65 bg-background shadow-[0_1px_1px_rgb(0_0_0/0.025)] hover:border-border hover:bg-muted/20",
-                    isActive && "border-primary bg-primary/5 ring-1 ring-primary/25",
-                    isDragging && "scale-[0.985] border-dashed opacity-40",
-                    isMutationLocked && "cursor-default opacity-75"
-                  )}
-                >
-                  {/* Drag Grip Handle */}
-                  <div
-                    title={isMutationLocked ? "Editing locked" : "Drag to reorder"}
-                    className={cn(
-                      "flex size-3.5 shrink-0 items-center justify-center text-muted-foreground/55 transition-colors",
-                      !isMutationLocked && "cursor-grab active:cursor-grabbing group-hover:text-muted-foreground"
-                    )}
-                  >
-                    <DotsSixVerticalIcon className="size-3.5" weight="regular" />
-                  </div>
-
-                  {/* Block Icon / Thumbnail Badge */}
-                  <BlockCardIcon card={card} />
-
-                  {/* Block Content Info */}
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5 overflow-hidden">
-                    <div className="flex items-center gap-1 overflow-hidden">
-                      <span className="truncate text-[13px] font-medium leading-tight text-foreground">
-                        {card.name}
-                      </span>
-                    </div>
-                    <p className="truncate text-[11px] leading-tight text-muted-foreground/85">
-                      {formatBlockTypeLabel(card.typeLabel)} <span className="px-0.5 text-muted-foreground/55">·</span> {card.description}
-                    </p>
-                  </div>
-
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      aria-label={`Actions for ${card.name}`}
-                      onClick={(event) => event.stopPropagation()}
-                      className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-                    >
-                      <DotsThreeIcon className="size-4" weight="bold" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-32">
-                      <DropdownMenuItem
-                        disabled={card.index === 0 || isMutationLocked}
-                        onClick={() => handleMoveBlock(card.index, "up")}
-                        className="gap-2 text-xs"
-                      >
-                        <CaretUpIcon className="size-3.5" />
-                        Move up
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={card.index === cards.length - 1 || isMutationLocked}
-                        onClick={() => handleMoveBlock(card.index, "down")}
-                        className="gap-2 text-xs"
-                      >
-                        <CaretDownIcon className="size-3.5" />
-                        Move down
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-
-                {/* Drop Indicator Bottom */}
-                {showDropAfter && (
-                  <div
-                    data-testid="drop-indicator-after"
-                    className="absolute -bottom-1 left-0 right-0 z-10 h-0.5 rounded-full bg-primary shadow-xs"
-                  />
-                )}
-              </div>
+              <BlockCardRow
+                key={card.id}
+                card={card}
+                cardCount={cards.length}
+                isActive={isActive}
+                isDragging={isDragging}
+                showDropBefore={showDropBefore}
+                showDropAfter={showDropAfter}
+                isMutationLocked={isMutationLocked}
+                isRenaming={renamingBlockId === card.id}
+                renameValue={renameValue}
+                onCardClick={() => handleCardClick(card.id, card.index)}
+                onDragStart={(event) => handleDragStart(event, card.index, card.id)}
+                onDragOver={(event) => handleDragOver(event, card.index)}
+                onDragLeave={handleDragLeave}
+                onDragEnd={handleDragEnd}
+                onMoveBlock={(direction) => handleMoveBlock(card.index, direction)}
+                onRenameBlock={() => handleRenameBlock(card)}
+                onRenameValueChange={setRenameValue}
+                onCommitRename={(event) => handleCommitRename(event, card)}
+                onCancelRename={handleCancelRename}
+                onToggleDisabled={() => handleToggleDisabled(card)}
+                onDeleteBlock={() => handleDeleteBlock(card)}
+              />
             )
           })
         )}
@@ -656,7 +611,7 @@ function LiveBlocksPanel(props: BlocksPanelProps) {
     return typeof id === "string" ? id : `block-${topLevelIndex}`
   }, [children, selection])
 
-  return <BlocksPanelStatic {...props} nodes={children} selectedBlockId={selectedBlockId} />
+  return <BlocksPanelStatic {...props} nodes={children} selectedBlockId={selectedBlockId} live />
 }
 
 export const BlocksPanel = memo(function BlocksPanel(props: BlocksPanelProps) {
