@@ -51,7 +51,7 @@ describe("DocumentWorkspace", () => {
     expect(screen.queryByRole("button", { name: "AI Agent" })).not.toBeInTheDocument()
   })
 
-  it("offers AI Agent in empty state when neither panel has AI Agent", () => {
+  it("offers only views that are not already open in another panel", () => {
     render(
       <DocumentWorkspace
         panels={[
@@ -68,10 +68,10 @@ describe("DocumentWorkspace", () => {
     )
 
     expect(screen.getByRole("button", { name: "AI Agent" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Editor" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "PDF Preview" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Diff" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Blocks" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Editor" })).not.toBeInTheDocument()
   })
 
   it("hides the plus button when all available views are opened across panels", () => {
@@ -90,6 +90,26 @@ describe("DocumentWorkspace", () => {
       />,
     )
 
+    expect(screen.queryByRole("button", { name: "Open new tool tab" })).not.toBeInTheDocument()
+  })
+
+  it("hides the plus button when an empty panel has no unused views", () => {
+    render(
+      <DocumentWorkspace
+        panels={[
+          { id: "middle", tabs: ["agent", "editor", "preview", "diff", "blocks"], activeTab: "editor" },
+          { id: "right-sidebar", tabs: [], activeTab: "" as any },
+        ]}
+        onAddTab={vi.fn()}
+        onRemoveTab={vi.fn()}
+        onActiveTabChange={vi.fn()}
+        onClose={vi.fn()}
+        open
+        renderView={(view) => <div>{view}</div>}
+      />,
+    )
+
+    expect(screen.getByText("All views are currently open in the workspace.")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Open new tool tab" })).not.toBeInTheDocument()
   })
 
@@ -174,7 +194,7 @@ describe("DocumentWorkspace", () => {
     expect(aside).toHaveStyle({ width: "650px" })
   })
 
-  it("allows middle panel with agent to open editor, preview, or diff via launcher", () => {
+  it("allows middle panel with agent to move editor or preview into its launcher", () => {
     const onAddTab = vi.fn()
     const panels = [
       { id: "middle", tabs: ["agent" as const], activeTab: "agent" as const },
@@ -200,7 +220,7 @@ describe("DocumentWorkspace", () => {
     // Verify it doesn't say "All views are currently open in the workspace."
     expect(screen.queryByText("All views are currently open in the workspace.")).not.toBeInTheDocument()
 
-    // Verify Editor, PDF Preview, Diff buttons are visible
+    // Existing panel launchers can move views from another panel.
     expect(screen.getByRole("button", { name: "Editor" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "PDF Preview" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Diff" })).toBeInTheDocument()
@@ -213,13 +233,13 @@ describe("DocumentWorkspace", () => {
   })
 
   describe("getAvailableViewsForPanel", () => {
-    it("returns all other views when agent is in the middle panel", () => {
+    it("excludes views that are already open in another panel", () => {
       const panels = [
         { id: "middle", tabs: ["agent" as const], activeTab: "agent" as const },
         { id: "right-sidebar", tabs: ["editor" as const, "preview" as const], activeTab: "editor" as const },
       ]
       const availableForMiddle = getAvailableViewsForPanel("middle", panels).map((v) => v.view)
-      expect(availableForMiddle).toEqual(["editor", "preview", "diff", "blocks"])
+      expect(availableForMiddle).toEqual(["diff", "blocks"])
 
       const availableForRight = getAvailableViewsForPanel("right-sidebar", panels).map((v) => v.view)
       expect(availableForRight).toEqual(["diff", "blocks"])
@@ -244,6 +264,18 @@ describe("DocumentWorkspace", () => {
       expect(availableForMiddle).toContain("agent")
       const availableForRight = getAvailableViewsForPanel("right-sidebar", panels).map((v) => v.view)
       expect(availableForRight).toContain("agent")
+    })
+
+    it("does not offer any view already open in another panel to an empty panel", () => {
+      const panels = [
+        { id: "middle", tabs: ["editor" as const], activeTab: "editor" as const },
+        { id: "right-sidebar", tabs: [], activeTab: "" as any },
+      ]
+
+      const available = getAvailableViewsForPanel("right-sidebar", panels).map((v) => v.view)
+
+      expect(available).toEqual(["agent", "preview", "diff", "blocks"])
+      expect(available).not.toContain("editor")
     })
   })
 })
@@ -300,4 +332,3 @@ describe("LeftDocumentWorkspace", () => {
     expect(tablist).not.toContainElement(plusBtn)
   })
 })
-
