@@ -17,7 +17,7 @@ export function CodeBlockElementStatic({
   showLanguageLabel = true,
   ...props
 }: CodeBlockElementStaticProps) {
-  const languageLabel = getCodeBlockLanguageLabel(props.element.lang);
+  const languageLabel = getCodeBlockLanguageLabel(props.element.lang?.trim() || 'auto');
 
   return (
     <SlateElement
