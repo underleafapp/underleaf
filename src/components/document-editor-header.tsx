@@ -64,7 +64,7 @@ export function DocumentEditorHeader({
       <header
         data-translucent="true"
         data-drag-region={isMacOS() ? true : undefined}
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-[#F5F5F5] dark:bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150 mac:pl-[76px]"
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-muted dark:bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150 mac:pl-[76px]"
       >
         {/* Left: Home Link & Sidebar Toggle */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
