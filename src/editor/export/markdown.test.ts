@@ -174,6 +174,70 @@ describe("plateToMarkdown", () => {
 })
 
 describe("markdownToPlateValue", () => {
+  it("preserves C source when MDX mistakes header paths for JSX", () => {
+    const source = [
+      "#include <stdio.h>",
+      "#include <string.h>",
+      "#include <sys/wait.h>",
+      "#include <unistd.h>",
+      "",
+      "int main() {",
+      "pid_t pid = fork();",
+      "",
+      "int fd[2];",
+      "pipe(fd);",
+      "",
+      "// fd[0] read",
+      "// fd[1] write",
+      "",
+      "if (pid == 0) {",
+      "// reader doesnt need write end",
+      "close(fd[1]);",
+      "char buffer[100];",
+      "```c",
+      "read(fd[0], buffer, sizeof(buffer));",
+      "printf(\"child received: %s\\n\", buffer);",
+      "",
+      "close(fd[0]);",
+      "```",
+      "",
+      "} else {",
+      "// writer doesnt need read end",
+      "close(fd[0]);",
+      "```cpp",
+      "char msg[] = \"hello kiddo\";",
+      "",
+      "write(fd[1], msg, strlen(msg) + 1);",
+      "close(fd[1]);",
+      "wait(NULL);",
+      "```",
+      "",
+      "}",
+      "",
+      "return 0;",
+      "}",
+    ].join("\n")
+    const value = markdownToPlateValue(source) as Array<Record<string, any>>
+    const flattenText = (node: any): string => {
+      if (!node || typeof node !== "object") return ""
+      if (Array.isArray(node)) return node.map(flattenText).join("\n")
+      if (typeof node.text === "string") return node.text
+      return flattenText(node.children)
+    }
+    const text = flattenText(value)
+
+    expect(text).toContain("#include <stdio.h>")
+    expect(text).toContain("#include <sys/wait.h>")
+    expect(text).toContain("char msg[] = \"hello kiddo\";")
+    expect(text).toContain("return 0;")
+    expect(value.filter((node) => node.type === "code_block")).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "code_block", lang: "c" }),
+        expect.objectContaining({ type: "code_block", lang: "cpp" }),
+      ]),
+    )
+  })
+
   it("deserializes headings and inline marks into Plate nodes", () => {
     const value = markdownToPlateValue(
       "# Title\n\nHello **world** and `code`.",

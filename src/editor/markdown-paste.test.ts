@@ -32,7 +32,7 @@ function makeEditor(type = "p") {
   } as unknown as PlateEditor & { insertNodes: ReturnType<typeof vi.fn>; insertText: ReturnType<typeof vi.fn> }
 }
 
-function pasteEvent(text: string, options: { html?: string; types?: string[] } = {}) {
+function pasteEvent(text: string, options: { html?: string; markdown?: string; types?: string[] } = {}) {
   const preventDefault = vi.fn()
   const stopPropagation = vi.fn()
   return {
@@ -42,7 +42,13 @@ function pasteEvent(text: string, options: { html?: string; types?: string[] } =
       files: [],
       items: [],
       types: options.types ?? ["text/plain"],
-      getData: (type: string) => type === "text/plain" ? text : type === "text/html" ? options.html ?? "" : "",
+      getData: (type: string) => type === "text/plain"
+        ? text
+        : type === "text/markdown"
+          ? options.markdown ?? ""
+          : type === "text/html"
+            ? options.html ?? ""
+            : "",
     },
   } as unknown as React.ClipboardEvent<HTMLDivElement> & {
     preventDefault: ReturnType<typeof vi.fn>
@@ -51,6 +57,67 @@ function pasteEvent(text: string, options: { html?: string; types?: string[] } =
 }
 
 describe("handleMarkdownPaste", () => {
+  it("keeps C source with angle-bracket includes and nested fences intact", async () => {
+    const source = [
+      "#include <stdio.h>",
+      "#include <string.h>",
+      "#include <sys/wait.h>",
+      "#include <unistd.h>",
+      "",
+      "int main() {",
+      "pid_t pid = fork();",
+      "",
+      "int fd[2];",
+      "pipe(fd);",
+      "",
+      "// fd[0] read",
+      "// fd[1] write",
+      "",
+      "if (pid == 0) {",
+      "// reader doesnt need write end",
+      "close(fd[1]);",
+      "char buffer[100];",
+      "```c",
+      "read(fd[0], buffer, sizeof(buffer));",
+      "printf(\"child received: %s\\n\", buffer);",
+      "",
+      "close(fd[0]);",
+      "```",
+      "",
+      "} else {",
+      "// writer doesnt need read end",
+      "close(fd[0]);",
+      "```cpp",
+      "char msg[] = \"hello kiddo\";",
+      "",
+      "write(fd[1], msg, strlen(msg) + 1);",
+      "close(fd[1]);",
+      "wait(NULL);",
+      "```",
+      "",
+      "}",
+      "",
+      "return 0;",
+      "}",
+    ].join("\n")
+    const editor = makeEditor()
+    const event = pasteEvent(source)
+
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
+
+    const inserted = editor.insertNodes.mock.calls[0]?.[0] as Array<any>
+    const flattenText = (node: any): string => {
+      if (!node || typeof node !== "object") return ""
+      if (Array.isArray(node)) return node.map(flattenText).join("\n")
+      if (typeof node.text === "string") return node.text
+      return flattenText(node.children)
+    }
+    expect(flattenText(inserted)).toContain("#include <sys/wait.h>")
+    expect(flattenText(inserted)).toContain("return 0;")
+    expect(inserted.filter((node) => node.type === "code_block")).toHaveLength(2)
+    expect(event.preventDefault).toHaveBeenCalledTimes(1)
+  }, 10_000)
+
   it("intercepts and inserts a structured Markdown fragment", async () => {
     const editor = makeEditor()
     const event = pasteEvent("# Heading\n\n- one\n- two")
@@ -80,6 +147,21 @@ describe("handleMarkdownPaste", () => {
     const richEvent = pasteEvent("# Heading\n\n- one\n- two", { html: "<h1>Heading</h1>" })
     await expect(handleMarkdownPaste(richEvent, richEditor)).resolves.toBe(false)
     expect(richEvent.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it("uses an explicit Markdown clipboard flavor when plain text is unavailable", async () => {
+    const editor = makeEditor()
+    const event = pasteEvent("", {
+      markdown: "# From Markdown\n\n- one\n- two",
+      types: ["text/markdown"],
+    })
+
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
+
+    expect(editor.insertNodes).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ type: "h1" })]),
+      expect.objectContaining({ select: true }),
+    )
   })
 
   it("does not intercept Markdown-looking text pasted into a toolbar input", async () => {
@@ -150,5 +232,19 @@ describe("handleMarkdownPaste", () => {
 
     // Inline unsafe HTML script tag is detected
     expect(hasUnsafeMarkdownPasteSyntax("Text with inline <script>alert(1)</script> here")).toBe(true)
+  })
+
+  it("inserts unsafe multiline text literally instead of delegating to MDX recovery", async () => {
+    const editor = makeEditor()
+    const event = pasteEvent("<Widget value={broken\nsecond line")
+
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
+
+    expect(event.preventDefault).toHaveBeenCalledTimes(1)
+    expect(editor.insertText).toHaveBeenCalledWith(
+      "<Widget value={broken\nsecond line",
+      expect.objectContaining({ at: expect.anything() }),
+    )
+    expect(editor.insertNodes).not.toHaveBeenCalled()
   })
 })
