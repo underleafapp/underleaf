@@ -75,7 +75,22 @@ function deserializeMarkdown(markdown: string): Value {
   })
 
   const editor = createMarkdownEditor()
-  const rawNodes = canonicalizeForCodec(editor.getApi(MarkdownPlugin).markdown.deserialize(cleanMarkdown) as Value)
+  const markdownApi = editor.getApi(MarkdownPlugin).markdown
+  let mdxParseError: Error | null = null
+  const parsedWithMdx = markdownApi.deserialize(cleanMarkdown, {
+    onError: (error) => {
+      mdxParseError = error
+    },
+  }) as Value
+  // Plate's default recovery for an MDX parse error assumes the error is an
+  // unfinished JSX fragment and may discard everything after its first `<`.
+  // Source text commonly contains angle brackets (`#include <stdio.h>`), so
+  // retry the complete payload without MDX instead of accepting that partial
+  // recovery. Valid Underleaf MDX extensions still use the normal path.
+  const parsed = mdxParseError
+    ? markdownApi.deserialize(cleanMarkdown, { withoutMdx: true }) as Value
+    : parsedWithMdx
+  const rawNodes = canonicalizeForCodec(parsed)
   if (customMap.size === 0) return rawNodes
 
   const restore = (node: unknown): unknown => {
