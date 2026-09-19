@@ -23,6 +23,7 @@ import {
   type RemoteConflictSnapshot,
 } from "./document-save-attempt"
 import { useDocumentSnapshots } from "./use-document-snapshots"
+import { registerDocumentSwitchFlush } from "./document-switch-lifecycle"
 import {
   AUTOSAVE_RETRY_MAX_MS,
   createAutosaveState,
@@ -422,6 +423,24 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       version: state.cloudVersion ?? 0,
     }
   }, [cancelScheduledSave, saveNow])
+
+  const flushBeforeSwitch = useCallback(async (): Promise<boolean> => {
+    cancelScheduledSave()
+    await saveNow({ flush: true })
+    const afterFlush = useDocumentStore.getState()
+    if (afterFlush.saveStatus === "error" || afterFlush.saveStatus === "conflict") return false
+    // If another save was already in flight, saveNow intentionally leaves it
+    // running. Wait for that old document to settle before its identity is
+    // cleared by the loader.
+    const barrier = await saveBarrier()
+    return barrier.success
+  }, [cancelScheduledSave, saveBarrier, saveNow])
+
+  useEffect(() => {
+    const documentId = boundDocumentIdRef.current
+    if (!documentId) return
+    return registerDocumentSwitchFlush(documentId, flushBeforeSwitch)
+  }, [flushBeforeSwitch])
 
   const pageLifecycle: DocumentPageLifecycleOptions = {
     hasPendingChanges: () => {

@@ -83,8 +83,8 @@ async function storeReceipt(
 
 async function deleteUnreferencedObject(db: D1Database, bucket: R2Bucket, objectKey: string, logger: Logger, draftId: string): Promise<void> {
   try {
-    // Concurrent retries use the deterministic mutation object key. Never
-    // delete it if a competing request has already made it the live version.
+    // Concurrent requests derive distinct keys when their bodies differ. Never
+    // delete an object if a competing request has already made it the live version.
     const reference = await db.prepare("SELECT id FROM drafts WHERE id = ? AND object_key = ?")
       .bind(draftId, objectKey)
       .first<{ id: string }>()
@@ -234,7 +234,10 @@ export async function handleDraftPut(
       })
     }
 
-    const objectKey = draftVersionKey(ownerId, draftId, mutationId)
+    // Include the canonical request hash so concurrent reuses of one mutation
+    // id cannot overwrite each other's R2 object. Identical retries still map
+    // to the same key and are replayed through the receipt table.
+    const objectKey = draftVersionKey(ownerId, draftId, `${mutationId}-${hash}`)
     await env.DATA_BUCKET.put(objectKey, JSON.stringify(document), {
       httpMetadata: { contentType: "application/json" },
     })

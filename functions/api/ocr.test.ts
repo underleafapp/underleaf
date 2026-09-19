@@ -508,6 +508,7 @@ describe("onRequest POST", () => {
     expect(response.status).toBe(502)
     const body = await response.json()
     expect(body.detail).toBe("openai pdf down")
+    expect(releaseBudgetMock).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), "free", "u1", 9_000)
   })
 
   describe("token budget", () => {
@@ -556,7 +557,7 @@ describe("onRequest POST", () => {
       openaiCreateMock.mockRejectedValue(new Error("openai down"))
       const response = await onRequest(makeContext())
       expect(response.status).toBe(502)
-      expect(releaseBudgetMock).toHaveBeenCalledWith(expect.any(Object), expect.objectContaining({ userReserved: true }), "free", "u1")
+      expect(releaseBudgetMock).toHaveBeenCalledWith(expect.any(Object), expect.objectContaining({ userReserved: true }), "free", "u1", 400)
       expect(settleBudgetMock).not.toHaveBeenCalled()
     })
 
@@ -583,7 +584,7 @@ describe("onRequest POST", () => {
       expect(response.headers.get("Retry-After")).toBe("3600")
       const body = await response.json()
       expect(body).toMatchObject({ error: "BUDGET_EXHAUSTED", reason: "user_limit_free" })
-      expect(releaseBudgetMock).toHaveBeenCalled()
+      expect(releaseBudgetMock).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), "free", "u1", 400)
       expect(openaiCreateMock).not.toHaveBeenCalled()
     })
 
@@ -762,7 +763,7 @@ describe("onRequest POST", () => {
       const ctx = makeContext({ request: blocksRequest() })
       const response = await onRequest(ctx)
       expect(response.status).toBe(422)
-      expect(releaseBudgetMock).toHaveBeenCalled()
+      expect(releaseBudgetMock).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), "free", "u1", 12_000)
     })
   })
 })

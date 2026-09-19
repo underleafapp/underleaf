@@ -278,7 +278,7 @@ async function handleBlocksMode(
           && reservation.failure === "total"
           && reservation.userReserved
         if (!premiumPaidFallback) {
-          await releaseBudget(env, reservation, userPlan, userId).catch(() => {})
+          await releaseBudget(env, reservation, userPlan, userId, OCR_ESTIMATE_BLOCKS).catch(() => {})
           const weekly = reservation.failure === "user-weekly"
           const retryAfter = getBudgetRetryAfter(userPlan, weekly)
           const reason = reservation.failure === "user" || weekly
@@ -324,10 +324,10 @@ async function handleBlocksMode(
         }
         lastError = parsed.error
         // Release the reservation on invalid output — retried via Gemini.
-        await releaseBudget(env, reservation, userPlan, userId).catch(() => {})
+        await releaseBudget(env, reservation, userPlan, userId, OCR_ESTIMATE_BLOCKS).catch(() => {})
         usedOpenAi = false
       } else {
-        await releaseBudget(env, reservation, userPlan, userId).catch(() => {})
+        await releaseBudget(env, reservation, userPlan, userId, OCR_ESTIMATE_BLOCKS).catch(() => {})
       }
     }
 
@@ -465,7 +465,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         && reservation.failure === "total"
         && reservation.userReserved
       if (!premiumPaidFallback) {
-        await releaseBudget(env, reservation, userPlan, userId).catch(() => {})
+        await releaseBudget(env, reservation, userPlan, userId, estimate).catch(() => {})
         const weekly = reservation.failure === "user-weekly"
         const retryAfter = getBudgetRetryAfter(userPlan, weekly)
         const reason = reservation.failure === "user" || weekly
@@ -500,7 +500,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
 
     // No OpenAI key produced text — roll back the reservation entirely
-    await releaseBudget(env, reservation, userPlan, userId).catch(() => {})
+    await releaseBudget(env, reservation, userPlan, userId, estimate).catch(() => {})
   }
 
   return json({ error: "OCR service error", detail: lastError }, 502, cors)

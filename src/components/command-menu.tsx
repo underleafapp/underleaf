@@ -59,8 +59,8 @@ function rememberCommand(ids: string[], id: string): string[] {
   return next.slice(0, MAX_RECENT_COMMANDS)
 }
 
-function CommandMenuProvider({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = React.useState(false)
+function CommandMenuProvider({ children, initialOpen = false }: { children: React.ReactNode; initialOpen?: boolean }) {
+  const [open, setOpen] = React.useState(initialOpen)
   const [extraGroups, setExtraGroups] = React.useState<Map<string, Command[]>>(new Map())
   const inputRef = React.useRef<HTMLInputElement>(null)
 

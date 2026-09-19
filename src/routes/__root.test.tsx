@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { render, act } from "@testing-library/react"
+import { render, act, screen } from "@testing-library/react"
 
 const mockRefreshUser = vi.fn()
 
@@ -27,7 +27,14 @@ vi.mock("@/components/not-found", () => ({ NotFoundPage: () => null }))
 vi.mock("@/components/offline-banner", () => ({ OfflineBanner: () => null }))
 vi.mock("@/components/analytics-provider", () => ({ AnalyticsProvider: ({ children }: any) => children }))
 vi.mock("@/components/ui/sonner", () => ({ Toaster: () => null }))
-vi.mock("@/components/command-menu", () => ({ CommandMenuProvider: ({ children }: any) => children }))
+vi.mock("@/components/command-menu", () => ({
+  CommandMenuProvider: ({ children, initialOpen }: any) => (
+    <>
+      {initialOpen ? <div data-testid="command-menu-open" /> : null}
+      {children}
+    </>
+  ),
+}))
 
 import { Route } from "./__root"
 import { toast } from "sonner"
@@ -53,6 +60,17 @@ describe("__root CheckoutHandler", () => {
       render(<RootLayout />)
     })
     expect(mockRefreshUser).not.toHaveBeenCalled()
+  })
+
+  it("opens the command menu when requested before its deferred provider loads", async () => {
+    render(<RootLayout />)
+
+    await act(async () => {
+      window.dispatchEvent(new Event("underleaf:command-menu-open"))
+      await vi.dynamicImportSettled()
+    })
+
+    expect(screen.getByTestId("command-menu-open")).toBeInTheDocument()
   })
 
   it("celebrates an immediate premium upgrade and clears the query param", async () => {

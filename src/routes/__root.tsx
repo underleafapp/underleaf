@@ -43,21 +43,32 @@ function DeferredAnalyticsProvider({ children }: { children: ReactNode }) {
 }
 
 function DeferredCommandMenuProvider({ children }: { children: ReactNode }) {
-  const [Provider, setProvider] = useState<React.ComponentType<{ children: ReactNode }> | null>(null)
+  const [Provider, setProvider] = useState<React.ComponentType<{ children: ReactNode; initialOpen?: boolean }> | null>(null)
+  const [initialOpen, setInitialOpen] = useState(false)
 
   useEffect(() => {
     let active = true
     let pendingOpen = false
+    let loaded = false
+    let loadPromise: Promise<void> | null = null
     const load = () => {
-      void import("@/components/command-menu").then((module) => {
+      if (loaded || loadPromise) return
+      loadPromise = import("@/components/command-menu").then((module) => {
         if (!active) return
+        loaded = true
+        setInitialOpen(pendingOpen)
+        pendingOpen = false
         setProvider(() => module.CommandMenuProvider)
-        if (pendingOpen) {
-          window.dispatchEvent(new CustomEvent(COMMAND_MENU_OPEN_EVENT))
-        }
       })
     }
     const requestOpen = () => {
+      // Once the provider is mounted, it owns this event. Keeping the request
+      // in local state until the provider mounts avoids replaying our own
+      // event and losing the original open request.
+      if (loaded) {
+        setInitialOpen(true)
+        return
+      }
       pendingOpen = true
       load()
     }
@@ -75,7 +86,7 @@ function DeferredCommandMenuProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  return Provider ? <Provider>{children}</Provider> : <>{children}</>
+  return Provider ? <Provider initialOpen={initialOpen}>{children}</Provider> : <>{children}</>
 }
 
 function CheckoutHandler() {
