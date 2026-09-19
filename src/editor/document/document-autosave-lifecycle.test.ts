@@ -1,6 +1,8 @@
 import { act, renderHook } from "@testing-library/react"
+import { useRef } from "react"
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
 import type { PlateEditor } from "platejs/react"
+import type { Value } from "platejs"
 
 const { saveDocumentV2Mock, saveDocumentSnapshotMock, loadDocumentV2Mock } = vi.hoisted(() => ({
   saveDocumentV2Mock: vi.fn(),
@@ -21,6 +23,7 @@ vi.mock("./storage", async (importOriginal) => {
 import { DocumentStorageError } from "./storage"
 import { resetDocumentStore, useDocumentStore } from "./store"
 import { useDocumentAutosave } from "./use-document"
+import { useDocumentLoader } from "./use-document-loader"
 
 function editor(): PlateEditor {
   return {
@@ -123,5 +126,124 @@ describe("document autosave lifecycle", () => {
 
     unmount()
     addEventListener.mockRestore()
+  })
+
+  it("flushes a scheduled edit before switching the loader to another draft", async () => {
+    loadDocumentV2Mock.mockImplementation(async (id: string) => ({
+      ok: true,
+      document: {
+        version: 2,
+        schemaRevision: 2,
+        id,
+        title: id === "doc-1" ? "Document" : "Next document",
+        content: [{ id: `${id}-node`, type: "p", children: [{ text: id }] }],
+        variables: [],
+        publishing: {},
+        createdAt: "2026-09-10T00:00:00.000Z",
+        updatedAt: "2026-09-11T00:00:00.000Z",
+      },
+      cloudVersion: id === "doc-1" ? 1 : 4,
+    }))
+
+    const editor = {
+      children: [{ id: "doc-1-node", type: "p", children: [{ text: "unsaved old content" }] }],
+    } as unknown as PlateEditor
+    const { result, rerender, unmount } = renderHook(
+      ({ selectedDraftId }: { selectedDraftId: string }) => {
+        // The ref is kept inside this hook so the loader follows its normal
+        // stable initial-content contract across a route change.
+        const contentRef = useRef<Value | null>(null)
+        useDocumentLoader({
+          requestedId: selectedDraftId,
+          creationRequested: false,
+          initialContentRef: contentRef,
+        })
+        return useDocumentAutosave(editor)
+      },
+      { initialProps: { selectedDraftId: "doc-1" } },
+    )
+
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    act(() => result.current.onValueChange())
+    expect(saveDocumentV2Mock).not.toHaveBeenCalled()
+
+    await act(async () => {
+      rerender({ selectedDraftId: "doc-2" })
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(saveDocumentV2Mock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "doc-1",
+        content: [{ id: "doc-1-node", type: "p", children: [{ text: "unsaved old content" }] }],
+      }),
+      expect.any(Object),
+    )
+    expect(useDocumentStore.getState().id).toBe("doc-2")
+    unmount()
+  })
+
+  it("keeps the old draft active when the switch flush cannot be saved", async () => {
+    loadDocumentV2Mock.mockImplementation(async (id: string) => ({
+      ok: true,
+      document: {
+        version: 2,
+        schemaRevision: 2,
+        id,
+        title: id === "doc-1" ? "Document" : "Next document",
+        content: [{ id: `${id}-node`, type: "p", children: [{ text: id }] }],
+        variables: [],
+        publishing: {},
+        createdAt: "2026-09-10T00:00:00.000Z",
+        updatedAt: "2026-09-11T00:00:00.000Z",
+      },
+      cloudVersion: id === "doc-1" ? 1 : 4,
+    }))
+    saveDocumentV2Mock.mockRejectedValue(new DocumentStorageError("temporary", new Response(null, { status: 503 })))
+
+    const editor = {
+      children: [{ id: "doc-1-node", type: "p", children: [{ text: "unsaved old content" }] }],
+    } as unknown as PlateEditor
+    const onDraftIdChange = vi.fn()
+
+    const { result, rerender, unmount } = renderHook(
+      ({ selectedDraftId }: { selectedDraftId: string }) => {
+        const contentRef = useRef<Value | null>(null)
+        useDocumentLoader({
+          requestedId: selectedDraftId,
+          creationRequested: false,
+          initialContentRef: contentRef,
+          onDraftIdChange,
+        })
+        return useDocumentAutosave(editor)
+      },
+      { initialProps: { selectedDraftId: "doc-1" } },
+    )
+
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    onDraftIdChange.mockClear()
+    act(() => result.current.onValueChange())
+
+    await act(async () => {
+      rerender({ selectedDraftId: "doc-2" })
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(saveDocumentV2Mock).toHaveBeenCalled()
+    expect(useDocumentStore.getState().id).toBe("doc-1")
+    expect(useDocumentStore.getState().saveStatus).toBe("error")
+    expect(onDraftIdChange).toHaveBeenLastCalledWith("doc-1")
+    unmount()
   })
 })

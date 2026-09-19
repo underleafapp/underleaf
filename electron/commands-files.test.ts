@@ -140,6 +140,29 @@ describe("PathAuthorizer edge cases", () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+
+  it("rechecks an ancestor after it is replaced with an escaping symlink", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "authorizer-recheck-"))
+    const docs = path.join(root, "Documents", "Underleaf")
+    const outside = path.join(root, "outside")
+    mkdirSync(docs, { recursive: true })
+    mkdirSync(outside, { recursive: true })
+    const linked = path.join(docs, "linked")
+    mkdirSync(linked)
+    const target = path.join(linked, "secret.underleaf")
+    try {
+      const auth = new PathAuthorizer(docs, path.join(root, "userdata"))
+      expect(auth.isAuthorized(target)).toBe(true)
+
+      rmSync(linked, { recursive: true, force: true })
+      symlinkSync(outside, linked, "dir")
+
+      expect(auth.isAuthorized(target)).toBe(false)
+      expect(() => auth.require({ path: target }, "path")).toThrow("Access denied")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
 
 describe("openFileDialog", () => {

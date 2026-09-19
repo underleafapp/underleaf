@@ -111,7 +111,6 @@ export class PathAuthorizer {
   private readonly authorized = new Set<string>()
   private readonly canonicalDocumentsDir: string
   private readonly canonicalUserDataDir: string
-  private readonly pathCache = new Map<string, string>()
 
   constructor(
     documentsDir: string,
@@ -123,12 +122,10 @@ export class PathAuthorizer {
 
   private resolve(target: string): string {
     const resolved = path.resolve(target)
-    let cached = this.pathCache.get(resolved)
-    if (cached === undefined) {
-      cached = resolveExistingPath(resolved)
-      this.pathCache.set(resolved, cached)
-    }
-    return cached
+    // Resolve the current filesystem topology on every check. Caching this
+    // result lets an ancestor be replaced with a symlink after the first
+    // authorization and would keep authorizing the old, in-root resolution.
+    return resolveExistingPath(resolved)
   }
 
   isAuthorized(target: string): boolean {

@@ -329,4 +329,98 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
     expect(response.status).toBe(500)
     expect(bucket.delete).toHaveBeenCalledWith(expect.stringContaining("mutation-d1-failure-1234"))
   })
+
+  it("does not let a losing same-mutation request overwrite the accepted R2 object", async () => {
+    const draftId = "draft-concurrency"
+    let currentVersion = 2
+    let liveObjectKey: string | null = null
+    let acceptedTitle: string | null = null
+    let receipt: { request_hash: string; version: number } | null = null
+    let indexedReads = 0
+    let releaseIndexedReads!: () => void
+    const bothIndexedReads = new Promise<void>((resolve) => { releaseIndexedReads = resolve })
+    let releaseRejectedPut!: () => void
+    const rejectedPutSeen = new Promise<void>((resolve) => { releaseRejectedPut = resolve })
+    let releaseAcceptedUpdate!: () => void
+    const acceptedUpdateComplete = new Promise<void>((resolve) => { releaseAcceptedUpdate = resolve })
+
+    const db = {
+      prepare: vi.fn((query: string) => ({
+        bind: vi.fn((...args: unknown[]) => ({
+          first: vi.fn(async () => {
+            if (query.includes("draft_save_receipts")) return receipt
+            if (query.includes("SELECT id FROM drafts WHERE id = ? AND object_key = ?")) {
+              return liveObjectKey === args[1] ? { id: draftId } : null
+            }
+            if (query.includes("SELECT user_id, document_version")) {
+              indexedReads += 1
+              if (indexedReads === 2) releaseIndexedReads()
+              await bothIndexedReads
+              return { user_id: "user-1", document_version: 2, version: 2, trashed_at: null }
+            }
+            if (query.includes("UPDATE drafts SET")) {
+              const expectedVersion = args[6] as number
+              if (args[0] === "Rejected content") await acceptedUpdateComplete
+              if (expectedVersion !== currentVersion) return null
+              currentVersion += 1
+              acceptedTitle = args[0] as string
+              liveObjectKey = args[3] as string
+              if (args[0] === "Accepted content") releaseAcceptedUpdate()
+              return { version: currentVersion }
+            }
+            return null
+          }),
+          run: vi.fn(async () => {
+            if (query.includes("draft_save_receipts")) {
+              receipt = { request_hash: args[3] as string, version: args[4] as number }
+            }
+            return { meta: { changes: 1 } }
+          }),
+        })),
+      })),
+    } as unknown as D1Database
+
+    const objects = new Map<string, string>()
+    const bucket = {
+      put: vi.fn(async (key: string, body: string) => {
+        objects.set(key, body)
+        const title = JSON.parse(body).title
+        if (title === "Accepted content") {
+          await rejectedPutSeen
+        } else {
+          releaseRejectedPut()
+          await acceptedUpdateComplete
+        }
+      }),
+      delete: vi.fn(async (key: string) => {
+        objects.delete(key)
+      }),
+    } as unknown as R2Bucket
+
+    function context(body: Record<string, unknown>) {
+      return {
+        request: new Request(`https://example.com/api/drafts/${draftId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+        env: { DB: db, DATA_BUCKET: bucket },
+        data: { logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } },
+        params: { id: draftId },
+      } as any
+    }
+
+    const mutationId = "mutation-shared-1234"
+    const [first, second] = await Promise.all([
+      onRequestPut(context({ ...baseDocument, title: "Accepted content", clientVersion: 2, mutationId })),
+      onRequestPut(context({ ...baseDocument, title: "Rejected content", clientVersion: 2, mutationId })),
+    ])
+
+    expect([first.status, second.status].sort()).toEqual([200, 409])
+    expect(acceptedTitle).toBeTruthy()
+    expect(liveObjectKey).toBeTruthy()
+    const liveObject = objects.get(liveObjectKey!)
+    expect(liveObject).toBeTruthy()
+    expect(JSON.parse(liveObject!).title).toBe(acceptedTitle)
+  })
 })

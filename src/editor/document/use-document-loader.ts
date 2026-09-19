@@ -17,6 +17,7 @@ import { DocumentStorageError, loadDocumentV2, saveDocumentV2, saveLocalDocument
 import { samePersistedDocument, toDocumentContent } from "./document-persistence-utils"
 import { getStartingTemplate } from "@/lib/template-registry"
 import { templateToPlateValue } from "./template-content"
+import { clearDocumentSwitchFlush, flushDocumentBeforeSwitch } from "./document-switch-lifecycle"
 
 export interface DocumentLoaderOptions {
   requestedId?: string
@@ -153,13 +154,31 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
       store.setIsLoaded(true)
       return
     }
-    if (store.id && requestedId && store.id !== requestedId) resetDocumentStore()
+
+    const previousDocumentId = store.id && store.id !== requestedId ? store.id : null
 
     const controller = new AbortController()
     const generation = ++loadGenerationRef.current
     const isCurrent = () => generation === loadGenerationRef.current && !controller.signal.aborted
 
     void (async () => {
+      if (previousDocumentId) {
+        // A keyed editor can unmount as part of the same render as this
+        // effect. Flush through the old persistence owner before resetting
+        // the store, otherwise its scheduled edit has no identity to save.
+        const flushed = await flushDocumentBeforeSwitch(previousDocumentId)
+        if (!isCurrent()) return
+        if (!flushed) {
+          // The route may already point at the requested draft by the time a
+          // failed save is reported. Restore the old route while preserving
+          // the editor and its visible save error for a retry.
+          onDraftIdChange?.(previousDocumentId)
+          return
+        }
+        resetDocumentStore()
+        clearDocumentSwitchFlush(previousDocumentId)
+      }
+
       // Desktop creation uses a temporary UUID until the native file is
       // written. Cloud creation keeps a concrete route id when supplied.
       if (!requestedId || (isDesktop() && creationRequested)) {
