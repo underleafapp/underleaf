@@ -31,6 +31,7 @@ import { useEditorSelector, type PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 
 import { scrollToBlock } from "@/components/editor-blocks-nav"
+import { documentNodeText, isNodeRecord, nodeId, nodeType } from "@/editor/document/node-utils"
 import { useDocumentStore } from "@/editor/document/store"
 import { resolveCalloutIcon } from "@/lib/callout-icons"
 import { cn } from "@/lib/utils"
@@ -54,22 +55,11 @@ export interface BlockCardData {
 }
 
 function getNodeText(node: unknown): string {
-  if (!node || typeof node !== "object") return ""
-  if ("text" in node && typeof (node as Record<string, unknown>).text === "string") {
-    return (node as Record<string, unknown>).text as string
-  }
-  if ("children" in node && Array.isArray((node as Record<string, unknown>).children)) {
-    return ((node as Record<string, unknown>).children as unknown[]).map(getNodeText).join("")
-  }
-  return ""
+  return documentNodeText(node)
 }
 
 function getNodeId(node: unknown, index: number): string {
-  if (node && typeof node === "object") {
-    const id = (node as Record<string, unknown>).id
-    if (typeof id === "string" && id.trim().length > 0) return id
-  }
-  return `block-${index}`
+  return nodeId(node) ?? `block-${index}`
 }
 
 /**
@@ -81,12 +71,10 @@ export function extractBlockCards(nodes: unknown): BlockCardData[] {
   const cards: BlockCardData[] = []
 
   nodes.forEach((node, index) => {
-    if (!node || typeof node !== "object") return
-    const record = node as Record<string, unknown>
+    if (!isNodeRecord(node)) return
+    const record = node
     const id = getNodeId(node, index)
-    const rawType = typeof record.type === "string"
-      ? record.type
-      : "p"
+    const rawType = nodeType(record, "p")
     const text = getNodeText(node).trim()
     const label = typeof record.label === "string" && record.label.trim().length > 0
       ? record.label.trim()

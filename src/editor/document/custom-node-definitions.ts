@@ -59,8 +59,23 @@ export const CUSTOM_DOCUMENT_NODE_DEFINITIONS: readonly CustomNodeDefinition[] =
   },
 ]
 
+const customNodeDefinitionsByType = new Map(
+  CUSTOM_DOCUMENT_NODE_DEFINITIONS.map((definition) => [definition.type, definition]),
+)
+const customNodeDefinitionsByMarkdownTag = new Map(
+  CUSTOM_DOCUMENT_NODE_DEFINITIONS.map((definition) => [definition.markdownTag, definition]),
+)
+
+export function findCustomDocumentNodeDefinition(type: string): CustomNodeDefinition | undefined {
+  return customNodeDefinitionsByType.get(type as CustomDocumentNodeType)
+}
+
+export function findCustomDocumentNodeDefinitionByMarkdownTag(markdownTag: string): CustomNodeDefinition | undefined {
+  return customNodeDefinitionsByMarkdownTag.get(markdownTag)
+}
+
 export function createCustomDocumentNode(type: CustomDocumentNodeType): Record<string, unknown> {
-  const definition = CUSTOM_DOCUMENT_NODE_DEFINITIONS.find((node) => node.type === type)
+  const definition = findCustomDocumentNodeDefinition(type)
   if (!definition) throw new Error(`Unknown custom document node: ${type}`)
   return definition.create()
 }

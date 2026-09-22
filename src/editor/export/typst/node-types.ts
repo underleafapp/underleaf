@@ -1,4 +1,5 @@
 import type { TElement } from "platejs"
+import { isNodeRecord } from "@/editor/document/node-utils"
 
 /** A renderer-owned view of an untrusted Plate element. */
 export type TypstNode = TElement & Record<string, unknown>
@@ -58,7 +59,7 @@ export function asTypstNode(node: TElement): TypstNode {
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
+  return isNodeRecord(value)
 }
 
 export function asNode(value: unknown): TElement | undefined {

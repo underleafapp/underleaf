@@ -1,5 +1,6 @@
 import type { Value } from "platejs"
 import { CURRENT_DOCUMENT_SCHEMA_REVISION } from "../../contracts/document/schema"
+import { isNodeRecord } from "./node-utils"
 
 /**
  * The persistence version stays at V2. This revision is deliberately a
@@ -20,10 +21,6 @@ const TYPE_ALIASES: Record<string, string> = {
 
 type RecordNode = Record<string, unknown>
 
-function isRecord(value: unknown): value is RecordNode {
-  return !!value && typeof value === "object" && !Array.isArray(value)
-}
-
 function label(text: string): RecordNode {
   return { type: "p", children: [{ text, bold: true }] }
 }
@@ -36,7 +33,7 @@ function label(text: string): RecordNode {
 function migrateNode(value: unknown): unknown[] {
   // Migration must not turn malformed untrusted data into a valid document.
   // Preserve it so the strict persistence schema can report its exact path.
-  if (!isRecord(value)) return [value]
+  if (!isNodeRecord(value)) return [value]
   if (typeof value.text === "string") return [{ ...value }]
 
   if (typeof value.type !== "string") return [{ ...value }]
@@ -47,12 +44,12 @@ function migrateNode(value: unknown): unknown[] {
 
   if (type === "problem") {
     if (!Array.isArray(children)) return [{ ...value, type: "callout", variant: "note", children }]
-    const wrappers = children.filter(isRecord)
+    const wrappers = children.filter(isNodeRecord)
     const question = wrappers.filter((child) => child.type === "problem_question")
       .flatMap((child) => Array.isArray(child.children) ? child.children.flatMap(migrateNode) : [child.children])
     const solution = wrappers.filter((child) => child.type === "problem_solution")
       .flatMap((child) => Array.isArray(child.children) ? child.children.flatMap(migrateNode) : [child.children])
-    const body = children.filter((child) => !isRecord(child) || (child.type !== "problem_question" && child.type !== "problem_solution"))
+    const body = children.filter((child) => !isNodeRecord(child) || (child.type !== "problem_question" && child.type !== "problem_solution"))
     const questionText = typeof value.question === "string" ? value.question : ""
     const solutionText = typeof value.solution === "string" ? value.solution : ""
     const number = typeof value.number === "string" && value.number.trim() ? ` ${value.number.trim()}` : ""
@@ -111,7 +108,7 @@ function migrateNode(value: unknown): unknown[] {
         normalizedCaption = undefined
       } else {
         const isAlreadyValid = rawCaption.every((item) =>
-          isRecord(item) && (typeof item.text === "string" || Array.isArray(item.children))
+          isNodeRecord(item) && (typeof item.text === "string" || Array.isArray(item.children))
         )
         if (isAlreadyValid) {
           normalizedCaption = rawCaption
@@ -119,7 +116,7 @@ function migrateNode(value: unknown): unknown[] {
           const text = rawCaption
             .map((item) => {
               if (typeof item === "string") return item
-              if (isRecord(item) && typeof item.text === "string") return item.text
+              if (isNodeRecord(item) && typeof item.text === "string") return item.text
               return ""
             })
             .join("")
@@ -156,7 +153,7 @@ function migrateNode(value: unknown): unknown[] {
     if (!texExpression && Array.isArray(value.children)) {
       const texts: string[] = []
       for (const child of value.children) {
-        if (isRecord(child) && typeof child.text === "string") {
+        if (isNodeRecord(child) && typeof child.text === "string") {
           texts.push(child.text)
         }
       }
@@ -188,16 +185,16 @@ export function migrateDocumentContent(value: unknown): Value {
 export function stripEditorGeneratedTrailingParagraph(value: unknown, expectedContent: unknown = []): Value {
   const nodes = Array.isArray(value) ? [...value] : []
   const last = nodes[nodes.length - 1]
-  if (!isRecord(last) || last.type !== "p" || !Array.isArray(last.children) || last.children.length !== 1) {
+  if (!isNodeRecord(last) || last.type !== "p" || !Array.isArray(last.children) || last.children.length !== 1) {
     return nodes as Value
   }
 
   const onlyChild = last.children[0]
-  if (!isRecord(onlyChild) || onlyChild.text !== "") return nodes as Value
+  if (!isNodeRecord(onlyChild) || onlyChild.text !== "") return nodes as Value
 
   const expectedIds = new Set(
     (Array.isArray(expectedContent) ? expectedContent : [])
-      .filter(isRecord)
+      .filter(isNodeRecord)
       .map((node) => typeof node.id === "string" ? node.id : null)
       .filter((id): id is string => id !== null),
   )
@@ -208,7 +205,7 @@ export function stripEditorGeneratedTrailingParagraph(value: unknown, expectedCo
 
 /** Returns a fresh canonical document object without mutating the caller. */
 export function migrateDocumentToCurrent(value: unknown): unknown {
-  if (!isRecord(value)) return value
+  if (!isNodeRecord(value)) return value
   // Never reinterpret a document written by a newer client. Doing so would
   // relabel unknown structure as the current revision and let a subsequent
   // save discard data this build cannot understand. The persistence schema

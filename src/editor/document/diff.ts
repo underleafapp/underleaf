@@ -1,5 +1,7 @@
 import deepEqual from "fast-deep-equal"
 
+import { documentNodeText, isNodeRecord, nodeType } from "./node-utils"
+
 import {
   DOCUMENT_SNAPSHOT_DATA_SCHEMA,
   type DocumentContent,
@@ -79,14 +81,6 @@ function invalidResult(error: string): DocumentDiffResult {
   }
 }
 
-function nodeText(node: unknown): string {
-  if (!node || typeof node !== "object") return ""
-  const candidate = node as { text?: unknown; children?: unknown }
-  if (typeof candidate.text === "string") return candidate.text
-  if (!Array.isArray(candidate.children)) return ""
-  return candidate.children.map(nodeText).join("")
-}
-
 function tokenizeText(text: string): string[] {
   return text.match(/\s+|[^\s]+/g) ?? []
 }
@@ -148,10 +142,10 @@ function findNearestHeading(content: DocumentContent, index?: number): string | 
   if (typeof index !== "number" || index < 0) return undefined
   for (let i = index; i >= 0; i--) {
     const node = content[i]
-    if (node && typeof node === "object" && "type" in node) {
-      const type = (node as { type?: string }).type
+    if (isNodeRecord(node)) {
+      const type = nodeType(node)
       if (type === "h1" || type === "h2" || type === "h3") {
-        const text = nodeText(node).trim()
+        const text = documentNodeText(node).trim()
         if (text) return text
       }
     }
@@ -251,7 +245,7 @@ export function createDocumentDiff(current: DiffableDocumentData, baseline: Diff
     const previous = baselineById.get(node.id)
     const sectionHeading = findNearestHeading(currentContent, newIndex) ?? findNearestHeading(baselineContent, previous?.index)
     if (!previous) {
-      changes.push({ id: node.id, kind: "added", moved: false, newIndex, newNode: node, newText: nodeText(node), sectionHeading })
+      changes.push({ id: node.id, kind: "added", moved: false, newIndex, newNode: node, newText: documentNodeText(node), sectionHeading })
       return
     }
 
@@ -260,8 +254,8 @@ export function createDocumentDiff(current: DiffableDocumentData, baseline: Diff
     const moved = previous.index !== newIndex
     if (!changed && !moved) return
 
-    const oldText = nodeText(previous.node)
-    const newText = nodeText(node)
+    const oldText = documentNodeText(previous.node)
+    const newText = documentNodeText(node)
     changes.push({
       id: node.id,
       kind: changed ? "modified" : "moved",
@@ -280,7 +274,7 @@ export function createDocumentDiff(current: DiffableDocumentData, baseline: Diff
   baselineContent.forEach((node, oldIndex) => {
     if (seen.has(node.id)) return
     const sectionHeading = findNearestHeading(baselineContent, oldIndex)
-    changes.push({ id: node.id, kind: "removed", moved: false, oldIndex, oldNode: node, oldText: nodeText(node), sectionHeading })
+    changes.push({ id: node.id, kind: "removed", moved: false, oldIndex, oldNode: node, oldText: documentNodeText(node), sectionHeading })
   })
 
   const metadataChanges: DocumentMetadataChange[] = []

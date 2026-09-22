@@ -16,13 +16,10 @@ import remarkEmoji from 'remark-emoji';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import type { Plugin } from 'unified';
+import { isNodeRecord } from '@/editor/document/node-utils';
 
 interface MarkdownExpressionNode {
   value?: string | null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -35,7 +32,7 @@ function parseCalloutAttributes(attributes: MdMdxJsxFlowElement['attributes']): 
     if (attribute.type !== 'mdxJsxAttribute' || !attribute.name || typeof attribute.value !== 'string') continue;
     try {
       const parsed: unknown = JSON.parse(attribute.value);
-      result[attribute.name] = isRecord(parsed) || Array.isArray(parsed) || typeof parsed === 'string' || typeof parsed === 'number' || typeof parsed === 'boolean'
+      result[attribute.name] = isNodeRecord(parsed) || Array.isArray(parsed) || typeof parsed === 'string' || typeof parsed === 'number' || typeof parsed === 'boolean'
         ? parsed
         : null;
     } catch {

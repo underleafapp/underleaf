@@ -1,7 +1,10 @@
 import type { ClipboardEvent } from "react"
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
+import { collectNodeIds, nodeType, uniqueNodeId } from "./document/node-utils"
 import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "./markdown-paste-heuristics"
+
+const SOURCE_NODE_PATTERN = /(?:code|equation|math|mermaid|drawing|source)/i
 
 function hasFiles(clipboard: DataTransfer): boolean {
   return clipboard.files.length > 0 || Array.from(clipboard.items).some((item) => item.kind === "file")
@@ -89,15 +92,11 @@ function sourceContextType(editor: PlateEditor): string | null {
   if (typeof editor.api?.above === "function") {
     try {
       const entry = editor.api.above({
-        match: (node) => /(?:code|equation|math|mermaid|drawing|source)/i.test(
-          typeof (node as { type?: unknown }).type === "string" ? (node as { type: string }).type : "",
-        ),
+        match: (node) => SOURCE_NODE_PATTERN.test(nodeType(node)),
       })
       const node = Array.isArray(entry) ? entry[0] : entry
-      const type = typeof (node as { type?: unknown } | undefined)?.type === "string"
-        ? (node as { type: string }).type
-        : ""
-      if (type && /(?:code|equation|math|mermaid|drawing|source)/i.test(type)) return type
+      const type = nodeType(node)
+      if (type && SOURCE_NODE_PATTERN.test(type)) return type
     } catch {
       // Clipboard events can race with a selection normalization or unmount.
       // Fall through to the best-effort top-level check instead of rejecting
@@ -108,32 +107,12 @@ function sourceContextType(editor: PlateEditor): string | null {
   if (!Array.isArray(anchorPath)) return null
   const topLevelIndex = anchorPath[0]
   if (typeof topLevelIndex !== "number") return null
-  const node = editor.children[topLevelIndex] as { type?: unknown } | undefined
-  const type = typeof node?.type === "string" ? node.type : ""
-  return /(?:code|equation|math|mermaid|drawing|source)/i.test(type) ? type : null
-}
-
-function editorIds(editor: PlateEditor): Set<string> {
-  const ids = new Set<string>()
-  const visit = (value: unknown) => {
-    if (!value || typeof value !== "object") return
-    const node = value as { id?: unknown; children?: unknown }
-    if (typeof node.id === "string") ids.add(node.id)
-    if (Array.isArray(node.children)) node.children.forEach(visit)
-  }
-  editor.children.forEach(visit)
-  return ids
+  const type = nodeType(editor.children[topLevelIndex])
+  return SOURCE_NODE_PATTERN.test(type) ? type : null
 }
 
 function nextFragmentId(usedIds: Set<string>): string {
-  const base = crypto.randomUUID()
-  if (!usedIds.has(base)) {
-    usedIds.add(base)
-    return base
-  }
-  let suffix = 1
-  while (usedIds.has(base + "-" + suffix)) suffix += 1
-  const id = base + "-" + suffix
+  const id = uniqueNodeId(usedIds)
   usedIds.add(id)
   return id
 }
@@ -155,6 +134,25 @@ function insertionSelection(editor: PlateEditor, preferred?: PlateEditor["select
   return null
 }
 
+function captureSelection(editor: PlateEditor): PlateEditor["selection"] {
+  const selection = editor.selection
+  return selection?.anchor && selection.focus
+    ? { anchor: { ...selection.anchor }, focus: { ...selection.focus } }
+    : null
+}
+
+function insertNodesAtSelection(
+  editor: PlateEditor,
+  nodes: Value,
+  preferredSelection: PlateEditor["selection"],
+): void {
+  editor.tf.withoutNormalizing(() => {
+    const at = insertionSelection(editor, preferredSelection) ?? undefined
+    if (at) editor.tf.insertNodes(nodes, { at, select: true })
+    else editor.tf.insertNodes(nodes, { select: true })
+  })
+}
+
 function insertLiteral(
   editor: PlateEditor,
   text: string,
@@ -174,7 +172,7 @@ function insertLiteral(
     return
   }
   const lines = normalized.split("\n")
-  const usedIds = editorIds(editor)
+  const usedIds = collectNodeIds(editor.children)
   const fragment = lines.map((line) => ({
     id: nextFragmentId(usedIds),
     type: fragmentType,
@@ -246,16 +244,11 @@ export async function handleMarkdownPaste(
   if (!text && !hasMathHtml) return false
 
   if (hasMathHtml) {
-    const targetSelection = editor.selection?.anchor && editor.selection.focus
-      ? {
-          anchor: { ...editor.selection.anchor },
-          focus: { ...editor.selection.focus },
-        }
-      : null
+    const targetSelection = captureSelection(editor)
     let nodes: Value | null = null
     try {
       const { htmlToPlateClipboardValue } = await import("@/editor/export/html")
-      nodes = htmlToPlateClipboardValue(html, editorIds(editor))
+      nodes = htmlToPlateClipboardValue(html, collectNodeIds(editor.children))
     } catch {
       nodes = null
     }
@@ -270,11 +263,7 @@ export async function handleMarkdownPaste(
       if (draftId) {
         await (await import("@/editor/export/markdown")).PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
       }
-      editor.tf.withoutNormalizing(() => {
-        const at = insertionSelection(editor, targetSelection) ?? undefined
-        if (at) editor.tf.insertNodes(nodes as Value, { at, select: true })
-        else editor.tf.insertNodes(nodes as Value, { select: true })
-      })
+      insertNodesAtSelection(editor, nodes, targetSelection)
       return true
     } catch {
       insertLiteral(editor, text || clipboardHtmlTextFallback(html))
@@ -306,16 +295,11 @@ export async function handleMarkdownPaste(
   // ownership of an unambiguous Markdown paste, prevent Plate's later native
   // paste plugins from consuming the same clipboard event first.
   event.stopPropagation()
-  const targetSelection = editor.selection?.anchor && editor.selection.focus
-    ? {
-        anchor: { ...editor.selection.anchor },
-        focus: { ...editor.selection.focus },
-      }
-    : null
+  const targetSelection = captureSelection(editor)
   let nodes: Value | null = null
   try {
     const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
-    nodes = PlateMarkdownCodec.deserializeFragment(markdown, editorIds(editor))
+    nodes = PlateMarkdownCodec.deserializeFragment(markdown, collectNodeIds(editor.children))
     if (nodes && draftId) {
       // Use the same asset materializer as .md imports. Failure is non-fatal:
       // the parsed document is still inserted with its original image URL so
@@ -332,15 +316,10 @@ export async function handleMarkdownPaste(
   }
 
   try {
-    editor.tf.withoutNormalizing(() => {
-      // The selection at paste time is authoritative. Async media
-      // materialization can take long enough for the caret to move; using the
-      // later selection would insert the original paste into an unrelated
-      // block.
-      const at = insertionSelection(editor, targetSelection) ?? undefined
-      if (at) editor.tf.insertNodes(nodes as Value, { at, select: true })
-      else editor.tf.insertNodes(nodes as Value, { select: true })
-    })
+    // The selection at paste time is authoritative. Async media
+    // materialization can take long enough for the caret to move; using the
+    // later selection would insert the original paste into an unrelated block.
+    insertNodesAtSelection(editor, nodes, targetSelection)
     return true
   } catch {
     // The clipboard has already been intercepted, so preserve the original
