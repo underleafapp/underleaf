@@ -65,4 +65,15 @@ describe("template content producers", () => {
     expect(value[0].caption).toEqual([{ text: "A figure" }])
     expect(() => plateToMarkdown(value as any)).not.toThrow()
   })
+
+  it("constructs table and list nodes from normalized seed data", () => {
+    const value = createTemplateContent("test", [
+      { type: "table", overrides: { headers: ["Name", 2], rows: [["A", 1], "invalid"] } },
+      { type: "list", overrides: { ordered: true, items: ["First", 2] } },
+    ]) as Array<Record<string, any>>
+
+    expect(value[0].children[0].children.map((cell: any) => cell.children[0].text)).toEqual(["Name", "2"])
+    expect(value[0].children[1].children.map((cell: any) => cell.children[0].text)).toEqual(["A", "1"])
+    expect(value.slice(1).map((node) => node.children[0].text)).toEqual(["First", "2"])
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { convertToGeminiMessages, convertToOpenAIMessages, convertToResponsesInput, convertToResponsesTools, resolveAgentModel } from "./model"
+import { convertToGeminiMessages, convertToOpenAIMessages, convertToResponsesInput, convertToResponsesTools, getApiKeys, getDefaultModel, resolveAgentModel } from "./model"
 import type { Env } from "./types"
 
 describe("V2 agent provider message conversion", () => {
@@ -94,6 +94,18 @@ describe("V2 agent provider message conversion", () => {
 })
 
 describe("agent model routing", () => {
+  it("normalizes provider keys and model overrides through shared configuration", () => {
+    const env = {
+      OPENAI_API_KEYS: " first, second ,, ",
+      OPENAI_API_KEY: "fallback",
+      GEMINI_API_KEY: " gemini ",
+      DEEPSEEK_MODEL_DEFAULT: "deepseek-custom",
+    } as Env
+    expect(getApiKeys(env, "openai")).toEqual(["first", "second"])
+    expect(getApiKeys(env, "gemini")).toEqual(["gemini"])
+    expect(getDefaultModel("deepseek", false, env)).toBe("deepseek-custom")
+  })
+
   it("keeps premium chat pinned to Luna", () => {
     expect(resolveAgentModel("auto", "premium", { OPENAI_API_KEY: "key" } as Env)).toMatchObject({
       ok: true,

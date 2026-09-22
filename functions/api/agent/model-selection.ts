@@ -9,6 +9,17 @@ import {
 } from "./types"
 import type { AgentModelResolution } from "./model-types"
 
+const API_KEY_FIELDS: Record<Provider, readonly [plural: keyof Env, single: keyof Env]> = {
+  openai: ["OPENAI_API_KEYS", "OPENAI_API_KEY"],
+  gemini: ["GEMINI_API_KEYS", "GEMINI_API_KEY"],
+  deepseek: ["DEEPSEEK_API_KEYS", "DEEPSEEK_API_KEY"],
+}
+
+function splitApiKeys(value: unknown): string[] {
+  if (typeof value !== "string") return []
+  return value.split(",").map((key) => key.trim()).filter(Boolean)
+}
+
 /** Backwards-compatible provider selector for legacy callers. */
 export function selectProvider(
   modelPreference: string,
@@ -28,22 +39,9 @@ export function selectProvider(
 }
 
 export function getApiKeys(env: Env, provider: Provider): string[] {
-  if (provider === "openai") {
-    const keys = typeof env.OPENAI_API_KEYS === "string"
-      ? env.OPENAI_API_KEYS.split(",").map((key) => key.trim()).filter(Boolean)
-      : env.OPENAI_API_KEY ? [env.OPENAI_API_KEY] : []
-    return keys
-  }
-  if (provider === "deepseek") {
-    const keys = typeof env.DEEPSEEK_API_KEYS === "string"
-      ? env.DEEPSEEK_API_KEYS.split(",").map((key) => key.trim()).filter(Boolean)
-      : env.DEEPSEEK_API_KEY ? [env.DEEPSEEK_API_KEY] : []
-    return keys
-  }
-  const keys = typeof env.GEMINI_API_KEYS === "string"
-    ? env.GEMINI_API_KEYS.split(",").map((key) => key.trim()).filter(Boolean)
-    : env.GEMINI_API_KEY ? [env.GEMINI_API_KEY] : []
-  return keys
+  const [pluralField, singleField] = API_KEY_FIELDS[provider]
+  if (typeof env[pluralField] === "string") return splitApiKeys(env[pluralField])
+  return splitApiKeys(env[singleField])
 }
 
 /** Resolve the single primary model according to plan and key availability. */
@@ -76,7 +74,14 @@ export function resolveAgentModel(modelPreference: string, userPlan: string, env
 }
 
 export function getDefaultModel(provider: Provider, cheap: boolean, env?: Env): string {
-  if (provider === "openai") return cheap ? env?.OPENAI_MODEL_CHEAP || DEFAULT_MODELS.openaiCheap : env?.OPENAI_MODEL_DEFAULT || DEFAULT_MODELS.openaiDefault
-  if (provider === "deepseek") return env?.DEEPSEEK_MODEL_DEFAULT || DEFAULT_MODELS.deepseekDefault
-  return env?.GEMINI_MODEL_DEFAULT || DEFAULT_MODELS.geminiDefault
+  switch (provider) {
+    case "openai":
+      return cheap
+        ? env?.OPENAI_MODEL_CHEAP || DEFAULT_MODELS.openaiCheap
+        : env?.OPENAI_MODEL_DEFAULT || DEFAULT_MODELS.openaiDefault
+    case "deepseek":
+      return env?.DEEPSEEK_MODEL_DEFAULT || DEFAULT_MODELS.deepseekDefault
+    case "gemini":
+      return env?.GEMINI_MODEL_DEFAULT || DEFAULT_MODELS.geminiDefault
+  }
 }
