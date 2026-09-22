@@ -1,4 +1,4 @@
-import type { Env, WebhookPayload } from "./webhook-utils"
+import type { Env, WebhookPayload } from "./webhook-types"
 
 export interface SubscriptionState {
   user_id: string

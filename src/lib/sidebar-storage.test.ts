@@ -2,12 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { useAuthStore } from "@/lib/auth-store"
 import {
   createSidebarStorageRepository,
+  emptyTrash,
+  getLeftWorkspaceWidth,
   getPinnedDraftIds,
   getSectionState,
   getSidebarVisibility,
   getSidebarWidth,
   getTrashedDrafts,
+  moveToTrash,
+  restoreFromTrash,
+  setDraftPinned,
+  setLeftWorkspaceWidth,
   setSidebarVisibility,
+  toggleDraftPinned,
 } from "./sidebar-storage"
 
 beforeEach(() => {
@@ -86,6 +93,24 @@ describe("account-scoped sidebar storage", () => {
     expect(getSidebarWidth()).toBe(260)
   })
 
+  it("updates pins and trash through the shared collection pipeline", () => {
+    setDraftPinned("draft-1", true)
+    setDraftPinned("draft-1", true)
+    expect(getPinnedDraftIds()).toEqual(["draft-1"])
+    expect(toggleDraftPinned("draft-1")).toBe(false)
+    expect(toggleDraftPinned("draft-2")).toBe(true)
+
+    moveToTrash({ id: "draft-2", title: "Notes", updatedAt: 10, nodeCount: 2 })
+    expect(getPinnedDraftIds()).toEqual([])
+    expect(getTrashedDrafts()).toEqual([expect.objectContaining({ id: "draft-2", title: "Notes" })])
+    expect(restoreFromTrash("draft-2")).toEqual(expect.objectContaining({ id: "draft-2" }))
+    expect(restoreFromTrash("missing")).toBeNull()
+
+    moveToTrash({ id: "draft-3", title: "", updatedAt: 20, nodeCount: 1 })
+    expect(emptyTrash()).toEqual(["draft-3"])
+    expect(getTrashedDrafts()).toEqual([])
+  })
+
   it("migrates all available anonymous legacy values once and ignores later unscoped writes", () => {
     useAuthStore.setState({ user: null, effectiveUserId: "anonymous-a" })
     localStorage.setItem("underleaf:sidebar-favorites", JSON.stringify(["before-marker"]))
@@ -140,5 +165,12 @@ describe("workspace width storage", () => {
 
     setWorkspaceWidth(2500)
     expect(getWorkspaceWidth()).toBe(MAX_WORKSPACE_WIDTH)
+  })
+
+  it("uses the shared width policy for the left workspace", () => {
+    setLeftWorkspaceWidth(100)
+    expect(getLeftWorkspaceWidth()).toBe(340)
+    setLeftWorkspaceWidth(999)
+    expect(getLeftWorkspaceWidth()).toBe(999)
   })
 })

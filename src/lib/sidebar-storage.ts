@@ -91,13 +91,18 @@ function parsePinnedDraftIds(raw: string): string[] | null {
   return Array.from(new Set(parsed))
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value))
+}
+
 function parseSectionState(raw: string): Record<string, boolean> | null {
   const parsed = parseJson(raw)
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
-  const entries = Object.entries(parsed)
-  if (!entries.every(([, value]) => typeof value === "boolean")) return null
+  if (!isRecord(parsed)) return null
   const result: Record<string, boolean> = {}
-  for (const [key, value] of entries) result[key] = value
+  for (const [key, value] of Object.entries(parsed)) {
+    if (typeof value !== "boolean") return null
+    result[key] = value
+  }
   return result
 }
 
@@ -105,15 +110,15 @@ function parseTrashedDrafts(raw: string): TrashedDraftMeta[] | null {
   const parsed = parseJson(raw)
   if (!Array.isArray(parsed)) return null
 
-  return parsed.flatMap((entry): TrashedDraftMeta[] => {
+  const drafts: TrashedDraftMeta[] = []
+  for (const entry of parsed) {
     const mapped = mapDraftMeta(entry)
-    if (!mapped || !entry || typeof entry !== "object" || Array.isArray(entry)) return []
-    const deletedAt = (entry as Record<string, unknown>).deletedAt
-    if (typeof deletedAt !== "number") return []
-    return Number.isFinite(deletedAt)
-      ? [{ id: mapped.id, title: mapped.title, updatedAt: mapped.updatedAt, nodeCount: mapped.nodeCount, deletedAt: Math.max(0, deletedAt) }]
-      : []
-  })
+    if (!mapped || !isRecord(entry)) continue
+    const deletedAt = entry.deletedAt
+    if (typeof deletedAt !== "number" || !Number.isFinite(deletedAt)) continue
+    drafts.push({ id: mapped.id, title: mapped.title, updatedAt: mapped.updatedAt, nodeCount: mapped.nodeCount, deletedAt: Math.max(0, deletedAt) })
+  }
+  return drafts
 }
 
 const STORAGE_KEYS = {
@@ -164,17 +169,18 @@ function migrateLegacyValues(storage: StoragePort, scope: SidebarStorageScope): 
 
   for (const name of STORAGE_KEY_NAMES) {
     const key = STORAGE_KEYS[name]
-    if (storage.getItem(scopedStorageKey(key, scope)) !== null) continue
+    const target = scopedStorageKey(key, scope)
+    if (storage.getItem(target) !== null) continue
 
     const legacyScoped = storage.getItem(legacyScopedStorageKey(key, scope))
     if (legacyScoped !== null) {
-      if (!writeMigratedValue(storage, key, scopedStorageKey(key, scope), legacyScoped)) migrationComplete = false
+      if (!writeMigratedValue(storage, key, target, legacyScoped)) migrationComplete = false
       continue
     }
 
     if (migrateUnscoped) {
       const legacyUnscoped = storage.getItem(key.legacyKey)
-      if (legacyUnscoped !== null && !writeMigratedValue(storage, key, scopedStorageKey(key, scope), legacyUnscoped)) {
+      if (legacyUnscoped !== null && !writeMigratedValue(storage, key, target, legacyUnscoped)) {
         migrationComplete = false
       }
     }
@@ -228,100 +234,92 @@ function getRepository(): SidebarStorageRepository {
   return createSidebarStorageRepository()
 }
 
-function clampSidebarWidth(width: number): number {
-  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)))
+type WidthStorageKey = "sidebarWidth" | "workspaceWidth" | "leftWorkspaceWidth"
+type WidthSetting = { key: WidthStorageKey; fallback: number; min: number; max: number }
+
+const WIDTH_SETTINGS = {
+  sidebar: { key: "sidebarWidth", fallback: DEFAULT_SIDEBAR_WIDTH, min: MIN_SIDEBAR_WIDTH, max: MAX_SIDEBAR_WIDTH },
+  workspace: { key: "workspaceWidth", fallback: DEFAULT_WORKSPACE_WIDTH, min: MIN_WORKSPACE_WIDTH, max: MAX_WORKSPACE_WIDTH },
+  leftWorkspace: { key: "leftWorkspaceWidth", fallback: DEFAULT_WORKSPACE_WIDTH, min: MIN_WORKSPACE_WIDTH, max: MAX_WORKSPACE_WIDTH },
+} as const satisfies Record<string, WidthSetting>
+
+function normalizeWidth(width: number, setting: WidthSetting): number {
+  return Math.min(setting.max, Math.max(setting.min, Math.round(width)))
 }
 
-function clampWorkspaceWidth(width: number): number {
-  return Math.min(MAX_WORKSPACE_WIDTH, Math.max(MIN_WORKSPACE_WIDTH, Math.round(width)))
+function readWidth(setting: WidthSetting): number {
+  const stored = getRepository().read(setting.key, setting.fallback)
+  return Number.isFinite(stored) && stored >= setting.min && stored <= setting.max ? stored : setting.fallback
+}
+
+function writeWidth(setting: WidthSetting, width: number): void {
+  getRepository().write(setting.key, normalizeWidth(width, setting))
+}
+
+function useStoredWidth(setting: WidthSetting): readonly [number, (width: number) => void] {
+  const [width, setWidthState] = useState<number>(() => readWidth(setting))
+
+  useEffect(() => {
+    const handleStorage = () => setWidthState(readWidth(setting))
+    window.addEventListener("storage", handleStorage)
+    return () => window.removeEventListener("storage", handleStorage)
+  }, [setting])
+
+  const setWidth = useCallback((newWidth: number) => {
+    const normalized = normalizeWidth(newWidth, setting)
+    writeWidth(setting, newWidth)
+    setWidthState(normalized)
+  }, [setting])
+
+  return [width, setWidth] as const
 }
 
 export function useSidebarWidth() {
-  const [width, setWidthState] = useState<number>(() => getSidebarWidth())
-
-  useEffect(() => {
-    const handleStorage = () => setWidthState(getSidebarWidth())
-    window.addEventListener("storage", handleStorage)
-    return () => window.removeEventListener("storage", handleStorage)
-  }, [])
-
-  const setWidth = useCallback((newWidth: number) => {
-    const normalized = clampSidebarWidth(newWidth)
-    setSidebarWidth(normalized)
-    setWidthState(normalized)
-  }, [])
-
-  return [width, setWidth] as const
+  return useStoredWidth(WIDTH_SETTINGS.sidebar)
 }
 
 export function useWorkspaceWidth() {
-  const [width, setWidthState] = useState<number>(() => getWorkspaceWidth())
-
-  useEffect(() => {
-    const handleStorage = () => setWidthState(getWorkspaceWidth())
-    window.addEventListener("storage", handleStorage)
-    return () => window.removeEventListener("storage", handleStorage)
-  }, [])
-
-  const setWidth = useCallback((newWidth: number) => {
-    const normalized = clampWorkspaceWidth(newWidth)
-    setWorkspaceWidth(normalized)
-    setWidthState(normalized)
-  }, [])
-
-  return [width, setWidth] as const
+  return useStoredWidth(WIDTH_SETTINGS.workspace)
 }
 
 export function useLeftWorkspaceWidth() {
-  const [width, setWidthState] = useState<number>(() => getLeftWorkspaceWidth())
-
-  useEffect(() => {
-    const handleStorage = () => setWidthState(getLeftWorkspaceWidth())
-    window.addEventListener("storage", handleStorage)
-    return () => window.removeEventListener("storage", handleStorage)
-  }, [])
-
-  const setWidth = useCallback((newWidth: number) => {
-    const normalized = clampWorkspaceWidth(newWidth)
-    setLeftWorkspaceWidth(normalized)
-    setWidthState(normalized)
-  }, [])
-
-  return [width, setWidth] as const
+  return useStoredWidth(WIDTH_SETTINGS.leftWorkspace)
 }
 
 // ---------------- Width ----------------
 export function getSidebarWidth(): number {
-  const stored = getRepository().read("sidebarWidth", DEFAULT_SIDEBAR_WIDTH)
-  return Number.isFinite(stored) && stored >= MIN_SIDEBAR_WIDTH && stored <= MAX_SIDEBAR_WIDTH
-    ? stored
-    : DEFAULT_SIDEBAR_WIDTH
+  return readWidth(WIDTH_SETTINGS.sidebar)
 }
 
 export function setSidebarWidth(width: number): void {
-  getRepository().write("sidebarWidth", clampSidebarWidth(width))
+  writeWidth(WIDTH_SETTINGS.sidebar, width)
 }
 
 export function getWorkspaceWidth(): number {
-  const stored = getRepository().read("workspaceWidth", DEFAULT_WORKSPACE_WIDTH)
-  return Number.isFinite(stored) && stored >= MIN_WORKSPACE_WIDTH && stored <= MAX_WORKSPACE_WIDTH
-    ? stored
-    : DEFAULT_WORKSPACE_WIDTH
+  return readWidth(WIDTH_SETTINGS.workspace)
 }
 
 export function setWorkspaceWidth(width: number): void {
-  getRepository().write("workspaceWidth", clampWorkspaceWidth(width))
+  writeWidth(WIDTH_SETTINGS.workspace, width)
 }
 
 export function getLeftWorkspaceWidth(): number {
-  const stored = getRepository().read("leftWorkspaceWidth", DEFAULT_WORKSPACE_WIDTH)
-  return Number.isFinite(stored) && stored >= MIN_WORKSPACE_WIDTH && stored <= MAX_WORKSPACE_WIDTH
-    ? stored
-    : DEFAULT_WORKSPACE_WIDTH
+  return readWidth(WIDTH_SETTINGS.leftWorkspace)
 }
 
 export function setLeftWorkspaceWidth(width: number): void {
-  getRepository().write("leftWorkspaceWidth", clampWorkspaceWidth(width))
+  writeWidth(WIDTH_SETTINGS.leftWorkspace, width)
+}
+
+function updateStoredValue<Key extends keyof SidebarStorageValues>(
+  key: Key,
+  fallback: SidebarStorageValues[Key],
+  update: (current: SidebarStorageValues[Key]) => SidebarStorageValues[Key],
+): SidebarStorageValues[Key] {
+  const repository = getRepository()
+  const next = update(repository.read(key, fallback))
+  repository.write(key, next)
+  return next
 }
 
 // ---------------- Favorites ----------------
@@ -334,18 +332,23 @@ export function isDraftPinned(id: string): boolean {
 }
 
 export function setDraftPinned(id: string, pinned: boolean): void {
-  const ids = new Set(getPinnedDraftIds())
-  if (pinned) ids.add(id)
-  else ids.delete(id)
-  getRepository().write("pinnedDraftIds", Array.from(ids))
+  updateStoredValue("pinnedDraftIds", [], (current) => {
+    const ids = new Set(current)
+    if (pinned) ids.add(id)
+    else ids.delete(id)
+    return Array.from(ids)
+  })
 }
 
 export function toggleDraftPinned(id: string): boolean {
-  const ids = new Set(getPinnedDraftIds())
-  const willPin = !ids.has(id)
-  if (willPin) ids.add(id)
-  else ids.delete(id)
-  getRepository().write("pinnedDraftIds", Array.from(ids))
+  let willPin = false
+  updateStoredValue("pinnedDraftIds", [], (current) => {
+    const ids = new Set(current)
+    willPin = !ids.has(id)
+    if (willPin) ids.add(id)
+    else ids.delete(id)
+    return Array.from(ids)
+  })
   return willPin
 }
 
@@ -360,32 +363,39 @@ export function isDraftTrashed(id: string): boolean {
 
 export function moveToTrash(draft: DraftMeta): void {
   setDraftPinned(draft.id, false)
-  const trashed = getTrashedDrafts().filter((entry) => entry.id !== draft.id)
-  trashed.unshift({
-    id: draft.id,
-    title: draft.title || "Untitled",
-    updatedAt: draft.updatedAt,
-    nodeCount: draft.nodeCount,
-    deletedAt: Date.now(),
+  updateStoredValue("trashedDrafts", [], (drafts) => {
+    const next = drafts.filter((entry) => entry.id !== draft.id)
+    next.unshift({
+      id: draft.id,
+      title: draft.title || "Untitled",
+      updatedAt: draft.updatedAt,
+      nodeCount: draft.nodeCount,
+      deletedAt: Date.now(),
+    })
+    return next
   })
-  getRepository().write("trashedDrafts", trashed)
 }
 
 export function restoreFromTrash(id: string): TrashedDraftMeta | null {
-  const trashed = getTrashedDrafts()
-  const target = trashed.find((entry) => entry.id === id) || null
-  if (target) getRepository().write("trashedDrafts", trashed.filter((entry) => entry.id !== id))
+  let target: TrashedDraftMeta | null = null
+  updateStoredValue("trashedDrafts", [], (drafts) => {
+    target = drafts.find((entry) => entry.id === id) ?? null
+    return target ? drafts.filter((entry) => entry.id !== id) : drafts
+  })
   return target
 }
 
 export function removeFromTrash(id: string): void {
-  getRepository().write("trashedDrafts", getTrashedDrafts().filter((entry) => entry.id !== id))
+  updateStoredValue("trashedDrafts", [], (drafts) => drafts.filter((entry) => entry.id !== id))
 }
 
 export function emptyTrash(): string[] {
-  const trashed = getTrashedDrafts()
-  getRepository().write("trashedDrafts", [])
-  return trashed.map((entry) => entry.id)
+  let removedIds: string[] = []
+  updateStoredValue("trashedDrafts", [], (drafts) => {
+    removedIds = drafts.map((entry) => entry.id)
+    return []
+  })
+  return removedIds
 }
 
 // ---------------- Section Accordions ----------------
@@ -394,9 +404,7 @@ export function getSectionState(sectionKey: string, defaultOpen = true): boolean
 }
 
 export function setSectionState(sectionKey: string, open: boolean): void {
-  const state = { ...getRepository().read("sectionState", {}) }
-  state[sectionKey] = open
-  getRepository().write("sectionState", state)
+  updateStoredValue("sectionState", {}, (state) => ({ ...state, [sectionKey]: open }))
 }
 
 export function getSidebarVisibility(defaultVisible = true): boolean {

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest"
 import { DatabaseSync } from "node:sqlite"
 import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handlePaymentSucceeded, handlePaymentFailed, handleSubscriptionUpdated } from "./webhook-utils"
 import type { Env, WebhookPayload } from "./webhook-utils"
+import { customerId, firstStatementChanged, graceAccess, subscriptionAccessUntil, webhookClock } from "./webhook-state"
 
 function mockEnv(overrides?: Partial<Env>): Env {
   return {
@@ -86,6 +87,32 @@ function makeEvent(overrides?: Partial<WebhookPayload>): WebhookPayload {
     ...overrides,
   }
 }
+
+describe("webhook state helpers", () => {
+  const subscription = {
+    user_id: "uid_1",
+    paid_through: 1_100,
+    current_period_end: 1_200,
+    grace_ends_at: null,
+    last_event_at: null,
+    last_event_id: null,
+  }
+
+  it("derives one stable clock and provider identity", () => {
+    const event = makeEvent({ timestamp: "1970-01-01T00:00:02.000Z", webhook_id: "delivery-1" })
+    expect(webhookClock(event, 5_000)).toEqual({ now: 5_000, nowSeconds: 5, eventAt: 2_000, eventId: "delivery-1" })
+    expect(customerId(event.data)).toBe("cust_123")
+    expect(customerId({ customer_id: "flat" })).toBe("flat")
+  })
+
+  it("calculates access, anchored grace, and batch outcomes consistently", () => {
+    expect(subscriptionAccessUntil({ ...subscription, grace_ends_at: 1_300 })).toBe(1_300)
+    expect(graceAccess(subscription, 1_000)).toEqual({ baseExpiry: 1_200, graceEndsAt: 260_400, stillEntitled: true })
+    expect(graceAccess({ ...subscription, paid_through: 0, current_period_end: 0 }, 300_000).stillEntitled).toBe(false)
+    expect(firstStatementChanged([{ meta: { changes: 1 } } as D1Result])).toBe(true)
+    expect(firstStatementChanged([{ meta: { changes: 0 } } as D1Result])).toBe(false)
+  })
+})
 
 function freshTs(offsetSec = 0): string {
   return String(Math.floor(Date.now() / 1000) + offsetSec)
