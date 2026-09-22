@@ -6,6 +6,7 @@ import { BaseCalloutPlugin } from "@platejs/callout"
 import { BaseCodeBlockPlugin, BaseCodeLinePlugin, BaseCodeSyntaxPlugin } from "@platejs/code-block"
 import { BaseMediaEmbedPlugin } from "@platejs/media"
 
+import { isNodeRecord } from "@/editor/document/node-utils"
 import { StaticEditorKit } from "@/editor/static-editor-kit"
 import { canonicalizeForCodec } from "./document-ir"
 import { CalloutElementDocx } from "@/editor/features/callout/callout-static"
@@ -29,12 +30,8 @@ const DocxEditorKit = [
   BaseMediaEmbedPlugin.withComponent(MediaEmbedElementDocx),
 ]
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
 function isPlateNode(value: unknown): boolean {
-  if (!isRecord(value)) return false
+  if (!isNodeRecord(value)) return false
   if (typeof value.text === "string") return true
   return Array.isArray(value.children) && value.children.every(isPlateNode)
 }

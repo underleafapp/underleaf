@@ -3,6 +3,7 @@ import type { Value } from "platejs"
 import { deserializeHtml } from "@platejs/core"
 import { serializeHtml } from "platejs/static"
 
+import { isNodeRecord, nodeId, nodeType, uniqueNodeId } from "@/editor/document/node-utils"
 import { createEditorCodecContext } from "./editor-codec-context"
 import { canonicalizeForCodec } from "./document-ir"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
@@ -110,11 +111,7 @@ function prepareClipboardMathHtml(html: string): { html: string; markers: Map<st
 }
 
 function makeFreshId(usedIds: Set<string>): string {
-  const base = crypto.randomUUID()
-  if (!usedIds.has(base)) return base
-  let suffix = 1
-  while (usedIds.has(`${base}-${suffix}`)) suffix += 1
-  return `${base}-${suffix}`
+  return uniqueNodeId(usedIds)
 }
 
 function restoreClipboardMath(value: Value, markers: Map<string, ClipboardMathMarker>): Value {
@@ -143,9 +140,8 @@ function restoreClipboardMath(value: Value, markers: Map<string, ClipboardMathMa
   }
 
   const demoteBlockEquations = (children: unknown[]): unknown[] => children.map((child) => {
-    if (!child || typeof child !== "object" || Array.isArray(child)) return child
-    const record = child as Record<string, unknown>
-    return record.type === "equation" ? { ...record, type: "inline_equation" } : record
+    if (!isNodeRecord(child)) return child
+    return nodeType(child) === "equation" ? { ...child, type: "inline_equation" } : child
   })
 
   const restore = (node: unknown): unknown => {
@@ -155,27 +151,26 @@ function restoreClipboardMath(value: Value, markers: Map<string, ClipboardMathMa
         return Array.isArray(restored) ? restored : [restored]
       })
     }
-    if (!node || typeof node !== "object") return node
-    const record = node as Record<string, unknown>
+    if (!isNodeRecord(node)) return node
+    const record = node
     if (typeof record.text === "string") return restoreLeaf(record)
     if (!Array.isArray(record.children)) return record
 
     let children = restore(record.children) as unknown[]
-    if (record.type === "p") {
+    if (nodeType(record) === "p") {
       const meaningfulChildren = children.filter((child) => {
-        if (!child || typeof child !== "object" || Array.isArray(child)) return true
-        const childRecord = child as Record<string, unknown>
-        return typeof childRecord.text !== "string" || childRecord.text.trim() !== ""
+        return !isNodeRecord(child) || typeof child.text !== "string" || child.text.trim() !== ""
       })
       const onlyChild = meaningfulChildren.length === 1 ? meaningfulChildren[0] : undefined
-      if (onlyChild && typeof onlyChild === "object" && (onlyChild as Record<string, unknown>).type === "equation") {
-        return { ...(onlyChild as Record<string, unknown>), ...(typeof record.id === "string" ? { id: record.id } : {}) }
+      if (isNodeRecord(onlyChild) && nodeType(onlyChild) === "equation") {
+        const id = nodeId(record)
+        return { ...onlyChild, ...(id ? { id } : {}) }
       }
     }
     // A display equation embedded beside prose cannot be a block child of a
     // paragraph, link, table cell, or other inline container. Keep the source
     // as a correctly typed inline equation in those mixed contexts.
-    if (record.type === "p" || record.type === "a") children = demoteBlockEquations(children)
+    if (nodeType(record) === "p" || nodeType(record) === "a") children = demoteBlockEquations(children)
     return { ...record, children }
   }
 
@@ -186,13 +181,12 @@ function freshenElementIds(value: Value, existingIds: Iterable<string>): Value {
   const usedIds = new Set(existingIds)
   const visit = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(visit)
-    if (!node || typeof node !== "object") return node
-    const record = node as Record<string, unknown>
-    if (typeof record.type !== "string" || !Array.isArray(record.children)) return record
-    const children = record.children.map(visit)
+    if (!isNodeRecord(node)) return node
+    if (!nodeType(node) || !Array.isArray(node.children)) return node
+    const children = node.children.map(visit)
     const id = makeFreshId(usedIds)
     usedIds.add(id)
-    return { ...record, id, children }
+    return { ...node, id, children }
   }
   return visit(value) as Value
 }

@@ -8,7 +8,12 @@ import { canonicalizeForCodec } from "./document-ir"
 import { assetService } from "@/lib/asset-service"
 import { CONTENT_SCHEMA } from "@/editor/document/schema"
 import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
-import { CUSTOM_DOCUMENT_NODE_DEFINITIONS } from "@/editor/document/custom-node-definitions"
+import {
+  CUSTOM_DOCUMENT_NODE_DEFINITIONS,
+  findCustomDocumentNodeDefinition,
+  findCustomDocumentNodeDefinitionByMarkdownTag,
+} from "@/editor/document/custom-node-definitions"
+import { firstNodeString, isNodeRecord, nodeId, nodeType, uniqueNodeId } from "@/editor/document/node-utils"
 import { applyVariablesToValue } from "@/lib/templates/variables"
 
 export { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
@@ -30,7 +35,7 @@ function encodeJson(obj: unknown): string {
 }
 
 function encodeCustomNode(node: Record<string, unknown>): string {
-  const descriptor = CUSTOM_DOCUMENT_NODE_DEFINITIONS.find((entry) => entry.type === node.type)
+  const descriptor = findCustomDocumentNodeDefinition(nodeType(node))
   if (descriptor) {
     return `<${descriptor.markdownTag} data-underleaf="${encodeJson(node)}" />`
   }
@@ -48,11 +53,11 @@ function decodeCustomNode(tag: string, encoded: string): Record<string, unknown>
     const binary = atob(encoded)
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
     const parsed = JSON.parse(new TextDecoder().decode(bytes))
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
-    const node = parsed as Record<string, unknown>
+    if (!isNodeRecord(parsed)) return null
+    const node = parsed
     if (tag === "underleaf-toggle" && node.type === "toggle" && Array.isArray(node.children)) return node
     if (tag === "underleaf-pagebreak" && node.type === "pagebreak" && Array.isArray(node.children)) return node
-    const descriptor = CUSTOM_DOCUMENT_NODE_DEFINITIONS.find((entry) => entry.markdownTag === tag)
+    const descriptor = findCustomDocumentNodeDefinitionByMarkdownTag(tag)
     if (!descriptor || node.type !== descriptor.type || !Array.isArray(node.children)) return null
     const validated = descriptor.dataSchema.safeParse(node)
     if (!validated.success) return null
@@ -98,10 +103,9 @@ function deserializeMarkdown(markdown: string): Value {
     if (Array.isArray(node)) {
       const result: unknown[] = []
       for (const child of node) {
-        if (child && typeof child === "object") {
-          const rec = child as Record<string, unknown>
-          if (rec.type === "p" && Array.isArray(rec.children) && rec.children.length === 1) {
-            const leaf = rec.children[0] as { text?: unknown }
+        if (isNodeRecord(child)) {
+          if (nodeType(child) === "p" && Array.isArray(child.children) && child.children.length === 1) {
+            const leaf = child.children[0] as { text?: unknown }
             if (typeof leaf?.text === "string" && customMap.has(leaf.text.trim())) {
               result.push(customMap.get(leaf.text.trim()))
               continue
@@ -112,9 +116,9 @@ function deserializeMarkdown(markdown: string): Value {
       }
       return result
     }
-    const record = node as Record<string, unknown>
-    if (Array.isArray(record.children)) {
-      return { ...record, children: restore(record.children) }
+    if (!isNodeRecord(node)) return node
+    if (Array.isArray(node.children)) {
+      return { ...node, children: restore(node.children) }
     }
     return node
   }
@@ -127,18 +131,17 @@ function replaceCustomNodesForMarkdown(value: Value, attempt = 0): { value: Valu
   let index = 0
 
   const visit = (node: unknown): unknown => {
-    if (!node || typeof node !== "object") return node
     if (Array.isArray(node)) return node.map(visit)
-    const record = node as Record<string, unknown>
-    const type = typeof record.type === "string" ? record.type : ""
-    const isCustom = CUSTOM_DOCUMENT_NODE_DEFINITIONS.some((entry) => entry.type === type) || type === "toggle" || type === "pagebreak"
+    if (!isNodeRecord(node)) return node
+    const type = nodeType(node)
+    const isCustom = Boolean(findCustomDocumentNodeDefinition(type)) || type === "toggle" || type === "pagebreak"
     if (isCustom) {
       const token = `UNDERLEAFCUSTOMBLOCK${attempt}${index++}${crypto.randomUUID().replaceAll("-", "")}`
-      tokens.set(token, encodeCustomNode(record))
-      return { id: record.id, type: "p", children: [{ text: token }] }
+      tokens.set(token, encodeCustomNode(node))
+      return { id: node.id, type: "p", children: [{ text: token }] }
     }
-    if (Array.isArray(record.children)) {
-      return { ...record, children: record.children.map(visit) }
+    if (Array.isArray(node.children)) {
+      return { ...node, children: node.children.map(visit) }
     }
     return node
   }
@@ -146,16 +149,6 @@ function replaceCustomNodesForMarkdown(value: Value, attempt = 0): { value: Valu
   return {
     value: visit(value) as Value,
     tokens,
-  }
-}
-
-function generateUniqueId(seen: Set<string>): string {
-  const base = crypto.randomUUID()
-  if (!seen.has(base)) return base
-  let collision = 1
-  while (true) {
-    const candidate = `${base}-${collision++}`
-    if (!seen.has(candidate)) return candidate
   }
 }
 
@@ -192,9 +185,9 @@ function assignFreshElementIds(value: unknown, usedIds: Set<string>): unknown {
   if (Array.isArray(value)) {
     return value.map((node) => assignFreshElementIds(node, usedIds))
   }
-  if (!value || typeof value !== "object") return value
-  const node = value as Record<string, unknown>
-  const isElement = typeof node.type === "string" && Array.isArray(node.children)
+  if (!isNodeRecord(value)) return value
+  const node = value
+  const isElement = Boolean(nodeType(node)) && Array.isArray(node.children)
   const children = Array.isArray(node.children)
     ? node.children.map((child) => assignFreshElementIds(child, usedIds))
     : node.children
@@ -202,7 +195,7 @@ function assignFreshElementIds(value: unknown, usedIds: Set<string>): unknown {
 
   // Pasted fragments are independent content. Always assigning a fresh id
   // eliminates collisions with the live document and among parser extensions.
-  const id = generateUniqueId(usedIds)
+  const id = uniqueNodeId(usedIds)
   usedIds.add(id)
   return { ...node, id, ...(children ? { children } : {}) }
 }
@@ -249,7 +242,7 @@ export class MarkdownAssetError extends Error {
 }
 
 function isAbortError(error: unknown): boolean {
-  return !!error && typeof error === "object" && (error as { name?: unknown }).name === "AbortError"
+  return isNodeRecord(error) && error.name === "AbortError"
 }
 
 function isImportableImageUrl(url: string): boolean {
@@ -270,10 +263,9 @@ export async function materializeMarkdownImages(
   const failures: string[] = []
   const imageNodes: Array<{ node: Record<string, unknown>; index: number }> = []
   const visit = (node: unknown) => {
-    if (!node || typeof node !== "object") return
-    const record = node as Record<string, unknown>
-    if (record.type === "img") imageNodes.push({ node: record, index: imageNodes.length })
-    if (Array.isArray(record.children)) record.children.forEach(visit)
+    if (!isNodeRecord(node)) return
+    if (nodeType(node) === "img") imageNodes.push({ node, index: imageNodes.length })
+    if (Array.isArray(node.children)) node.children.forEach(visit)
   }
   value.forEach(visit)
 
@@ -282,7 +274,7 @@ export async function materializeMarkdownImages(
     while (next < imageNodes.length) {
       const { node, index } = imageNodes[next++]
       if (signal?.aborted) throw new DOMException("Markdown import aborted", "AbortError")
-      const url = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : ""
+      const url = firstNodeString(node, ["url", "imageUrl"]) ?? ""
       if (!url || url.startsWith("data:")) continue
       if (!isImportableImageUrl(url)) {
         failures.push(`Image ${index + 1} uses a relative path (${url}); choose an embedded data URL or an absolute image URL.`)
@@ -295,8 +287,9 @@ export async function materializeMarkdownImages(
         if (!blob.type.startsWith("image/")) throw new Error("the response was not an image")
         const filename = url.split("/").pop()?.split("?")[0] || `markdown-image-${index + 1}.png`
         const file = new File([blob], filename, { type: blob.type })
-        const uploadKey = typeof node.id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(node.id)
-          ? node.id
+        const existingId = nodeId(node)
+        const uploadKey = existingId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(existingId)
+          ? existingId
           : crypto.randomUUID()
         node.id = uploadKey
         const result = await assetService.upload(uploadKey, file, {

@@ -1,4 +1,5 @@
 import type { DocumentContent } from "./schema"
+import { collectNodeIds, isNodeRecord, nodeId, uniqueNodeId } from "./node-utils"
 
 export type DocumentNodeIdFactory = () => string
 
@@ -6,27 +7,13 @@ function defaultNodeIdFactory(): string {
   return crypto.randomUUID()
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value)
-}
-
 export function isDocumentElement(value: unknown): value is Record<string, unknown> & { type: string; children: unknown[] } {
-  return isRecord(value) && typeof value.type === "string" && Array.isArray(value.children)
+  return isNodeRecord(value) && typeof value.type === "string" && Array.isArray(value.children)
 }
 
 /** Collect every element identity, including nested table/list descendants. */
 export function collectDocumentNodeIds(value: unknown): Set<string> {
-  const ids = new Set<string>()
-  const pending: unknown[] = Array.isArray(value) ? [...value].reverse() : [value]
-  while (pending.length > 0) {
-    const node = pending.pop()
-    if (!isRecord(node)) continue
-    if (typeof node.id === "string" && node.id.length > 0) ids.add(node.id)
-    if (Array.isArray(node.children)) {
-      for (let index = node.children.length - 1; index >= 0; index--) pending.push(node.children[index])
-    }
-  }
-  return ids
+  return collectNodeIds(value)
 }
 
 /** Allocate a fresh stable ID, even when an injected factory collides. */
@@ -34,12 +21,7 @@ export function createDocumentNodeId(
   usedIds: ReadonlySet<string> = new Set(),
   factory: DocumentNodeIdFactory = defaultNodeIdFactory,
 ): string {
-  const initial = String(factory()).trim()
-  const base = initial || "node"
-  if (!usedIds.has(base)) return base
-  let suffix = 1
-  while (usedIds.has(`${base}-${suffix}`)) suffix++
-  return `${base}-${suffix}`
+  return uniqueNodeId(usedIds, factory)
 }
 
 export interface EnsureDocumentNodeIdsOptions {
@@ -87,7 +69,7 @@ export function ensureDocumentNodeIds(
     }
 
     const next = { ...source }
-    const existingId = typeof next.id === "string" ? next.id.trim() : ""
+    const existingId = nodeId(next) ?? ""
     const id = existingId && !usedIds.has(existingId)
       ? existingId
       : createDocumentNodeId(usedIds, createId)

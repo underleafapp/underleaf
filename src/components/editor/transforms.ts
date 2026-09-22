@@ -31,6 +31,14 @@ import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 const ACTION_THREE_COLUMNS = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
 
+function actionFor<Action>(actions: Record<string, Action>, type: string): Action | undefined {
+  return Object.hasOwn(actions, type) ? actions[type] : undefined;
+}
+
+function entryIds(entries: readonly NodeEntry<TElement>[]): string[] {
+  return entries.flatMap(([node]) => typeof node.id === 'string' ? [node.id] : []);
+}
+
 export function insertionAfterCurrentTopLevelBlock(editor: Pick<PlateEditor, "api">): { afterId?: string } {
   const block = editor.api.block()
   const id = block?.[0].id
@@ -163,8 +171,9 @@ export const insertBlock = (
 
       return;
     }
-    if (type in insertBlockMap) {
-      insertBlockMap[type](editor, type);
+    const insert = actionFor(insertBlockMap, type);
+    if (insert) {
+      insert(editor, type);
     } else {
       editor.tf.insertNodes(editor.api.create.block({ type }), {
         at: PathApi.next(path),
@@ -179,9 +188,7 @@ export const insertBlock = (
 };
 
 export const insertInlineElement = (editor: PlateEditor, type: string) => {
-  if (insertInlineMap[type]) {
-    insertInlineMap[type](editor, type);
-  }
+  actionFor(insertInlineMap, type)?.(editor, type);
 };
 
 const setList = (
@@ -227,9 +234,7 @@ export const setBlockType = (
 
         editor.tf.select(editor.api.nodesRange(selectedEntries));
         editor.tf.toggleBlock(type, { wrap: true });
-        selectionApi?.set(selectedEntries
-          .map(([node]) => node.id)
-          .filter((id): id is string => typeof id === 'string'));
+        selectionApi?.set(entryIds(selectedEntries));
         return;
       }
 
@@ -257,8 +262,9 @@ export const setBlockType = (
       if (type !== KEYS.listTodo && node.checked !== undefined) {
         editor.tf.unsetNodes('checked', { at: path });
       }
-      if (type in setBlockMap) {
-        return setBlockMap[type](editor, type, entry);
+      const setBlock = actionFor(setBlockMap, type);
+      if (setBlock) {
+        return setBlock(editor, type, entry);
       }
       if (node.type !== type) {
         editor.tf.setNodes({ type }, { at: path });
@@ -267,10 +273,8 @@ export const setBlockType = (
 
     if (type === ACTION_THREE_COLUMNS && selectedEntries.length > 0) {
       editor.tf.select(editor.api.nodesRange(selectedEntries));
-      setBlockMap[type](editor, type, selectedEntries[0]);
-      selectionApi?.set(selectedEntries
-        .map(([node]) => node.id)
-        .filter((id): id is string => typeof id === 'string'));
+      actionFor(setBlockMap, type)?.(editor, type, selectedEntries[0]);
+      selectionApi?.set(entryIds(selectedEntries));
       return;
     }
 
@@ -295,17 +299,10 @@ export const setBlockType = (
 };
 
 export const getBlockType = (block: TElement) => {
-  if (block[KEYS.listType]) {
-    if (block[KEYS.listType] === KEYS.ol) {
-      return KEYS.ol;
-    }
-    if (block[KEYS.listType] === KEYS.listTodo) {
-      return KEYS.listTodo;
-    }
-    return KEYS.ul;
-  }
-
-  return block.type;
+  const listType = block[KEYS.listType];
+  if (!listType) return block.type;
+  if (listType === KEYS.ol || listType === KEYS.listTodo) return listType;
+  return KEYS.ul;
 };
 
 function getMovableSelectedEntries(editor: PlateEditor): NodeEntry<TElement>[] {
@@ -353,25 +350,13 @@ export const moveSelectedBlocks = (
   const indices = entries.map(([, path]) => path[0]);
   if (!canMoveSelectedBlocks(editor, direction)) return;
 
-  if (direction === 'up') {
-    if (indices[0] <= 0) return;
-  } else {
-    if (indices.at(-1)! >= editor.children.length - 1) return;
-  }
-
-  const selectedIds = entries
-    .map(([node]) => node.id)
-    .filter((id): id is string => typeof id === 'string');
+  const selectedIds = entryIds(entries);
+  const delta = direction === 'up' ? -1 : 1;
+  const moveOrder = direction === 'up' ? indices : [...indices].reverse();
 
   editor.tf.withoutNormalizing(() => {
-    if (direction === 'up') {
-      for (const idx of indices) {
-        editor.tf.moveNodes({ at: [idx], to: [idx - 1] });
-      }
-    } else {
-      for (const idx of [...indices].reverse()) {
-        editor.tf.moveNodes({ at: [idx], to: [idx + 1] });
-      }
+    for (const index of moveOrder) {
+      editor.tf.moveNodes({ at: [index], to: [index + delta] });
     }
   });
 

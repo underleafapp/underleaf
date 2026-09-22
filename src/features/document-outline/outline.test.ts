@@ -28,6 +28,20 @@ describe("document outline", () => {
     ])
   })
 
+  it("derives specialized labels from the shared node boundary", () => {
+    expect(extractDocumentOutline([
+      { type: "callout", children: [{ text: "A message that is deliberately longer than the label" }] },
+      { type: "equation", texExpression: "x^2 + y^2", children: [{ text: "" }] },
+      { type: "img", alt: "Architecture", children: [{ text: "" }] },
+      { type: "toc", children: [{ text: "" }] },
+    ])).toEqual([
+      { title: "Callout: A message that is delibe…", url: "#block-0", depth: 3 },
+      { title: "Math: x^2 + y^2", url: "#block-1", depth: 3 },
+      { title: "Image: Architecture", url: "#block-2", depth: 3 },
+      { title: "Table of Contents", url: "#block-3", depth: 2 },
+    ])
+  })
+
   describe("browser target navigation", () => {
     beforeEach(() => {
       document.body.innerHTML = '<div id="block-heading-id"></div>'

@@ -1,5 +1,14 @@
 import type { Value } from "platejs"
 
+import {
+  documentNodeText,
+  firstNodeString,
+  isNodeRecord,
+  nodeChildren,
+  nodeId,
+  nodeType,
+} from "@/editor/document/node-utils"
+
 /** JSON values are the only node metadata allowed to cross a codec seam. */
 export type IrJsonValue = string | number | boolean | null | readonly IrJsonValue[] | { readonly [key: string]: IrJsonValue }
 export type IrAttributes = Readonly<Record<string, IrJsonValue>>
@@ -200,9 +209,9 @@ function asJsonValue(value: unknown): IrJsonValue | undefined {
     const items = value.map(asJsonValue)
     return items.every((item): item is IrJsonValue => item !== undefined) ? items : undefined
   }
-  if (!value || typeof value !== "object" || value instanceof Blob || value instanceof File) return undefined
+  if (!isNodeRecord(value) || value instanceof Blob || value instanceof File) return undefined
   const result: Record<string, IrJsonValue> = {}
-  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+  for (const [key, item] of Object.entries(value)) {
     const json = asJsonValue(item)
     if (json !== undefined) result[key] = json
   }
@@ -227,23 +236,7 @@ const LIST_KEYS = new Set([...ELEMENT_KEYS, "listStyleType", "indent"])
 const TABLE_CHILD_KEYS = new Set(["type", "children"])
 
 function elementId(node: Record<string, unknown>, createId: () => string): string {
-  return typeof node.id === "string" && node.id.trim() ? node.id : createId()
-}
-
-function plainText(node: unknown): string {
-  if (typeof node === "string") return node
-  if (!node || typeof node !== "object") return ""
-  if (Array.isArray(node)) return node.map(plainText).join("")
-  const record = node as Record<string, unknown>
-  if (typeof record.text === "string") return record.text
-  return Array.isArray(record.children) ? plainText(record.children) : ""
-}
-
-function firstString(node: Record<string, unknown>, keys: readonly string[]): string | undefined {
-  for (const key of keys) {
-    if (typeof node[key] === "string") return node[key]
-  }
-  return undefined
+  return nodeId(node) ?? createId()
 }
 
 function irText(node: Record<string, unknown>): IrText {
@@ -253,18 +246,18 @@ function irText(node: Record<string, unknown>): IrText {
 
 function childContent(node: Record<string, unknown>, createId: () => string): IrContent[] {
   if (!Array.isArray(node.children)) return [{ kind: "text", text: "" }]
-  return node.children.map((child) => {
-    if (!child || typeof child !== "object" || Array.isArray(child)) return { kind: "text", text: String(child ?? "") }
-    const record = child as Record<string, unknown>
-    return typeof record.type === "string" && Array.isArray(record.children)
-      ? nodeToIr(record, createId)
-      : irText(record)
+  const children = nodeChildren(node)
+  return children.map((child) => {
+    if (!isNodeRecord(child)) return { kind: "text", text: String(child ?? "") }
+    return nodeType(child) && Array.isArray(child.children)
+      ? nodeToIr(child, createId)
+      : irText(child)
   })
 }
 
 function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBlock {
   const id = elementId(node, createId)
-  const type = typeof node.type === "string" ? node.type : "p"
+  const type = nodeType(node, "p")
   const children = childContent(node, createId)
 
   if (type === "p") {
@@ -286,7 +279,7 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
     return { kind: "blockquote", id, children, attributes: nodeAttributes(node, ELEMENT_KEYS) }
   }
   if (type === "code_block") {
-    const lines = Array.isArray(node.children) ? node.children.map(plainText) : [""]
+    const lines = Array.isArray(node.children) ? node.children.map(documentNodeText) : [""]
     return { kind: "code", id, language: typeof node.lang === "string" ? node.lang : "text", lines, attributes: nodeAttributes(node, CODE_KEYS) }
   }
   if (type === "equation" || type === "inline_equation") {
@@ -298,22 +291,21 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
     const body: string[][] = []
     const tableRows: IrTableRow[] = []
     for (const row of rows) {
-      if (!row || typeof row !== "object") continue
-      const rowRecord = row as Record<string, unknown>
-      const cells = Array.isArray(rowRecord.children) ? rowRecord.children as unknown[] : []
-      const values = cells.map(plainText)
-      const isHeader = cells.some((cell) => cell && typeof cell === "object" && ["th", "table_header_cell"].includes(String((cell as Record<string, unknown>).type)))
+      if (!isNodeRecord(row)) continue
+      const cells = nodeChildren(row)
+      const values = cells.map(documentNodeText)
+      const isHeader = cells.some((cell) => ["th", "table_header_cell"].includes(nodeType(cell)))
       if (isHeader) headers.push(...values)
       else body.push(values)
       tableRows.push({
-        type: typeof rowRecord.type === "string" ? rowRecord.type : "tr",
-        attributes: nodeAttributes(rowRecord, TABLE_CHILD_KEYS),
+        type: nodeType(row, "tr"),
+        attributes: nodeAttributes(row, TABLE_CHILD_KEYS),
         cells: cells.map((cell): IrTableCell => {
-          const cellRecord = cell && typeof cell === "object" && !Array.isArray(cell)
-            ? cell as Record<string, unknown>
+          const cellRecord = isNodeRecord(cell)
+            ? cell
             : { type: "td", children: [{ text: String(cell ?? "") }] }
           return {
-            type: typeof cellRecord.type === "string" ? cellRecord.type : "td",
+            type: nodeType(cellRecord, "td"),
             children: childContent(cellRecord, createId),
             attributes: nodeAttributes(cellRecord, TABLE_CHILD_KEYS),
           }
@@ -323,8 +315,8 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
     return { kind: "table", id, headers, rows: body, tableRows, attributes: nodeAttributes(node, ELEMENT_KEYS) }
   }
   if (type === "img") {
-    const uri = firstString(node, ["url", "imageUrl", "preview"])
-    return { kind: "image", id, asset: { ...(uri ? { uri } : {}), ...(node.file !== undefined ? { handle: node.file } : {}) }, ...(node.caption ? { caption: plainText(node.caption) } : {}), attributes: nodeAttributes(node, IMAGE_KEYS) }
+    const uri = firstNodeString(node, ["url", "imageUrl", "preview"])
+    return { kind: "image", id, asset: { ...(uri ? { uri } : {}), ...(node.file !== undefined ? { handle: node.file } : {}) }, ...(node.caption ? { caption: documentNodeText(node.caption) } : {}), attributes: nodeAttributes(node, IMAGE_KEYS) }
   }
   if (type === "hr") return { kind: "horizontal-rule", id, attributes: nodeAttributes(node, ELEMENT_KEYS) }
   if (type === "pagebreak") return { kind: "page-break", id, attributes: nodeAttributes(node, ELEMENT_KEYS) }
@@ -336,8 +328,8 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
 export function plateValueToDocumentIr(value: Value, createId: () => string = () => globalThis.crypto.randomUUID()): DocumentIr {
   if (!Array.isArray(value)) return []
   return value.map((node) => {
-    if (!node || typeof node !== "object" || Array.isArray(node)) return { kind: "paragraph", id: createId(), children: [{ kind: "text", text: String(node ?? "") }] }
-    return nodeToIr(node as Record<string, unknown>, createId)
+    if (!isNodeRecord(node)) return { kind: "paragraph", id: createId(), children: [{ kind: "text", text: String(node ?? "") }] }
+    return nodeToIr(node, createId)
   })
 }
 

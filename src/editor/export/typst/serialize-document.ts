@@ -1,4 +1,5 @@
 import type { Value, TElement } from "platejs"
+import { isNodeRecord } from "@/editor/document/node-utils"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 import { renderCover } from "@/lib/templates/cover-styles"
 import { applyBlockFont } from "./settings"
@@ -19,13 +20,9 @@ type CoverPageConfig = {
   [key: string]: unknown
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
 /** PUBLISHING_SCHEMA preserves coverPage extras, so narrow its render fields before use. */
 function normalizeCoverPageConfig(value: unknown): CoverPageConfig | undefined {
-  if (!isRecord(value)) return undefined
+  if (!isNodeRecord(value)) return undefined
   const config: CoverPageConfig = {}
   for (const key of ["title", "author", "subject", "college", "registrationNumber", "date", "fontFamily"] as const) {
     if (typeof value[key] === "string") config[key] = value[key]
@@ -34,7 +31,7 @@ function normalizeCoverPageConfig(value: unknown): CoverPageConfig | undefined {
   if (value.variant === "centered" || value.variant === "minimal" || value.variant === "academic") config.variant = value.variant
   if (Array.isArray(value.lines)) {
     config.lines = value.lines.flatMap((line): Array<{ label: string; value: string }> => {
-      if (!isRecord(line) || typeof line.label !== "string" || typeof line.value !== "string") return []
+      if (!isNodeRecord(line) || typeof line.label !== "string" || typeof line.value !== "string") return []
       return [{ label: line.label, value: line.value }]
     })
   }
