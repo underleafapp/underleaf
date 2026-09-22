@@ -176,9 +176,9 @@ export function AppSidebar({
       }
       return { previous }
     },
-    onError: (error, _patch, context) => {
+    onError: (_error, _patch, context) => {
       context?.previous.forEach(([key, value]) => queryClient.setQueryData(key, value))
-      toast.error(error instanceof Error ? error.message : "Failed to update document")
+      toast.error("Failed to update document. Please try again.")
     },
   })
 
@@ -289,7 +289,7 @@ export function AppSidebar({
       toast.success("Document renamed")
       setRenameTarget(null)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to rename document")
+      toast.error("Failed to rename document. Please try again.")
     } finally {
       setRenaming(false)
     }
@@ -302,7 +302,7 @@ export function AppSidebar({
       toast.success("Document duplicated")
       navigate({ to: "/new", search: { draft: newId } })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to duplicate document")
+      toast.error("Failed to duplicate document. Please try again.")
     }
   }
 
@@ -333,7 +333,10 @@ export function AppSidebar({
       navigate({ to: "/new", search: { draft: draftId } })
     } catch (error) {
       toast.dismiss(loadingToast)
-      toast.error(error instanceof Error ? error.message : "Failed to import file")
+      toast.error(error instanceof Error && (
+        error.message === "No content could be extracted from this PDF" ||
+        error.message === "No content could be extracted from this Word document"
+      ) ? error.message : "Failed to import file. Please try again.")
     }
   }
   const actions: SidebarShellActions = {

@@ -1,6 +1,15 @@
 import { z } from "zod"
 import { problem } from "./response"
 
+/** Decode a route segment without allowing malformed percent escapes to reject the request. */
+export function decodePathSegment(value: string): string | null {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return null
+  }
+}
+
 export type JsonBodyResult<T> =
   | { ok: true; data: T }
   | { ok: false; reason: "too_large" | "invalid_json" | "invalid_schema"; response: Response }

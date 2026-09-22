@@ -5,7 +5,7 @@ const ALLOWED_METHODS = "GET, POST, OPTIONS, DELETE, PUT, PATCH"
 export const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": ALLOWED_METHODS,
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, x-user-id, x-upload-type, x-filename, x-draft-id",
 }
 
 export function isAllowedOrigin(origin?: string | null): boolean {

@@ -266,7 +266,7 @@ const DragHandle = React.memo(function DragHandle({
   resetPreview,
   setPreviewTop,
 }: {
-  handleRef?: React.Ref<any>;
+  handleRef?: React.Ref<HTMLButtonElement>;
   isDragging: boolean;
   previewRef: React.RefObject<HTMLDivElement | null>;
   resetPreview: () => void;

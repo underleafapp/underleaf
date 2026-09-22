@@ -28,6 +28,8 @@ const fallbackMarkdownParser = unified()
 
 const ALLOWED_EXTENSION_TAG = /^(?:callout|underleaf-[a-z0-9-]+)$/i
 const MDX_RECOVERY_HAZARD = /<[^>\r\n]*[./][^>\r\n]*>/
+const LATEX_BOX_COMMAND = /\\(?:boxed|fbox)\s*\{/g
+const LATEX_DUPLICATE_COMMAND = /\\(?:to|rightarrow|leftarrow|Rightarrow|Leftarrow|leftrightarrow|epsilon|varepsilon|in|notin|leq|geq|neq|ne|mid|vert|frac|sqrt|sum|int|cup|cap|subset|subseteq|supset|supseteq|approx|times|cdot|pm|text)\b/g
 const STRUCTURAL_NODES = new Set([
   "blockquote",
   "code",
@@ -172,4 +174,195 @@ export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
  */
 export function hasLikelyMarkdownRecoveryHazard(markdown: string): boolean {
   return MDX_RECOVERY_HAZARD.test(markdown) && !/<(?:https?|mailto):/i.test(markdown)
+}
+
+function findBalancedBrace(text: string, openBrace: number): number {
+  let depth = 0
+  for (let index = openBrace; index < text.length; index += 1) {
+    if (text[index] === "\\") {
+      index += 1
+      continue
+    }
+    if (text[index] === "{") depth += 1
+    if (text[index] === "}") {
+      depth -= 1
+      if (depth === 0) return index
+    }
+  }
+  return -1
+}
+
+function isInsideDelimitedMath(text: string, position: number): boolean {
+  const before = text.slice(0, position)
+  const displayDollars = before.match(/(?<!\\)\$\$/g)?.length ?? 0
+  if (displayDollars % 2 === 1) return true
+  const dollars = before.replace(/(?<!\\)\$\$/g, "").match(/(?<!\\)\$/g)?.length ?? 0
+  if (dollars % 2 === 1) return true
+  const inlineOpen = before.lastIndexOf("\\(")
+  const inlineClose = before.lastIndexOf("\\)")
+  if (inlineOpen > inlineClose) return true
+  const displayOpen = before.lastIndexOf("\\[")
+  const displayClose = before.lastIndexOf("\\]")
+  return displayOpen > displayClose
+}
+
+function latexVisualForm(text: string): string {
+  let value = text
+    .replace(/\\text\s*\{([^{}]*)\}/g, "$1")
+    .replace(/\\(?:rightarrow|to)\b/g, "→")
+    .replace(/\\(?:leftarrow)\b/g, "←")
+    .replace(/\\(?:leftrightarrow)\b/g, "↔")
+    .replace(/\\(?:Rightarrow)\b/g, "⇒")
+    .replace(/\\(?:Leftarrow)\b/g, "⇐")
+    .replace(/\\(?:epsilon|varepsilon)\b/g, "ϵ")
+    .replace(/\\(?:in)\b/g, "∈")
+    .replace(/\\(?:notin)\b/g, "∉")
+    .replace(/\\(?:leq|le)\b/g, "≤")
+    .replace(/\\(?:geq|ge)\b/g, "≥")
+    .replace(/\\(?:neq|ne)\b/g, "≠")
+    .replace(/\\(?:mid|vert)\b/g, "|")
+    .replace(/\\_/g, "_")
+    .replace(/\\(?:quad|qquad|,|;|!|:)\s*/g, " ")
+    .replace(/[{}]/g, "")
+
+  // Only compare commands whose visual spelling is known. Unknown TeX must
+  // remain ordinary source text rather than being guessed into a formula.
+  if (/\\[A-Za-z]/.test(value)) return ""
+  return value.replace(/[_\s]/g, "")
+}
+
+function isSourceMathCharacter(character: string): boolean {
+  return /[A-Za-z0-9₀-₉_\\^{}\/⁄]/.test(character)
+}
+
+/**
+ * Math clipboard text sometimes duplicates a rendered fraction immediately
+ * before its TeX annotation (`10/11\\frac{10}{11}`). Unlike an arrow, the
+ * TeX form does not repeat a prefix after the visible fraction, so the
+ * general duplicate matcher below cannot anchor it. Repair only exact simple
+ * fractions and leave unmatched source untouched.
+ */
+function normalizeDuplicatedFractionMath(text: string): string {
+  return text.replace(/(\d+)\s*[\/⁄]\s*(\d+)(\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\})/g, (match, numerator: string, denominator: string, expression: string, texNumerator: string, texDenominator: string, offset: number) => {
+    if (isInsideDelimitedMath(text, offset)) return match
+    if (numerator !== texNumerator.trim() || denominator !== texDenominator.trim()) return match
+    return `$${expression}$`
+  })
+}
+
+/** Repair `A→BCA\to BC`-style clipboard duplication when HTML annotations are unavailable. */
+function normalizeDuplicatedLatexMath(text: string): string {
+  const replacements: Array<{ start: number; end: number; expression: string }> = []
+  LATEX_DUPLICATE_COMMAND.lastIndex = 0
+  let command: RegExpExecArray | null
+  while ((command = LATEX_DUPLICATE_COMMAND.exec(text))) {
+    const commandStart = command.index
+    if (isInsideDelimitedMath(text, commandStart)) continue
+
+    const candidateStarts: number[] = []
+    let candidate = commandStart - 1
+    while (candidate >= 0 && isSourceMathCharacter(text[candidate])) {
+      candidateStarts.push(candidate)
+      candidate -= 1
+    }
+
+    const lineEnd = text.indexOf("\n", commandStart)
+    const maxEnd = lineEnd < 0 ? Math.min(text.length, commandStart + 160) : lineEnd
+    let found = false
+    for (const sourceStart of candidateStarts) {
+      const sourcePrefix = text.slice(0, sourceStart)
+      const visibleMatch = sourcePrefix.match(/([A-Za-z0-9₀-₉→←↔⇔⇒⇐≤≥≠∈∉∞ϵε±×÷]+)\s*$/)
+      if (!visibleMatch) continue
+      const visible = visibleMatch[1]
+      // The expression must start immediately after the visible duplicate;
+      // the optional separator space is removed with that duplicate.
+      const replacementStart = sourceStart - visibleMatch[0].length
+
+      for (let end = commandStart + command[0].length; end <= maxEnd; end += 1) {
+        const expression = text.slice(sourceStart, end).trimEnd()
+        if (!expression || !/[\\]/.test(expression)) continue
+        if (latexVisualForm(expression) !== visible.replace(/[_\s]/g, "")) continue
+        if (replacements.some((entry) => replacementStart < entry.end && end > entry.start)) break
+        replacements.push({ start: replacementStart, end, expression })
+        found = true
+        break
+      }
+      if (found) break
+    }
+  }
+
+  if (replacements.length === 0) return text
+  replacements.sort((left, right) => right.start - left.start)
+  let result = text
+  const applied: Array<{ start: number; end: number }> = []
+  for (const replacement of replacements) {
+    if (applied.some((other) => replacement.start < other.end && replacement.end > other.start)) continue
+    result = `${result.slice(0, replacement.start)}$${replacement.expression}$${result.slice(replacement.end)}`
+    applied.push(replacement)
+  }
+  return result
+}
+
+/**
+ * Browsers often expose ChatGPT's copied math as visible Unicode followed by
+ * the TeX annotation, for example `A→BC\\boxed{A\\to BC}`. The HTML path
+ * can recover annotations exactly, but plain-text-only clipboards still need
+ * a conservative repair. Only recognizable TeX commands with a matching
+ * visible duplicate are promoted, and fenced or inline code is left
+ * byte-for-byte unchanged.
+ */
+export function normalizePastedMathArtifacts(text: string): string {
+  const normalizeSegment = (segment: string): string => {
+    LATEX_BOX_COMMAND.lastIndex = 0
+    let output = ""
+    let cursor = 0
+    let match: RegExpExecArray | null
+    while ((match = LATEX_BOX_COMMAND.exec(segment))) {
+      const start = match.index
+      if (isInsideDelimitedMath(segment, start)) continue
+      const openBrace = start + match[0].length - 1
+      const closeBrace = findBalancedBrace(segment, openBrace)
+      if (closeBrace < 0) break
+
+      const before = segment.slice(0, start)
+      const prefixMatch = before.match(/(?:^|[\s([{])([A-Za-z0-9₀-₉→←↔⇔⇒⇐≤≥≠∈∉∞ϵε±×÷]+)$/)
+      const prefix = prefixMatch?.[1] ?? ""
+      const expression = segment.slice(start, closeBrace + 1)
+      const innerExpression = segment.slice(openBrace + 1, closeBrace)
+      const hasMatchingDuplicate = Boolean(prefixMatch) && latexVisualForm(innerExpression) === prefix.replace(/[_\s]/g, "")
+      if (!hasMatchingDuplicate) {
+        output += segment.slice(cursor, closeBrace + 1)
+        cursor = closeBrace + 1
+        LATEX_BOX_COMMAND.lastIndex = cursor
+        continue
+      }
+      const prefixStart = start - prefixMatch![0].length
+
+      output += segment.slice(cursor, prefixStart)
+      output += `$${expression}$`
+      cursor = closeBrace + 1
+      LATEX_BOX_COMMAND.lastIndex = cursor
+    }
+    return normalizeDuplicatedLatexMath(normalizeDuplicatedFractionMath(output + segment.slice(cursor)))
+  }
+
+  // Markdown code is intentionally opaque. This simple fence/token split
+  // covers both fenced code blocks and inline code without trying to parse or
+  // rewrite programming-language contents.
+  const protectedParts = text.split(/(`{1,}|~{3,})/g)
+  let inCode = false
+  let delimiter = ""
+  return protectedParts.map((part) => {
+    if (/^`{1,}$/.test(part) || /^~{3,}$/.test(part)) {
+      if (!inCode) {
+        inCode = true
+        delimiter = part
+      } else if (part === delimiter || (delimiter.startsWith("~") && /^~{3,}$/.test(part))) {
+        inCode = false
+        delimiter = ""
+      }
+      return part
+    }
+    return inCode ? part : normalizeSegment(part)
+  }).join("")
 }

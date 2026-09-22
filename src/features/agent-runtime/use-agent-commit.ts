@@ -9,7 +9,8 @@ import type {
 } from "@/contracts/agent/protocol"
 import { AGENT_PROTOCOL_VERSION } from "@/contracts/agent/protocol"
 import { formatAgentCompileDiagnostics } from "@/lib/agent-compile-diagnostics"
-import { getApiUrl } from "@/lib/api-url"
+import { getApiCredentials, getApiUrl } from "@/lib/api-url"
+import { computeDocumentDigest } from "@/lib/document-digest"
 import { useDocumentStore } from "@/editor/document/store"
 import { applyAgentSnapshot } from "@/editor/document/apply-agent-snapshot"
 import { logger } from "@/lib/client-logger"
@@ -33,6 +34,7 @@ import type {
 import type { AgentTurnSnapshotRecovery } from "@/contracts/agent/protocol"
 import type { AgentRequestRuntime } from "./use-agent-requests"
 import type { AgentControllerState } from "@/components/agent-controller"
+import { toDocumentSnapshotData, toEditorDocumentSnapshot } from "./agent-document"
 
 interface CommitOptions {
   state: AgentControllerState
@@ -64,6 +66,14 @@ interface CommitOptions {
   ) => Promise<{ success: boolean; error?: string; diagnostics?: unknown[] }>
   queueRef: MutableRefObject<AgentRuntimeQueuePort | null>
   requests: AgentRequestRuntime
+}
+
+function agentCommitErrorCode(error: unknown): string {
+  if (!(error instanceof Error)) return "SNAPSHOT_COMMIT_FAILED"
+  if (error.name === "StagedSnapshotIntegrityError") return "STAGED_SNAPSHOT_INVALID"
+  if (error.name === "SNAPSHOT_VERIFICATION_FAILED") return "SNAPSHOT_VERIFICATION_FAILED"
+  if (error.name === "FINAL_COMPILE_FAILED") return "FINAL_COMPILE_FAILED"
+  return "SNAPSHOT_COMMIT_FAILED"
 }
 
 export interface AgentCommitRuntime {
@@ -109,42 +119,41 @@ export function useAgentCommit({
   const committingTurnIdRef = useRef<string | null>(null)
 
   const reconcileAndReadLiveState = useCallback(async (stagedSnapshot: DocumentSnapshotV2, generation: number) => {
+    if (generation !== contextGenerationRef.current || !mountedRef.current) return null
+    const document = toEditorDocumentSnapshot(stagedSnapshot)
     await onStateSnapshot?.({
-      content: stagedSnapshot.content as unknown as Value,
-      title: stagedSnapshot.title,
-      publishing: stagedSnapshot.publishing,
-      variables: stagedSnapshot.variables as unknown as VariableDefinition[],
+      ...document,
     })
     if (generation !== contextGenerationRef.current) return null
 
     const latestStore = useDocumentStore.getState()
-    if (onTitleChange && onTitleChange !== latestStore.setTitle) onTitleChange(stagedSnapshot.title)
-    if (onPublishingChange && onPublishingChange !== latestStore.setPublishing) onPublishingChange(stagedSnapshot.publishing)
-    if (onVariablesChange && onVariablesChange !== latestStore.setVariables) onVariablesChange(stagedSnapshot.variables as unknown as VariableDefinition[])
+    if (onTitleChange && onTitleChange !== latestStore.setTitle) onTitleChange(document.title)
+    if (onPublishingChange && onPublishingChange !== latestStore.setPublishing) onPublishingChange(document.publishing)
+    if (onVariablesChange && onVariablesChange !== latestStore.setVariables) onVariablesChange(document.variables)
 
     const reconciledStore = useDocumentStore.getState()
     const liveEditor = editorRef.current
     return {
-      content: (liveEditor ? liveEditor.children : stagedSnapshot.content) as Value,
-      title: reconciledStore.title || stagedSnapshot.title,
-      publishing: reconciledStore.publishing || stagedSnapshot.publishing,
-      variables: reconciledStore.variables || (stagedSnapshot.variables as unknown as VariableDefinition[]),
+      content: liveEditor ? liveEditor.children : document.content,
+      title: reconciledStore.title || document.title,
+      publishing: reconciledStore.publishing || document.publishing,
+      variables: reconciledStore.variables || document.variables,
     }
   }, [contextGenerationRef, editorRef, onPublishingChange, onStateSnapshot, onTitleChange, onVariablesChange])
 
   const commitTurnSnapshot = useCallback(async (sid: string, tid: string, stagedSnapshot: StagedAgentSnapshot, baseDraftDigest: string) => {
-    if (sessionRef.current !== sid) return
     const generation = contextGenerationRef.current
+    if (sessionRef.current !== sid || generation !== contextGenerationRef.current || !mountedRef.current) return
     const { snapshot: normalizedSnapshot } = parseStagedSnapshot(stagedSnapshot)
     const editor = editorRef.current
     const store = useDocumentStore.getState()
     const expectedDigest = snapshotDigest(normalizedSnapshot)
     const currentDigest = useDocumentStore.getState().globalRevision >= 0
-      ? snapshotDigest({
-        content: (editor?.children ?? content) as unknown as DocumentSnapshotV2["content"],
+      ? computeDocumentDigest({
+        content: editor?.children ?? content,
         title: store.title || title,
         publishing: store.publishing || publishing,
-        variables: (store.variables || variables) as unknown as DocumentSnapshotV2["variables"],
+        variables: store.variables || variables,
       })
       : expectedDigest
     const alreadyApplied = currentDigest === expectedDigest
@@ -154,18 +163,23 @@ export function useAgentCommit({
       return
     }
 
+    if (generation !== contextGenerationRef.current || sessionRef.current !== sid || !mountedRef.current) return
+
     if (editor && !alreadyApplied) {
-      applyAgentSnapshot(editor, stagedSnapshot as unknown as Parameters<typeof applyAgentSnapshot>[1])
+      applyAgentSnapshot(editor, toDocumentSnapshotData(normalizedSnapshot))
     } else if (!editor && !alreadyApplied) {
-      store.setTitle(stagedSnapshot.title)
-      store.setPublishing(stagedSnapshot.publishing)
-      store.setVariables(stagedSnapshot.variables as unknown as VariableDefinition[])
+      const document = toEditorDocumentSnapshot(normalizedSnapshot)
+      store.setTitle(document.title)
+      store.setPublishing(document.publishing)
+      store.setVariables(document.variables)
     }
 
     const liveState = await reconcileAndReadLiveState(normalizedSnapshot, generation)
     if (!liveState) return
     if (liveAppliedSnapshotDigest(normalizedSnapshot, liveState) !== expectedAppliedSnapshotDigest(normalizedSnapshot)) {
-      throw new Error("The agent result could not be verified after it was applied. Your document was not marked complete; reload the turn to retry.")
+      const error = new Error("The agent result could not be verified after it was applied. Your document was not marked complete; reload the turn to retry.")
+      error.name = "SNAPSHOT_VERIFICATION_FAILED"
+      throw error
     }
 
     let saveOk = true
@@ -184,11 +198,16 @@ export function useAgentCommit({
 
     const compileResult = await onComplete?.(liveState.title, liveState.publishing, liveState.content, liveState.variables)
     if (generation !== contextGenerationRef.current) return
-    if (compileResult && !compileResult.success) throw new Error(compileResult.error || "The document was saved, but final compilation failed. Reload the turn to retry.")
+    if (compileResult && !compileResult.success) {
+      logger.warn("[agent-chat] final compilation failed", { error: compileResult.error ? "reported" : "unknown", diagnostics: compileResult.diagnostics?.length ?? 0 })
+      const error = new Error("The document was saved, but final compilation failed. Reload the turn to retry.")
+      error.name = "FINAL_COMPILE_FAILED"
+      throw error
+    }
 
     const acknowledgement = await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), {
       method: "POST",
-      credentials: "same-origin",
+      credentials: getApiCredentials(),
       headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId },
       body: JSON.stringify({ acknowledged: true }),
     })
@@ -215,17 +234,20 @@ export function useAgentCommit({
 
     void (async () => {
       try {
-        const recoveryResponse = await fetchTurnRecovery(sid, tid, effectiveUserId)
+        const signal = lifecycleAbortRef.current?.signal
+        if (!signal || signal.aborted || !mountedRef.current) return
+        const recoveryResponse = await fetchTurnRecovery(sid, tid, effectiveUserId, signal)
         if (!recoveryResponse.ok) throw new Error("Failed to load staged snapshot for compilation")
         const recovery = await readTurnSnapshotRecovery(recoveryResponse)
         const staged = recovery.stagedSnapshot
         if (!staged) throw new Error("The staged document is unavailable; compilation could not be verified.")
         if (!onComplete) throw new Error("PDF compilation is unavailable in this editor.")
-        const { snapshot } = parseStagedSnapshot(staged as StagedAgentSnapshot)
+        const { snapshot } = parseStagedSnapshot(staged)
         if (request.snapshot && snapshotDigest(snapshot) !== request.snapshot.digest) throw new Error("The staged document changed before compilation. Please retry.")
-        if (generation !== contextGenerationRef.current || sessionRef.current !== sid) return
-        const result = await onComplete(snapshot.title, snapshot.publishing, snapshot.content as Value, snapshot.variables as unknown as VariableDefinition[])
-        if (generation !== contextGenerationRef.current || sessionRef.current !== sid) return
+        if (signal.aborted || generation !== contextGenerationRef.current || sessionRef.current !== sid || !mountedRef.current) return
+        const document = toEditorDocumentSnapshot(snapshot)
+        const result = await onComplete(document.title, document.publishing, document.content, document.variables)
+        if (signal.aborted || generation !== contextGenerationRef.current || sessionRef.current !== sid || !mountedRef.current) return
         dispatch({ type: "CLEAR_ACTIVE_COMPILE" })
         const compileRequest: AgentCompileResultRequest = {
           protocolVersion: AGENT_PROTOCOL_VERSION,
@@ -254,7 +276,7 @@ export function useAgentCommit({
         if (!await requests.executeAgentRequest(compileRequest) && generation === contextGenerationRef.current) setCompileRetryNeeded(true)
       }
     })()
-  }, [contextGenerationRef, dispatch, draftIdRef, onComplete, requests, sessionId, sessionRef, state.activeCompileRequest, state.activeTurnId, state.phase])
+  }, [contextGenerationRef, dispatch, draftIdRef, effectiveUserId, lifecycleAbortRef, mountedRef, onComplete, requests, sessionId, sessionRef, state.activeCompileRequest, state.activeTurnId, state.phase])
 
   useEffect(() => {
     if (state.phase !== "completed" || !state.activeTurnId || !sessionId) {
@@ -275,8 +297,8 @@ export function useAgentCommit({
         let snapshotToCommit: StagedAgentSnapshot | null = null
         let baseDigest = turnBaseDigestRef.current
         if (state.terminalDocument && Array.isArray(state.terminalDocument.content)) {
-          parseStagedSnapshot(state.terminalDocument as StagedAgentSnapshot)
-          snapshotToCommit = state.terminalDocument as unknown as StagedAgentSnapshot
+          parseStagedSnapshot(state.terminalDocument)
+          snapshotToCommit = state.terminalDocument
         } else {
           let lastRecovery: AgentTurnSnapshotRecovery | null = null
           let lastError: Error | null = null
@@ -292,8 +314,8 @@ export function useAgentCommit({
               const recovery = await readTurnSnapshotRecovery(response)
               lastRecovery = recovery
               if (recovery.stagedSnapshot && Array.isArray(recovery.stagedSnapshot.content)) {
-                parseStagedSnapshot(recovery.stagedSnapshot as StagedAgentSnapshot)
-                snapshotToCommit = recovery.stagedSnapshot as StagedAgentSnapshot
+                parseStagedSnapshot(recovery.stagedSnapshot)
+                snapshotToCommit = recovery.stagedSnapshot
                 if (recovery.snapshotMetadata?.baseDraftDigest) baseDigest = recovery.snapshotMetadata.baseDraftDigest
                 break
               }
@@ -313,7 +335,7 @@ export function useAgentCommit({
         if (signal.aborted || generation !== contextGenerationRef.current) return
         useDocumentStore.getState().setMutationLocked(false)
         committingTurnIdRef.current = null
-        dispatch({ type: "REQUEST_FAILED", code: "SNAPSHOT_COMMIT_FAILED", message: error instanceof Error ? error.message : "Could not apply the agent's edits. Reopen this conversation to retry." })
+        dispatch({ type: "REQUEST_FAILED", code: agentCommitErrorCode(error), message: error instanceof Error ? error.message : "Could not apply the agent's edits. Reopen this conversation to retry." })
       }
     })()
   }, [commitTurnSnapshot, contextGenerationRef, dispatch, lifecycleAbortRef, mountedRef, requests, sessionId, sessionRef, state.activeTurnId, state.phase, state.terminalDocument, turnBaseDigestRef])
@@ -354,9 +376,10 @@ export function useAgentCommit({
     setCompileRetryNeeded(false)
     requests.activeTurnAbortRef.current?.abort()
     requests.activeTurnAbortRef.current = null
+    useDocumentStore.getState().setMutationLocked(false)
     if (!sid) return
     try {
-      const response = await fetch(getApiUrl(`/api/agent/${sid}/turns/${tid}/cancel`), { method: "POST", credentials: "same-origin", headers: { "x-user-id": effectiveUserId } })
+      const response = await fetch(getApiUrl(`/api/agent/${sid}/turns/${tid}/cancel`), { method: "POST", credentials: getApiCredentials(), headers: { "x-user-id": effectiveUserId } })
       await requests.pollTurnRecovery(sid, tid)
       if (!response.ok) return
     } catch {
@@ -371,11 +394,15 @@ export function useAgentCommit({
     const isCurrent = () => generation === contextGenerationRef.current && sessionRef.current === sid
     if (!conflictState || !sid || !tid || !editorRef.current || !isCurrent()) return
     try {
-      const snapshot = parseStagedSnapshot(conflictState.stagedSnapshot as StagedAgentSnapshot).snapshot
-      applyAgentSnapshot(editorRef.current, snapshot as unknown as Parameters<typeof applyAgentSnapshot>[1])
+      const snapshot = parseStagedSnapshot(conflictState.stagedSnapshot).snapshot
+      applyAgentSnapshot(editorRef.current, toDocumentSnapshotData(snapshot))
       const liveState = await reconcileAndReadLiveState(snapshot, generation)
       if (!liveState) return
-      if (liveAppliedSnapshotDigest(snapshot, liveState) !== expectedAppliedSnapshotDigest(snapshot)) throw new Error("The AI result could not be verified after applying it. Reload the turn to retry.")
+      if (liveAppliedSnapshotDigest(snapshot, liveState) !== expectedAppliedSnapshotDigest(snapshot)) {
+        const error = new Error("The AI result could not be verified after applying it. Reload the turn to retry.")
+        error.name = "SNAPSHOT_VERIFICATION_FAILED"
+        throw error
+      }
       let saved = true
       if (saveBarrierRef.current) saved = (await saveBarrierRef.current()).success
       else {
@@ -383,13 +410,21 @@ export function useAgentCommit({
         const store = useDocumentStore.getState()
         saved = store.globalRevision === store.savedRevision && store.saveStatus === "saved"
       }
-      if (!isCurrent() || !saved) return
-      const acknowledgement = await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId }, body: JSON.stringify({ acknowledged: true }) })
+      if (!isCurrent()) return
+      if (!saved) {
+        useDocumentStore.getState().setMutationLocked(false)
+        dispatch({ type: "REQUEST_FAILED", code: "SNAPSHOT_SAVE_FAILED", message: "Failed to save the AI changes." })
+        return
+      }
+      const acknowledgement = await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), { method: "POST", credentials: getApiCredentials(), headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId }, body: JSON.stringify({ acknowledged: true }) })
       if (!isCurrent() || !acknowledgement.ok) throw new Error("Your edits were saved, but the turn could not be acknowledged.")
       const acknowledged = await acknowledgement.json().catch(() => ({})) as { acknowledged?: boolean }
       if (acknowledged.acknowledged === false) throw new Error("Your edits were saved, but the turn could not be acknowledged.")
     } catch (error) {
-      if (isCurrent()) dispatch({ type: "REQUEST_FAILED", code: "ACKNOWLEDGEMENT_FAILED", message: error instanceof Error ? error.message : "Your edits were saved, but the turn could not be acknowledged." })
+      if (isCurrent()) {
+        useDocumentStore.getState().setMutationLocked(false)
+        dispatch({ type: "REQUEST_FAILED", code: error instanceof Error && error.name === "SNAPSHOT_VERIFICATION_FAILED" ? "SNAPSHOT_VERIFICATION_FAILED" : "CONFLICT_ACKNOWLEDGEMENT_FAILED", message: error instanceof Error ? error.message : "Your edits were saved, but the turn could not be acknowledged." })
+      }
       return
     }
     if (!isCurrent()) return
@@ -405,12 +440,15 @@ export function useAgentCommit({
     const isCurrent = () => generation === contextGenerationRef.current && sessionRef.current === sid
     if (!conflictState || !sid || !tid || !isCurrent()) return
     try {
-      const response = await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId }, body: JSON.stringify({ acknowledged: true }) })
+      const response = await fetch(getApiUrl(`/api/sessions/${sid}/turns/${tid}`), { method: "POST", credentials: getApiCredentials(), headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId }, body: JSON.stringify({ acknowledged: true }) })
       if (!isCurrent() || !response.ok) throw new Error("The turn could not be acknowledged. Please retry before starting another turn.")
       const acknowledged = await response.json().catch(() => ({})) as { acknowledged?: boolean }
       if (acknowledged.acknowledged === false) throw new Error("The turn could not be acknowledged. Please retry before starting another turn.")
     } catch (error) {
-      if (isCurrent()) dispatch({ type: "REQUEST_FAILED", code: "ACKNOWLEDGEMENT_FAILED", message: error instanceof Error ? error.message : "The turn could not be acknowledged. Please retry before starting another turn." })
+      if (isCurrent()) {
+        useDocumentStore.getState().setMutationLocked(false)
+        dispatch({ type: "REQUEST_FAILED", code: "CONFLICT_ACKNOWLEDGEMENT_FAILED", message: error instanceof Error ? error.message : "The turn could not be acknowledged. Please retry before starting another turn." })
+      }
       return
     }
     if (!isCurrent()) return

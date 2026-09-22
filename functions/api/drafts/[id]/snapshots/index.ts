@@ -6,6 +6,7 @@ import { DOCUMENT_SNAPSHOT_DATA_SCHEMA as documentSnapshotDataSchema } from "@un
 import type { ApiEnv } from "../../../types/environment"
 import { getLogger } from "../../../types/context"
 import type { Logger } from "../../../utils/logger"
+import { decodePathSegment } from "../../../utils/request"
 
 type Env = ApiEnv
 
@@ -14,6 +15,20 @@ const MAX_SNAPSHOT_LABEL_LENGTH = 500
 const MAX_AGENT_SESSION_ID_LENGTH = 128
 
 type SessionUser = { user: User }
+
+interface SnapshotRow {
+  id: string
+  draft_id: string
+  timestamp: number
+  title: string
+  node_count: number
+  type: string
+  agent_session_id: string | null
+  agent_turn_index: number | null
+  parent_snapshot_id: string | null
+  label: string | null
+  data: string
+}
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -36,7 +51,8 @@ export async function handleSnapshotList(
   const userId = sessionUser.user.id
 
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
-  const draftId = decodeURIComponent(rawDraftId)
+  const draftId = decodePathSegment(rawDraftId)
+  if (!draftId) return json({ error: "Invalid draft id" }, 400, cors)
 
   try {
     const rows = await env.DB.prepare(
@@ -47,7 +63,7 @@ export async function handleSnapshotList(
          AND EXISTS (SELECT 1 FROM drafts WHERE id = draft_id AND user_id = ? AND document_version = 2)
        ORDER BY timestamp DESC, created_at DESC, id DESC
        LIMIT ?`
-    ).bind(userId, draftId, userId, MAX_SNAPSHOTS_PER_DRAFT).all<any>()
+    ).bind(userId, draftId, userId, MAX_SNAPSHOTS_PER_DRAFT).all<SnapshotRow>()
 
     const snapshots: Array<Record<string, unknown>> = []
     for (const r of rows.results || []) {
@@ -96,7 +112,8 @@ export async function handleSnapshotSave(
   const userId = sessionUser.user.id
 
     if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
-    const draftId = decodeURIComponent(rawDraftId)
+    const draftId = decodePathSegment(rawDraftId)
+    if (!draftId) return json({ error: "Invalid draft id" }, 400, cors)
 
     try {
     const draft = await env.DB.prepare(
@@ -222,7 +239,8 @@ export async function handleSnapshotDelete(
   const userId = sessionUser.user.id
 
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
-  const draftId = decodeURIComponent(rawDraftId)
+  const draftId = decodePathSegment(rawDraftId)
+  if (!draftId) return json({ error: "Invalid draft id" }, 400, cors)
 
   try {
     const parsed = await readJsonBody<{ id?: unknown }>(request, 10_000, cors)

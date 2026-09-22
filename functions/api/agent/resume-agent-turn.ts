@@ -37,6 +37,24 @@ export async function resumeAgentTurn(
     })
   }
 
+  // The resume token proves that the caller may resume the turn, while the
+  // question id binds an answer to the specific question shown in the UI.
+  // Without this check any answer carrying a valid token could be persisted
+  // against a different question and make a stale tab resume the wrong state.
+  if (
+    request.type === "answer"
+    && typeof existingTurn.resumePayload?.questionId === "string"
+    && existingTurn.resumePayload.questionId !== request.questionId
+  ) {
+    return new Response(JSON.stringify({
+      error: "The answer does not match the pending question.",
+      code: "RESUME_QUESTION_MISMATCH",
+    }), {
+      status: 409,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
+  }
+
   const modelPreference = existingTurn.modelPreference ?? "auto"
   const reasoningEffort = existingTurn.reasoningEffort
   const resolved = resolveAgentModel(modelPreference, userPlan, env)

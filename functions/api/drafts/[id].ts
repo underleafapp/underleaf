@@ -7,6 +7,7 @@ import { UNDERLEAF_DOCUMENT_SCHEMA as documentSchema } from "@underleaf/document
 import type { Logger } from "../utils/logger"
 import type { DraftApiEnv } from "../types/environment"
 import { getLogger } from "../types/context"
+import { decodePathSegment } from "../utils/request"
 
 type Env = DraftApiEnv
 
@@ -116,7 +117,8 @@ export async function handleDraftGet(
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
-  const draftId = decodeURIComponent(rawDraftId)
+  const draftId = decodePathSegment(rawDraftId)
+  if (!draftId) return json({ error: "Invalid draft id" }, 400, cors)
 
   try {
     const draftRow = await env.DB.prepare(
@@ -179,7 +181,8 @@ export async function handleDraftPut(
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
-  const draftId = decodeURIComponent(rawDraftId)
+  const draftId = decodePathSegment(rawDraftId)
+  if (!draftId) return json({ error: "Invalid draft id" }, 400, cors)
 
   let uncommittedObjectKey: string | null = null
 
@@ -325,7 +328,8 @@ export async function handleDraftDelete(
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   if (!rawDraftId) return json({ error: "Missing draft id" }, 400, cors)
-  const draftId = decodeURIComponent(rawDraftId)
+  const draftId = decodePathSegment(rawDraftId)
+  if (!draftId) return json({ error: "Invalid draft id" }, 400, cors)
 
   try {
     const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, draftId, userId, userId)

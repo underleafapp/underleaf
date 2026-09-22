@@ -1,9 +1,10 @@
 import type { Env, StreamChunk, DocumentContent, PublishingSettings, VariableDefinition } from "./types"
+import type { AgentMessagePart } from "./model-types"
 import type { BudgetReservation } from "../utils/budget"
 import type { Logger } from "../utils/logger"
-import { sanitizeMessages, boundProviderMessages, buildDocumentManifest, insertChatMessageV3 } from "./messages"
-import { streamOpenAI, streamGemini, resolveAgentModelCandidates, normalizeAgentModelError, verifyDocumentState } from "./model"
-import { TOOL_DEFINITIONS, executeTool, validateToolBatch, type AgentResumeInput, type ToolResult } from "./tools"
+import { sanitizeMessages, boundProviderMessages, repairToolCallOrdering, buildDocumentManifest } from "./messages"
+import { streamOpenAI, streamGemini, resolveAgentModelCandidates, normalizeAgentModelError, shouldRetryModelCandidate, verifyDocumentState } from "./model"
+import { TOOL_DEFINITIONS, executeTool, validateToolBatch, type AgentResumeInput, type ParsedToolCall, type ToolResult, type ToolExecutionSession } from "./tools"
 import { computeAgentDocumentDigest, validateAgentState } from "./document"
 import { hydrateImageReferences } from "./media"
 import { generateDocumentTitleWithGemini } from "./title-generator"
@@ -19,7 +20,7 @@ import { settleBudget } from "../utils/budget"
 import { SYSTEM_PROMPT } from "./prompts"
 import type { AgentSseWriter } from "./stream"
 import type { CanonicalAttachment, DocumentSnapshotV2 } from "../../../src/types/agent-protocol"
-import { hasExplicitNoChangeOutcome, isLikelyMutationRequest, summarizeDocumentDiff, type DocumentDiff } from "./integrity"
+import { hasExplicitNoChangeOutcome, isLikelyMutationRequest } from "./integrity"
 import {
   loadPromotedProviderContext,
   loadStagedSnapshot,
@@ -31,43 +32,12 @@ import { completeAgentTurn } from "./worker-completion"
 import { applyPendingSteersToWorker } from "./worker-steering"
 import { waitForCompile, waitForContinuation, waitForUser } from "./worker-wait"
 import { hydrateResumedExecution } from "./worker-hydration"
-import { agentToolActivityMessage, normalizeAgentActivityMessage } from "../../../src/lib/agent-activity"
+import { diffForSnapshot } from "./snapshot-state"
+import { agentToolActivityMessage, createActivityEmitter } from "./worker-activity"
 
 const MAX_STEPS = 16
 
 export type { ProviderContextPayload, StagedSnapshotPayload }
-
-function initialStateForSnapshot(snapshot: StagedSnapshotPayload): {
-  content: DocumentContent
-  title: string
-  publishing: PublishingSettings
-  variables: VariableDefinition[]
-} {
-  return {
-    content: snapshot.initialContent ?? snapshot.content,
-    title: snapshot.initialTitle ?? snapshot.title,
-    publishing: snapshot.initialPublishing ?? snapshot.publishing,
-    variables: snapshot.initialVariables ?? snapshot.variables,
-  }
-}
-
-function currentStateForSnapshot(snapshot: StagedSnapshotPayload): {
-  content: DocumentContent
-  title: string
-  publishing: PublishingSettings
-  variables: VariableDefinition[]
-} {
-  return {
-    content: snapshot.content,
-    title: snapshot.title,
-    publishing: snapshot.publishing,
-    variables: snapshot.variables,
-  }
-}
-
-function diffForSnapshot(snapshot: StagedSnapshotPayload): DocumentDiff {
-  return summarizeDocumentDiff(initialStateForSnapshot(snapshot), currentStateForSnapshot(snapshot))
-}
 
 export interface RunAgentWorkerParams {
   env: Env
@@ -142,32 +112,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
   // Activity is both a live SSE marker and a durable transcript entry. The
   // client can therefore show every tool step after a reconnect instead of
   // only whichever step happened most recently.
-  const emitActivity = async (kind: string, message: string): Promise<void> => {
-    const visibleMessage = normalizeAgentActivityMessage(message)
-    let streamError: unknown
-    try {
-      await writer.sendEvent("activity", { kind, message: visibleMessage })
-    } catch (error) {
-      streamError = error
-    }
-    try {
-      await insertChatMessageV3(env.DB, {
-        userId,
-        id: crypto.randomUUID(),
-        sessionId,
-        turnId,
-        role: "assistant",
-        displayKind: "activity",
-        content: visibleMessage,
-      })
-    } catch (error) {
-      logger.warn("[agent worker] failed to persist activity marker", {
-        turnId,
-        error: error instanceof Error ? error.message : String(error),
-      })
-    }
-    if (streamError) throw streamError
-  }
+  const emitActivity = createActivityEmitter({ db: env.DB, userId, sessionId, turnId, writer, logger })
 
   // 2. Hydrate or initialize staged snapshot & provider messages
   if (resumeInput) {
@@ -180,6 +125,13 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       userPrompt,
     })
     if (!hydrated.ok) {
+      if (hydrated.diagnostic) {
+        logger.warn("[agent worker] resumed execution hydration failed validation", {
+          turnId,
+          code: hydrated.code,
+          diagnostic: hydrated.diagnostic,
+        })
+      }
       await finishAgentTurn(env.DB, {
         userId,
         sessionId,
@@ -298,7 +250,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
     }
 
     // Append current user message
-    const userMessageContentParts: any[] = []
+    const userMessageContentParts: AgentMessagePart[] = []
     let promptText = userPrompt || ""
     if (attachments && attachments.length > 0) {
       const attachmentList = attachments
@@ -320,13 +272,14 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       })
     }
 
+    const userContent = userMessageContentParts.length === 1 && userMessageContentParts[0]?.type === "text"
+      ? userMessageContentParts[0].text ?? ""
+      : userMessageContentParts
     providerMessages.push({
       id: crypto.randomUUID(),
       turnId,
       role: "user",
-      content: userMessageContentParts.length === 1 && userMessageContentParts[0].type === "text"
-        ? userMessageContentParts[0].text
-        : userMessageContentParts,
+      content: userContent,
       createdAt: Date.now(),
     })
   } else {
@@ -350,7 +303,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             ? `${resumePromptText}\n\nAttached files for this turn:\n${attachmentList}`
             : `Attached files for this turn:\n${attachmentList}`
         }
-        const userMessageContentParts: any[] = [{ type: "text", text: resumePromptText }]
+        const userMessageContentParts: AgentMessagePart[] = [{ type: "text", text: resumePromptText }]
         for (const attachment of attachments ?? []) {
           userMessageContentParts.push({
             type: attachment.contentType.startsWith("image/") ? "image_ref" : "file_ref",
@@ -359,13 +312,14 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
             filename: attachment.filename,
           })
         }
+        const resumeContent = userMessageContentParts.length === 1 && userMessageContentParts[0]?.type === "text"
+          ? userMessageContentParts[0].text ?? ""
+          : userMessageContentParts
         providerMessages.push({
           id: crypto.randomUUID(),
           turnId,
           role: "user",
-          content: userMessageContentParts.length === 1 && userMessageContentParts[0].type === "text"
-            ? userMessageContentParts[0].text
-            : userMessageContentParts,
+          content: resumeContent,
           createdAt: Date.now(),
         })
       }
@@ -451,7 +405,11 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
 
       const systemPrompt = `${SYSTEM_PROMPT}${turnAttachments}\n\nCURRENT DOCUMENT MANIFEST (use readDocument with stable IDs for complete nodes):\n${buildDocumentManifest(stagedSnapshot.content)}\n\nTITLE: ${stagedSnapshot.title}\nPUBLISHING: ${JSON.stringify(stagedSnapshot.publishing)}\nVARIABLES: ${JSON.stringify(stagedSnapshot.variables)}\n\nUse only native Plate operations in the tool catalog. Execute complete tool call to finish turn.`
 
-      const contextMessages = boundProviderMessages(providerMessages)
+      // A reconnect/steer can leave an older provider context with an orphan
+      // tool result or an incomplete call group. Repair it at the provider
+      // boundary so one corrupt history cannot make every model candidate
+      // fail with a provider 400.
+      const contextMessages = repairToolCallOrdering(boundProviderMessages(providerMessages))
       const hydratedMessages = await hydrateImageReferences(env.DB, env.DATA_BUCKET, userId, contextMessages, imageCache)
       const sanitized = sanitizeMessages(hydratedMessages)
 
@@ -478,20 +436,30 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       try {
         for (let cIdx = 0; cIdx < modelCandidates.length && !response; cIdx++) {
           const candidate = modelCandidates[cIdx]
-          let candidateText = ""
-          let candidateReasoning = ""
-          let candidateToolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
-          let candidateTokens = 0
+          // Rotate through every configured key before moving to the next
+          // provider/model. A single exhausted key must not make a healthy
+          // secondary key unreachable.
+          for (let keyIdx = 0; keyIdx < candidate.apiKeys.length && !response; keyIdx++) {
+            let candidateText = ""
+            let candidateReasoning = ""
+            let candidateToolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
+            let candidateTokens = 0
 
-          try {
+            try {
             const onChunk = async (chunk: StreamChunk) => {
               if (chunk.type === "text" && chunk.content) candidateText += chunk.content
               else if (chunk.type === "reasoning" && chunk.content) candidateReasoning += chunk.content
               else if (chunk.type === "tool_call") {
                 let parsedArgs: Record<string, unknown> = {}
                 try {
-                  parsedArgs = typeof chunk.args === "string" ? JSON.parse(chunk.args) : ((chunk.args as unknown as Record<string, unknown>) ?? {})
-                } catch {}
+                  const parsed: unknown = chunk.args ? JSON.parse(chunk.args) : {}
+                  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                    parsedArgs = parsed as Record<string, unknown>
+                  }
+                } catch {
+                  // The provider adapter validates its final tool call; this
+                  // fallback only keeps streamed activity from crashing.
+                }
                 candidateToolCalls.push({
                   id: chunk.toolCallId || `call_${candidateToolCalls.length}`,
                   name: chunk.toolName || "",
@@ -500,7 +468,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
               }
             }
 
-            const apiKey = candidate.apiKeys[0] || ""
+            const apiKey = candidate.apiKeys[keyIdx] || ""
             if (candidate.provider === "gemini") {
               const geminiRes = await streamGemini({
                 provider: "gemini",
@@ -523,7 +491,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
               }
             } else {
               const openaiRes = await streamOpenAI({
-                provider: candidate.provider as any,
+                provider: candidate.provider,
                 modelName: candidate.modelName,
                 systemPrompt,
                 messages: sanitized,
@@ -546,17 +514,24 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
                 usage: { totalTokens: candidateTokens },
               }
             }
-          } catch (err) {
-            if (abortedReason === "steer" || abortedReason === "cancel") {
-              break
+            } catch (err) {
+              if (abortedReason === "steer" || abortedReason === "cancel") {
+                break
+              }
+              lastError = err
+              // Permanent protocol/input failures must reach the normal
+              // terminal error path. Only transient provider failures may
+              // consume another key or model candidate.
+              if (!shouldRetryModelCandidate(err)) throw err
+              logger.warn("[agent worker] candidate failed, discarding buffer and trying fallback", {
+                provider: candidate.provider,
+                model: candidate.modelName,
+                keyIndex: keyIdx,
+                error: String(err),
+              })
+              // Buffer is discarded by looping to the next key with fresh
+              // candidate text, preserving a clean provider response.
             }
-            lastError = err
-            logger.warn("[agent worker] candidate failed, discarding buffer and trying fallback", {
-              provider: candidate.provider,
-              model: candidate.modelName,
-              error: String(err),
-            })
-            // Buffer is discarded by looping to next candidate with fresh candidateText
           }
         }
       } finally {
@@ -593,7 +568,7 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
       }
 
       // Record assistant call in provider context
-      const assistantParts: any[] = []
+      const assistantParts: AgentMessagePart[] = []
       if (response.reasoningText) assistantParts.push({ type: "reasoning", text: response.reasoningText })
       if (response.textContent) assistantParts.push({ type: "text", text: response.textContent })
       for (const call of response.toolCalls) {
@@ -662,11 +637,11 @@ export async function runAgentTurnWorker(params: RunAgentWorkerParams): Promise<
         }
 
         // Execute valid calls sequentially on staged snapshot
-        const toolResults: any[] = []
-        let controlCallRequested: { type: "askUser" | "compileDocument" | "complete"; call: any } | null = null
+        const toolResults: AgentMessagePart[] = []
+        let controlCallRequested: { type: "askUser" | "compileDocument" | "complete"; call: ParsedToolCall } | null = null
 
         // Execute mutations on snapshot
-        const pseudoSession: any = {
+        const pseudoSession: ToolExecutionSession = {
           content: structuredClone(stagedSnapshot.content),
           title: stagedSnapshot.title,
           publishing: structuredClone(stagedSnapshot.publishing),

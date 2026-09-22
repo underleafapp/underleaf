@@ -190,6 +190,22 @@ describe("chat turn steering repository", () => {
     expect(uncommittedAfter).toHaveLength(0)
   })
 
+  it("returns a steer to only one concurrent claimant", async () => {
+    await createTurnSteer(d1, {
+      userId,
+      sessionId,
+      targetTurnId: turnId,
+      clientMessageId: "st-race",
+      input: "Claim this once",
+    })
+
+    const [first, second] = await Promise.all([
+      claimPendingSteers(d1, userId, sessionId, turnId),
+      claimPendingSteers(d1, userId, sessionId, turnId),
+    ])
+    expect(first.length + second.length).toBe(1)
+  })
+
   it("commits steer transcripts and applied state atomically", async () => {
     await createTurnSteer(d1, {
       userId,

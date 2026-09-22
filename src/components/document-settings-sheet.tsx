@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import {
   BookOpenIcon,
   PaletteIcon,
@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils';
 export interface DocumentSettingsMenuProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  children?: ReactNode;
+  children?: ReactElement;
   extraItems?: ReactNode;
 }
 
@@ -42,13 +42,13 @@ const PAPER_SIZES = [
   { id: 'a3', label: 'A3', desc: '297 × 420 mm' },
   { id: 'a5', label: 'A5', desc: '148 × 210 mm' },
   { id: 'b5', label: 'B5', desc: '176 × 250 mm' },
-];
+] as const;
 
 const MARGIN_OPTIONS = [
   { id: 'compact', label: 'Compact', desc: '1.5 cm' },
   { id: 'normal', label: 'Normal', desc: '2.5 cm' },
   { id: 'wide', label: 'Wide', desc: '3.5 cm' },
-];
+] as const;
 
 const ACCENT_COLORS = [
   { id: '#1d4ed8', name: 'Blue', color: 'bg-blue-600' },
@@ -58,7 +58,7 @@ const ACCENT_COLORS = [
   { id: '#e11d48', name: 'Rose', color: 'bg-rose-600' },
   { id: '#d97706', name: 'Amber', color: 'bg-amber-600' },
   { id: '#0f172a', name: 'Slate', color: 'bg-slate-900' },
-];
+] as const;
 
 export function DocumentSettingsMenu({
   open,
@@ -87,7 +87,7 @@ export function DocumentSettingsMenu({
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       {children ? (
-        <DropdownMenuTrigger render={children as any} />
+        <DropdownMenuTrigger render={children} />
       ) : (
         <DropdownMenuTrigger
           render={
@@ -126,9 +126,10 @@ export function DocumentSettingsMenu({
             <DropdownMenuSubContent className="w-56 max-h-72 overflow-y-auto">
               <DropdownMenuRadioGroup
                 value={currentFontId}
-                onValueChange={(val) =>
-                  setPublishing((prev) => ({ ...prev, fontFamily: val }))
-                }
+                onValueChange={(val) => {
+                  if (FONT_CATALOG.some((font) => font.id === val))
+                    setPublishing((prev) => ({ ...prev, fontFamily: val }));
+                }}
               >
                 {FONT_CATALOG.map((font) => (
                   <DropdownMenuRadioItem key={font.id} value={font.id} className="text-xs">
@@ -151,9 +152,10 @@ export function DocumentSettingsMenu({
             <DropdownMenuSubContent className="w-44">
               <DropdownMenuRadioGroup
                 value={String(currentFontSize)}
-                onValueChange={(val) =>
-                  setPublishing((prev) => ({ ...prev, fontSize: Number(val) }))
-                }
+                onValueChange={(val) => {
+                  const selected = [9, 10, 11, 12, 13].find((size) => String(size) === val);
+                  if (selected !== undefined) setPublishing((prev) => ({ ...prev, fontSize: selected }));
+                }}
               >
                 <DropdownMenuRadioItem value="9" className="text-xs">9 pt (Compact)</DropdownMenuRadioItem>
                 <DropdownMenuRadioItem value="10" className="text-xs">10 pt (Small)</DropdownMenuRadioItem>
@@ -175,9 +177,10 @@ export function DocumentSettingsMenu({
             <DropdownMenuSubContent className="w-44">
               <DropdownMenuRadioGroup
                 value={String(currentLineSpacing)}
-                onValueChange={(val) =>
-                  setPublishing((prev) => ({ ...prev, lineSpacing: Number(val) }))
-                }
+                onValueChange={(val) => {
+                  const selected = [0.5, 0.65, 0.8, 1].find((spacing) => String(spacing) === val);
+                  if (selected !== undefined) setPublishing((prev) => ({ ...prev, lineSpacing: selected }));
+                }}
               >
                 <DropdownMenuRadioItem value="0.5" className="text-xs">0.5 em (Tight)</DropdownMenuRadioItem>
                 <DropdownMenuRadioItem value="0.65" className="text-xs">0.65 em (Standard)</DropdownMenuRadioItem>
@@ -203,9 +206,10 @@ export function DocumentSettingsMenu({
             <DropdownMenuSubContent className="w-48">
               <DropdownMenuRadioGroup
                 value={currentPaper}
-                onValueChange={(val) =>
-                  setPublishing((prev) => ({ ...prev, paperSize: val as any }))
-                }
+                onValueChange={(val) => {
+                  const selected = PAPER_SIZES.find((paper) => paper.id === val);
+                  if (selected) setPublishing((prev) => ({ ...prev, paperSize: selected.id }));
+                }}
               >
                 {PAPER_SIZES.map((paper) => (
                   <DropdownMenuRadioItem key={paper.id} value={paper.id} className="text-xs">
@@ -228,9 +232,10 @@ export function DocumentSettingsMenu({
             <DropdownMenuSubContent className="w-44">
               <DropdownMenuRadioGroup
                 value={currentMargin}
-                onValueChange={(val) =>
-                  setPublishing((prev) => ({ ...prev, margin: val as any }))
-                }
+                onValueChange={(val) => {
+                  const selected = MARGIN_OPTIONS.find((margin) => margin.id === val);
+                  if (selected) setPublishing((prev) => ({ ...prev, margin: selected.id }));
+                }}
               >
                 {MARGIN_OPTIONS.map((m) => (
                   <DropdownMenuRadioItem key={m.id} value={m.id} className="text-xs">
@@ -256,9 +261,10 @@ export function DocumentSettingsMenu({
             <DropdownMenuSubContent className="w-40">
               <DropdownMenuRadioGroup
                 value={currentAccent}
-                onValueChange={(val) =>
-                  setPublishing((prev) => ({ ...prev, accentColor: val }))
-                }
+                onValueChange={(val) => {
+                  const selected = ACCENT_COLORS.find((color) => color.id === val);
+                  if (selected) setPublishing((prev) => ({ ...prev, accentColor: selected.id }));
+                }}
               >
                 {ACCENT_COLORS.map((c) => (
                   <DropdownMenuRadioItem key={c.id} value={c.id} className="text-xs gap-2">

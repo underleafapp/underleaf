@@ -2,15 +2,14 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import type { MutableRefObject } from "react"
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
-import type { PublishingSettings, VariableDefinition } from "@/contracts/document/schema"
+import { DOCUMENT_SNAPSHOT_DATA_SCHEMA, type PublishingSettings, type VariableDefinition } from "@/contracts/document/schema"
 import {
   AGENT_PROTOCOL_VERSION,
   type AgentStartQueuedRequest,
   type AgentStartRequest,
   type CanonicalAttachment,
-  type DocumentSnapshotV2,
 } from "@/contracts/agent/protocol"
-import { getApiUrl } from "@/lib/api-url"
+import { getApiCredentials, getApiUrl } from "@/lib/api-url"
 import { normalizeAgentActivityMessage } from "@/lib/agent-activity"
 import { computeDocumentDigest } from "@/lib/document-digest"
 import { getDocumentSnapshotKey, saveDocumentSnapshot } from "@/editor/document/storage"
@@ -34,6 +33,7 @@ import {
 import { useAgentCommit } from "./use-agent-commit"
 import { readSessionPayload } from "./agent-client"
 import { useAgentRequests } from "./use-agent-requests"
+import { toAgentDocumentSnapshot } from "./agent-document"
 
 let turnSequence = 0
 
@@ -51,14 +51,21 @@ function currentDocument(
   title: string,
   publishing: PublishingSettings,
   variables: VariableDefinition[],
-) {
+): {
+  content: Value
+  title: string
+  publishing: PublishingSettings
+  variables: VariableDefinition[]
+} {
   const store = useDocumentStore.getState()
-  return {
+  const document = {
     content: (editor?.children ?? content) as Value,
     title: store.title || title,
     publishing: store.publishing || publishing,
     variables: store.variables || variables,
   }
+  DOCUMENT_SNAPSHOT_DATA_SCHEMA.parse(document)
+  return document
 }
 
 function canonicalAttachments(attachments: InputAttachment[] | undefined): CanonicalAttachment[] {
@@ -72,12 +79,8 @@ function canonicalAttachments(attachments: InputAttachment[] | undefined): Canon
 function savePreTurnSnapshot(document: ReturnType<typeof currentDocument>, draftId: string, message: string, sessionId: string): void {
   const targetDraftId = getDocumentSnapshotKey(useDocumentStore.getState().filePath, useDocumentStore.getState().id ?? draftId)
   if (!targetDraftId) return
-  void saveDocumentSnapshot(targetDraftId, {
-    content: document.content as unknown as Parameters<typeof saveDocumentSnapshot>[1]["content"],
-    title: document.title,
-    publishing: document.publishing,
-    variables: document.variables as unknown as Parameters<typeof saveDocumentSnapshot>[1]["variables"],
-  }, {
+  const persistedDocument = DOCUMENT_SNAPSHOT_DATA_SCHEMA.parse(document)
+  void saveDocumentSnapshot(targetDraftId, persistedDocument, {
     type: "manual_save",
     label: `Before AI: ${message.trim().slice(0, 50) || "edit"}`,
     agentSessionId: sessionId,
@@ -211,12 +214,13 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
     requests.serverConfirmedSessionRef.current = Boolean(suppliedSessionId)
     requests.activeTurnAbortRef.current?.abort()
     requests.activeTurnAbortRef.current = null
+    useDocumentStore.getState().setMutationLocked(false)
     setSessionId(suppliedSessionId ?? null)
     sessionRef.current = suppliedSessionId ?? null
     dispatch({ type: "RESET" })
     if (!suppliedSessionId) return
 
-    void fetch(getApiUrl(`/api/sessions/${suppliedSessionId}`), { credentials: "same-origin", headers: { "x-user-id": effectiveUserId } })
+    void fetch(getApiUrl(`/api/sessions/${suppliedSessionId}`), { credentials: getApiCredentials(), headers: { "x-user-id": effectiveUserId } })
       .then(async (response) => {
         if (!response.ok) return
         const data = await readSessionPayload(response)
@@ -253,7 +257,7 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
       requests.activeTurnAbortRef.current?.abort()
       useDocumentStore.getState().setMutationLocked(false)
     }
-  }, [contextGenerationRef, requests])
+  }, [])
 
   const startRequest = useCallback(async (request: AgentStartRequest | AgentStartQueuedRequest, userMessage: AgentChatMessage | undefined) => {
     if (userMessage && request.type === "start") {
@@ -277,21 +281,30 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
 
   const prepareTurn = useCallback(async () => {
     useDocumentStore.getState().setMutationLocked(true)
-    let savedDraftVersion = useDocumentStore.getState().cloudVersion ?? 0
-    if (saveBarrierRef.current) {
-      const barrier = await saveBarrierRef.current()
-      if (!barrier.success) {
-        useDocumentStore.getState().setMutationLocked(false)
-        dispatch({ type: "SETTLE_TURN" })
-        return null
+    try {
+      let savedDraftVersion = useDocumentStore.getState().cloudVersion ?? 0
+      if (saveBarrierRef.current) {
+        const barrier = await saveBarrierRef.current()
+        if (!barrier.success) {
+          useDocumentStore.getState().setMutationLocked(false)
+          dispatch({ type: "REQUEST_FAILED", code: "DRAFT_SAVE_FAILED", message: "The document could not be saved before the AI turn." })
+          return null
+        }
+        savedDraftVersion = barrier.version
+      } else {
+        await saveNowRef.current?.()
       }
-      savedDraftVersion = barrier.version
-    } else await saveNowRef.current?.()
 
-    const document = currentDocument(editorRef.current, content, title, publishing, variables)
-    const baseDigest = computeDocumentDigest(document)
-    turnBaseDigestRef.current = baseDigest
-    return { document, savedDraftVersion, baseDigest }
+      const document = currentDocument(editorRef.current, content, title, publishing, variables)
+      const baseDigest = computeDocumentDigest(document)
+      turnBaseDigestRef.current = baseDigest
+      return { document, savedDraftVersion, baseDigest }
+    } catch (error) {
+      useDocumentStore.getState().setMutationLocked(false)
+      logger.warn("[agent-runtime] pre-turn save failed", { error: error instanceof Error ? error.message : "unknown" })
+      dispatch({ type: "REQUEST_FAILED", code: "DRAFT_SAVE_FAILED", message: "The document could not be saved before the AI turn." })
+      return null
+    }
   }, [content, draftId, editorRef, publishing, saveBarrierRef, saveNowRef, title, variables])
 
   const startTurn = useCallback(async (text: string, attachments?: InputAttachment[]) => {
@@ -303,14 +316,23 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
     if (!sessionRef.current) {
       setSessionId(sid)
       sessionRef.current = sid
+      // Mark the session created by this turn as local so the controlled
+      // session effect does not invalidate the in-flight preparation when the
+      // parent receives onSessionIdChange on the next render.
+      previousSuppliedSessionRef.current = sid
       onSessionIdChange?.(sid)
     }
+    const generation = ++contextGenerationRef.current
     const prepared = await prepareTurn()
     if (!prepared) return false
+    if (!mountedRef.current || generation !== contextGenerationRef.current || sessionRef.current !== sid) {
+      useDocumentStore.getState().setMutationLocked(false)
+      return false
+    }
     const tid = nextTurnId()
-    contextGenerationRef.current += 1
     const agentMessage = scopeAgentMessage(text, scopeBlockIdsRef.current)
     const userMessage = snapshotUserMessage(`msg-user-${tid}`, tid, agentMessage, attachments)
+    const wireDocument = toAgentDocumentSnapshot(prepared.document)
     const request: AgentStartRequest = {
       protocolVersion: AGENT_PROTOCOL_VERSION,
       type: "start",
@@ -323,12 +345,7 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
       attachments: canonicalAttachments(attachments),
       savedDraftVersion: prepared.savedDraftVersion,
       baseDigest: prepared.baseDigest,
-      document: {
-        title: prepared.document.title,
-        content: prepared.document.content as unknown as DocumentSnapshotV2["content"],
-        publishing: prepared.document.publishing,
-        variables: prepared.document.variables as unknown as DocumentSnapshotV2["variables"],
-      },
+      document: wireDocument,
     }
     const accepted = startRequest(request, userMessage)
     savePreTurnSnapshot(prepared.document, draftId, text, sid)
@@ -343,25 +360,23 @@ export function useAgentRuntime(options: AgentRuntimeOptions): AgentRuntimeResul
     const sid = sessionRef.current
     if (!sid) return false
     const submission = submissionId ? queueRef.current?.submissions.find((item) => item.id === submissionId) : queueRef.current?.submissions.find((item) => item.status === "pending")
+    const selectedSubmissionId = submission?.id
+    const generation = ++contextGenerationRef.current
     const prepared = await prepareTurn()
     if (!prepared) return false
-    if (submission) {
-      contextGenerationRef.current += 1
+    if (!mountedRef.current || generation !== contextGenerationRef.current || sessionRef.current !== sid) {
+      useDocumentStore.getState().setMutationLocked(false)
+      return false
     }
     const request: AgentStartQueuedRequest = {
       protocolVersion: AGENT_PROTOCOL_VERSION,
       type: "start_queued",
       sessionId: sid,
-      submissionId,
+      submissionId: selectedSubmissionId,
       draftId: draftIdRef.current,
       savedDraftVersion: prepared.savedDraftVersion,
       baseDigest: prepared.baseDigest,
-      document: {
-        title: prepared.document.title,
-        content: prepared.document.content as unknown as DocumentSnapshotV2["content"],
-        publishing: prepared.document.publishing,
-        variables: prepared.document.variables as unknown as DocumentSnapshotV2["variables"],
-      },
+      document: toAgentDocumentSnapshot(prepared.document),
     }
     const userMessage = submission ? {
       id: `msg-user-queued-${submission.id}`,

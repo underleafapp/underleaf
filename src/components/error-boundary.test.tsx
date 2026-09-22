@@ -7,7 +7,7 @@ vi.mock("@/lib/report-error", () => ({
 }))
 
 const GoodChild = () => <div>All good</div>
-const BadChild = () => { throw new Error("Boom!") }
+const BadChild = () => { throw new Error("internal path /private/config and secret token") }
 
 describe("ErrorBoundary", () => {
   it("renders children when no error", () => {
@@ -27,6 +27,8 @@ describe("ErrorBoundary", () => {
       </ErrorBoundary>,
     )
     expect(screen.getByText(/something went wrong/i)).toBeInTheDocument()
+    expect(screen.queryByText(/private\/config/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/error details/i)).not.toBeInTheDocument()
     vi.restoreAllMocks()
   })
 })

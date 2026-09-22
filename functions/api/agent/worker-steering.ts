@@ -2,6 +2,7 @@ import type { Env } from "./types"
 import { claimPendingSteers, persistClaimedSteersAndMarkApplied } from "./steering"
 import type { AgentSseWriter } from "./stream"
 import type { ProviderContextPayload } from "./artifact-store"
+import type { AgentMessagePart } from "./model-types"
 
 /** Apply accepted steering messages at a worker boundary and acknowledge them. */
 export async function applyPendingSteersToWorker(
@@ -17,7 +18,7 @@ export async function applyPendingSteersToWorker(
 
   const pendingProviderMessages: ProviderContextPayload = []
   for (const steer of steers) {
-    const steerParts: Array<Record<string, unknown>> = [{ type: "text", text: steer.input }]
+    const steerParts: AgentMessagePart[] = [{ type: "text", text: steer.input }]
     for (const attachment of steer.attachments) {
       steerParts.push({
         type: attachment.contentType.startsWith("image/") ? "image_ref" : "file_ref",

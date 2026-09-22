@@ -16,7 +16,7 @@ const mockContext: TypstRenderContext = {
   assets: new Map(),
 }
 
-describe("Adversarial PDF Compilation & Serialization Bug Suite (28 Bugs)", () => {
+describe("Adversarial PDF Compilation & Serialization Bug Suite (30 Bugs)", () => {
   beforeEach(() => {
     resetProcessedMediaCache()
     useCompileStore.getState().resetCompile()
@@ -96,6 +96,15 @@ describe("Adversarial PDF Compilation & Serialization Bug Suite (28 Bugs)", () =
     const output = renderNode(node as any, mockContext)
     expect(output).toContain("`` `starts with backtick``")
     expect(output).toContain("``ends with backtick` ``")
+  })
+
+  // Bug 30: editor soft returns and line-leading markers changed plain text into markup.
+  it("Bug 30: soft returns stay explicit and line-leading list markers stay literal", () => {
+    const output = renderNode({
+      type: "p",
+      children: [{ text: "First\n- pending\n+ added\n= literal" }],
+    } as any, mockContext)
+    expect(output).toBe("First#linebreak()\\- pending#linebreak()\\+ added#linebreak()\\= literal")
   })
 
   // Bug 7: Pagebreak with indent or background color does not wrap in #pad or #block
@@ -219,6 +228,22 @@ describe("Adversarial PDF Compilation & Serialization Bug Suite (28 Bugs)", () =
     expect(converted).toBeTruthy()
     expect(converted).not.toBeNull()
   })
+
+  // Bug 29: ChatGPT's boxed CNF equations compiled as an unknown Typst name.
+  it("Bug 29: boxed LaTeX equations compile as Typst box markup", async () => {
+    const formulas = ["\\boxed{A\\to BC}", "\\boxed{S_0\\to\\epsilon}"]
+    for (const formula of formulas) {
+      const { source } = plateToTypst([{
+        id: `boxed-${formula}`,
+        type: "equation",
+        texExpression: formula,
+        children: [{ text: "" }],
+      }] as any)
+      const outcome = await (await import("@/test/typst-wasm-server")).compileWithRealTypst(source)
+      expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
+      expect((await import("@/test/typst-wasm-server")).pdfHasMagic(outcome.pdf)).toBe(true)
+    }
+  }, 120_000)
 
   // Bug 17: Inline comments in equations don't eat the closing delimiter
   it("Bug 17: Equations with line comments append a newline before the closing delimiter", () => {

@@ -90,12 +90,12 @@ describe("native Plate agent operations", () => {
     expect(defaultEmptyDoc.content.length).toBeGreaterThan(0)
   })
 
-  it("bounds readDocument payloads even when a requested node is huge", () => {
+  it("rejects an individually oversized readDocument node instead of silently omitting it", () => {
     const state = { ...session(), content: [node("huge", "x".repeat(80_000)), node("small", "ok")] }
     const result = executeTool("readDocument", { limit: 20 }, state, "[]")
-    expect(result.success).toBe(true)
-    expect(result.state?.content).toEqual([])
-    expect(new TextEncoder().encode(JSON.stringify(result)).byteLength).toBeLessThan(70_000)
+    expect(result.success).toBe(false)
+    expect(result.error).toContain("huge")
+    expect(result.error).toContain("response limit")
   })
 
   it("normalizes media string captions to Plate text node arrays in insertNodes and replaceNode", () => {
@@ -121,6 +121,27 @@ describe("native Plate agent operations", () => {
       caption: [{ text: "Replaced Caption" }],
     })
   })
+
+  it("rejects duplicate mutation IDs and invalid showChanges baselines", async () => {
+    const state = session()
+    expect(executeTool("removeNodes", { nodeIds: ["a", "a"] }, state, "[]").success).toBe(false)
+    expect(executeTool("moveNodes", { nodeIds: ["a", "a"], afterId: "c" }, state, "[]").success).toBe(false)
+    const malformedBaseline = executeTool("showChanges", {}, state, "not-json")
+    expect(malformedBaseline.success).toBe(false)
+    expect(malformedBaseline.error).toContain("not valid JSON")
+  })
+
+  it("reports every affected ID when showChanges contains a pure reorder", () => {
+    const state = session()
+    state.content = [state.content[2], state.content[0], state.content[1]]
+
+    const result = executeTool("showChanges", {}, state, JSON.stringify(session().content))
+
+    expect(result.success).toBe(true)
+    expect(result.operation).toMatchObject({
+      changedNodeIds: ["c", "a", "b"],
+    })
+  })
 })
 
 describe("tool envelope audit regressions", () => {
@@ -128,5 +149,7 @@ describe("tool envelope audit regressions", () => {
     const { validateToolBatch } = await import("./tools")
     expect(validateToolBatch([{ id: "same", name: "readDocument", args: {} }, { id: "same", name: "readDocument", args: {} }]).valid).toBe(false)
     expect(validateToolBatch([{ id: "call", name: "compileDocument", args: "bad json" }]).valid).toBe(false)
+    expect(validateToolBatch([{ id: { bad: true }, name: "readDocument", args: {} }]).valid).toBe(false)
+    expect(validateToolBatch(Array.from({ length: 33 }, (_, index) => ({ id: `call-${index}`, name: "readDocument", args: {} }))).valid).toBe(false)
   })
 })

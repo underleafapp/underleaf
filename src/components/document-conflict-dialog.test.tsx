@@ -84,12 +84,15 @@ describe("DocumentConflictDialog", () => {
     resolveConflictMock.mockReset()
   })
 
-  it("hands a successful fork to the route callback without resolving the original", async () => {
+  it("hands a successful fork to the route callback without retrying the conflicted original", async () => {
     const onForkDraftIdChange = vi.fn()
+    const latestContent = [{ id: "latest-node", type: "p", children: [{ text: "latest local edit" }] }]
+    const latestEditor = { children: latestContent } as unknown as PlateEditor
+    useDocumentStore.setState({ title: "Latest title", globalRevision: 9 })
     resolveConflictMock.mockResolvedValue({ type: "forked", document: { ...local, id: "draft-fork" }, version: 1, filePath: "/Documents/draft-fork.underleaf" })
     render(
       <DocumentConflictDialog
-        editor={editor}
+        editor={latestEditor}
         documentId={local.id}
         open
         onOpenChange={vi.fn()}
@@ -100,8 +103,19 @@ describe("DocumentConflictDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Save local copy" }))
     await waitFor(() => expect(onForkDraftIdChange).toHaveBeenCalledWith("/Documents/draft-fork.underleaf"))
-    expect(useDocumentStore.getState().documentConflict).toBe(conflict)
-    expect(useDocumentStore.getState().saveStatus).toBe("conflict")
+    expect(resolveConflictMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        local: expect.objectContaining({ title: "Latest title", content: latestContent }),
+        localRevision: 9,
+      }),
+      { type: "fork" },
+    )
+    expect(useDocumentStore.getState()).toMatchObject({
+      documentConflict: null,
+      globalRevision: 9,
+      savedRevision: 9,
+      saveStatus: "saved",
+    })
   })
 
   it("marks the current revision saved after a successful CAS overwrite", async () => {

@@ -72,4 +72,25 @@ describe("PreviewPage", () => {
     expect(await screen.findByText("No document specified")).toBeInTheDocument()
     expect(document.title).toBe("Underleaf · Beautiful Documents")
   })
+
+  it("removes the previous PDF when the document ID is cleared", async () => {
+    loadDocumentV2Mock.mockResolvedValueOnce({ ok: true, document: documentValue })
+    const view = render(<PreviewPage draftId="first" />)
+    await screen.findByText("PDF viewer")
+
+    view.rerender(<PreviewPage />)
+
+    expect(await screen.findByText("No document specified")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Download" })).toBeDisabled()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview")
+  })
+
+  it("keeps unexpected exception details out of the UI", async () => {
+    loadDocumentV2Mock.mockRejectedValueOnce(new Error("secret=/private/config"))
+    render(<PreviewPage draftId="first" />)
+
+    expect(await screen.findByText("Failed to load preview")).toBeInTheDocument()
+    expect(screen.getByText("The preview could not be opened. Please try again.")).toBeInTheDocument()
+    expect(screen.queryByText(/private\/config/)).not.toBeInTheDocument()
+  })
 })

@@ -232,10 +232,14 @@ describe("read/write/delete/image commands", () => {
     await expect(readUnderleafFile(ctx, { path: path.join(docs, "a.underleaf") })).rejects.toThrow("Failed to read file: ENOENT")
   })
 
-  it("writeUnderleafFile writes data to an authorized path", async () => {
+  it("writeUnderleafFile atomically replaces an authorized path after staging data", async () => {
     const ctx = makeCtx()
-    await writeUnderleafFile(ctx, { path: path.join(docs, "a.underleaf"), data: "data" })
-    expect(ctx.fs.writeFileText).toHaveBeenCalledWith(path.join(docs, "a.underleaf"), "data")
+    const target = path.join(docs, "a.underleaf")
+    await writeUnderleafFile(ctx, { path: target, data: "data" })
+    const temporaryPath = ctx.fs.writeFileText.mock.calls[0]?.[0]
+    expect(temporaryPath).toMatch(/\/\.a\.underleaf\.[\w-]+\.tmp$/)
+    expect(ctx.fs.writeFileText).toHaveBeenCalledWith(temporaryPath, "data")
+    expect(ctx.fs.replaceFile).toHaveBeenCalledWith(temporaryPath, target)
   })
 
   it("writeUnderleafFile rejects missing data", async () => {
@@ -248,6 +252,19 @@ describe("read/write/delete/image commands", () => {
     const ctx = makeCtx()
     ctx.fs.writeFileText.mockRejectedValue(new Error("EACCES"))
     await expect(writeUnderleafFile(ctx, { path: path.join(docs, "a.underleaf"), data: "d" })).rejects.toThrow("Failed to write file: EACCES")
+  })
+
+  it("keeps the destination untouched and removes the staged file when atomic replacement fails", async () => {
+    const ctx = makeCtx()
+    ctx.fs.replaceFile.mockRejectedValue(new Error("ENOSPC"))
+    const target = path.join(docs, "a.underleaf")
+
+    await expect(writeUnderleafFile(ctx, { path: target, data: "replacement" })).rejects.toThrow("Failed to write file: ENOSPC")
+
+    const temporaryPath = ctx.fs.writeFileText.mock.calls[0]?.[0]
+    expect(ctx.fs.replaceFile).toHaveBeenCalledWith(temporaryPath, target)
+    expect(ctx.fs.unlink).toHaveBeenCalledWith(temporaryPath)
+    expect(ctx.fs.writeFileText).not.toHaveBeenCalledWith(target, expect.anything())
   })
 
   it("deleteFile removes an authorized file", async () => {

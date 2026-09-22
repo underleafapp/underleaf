@@ -40,6 +40,13 @@ describe("cors", () => {
     expect(headers["Access-Control-Allow-Headers"]).toBe(corsHeaders["Access-Control-Allow-Headers"])
   })
 
+  it("permits every custom desktop API header during a credentialed preflight", () => {
+    const headers = getCorsHeaders("null")
+    for (const name of ["x-user-id", "x-upload-type", "x-filename", "x-draft-id"]) {
+      expect(headers["Access-Control-Allow-Headers"].toLowerCase()).toContain(name)
+    }
+  })
+
   it("json builds a JSON response with given status", async () => {
     const res = json({ ok: true }, 201)
     expect(res.status).toBe(201)

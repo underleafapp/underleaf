@@ -280,7 +280,7 @@ export function PdfImportReviewDialog(props: PdfImportReviewDialogProps) {
     try {
       await onRetryPage(pageNumber)
     } catch (error) {
-      setRetryError(error instanceof Error ? error.message : "AI reconstruction failed")
+      setRetryError("AI reconstruction failed. Please try again.")
     } finally {
       setRetryingPage(null)
     }
@@ -293,7 +293,7 @@ export function PdfImportReviewDialog(props: PdfImportReviewDialogProps) {
     try {
       await onCloudOcr(cloudOcrPages)
     } catch (error) {
-      setCloudError(error instanceof Error ? error.message : "Cloud OCR failed")
+      setCloudError("Cloud OCR failed. Please try again.")
     } finally {
       setCloudBusy(false)
     }
@@ -312,7 +312,7 @@ export function PdfImportReviewDialog(props: PdfImportReviewDialogProps) {
     try {
       await handler(keptItems, { insertPageBreaks })
     } catch (error) {
-      setCommitError(error instanceof Error ? error.message : "Could not import the document")
+      setCommitError("Could not import the document. Please try again.")
     } finally {
       commitInFlight.current = false
       setCommitting(false)

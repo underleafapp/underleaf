@@ -28,7 +28,7 @@ describe("agent recovery transitions", () => {
   it("surfaces HTTP resume errors despite a nonzero SSE cursor", () => {
     const result = agentReducer(waiting, { type: "REQUEST_FAILED", code: "BUDGET_EXHAUSTED", message: "Usage exhausted" })
     expect(result.phase).toBe("failed")
-    expect(result.messages.at(-1)?.text).toBe("Usage exhausted")
+    expect(result.messages.at(-1)?.text).toBe("Your AI usage limit has been reached. Please try again later.")
     expect(result.lastEventId).toBe(4)
   })
   it("renders persisted V3 questions as text", () => {

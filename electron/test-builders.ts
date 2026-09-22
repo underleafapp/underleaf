@@ -9,6 +9,7 @@ export function createTestCommandContext(overrides: Partial<CommandContext> = {}
     fs: {
       readFileText: async () => "",
       writeFileText: async () => undefined,
+      replaceFile: async () => undefined,
       listFileNames: async () => [],
       unlink: async () => undefined,
       rm: async () => undefined,

@@ -9,10 +9,10 @@ import {
 
 const isTextSubstitutionBlocked = (editor: SlateEditor) =>
   editor.api.some({
-    match: (node: any) => {
-      const type = typeof node?.type === 'string' ? node.type : '';
+    match: (node) => {
+      const type = 'type' in node && typeof node.type === 'string' ? node.type : '';
       if (/(?:code|equation|math|mermaid|drawing|source)/i.test(type)) return true;
-      if (node?.code === true) return true;
+      if ('code' in node && node.code === true) return true;
       return false;
     },
   });

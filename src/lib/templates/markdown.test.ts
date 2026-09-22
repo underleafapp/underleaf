@@ -34,6 +34,17 @@ describe("convertLatexToTypstMath", () => {
     expect(convertLatexToTypstMath("\\unknown x")).not.toContain("\\unknown")
   })
 
+  it("maps boxed and nested boxed expressions to Typst box markup", () => {
+    expect(convertLatexToTypstMath("\\boxed{A\\to BC}")).toBe("#box[A arrow.r B C]")
+    expect(convertLatexToTypstMath("x + \\boxed{\\frac{a}{\\boxed{b}}}")).toBe(
+      "x + #box[frac(a, #box[b])]",
+    )
+  })
+
+  it("does not turn an unclosed boxed group into a partial expression", () => {
+    expect(convertLatexToTypstMath("\\boxed{A\\to BC")).toBe("")
+  })
+
   it("returns an empty expression for malformed TeX instead of throwing", () => {
     const malformed = ["\\sqrt", "x^", "\\frac{a", "\\begin{matrix} a"]
 

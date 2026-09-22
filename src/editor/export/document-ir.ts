@@ -17,6 +17,23 @@ export interface IrAssetReference {
   readonly handle?: unknown
 }
 
+/**
+ * Table rows and cells are structural Plate nodes, not just strings. Keeping
+ * their metadata here is important: merged cells, alignment, fills, and
+ * nested paragraph content must survive codecs such as HTML and DOCX.
+ */
+export interface IrTableCell {
+  readonly type: string
+  readonly children: readonly IrContent[]
+  readonly attributes?: IrAttributes
+}
+
+export interface IrTableRow {
+  readonly type: string
+  readonly cells: readonly IrTableCell[]
+  readonly attributes?: IrAttributes
+}
+
 interface IrBase {
   readonly id: string
   readonly attributes?: IrAttributes
@@ -30,7 +47,14 @@ export type IrBlock =
   | (IrBase & { readonly kind: "list-item"; readonly ordered: boolean; readonly listStyleType?: string; readonly indent?: number; readonly children: readonly IrContent[] })
   | (IrBase & { readonly kind: "code"; readonly language: string; readonly lines: readonly string[] })
   | (IrBase & { readonly kind: "equation"; readonly expression: string; readonly inline?: boolean })
-  | (IrBase & { readonly kind: "table"; readonly headers: readonly string[]; readonly rows: readonly (readonly string[])[] })
+  | (IrBase & {
+    readonly kind: "table"
+    /** Legacy convenience representation for codec-originated plain tables. */
+    readonly headers: readonly string[]
+    readonly rows: readonly (readonly string[])[]
+    /** Lossless Plate representation when the source has table metadata. */
+    readonly tableRows?: readonly IrTableRow[]
+  })
   | (IrBase & { readonly kind: "image"; readonly asset: IrAssetReference; readonly caption?: string })
   | (IrBase & { readonly kind: "blockquote"; readonly children: readonly IrContent[] })
   | (IrBase & { readonly kind: "footnote"; readonly label?: string; readonly children: readonly IrContent[] })
@@ -54,6 +78,31 @@ function contentToPlate(content: IrContent): Record<string, unknown> {
 
 function contentChildren(children: readonly IrContent[]): Record<string, unknown>[] {
   return children.length > 0 ? children.map(contentToPlate) : [{ text: "" }]
+}
+
+function blockquoteChildren(children: readonly IrContent[], quoteId: string): Record<string, unknown>[] {
+  const blocks: Record<string, unknown>[] = []
+  let inline: IrText[] = []
+  let paragraphIndex = 0
+  const flushInline = () => {
+    if (inline.length === 0) return
+    blocks.push({
+      id: `${quoteId}-text${paragraphIndex === 0 ? "" : `-${paragraphIndex}`}`,
+      type: "p",
+      children: textChildren(inline),
+    })
+    paragraphIndex += 1
+    inline = []
+  }
+  for (const child of children) {
+    if (child.kind === "text") inline.push(child)
+    else {
+      flushInline()
+      blocks.push(blockToPlate(child))
+    }
+  }
+  flushInline()
+  return blocks.length > 0 ? blocks : [{ id: `${quoteId}-text`, type: "p", children: [{ text: "" }] }]
 }
 
 function withAttributes(
@@ -92,15 +141,25 @@ function blockToPlate(node: IrBlock): Record<string, unknown> {
     case "table":
       return withAttributes({
         type: "table",
-        children: [
-          ...(node.headers.length > 0
-            ? [{ type: "tr", children: node.headers.map((header) => ({ type: "th", children: [{ text: header }] })) }]
-            : []),
-          ...node.rows.map((row) => ({
-            type: "tr",
-            children: row.map((cell) => ({ type: "td", children: [{ text: cell }] })),
-          })),
-        ],
+        children: node.tableRows
+          ? node.tableRows.map((row) => ({
+            ...(row.attributes ?? {}),
+            type: row.type,
+            children: row.cells.map((cell) => ({
+              ...(cell.attributes ?? {}),
+              type: cell.type,
+              children: contentChildren(cell.children),
+            })),
+          }))
+          : [
+            ...(node.headers.length > 0
+              ? [{ type: "tr", children: node.headers.map((header) => ({ type: "th", children: [{ text: header }] })) }]
+              : []),
+            ...node.rows.map((row) => ({
+              type: "tr",
+              children: row.map((cell) => ({ type: "td", children: [{ text: cell }] })),
+            })),
+          ],
       }, node.id, node.attributes)
     case "image":
       return withAttributes({
@@ -113,7 +172,7 @@ function blockToPlate(node: IrBlock): Record<string, unknown> {
     case "blockquote":
       return withAttributes({
         type: "blockquote",
-        children: [{ id: `${node.id}-text`, type: "p", children: contentChildren(node.children) }],
+        children: blockquoteChildren(node.children, node.id),
       }, node.id, node.attributes)
     case "footnote":
       return withAttributes({
@@ -161,6 +220,9 @@ const IMAGE_KEYS = new Set([...ELEMENT_KEYS, "url", "imageUrl", "preview", "file
 const EQUATION_KEYS = new Set([...ELEMENT_KEYS, "texExpression"])
 const CODE_KEYS = new Set([...ELEMENT_KEYS, "lang"])
 const LIST_KEYS = new Set([...ELEMENT_KEYS, "listStyleType", "indent"])
+// Row/cell IDs are part of the persisted Plate tree. Unlike top-level node
+// IDs, they are not represented by IrBase, so keep them with cell metadata.
+const TABLE_CHILD_KEYS = new Set(["type", "children"])
 
 function elementId(node: Record<string, unknown>, createId: () => string): string {
   return typeof node.id === "string" && node.id.trim() ? node.id : createId()
@@ -212,10 +274,7 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
   const heading = /^h([1-6])$/.exec(type)
   if (heading) return { kind: "heading", id, level: Number(heading[1]) as 1 | 2 | 3 | 4 | 5 | 6, children, attributes: nodeAttributes(node, ELEMENT_KEYS) }
   if (type === "blockquote") {
-    const firstChild = Array.isArray(node.children) && node.children[0] && typeof node.children[0] === "object"
-      ? node.children[0] as Record<string, unknown>
-      : node
-    return { kind: "blockquote", id, children: childContent(firstChild, createId), attributes: nodeAttributes(node, ELEMENT_KEYS) }
+    return { kind: "blockquote", id, children, attributes: nodeAttributes(node, ELEMENT_KEYS) }
   }
   if (type === "code_block") {
     const lines = Array.isArray(node.children) ? node.children.map(plainText) : [""]
@@ -228,15 +287,31 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
     const rows = Array.isArray(node.children) ? node.children : []
     const headers: string[] = []
     const body: string[][] = []
+    const tableRows: IrTableRow[] = []
     for (const row of rows) {
       if (!row || typeof row !== "object") continue
-      const cells = Array.isArray((row as Record<string, unknown>).children) ? (row as Record<string, unknown>).children as unknown[] : []
+      const rowRecord = row as Record<string, unknown>
+      const cells = Array.isArray(rowRecord.children) ? rowRecord.children as unknown[] : []
       const values = cells.map(plainText)
       const isHeader = cells.some((cell) => cell && typeof cell === "object" && ["th", "table_header_cell"].includes(String((cell as Record<string, unknown>).type)))
       if (isHeader) headers.push(...values)
       else body.push(values)
+      tableRows.push({
+        type: typeof rowRecord.type === "string" ? rowRecord.type : "tr",
+        attributes: nodeAttributes(rowRecord, TABLE_CHILD_KEYS),
+        cells: cells.map((cell): IrTableCell => {
+          const cellRecord = cell && typeof cell === "object" && !Array.isArray(cell)
+            ? cell as Record<string, unknown>
+            : { type: "td", children: [{ text: String(cell ?? "") }] }
+          return {
+            type: typeof cellRecord.type === "string" ? cellRecord.type : "td",
+            children: childContent(cellRecord, createId),
+            attributes: nodeAttributes(cellRecord, TABLE_CHILD_KEYS),
+          }
+        }),
+      })
     }
-    return { kind: "table", id, headers, rows: body, attributes: nodeAttributes(node, ELEMENT_KEYS) }
+    return { kind: "table", id, headers, rows: body, tableRows, attributes: nodeAttributes(node, ELEMENT_KEYS) }
   }
   if (type === "img") {
     const uri = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : typeof node.preview === "string" ? node.preview : undefined

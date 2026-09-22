@@ -131,6 +131,10 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
               errorReason: null,
             }))
             onDraftIdChange?.(remote.document.id)
+            // The equivalent remote create is a successful hydration. Returning
+            // without publishing the loaded state leaves the keyed editor stuck
+            // behind its loading boundary even though the document was adopted.
+            useDocumentStore.getState().setIsLoaded(true)
             return
           }
         }
@@ -154,6 +158,12 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
       store.setIsLoaded(true)
       return
     }
+
+    // A fresh route mount owns a fresh initial-content ref. Even when the
+    // global metadata store still names the same draft, keep the editor behind
+    // its loading boundary until this owner has hydrated its Plate value.
+    // Otherwise a blank fallback editor can mount and overwrite saved content.
+    store.setIsLoaded(false)
 
     const previousDocumentId = store.id && store.id !== requestedId ? store.id : null
 
@@ -233,7 +243,7 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
           useDocumentStore.getState().setIsLoaded(true)
           break
         default:
-          toast.error(result.reason === "network" ? result.message : "Failed to load document")
+          toast.error("Failed to load document. Please check your connection and try again.")
           useDocumentStore.getState().setErrorReason("network")
           useDocumentStore.getState().setFilePath(null)
           useDocumentStore.getState().setDocumentIdentity(requestedId, null)

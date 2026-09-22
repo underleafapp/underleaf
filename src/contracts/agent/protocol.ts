@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { VARIABLE_SCHEMA } from "@/contracts/document/schema"
 
 /**
  * Runtime-neutral Protocol Version 3 wire contract shared by browser and
@@ -50,7 +51,7 @@ export const documentSnapshotV2Schema = z.object({
   title: z.string().max(500).default("Untitled document"),
   content: z.array(z.record(z.string(), z.unknown())).max(500),
   publishing: z.record(z.string(), z.unknown()).default({}),
-  variables: z.array(z.record(z.string(), z.unknown())).max(500).default([]),
+  variables: z.array(VARIABLE_SCHEMA).max(500).default([]),
 }).strict()
 export type DocumentSnapshotV2 = z.infer<typeof documentSnapshotV2Schema>
 
@@ -165,6 +166,40 @@ export const agentTurnSteerSchema = z.object({
   updatedAt: z.number().int().positive(),
 }).strict()
 export type TurnSteer = z.infer<typeof agentTurnSteerSchema>
+
+/** Runtime contracts for queue and steering responses consumed by the browser. */
+export const agentQueueListResponseSchema = z.object({
+  queueRevision: z.number().int().nonnegative(),
+  submissions: z.array(agentQueuedSubmissionSchema),
+}).strict()
+export type AgentQueueListResponse = z.infer<typeof agentQueueListResponseSchema>
+
+export const agentQueueSubmissionResponseSchema = z.object({
+  ok: z.boolean(),
+  submission: agentQueuedSubmissionSchema,
+  queueRevision: z.number().int().nonnegative(),
+}).strict()
+export type AgentQueueSubmissionResponse = z.infer<typeof agentQueueSubmissionResponseSchema>
+
+export const agentQueueDeleteResponseSchema = z.object({
+  ok: z.boolean(),
+  removedId: z.string().min(1),
+  queueRevision: z.number().int().nonnegative(),
+}).strict()
+export type AgentQueueDeleteResponse = z.infer<typeof agentQueueDeleteResponseSchema>
+
+export const agentQueueReorderResponseSchema = z.object({
+  ok: z.literal(true),
+  queueRevision: z.number().int().nonnegative(),
+  submissions: z.array(agentQueuedSubmissionSchema),
+}).strict()
+export type AgentQueueReorderResponse = z.infer<typeof agentQueueReorderResponseSchema>
+
+export const agentSteerResponseSchema = z.object({
+  ok: z.literal(true),
+  steer: agentTurnSteerSchema,
+}).strict()
+export type AgentSteerResponse = z.infer<typeof agentSteerResponseSchema>
 
 export const queueEnqueueRequestSchema = z.object({
   clientMessageId: z.string().min(1),

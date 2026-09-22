@@ -1,7 +1,7 @@
 import type { PlateEditor } from 'platejs/react';
-import { getApiUrl } from '@/lib/api-url';
+import { getApiCredentials, getApiUrl } from '@/lib/api-url';
 import { useAuthStore } from '@/lib/auth-store';
-import { PlateMarkdownCodec } from '@/editor/export/markdown';
+import { ensureContentIds } from '@underleaf/document-core';
 
 export type AiAction = 'rewrite' | 'grammar' | 'summarize' | 'formal' | 'custom';
 
@@ -22,7 +22,7 @@ export async function requestInlineAi(
       'Content-Type': 'application/json',
       'x-user-id': userId,
     },
-    credentials: 'same-origin',
+    credentials: getApiCredentials(),
     body: JSON.stringify({
       text,
       action: options.action,
@@ -38,22 +38,6 @@ export async function requestInlineAi(
 
   const data = (await res.json()) as { result?: string };
   return data.result || '';
-}
-
-function ensureElementIds(node: unknown): unknown {
-  if (!node || typeof node !== 'object') return node;
-  if (Array.isArray(node)) {
-    return node.map(ensureElementIds);
-  }
-  const record = node as Record<string, unknown>;
-  const result: Record<string, unknown> = { ...record };
-  if (typeof result.type === 'string' && (!result.id || typeof result.id !== 'string')) {
-    result.id = crypto.randomUUID();
-  }
-  if (Array.isArray(result.children)) {
-    result.children = result.children.map(ensureElementIds);
-  }
-  return result;
 }
 
 /**
@@ -89,9 +73,13 @@ export async function executeAiTransform(
   const hasMarkdownFormatting = /[*_`~[\]$#|>-]/.test(result) || result.includes('\n');
   if (hasMarkdownFormatting) {
     try {
+      // Markdown codecs pull in the static Plate editor and syntax tooling.
+      // They are needed only after the user invokes AI, so keep them out of
+      // the editor's initial static dependency closure.
+      const { PlateMarkdownCodec } = await import('@/editor/export/markdown');
       const nodes = PlateMarkdownCodec.deserialize(result);
       if (nodes && nodes.length > 0) {
-        const withIds = nodes.map(ensureElementIds) as any;
+        const withIds = ensureContentIds(nodes);
         editor.tf.withoutNormalizing(() => {
           editor.tf.select?.(at);
           editor.tf.deleteFragment();
@@ -122,9 +110,10 @@ export async function executeAiGenerateBelow(
   if (!result) return;
 
   try {
+    const { PlateMarkdownCodec } = await import('@/editor/export/markdown');
     const nodes = PlateMarkdownCodec.deserialize(result);
     if (nodes && nodes.length > 0) {
-      const withIds = nodes.map(ensureElementIds) as any;
+      const withIds = ensureContentIds(nodes);
       editor.tf.withoutNormalizing(() => {
         editor.tf.insertNodes(withIds, { select: true });
       });

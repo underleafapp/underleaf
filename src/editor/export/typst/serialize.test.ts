@@ -158,6 +158,18 @@ describe("plateToTypst", () => {
     expect(sourceMap.some((e) => e.blockId === "__cover__")).toBe(true)
   })
 
+  it("ignores malformed cover fields instead of crashing export", () => {
+    expect(() => plateToTypst(testDocumentValue, {
+      publishing: {
+        coverPage: {
+          enabled: true,
+          title: 42,
+          lines: [{ label: "Valid", value: 9 }],
+        },
+      },
+    })).not.toThrow()
+  })
+
   it("covers page setup fallbacks, headers, numbering, and accent settings", () => {
     for (const paperSize of ["a4", "us-letter", "legal", "a3", "a5", "b5", "unknown"] as const) {
       const { source } = plateToTypst([], {
@@ -313,9 +325,19 @@ describe("plateToTypst", () => {
     expect(serializeInline([{ type: "inline_equation", texExpression: 42 } as any], ctx)).toBe("")
     expect(convertLatexMathSafely("x +")).toBe("")
     expect(convertLatexMathSafely("\\frac{x}{y}")).toContain("frac")
+    expect(convertLatexMathSafely("\\boxed{A\\to BC}")).toBe("#box[A arrow.r B C]")
     expect(convertLatexMathSafely("\\text{unterminated")).toBe("")
     expect(convertLatexMathSafely("x)")).toBe("")
     expect(convertLatexMathSafely("(")).toBe("")
+  })
+
+  it("keeps soft returns and leading list-like text literal in Typst markup", () => {
+    const output = renderNode({
+      type: "p",
+      children: [{ text: "First line\n- second line\n+ third line\n= fourth line" }],
+    } as any, ctx)
+
+    expect(output).toBe("First line#linebreak()\\- second line#linebreak()\\+ third line#linebreak()\\= fourth line")
   })
 
   it("maps every callout variant and keeps literal editor text literal", () => {

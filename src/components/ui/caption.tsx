@@ -20,6 +20,10 @@ import { Button } from '@/components/ui/plate/button';
 import { mediaCaptionText } from '@/components/ui/media-caption-text';
 import { cn } from '@/lib/utils';
 
+function isPath(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((part: unknown) => typeof part === 'number' && Number.isInteger(part) && part >= 0);
+}
+
 const captionVariants = cva('max-w-full', {
   defaultVariants: {
     align: 'center',
@@ -110,9 +114,9 @@ export function CaptionTextarea({
   // Focus textarea when focusEndPath matches this element
   const focusCaptionPath = usePluginOption(CaptionPlugin, 'focusEndPath');
   React.useEffect(() => {
-    if (focusCaptionPath && textareaRef.current) {
+    if (isPath(focusCaptionPath) && textareaRef.current) {
       const path = editor.api.findPath(element);
-      if (path && PathApi.equals(path, focusCaptionPath as any)) {
+      if (path && PathApi.equals(path, focusCaptionPath)) {
         textareaRef.current.focus();
         editor.setOption(CaptionPlugin, 'focusEndPath', null);
       }

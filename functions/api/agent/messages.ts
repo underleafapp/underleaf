@@ -1,8 +1,13 @@
-import type { SessionMessagePart } from "./types"
+import type { AgentMessage, AgentMessagePart } from "./model-types"
 
 // Attachment marker line appended by the chat input: "--- Image: <url> ---".
 const IMAGE_REFERENCE_LINE_RE = /^---\s*image:[^\n]*\n?/gim
 
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
 export function stripImagesFromText(text: string): string {
   if (!text) return text
   let result = text
@@ -15,10 +20,8 @@ export function stripImagesFromText(text: string): string {
   return result
 }
 
-export function sanitizeMessages(messages: any[]): any[] {
+export function sanitizeMessages(messages: readonly AgentMessage[]): AgentMessage[] {
   return messages.map((msg) => {
-    if (!msg || typeof msg !== "object") return msg
-
     if (typeof msg.content === "string") {
       return { ...msg, content: stripImagesFromText(msg.content) }
     }
@@ -26,9 +29,8 @@ export function sanitizeMessages(messages: any[]): any[] {
     if (Array.isArray(msg.content)) {
       if (msg.role === "user") {
         const textParts: string[] = []
-        const imageParts: any[] = []
+        const imageParts: AgentMessagePart[] = []
         for (const part of msg.content) {
-          if (!part || typeof part !== "object") continue
           if (part.type === "text" && typeof part.text === "string") {
             textParts.push(stripImagesFromText(part.text))
           } else if (part.type === "image" || part.type === "file") {
@@ -44,10 +46,7 @@ export function sanitizeMessages(messages: any[]): any[] {
           : { ...msg, content: textParts.join("\n") || "[empty message]" }
       }
 
-      const filteredParts = msg.content.filter((part: any) => {
-        if (!part || typeof part !== "object") return false
-        return true
-      }).map((part: any) => {
+      const filteredParts: AgentMessagePart[] = msg.content.map((part) => {
         if (part.type === "tool-result") {
           return {
             type: "tool-result",
@@ -140,7 +139,7 @@ export function boundProviderMessages<T extends { role?: string; content?: unkno
   const units: T[][] = []
   for (let index = 0; index < messages.length;) {
     const message = messages[index]
-    if (message?.role === "assistant" && Array.isArray(message.content) && message.content.some((part: any) => part?.type === "tool-call")) {
+    if (message?.role === "assistant" && Array.isArray(message.content) && (message.content as AgentMessagePart[]).some((part) => part.type === "tool-call")) {
       const unit = [message]
       let cursor = index + 1
       while (cursor < messages.length && messages[cursor]?.role === "tool") {
@@ -200,12 +199,12 @@ export function boundProviderMessages<T extends { role?: string; content?: unkno
  *   the call and any result referencing it are dropped.
  * - `text` / `reasoning` parts on kept assistant messages are preserved.
  */
-export function repairToolCallOrdering(messages: any[]): any[] {
-  const out: any[] = []
+export function repairToolCallOrdering(messages: readonly AgentMessage[]): AgentMessage[] {
+  const out: AgentMessage[] = []
   let pending: {
-    assistant: any
+    assistant: AgentMessage
     ids: Map<string, number>
-    tools: any[]
+    tools: AgentMessage[]
   } | null = null
 
   const flush = () => {
@@ -230,9 +229,9 @@ export function repairToolCallOrdering(messages: any[]): any[] {
     // Tool message: keep only the parts that answer a pending tool_call.
     if (msg.role === "tool" && Array.isArray(msg.content)) {
       if (!pending) continue
-      const kept: any[] = []
+      const kept: AgentMessagePart[] = []
       for (const part of msg.content) {
-        if (!part || typeof part !== "object" || part.type !== "tool-result") continue
+        if (part.type !== "tool-result") continue
         const id = part.toolCallId || part.id || ""
         const count = pending.ids.get(id)
         if (!count) continue
@@ -248,12 +247,12 @@ export function repairToolCallOrdering(messages: any[]): any[] {
 
     // Assistant message with tool-call parts — start (or replace) a pending group.
     if (msg.role === "assistant" && Array.isArray(msg.content) &&
-        msg.content.some((p: any) => p && typeof p === "object" && p.type === "tool-call")) {
+        msg.content.some((part) => part.type === "tool-call")) {
       flush()
       const ids = new Map<string, number>()
-      const keptParts: any[] = []
+      const keptParts: AgentMessagePart[] = []
       for (const part of msg.content) {
-        if (!part || typeof part !== "object" || part.type !== "tool-call") {
+        if (part.type !== "tool-call") {
           keptParts.push(part)
           continue
         }
@@ -285,12 +284,12 @@ export function repairToolCallOrdering(messages: any[]): any[] {
   return out
 }
 
-export function extractTextFromContent(content: string | SessionMessagePart[] | unknown): string {
+export function extractTextFromContent(content: string | AgentMessagePart[] | unknown): string {
   if (typeof content === "string") return content
   if (Array.isArray(content)) {
     return content
-      .filter((part): part is { type: string; text: string } =>
-        typeof part === "object" && part !== null && (part as any).type === "text" && typeof (part as any).text === "string",
+      .filter((part): part is AgentMessagePart & { type: "text"; text: string } =>
+        !!part && typeof part === "object" && part.type === "text" && typeof part.text === "string",
       )
       .map((part) => part.text)
       .join("")
@@ -298,14 +297,14 @@ export function extractTextFromContent(content: string | SessionMessagePart[] | 
   return ""
 }
 
-export function compactPastDocument(messages: any[], content?: unknown[]): any[] {
+export function compactPastDocument(messages: AgentMessage[], content?: unknown[]): AgentMessage[] {
   if (!Array.isArray(messages) || messages.length <= 6) return messages
 
   let recentStartIndex = Math.max(1, messages.length - 4)
 
   while (recentStartIndex > 1) {
     const msg = messages[recentStartIndex]
-    const isToolMsg = msg?.role === "tool" || (Array.isArray(msg?.content) && msg.content.some((p: any) => p?.type === "tool-result"))
+    const isToolMsg = msg.role === "tool" || (Array.isArray(msg.content) && msg.content.some((part) => part.type === "tool-result"))
     if (isToolMsg) {
       recentStartIndex--
     } else {
@@ -334,9 +333,9 @@ export function compactPastDocument(messages: any[], content?: unknown[]): any[]
     // Extract tool call outcomes from assistant messages
     if (msg.role === "assistant" && Array.isArray(msg.content)) {
       for (const part of msg.content) {
-        if (part && typeof part === "object" && part.type === "tool-call") {
+        if (part.type === "tool-call") {
           const tn = part.toolName || ""
-          const args = part.input || part.args || {}
+          const args = asRecord(part.input) ?? asRecord(part.args) ?? {}
           let summary = ""
           if (tn === "insertNodes") summary = "Inserted Plate nodes"
           else if (tn === "replaceNode") summary = `Replaced node ${args.nodeId}`
@@ -354,10 +353,11 @@ export function compactPastDocument(messages: any[], content?: unknown[]): any[]
     // Extract tool results (success/failure)
     if (msg.role === "tool" && Array.isArray(msg.content)) {
       for (const part of msg.content) {
-        if (part && typeof part === "object" && part.type === "tool-result") {
+        if (part.type === "tool-result") {
           const tn = part.toolName || ""
-          const output = part.output?.value || {}
-          const status = (output as any)?.status || "completed"
+          const output = asRecord(part.output)
+          const outputValue = output ? asRecord(output.value) : undefined
+          const status = typeof outputValue?.status === "string" ? outputValue.status : "completed"
           if (status === "answered") toolOutcomes.push(`User answered question`)
         }
       }
@@ -479,13 +479,15 @@ export async function getSessionVisibleMessagesV3(
     turnId: String(row.turn_id),
     sequence: Number(row.sequence),
     role: row.role === "assistant" ? "assistant" : "user",
-    displayKind: (row.display_kind as any) || "text",
+    displayKind: row.display_kind === "activity" || row.display_kind === "question" || row.display_kind === "warning" || row.display_kind === "error"
+      ? row.display_kind
+      : "text",
     content: String(row.content ?? ""),
     createdAt: Number(row.created_at ?? 0) * 1000,
   }))
 }
 
-export function generateAccomplishmentSummary(session: { messages?: any[]; title?: string }): string {
+export function generateAccomplishmentSummary(session: { messages?: AgentMessage[]; title?: string }): string {
   const actions: string[] = []
   const seenActions = new Set<string>()
 
@@ -497,14 +499,12 @@ export function generateAccomplishmentSummary(session: { messages?: any[]; title
   }
 
   for (const msg of session.messages || []) {
-    if (!msg) continue
-    const parts = Array.isArray(msg.content) ? msg.content : [msg]
+    const parts = Array.isArray(msg.content) ? msg.content : []
     for (const part of parts) {
-      if (!part) continue
       const isTool = part.type === "tool-call" || part.type === "tool_call" || Boolean(part.toolName)
       if (isTool) {
         const toolName = part.toolName || part.name
-        const args = (part.args || part.parameters || part.input || {}) as Record<string, any>
+        const args = asRecord(part.args) ?? asRecord(part.input) ?? {}
 
         if (toolName === "insertNodes") {
           addAction("Inserted document nodes")
@@ -542,15 +542,15 @@ export function generateAccomplishmentSummary(session: { messages?: any[]; title
   return session.title || "Untitled Chat"
 }
 
-function lastMessageWasAskUser(messages?: any[]): boolean {
+function lastMessageWasAskUser(messages?: AgentMessage[]): boolean {
   if (!messages || messages.length === 0) return false
   for (let i = messages.length - 1; i >= 0; i--) {
     const msg = messages[i]
     if (msg?.role === "assistant") {
       if (Array.isArray(msg.content)) {
         return msg.content.some(
-          (part: any) =>
-            (part.type === "tool-call") &&
+          (part) =>
+            part.type === "tool-call" &&
             (part.toolName === "askUser")
         )
       }
@@ -563,7 +563,7 @@ function lastMessageWasAskUser(messages?: any[]): boolean {
 export function classifyTask(
   message?: string,
   nodeCount?: number,
-  pastMessages?: any[]
+  pastMessages?: AgentMessage[]
 ): "simple" | "complex" | "approval" {
   if (!message) return "complex"
   const trimmed = message.trim().toLowerCase()
@@ -618,7 +618,7 @@ export function classifyTask(
   return "simple"
 }
 
-function hasPriorDocEdits(messages?: any[]): boolean {
+function hasPriorDocEdits(messages?: AgentMessage[]): boolean {
   if (!Array.isArray(messages)) return false
   const editingTools = new Set([
     "insertNodes", "replaceNode", "removeNodes", "moveNodes", "setTitle", "setPublishing",
@@ -626,7 +626,7 @@ function hasPriorDocEdits(messages?: any[]): boolean {
   for (const msg of messages) {
     if (!msg || msg.role !== "assistant" || !Array.isArray(msg.content)) continue
     for (const part of msg.content) {
-      if (part && typeof part === "object" && part.type === "tool-call" && editingTools.has(part.toolName)) {
+      if (part.type === "tool-call" && editingTools.has(part.toolName ?? "")) {
         return true
       }
     }

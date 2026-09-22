@@ -3,6 +3,7 @@ import type {
   QueuedSubmission,
 } from "../../../src/types/agent-protocol"
 import { computeAgentInputHash } from "../../../src/types/agent-protocol"
+import { agentReasoningEffortSchema, canonicalAttachmentSchema, type AgentReasoningEffort } from "../../../src/contracts/agent/protocol"
 import { getActiveSessionTurn, getAgentTurn, type AgentTurnRecordV3, mapAgentTurnRowV3 } from "./turns"
 import { mapQueuedSubmissionRow } from "./repositories/row-mappers"
 
@@ -15,7 +16,7 @@ export interface EnqueueSubmissionInput {
   message: string
   attachments?: CanonicalAttachment[]
   modelPreference?: string
-  reasoningEffort?: string
+  reasoningEffort?: AgentReasoningEffort
 }
 
 export interface UpdateQueuedSubmissionInput {
@@ -25,7 +26,7 @@ export interface UpdateQueuedSubmissionInput {
   message?: string
   attachments?: CanonicalAttachment[]
   modelPreference?: string
-  reasoningEffort?: string
+  reasoningEffort?: AgentReasoningEffort
 }
 
 export interface ReorderQueueInput {
@@ -150,7 +151,9 @@ export async function enqueueSubmission(
       message: input.message,
       attachments,
       ...(input.modelPreference ? { modelPreference: input.modelPreference } : {}),
-      ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort as any } : {}),
+      ...(agentReasoningEffortSchema.safeParse(input.reasoningEffort).success
+        ? { reasoningEffort: agentReasoningEffortSchema.parse(input.reasoningEffort) }
+        : {}),
       position,
       status: "pending",
       createdAt: Date.now(),
@@ -171,7 +174,19 @@ export async function updateQueuedSubmission(
   if (!existing) return null
 
   const message = input.message !== undefined ? input.message : String(existing.message)
-  let attachments = existing.attachments ? (typeof existing.attachments === "string" ? JSON.parse(existing.attachments) : existing.attachments) : []
+  let attachments: CanonicalAttachment[] = []
+  if (existing.attachments) {
+    let decoded: unknown = existing.attachments
+    if (typeof existing.attachments === "string") {
+      try {
+        decoded = JSON.parse(existing.attachments) as unknown
+      } catch {
+        decoded = []
+      }
+    }
+    const parsedAttachments = canonicalAttachmentSchema.array().safeParse(decoded)
+    attachments = parsedAttachments.success ? parsedAttachments.data : []
+  }
   if (input.attachments !== undefined) attachments = input.attachments
   const attachmentsJson = JSON.stringify(attachments)
 

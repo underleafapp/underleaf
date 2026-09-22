@@ -15,7 +15,7 @@ vi.mock("@platejs/math", async () => {
   }
 })
 
-import { htmlToPlateValue, plateToHtml, wrapHtmlDocument } from "./html"
+import { htmlToPlateClipboardValue, htmlToPlateValue, plateToHtml, wrapHtmlDocument } from "./html"
 
 const testDocumentValue = [
   { id: "test-h1", type: "h1", children: [{ text: "Golden document" }] },
@@ -169,6 +169,76 @@ describe("htmlToPlateValue", () => {
       ],
     })
     expect(html).toContain("Welcome, Antigravity! Team: core-dev.")
+  })
+})
+
+describe("htmlToPlateClipboardValue", () => {
+  it("turns KaTeX visible text plus TeX annotations into native math nodes", () => {
+    const value = htmlToPlateClipboardValue(
+      `<h2>CNF rules</h2>
+       <p>Valid: <strong>A</strong>
+         <span class="katex">
+           <span class="katex-mathml"><math><semantics><annotation encoding="application/x-tex">\\boxed{A\\to BC}</annotation></semantics></math></span>
+           <span class="katex-html">A→BC</span>
+         </span>
+       </p>
+       <div class="katex-display">
+         <span class="katex"><math display="block"><semantics><annotation encoding="application/x-tex">\\boxed{S_0\\to\\epsilon}</annotation></semantics></math></span>
+         <span class="katex-html">S₀→ϵ</span>
+       </div>`,
+      ["existing-id"],
+    )
+
+    expect(value).not.toBeNull()
+    expect(value?.map((node) => node.type)).toEqual(["h2", "p", "equation"])
+    const paragraph = value?.[1] as { children: Array<Record<string, unknown>> }
+    expect(paragraph.children).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "inline_equation", texExpression: "\\boxed{A\\to BC}" }),
+    ]))
+    expect(value?.[2]).toMatchObject({ type: "equation", texExpression: "\\boxed{S_0\\to\\epsilon}" })
+    expect(JSON.stringify(value)).not.toContain("A→BC")
+    expect(JSON.stringify(value)).not.toContain("S₀→ϵ")
+
+    const ids = new Set<string>()
+    const visit = (node: unknown) => {
+      if (!node || typeof node !== "object") return
+      if (Array.isArray(node)) {
+        node.forEach(visit)
+        return
+      }
+      const record = node as { id?: unknown; children?: unknown }
+      if (typeof record.id === "string") {
+        expect(record.id).not.toBe("existing-id")
+        expect(ids.has(record.id)).toBe(false)
+        ids.add(record.id)
+      }
+      visit(record.children)
+    }
+    visit(value)
+  })
+
+  it("supports MathJax data attributes and leaves ordinary HTML without math alone", () => {
+    const value = htmlToPlateClipboardValue(
+      `<p>Inline <span class="math-inline" data-latex="\\epsilon\\in L">ε∈L</span></p>`,
+      [],
+    )
+    expect(value?.[0]).toMatchObject({
+      type: "p",
+      children: [
+        { text: "Inline " },
+        expect.objectContaining({ type: "inline_equation", texExpression: "\\epsilon\\in L" }),
+      ],
+    })
+    expect(htmlToPlateClipboardValue("<p><strong>ordinary</strong> HTML</p>", [])).toBeNull()
+  })
+
+  it("recovers descendant MathJax attributes and display whitespace", () => {
+    const value = htmlToPlateClipboardValue(
+      `<p>\n        <mjx-container display="true"><span data-latex="\\boxed{S_0\\to\\epsilon}">S₀→ϵ</span></mjx-container>\n      </p>`,
+      [],
+    )
+    expect(value).toHaveLength(1)
+    expect(value?.[0]).toMatchObject({ type: "equation", texExpression: "\\boxed{S_0\\to\\epsilon}" })
   })
 })
 

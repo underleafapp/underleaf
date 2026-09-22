@@ -1,4 +1,4 @@
-import type { SessionMessagePart } from "./types"
+import type { AgentMessage, AgentMessagePart } from "./model-types"
 
 const UPLOAD_URL_RE = /\/api\/uploads\/([0-9a-f-]{36})(?:[/?#]|$)/i
 // A 20 MB upload can expand to about 27 MB as base64 and leave no room for
@@ -64,21 +64,23 @@ export async function hydrateImageReferences(
   db: D1Database,
   bucket: R2Bucket | undefined,
   userId: string,
-  messages: any[],
+  messages: readonly AgentMessage[],
   cache?: Map<string, { data: string; contentType: string }>,
   signal?: AbortSignal,
-): Promise<any[]> {
-  if (!bucket) return messages
+): Promise<AgentMessage[]> {
+  if (!bucket) return [...messages]
   const keys = new Set<string>()
   for (const message of messages) {
-    if (!Array.isArray(message?.content)) continue
-    for (const part of message.content as SessionMessagePart[]) {
-      if ((part?.type !== "image_ref" && part?.type !== "file_ref") || typeof part.url !== "string") continue
-      const match = part.url.match(UPLOAD_URL_RE)
+    if (!Array.isArray(message.content)) continue
+    for (const part of message.content) {
+      if (!part || typeof part !== "object" || Array.isArray(part)) continue
+      const candidate = part as AgentMessagePart
+      if ((candidate.type !== "image_ref" && candidate.type !== "file_ref") || typeof candidate.url !== "string") continue
+      const match = candidate.url.match(UPLOAD_URL_RE)
       if (match?.[1]) keys.add(match[1])
     }
   }
-  if (keys.size === 0) return messages
+  if (keys.size === 0) return [...messages]
 
   const resolved = cache ?? new Map<string, { data: string; contentType: string }>()
   for (const key of keys) {
@@ -106,16 +108,18 @@ export async function hydrateImageReferences(
     resolved.set(key, { contentType: actualContentType, data: "data:" + actualContentType + ";base64," + toBase64(bytes) })
   }
 
-  if (resolved.size === 0) return messages
+  if (resolved.size === 0) return [...messages]
   return messages.map((message) => {
-    if (!Array.isArray(message?.content)) return message
+    if (!Array.isArray(message.content)) return message
     return {
       ...message,
-      content: message.content.map((part: SessionMessagePart) => {
-        if ((part?.type !== "image_ref" && part?.type !== "file_ref") || typeof part.url !== "string") return part
-        const key = part.url.match(UPLOAD_URL_RE)?.[1]
+      content: message.content.map((part) => {
+        if (!part || typeof part !== "object" || Array.isArray(part)) return part
+        const candidate = part as AgentMessagePart
+        if ((candidate.type !== "image_ref" && candidate.type !== "file_ref") || typeof candidate.url !== "string") return part
+        const key = candidate.url.match(UPLOAD_URL_RE)?.[1]
         const image = key ? resolved.get(key) : undefined
-        return image ? { ...part, type: part.type === "file_ref" ? "file_data" : "image_data", data: image.data, contentType: image.contentType } : part
+        return image ? { ...candidate, type: candidate.type === "file_ref" ? "file_data" : "image_data", data: image.data, contentType: image.contentType } : part
       }),
     }
   })

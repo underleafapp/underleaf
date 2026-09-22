@@ -2,7 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react"
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 import type { PublishingSettings, VariableDefinition } from "@/contracts/document/schema"
-import type { QueuedSubmission } from "@/contracts/agent/protocol"
+import type { DocumentSnapshotV2, QueuedSubmission } from "@/contracts/agent/protocol"
 import type { AgentChatMessage, AgentControllerAction, AgentControllerState } from "@/components/agent-controller"
 import type { InputAttachment } from "@/components/chat-input"
 import type { ParsedAttachment } from "@/components/chat-message"
@@ -84,14 +84,7 @@ export interface AgentRuntimeResult {
 }
 
 export interface AgentRuntimeConflict {
-  stagedSnapshot: {
-    title: string
-    content: unknown[]
-    publishing: Record<string, unknown>
-    variables: unknown[]
-    cloudVersion: number
-    digest?: string
-  }
+  stagedSnapshot: DocumentSnapshotV2 & { cloudVersion?: number; digest?: string }
   baseDraftDigest: string
 }
 

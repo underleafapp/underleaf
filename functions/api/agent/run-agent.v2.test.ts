@@ -1,13 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { runAgentTurnWorker } from "./run-agent"
-import { streamOpenAI, verifyDocumentState } from "./model"
+import { streamOpenAI, verifyDocumentState, resolveAgentModelCandidates } from "./model"
 import { createAgentSseWriter } from "./stream"
 import type { DocumentSnapshotV2 } from "../../../src/types/agent-protocol"
 
 vi.mock("./model", () => ({
   AgentModelError: class AgentModelError extends Error {},
   createAgentAbortError: vi.fn(() => new Error("AGENT_ABORTED")),
-  normalizeAgentModelError: vi.fn((error: unknown) => error),
+  normalizeAgentModelError: vi.fn((error: unknown) => {
+    if (error && typeof error === "object" && "code" in error && typeof error.code === "string") return error
+    return { code: "MODEL_UNAVAILABLE", message: "model unavailable", retryable: true }
+  }),
+  shouldRetryModelCandidate: vi.fn(() => true),
   resolveAgentModelCandidates: vi.fn(() => [{ ok: true, provider: "openai", modelName: "gpt-5.4-mini", apiKeys: ["key"] }]),
   verifyDocumentState: vi.fn(async () => ({ ok: true, issues: [] })),
   streamGemini: vi.fn(),
@@ -308,6 +312,24 @@ describe("agent execution audit regressions", () => {
     expect(finishEvent?.outcome).toBe("completed")
     expect(finishEvent?.message).toContain("The document is already valid.")
     expect(ctx.events.find((event) => event.type === "turn_failed")).toBeUndefined()
+  })
+
+  it("rotates to a second API key after a transient provider failure", async () => {
+    const ctx = makeWorkerContext()
+    vi.mocked(resolveAgentModelCandidates).mockReturnValueOnce([{
+      ok: true,
+      provider: "openai",
+      modelName: "gpt-5.4-mini",
+      apiKeys: ["key-1", "key-2"],
+    }])
+    vi.mocked(streamOpenAI)
+      .mockRejectedValueOnce({ code: "MODEL_UNAVAILABLE", message: "overloaded", retryable: true })
+      .mockResolvedValueOnce(modelResult([completeCall]))
+
+    await runAgentTurnWorker({ ...workerParams(ctx), userPrompt: "Is this document valid?" })
+
+    expect(vi.mocked(streamOpenAI).mock.calls.map(([call]) => call.apiKey)).toEqual(["key-1", "key-2"])
+    expect(ctx.events.find((event) => event.type === "turn_finished")?.outcome).toBe("completed")
   })
 
   it("forces the native tool path for mutation requests", async () => {

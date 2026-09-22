@@ -109,7 +109,7 @@ describe("DocumentsPage PDF import", () => {
     mockCompleteImportReview.mockRejectedValueOnce(new Error("boom"))
     fireEvent.click(screen.getByText("Import as new draft"))
     await waitFor(() => {
-      expect(screen.getByText("boom")).toBeInTheDocument()
+      expect(screen.getByText("Could not import the document. Please try again.")).toBeInTheDocument()
     })
     // The dialog stays open for a retry instead of silently closing.
     expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument()

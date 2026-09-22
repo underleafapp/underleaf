@@ -9,6 +9,7 @@ import { parseImportItems, IMPORT_BLOCKS_JSON_SCHEMA, type ImportItem } from "@/
 import type { Logger } from "./utils/logger"
 import type { AiEnv, ApiEnv } from "./types/environment"
 import { getLogger } from "./types/context"
+import { BLOCKS_PROMPT } from "./ocr-blocks-prompt"
 
 type Env = ApiEnv & AiEnv
 
@@ -17,6 +18,22 @@ interface VisionResult {
   retryable?: boolean
   error?: string
   usage?: number
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function readGeminiText(value: unknown): string {
+  if (!isRecord(value) || !Array.isArray(value.candidates)) return ""
+  const candidate = value.candidates[0]
+  if (!isRecord(candidate) || !isRecord(candidate.content) || !Array.isArray(candidate.content.parts)) return ""
+  const part = candidate.content.parts[0]
+  return isRecord(part) && typeof part.text === "string" ? part.text.trim() : ""
+}
+
+function providerFailure(provider: "Gemini" | "OpenAI", status?: number): string {
+  return status === undefined ? `${provider} request failed` : `${provider} request failed (${status})`
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -51,28 +68,6 @@ const PDF_MAX_TOKENS = 8192
 const OCR_ESTIMATE_IMAGE = 400
 const OCR_ESTIMATE_PDF = 9_000
 const OCR_ESTIMATE_BLOCKS = 12_000
-
-/**
- * Blocks mode prompt: reconstruct the page as an import-model JSON array.
- * The client stamps page numbers and engine; the model only describes kinds.
- */
-const BLOCKS_PROMPT = `You are a document reconstruction engine. Analyze the page image and return ONLY a JSON array describing its structure. Each element is an object with a "kind" field. Supported kinds:
-
-- {"kind":"heading","level":1,"text":"..."} — a section heading. "level" is 1 for the largest titles, up to 6 for the smallest.
-- {"kind":"paragraph","text":"..."} — normal prose. Plain text, no markdown syntax.
-- {"kind":"list","ordered":true,"start":3,"items":["...","..."]} — a bullet (ordered:false) or numbered (ordered:true) list. Always include "start" (use 1 when there is no printed start number). One list block per contiguous run.
-- {"kind":"table","headers":["..."],"rows":[["...","..."]]} — a table. Always include "headers" (use [] if there is no header row); every row must have exactly the same number of cells. Extract cell text faithfully.
-- {"kind":"math","expression":"...","display":true} — an equation, written as a single-line LaTeX expression (e.g. \\frac{a}{b}, x^2, \\int_0^1 x\\,dx). Never use multi-line environments (align, cases, split) or "\\\\" row breaks.
-- {"kind":"code","code":"...","language":"python"} — a code listing. Always include "language" (use an empty string when unknown).
-- {"kind":"blockquote","text":"..."} — a quoted passage.
-- {"kind":"hr"} — a horizontal rule.
-
-Rules:
-- Extract ALL text faithfully, in reading order, exactly as written.
-- Preserve heading hierarchy using "level".
-- Do not invent content, headings, or rows.
-- A page with no content returns an empty array.
-- Respond with ONLY the JSON array — no markdown fences, no labels, no explanations.`
 
 function splitKeys(value: string | undefined, single: string | undefined): string[] {
   return typeof value === "string"
@@ -120,22 +115,14 @@ async function tryGemini(
     )
 
     if (!res.ok) {
-      const bodyText = await res.text()
-      return { retryable: res.status === 429 || res.status >= 500, error: bodyText }
+      return { retryable: res.status === 429 || res.status >= 500, error: providerFailure("Gemini", res.status) }
     }
 
-    const data = await res.json() as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>
-        }
-      }>
-    }
-
-    const extracted = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? ""
+    const data: unknown = await res.json()
+    const extracted = readGeminiText(data)
     return { text: extracted }
-  } catch (err) {
-    return { retryable: true, error: err instanceof Error ? err.message : String(err) }
+  } catch {
+    return { retryable: true, error: providerFailure("Gemini") }
   }
 }
 
@@ -180,8 +167,8 @@ async function tryOpenAI(
     })
     const extracted = completion.choices[0]?.message?.content?.trim() ?? ""
     return { text: extracted, usage: completion.usage?.total_tokens }
-  } catch (err) {
-    return { retryable: true, error: err instanceof Error ? err.message : String(err) }
+  } catch {
+    return { retryable: true, error: providerFailure("OpenAI") }
   }
 }
 
@@ -270,7 +257,7 @@ async function handleBlocksMode(
         reservation = await reserveBudget(env, userPlan, userId, OCR_ESTIMATE_BLOCKS)
       } catch (err) {
         logger.error("OCR budget reservation failed", { error: err })
-        return json({ error: "OCR service error", detail: err instanceof Error ? err.message : String(err) }, 500, cors)
+        return json({ error: "OCR service error" }, 500, cors)
       }
 
       if (reservation.failure) {
@@ -336,7 +323,7 @@ async function handleBlocksMode(
     }
   }
 
-  return json({ error: "AI returned invalid block data", detail: lastError }, 422, cors)
+  return json({ error: "AI returned invalid block data" }, 422, cors)
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
@@ -455,9 +442,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     try {
       reservation = await reserveBudget(env, userPlan, userId, estimate)
     } catch (err) {
-      const error = err instanceof Error ? err.message : String(err)
       logger.error("OCR budget reservation failed", { error: err })
-      return json({ error: "OCR service error", detail: error }, 500, cors)
+      return json({ error: "OCR service error" }, 500, cors)
     }
 
     if (reservation.failure) {
@@ -503,5 +489,5 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     await releaseBudget(env, reservation, userPlan, userId, estimate).catch(() => {})
   }
 
-  return json({ error: "OCR service error", detail: lastError }, 502, cors)
+  return json({ error: "OCR service error" }, 502, cors)
 }

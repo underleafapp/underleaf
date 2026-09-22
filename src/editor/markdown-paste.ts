@@ -1,7 +1,7 @@
 import type { ClipboardEvent } from "react"
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
-import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "./markdown-paste-heuristics"
+import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "./markdown-paste-heuristics"
 
 function hasFiles(clipboard: DataTransfer): boolean {
   return clipboard.files.length > 0 || Array.from(clipboard.items).some((item) => item.kind === "file")
@@ -57,6 +57,31 @@ function hasPreservableRichHtml(html: string, plainText = ""): boolean {
 
   // A styled wrapper may carry a mark even when no semantic tag is present.
   return /\bstyle\s*=\s*["'][^"']*\b(?:background(?:-color)?|color|font-(?:family|size|style|weight)|text-decoration)\s*:/i.test(value)
+}
+
+/**
+ * ChatGPT and other MathJax/KaTeX renderers put the visible glyphs and the
+ * TeX annotation in the same clipboard HTML. That HTML is not one of the
+ * semantic tags handled by the native Plate paste path, so detect it before
+ * the first await lets this capture handler claim the event synchronously.
+ */
+function hasClipboardMathMarkup(html: string): boolean {
+  return (
+    /<\s*(?:math|mjx-container)\b/i.test(html) ||
+    /<\s*annotation\b[^>]*application\/(?:x-)?(?:tex|latex)/i.test(html) ||
+    /\bclass\s*=\s*["'][^"']*(?:\bkatex(?:[- ]|["'])|\bmjx-container\b|\bmath[-_ ]?(?:inline|display|block)\b)[^"']*["']/i.test(html) ||
+    /\bdata-(?:math|latex|tex|formula)\s*=/i.test(html)
+  )
+}
+
+function clipboardHtmlTextFallback(html: string): string {
+  if (!html || typeof DOMParser !== "function") return ""
+  try {
+    const parsed = new DOMParser().parseFromString(html, "text/html")
+    return normalizePastedMathArtifacts(parsed.body?.textContent ?? "")
+  } catch {
+    return ""
+  }
 }
 
 function sourceContextType(editor: PlateEditor): string | null {
@@ -204,9 +229,59 @@ export async function handleMarkdownPaste(
   const html = getClipboardData(clipboard, "text/html")
   const hasExplicitMarkdown = Array.from(clipboard.types).some((type) => isClipboardType(type, "text/markdown"))
   const explicitMarkdown = hasExplicitMarkdown ? getClipboardData(clipboard, "text/markdown") : ""
-  const text = explicitMarkdown || getClipboardData(clipboard, "text/plain")
+  const rawText = explicitMarkdown || getClipboardData(clipboard, "text/plain")
+  const text = normalizePastedMathArtifacts(rawText)
+  const hasMathHtml = !hasExplicitMarkdown && hasClipboardMathMarkup(html)
+
+  // Claim MathJax/KaTeX clipboard content synchronously. The codec is loaded
+  // lazily below, but allowing the browser's native paste to run while that
+  // import is pending would insert the duplicate visible/annotation text.
+  if (hasMathHtml) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
   // Preserve semantic HTML whenever available. Browsers add HTML wrappers
   // around ordinary source text, so that alone must not suppress conversion.
+  if (!text && !hasMathHtml) return false
+
+  if (hasMathHtml) {
+    const targetSelection = editor.selection?.anchor && editor.selection.focus
+      ? {
+          anchor: { ...editor.selection.anchor },
+          focus: { ...editor.selection.focus },
+        }
+      : null
+    let nodes: Value | null = null
+    try {
+      const { htmlToPlateClipboardValue } = await import("@/editor/export/html")
+      nodes = htmlToPlateClipboardValue(html, editorIds(editor))
+    } catch {
+      nodes = null
+    }
+    if (!nodes || nodes.length === 0) {
+      // The event is already owned by this handler. Preserve the available
+      // plain-text flavor rather than losing a paste when an unusual HTML
+      // math wrapper cannot be decoded.
+      insertLiteral(editor, text || clipboardHtmlTextFallback(html))
+      return true
+    }
+    try {
+      if (draftId) {
+        await (await import("@/editor/export/markdown")).PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
+      }
+      editor.tf.withoutNormalizing(() => {
+        const at = insertionSelection(editor, targetSelection) ?? undefined
+        if (at) editor.tf.insertNodes(nodes as Value, { at, select: true })
+        else editor.tf.insertNodes(nodes as Value, { select: true })
+      })
+      return true
+    } catch {
+      insertLiteral(editor, text || clipboardHtmlTextFallback(html))
+      return true
+    }
+  }
+
   if (!text || (hasPreservableRichHtml(html, text) && !hasExplicitMarkdown)) return false
 
   const markdown = explicitMarkdown || text

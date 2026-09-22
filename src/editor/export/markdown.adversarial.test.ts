@@ -16,7 +16,7 @@ vi.mock("@platejs/math", async () => {
 })
 
 import { handleMarkdownPaste } from "../markdown-paste"
-import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "../markdown-paste-heuristics"
+import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "../markdown-paste-heuristics"
 import { markdownPasteToPlateValue, markdownToPlateValue } from "./markdown"
 import { htmlToPlateValue } from "./html"
 
@@ -190,6 +190,12 @@ const noTruncationCases = [
 ] as const
 
 describe("Markdown codec adversarial inputs", () => {
+  it("does not tokenize custom tags inside fenced source while repairing duplicated fractions outside", () => {
+    const fenced = "```tsx\nconst preview = <underleaf-mermaid />\n```"
+    expect(normalizePastedMathArtifacts(fenced)).toBe(fenced)
+    expect(normalizePastedMathArtifacts("10/11\\frac{10}{11}")).toBe("$\\frac{10}{11}$")
+  })
+
   it.each(noTruncationCases)("does not truncate $name", ({ markdown, marker }) => {
     const value = markdownToPlateValue(markdown)
     expect(flattenText(value)).toContain(marker)

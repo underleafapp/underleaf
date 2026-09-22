@@ -115,7 +115,7 @@ describe("AgentChat pre-turn snapshot capture", () => {
 
     // Turn should still dispatch the HTTP request despite snapshot failure
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-    expect(await screen.findByRole("alert")).toHaveTextContent("AI budget exhausted.")
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your AI usage limit has been reached. Please try again later.")
   })
 
   it("skips snapshot capture when document has no id", async () => {

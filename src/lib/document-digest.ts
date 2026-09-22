@@ -1,4 +1,3 @@
-import type { Value } from "platejs"
 import type { PublishingSettings, VariableDefinition } from "@/contracts/document/schema"
 import { computePersistedDocumentDigest } from "@/editor/document/persistence-semantics"
 
@@ -7,9 +6,9 @@ import { computePersistedDocumentDigest } from "@/editor/document/persistence-se
  * name stable avoids forcing editor and agent consumers to migrate together.
  */
 export function computeDocumentDigest(state: {
-  content: Value
+  content: unknown
   title: string
-  publishing: PublishingSettings
+  publishing: PublishingSettings | Record<string, unknown>
   variables: VariableDefinition[]
 }): string {
   return computePersistedDocumentDigest(state)

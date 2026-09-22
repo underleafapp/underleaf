@@ -35,8 +35,11 @@ export function escapeTypst(text: string): string {
       out += "\\/"
       continue
     }
-    if (char === "=" && (i === 0 || sanitized[i - 1] === "\n")) {
-      out += "\\="
+    // At the start of a markup line these are Typst heading/list markers.
+    // Escape them in ordinary editor text so a soft return cannot turn text
+    // such as "- pending" into a list item during PDF export.
+    if ((char === "=" || char === "-" || char === "+") && (i === 0 || sanitized[i - 1] === "\n")) {
+      out += "\\" + char
       continue
     }
     out += SPECIAL_CHARS.has(char) ? "\\" + char : char

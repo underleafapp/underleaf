@@ -12,6 +12,8 @@ export interface AgentMessagePart {
   result?: unknown
   input?: Record<string, unknown>
   output?: unknown
+  /** Legacy provider result field retained while contexts are migrated. */
+  response?: unknown
   toolCallId?: string
   url?: string
   contentType?: string

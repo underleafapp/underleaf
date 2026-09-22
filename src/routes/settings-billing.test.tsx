@@ -67,7 +67,7 @@ describe("Billing section", () => {
     fireEvent.click(harness.getSectionNavButtons()[3])
     await userEvent.click(screen.getByRole("button", { name: /start free trial/i }))
     await waitFor(() => {
-      expect(harness.toast.error).toHaveBeenCalledWith("no price found")
+      expect(harness.toast.error).toHaveBeenCalledWith("Failed to start checkout. Please try again.")
     })
   })
 
@@ -77,7 +77,7 @@ describe("Billing section", () => {
     harness.renderPage()
     await userEvent.click(screen.getByRole("button", { name: /manage/i }))
     await waitFor(() => {
-      expect(harness.toast.error).toHaveBeenCalledWith("no customer")
+      expect(harness.toast.error).toHaveBeenCalledWith("Failed to open subscription management. Please try again.")
       expect(harness.captureSentryException).toHaveBeenCalledWith(
         expect.any(Error),
         expect.objectContaining({ context: "settingsAccountPortal" }),

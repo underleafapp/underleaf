@@ -250,7 +250,7 @@ export const EditorBlocksNav = memo(function EditorBlocksNav(props: EditorBlocks
   // Keep the static fallback useful for isolated renderers/tests that provide
   // a minimal editor object, while real Plate editors subscribe to versioned
   // editor changes instead of relying on children array identity.
-  if (typeof (props.editor as unknown as { api?: unknown }).api === 'object') {
+  if (typeof props.editor.api === 'object') {
     return <LiveEditorBlocksNav {...props} />
   }
   return <EditorBlocksNavStatic {...props} />

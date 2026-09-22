@@ -16,6 +16,9 @@ import {
 } from "@/components/feature-boundary"
 import { useAuth } from "@/lib/auth"
 import { logger } from "@/lib/client-logger"
+import { CompileError } from "@/lib/compile-errors"
+import type { Value } from "platejs"
+import { toast } from "sonner"
 
 const loadPdfViewer = () =>
   import("@/components/pdf-viewer").then((m) => ({ default: m.PdfViewer }))
@@ -44,20 +47,18 @@ function PreviewRoute() {
 interface PreviewError {
   heading: string
   message: string
-  detail?: string
 }
 
 function formatError(err: unknown): PreviewError {
-  if (err && typeof err === "object" && "name" in err && err.name === "CompileError") {
-    const compileError = err as { message?: string; details?: string }
+  if (err instanceof CompileError) {
     return {
       heading: "Compilation failed",
-      message: compileError.message ?? "Compilation failed",
-      detail: compileError.details,
+      message: err.kind === "validation" || err.kind === "typst"
+        ? "Check the document content and try again."
+        : "The PDF could not be generated. Please try again.",
     }
   }
-  const message = err instanceof Error ? err.message : String(err)
-  return { heading: "Failed to load preview", message }
+  return { heading: "Failed to load preview", message: "The preview could not be opened. Please try again." }
 }
 
 export function PreviewPage({ draftId }: { draftId?: string }) {
@@ -83,8 +84,15 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
   }, [])
 
   useEffect(() => {
+    setPdfUrl(null)
+    pdfBytesRef.current = null
+    if (urlRef.current) {
+      URL.revokeObjectURL(urlRef.current)
+      urlRef.current = null
+    }
+    setTitle("")
+    document.title = DEFAULT_PAGE_TITLE
     if (!draftId) {
-      document.title = DEFAULT_PAGE_TITLE
       setBusy(null)
       setError({
         heading: "No document specified",
@@ -97,16 +105,6 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
     const controller = new AbortController()
     setBusy("loading")
     setError(null)
-    setTitle("")
-    setPdfUrl(null)
-    // A failed replacement preview must not leave the previously opened
-    // document's title in the browser tab.
-    document.title = DEFAULT_PAGE_TITLE
-    pdfBytesRef.current = null
-    if (urlRef.current) {
-      URL.revokeObjectURL(urlRef.current)
-      urlRef.current = null
-    }
 
     ;(async () => {
       try {
@@ -122,7 +120,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
         if (v2Result.ok) {
           setBusy("compiling")
-          const res = await compilePlateToPdf(v2Result.document.content as never, {
+          const res = await compilePlateToPdf(v2Result.document.content as Value, {
             publishing: v2Result.document.publishing,
             variables: v2Result.document.variables,
           }, controller.signal)
@@ -140,11 +138,11 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
           setBusy(null)
           setError({
             heading: "Document not found",
-            message: `No document with id “${draftId}” was found. It may have been deleted, or you may not have access to it.`,
+            message: "The document may have been deleted, or you may not have access to it.",
           })
           return
         } else {
-          throw new Error(v2Result.reason === "network" ? v2Result.message : "Failed to load document")
+          throw new Error("Failed to load document")
         }
 
         const blob = new Blob([pdfBytes], { type: "application/pdf" })
@@ -157,8 +155,8 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
         setBusy(null)
       } catch (err) {
         if (cancelled) return
-        if (err && typeof err === "object" && "name" in err && err.name === "CompileError") {
-          void import("@/lib/report-compile").then(({ reportCompileError }) => reportCompileError(err as Parameters<typeof reportCompileError>[0]))
+        if (err instanceof CompileError) {
+          void import("@/lib/report-compile").then(({ reportCompileError }) => reportCompileError(err))
         } else {
           logger.error("[preview] failed to load or compile draft", { error: err instanceof Error ? err.message : String(err) })
           void import("@/lib/sentry").then(({ captureSentryException }) => captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "preview" }))
@@ -192,8 +190,14 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
     }
     if (!pdfBytesRef.current) return
     const blob = new Blob([pdfBytesRef.current], { type: "application/pdf" })
-    void import("@/lib/file-download").then(({ downloadBlob }) => downloadBlob(blob, `${title.replace(/\s+/g, "_") || "document"}.pdf`))
-    void import("@/lib/analytics").then(({ Analytics }) => Analytics.previewFullSizeDownloaded())
+    void import("@/lib/file-download")
+      .then(({ downloadBlob }) => {
+        downloadBlob(blob, `${title.replace(/\s+/g, "_") || "document"}.pdf`)
+        void import("@/lib/analytics")
+          .then(({ Analytics }) => Analytics.previewFullSizeDownloaded())
+          .catch(() => undefined)
+      })
+      .catch(() => toast.error("Could not download the PDF. Please try again."))
   }
 
   const zoomIn = () => {
@@ -282,11 +286,6 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
               <WarningCircleIcon className="size-10 text-muted-foreground" />
               <p className="text-sm font-medium text-foreground">{error.heading}</p>
               <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">{error.message}</p>
-              {error.detail && (
-                <pre className="w-full max-h-48 overflow-auto text-left text-[11px] leading-relaxed font-mono text-muted-foreground bg-muted/30 border border-border/50 rounded-lg p-3 whitespace-pre-wrap break-words">
-                  {error.detail}
-                </pre>
-              )}
               <div className="mt-2 flex items-center gap-2">
                 {draftId && (
                   <Button

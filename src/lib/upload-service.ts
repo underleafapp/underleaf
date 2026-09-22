@@ -12,6 +12,16 @@ export interface UploadResult {
   key: string
 }
 
+function parseUploadResult(value: unknown): UploadResult | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const body = value as Record<string, unknown>
+  return typeof body.url === "string" && body.url.length > 0
+    && typeof body.contentType === "string" && body.contentType.length > 0
+    && typeof body.key === "string" && body.key.length > 0
+    ? { url: body.url, contentType: body.contentType, key: body.key }
+    : null
+}
+
 export interface UploadOptions {
   type: UploadType
   signal?: AbortSignal
@@ -142,6 +152,17 @@ async function putWithProgress(
   }
 
   return new Promise((resolve, reject) => {
+    let settled = false
+    const succeed = (response: Response) => {
+      if (settled) return
+      settled = true
+      resolve(response)
+    }
+    const fail = (error: unknown) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
     const xhr = new XMLHttpRequest()
     xhr.open("PUT", url)
     xhr.timeout = timeoutMs
@@ -158,21 +179,33 @@ async function putWithProgress(
     }
 
     xhr.onload = () => {
-      const resp = new Response(xhr.responseText, {
-        status: xhr.status,
-        statusText: xhr.statusText,
-        headers: { "Content-Type": xhr.getResponseHeader("Content-Type") ?? "" },
-      })
-      resolve(resp)
+      // XHR uses status 0 when the request never received an HTTP response
+      // (for example a DNS failure or a blocked CORS request). `Response`
+      // rejects status 0, so handle it before constructing the wrapper or the
+      // callback would throw and leave the upload promise pending forever.
+      if (xhr.status === 0) {
+        fail(new UploadError("Network error"))
+        return
+      }
+      try {
+        const resp = new Response(xhr.responseText, {
+          status: xhr.status,
+          statusText: xhr.statusText,
+          headers: { "Content-Type": xhr.getResponseHeader("Content-Type") ?? "" },
+        })
+        succeed(resp)
+      } catch (error) {
+        fail(new UploadError("Upload response could not be read", xhr.status, error))
+      }
     }
 
-    xhr.onerror = () => reject(new UploadError("Network error"))
-    xhr.onabort = () => reject(new DOMException("Upload aborted", "AbortError"))
-    xhr.ontimeout = () => reject(new UploadError(`Upload timed out after ${timeoutMs / 1000}s`))
+    xhr.onerror = () => fail(new UploadError("Network error"))
+    xhr.onabort = () => fail(new DOMException("Upload aborted", "AbortError"))
+    xhr.ontimeout = () => fail(new UploadError(`Upload timed out after ${timeoutMs / 1000}s`))
 
     if (signal) {
       if (signal.aborted) {
-        reject(new DOMException("Upload aborted", "AbortError"))
+        fail(new DOMException("Upload aborted", "AbortError"))
         return
       }
       signal.addEventListener("abort", () => xhr.abort(), { once: true })
@@ -215,14 +248,22 @@ export async function uploadBlob(
   if (!res.ok) {
     let errorMessage = `Failed to upload file (${res.status})`
     try {
-      const body = await res.json() as Record<string, unknown>
-      if (body.error) errorMessage = String(body.error)
+      const body: unknown = await res.json()
+      if (body && typeof body === "object" && !Array.isArray(body)) {
+        const record = body as Record<string, unknown>
+        if (typeof record.error === "string") errorMessage = record.error
+      }
     } catch {}
     throw new UploadError(errorMessage, res.status)
   }
 
-  const data = await res.json() as UploadResult
-  if (!data.url || typeof data.url !== "string") {
+  let data: UploadResult | null
+  try {
+    data = parseUploadResult(await res.json())
+  } catch (error) {
+    throw new UploadError("Upload returned an invalid response", res.status, error)
+  }
+  if (!data) {
     throw new UploadError("Upload succeeded but no URL returned")
   }
 

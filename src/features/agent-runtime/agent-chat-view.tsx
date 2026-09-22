@@ -11,17 +11,7 @@ import { toast } from "sonner"
 import type { AgentChatMessage } from "@/components/agent-controller"
 import type { UseAgentQueueReturn } from "@/hooks/use-agent-queue"
 import { scopeAgentMessage, type AgentRuntimeResult } from "./runtime-types"
-
-function friendlyError(code: string | undefined, message: string | undefined): string {
-  if (code === "ACCOUNT_REQUIRED") return "Sign in to use the AI agent."
-  if (code === "SESSION_BUSY") return "This chat is still finishing another turn. You can queue one message below."
-  if (code === "BUDGET_EXHAUSTED") return message || "Your AI usage limit has been reached. Please try again later."
-  if (code === "DOCUMENT_CONFLICT" || code === "STALE_DOCUMENT") return "The document changed while the agent was working. Review the result before trying again."
-  if (code === "TURN_STATE_UNAVAILABLE") return "The agent connection was interrupted. Your message is preserved; retry when ready."
-  if (code === "MODEL_TIMEOUT") return "The AI provider timed out. Your message is preserved; retry when ready."
-  if (code === "MODEL_UNAVAILABLE") return "The AI provider is temporarily unavailable. Your message is preserved; retry when ready."
-  return message || "The agent request failed. Your message is preserved; retry when ready."
-}
+import { friendlyAgentError } from "@/lib/agent-errors"
 
 export interface AgentChatViewProps {
   runtime: AgentRuntimeResult
@@ -67,7 +57,7 @@ export function AgentChatView({ runtime, queue, user, reasoningEffort, onReasoni
       {state.phase === "waiting_continue" && state.activeContinuation && <div className="flex items-center gap-2 rounded-md border border-border/80 bg-muted/40 p-2"><span className="text-xs text-muted-foreground">The agent can continue refining this document.</span><Button variant="default" size="xs" onClick={runtime.continueTurn}>Continue</Button></div>}
       {conflictState && <div className="flex flex-col gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200"><div className="flex items-center gap-2 font-medium"><WarningCircleIcon className="size-4 text-amber-600 dark:text-amber-400" />The document changed while the AI was working.</div><div className="flex items-center gap-2 pt-1"><Button variant="default" size="xs" onClick={runtime.handleApplyConflict}>Apply AI result anyway</Button><Button variant="outline" size="xs" onClick={runtime.handleDiscardConflict}>Discard AI result</Button></div></div>}
       {(compileRetryNeeded || state.error) && state.activeTurnId && sessionId && <Button variant="outline" size="xs" onClick={retryTurn}>{compileRetryNeeded ? "Retry PDF verification" : "Reload turn"}</Button>}
-      {state.error && <p role="alert" className="text-xs text-destructive">{friendlyError(state.error.code, state.error.message)}</p>}
+      {state.error && <p role="alert" className="text-xs text-destructive">{friendlyAgentError(state.error.code, state.error.message)}</p>}
     </div>
   )
 

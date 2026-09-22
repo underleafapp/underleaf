@@ -6,43 +6,37 @@
       "maxLines": 635
     },
     "functions/api/agent/run-agent.ts": {
-      "maxLines": 1016
+      "maxLines": 1001
     },
     "functions/api/agent/turns.ts": {
       "maxLines": 731
     },
-    "functions/api/ocr.ts": {
-      "maxLines": 507
-    },
     "src/components/agent-controller.ts": {
-      "maxLines": 591
+      "maxLines": 533
     },
     "src/components/chat-input.tsx": {
-      "maxLines": 637
+      "maxLines": 630
     },
     "src/components/document-editor-page.tsx": {
-      "maxLines": 717
-    },
-    "src/components/inline-ai.tsx": {
-      "maxLines": 652
+      "maxLines": 687
     },
     "src/components/ui/block-draggable.tsx": {
       "maxLines": 592
     },
     "src/components/ui/font-color-toolbar-button.tsx": {
-      "maxLines": 529
+      "maxLines": 525
     },
     "src/components/ui/table-node.tsx": {
       "maxLines": 1385
     },
     "src/features/document-workspace/blocks-panel.tsx": {
-      "maxLines": 667
+      "maxLines": 622
     },
     "src/features/exports/export-dialog.tsx": {
-      "maxLines": 885
+      "maxLines": 871
     },
     "src/hooks/use-agent-queue.ts": {
-      "maxLines": 727
+      "maxLines": 698
     },
     "src/lib/import-model.ts": {
       "maxLines": 572
@@ -59,28 +53,7 @@
       "rule": "src/lib -> src/components | src/routes | src/hooks | functions | electron"
     }
   ],
-  "sourcePolicyExceptions": [
-    {
-      "file": "src/components/document-editor-page.tsx",
-      "line": 183,
-      "rule": "renderer-generic-ipc"
-    },
-    {
-      "file": "src/components/document-editor-page.tsx",
-      "line": 199,
-      "rule": "renderer-generic-ipc"
-    },
-    {
-      "file": "src/components/document-editor-page.tsx",
-      "line": 544,
-      "rule": "renderer-generic-ipc"
-    },
-    {
-      "file": "src/components/document-editor-page.tsx",
-      "line": 546,
-      "rule": "renderer-generic-ipc"
-    }
-  ],
+  "sourcePolicyExceptions": [],
   "sourcePolicyCounts": {
     "electron/commands/code.ts": {
       "electron-raw-ipc-channel": 2
@@ -227,8 +200,8 @@
       "server-direct-storage-binding": 1
     },
     "src/editor/ai/transforms.ts": {
-      "browser-raw-fetch": 1,
-      "browser-get-api-url": 1
+      "browser-get-api-url": 1,
+      "browser-raw-fetch": 1
     },
     "src/lib/performance.ts": {
       "browser-raw-fetch": 1

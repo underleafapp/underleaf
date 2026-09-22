@@ -4,7 +4,7 @@ import * as React from 'react';
 
 import { formatCodeBlock, isLangSupported } from '@platejs/code-block';
 import { BracesIcon, Check, CheckIcon, CopyIcon, PlayIcon } from "@/components/ui/icons";
-import { type TCodeBlockElement, type TCodeSyntaxLeaf, NodeApi } from 'platejs';
+import { type TCodeBlockElement, type TCodeSyntaxLeaf } from 'platejs';
 import {
   type PlateElementProps,
   type PlateLeafProps,
@@ -37,6 +37,7 @@ import { isDesktop } from '@/lib/desktop-env';
 import { useCodeRun } from '@/components/code-run-context';
 import { useDocumentStore } from '@/editor/document/store';
 import { getRunner } from '@/lib/code-runners';
+import { codeBlockContent, codeBlockLanguage } from './code-block-content';
 
 type CodeBlockElementProps = PlateElementProps<TCodeBlockElement> & {
   showLanguageLabel?: boolean;
@@ -49,6 +50,7 @@ export function CodeBlockElement({
   const { editor, element } = props;
   const runCode = useCodeRun();
   const draftId = useDocumentStore((state) => state.id);
+  const code = codeBlockContent(element);
   const canRun = isDesktop() && runCode && draftId !== '' && typeof element.id === 'string' && typeof element.lang === 'string' && Boolean(getRunner(element.lang));
 
   return (
@@ -78,7 +80,7 @@ export function CodeBlockElement({
               size="icon"
               variant="ghost"
               className="size-5.5 text-xs"
-              onClick={() => runCode({ draftId, blockId: element.id as string, code: NodeApi.string(element), language: element.lang as string })}
+              onClick={() => runCode({ draftId, blockId: element.id as string, code, language: element.lang as string })}
               title="Run code"
               aria-label="Run code"
             >
@@ -92,7 +94,7 @@ export function CodeBlockElement({
             size="icon"
             variant="ghost"
             className="size-5.5 gap-1 text-muted-foreground text-xs"
-            value={() => NodeApi.string(element)}
+            value={code}
           />
         </div>
 
@@ -115,7 +117,7 @@ function CodeBlockCombobox({
   const element = useElement<TCodeBlockElement>();
   // Code blocks without an explicit language use the plugin's auto-detection
   // default. Keep the control in sync with that effective language.
-  const value = element.lang?.trim() || 'auto';
+  const value = codeBlockLanguage(element.lang);
   const [searchValue, setSearchValue] = React.useState('');
 
   const items = React.useMemo(

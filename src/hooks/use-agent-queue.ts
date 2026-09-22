@@ -1,69 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { getApiUrl } from "@/lib/api-url"
+import { getApiCredentials, getApiUrl } from "@/lib/api-url"
 import type {
   CanonicalAttachment,
   QueuedSubmission,
   TurnSteer,
   AgentReasoningEffort,
 } from "@/contracts/agent/protocol"
-
-export type AgentQueueTurnPhase = "idle" | "queued" | "running" | "waiting_user" | "waiting_compile" | "waiting_continue" | "committing" | "completed" | "failed" | "cancelled"
+import {
+  agentQueueDeleteResponseSchema,
+  agentQueueListResponseSchema,
+  agentQueueReorderResponseSchema,
+  agentQueueSubmissionResponseSchema,
+  agentSteerResponseSchema,
+} from "@/contracts/agent/protocol"
+import { friendlyAgentError } from "@/lib/agent-errors"
+import type { AgentQueueTurnPhase, UseAgentQueueOptions, UseAgentQueueReturn } from "./agent-queue-types"
+export type { AgentQueueTurnPhase, UseAgentQueueOptions, UseAgentQueueReturn } from "./agent-queue-types"
 
 const FOLLOWUP_MODE_KEY = "underleaf:agent:followup-mode"
 
-export interface UseAgentQueueOptions {
-  sessionId: string | null
-  draftId: string | null
-  effectiveUserId?: string
-  activeTurnId: string | null
-  turnPhase: AgentQueueTurnPhase
-  hasDocumentConflict: boolean
-  isExistingSession?: boolean
-  onStartQueuedTurn: (submissionId?: string) => Promise<boolean>
-}
-
-export interface UseAgentQueueReturn {
-  submissions: QueuedSubmission[]
-  queueRevision: number
-  isLoading: boolean
-  isPromoting: boolean
-  isDrainingPaused: boolean
-  pauseReason: "conflict" | "turn_failed" | "turn_cancelled" | null
-  lastFollowUpMode: "queue" | "steer"
-  pendingSteers: TurnSteer[]
-  lastRemovedItem: QueuedSubmission | null
-  fetchQueue: () => Promise<void>
-  enqueue: (
-    text: string,
-    attachments?: CanonicalAttachment[],
-    modelPreference?: string,
-    reasoningEffort?: AgentReasoningEffort,
-  ) => Promise<{ ok: boolean; submission?: QueuedSubmission; error?: string }>
-  editSubmission: (
-    submissionId: string,
-    updates: {
-      message?: string
-      attachments?: CanonicalAttachment[]
-      modelPreference?: string
-      reasoningEffort?: AgentReasoningEffort
-    },
-  ) => Promise<boolean>
-  removeSubmission: (submissionId: string) => Promise<boolean>
-  restoreSubmission: (submissionId: string) => Promise<boolean>
-  reorderSubmissions: (orderedSubmissionIds: string[]) => Promise<boolean>
-  steerActiveTurn: (
-    input: string,
-    attachments?: CanonicalAttachment[],
-  ) => Promise<{
-    ok: boolean
-    error?: string
-    rejectionReason?: "TURN_ALREADY_TERMINAL" | "NO_ACTIVE_TURN"
-    steer?: TurnSteer
-  }>
-  setLastFollowUpMode: (mode: "queue" | "steer") => void
-  promoteNext: (submissionId?: string, force?: boolean) => Promise<boolean>
-  resumeDraining: () => void
-  markSteerApplied: (steerId: string) => void
+function queueRequestError(status?: number, fallback = "The queue request failed. Please try again."): string {
+  if (status === 401) return friendlyAgentError("ACCOUNT_REQUIRED")
+  if (status === 409) return "The queue changed in another tab. Refresh the conversation and try again."
+  if (status !== undefined && status >= 500) return "The agent queue is temporarily unavailable. Please try again."
+  return fallback
 }
 
 export function useAgentQueue({
@@ -149,7 +109,7 @@ export function useAgentQueue({
     try {
       setIsLoading(true)
       const res = await fetch(getApiUrl(`/api/sessions/${sessionId}/queue`), {
-        credentials: "same-origin",
+        credentials: getApiCredentials(),
         headers: effectiveUserId ? { "x-user-id": effectiveUserId } : {},
       })
 
@@ -162,12 +122,11 @@ export function useAgentQueue({
         return
       }
 
-      const data = (await res.json()) as { queueRevision: number; submissions: QueuedSubmission[] }
+      const parsed = agentQueueListResponseSchema.safeParse(await res.json().catch(() => null))
       if (!isCurrent()) return
-      if (typeof data.queueRevision === "number" && Array.isArray(data.submissions)) {
-        setSubmissions(data.submissions)
-        setQueueRevision(data.queueRevision)
-      }
+      if (!parsed.success) return
+      setSubmissions(parsed.data.submissions)
+      setQueueRevision(parsed.data.queueRevision)
     } catch (err) {
       if (isCurrent()) console.warn("Failed to fetch agent queue:", err)
     } finally {
@@ -279,7 +238,7 @@ export function useAgentQueue({
       try {
         const res = await fetch(getApiUrl(`/api/sessions/${sessionId}/queue`), {
           method: "POST",
-          credentials: "same-origin",
+          credentials: getApiCredentials(),
           headers: {
             "Content-Type": "application/json",
             ...(effectiveUserId ? { "x-user-id": effectiveUserId } : {}),
@@ -295,31 +254,29 @@ export function useAgentQueue({
 
         if (!isCurrent()) return { ok: false, error: "Conversation changed" }
         if (!res.ok) {
-          const errData = (await res.json().catch(() => ({}))) as { error?: string }
           // Revert optimistic update
           if (!isCurrent()) return { ok: false, error: "Conversation changed" }
           setSubmissions((prev) => prev.filter((item) => item.clientMessageId !== clientMessageId))
-          return { ok: false, error: errData.error || "Failed to enqueue submission" }
+          return { ok: false, error: queueRequestError(res.status, "Failed to enqueue submission. Please try again.") }
         }
 
-        const data = (await res.json().catch(() => ({}))) as {
-          submission?: QueuedSubmission
-          queueRevision?: number
-        }
+        const parsed = agentQueueSubmissionResponseSchema.safeParse(await res.json().catch(() => null))
         if (!isCurrent()) return { ok: false, error: "Conversation changed" }
-        const finalSubmission: QueuedSubmission = data?.submission ?? optimisticItem
+        if (!parsed.success) {
+          setSubmissions((prev) => prev.filter((item) => item.clientMessageId !== clientMessageId))
+          return { ok: false, error: "The queue returned an invalid response. Please try again." }
+        }
+        const finalSubmission: QueuedSubmission = parsed.data.submission
         setSubmissions((prev) =>
           prev.map((item) => (item.clientMessageId === clientMessageId ? finalSubmission : item)),
         )
-        if (typeof data?.queueRevision === "number") {
-          setQueueRevision(data.queueRevision)
-        }
+        setQueueRevision(parsed.data.queueRevision)
         notifyBroadcast()
         return { ok: true, submission: finalSubmission }
-      } catch (err) {
+      } catch {
         if (!isCurrent()) return { ok: false, error: "Conversation changed" }
         setSubmissions((prev) => prev.filter((item) => item.clientMessageId !== clientMessageId))
-        return { ok: false, error: String(err) }
+        return { ok: false, error: "Could not reach the agent queue. Check your connection and try again." }
       }
     },
     [effectiveUserId, notifyBroadcast, sessionId, submissions.length],
@@ -353,7 +310,7 @@ export function useAgentQueue({
       try {
         const res = await fetch(getApiUrl(`/api/sessions/${sessionId}/queue/${submissionId}`), {
           method: "PATCH",
-          credentials: "same-origin",
+          credentials: getApiCredentials(),
           headers: {
             "Content-Type": "application/json",
             ...(effectiveUserId ? { "x-user-id": effectiveUserId } : {}),
@@ -367,10 +324,14 @@ export function useAgentQueue({
           return false
         }
 
-        const data = (await res.json()) as { submission: QueuedSubmission; queueRevision: number }
+        const parsed = agentQueueSubmissionResponseSchema.safeParse(await res.json().catch(() => null))
         if (!isCurrent()) return false
-        setSubmissions((prev) => prev.map((item) => (item.id === submissionId ? data.submission : item)))
-        setQueueRevision(data.queueRevision)
+        if (!parsed.success) {
+          await fetchQueue()
+          return false
+        }
+        setSubmissions((prev) => prev.map((item) => (item.id === submissionId ? parsed.data.submission : item)))
+        setQueueRevision(parsed.data.queueRevision)
         notifyBroadcast()
         return true
       } catch {
@@ -402,24 +363,31 @@ export function useAgentQueue({
       try {
         const res = await fetch(getApiUrl(`/api/sessions/${sessionId}/queue/${submissionId}`), {
           method: "DELETE",
-          credentials: "same-origin",
+          credentials: getApiCredentials(),
           headers: effectiveUserId ? { "x-user-id": effectiveUserId } : {},
         })
 
         if (!isCurrent()) return false
         if (!res.ok) {
           await fetchQueue()
+          setLastRemovedItem(null)
           return false
         }
 
-        const data = (await res.json()) as { ok: boolean; queueRevision: number }
+        const parsed = agentQueueDeleteResponseSchema.safeParse(await res.json().catch(() => null))
         if (!isCurrent()) return false
-        setQueueRevision(data.queueRevision)
+        if (!parsed.success) {
+          await fetchQueue()
+          setLastRemovedItem(null)
+          return false
+        }
+        setQueueRevision(parsed.data.queueRevision)
         notifyBroadcast()
         return true
       } catch {
         if (!isCurrent()) return false
         await fetchQueue()
+        setLastRemovedItem(null)
         return false
       }
     },
@@ -448,21 +416,22 @@ export function useAgentQueue({
       try {
         const res = await fetch(getApiUrl(`/api/sessions/${sessionId}/queue/${submissionId}`), {
           method: "POST",
-          credentials: "same-origin",
+          credentials: getApiCredentials(),
           headers: effectiveUserId ? { "x-user-id": effectiveUserId } : {},
         })
 
         if (!isCurrent()) return false
         if (!res.ok) return false
 
-        const data = (await res.json()) as { ok: boolean; submission: QueuedSubmission; queueRevision: number }
+        const parsed = agentQueueSubmissionResponseSchema.safeParse(await res.json().catch(() => null))
         if (!isCurrent()) return false
+        if (!parsed.success) return false
         setSubmissions((prev) => {
-          const exists = prev.some((s) => s.id === data.submission.id)
+          const exists = prev.some((s) => s.id === parsed.data.submission.id)
           if (exists) return prev
-          return [...prev, data.submission].sort((a, b) => a.position - b.position)
+          return [...prev, parsed.data.submission].sort((a, b) => a.position - b.position)
         })
-        setQueueRevision(data.queueRevision)
+        setQueueRevision(parsed.data.queueRevision)
         if (lastRemovedItem?.id === submissionId) {
           setLastRemovedItem(null)
         }
@@ -510,7 +479,7 @@ export function useAgentQueue({
       try {
         const res = await fetch(getApiUrl(`/api/sessions/${sessionId}/queue/reorder`), {
           method: "POST",
-          credentials: "same-origin",
+          credentials: getApiCredentials(),
           headers: {
             "Content-Type": "application/json",
             ...(effectiveUserId ? { "x-user-id": effectiveUserId } : {}),
@@ -528,10 +497,14 @@ export function useAgentQueue({
           return false
         }
 
-        const data = (await res.json()) as { ok: boolean; queueRevision: number; submissions: QueuedSubmission[] }
+        const parsed = agentQueueReorderResponseSchema.safeParse(await res.json().catch(() => null))
         if (!isCurrent()) return false
-        setSubmissions(data.submissions)
-        setQueueRevision(data.queueRevision)
+        if (!parsed.success) {
+          await fetchQueue()
+          return false
+        }
+        setSubmissions(parsed.data.submissions)
+        setQueueRevision(parsed.data.queueRevision)
         notifyBroadcast()
         return true
       } catch {
@@ -569,7 +542,7 @@ export function useAgentQueue({
       try {
         const res = await fetch(getApiUrl(`/api/agent/${sessionId}/turns/${activeTurnId}/steer`), {
           method: "POST",
-          credentials: "same-origin",
+          credentials: getApiCredentials(),
           headers: {
             "Content-Type": "application/json",
             ...(effectiveUserId ? { "x-user-id": effectiveUserId } : {}),
@@ -584,26 +557,25 @@ export function useAgentQueue({
         if (!isCurrent()) return { ok: false, error: "Conversation changed" }
 
         if (res.status === 409) {
-          const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string }
           return {
             ok: false,
             rejectionReason: "TURN_ALREADY_TERMINAL",
-            error: data.error || "Turn already completed",
+            error: "Turn already finished. The message remains in the queue.",
           }
         }
 
         if (!res.ok) {
-          const data = (await res.json().catch(() => ({}))) as { error?: string }
-          return { ok: false, error: data.error || "Failed to submit steering instruction" }
+          return { ok: false, error: queueRequestError(res.status, "Failed to submit steering instruction. Please try again.") }
         }
 
-        const data = (await res.json()) as { steer: TurnSteer }
+        const parsed = agentSteerResponseSchema.safeParse(await res.json().catch(() => null))
         if (!isCurrent()) return { ok: false, error: "Conversation changed" }
-        setPendingSteers((prev) => [...prev, data.steer])
-        return { ok: true, steer: data.steer }
-      } catch (err) {
+        if (!parsed.success) return { ok: false, error: "The steering response was invalid. Please try again." }
+        setPendingSteers((prev) => [...prev, parsed.data.steer])
+        return { ok: true, steer: parsed.data.steer }
+      } catch {
         if (!isCurrent()) return { ok: false, error: "Conversation changed" }
-        return { ok: false, error: String(err) }
+        return { ok: false, error: "Could not reach the agent. Check your connection and try again." }
       }
     },
     [activeTurnId, effectiveUserId, sessionId],
@@ -661,8 +633,7 @@ export function useAgentQueue({
           return true
         }
         return false
-      } catch (err) {
-        console.error("Failed to promote queued submission:", err)
+      } catch {
         return false
       } finally {
         if (isCurrent()) {

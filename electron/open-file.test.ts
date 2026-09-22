@@ -7,6 +7,7 @@ function makeCtx(): CommandContext & {
   fs: {
     readFileText: Mock
     writeFileText: Mock
+    replaceFile: Mock
     listFileNames: Mock
     unlink: Mock
     rm: Mock
@@ -20,6 +21,7 @@ function makeCtx(): CommandContext & {
   const fs = {
     readFileText: vi.fn(),
     writeFileText: vi.fn(),
+    replaceFile: vi.fn(),
     listFileNames: vi.fn(),
     unlink: vi.fn(),
     rm: vi.fn(),

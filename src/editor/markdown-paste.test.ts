@@ -193,6 +193,41 @@ describe("handleMarkdownPaste", () => {
     )
   })
 
+  it("claims ChatGPT-style KaTeX HTML and avoids inserting duplicate annotation text", async () => {
+    const editor = makeEditor()
+    const html = `<h2>CNF rules</h2>
+      <p>Valid <span class="katex"><span class="katex-mathml"><math><semantics><annotation encoding="application/x-tex">\\boxed{A\\to BC}</annotation></semantics></math></span><span class="katex-html">A→BC</span></span></p>`
+    const event = pasteEvent("A→BC\\boxed{A\\to BC}", {
+      html,
+      types: ["text/plain", "text/html"],
+    })
+
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
+
+    const inserted = editor.insertNodes.mock.calls[0]?.[0] as Array<any>
+    expect(inserted).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "h2" }),
+    ]))
+    const paragraph = inserted.find((node) => node.type === "p")
+    expect(paragraph.children).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "inline_equation", texExpression: "\\boxed{A\\to BC}" }),
+    ]))
+    expect(JSON.stringify(inserted)).not.toContain("A→BC")
+    expect(event.preventDefault).toHaveBeenCalledTimes(1)
+    expect(event.stopPropagation).toHaveBeenCalledTimes(1)
+  })
+
+  it("preserves visible HTML text when a math annotation is malformed", async () => {
+    const editor = makeEditor()
+    const event = pasteEvent("", {
+      html: `<p><span class="katex"><math><span>A→BC</span></math></span></p>`,
+      types: ["text/html"],
+    })
+
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
+    expect(editor.insertText).toHaveBeenCalledWith("A→BC", expect.objectContaining({ at: expect.anything() }))
+  })
+
   it("handles nested code blocks by detecting source context via editor.api.above", async () => {
     const editor = makeEditor("p")
     editor.api = {
@@ -209,7 +244,7 @@ describe("handleMarkdownPaste", () => {
   })
 
   it("permits structured markdown with single-hyphen tables, single-line math, and underleaf tags", async () => {
-    const { isClearlyStructuredMarkdown, hasUnsafeMarkdownPasteSyntax } = await import("./markdown-paste-heuristics")
+    const { isClearlyStructuredMarkdown, hasUnsafeMarkdownPasteSyntax, normalizePastedMathArtifacts } = await import("./markdown-paste-heuristics")
 
     // Single-hyphen table
     expect(isClearlyStructuredMarkdown("| Col A | Col B |\n| - | - |\n| 1 | 2 |")).toBe(true)
@@ -232,6 +267,46 @@ describe("handleMarkdownPaste", () => {
 
     // Inline unsafe HTML script tag is detected
     expect(hasUnsafeMarkdownPasteSyntax("Text with inline <script>alert(1)</script> here")).toBe(true)
+
+    expect(normalizePastedMathArtifacts("A→BC\\boxed{A\\to BC}")).toBe("$\\boxed{A\\to BC}$")
+    expect(normalizePastedMathArtifacts("```text\nA→BC\\boxed{A\\to BC}\n```")).toBe("```text\nA→BC\\boxed{A\\to BC}\n```")
+    expect(normalizePastedMathArtifacts("$$\\boxed{A\\to BC}$$")).toBe("$$\\boxed{A\\to BC}$$")
+  })
+
+  it("repairs duplicated visible/TeX forms across CNF-style math without touching prose", async () => {
+    const { normalizePastedMathArtifacts } = await import("./markdown-paste-heuristics")
+    const cases = [
+      ["A→BCA\\to BC B→aB\\to a", "$A\\to BC$ $B\\to a$"],
+      ["A→BA\\to B", "$A\\to B$"],
+      ["A→aBA\\to aB", "$A\\to aB$"],
+      ["A→BCDA\\to BCD", "$A\\to BCD$"],
+      ["A→ϵA\\to\\epsilon", "$A\\to\\epsilon$"],
+      ["ϵ∈L\\epsilon\\in L", "$\\epsilon\\in L$"],
+      ["S→ASAS\\to ASA", "$S\\to ASA$"],
+      ["S0→SS\\_0\\to S", "$S\\_0\\to S$"],
+      ["10/11\\frac{10}{11}", "$\\frac{10}{11}$"],
+      ["10⁄11\\frac{10}{11}", "$\\frac{10}{11}$"],
+    ] as const
+    for (const [input, expected] of cases) expect(normalizePastedMathArtifacts(input)).toBe(expected)
+    expect(normalizePastedMathArtifacts("ordinary \\to text")).toBe("ordinary \\to text")
+    expect(normalizePastedMathArtifacts("The TeX macro \\boxed{x^2} draws a box.")).toBe("The TeX macro \\boxed{x^2} draws a box.")
+  })
+
+  it("repairs plain-text ChatGPT math artifacts before Markdown deserialization", async () => {
+    const editor = makeEditor()
+    const event = pasteEvent("CNF rules\n\nA→BC\\boxed{A\\to BC}\n\nS0→ϵ\\boxed{S\\_0\\to\\epsilon}")
+
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
+
+    const inserted = editor.insertNodes.mock.calls[0]?.[0] as Array<any>
+    const equations = inserted
+      .flatMap((node) => node.children ?? [])
+      .filter((node) => node.type === "inline_equation")
+    expect(equations.map((node) => node.texExpression)).toEqual([
+      "\\boxed{A\\to BC}",
+      "\\boxed{S\\_0\\to\\epsilon}",
+    ])
+    expect(event.preventDefault).toHaveBeenCalledTimes(1)
   })
 
   it("inserts unsafe multiline text literally instead of delegating to MDX recovery", async () => {

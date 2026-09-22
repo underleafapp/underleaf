@@ -55,7 +55,7 @@ export async function buildDocumentArtifact(
       }],
     })
   }
-  const { assetManifest, images } = await resolvePlateMedia(value, options.publishing as any, signal)
+  const { assetManifest, images } = await resolvePlateMedia(value, options.publishing, signal)
   if (signal?.aborted) throw new DOMException("Compilation aborted", "AbortError")
   const blockingDiagnostics = assetManifest.diagnostics.filter((diagnostic) => diagnostic.severity === "error")
   if (blockingDiagnostics.length > 0) {
@@ -115,6 +115,24 @@ function mergeSerializerDiagnostics<T extends { diagnostics: import("@/lib/compi
 let activeCompilations = 0
 let latestCompilation = 0
 
+function userFacingCompileError(error: unknown): string {
+  if (!(error instanceof CompileError)) return "Compilation failed. Please try again."
+  switch (error.kind) {
+    case "validation":
+      return "This document could not be compiled. Check the highlighted blocks."
+    case "timeout":
+      return "Compilation timed out. Try simplifying the document and try again."
+    case "engine":
+      return "The PDF engine is unavailable. Try again in a moment."
+    case "no-output":
+      return "Compilation produced no PDF output. Try again."
+    case "typst":
+      return "Compilation failed. Check the diagnostics for details."
+    default:
+      return "Compilation failed. Please try again."
+  }
+}
+
 async function withCompileState(compile: () => Promise<CompileResult>): Promise<CompileResult> {
   const store = useCompileStore.getState()
   const compilation = ++latestCompilation
@@ -129,8 +147,8 @@ async function withCompileState(compile: () => Promise<CompileResult>): Promise<
     }
     return merged
   } catch (error) {
-    if (compilation === latestCompilation && (error as Error)?.name !== "AbortError") {
-      store.setError(error instanceof Error ? error.message : String(error))
+    if (compilation === latestCompilation && (!(error instanceof Error) || error.name !== "AbortError")) {
+      store.setError(userFacingCompileError(error))
       store.setCompileDiagnostics(error instanceof CompileError ? error.diagnostics : [])
     }
     throw error

@@ -115,6 +115,36 @@ describe("inline-ai", () => {
       expect(response.status).toBe(400)
     })
 
+    it("returns 400 for a null or incorrectly typed request body", async () => {
+      const nullBody = await onRequest(makeContext({
+        request: new Request("https://example.com/api/inline-ai", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "null",
+        }),
+      }))
+      expect(nullBody.status).toBe(400)
+
+      const wrongType = await onRequest(makeContext({
+        request: makePostRequest({ text: { value: "hello" }, action: "grammar" }),
+      }))
+      expect(wrongType.status).toBe(400)
+      expect(runAiChainMock).not.toHaveBeenCalled()
+    })
+
+    it("rejects prototype properties and unknown contexts instead of silently using text", async () => {
+      const prototypeAction = await onRequest(makeContext({
+        request: makePostRequest({ text: "hello", action: "toString" }),
+      }))
+      expect(prototypeAction.status).toBe(400)
+
+      const unknownContext = await onRequest(makeContext({
+        request: makePostRequest({ text: "hello", action: "grammar", context: "unknown" }),
+      }))
+      expect(unknownContext.status).toBe(400)
+      expect(runAiChainMock).not.toHaveBeenCalled()
+    })
+
     it("returns 400 when text is missing for non-custom action", async () => {
       const ctx = makeContext({
         request: makePostRequest({ action: "grammar" }),
@@ -431,7 +461,7 @@ describe("inline-ai", () => {
       expect(runAiChainMock).toHaveBeenCalledTimes(2)
       const body = await response.json()
       expect(body.error).toContain("invalid table data")
-      expect(body.detail).toBeTruthy()
+      expect(body.detail).toBeUndefined()
     })
 
     it("returns 422 when the chain returns no usable text", async () => {
@@ -439,7 +469,7 @@ describe("inline-ai", () => {
       const response = await onRequest(makeContext({ request: makeTableRequest() }))
       expect(response.status).toBe(422)
       const body = await response.json()
-      expect(body.detail).toContain("empty response")
+      expect(body.detail).toBeUndefined()
     })
 
     it("returns 422 when chart data fails validation", async () => {
@@ -457,7 +487,7 @@ describe("inline-ai", () => {
       }))
       expect(response.status).toBe(422)
       const body = await response.json()
-      expect(body.detail).toContain("1 data points but expected 2")
+      expect(body.detail).toBeUndefined()
     })
 
     it("strips code fences from structured output", async () => {
@@ -474,6 +504,18 @@ describe("inline-ai", () => {
     it("returns 400 for structured context with malformed input JSON", async () => {
       const response = await onRequest(makeContext({
         request: makePostRequest({ text: "{not json", action: "grammar", context: "table" }),
+      }))
+      expect(response.status).toBe(400)
+      expect(runAiChainMock).not.toHaveBeenCalled()
+    })
+
+    it("rejects structured input JSON that has the wrong shape", async () => {
+      const response = await onRequest(makeContext({
+        request: makePostRequest({
+          text: '{"headers": ["A"], "rows": [[1]]}',
+          action: "grammar",
+          context: "table",
+        }),
       }))
       expect(response.status).toBe(400)
       expect(runAiChainMock).not.toHaveBeenCalled()

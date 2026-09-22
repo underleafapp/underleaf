@@ -57,9 +57,10 @@ export function MermaidElement({
     try {
       const res = await renderMermaid(src, th);
       if (requestId === renderRequestRef.current) setSvgHtml(res.svg);
-    } catch (err: unknown) {
+    } catch {
       if (requestId === renderRequestRef.current) {
-        setRenderError(err instanceof Error ? err.message : 'Invalid Mermaid syntax');
+        setSvgHtml(null);
+        setRenderError('The diagram could not be rendered. Check its syntax and try again.');
       }
     } finally {
       if (requestId === renderRequestRef.current) setIsRendering(false);

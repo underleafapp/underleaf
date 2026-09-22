@@ -1,7 +1,41 @@
+export interface WindowNavigationEvent {
+  preventDefault(): void
+}
+
+export interface WindowContextMenuParams {
+  misspelledWord?: string
+  dictionarySuggestions?: string[]
+  editFlags: {
+    canCut: boolean
+    canCopy: boolean
+    canPaste: boolean
+    canSelectAll: boolean
+  }
+}
+
+interface WindowWebContentsEventMap {
+  "did-start-loading": []
+  "did-finish-load": []
+  "will-navigate": [event: WindowNavigationEvent, url: string]
+  "will-redirect": [event: WindowNavigationEvent, url: string]
+  "context-menu": [event: WindowNavigationEvent, params: WindowContextMenuParams]
+}
+
 export interface WindowWebContents {
-  on(event: string, listener: (...args: any[]) => void): void
-  once(event: string, listener: (...args: any[]) => void): void
+  on<E extends keyof WindowWebContentsEventMap>(event: E, listener: (...args: WindowWebContentsEventMap[E]) => void): void
+  once<E extends keyof WindowWebContentsEventMap>(event: E, listener: (...args: WindowWebContentsEventMap[E]) => void): void
   setWindowOpenHandler(handler: (details: { url: string }) => { action: "deny" }): void
+  replaceMisspelling(word: string): void
+  session: { addWordToSpellCheckerDictionary(word: string): void }
+  cut(): void
+  copy(): void
+  paste(): void
+  selectAll(): void
+}
+
+interface DesktopWindowEventMap {
+  "ready-to-show": []
+  closed: []
 }
 
 export interface DesktopWindow {
@@ -9,8 +43,8 @@ export interface DesktopWindow {
   show(): void
   loadFile(filePath: string): Promise<unknown> | void
   loadURL(url: string): Promise<unknown> | void
-  on(event: string, listener: (...args: any[]) => void): void
-  once(event: string, listener: (...args: any[]) => void): void
+  on<E extends keyof DesktopWindowEventMap>(event: E, listener: (...args: DesktopWindowEventMap[E]) => void): void
+  once<E extends keyof DesktopWindowEventMap>(event: E, listener: (...args: DesktopWindowEventMap[E]) => void): void
 }
 
 export interface BrowserWindowFactoryDeps {

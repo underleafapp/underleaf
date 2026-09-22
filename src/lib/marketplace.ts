@@ -2,6 +2,7 @@ import type { TemplateDefinition } from "@/types/template"
 import { apiClient, ApiError, type ApiRequestOptions } from "@/lib/api-client"
 import { useAuthStore } from "@/lib/auth-store"
 import { getUserId } from "@/lib/utils"
+import { CONTENT_SCHEMA } from "@/editor/document/schema"
 
 export interface MarketplaceListParams {
   category?: string
@@ -123,22 +124,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-export function normalizeMarketplaceTemplate(raw: Record<string, unknown>): TemplateDefinition {
-  const parsedContent = parseJsonField<unknown>(raw.content, [])
-  const parsedPdfDefaults = parseJsonField<unknown>(raw.pdf_defaults, null)
-  const parsedStyleDefaults = parseJsonField<unknown>(raw.style_defaults, null)
-  const parsedTags = parseJsonField<unknown>(raw.tags, [])
+function isTemplateCategory(value: unknown): value is TemplateDefinition["category"] {
+  return value === "blank" || value === "academic" || value === "report" || value === "technical" || value === "custom"
+}
 
-  const content = Array.isArray(parsedContent) ? parsedContent : []
+function isPlateNode(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (typeof value.text === "string") return true
+  return typeof value.type === "string" && Array.isArray(value.children) && value.children.every(isPlateNode)
+}
+
+function isPlateValue(value: unknown): value is TemplateDefinition["content"] {
+  return Array.isArray(value) && value.every(isPlateNode)
+}
+
+export function normalizeMarketplaceTemplate(raw: Record<string, unknown>): TemplateDefinition {
+  const parsedContent = parseJsonField(raw.content, [])
+  const parsedPdfDefaults = parseJsonField(raw.pdf_defaults, null)
+  const parsedStyleDefaults = parseJsonField(raw.style_defaults, null)
+  const parsedTags = parseJsonField(raw.tags, [])
+
+  const contentValidation = CONTENT_SCHEMA.safeParse(parsedContent)
+  const content: TemplateDefinition["content"] = contentValidation.success && isPlateValue(contentValidation.data)
+    ? contentValidation.data
+    : []
   const pdfDefaults = isRecord(parsedPdfDefaults) ? parsedPdfDefaults : undefined
   const styleDefaults = isRecord(parsedStyleDefaults) ? parsedStyleDefaults : undefined
   const tags = Array.isArray(parsedTags) && parsedTags.every((tag) => typeof tag === "string")
     ? parsedTags
     : []
 
-  const categories = ["blank", "academic", "report", "technical", "custom"] as const
-  const category = categories.includes(raw.category as typeof categories[number])
-    ? raw.category as TemplateDefinition["category"]
+  const category = isTemplateCategory(raw.category)
+    ? raw.category
     : "custom"
 
   return {
@@ -147,12 +164,12 @@ export function normalizeMarketplaceTemplate(raw: Record<string, unknown>): Temp
     description: typeof raw.description === "string" ? raw.description : "",
     category,
     icon: typeof raw.icon === "string" ? raw.icon : undefined,
-    content: content as TemplateDefinition["content"],
+    content,
     pdfDefaults,
     styleDefaults,
     preamble: typeof raw.preamble === "string" ? raw.preamble : undefined,
     tags,
-    featured: (raw.featured as number) === 1,
+    featured: raw.featured === 1,
     upvotes: typeof raw.upvotes === "number" ? raw.upvotes : 0,
     hasUpvoted: typeof raw.hasUpvoted === "boolean" ? raw.hasUpvoted : false,
     usageCount: typeof raw.usage_count === "number" ? raw.usage_count : 0,
@@ -166,14 +183,14 @@ export function normalizeMarketplaceTemplate(raw: Record<string, unknown>): Temp
   }
 }
 
-export function parseJsonField<T>(value: unknown, fallback: T): T {
+export function parseJsonField(value: unknown, fallback: unknown): unknown {
   if (value === null || value === undefined) return fallback
   if (typeof value === "string") {
     try {
-      return JSON.parse(value) as T
+      return JSON.parse(value) as unknown
     } catch {
       return fallback
     }
   }
-  return value as T
+  return value
 }

@@ -5,7 +5,7 @@ import { isAbortLike, createAgentAbortError, throwIfAborted } from "../model-err
 import { createCallSignal, createTimeoutError, STREAM_SILENCE_TIMEOUT_MS } from "../timeouts"
 import { getModelCapabilities } from "../capability-registry"
 import type { StreamResponseParams, StreamResponseResult } from "../model-types"
-import { convertToOpenAIMessages, convertToResponsesInput, convertToOpenAITools, convertToResponsesTools } from "./messages"
+import { convertToOpenAIMessages, convertToResponsesInput, convertToOpenAITools, convertToResponsesTools, validateProviderMedia } from "./messages"
 import { mapReasoningEffort } from "../reasoning"
 import { OpenAIToolCallAssembler, validateOpenAIResult } from "./openai-stream"
 
@@ -59,6 +59,7 @@ async function streamOpenAIResponses(openai: OpenAIClient, params: StreamRespons
   const call = createCallSignal(signal, STREAM_SILENCE_TIMEOUT_MS)
   const assembler = new OpenAIToolCallAssembler()
   let finishReason = "stop"
+  let receivedTerminalEvent = false
   let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
   const textParts: string[] = []
   const reasoningTextParts: string[] = []
@@ -90,6 +91,7 @@ async function streamOpenAIResponses(openai: OpenAIClient, params: StreamRespons
       } else if (event.type === "response.output_item.done" && event.item?.type === "function_call") {
         assembler.finishResponsesItem(numberValue(event.output_index) ?? 0, event.item)
       } else if (event.type === "response.completed") {
+        receivedTerminalEvent = true
         const response = event.response
         if (response?.usage) {
           usage = {
@@ -98,9 +100,14 @@ async function streamOpenAIResponses(openai: OpenAIClient, params: StreamRespons
             totalTokens: numberValue(response.usage.total_tokens) ?? 0,
           }
         }
+        if (response?.status === "failed") {
+          throw new Error(stringValue(response.error?.message) || "Model response failed")
+        }
         if (response?.status === "completed") finishReason = assembler.size > 0 ? "tool_calls" : "stop"
         else if (response?.status === "incomplete") finishReason = response.incomplete_details?.reason === "max_output_tokens" ? "length" : assembler.size > 0 ? "tool_calls" : "stop"
         if (response?.error) throw new Error(stringValue(response.error.message) || "Model response failed")
+      } else if (event.type === "response.failed") {
+        throw new Error(stringValue(event.response?.error?.message) || stringValue(event.message) || "Model response failed")
       } else if (event.type === "error") {
         throw new Error(stringValue(event.message) || "Stream error received from model")
       }
@@ -119,6 +126,7 @@ async function streamOpenAIResponses(openai: OpenAIClient, params: StreamRespons
     call.cleanup()
   }
 
+  if (!receivedTerminalEvent) throw new Error("OpenAI Responses stream ended before a terminal response event")
   if (assembler.size > 0 && finishReason === "stop") finishReason = "tool_calls"
   return validateOpenAIResult(textParts.join(""), assembler.parse(logger), finishReason, usage, reasoningTextParts.join(""))
 }
@@ -201,6 +209,10 @@ async function streamOpenAICompletions(openai: OpenAIClient, params: StreamRespo
 
 export async function streamOpenAI(params: StreamResponseParams): Promise<StreamResponseResult> {
   const { provider, apiKey } = params
+  // Ref/file references must have been hydrated and signature-validated before
+  // they cross the provider boundary. Otherwise an unresolved URL could be
+  // sent to a model or produce a misleading empty answer.
+  validateProviderMedia(provider, params.messages)
   const isDeepSeek = provider === "deepseek"
   const { default: OpenAI } = await import("openai")
   const openai = new OpenAI({ apiKey, ...(isDeepSeek ? { baseURL: DEEPSEEK_BASE_URL } : {}) }) as unknown as OpenAIClient

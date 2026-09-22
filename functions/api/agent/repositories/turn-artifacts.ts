@@ -5,6 +5,7 @@ import {
   variableSchema,
 } from "../../utils/document-validation"
 import type { DocumentContent, PublishingSettings, VariableDefinition } from "../types"
+import type { AgentMessage } from "../model-types"
 
 /**
  * Durable artifacts are deliberately versioned independently from the turn
@@ -33,7 +34,7 @@ export interface StagedSnapshotArtifact {
   compileAttempts?: number
 }
 
-export type ProviderContextArtifact = Array<Record<string, unknown>>
+export type ProviderContextArtifact = AgentMessage[]
 
 const stagedSnapshotArtifactSchema = z.object({
   title: z.string().max(500),
@@ -52,7 +53,32 @@ const stagedSnapshotArtifactSchema = z.object({
   compileAttempts: z.number().int().nonnegative().max(20).optional(),
 }).strict()
 
-const providerContextArtifactSchema = z.array(z.record(z.string(), z.unknown())).max(2_000)
+const providerContextPartSchema = z.object({
+  id: z.string().optional(),
+  type: z.string(),
+  text: z.string().optional(),
+  name: z.string().optional(),
+  toolName: z.string().optional(),
+  args: z.record(z.string(), z.unknown()).optional(),
+  result: z.unknown().optional(),
+  input: z.record(z.string(), z.unknown()).optional(),
+  output: z.unknown().optional(),
+  toolCallId: z.string().optional(),
+  url: z.string().optional(),
+  contentType: z.string().optional(),
+  filename: z.string().optional(),
+  data: z.string().optional(),
+}).passthrough()
+
+const providerContextMessageSchema = z.object({
+  id: z.string().optional(),
+  turnId: z.string().optional(),
+  createdAt: z.number().finite().optional(),
+  role: z.enum(["user", "assistant", "tool"]),
+  content: z.union([z.string(), z.array(providerContextPartSchema)]),
+}).passthrough()
+
+const providerContextArtifactSchema = z.array(providerContextMessageSchema).max(2_000)
 
 const stagedSnapshotEnvelopeSchema = z.object({
   version: z.literal(TURN_ARTIFACT_VERSION),

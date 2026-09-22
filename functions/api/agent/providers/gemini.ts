@@ -2,7 +2,7 @@ import type { StreamResponseParams, StreamResponseResult } from "../model-types"
 import { AgentModelError, createAgentAbortError, throwIfAborted } from "../model-errors"
 import { createCallSignal, createTimeoutError, STREAM_SILENCE_TIMEOUT_MS, withParentAbort } from "../timeouts"
 import { getModelCapabilities } from "../capability-registry"
-import { convertToGeminiMessages, convertToGeminiTools } from "./messages"
+import { convertToGeminiMessages, convertToGeminiTools, validateProviderMedia } from "./messages"
 import { mapReasoningEffort } from "../reasoning"
 
 interface GeminiFunctionCall {
@@ -36,6 +36,7 @@ function stringValue(value: unknown): string | undefined {
 
 export async function streamGemini(params: StreamResponseParams): Promise<StreamResponseResult> {
   const { modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk, reasoningEffort } = params
+  validateProviderMedia("gemini", messages)
   const { GoogleGenAI } = await import("@google/genai")
   const ai = new GoogleGenAI({ apiKey }) as unknown as GeminiClient
   throwIfAborted(signal)
@@ -60,8 +61,9 @@ export async function streamGemini(params: StreamResponseParams): Promise<Stream
     const iterator = response[Symbol.asyncIterator]()
     let finishReason = "stop"
     let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
-    const toolCalls: StreamResponseResult["toolCalls"] = []
-    const seenToolCalls = new Set<string>()
+      const toolCalls: StreamResponseResult["toolCalls"] = []
+      const seenToolCalls = new Set<string>()
+      const seenAnonymousToolCalls = new Set<string>()
     const textParts: string[] = []
     const reasoningTextParts: string[] = []
     while (true) {
@@ -93,6 +95,20 @@ export async function streamGemini(params: StreamResponseParams): Promise<Stream
         }
         const id = stringValue(functionCall.id)
         if (id && seenToolCalls.has(id)) continue
+        // Gemini can repeat the same function call in more than one stream
+        // chunk without supplying an id. Reusing a random id for each chunk
+        // would execute the tool repeatedly; collapse identical anonymous
+        // calls while retaining the first call's arguments.
+        if (!id) {
+          let fingerprint: string
+          try {
+            fingerprint = `${name}:${JSON.stringify(args)}`
+          } catch {
+            fingerprint = `${name}:${String(args)}`
+          }
+          if (seenAnonymousToolCalls.has(fingerprint)) continue
+          seenAnonymousToolCalls.add(fingerprint)
+        }
         if (id) seenToolCalls.add(id)
         toolCalls.push({ id: id || `fc_${crypto.randomUUID()}`, name, args: args as Record<string, unknown> })
       }

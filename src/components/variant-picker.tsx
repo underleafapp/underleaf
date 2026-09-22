@@ -1,13 +1,13 @@
 import { cn } from "@/lib/utils"
 
-export interface VariantPickerOption {
-  value: string
+export interface VariantPickerOption<T extends string = string> {
+  value: T
   label: string
   preview: React.ReactNode
 }
 
 /** Thumbnail style picker shared by block editors and the export dialog. */
-export function VariantPicker({ options, value, onChange }: { options: VariantPickerOption[]; value: string; onChange: (v: string) => void }) {
+export function VariantPicker<T extends string>({ options, value, onChange }: { options: VariantPickerOption<T>[]; value: T; onChange: (v: T) => void }) {
   return (
     <div className="overflow-x-auto flex gap-2 py-1 -mx-1 px-1">
       {options.map((opt) => (

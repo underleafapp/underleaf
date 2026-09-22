@@ -12,8 +12,9 @@ import {
   recoverStaleAgentTurn,
 } from "../../../agent/turns"
 import { getSessionVisibleMessagesV3 } from "../../../agent/messages"
-import { loadStagedSnapshot } from "../../../agent/artifact-store"
+import { loadStagedSnapshotForEnv } from "../../../agent/artifact-store"
 import { getUncommittedSteers } from "../../../agent/steering"
+import { friendlyAgentError } from "../../../../../src/lib/agent-errors"
 
 type Env = SessionApiEnv
 
@@ -60,11 +61,24 @@ export const onRequestGet: ApiFunction<Env> = async (context) => {
       || turn.status === "waiting_compile"
 
     let stagedSnapshot = null
-    if (includeSnapshot && env.DATA_BUCKET) {
-      stagedSnapshot = await loadStagedSnapshot(env.DATA_BUCKET, userId, sessionId, turnId)
+    if (includeSnapshot) {
+      stagedSnapshot = await loadStagedSnapshotForEnv(env, userId, sessionId, turnId)
     }
 
     const uncommittedSteers = await getUncommittedSteers(env.DB, userId, sessionId, turnId).catch(() => [])
+
+    const resumeQuestionId = typeof turn.resumePayload?.questionId === "string"
+      ? turn.resumePayload.questionId
+      : undefined
+    const resumeQuestion = typeof turn.resumePayload?.question === "string"
+      ? turn.resumePayload.question
+      : undefined
+    const resumeOptions = Array.isArray(turn.resumePayload?.options)
+      ? turn.resumePayload.options.filter((option): option is string => typeof option === "string")
+      : []
+    const resumeAttempt = typeof turn.resumePayload?.attempt === "number" && Number.isFinite(turn.resumePayload.attempt)
+      ? turn.resumePayload.attempt
+      : undefined
 
     return json({
       protocolVersion: AGENT_PROTOCOL_VERSION,
@@ -75,17 +89,22 @@ export const onRequestGet: ApiFunction<Env> = async (context) => {
       acknowledged: Boolean(turn.acknowledgedAt),
       lastEventId: turn.lastEventId,
       ...(turn.errorCode || turn.errorMessage
-        ? { error: { code: turn.errorCode || "TURN_FAILED", message: turn.errorMessage || "" } }
+        ? {
+            error: {
+              code: turn.errorCode || "TURN_FAILED",
+              message: friendlyAgentError(turn.errorCode || "TURN_FAILED"),
+            },
+          }
         : {}),
       ...(turn.resumeToken && turn.resumeKind
         ? {
             resumeState: {
               token: turn.resumeToken,
               kind: turn.resumeKind,
-              ...(turn.resumePayload?.questionId ? { questionId: String(turn.resumePayload.questionId) } : {}),
-              ...(turn.resumePayload?.question ? { question: String(turn.resumePayload.question) } : {}),
-              ...(Array.isArray(turn.resumePayload?.options) ? { options: turn.resumePayload.options as string[] } : {}),
-              ...(typeof turn.resumePayload?.attempt === "number" ? { attempt: Number(turn.resumePayload.attempt) } : {}),
+              ...(resumeQuestionId ? { questionId: resumeQuestionId } : {}),
+              ...(resumeQuestion ? { question: resumeQuestion } : {}),
+              ...(resumeOptions.length > 0 ? { options: resumeOptions } : {}),
+              ...(resumeAttempt !== undefined ? { attempt: resumeAttempt } : {}),
             },
           }
         : {}),
@@ -114,6 +133,10 @@ export const onRequestPost: ApiFunction<Env> = async (context) => {
   const sessionId = parseRouteParam(params, "id", sessionIdSchema)
   const turnId = parseRouteParam(params, "turnId", turnIdSchema)
   if (!sessionId || !turnId) return problem("Invalid turn identity", 400, "INVALID_TURN_ID", cors)
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const rate = await isRateLimited(env.DB, ip, 60, 60, "api")
+  if (rate.limited) return rateLimited(rate.retryAfter, cors)
 
   const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser) return unauthorized(cors)

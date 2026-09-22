@@ -145,7 +145,10 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
           if (operation.publishing) setPublishing((previous) => ({ ...previous, ...operation.publishing }))
           break
         case "setVariables":
-          if (operation.variables) setVariables(operation.variables as any)
+          if (operation.variables) {
+            const parsedVariables = VARIABLE_SCHEMA.array().safeParse(operation.variables)
+            if (parsedVariables.success) setVariables(parsedVariables.data)
+          }
           break
       }
     })

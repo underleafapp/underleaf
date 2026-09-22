@@ -64,6 +64,29 @@ describe("agent turn recovery endpoint", () => {
     expect((await response.json() as { code: string }).code).toBe("TURN_NOT_FOUND")
   })
 
+  it("does not expose persisted provider or database error details", async () => {
+    const response = await onRequestGet(makeContext([{ ...turn, status: "failed", error_code: "INTERNAL_ERROR", error_message: "SQL password=secret" }]))
+    expect(response.status).toBe(200)
+    const body = await response.json() as { error?: { code?: string; message?: string } }
+    expect(body.error).toEqual({
+      code: "INTERNAL_ERROR",
+      message: "The agent request failed. Your message is preserved; retry when ready.",
+    })
+    expect(JSON.stringify(body)).not.toContain("SQL password")
+  })
+
+  it("filters malformed persisted resume payload fields before returning them", async () => {
+    const response = await onRequestGet(makeContext([{
+      ...turn,
+      resume_token: "resume-1",
+      resume_kind: "answer",
+      resume_payload: JSON.stringify({ questionId: { secret: true }, question: 42, options: ["Yes", 7, null], attempt: "2" }),
+    }]))
+    expect(response.status).toBe(200)
+    const body = await response.json() as { resumeState?: Record<string, unknown> }
+    expect(body.resumeState).toEqual({ token: "resume-1", kind: "answer", options: ["Yes"] })
+  })
+
   it("acknowledges turn snapshot application", async () => {
     const run = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
     const bind = vi.fn(() => ({ run }))
@@ -79,6 +102,13 @@ describe("agent turn recovery endpoint", () => {
     const body = await response.json() as { ok: boolean; acknowledged: boolean }
     expect(body.ok).toBe(true)
     expect(body.acknowledged).toBe(true)
+  })
+
+  it("rate limits repeated acknowledgement writes", async () => {
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValueOnce({ limited: true, retryAfter: 9 })
+    const response = await onRequestPost(makeContext())
+    expect(response.status).toBe(429)
+    expect(await response.json()).toMatchObject({ error: "Rate limit exceeded", retryAfter: 9 })
   })
 
   it("treats a repeated acknowledgement as successful", async () => {

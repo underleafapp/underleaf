@@ -1,4 +1,4 @@
-import { getApiUrl } from "@/lib/api-url"
+import { getApiCredentials, getApiUrl } from "@/lib/api-url"
 
 export type InlineAiContext = "text" | "code" | "math" | "table" | "chart" | "mermaid" | string
 export type InlineAiAction = "rewrite" | "grammar" | "summarize" | "formal" | "optimize" | "simplify" | "comment" | "decomment" | "custom" | string
@@ -52,6 +52,7 @@ export function createInlineAiService({
       const requestFetch = fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
       const response = await requestFetch(endpoint, {
         method: "POST",
+        credentials: getApiCredentials(),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: request.text,

@@ -12,6 +12,10 @@ interface PendingDesktopAuth {
   expiresAt: number
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
 let activeBegin: Promise<void> | null = null
 const consumedStates: string[] = []
 
@@ -46,7 +50,11 @@ function readPendingDesktopAuth(): PendingDesktopAuth | null {
   try {
     const raw = sessionStorage.getItem(PENDING_AUTH_KEY)
     if (!raw) return null
-    const pending = JSON.parse(raw) as Partial<PendingDesktopAuth>
+    const pending: unknown = JSON.parse(raw)
+    if (!isRecord(pending)) {
+      clearPendingDesktopAuth()
+      return null
+    }
     if (
       typeof pending.state !== "string" || !BASE64URL_43.test(pending.state)
       || typeof pending.verifier !== "string" || !BASE64URL_43.test(pending.verifier)
@@ -56,7 +64,7 @@ function readPendingDesktopAuth(): PendingDesktopAuth | null {
       sessionStorage.removeItem(PENDING_AUTH_KEY)
       return null
     }
-    return pending as PendingDesktopAuth
+    return { state: pending.state, verifier: pending.verifier, expiresAt: pending.expiresAt }
   } catch {
     clearPendingDesktopAuth()
     return null
@@ -113,7 +121,9 @@ export async function completeDesktopAuth(
   refreshUser: () => Promise<unknown>,
 ): Promise<"complete" | "ignored"> {
   if (!isDesktop() || !callback || typeof callback !== "object") return "ignored"
-  const { code, state } = callback as Partial<DesktopAuthCallback>
+  if (!isRecord(callback)) return "ignored"
+  const code = callback.code
+  const state = callback.state
   if (typeof code !== "string" || !BASE64URL_43.test(code) || typeof state !== "string" || !BASE64URL_43.test(state)) {
     return "ignored"
   }

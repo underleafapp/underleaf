@@ -49,13 +49,20 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
       createdAt: state.createdAt ?? toIsoTimestamp(),
       updatedAt: toIsoTimestamp(),
     }
-    if (storedConflict?.documentId === documentId && storedConflict.remoteVersion !== undefined) return storedConflict
+    if (storedConflict?.documentId === documentId && storedConflict.remoteVersion !== undefined) {
+      return createDocumentConflict({
+        local,
+        localRevision: state.globalRevision,
+        expectedVersion: storedConflict.expectedVersion,
+        ...(storedConflict.remote ? { remote: storedConflict.remote } : {}),
+        remoteVersion: storedConflict.remoteVersion,
+        source: 'dialog',
+      })
+    }
     const remote = await loadDocumentV2(documentId, { retryNotFound: true })
     return createDocumentConflict({
-      local: storedConflict?.documentId === documentId ? storedConflict.local : local,
-      ...(storedConflict?.documentId === documentId && storedConflict.localRevision !== undefined
-        ? { localRevision: storedConflict.localRevision }
-        : { localRevision: state.globalRevision }),
+      local,
+      localRevision: state.globalRevision,
       expectedVersion: storedConflict?.documentId === documentId ? storedConflict.expectedVersion : state.cloudVersion,
       ...(remote.ok ? { remote: remote.document, remoteVersion: remote.cloudVersion } : {}),
       source: 'dialog',
@@ -91,7 +98,7 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
       useDocumentStore.getState().setDocumentConflict(null)
       onOpenChange(false)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not load the remote document')
+      toast.error('Could not load the remote document. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -113,7 +120,7 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
       toast.success('Local changes saved over the remote version')
       onOpenChange(false)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not overwrite the remote document')
+      toast.error('Could not overwrite the remote document. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -125,13 +132,17 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
       const conflict = await getConflict()
       const result = await resolveDraftConflict(conflict, documentConflictCommands.fork())
       if (result.type !== 'forked') throw new Error('The local copy could not be saved.')
-      // The original remains conflicted until the route switches to the new
-      // draft. The callback is the canonical route/identity handoff.
+      // The fork has durably captured this exact local revision. Mark the old
+      // document clean before navigation so the loader does not retry its
+      // known-failed conflict flush and bounce back to the original route.
+      const state = useDocumentStore.getState()
+      state.markSaved(conflict.localRevision)
+      state.setDocumentConflict(null)
       onForkDraftIdChange?.(result.filePath ?? result.document.id)
       toast.success('Saved a local copy of the document')
       onOpenChange(false)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not save a local copy')
+      toast.error('Could not save a local copy. Please try again.')
     } finally {
       setLoading(false)
     }

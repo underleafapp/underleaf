@@ -2,7 +2,12 @@ import { getSessionUser, type User } from "../utils/auth"
 import { getCorsHeaders } from "../utils/response"
 import type { ApiEnv, PaymentsEnv } from "../types/environment"
 import { getLogger } from "../types/context"
-import { createDodoClient, readDodoJson, type DodoCustomerListResponse, type DodoPortalResponse } from "./dodo-client"
+import {
+  createDodoClient,
+  dodoCustomerListResponseSchema,
+  dodoPortalResponseSchema,
+  readDodoJson,
+} from "./dodo-client"
 import type { Logger } from "../utils/logger"
 
 type Env = ApiEnv & PaymentsEnv
@@ -65,7 +70,7 @@ export async function handlePortal(
       try {
         const listRes = await dodo.listCustomersByEmail(user.email)
         if (listRes.ok) {
-          const list = await readDodoJson<DodoCustomerListResponse>(listRes)
+          const list = await readDodoJson(listRes, dodoCustomerListResponseSchema)
           if (list.items?.length) {
             const resolvedId = list.items[0].customer_id
             await env.DB.prepare(
@@ -129,7 +134,7 @@ export async function handlePortal(
       })
     }
 
-    const data = await readDodoJson<DodoPortalResponse>(dodoRes)
+    const data = await readDodoJson(dodoRes, dodoPortalResponseSchema)
 
     if (!data.link) {
       logger.error("Dodo portal response missing link", { data })

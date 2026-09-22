@@ -10,4 +10,9 @@ describe("decodeWebhookPayload", () => {
   it("leaves malformed JSON for the route's 400 boundary", () => {
     expect(() => decodeWebhookPayload("not-json")).toThrow(SyntaxError)
   })
+
+  it("rejects JSON that is not a lifecycle envelope", () => {
+    expect(() => decodeWebhookPayload(JSON.stringify({ type: "payment.succeeded" }))).toThrow("Invalid webhook payload")
+    expect(() => decodeWebhookPayload(JSON.stringify({ type: "", data: {} }))).toThrow("Invalid webhook payload")
+  })
 })

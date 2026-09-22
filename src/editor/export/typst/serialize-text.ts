@@ -103,7 +103,10 @@ function renderLeaf(leaf: TText, ctx: TypstRenderContext): string {
   const text = applyContextVariables(typeof leaf.text === "string" ? leaf.text : "", ctx)
   const record = leaf as Record<string, unknown>
   const marks = MARK_ORDER.filter((m) => record[m] === true)
-  let inner = leaf.code ? rawInline(text) : typstWriter.text(text)
+  // A Slate soft break is meaningful editor content. Typst treats a raw
+  // markup newline as whitespace, so make the break explicit before marks
+  // or scoped text styles wrap it.
+  let inner = leaf.code ? rawInline(text) : typstWriter.text(text).replace(/\n/g, "#linebreak()")
   for (let i = marks.length - 1; i >= 0; i--) {
     inner = wrapMark(marks[i], inner)
   }
@@ -198,7 +201,7 @@ function typstLabel(label: string): string {
 import { convertLatexToTypstMath } from "@/lib/templates/markdown"
 export function convertLatexMathSafely(tex: string): string {
   const converted = convertLatexToTypstMath(tex).trim()
-  if (!converted || /[`\uFFFD]/.test(converted) || /#(?!(?:none|center)\b)/.test(converted)) return ""
+  if (!converted || /[`\uFFFD]/.test(converted) || /#(?!(?:none|center|box)\b)/.test(converted)) return ""
 
   const stack: string[] = []
   const pairs: Record<string, string> = { ")": "(", "]": "[", "}": "{" }

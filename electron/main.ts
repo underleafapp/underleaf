@@ -37,6 +37,7 @@ import { createCodeRunService } from "./code-run-service.ts"
 import { createCapabilityFileService } from "./file-service.ts"
 import { createBrowserWindowFactory, type DesktopWindow } from "./window-factory.ts"
 import { createRendererEventPort } from "./renderer-events.ts"
+import { replaceFilePreservingMode } from "./atomic-file.ts"
 import { startMainLifecycle, type AppLifecyclePort } from "./main-lifecycle.ts"
 
 // Name the app properly for the About panel / macOS menu (affects userData
@@ -66,6 +67,7 @@ const rendererEvents = createRendererEventPort(() => mainWindow?.webContents ?? 
 const fsPort: FileSystemPort = {
   readFileText: (filePath) => fsp.readFile(filePath, "utf8"),
   writeFileText: (filePath, data) => fsp.writeFile(filePath, data, "utf8"),
+  replaceFile: (sourcePath, destinationPath) => replaceFilePreservingMode(fsp, sourcePath, destinationPath),
   writeFileTextExclusive: (filePath, data) => fsp.writeFile(filePath, data, { encoding: "utf8", flag: "wx" }),
   listFileNames: async (dir) => {
     const entries = await fsp.readdir(dir, { withFileTypes: true })
@@ -359,19 +361,19 @@ const createWindow = createBrowserWindowFactory({
     mainWindow = window as unknown as BrowserWindow
     rendererReady = false
     authListenerReady = false
-    window.webContents.on("context-menu", (_event: any, params: any) => {
+    window.webContents.on("context-menu", (_event, params) => {
       const template = buildContextMenuTemplate(
         { misspelledWord: params.misspelledWord, dictionarySuggestions: params.dictionarySuggestions, editFlags: params.editFlags },
         {
-          correct: (word) => { void (window.webContents as any).replaceMisspelling(word) },
-          addToDictionary: (word) => { void (window.webContents as any).session.addWordToSpellCheckerDictionary(word) },
-          cut: () => (window.webContents as any).cut(),
-          copy: () => (window.webContents as any).copy(),
-          paste: () => (window.webContents as any).paste(),
-          selectAll: () => (window.webContents as any).selectAll(),
+          correct: (word) => { window.webContents.replaceMisspelling(word) },
+          addToDictionary: (word) => { window.webContents.session.addWordToSpellCheckerDictionary(word) },
+          cut: () => window.webContents.cut(),
+          copy: () => window.webContents.copy(),
+          paste: () => window.webContents.paste(),
+          selectAll: () => window.webContents.selectAll(),
         },
       )
-      if (template.length > 0) (Menu.buildFromTemplate(template) as any).popup({ window })
+      if (template.length > 0 && mainWindow) Menu.buildFromTemplate(template).popup({ window: mainWindow })
     })
   },
 })

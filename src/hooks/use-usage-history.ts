@@ -46,9 +46,10 @@ export class UsageError extends Error {
 async function fetchUsageHistory(): Promise<UsageHistory> {
   let data: UsageHistory
   try {
-    data = await apiClient.usage.history<UsageHistory>()
+    data = await apiClient.usage.history()
   } catch (error) {
     if (error instanceof ApiError) {
+      if (error.code === "MALFORMED_RESPONSE") throw new UsageError("Invalid response format", 0)
       if (error.status === 401) throw new UsageError("Authentication required", 401)
       if (error.status === 429) throw new UsageError("Rate limited", 429)
       throw new UsageError(`Server error (${error.status})`, error.status)

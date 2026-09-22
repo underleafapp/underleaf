@@ -1,6 +1,6 @@
 import type { Env } from "./types"
 import { applyAgentResume, type AgentResumeInput } from "./tools"
-import { validateAgentState } from "./document"
+import { computeAgentDocumentDigest, validateAgentState } from "./document"
 import { loadProviderContext, loadStagedSnapshot, type ProviderContextPayload, type StagedSnapshotPayload } from "./artifact-store"
 
 export interface ResumeHydrationInput {
@@ -14,7 +14,12 @@ export interface ResumeHydrationInput {
 
 export type ResumeHydrationResult =
   | { ok: true; snapshot: StagedSnapshotPayload; providerMessages: ProviderContextPayload; userRequest: string }
-  | { ok: false; code: "STAGED_SNAPSHOT_NOT_FOUND" | "INVALID_DOCUMENT_STATE" | "PROVIDER_CONTEXT_NOT_FOUND"; message: string }
+  | {
+      ok: false
+      code: "STAGED_SNAPSHOT_NOT_FOUND" | "INVALID_DOCUMENT_STATE" | "PROVIDER_CONTEXT_NOT_FOUND" | "PROVIDER_CONTEXT_INVALID"
+      message: string
+      diagnostic?: string
+    }
 
 /** Load and validate the exact checkpoint/context pair consumed by a resume. */
 export async function hydrateResumedExecution(
@@ -39,7 +44,31 @@ export async function hydrateResumedExecution(
     return {
       ok: false,
       code: "INVALID_DOCUMENT_STATE",
-      message: "Recovered staged snapshot failed validation: " + validatedSnapshot.message,
+      message: "Recovered staged document state is invalid.",
+      diagnostic: validatedSnapshot.message,
+    }
+  }
+
+  const initialState = validateAgentState({
+    content: snapshot.initialContent ?? snapshot.content,
+    title: snapshot.initialTitle ?? snapshot.title,
+    publishing: snapshot.initialPublishing ?? snapshot.publishing,
+    variables: snapshot.initialVariables ?? snapshot.variables,
+  })
+  if (!initialState.success) {
+    return {
+      ok: false,
+      code: "INVALID_DOCUMENT_STATE",
+      message: "Recovered initial document state is invalid.",
+      diagnostic: initialState.message,
+    }
+  }
+  const currentDigest = computeAgentDocumentDigest(validatedSnapshot.data)
+  if (currentDigest !== snapshot.digest) {
+    return {
+      ok: false,
+      code: "INVALID_DOCUMENT_STATE",
+      message: "Recovered staged snapshot digest does not match its document state.",
     }
   }
 
@@ -57,9 +86,13 @@ export async function hydrateResumedExecution(
     }
   }
 
-  const resumeSession = { messages: providerMessages } as unknown as Parameters<typeof applyAgentResume>[0]
+  const resumeSession: Parameters<typeof applyAgentResume>[0] = { messages: providerMessages }
   if (!applyAgentResume(resumeSession, input.resumeInput)) {
-    throw new Error("The saved provider context has no matching tool call for this resume request.")
+    return {
+      ok: false,
+      code: "PROVIDER_CONTEXT_INVALID",
+      message: "Recovered provider context has no matching tool call for this resume request.",
+    }
   }
   const resumedSnapshot = input.resumeInput.type === "compile_result"
     ? { ...snapshot, compiledDigest: input.resumeInput.ok ? snapshot.digest : undefined }
@@ -68,7 +101,7 @@ export async function hydrateResumedExecution(
   return {
     ok: true,
     snapshot: resumedSnapshot,
-    providerMessages: resumeSession.messages as unknown as ProviderContextPayload,
+    providerMessages: resumeSession.messages,
     userRequest: input.userPrompt || snapshot.userRequest || "",
   }
 }

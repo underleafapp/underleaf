@@ -27,7 +27,7 @@ export function SignInDialog({ open, onOpenChange, title = "Sign in", descriptio
     try {
       await beginDesktopAuth()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not open sign-in")
+      toast.error("Could not open sign-in. Please try again.")
     }
   }
 
