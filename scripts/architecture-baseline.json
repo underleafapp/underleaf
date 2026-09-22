@@ -29,9 +29,6 @@
     "src/components/ui/table-node.tsx": {
       "maxLines": 1385
     },
-    "src/features/document-workspace/blocks-panel.tsx": {
-      "maxLines": 622
-    },
     "src/features/exports/export-dialog.tsx": {
       "maxLines": 871
     },

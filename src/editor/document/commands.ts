@@ -6,6 +6,7 @@ import {
   ensureDocumentNodeIds,
   type DocumentNodeIdFactory,
 } from "./node-identity"
+import { isNodeRecord } from "./node-utils"
 
 export interface DocumentSelection {
   nodeIds: string[]
@@ -98,10 +99,15 @@ function topLevelIndex(content: DocumentContent, id: string): number {
   return content.findIndex((node) => node.id === id)
 }
 
+function contentIds(content: DocumentContent): Set<string> {
+  return new Set(content.map((node) => node.id))
+}
+
 function requireIds(content: DocumentContent, ids: string[], operation: string): void {
   if (ids.length === 0) fail(`${operation} requires at least one node ID`)
   if (new Set(ids).size !== ids.length) fail(`${operation} contains duplicate node IDs`)
-  if (ids.some((id) => !content.some((node) => node.id === id))) fail(`${operation} references a node that was not found`)
+  const available = contentIds(content)
+  if (ids.some((id) => !available.has(id))) fail(`${operation} references a node that was not found`)
 }
 
 function validateNextContent(content: unknown): DocumentContent {
@@ -116,19 +122,30 @@ function validateNextContent(content: unknown): DocumentContent {
   return parsed.data
 }
 
-function insertAt(
-  content: DocumentContent,
-  nodes: DocumentContent,
-  beforeId?: string,
-  afterId?: string,
-): DocumentContent {
+interface CommandAnchor {
+  beforeId?: string
+  afterId?: string
+}
+
+function validateAnchor({ beforeId, afterId }: CommandAnchor): void {
   if (beforeId && afterId) fail("Provide beforeId or afterId, not both")
-  let index = content.length
-  if (beforeId || afterId) {
-    const target = topLevelIndex(content, beforeId ?? afterId!)
-    if (target < 0) fail("Insertion target node was not found")
-    index = beforeId ? target : target + 1
-  }
+}
+
+function insertionIndex(
+  content: DocumentContent,
+  { beforeId, afterId }: CommandAnchor,
+  missingTargetMessage = "Insertion target node was not found",
+): number {
+  validateAnchor({ beforeId, afterId })
+  const targetId = beforeId ?? afterId
+  if (!targetId) return content.length
+  const target = topLevelIndex(content, targetId)
+  if (target < 0) fail(missingTargetMessage)
+  return target + (beforeId ? 0 : 1)
+}
+
+function insertAt(content: DocumentContent, nodes: DocumentContent, anchor: CommandAnchor): DocumentContent {
+  const index = insertionIndex(content, anchor)
   return [...content.slice(0, index), ...nodes, ...content.slice(index)] as DocumentContent
 }
 
@@ -153,9 +170,23 @@ function selectionForContent(content: DocumentContent, nodeIds: string[]): Docum
 
 function reconcileSelection(content: DocumentContent, selection: DocumentSelection | null): DocumentSelection | null {
   if (!selection) return null
-  const ids = new Set(content.map((node) => node.id))
+  const ids = contentIds(content)
   const nodeIds = selection.nodeIds.filter((id) => ids.has(id))
   return nodeIds.length > 0 ? { nodeIds } : null
+}
+
+function commandSelection(select: boolean | undefined, nodeIds: string[]): DocumentSelection | undefined {
+  return select ? { nodeIds } : undefined
+}
+
+function splitContent(content: DocumentContent, selectedIds: ReadonlySet<string>): {
+  selected: DocumentContent
+  remaining: DocumentContent
+} {
+  const selected: DocumentContent[number][] = []
+  const remaining: DocumentContent[number][] = []
+  for (const node of content) (selectedIds.has(node.id) ? selected : remaining).push(node)
+  return { selected: selected as DocumentContent, remaining: remaining as DocumentContent }
 }
 
 function withContent(
@@ -199,82 +230,111 @@ function applyInsertTable(
     })),
   }
   const normalized = normalizeInsertedNodes(content, [table], { createId })
-  const next = insertAt(content, normalized, command.beforeId, command.afterId)
-  return withContent(state, next, command.select ? { nodeIds: [table.id] } : undefined)
+  const next = insertAt(content, normalized, command)
+  return withContent(state, next, commandSelection(command.select, [table.id]))
+}
+
+function applyInsertNodes(
+  state: DocumentCommandState,
+  command: InsertNodesCommand,
+  options: ApplyDocumentCommandOptions,
+): DocumentCommandState {
+  const nodes = normalizeInsertedNodes(state.content, command.nodes, options)
+  return withContent(
+    state,
+    insertAt(state.content, nodes, command),
+    commandSelection(command.select, nodes.map((node) => node.id)),
+  )
+}
+
+function applyReplaceNode(
+  state: DocumentCommandState,
+  command: ReplaceNodeCommand,
+  options: ApplyDocumentCommandOptions,
+): DocumentCommandState {
+  const index = topLevelIndex(state.content, command.nodeId)
+  if (index < 0) fail("Replacement node was not found")
+  if (isNodeRecord(command.node)) {
+    const providedId = command.node.id
+    if (typeof providedId === "string" && providedId.length > 0 && providedId !== command.nodeId) {
+      fail("Replacement node must retain nodeId")
+    }
+  }
+  const reserved = collectDocumentNodeIds(state.content.filter((_node, currentIndex) => currentIndex !== index))
+  const normalized = ensureDocumentNodeIds([command.node], {
+    reservedIds: reserved,
+    ...(options.createId ? { createId: options.createId } : {}),
+  })
+  const replacement = validateNextContent(normalized)[0]
+  if (!replacement) fail("Replacement node is required")
+  const next = state.content.map((node, currentIndex) => currentIndex === index
+    ? { ...replacement, id: command.nodeId }
+    : node) as DocumentContent
+  return withContent(state, next, commandSelection(command.select, [command.nodeId]))
+}
+
+function applyRemoveNodes(state: DocumentCommandState, command: RemoveNodesCommand): DocumentCommandState {
+  requireIds(state.content, command.nodeIds, "removeNodes")
+  const removedIds = new Set(command.nodeIds)
+  const { remaining } = splitContent(state.content, removedIds)
+  return withContent(state, remaining, undefined)
+}
+
+function applyMoveNodes(state: DocumentCommandState, command: MoveNodesCommand): DocumentCommandState {
+  const { content } = state
+  requireIds(content, command.nodeIds, "moveNodes")
+  validateAnchor(command)
+  const movingIds = new Set(command.nodeIds)
+  const targetId = command.beforeId ?? command.afterId
+  if (targetId && movingIds.has(targetId)) fail("A move target cannot be moved at the same time")
+  if (targetId && !contentIds(content).has(targetId)) fail("Move target node was not found")
+  const { selected: moving, remaining } = splitContent(content, movingIds)
+  const index = insertionIndex(remaining, command, "Move target node was not found")
+  const next = [...remaining.slice(0, index), ...moving, ...remaining.slice(index)] as DocumentContent
+  return withContent(state, next, undefined)
+}
+
+function applyWrapNodes(
+  state: DocumentCommandState,
+  command: WrapNodesCommand,
+  options: ApplyDocumentCommandOptions,
+): DocumentCommandState {
+  const { content } = state
+  requireIds(content, command.nodeIds, command.type)
+  if (!isNodeRecord(command.wrapper) || typeof command.wrapper.type !== "string") fail("wrapNodes requires a wrapper type")
+  const selectedIds = new Set(command.nodeIds)
+  const firstIndex = content.findIndex((node) => selectedIds.has(node.id))
+  const { selected, remaining } = splitContent(content, selectedIds)
+  const normalized = ensureDocumentNodeIds([{ ...command.wrapper, children: selected }], {
+    reservedIds: collectDocumentNodeIds(remaining),
+    ...(options.createId ? { createId: options.createId } : {}),
+  })
+  const wrapper = validateNextContent(normalized)[0]
+  if (!wrapper) fail("wrapNodes requires a wrapper")
+  const index = Math.min(firstIndex, remaining.length)
+  const next = [...remaining.slice(0, index), wrapper, ...remaining.slice(index)] as DocumentContent
+  return withContent(state, next, commandSelection(command.select, [wrapper.id]))
 }
 
 function applyCommand(state: DocumentCommandState, command: DocumentCommand, options: ApplyDocumentCommandOptions): DocumentCommandState {
-  const { content } = state
   switch (command.type) {
-    case "insertNodes": {
-      const nodes = normalizeInsertedNodes(content, command.nodes, options)
-      const next = insertAt(content, nodes, command.beforeId, command.afterId)
-      return withContent(state, next, command.select ? { nodeIds: nodes.map((node) => node.id) } : undefined)
-    }
-    case "replaceNode": {
-      const index = topLevelIndex(content, command.nodeId)
-      if (index < 0) fail("Replacement node was not found")
-      if (command.node && typeof command.node === "object" && !Array.isArray(command.node)) {
-        const providedId = (command.node as { id?: unknown }).id
-        if (typeof providedId === "string" && providedId.length > 0 && providedId !== command.nodeId) fail("Replacement node must retain nodeId")
-      }
-      const reserved = collectDocumentNodeIds(content.filter((_node, currentIndex) => currentIndex !== index))
-      const normalized = ensureDocumentNodeIds([command.node], {
-        reservedIds: reserved,
-        ...(options.createId ? { createId: options.createId } : {}),
-      })
-      const replacement = validateNextContent(normalized)[0]
-      if (!replacement) fail("Replacement node is required")
-      const next = content.map((node, currentIndex) => currentIndex === index ? { ...replacement, id: command.nodeId } : node) as DocumentContent
-      const validated = validateNextContent(next)
-      return withContent(state, validated, command.select ? { nodeIds: [command.nodeId] } : undefined)
-    }
-    case "removeNodes": {
-      requireIds(content, command.nodeIds, "removeNodes")
-      const ids = new Set(command.nodeIds)
-      return withContent(state, content.filter((node) => !ids.has(node.id)) as DocumentContent, undefined)
-    }
-    case "moveNodes": {
-      requireIds(content, command.nodeIds, "moveNodes")
-      if (command.beforeId && command.afterId) fail("Provide beforeId or afterId, not both")
-      const movingIds = new Set(command.nodeIds)
-      const targetId = command.beforeId ?? command.afterId
-      if (targetId && movingIds.has(targetId)) fail("A move target cannot be moved at the same time")
-      if (targetId && topLevelIndex(content, targetId) < 0) fail("Move target node was not found")
-      const moving = content.filter((node) => movingIds.has(node.id))
-      const remaining = content.filter((node) => !movingIds.has(node.id))
-      let index = remaining.length
-      if (targetId) {
-        const target = topLevelIndex(remaining, targetId)
-        index = target + (command.beforeId ? 0 : 1)
-      }
-      return withContent(state, [...remaining.slice(0, index), ...moving, ...remaining.slice(index)] as DocumentContent, undefined)
-    }
+    case "insertNodes":
+      return applyInsertNodes(state, command, options)
+    case "replaceNode":
+      return applyReplaceNode(state, command, options)
+    case "removeNodes":
+      return applyRemoveNodes(state, command)
+    case "moveNodes":
+      return applyMoveNodes(state, command)
     case "wrapNodes":
-    case "wrap": {
-      requireIds(content, command.nodeIds, command.type)
-      if (!command.wrapper || typeof command.wrapper.type !== "string") fail("wrapNodes requires a wrapper type")
-      const selectedIds = new Set(command.nodeIds)
-      const selected = content.filter((node) => selectedIds.has(node.id))
-      const remaining = content.filter((node) => !selectedIds.has(node.id))
-      const firstIndex = content.findIndex((node) => selectedIds.has(node.id))
-      const reserved = collectDocumentNodeIds(remaining)
-      const wrapper = ensureDocumentNodeIds([{ ...command.wrapper, children: selected }], {
-        reservedIds: reserved,
-        ...(options.createId ? { createId: options.createId } : {}),
-      })
-      const wrapperNode = validateNextContent(wrapper)[0]
-      if (!wrapperNode) fail("wrapNodes requires a wrapper")
-      const insertIndex = Math.min(firstIndex, remaining.length)
-      const next = [...remaining.slice(0, insertIndex), wrapperNode, ...remaining.slice(insertIndex)] as DocumentContent
-      return withContent(state, validateNextContent(next), command.select ? { nodeIds: [wrapperNode.id] } : undefined)
-    }
+    case "wrap":
+      return applyWrapNodes(state, command, options)
     case "insertTable":
       return applyInsertTable(state, command, options)
     case "selectNodes":
-      return { content, selection: selectionForContent(content, command.nodeIds) }
+      return { content: state.content, selection: selectionForContent(state.content, command.nodeIds) }
     case "clearSelection":
-      return { content, selection: null }
+      return { content: state.content, selection: null }
   }
 }
 

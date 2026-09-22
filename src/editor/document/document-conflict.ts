@@ -1,5 +1,6 @@
 import type { DocumentRepository } from "./document-storage-types"
 import type { UnderleafDocument } from "./schema"
+import { cloneTreeWithFreshIds } from "./node-utils"
 
 export type DocumentConflictSource = "save" | "dialog" | "agent"
 
@@ -119,11 +120,5 @@ export async function resolveDocumentConflict(
 }
 
 export function cloneWithFreshIds(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(cloneWithFreshIds)
-  if (!value || typeof value !== "object") return value
-  const record = value as Record<string, unknown>
-  return Object.fromEntries(Object.entries(record).map(([key, child]) => [
-    key,
-    key === "id" && typeof child === "string" ? crypto.randomUUID() : cloneWithFreshIds(child),
-  ]))
+  return cloneTreeWithFreshIds(value)
 }

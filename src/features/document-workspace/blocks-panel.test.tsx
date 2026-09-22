@@ -134,6 +134,11 @@ describe("extractBlockCards", () => {
       isDisabled: true,
     })
   })
+
+  it("classifies the canonical pagebreak type", () => {
+    expect(extractBlockCards([{ id: "break", type: "pagebreak", children: [{ text: "" }] }])[0])
+      .toMatchObject({ name: "Page Break", typeLabel: "BREAK" })
+  })
 })
 
 describe("calculateDestinationIndex", () => {

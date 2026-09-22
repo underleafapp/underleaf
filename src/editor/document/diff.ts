@@ -69,6 +69,36 @@ export interface DiffableDocumentData {
 }
 
 const EMPTY_SUMMARY: DocumentDiffSummary = { added: 0, removed: 0, modified: 0, moved: 0 }
+const BLOCK_TYPE_LABELS: Readonly<Record<string, string>> = {
+  p: "Paragraph",
+  h1: "Heading 1",
+  h2: "Heading 2",
+  h3: "Heading 3",
+  h4: "Heading 4",
+  h5: "Heading 5",
+  h6: "Heading 6",
+  code_block: "Code Block",
+  blockquote: "Quote",
+  callout: "Callout",
+  table: "Table",
+  tr: "Table Row",
+  th: "Table Cell",
+  td: "Table Cell",
+  ul: "List",
+  ol: "List",
+  li: "List Item",
+  lic: "List Item",
+  hr: "Divider",
+  img: "Media",
+  media_embed: "Media",
+  equation: "Math Equation",
+  mermaid: "Diagram",
+  chart: "Chart",
+  barchart: "Chart",
+  pagebreak: "Page Break",
+}
+const SECTION_HEADING_TYPES = new Set(["h1", "h2", "h3"])
+const METADATA_FIELDS = ["title", "publishing", "variables"] as const satisfies readonly DocumentMetadataField[]
 
 function invalidResult(error: string): DocumentDiffResult {
   return {
@@ -88,54 +118,8 @@ function tokenizeText(text: string): string[] {
 /** Human-friendly name for a Plate AST element type. */
 export function humanizeBlockType(type?: string): string {
   if (!type) return "Block"
-  switch (type) {
-    case "p":
-      return "Paragraph"
-    case "h1":
-      return "Heading 1"
-    case "h2":
-      return "Heading 2"
-    case "h3":
-      return "Heading 3"
-    case "h4":
-      return "Heading 4"
-    case "h5":
-      return "Heading 5"
-    case "h6":
-      return "Heading 6"
-    case "code_block":
-      return "Code Block"
-    case "blockquote":
-      return "Quote"
-    case "callout":
-      return "Callout"
-    case "table":
-      return "Table"
-    case "tr":
-      return "Table Row"
-    case "th":
-    case "td":
-      return "Table Cell"
-    case "ul":
-    case "ol":
-      return "List"
-    case "li":
-    case "lic":
-      return "List Item"
-    case "hr":
-      return "Divider"
-    case "img":
-    case "media_embed":
-      return "Media"
-    case "equation":
-      return "Math Equation"
-    case "mermaid":
-      return "Diagram"
-    case "chart":
-      return "Chart"
-    default:
-      return type.charAt(0).toUpperCase() + type.slice(1).replace(/_/g, " ")
-  }
+  if (Object.hasOwn(BLOCK_TYPE_LABELS, type)) return BLOCK_TYPE_LABELS[type]
+  return type.charAt(0).toUpperCase() + type.slice(1).replace(/_/g, " ")
 }
 
 function findNearestHeading(content: DocumentContent, index?: number): string | undefined {
@@ -144,7 +128,7 @@ function findNearestHeading(content: DocumentContent, index?: number): string | 
     const node = content[i]
     if (isNodeRecord(node)) {
       const type = nodeType(node)
-      if (type === "h1" || type === "h2" || type === "h3") {
+      if (SECTION_HEADING_TYPES.has(type)) {
         const text = documentNodeText(node).trim()
         if (text) return text
       }
@@ -278,20 +262,14 @@ export function createDocumentDiff(current: DiffableDocumentData, baseline: Diff
   })
 
   const metadataChanges: DocumentMetadataChange[] = []
-  if (currentParsed.data.title !== baselineParsed.data.title) {
-    metadataChanges.push({ field: "title", oldValue: baselineParsed.data.title, newValue: currentParsed.data.title })
-  }
-  if (!deepEqual(currentParsed.data.publishing, baselineParsed.data.publishing)) {
-    metadataChanges.push({ field: "publishing", oldValue: baselineParsed.data.publishing, newValue: currentParsed.data.publishing })
-  }
-  if (!deepEqual(currentParsed.data.variables, baselineParsed.data.variables)) {
-    metadataChanges.push({ field: "variables", oldValue: baselineParsed.data.variables, newValue: currentParsed.data.variables })
+  for (const field of METADATA_FIELDS) {
+    const oldValue = baselineParsed.data[field]
+    const newValue = currentParsed.data[field]
+    if (!deepEqual(newValue, oldValue)) metadataChanges.push({ field, oldValue, newValue })
   }
 
   const summary = changes.reduce<DocumentDiffSummary>((result, change) => {
-    if (change.kind === "added") result.added += 1
-    if (change.kind === "removed") result.removed += 1
-    if (change.kind === "modified") result.modified += 1
+    if (change.kind !== "moved") result[change.kind] += 1
     if (change.moved) result.moved += 1
     return result
   }, { ...EMPTY_SUMMARY })

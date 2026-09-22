@@ -5,6 +5,7 @@ import {
   applyContentCommand,
 } from "./commands"
 import { isDocumentElement } from "./node-identity"
+import { collectNodeIds } from "./node-utils"
 import type { DocumentContent } from "./schema"
 
 const content = [
@@ -77,7 +78,7 @@ describe("typed document commands", () => {
       select: true,
     }, { createId: generated })
     const table = result[3]
-    const ids = [...collectIds(table)]
+    const ids = [...collectNodeIds(table)]
     expect(table).toMatchObject({ type: "table" })
     expect(table.children).toHaveLength(2)
     const firstRow = element(table.children[0])
@@ -115,19 +116,54 @@ describe("typed document commands", () => {
     expect(state.content).toBe(content)
     expect(state.content.map((node) => node.id)).toEqual(["a", "b", "c"])
   })
+
+  it("rejects ambiguous anchors and empty insertions", () => {
+    expect(() => applyContentCommand(content, {
+      type: "insertNodes",
+      nodes: [{ type: "p", children: [{ text: "new" }] }],
+      beforeId: "a",
+      afterId: "b",
+    })).toThrowError("Provide beforeId or afterId, not both")
+    expect(() => applyContentCommand(content, { type: "insertNodes", nodes: [] }))
+      .toThrowError("insertNodes requires a non-empty nodes array")
+  })
+
+  it("rejects duplicate selection identities before changing state", () => {
+    expect(() => applyDocumentCommand({ content, selection: null }, {
+      type: "selectNodes",
+      nodeIds: ["a", "a"],
+    })).toThrowError("selectNodes contains duplicate node IDs")
+  })
+
+  it("reconciles selection after removal", () => {
+    const result = applyDocumentCommand({ content, selection: { nodeIds: ["a", "b"] } }, {
+      type: "removeNodes",
+      nodeIds: ["b"],
+    })
+    expect(result.selection).toEqual({ nodeIds: ["a"] })
+  })
+
+  it("moves requested nodes in document order", () => {
+    const result = applyContentCommand(content, {
+      type: "moveNodes",
+      nodeIds: ["c", "a"],
+      afterId: "b",
+    })
+    expect(result.map((node) => node.id)).toEqual(["b", "a", "c"])
+  })
+
+  it("wraps non-contiguous nodes at the first selected position", () => {
+    const result = applyContentCommand(content, {
+      type: "wrap",
+      nodeIds: ["a", "c"],
+      wrapper: { type: "blockquote" },
+    }, { createId: generated })
+    expect(result.map((node) => node.type)).toEqual(["blockquote", "p"])
+    expect(result[0].children).toMatchObject([{ id: "a" }, { id: "c" }])
+  })
 })
 
 function element(value: unknown): { type: unknown; children: unknown[] } {
   if (!isDocumentElement(value)) throw new Error("Expected a document element")
   return value
-}
-
-function collectIds(value: unknown): string[] {
-  if (!value || typeof value !== "object") return []
-  if (Array.isArray(value)) return value.flatMap(collectIds)
-  const node = value as { id?: unknown; children?: unknown }
-  return [
-    ...(typeof node.id === "string" ? [node.id] : []),
-    ...collectIds(node.children),
-  ]
 }

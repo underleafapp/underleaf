@@ -75,6 +75,9 @@ describe("document diff", () => {
     expect(humanizeBlockType("code_block")).toBe("Code Block")
     expect(humanizeBlockType("table")).toBe("Table")
     expect(humanizeBlockType("callout")).toBe("Callout")
+    expect(humanizeBlockType("pagebreak")).toBe("Page Break")
+    expect(humanizeBlockType("barchart")).toBe("Chart")
+    expect(humanizeBlockType("toString")).toBe("ToString")
     expect(humanizeBlockType("unknown_custom")).toBe("Unknown custom")
   })
 
@@ -87,4 +90,3 @@ describe("document diff", () => {
     expect(result.changes[0]?.sectionHeading).toBe("System Architecture")
   })
 })
-

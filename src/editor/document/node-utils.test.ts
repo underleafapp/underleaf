@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   collectNodeIds,
+  cloneTreeWithFreshIds,
   documentNodeText,
   firstNodeString,
   isNodeRecord,
@@ -45,5 +46,19 @@ describe("document node utilities", () => {
   it("allocates deterministic collision-free identities", () => {
     expect(uniqueNodeId(new Set(), () => " fresh ")).toBe("fresh")
     expect(uniqueNodeId(new Set(["node", "node-1"]), () => "")).toBe("node-2")
+  })
+
+  it("clones deeply nested editor data with fresh identities", () => {
+    let count = 0
+    const cloned = cloneTreeWithFreshIds(tree, () => `fresh-${++count}`) as typeof tree
+    expect(cloned).not.toBe(tree)
+    expect(cloned[0].id).toBe("fresh-1")
+    expect(cloned[0].children[1]).toMatchObject({ id: "fresh-2", type: "a" })
+    expect(cloned[0].children).not.toBe(tree[0].children)
+    expect(tree[0].id).toBe(" root ")
+
+    let nested: unknown = { id: "deep", text: "safe" }
+    for (let index = 0; index < 10_000; index += 1) nested = { children: [nested] }
+    expect(documentNodeText(cloneTreeWithFreshIds(nested, () => "fresh-deep"))).toBe("safe")
   })
 })

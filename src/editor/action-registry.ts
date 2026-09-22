@@ -294,8 +294,26 @@ export const EDITOR_ACTION_REGISTRY: readonly EditorActionDefinition<never>[] = 
   ...Object.values(DOCUMENT_ACTIONS),
 ])
 
+function indexActions(actions: readonly EditorActionDefinition<never>[]): ReadonlyMap<string, EditorActionDefinition<never>> {
+  const index = new Map<string, EditorActionDefinition<never>>()
+  for (const action of actions) {
+    if (index.has(action.id)) throw new Error(`Duplicate editor action id: ${action.id}`)
+    index.set(action.id, action)
+  }
+  return index
+}
+
+function normalizedSearchText(action: EditorActionDefinition<never>): string {
+  return [action.label, action.description, ...action.keywords].join("\n").toLocaleLowerCase()
+}
+
+const actionsById = indexActions(EDITOR_ACTION_REGISTRY)
+const actionSearchText = new Map(
+  EDITOR_ACTION_REGISTRY.map((action) => [action.id, normalizedSearchText(action)]),
+)
+
 export function findEditorAction(id: string): EditorActionDefinition<never> | undefined {
-  return EDITOR_ACTION_REGISTRY.find((action) => action.id === id)
+  return actionsById.get(id)
 }
 
 export function isEditorActionAvailable(
@@ -313,8 +331,7 @@ export function searchEditorActions(
   return EDITOR_ACTION_REGISTRY.filter((action) => {
     if (context && !isEditorActionAvailable(action, context)) return false
     if (!normalized) return true
-    return [action.label, action.description, ...action.keywords]
-      .some((value) => value.toLocaleLowerCase().includes(normalized))
+    return actionSearchText.get(action.id)?.includes(normalized) === true
   })
 }
 
