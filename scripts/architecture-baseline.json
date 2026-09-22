@@ -2,9 +2,6 @@
   "version": 2,
   "defaultMaxLines": 500,
   "moduleSizeExceptions": {
-    "functions/api/agent/messages.ts": {
-      "maxLines": 635
-    },
     "functions/api/agent/run-agent.ts": {
       "maxLines": 1001
     },
