@@ -75,3 +75,48 @@ export function uniqueNodeId(
   while (usedIds.has(`${base}-${suffix}`)) suffix += 1
   return `${base}-${suffix}`
 }
+
+/** Deep-clone JSON-shaped editor data and replace every string identity. */
+export function cloneTreeWithFreshIds(
+  value: unknown,
+  createId: () => string = () => crypto.randomUUID(),
+): unknown {
+  type Assign = (next: unknown) => void
+  type Frame = { source: unknown; assign: Assign; freshId?: boolean }
+  let result: unknown
+  const pending: Frame[] = [{ source: value, assign: (next) => { result = next } }]
+
+  while (pending.length > 0) {
+    const frame = pending.pop()
+    if (!frame) continue
+    if (frame.freshId) {
+      frame.assign(createId())
+      continue
+    }
+    if (Array.isArray(frame.source)) {
+      const next = new Array<unknown>(frame.source.length)
+      frame.assign(next)
+      for (let index = frame.source.length - 1; index >= 0; index -= 1) {
+        pending.push({ source: frame.source[index], assign: (child) => { next[index] = child } })
+      }
+      continue
+    }
+    if (!isNodeRecord(frame.source)) {
+      frame.assign(frame.source)
+      continue
+    }
+    const next: DocumentNodeRecord = {}
+    frame.assign(next)
+    const entries = Object.entries(frame.source)
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+      const [key, child] = entries[index]
+      pending.push({
+        source: child,
+        assign: (cloned) => { next[key] = cloned },
+        freshId: key === "id" && typeof child === "string",
+      })
+    }
+  }
+
+  return result
+}
