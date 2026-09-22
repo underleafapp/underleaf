@@ -5,10 +5,11 @@ import { getRequestContext, type ApiRequestContext } from "../types/context"
 import type { ApiBindings, ApiHonoEnv } from "../types/hono"
 import { isRateLimited } from "../utils/rate-limit"
 import { json, problem } from "../utils/response"
+import type { Logger } from "../utils/logger"
 import { MAX_LOG_BODY, MAX_LOG_CONTEXT, MAX_LOG_EVENTS, MAX_LOG_MESSAGE, readJsonBody, serializedSize, truncate } from "../utils/limits"
 import { buildDailyUsageHistory, readEntitlementUsage, type UsageHistoryRow } from "../usage/read-model"
 import { listTokenUsage } from "../usage/repository"
-import { clientErrorBodySchema, clientLogBodySchema, webVitalBodySchema, type ClientErrorBody, type WebVitalBody } from "./schemas"
+import { clientErrorBodySchema, clientLogBodySchema, webVitalBodySchema, type ClientErrorBody, type ClientLogBody, type WebVitalBody } from "./schemas"
 
 type ApiContext = Context<ApiHonoEnv>
 
@@ -29,11 +30,28 @@ function sanitizedContext(value: unknown): Record<string, unknown> | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
   const output: Record<string, unknown> = {}
   for (const [key, entry] of Object.entries(value)) {
-    const next = { ...output, [key]: typeof entry === "string" ? truncate(entry, 1_000) : entry }
-    if (serializedSize(next) > MAX_LOG_CONTEXT) break
-    output[key] = next[key]
+    const sanitized = typeof entry === "string" ? truncate(entry, 1_000) : entry
+    output[key] = sanitized
+    if (serializedSize(output) <= MAX_LOG_CONTEXT) continue
+    delete output[key]
+    break
   }
   return output
+}
+
+function writeClientLog(logger: Logger, event: ClientLogBody["events"][number], attrs: Record<string, unknown>): void {
+  const message = truncate(event.message, MAX_LOG_MESSAGE)
+  if (event.level === "error") {
+    logger.error(message, attrs)
+  } else if (event.level === "warn") {
+    logger.warn(message, attrs)
+  } else {
+    logger.info(message, attrs)
+  }
+}
+
+function utcDateKey(timestamp: number): string {
+  return new Date(timestamp).toISOString().slice(0, 10)
 }
 
 async function parseBody<T>(c: ApiContext, schema: z.ZodType<T>): Promise<T | Response> {
@@ -73,8 +91,7 @@ export async function log(c: ApiContext): Promise<Response> {
   const body = await parseBody(c, clientLogBodySchema)
   if (body instanceof Response) return body
   for (const event of body.events.slice(0, MAX_LOG_EVENTS)) {
-    const logFn = event.level === "error" ? context.logger.error : event.level === "warn" ? context.logger.warn : context.logger.info
-    logFn.call(context.logger, truncate(event.message, MAX_LOG_MESSAGE), {
+    writeClientLog(context.logger, event, {
       clientTimestamp: event.timestamp,
       clientUrl: truncate(event.url, 1_000),
       clientUserAgent: truncate(event.userAgent, 1_000),
@@ -124,9 +141,7 @@ export async function usageHistory(c: ApiContext): Promise<Response> {
   if (!context.env.DB) return problem("Database unavailable", 503, "DATABASE_UNAVAILABLE")
   const limited = await isRateLimited(context.env.DB, user.id, 30, 60, "api")
   if (limited.limited) return json({ error: "Rate limit exceeded", code: "RATE_LIMITED", retryAfter: limited.retryAfter }, 429, { "Retry-After": String(limited.retryAfter ?? 60) })
-  const sinceDate = new Date(context.clock.now())
-  sinceDate.setUTCDate(sinceDate.getUTCDate() - 29)
-  const since = `${sinceDate.getUTCFullYear()}-${String(sinceDate.getUTCMonth() + 1).padStart(2, "0")}-${String(sinceDate.getUTCDate()).padStart(2, "0")}`
+  const since = utcDateKey(context.clock.now() - 29 * 24 * 60 * 60 * 1_000)
   const rows = await listTokenUsage(context.env.DB, since)
   const history = buildDailyUsageHistory(rows, user.id)
   const entitlement = await readEntitlementUsage({ DB: context.env.DB }, user.id, user.plan)

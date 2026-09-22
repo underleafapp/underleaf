@@ -201,10 +201,12 @@ function asJsonValue(value: unknown): IrJsonValue | undefined {
     return items.every((item): item is IrJsonValue => item !== undefined) ? items : undefined
   }
   if (!value || typeof value !== "object" || value instanceof Blob || value instanceof File) return undefined
-  const entries = Object.entries(value as Record<string, unknown>)
-    .map(([key, item]) => [key, asJsonValue(item)] as const)
-    .filter((entry): entry is readonly [string, IrJsonValue] => entry[1] !== undefined)
-  return Object.fromEntries(entries)
+  const result: Record<string, IrJsonValue> = {}
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    const json = asJsonValue(item)
+    if (json !== undefined) result[key] = json
+  }
+  return result
 }
 
 function nodeAttributes(node: Record<string, unknown>, excluded: ReadonlySet<string>): IrAttributes | undefined {
@@ -235,6 +237,13 @@ function plainText(node: unknown): string {
   const record = node as Record<string, unknown>
   if (typeof record.text === "string") return record.text
   return Array.isArray(record.children) ? plainText(record.children) : ""
+}
+
+function firstString(node: Record<string, unknown>, keys: readonly string[]): string | undefined {
+  for (const key of keys) {
+    if (typeof node[key] === "string") return node[key]
+  }
+  return undefined
 }
 
 function irText(node: Record<string, unknown>): IrText {
@@ -314,7 +323,7 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
     return { kind: "table", id, headers, rows: body, tableRows, attributes: nodeAttributes(node, ELEMENT_KEYS) }
   }
   if (type === "img") {
-    const uri = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : typeof node.preview === "string" ? node.preview : undefined
+    const uri = firstString(node, ["url", "imageUrl", "preview"])
     return { kind: "image", id, asset: { ...(uri ? { uri } : {}), ...(node.file !== undefined ? { handle: node.file } : {}) }, ...(node.caption ? { caption: plainText(node.caption) } : {}), attributes: nodeAttributes(node, IMAGE_KEYS) }
   }
   if (type === "hr") return { kind: "horizontal-rule", id, attributes: nodeAttributes(node, ELEMENT_KEYS) }

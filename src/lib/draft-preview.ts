@@ -20,19 +20,33 @@ function textOf(node: unknown): string {
   return extractDraftText(node)
 }
 
+const PREVIEW_KIND_BY_TYPE: Readonly<Record<string, DraftPreviewKind>> = {
+  code_block: "code",
+  table: "table",
+  img: "media",
+  hr: "divider",
+}
+
+function previewItem(node: Record<string, unknown>): DraftPreviewItem {
+  const type = typeof node.type === "string" ? node.type : "p"
+  const text = textOf(node).trim()
+  const kind = type.startsWith("h") ? "heading" : (PREVIEW_KIND_BY_TYPE[type] ?? "body")
+  return { kind, label: type, ...(text ? { text } : {}) }
+}
+
+function previewItems(content: unknown): DraftPreviewItem[] {
+  if (!Array.isArray(content)) return []
+  return content
+    .filter((node): node is Record<string, unknown> => Boolean(node && typeof node === "object" && !Array.isArray(node)))
+    .map(previewItem)
+}
+
 export async function loadDraftPreview(id: string): Promise<DraftPreview | null> {
   if (isDesktop() && isLocalDocumentPath(id)) {
     try {
       const local = await loadLocalDocumentV2(id)
       if (!local.ok) return null
-      const items = (local.document.content ?? []).map((n) => {
-        const node = n as Record<string, unknown>
-        const type = typeof node.type === "string" ? node.type : "p"
-        const text = textOf(node).trim()
-        const kind: DraftPreviewKind = type.startsWith("h") ? "heading" : type === "code_block" ? "code" : type === "table" ? "table" : type === "img" ? "media" : type === "hr" ? "divider" : "body"
-        return { kind, label: type, ...(text ? { text } : {}) }
-      })
-      return { items }
+      return { items: previewItems(local.document.content) }
     } catch {
       return null
     }
@@ -46,12 +60,5 @@ export async function loadDraftPreview(id: string): Promise<DraftPreview | null>
     if (error instanceof ApiError) throw new Error(`Failed to load document preview (${error.status})`, { cause: error })
     throw error
   }
-  const content = Array.isArray(data.content) ? data.content : []
-  const items = content.filter((node): node is Record<string, unknown> => Boolean(node && typeof node === "object")).map((node) => {
-    const type = typeof node.type === "string" ? node.type : "p"
-    const text = textOf(node).trim()
-    const kind: DraftPreviewKind = type.startsWith("h") ? "heading" : type === "code_block" ? "code" : type === "table" ? "table" : type === "img" ? "media" : type === "hr" ? "divider" : "body"
-    return { kind, label: type, ...(text ? { text } : {}) }
-  })
-  return { items }
+  return { items: previewItems(data.content) }
 }

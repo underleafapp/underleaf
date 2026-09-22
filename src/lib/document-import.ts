@@ -1,6 +1,8 @@
 import { importModelToPlateValue } from "@/lib/import-model-to-plate"
 import {
   type DocumentImportResult,
+  type ImportPageStatus,
+  type PdfPageInfo,
   type ImportItem,
   type ImportSource,
 } from "@/lib/import-model"
@@ -53,6 +55,19 @@ function itemId(source: ImportSource, index: number): string {
   return `${source}-item-${index + 1}`
 }
 
+const PAGE_STATUS_BY_ENGINE: Record<PdfPageInfo["engine"], ImportPageStatus> = {
+  text: "text",
+  docx: "docx",
+  "local-ocr": "local-ocr",
+  vision: "cloud-vision",
+  blank: "blank",
+  failed: "failed",
+}
+
+function pageStatus(page: PdfPageInfo): ImportPageStatus {
+  return page.status ?? PAGE_STATUS_BY_ENGINE[page.engine]
+}
+
 function withSource(result: DocumentImportResult): DocumentImportResult {
   const items = result.items.map((item, index) => ({
     ...item,
@@ -62,7 +77,7 @@ function withSource(result: DocumentImportResult): DocumentImportResult {
   const warnings = result.warnings ?? []
   const pages = result.pages.map((page) => ({
     ...page,
-    status: page.status ?? (page.engine === "vision" ? "cloud-vision" : page.engine === "local-ocr" ? "local-ocr" : page.engine === "docx" ? "docx" : page.engine === "blank" ? "blank" : page.engine === "failed" ? "failed" : "text"),
+    status: pageStatus(page),
   }))
   const content = importModelToPlateValue(items, { insertPageBreaks: result.source === "pdf" })
   const imageCount = content.filter((node) => (node as { type?: string }).type === "img").length
@@ -138,16 +153,20 @@ export function mergeCloudOcrResult(
   pageNumbers: number[],
 ): DocumentImportResult {
   const pageSet = new Set(pageNumbers)
+  const blankPages = new Set(cloud.blankPages)
+  const failedPages = new Set(cloud.failedPages)
   const items = [...result.items.filter((item) => !pageSet.has(item.page)), ...cloud.items]
     .map((item, index) => ({ ...item, source: "pdf" as const, id: item.id ?? itemId("pdf", index) }))
     .sort((a, b) => a.page - b.page || (a.y ?? Number.MAX_SAFE_INTEGER) - (b.y ?? Number.MAX_SAFE_INTEGER))
-  const pages = result.pages.map((page) => pageSet.has(page.number)
-    ? {
-        ...page,
-        engine: cloud.blankPages.includes(page.number) ? "blank" as const : cloud.failedPages.includes(page.number) ? "failed" as const : "vision" as const,
-        status: cloud.blankPages.includes(page.number) ? "blank" as const : cloud.failedPages.includes(page.number) ? "failed" as const : "cloud-vision" as const,
-        confidence: cloud.failedPages.includes(page.number) || cloud.blankPages.includes(page.number) ? "low" as const : "medium" as const,
-      }
-    : page)
+  const pages = result.pages.map((page) => {
+    if (!pageSet.has(page.number)) return page
+    if (blankPages.has(page.number)) {
+      return { ...page, engine: "blank" as const, status: "blank" as const, confidence: "low" as const }
+    }
+    if (failedPages.has(page.number)) {
+      return { ...page, engine: "failed" as const, status: "failed" as const, confidence: "low" as const }
+    }
+    return { ...page, engine: "vision" as const, status: "cloud-vision" as const, confidence: "medium" as const }
+  })
   return withSource({ ...result, items, pages })
 }
