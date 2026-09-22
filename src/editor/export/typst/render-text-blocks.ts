@@ -7,6 +7,13 @@ import { renderListRun } from "./render-lists"
 import type { TypstRenderContext } from "./types"
 import { typstWriter } from "./typst-writer"
 
+const DIVIDER_STYLES = new Map<string, { thickness: string; dash?: string }>([
+  ["line", { thickness: "0.5pt" }],
+  ["dashed", { thickness: "0.5pt", dash: "dashed" }],
+  ["dotted", { thickness: "0.5pt", dash: "dotted" }],
+  ["thick", { thickness: "1.5pt" }],
+])
+
 export function renderParagraph(node: TElement, ctx: TypstRenderContext): string {
   const record = node as Record<string, unknown>
   const inline = serializeInline(Array.isArray(record.children) ? record.children : [], ctx)
@@ -17,8 +24,8 @@ export function renderParagraph(node: TElement, ctx: TypstRenderContext): string
 export function renderHeading(node: TElement, ctx: TypstRenderContext): string {
   const record = node as Record<string, unknown>
   const inline = serializeInline(Array.isArray(record.children) ? record.children : [], ctx)
-  const type = record.type
-  const level = type === "h1" ? 1 : type === "h2" ? 2 : type === "h3" ? 3 : type === "h4" ? 4 : type === "h5" ? 5 : 6
+  const match = typeof record.type === "string" ? /^h([1-6])$/.exec(record.type) : null
+  const level = match ? Number(match[1]) : 6
   return `${"=".repeat(level)} ${inline}`
 }
 
@@ -36,13 +43,13 @@ export function renderHr(node: TElement, ctx: TypstRenderContext): string {
   const record = node as Record<string, unknown>
   const variant = typeof record.variant === "string" ? record.variant : typeof record.style === "string" ? record.style : "line"
   if (variant === "spacer" || variant === "space" || variant === "invisible") return `#v(1em)`
-  if (!["line", "dashed", "dotted", "thick"].includes(variant)) {
+  const style = DIVIDER_STYLES.get(variant)
+  if (!style) {
     if (variant !== "") addDiagnostic(ctx, `Unknown divider style ${variant}; using line.`)
     return `#line(length: 100%, stroke: 0.5pt + luma(180))`
   }
-  const thickness = variant === "thick" ? "1.5pt" : "0.5pt"
-  const dash = variant === "dashed" ? `, dash: "dashed"` : variant === "dotted" ? `, dash: "dotted"` : ""
-  return `#line(length: 100%, stroke: (paint: luma(180), thickness: ${thickness}${dash}))`
+  const dash = style.dash ? `, dash: "${style.dash}"` : ""
+  return `#line(length: 100%, stroke: (paint: luma(180), thickness: ${style.thickness}${dash}))`
 }
 
 export function renderCodeBlock(node: TElement, ctx: TypstRenderContext): string {
