@@ -3,7 +3,7 @@ import { getCorsHeaders } from "../utils/response"
 import { parseJsonBody } from "../utils/request"
 import type { ApiEnv, CheckoutPaymentsEnv } from "../types/environment"
 import { getLogger } from "../types/context"
-import { createDodoClient, readDodoJson, type DodoCheckoutRequest, type DodoCheckoutResponse } from "./dodo-client"
+import { createDodoClient, dodoCheckoutResponseSchema, readDodoJson, type DodoCheckoutRequest } from "./dodo-client"
 import { z } from "zod"
 import type { Logger } from "../utils/logger"
 
@@ -146,7 +146,7 @@ export async function handleCheckout(
       })
     }
 
-    const data = await readDodoJson<DodoCheckoutResponse>(dodoRes)
+    const data = await readDodoJson(dodoRes, dodoCheckoutResponseSchema)
 
     if (!data.checkout_url) {
       logger.error("Dodo checkout response missing checkout_url", { data })

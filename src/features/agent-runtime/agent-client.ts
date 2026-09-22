@@ -1,4 +1,4 @@
-import { getApiUrl } from "@/lib/api-url"
+import { getApiCredentials, getApiUrl } from "@/lib/api-url"
 import { decodeAgentEvent, SseParser } from "@/lib/agent-stream"
 import type {
   AgentAnswerRequest,
@@ -27,6 +27,8 @@ export type AgentRequestPayload =
 export interface AgentStreamResult {
   turnId: string
   receivedTerminal: boolean
+  receivedEvent: boolean
+  malformedEvents: number
 }
 
 export interface AgentStreamOptions {
@@ -44,7 +46,7 @@ export function postAgentRequest(
 ): Promise<Response> {
   return fetch(getApiUrl("/api/agent"), {
     method: "POST",
-    credentials: "same-origin",
+    credentials: getApiCredentials(),
     headers: {
       "Content-Type": "application/json",
       "x-user-id": userId,
@@ -60,18 +62,25 @@ export async function consumeAgentStream(
 ): Promise<AgentStreamResult> {
   const { sessionId, turnId: initialTurnId = "", signal, isCurrent, onEvent } = options
   const body = response.body
-  if (!body) return { turnId: initialTurnId, receivedTerminal: false }
+  if (!body) return { turnId: initialTurnId, receivedTerminal: false, receivedEvent: false, malformedEvents: 0 }
 
   const reader = body.getReader()
   const parser = new SseParser()
   const decoder = new TextDecoder()
   let turnId = initialTurnId
   let receivedTerminal = false
+  let receivedEvent = false
+  let malformedEvents = 0
 
   const applyRecords = (records: Array<{ data: string }>) => {
     for (const record of records) {
       const event = decodeAgentEvent(record.data)
-      if (!event || event.sessionId !== sessionId || (turnId && event.turnId !== turnId)) continue
+      if (!event) {
+        malformedEvents += 1
+        continue
+      }
+      if (event.sessionId !== sessionId || (turnId && event.turnId !== turnId)) continue
+      receivedEvent = true
       turnId = event.turnId
       onEvent(event)
       if (event.type === "turn_finished" || event.type === "turn_failed" || event.type === "turn_cancelled") {
@@ -84,8 +93,8 @@ export async function consumeAgentStream(
     while (true) {
       const { done, value } = await reader.read()
       if (signal.aborted || isCurrentInvalid()) {
-        await reader.cancel()
-        return { turnId, receivedTerminal }
+        await reader.cancel().catch(() => undefined)
+        return { turnId, receivedTerminal, receivedEvent, malformedEvents }
       }
       if (done) break
       applyRecords(parser.feed(decoder.decode(value, { stream: true })))
@@ -98,7 +107,7 @@ export async function consumeAgentStream(
     reader.releaseLock()
   }
 
-  return { turnId, receivedTerminal }
+  return { turnId, receivedTerminal, receivedEvent, malformedEvents }
 
   function isCurrentInvalid(): boolean {
     return isCurrent?.() === false
@@ -112,7 +121,7 @@ export async function fetchTurnRecovery(
   signal?: AbortSignal,
 ): Promise<Response> {
   return fetch(getApiUrl(`/api/sessions/${sessionId}/turns/${turnId}?includeSnapshot=true`), {
-    credentials: "same-origin",
+    credentials: getApiCredentials(),
     headers: { "x-user-id": userId },
     signal,
   })

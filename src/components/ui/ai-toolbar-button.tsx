@@ -32,7 +32,7 @@ export function AiToolbarButton() {
       setOpen(false);
       setCustomPrompt('');
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'AI transform failed');
+      toast.error('AI transform failed. Please try again.');
     } finally {
       setLoading(false);
     }

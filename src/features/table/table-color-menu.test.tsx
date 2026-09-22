@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -68,7 +68,7 @@ describe('table color menu boundary', () => {
       </TooltipProvider>
     );
 
-    await user.click(screen.getByRole('button', { name: 'Background color' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Background color' }));
     await user.click(screen.getByRole('menuitem', { name: 'Clear' }));
 
     expect(tableMocks.setCellBackground).toHaveBeenCalledWith(

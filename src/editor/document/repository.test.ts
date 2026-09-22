@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { resetDocumentStore, useDocumentStore } from "./store"
 import { renameDraft } from "./repository"
+import { clearDocumentSwitchFlush, registerDocumentSwitchFlush } from "./document-switch-lifecycle"
 
 const document = {
   version: 2,
@@ -21,6 +22,8 @@ function jsonResponse(data: unknown, status = 200): Response {
 
 describe("renameDraft", () => {
   beforeEach(() => {
+    clearDocumentSwitchFlush(document.id)
+    clearDocumentSwitchFlush("native-document-uuid")
     resetDocumentStore()
     useDocumentStore.setState({
       id: document.id,
@@ -36,6 +39,7 @@ describe("renameDraft", () => {
     const fetchMock = vi.fn()
     vi.stubGlobal("fetch", fetchMock)
     useDocumentStore.setState({ globalRevision: 6, savedRevision: 4, saveStatus: "idle" })
+    registerDocumentSwitchFlush(document.id, async () => true)
 
     await renameDraft(document.id, "Renamed")
 
@@ -46,6 +50,21 @@ describe("renameDraft", () => {
       savedRevision: 4,
       saveStatus: "idle",
     })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("keeps a native file rename on the active document instead of creating a new file", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    useDocumentStore.setState({
+      id: "native-document-uuid",
+      filePath: "/Documents/report.underleaf",
+    })
+    registerDocumentSwitchFlush("native-document-uuid", async () => true)
+
+    await renameDraft("/Documents/report.underleaf", "Renamed native document")
+
+    expect(useDocumentStore.getState().title).toBe("Renamed native document")
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -60,5 +79,19 @@ describe("renameDraft", () => {
 
     const put = fetchMock.mock.calls[1]?.[1] as RequestInit
     expect(JSON.parse(String(put.body))).toMatchObject({ title: "Renamed", clientVersion: 7 })
+  })
+
+  it("persists a last-opened draft after its editor persistence owner unmounts", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ ...document, _version: 7 }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, version: 8 }))
+    vi.stubGlobal("fetch", fetchMock)
+    useDocumentStore.setState({ id: document.id, title: document.title })
+
+    await renameDraft(document.id, "Renamed from Home")
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const put = fetchMock.mock.calls[1]?.[1] as RequestInit
+    expect(JSON.parse(String(put.body))).toMatchObject({ title: "Renamed from Home", clientVersion: 7 })
   })
 })

@@ -8,7 +8,7 @@ import { json, problem } from "../utils/response"
 import { MAX_LOG_BODY, MAX_LOG_CONTEXT, MAX_LOG_EVENTS, MAX_LOG_MESSAGE, readJsonBody, serializedSize, truncate } from "../utils/limits"
 import { buildDailyUsageHistory, readEntitlementUsage, type UsageHistoryRow } from "../usage/read-model"
 import { listTokenUsage } from "../usage/repository"
-import { clientErrorBodySchema, clientLogBodySchema, webVitalBodySchema, type ClientErrorBody, type ClientLogBody, type WebVitalBody } from "./schemas"
+import { clientErrorBodySchema, clientLogBodySchema, webVitalBodySchema, type ClientErrorBody, type WebVitalBody } from "./schemas"
 
 type ApiContext = Context<ApiHonoEnv>
 
@@ -72,14 +72,14 @@ export async function log(c: ApiContext): Promise<Response> {
   if (limited) return limited
   const body = await parseBody(c, clientLogBodySchema)
   if (body instanceof Response) return body
-  for (const event of (body as ClientLogBody).events.slice(0, MAX_LOG_EVENTS)) {
+  for (const event of body.events.slice(0, MAX_LOG_EVENTS)) {
     const logFn = event.level === "error" ? context.logger.error : event.level === "warn" ? context.logger.warn : context.logger.info
     logFn.call(context.logger, truncate(event.message, MAX_LOG_MESSAGE), {
       clientTimestamp: event.timestamp,
       clientUrl: truncate(event.url, 1_000),
       clientUserAgent: truncate(event.userAgent, 1_000),
-      clientTraceId: truncate((body as ClientLogBody).traceId, 200),
-      clientEnvironment: truncate((body as ClientLogBody).environment, 100),
+      clientTraceId: truncate(body.traceId, 200),
+      clientEnvironment: truncate(body.environment, 100),
       ...sanitizedContext(event.context),
     })
   }
@@ -92,7 +92,7 @@ export async function logError(c: ApiContext): Promise<Response> {
   if (limited) return limited
   const body = await parseBody(c, clientErrorBodySchema)
   if (body instanceof Response) return body
-  const value = body as ClientErrorBody
+  const value: ClientErrorBody = body
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown"
   context.logger.error(truncate(value.message, MAX_LOG_MESSAGE), {
     name: truncate(value.name, 200), stack: truncate(value.stack, MAX_LOG_MESSAGE), cause: truncate(value.cause, MAX_LOG_MESSAGE),
@@ -109,7 +109,7 @@ export async function logVital(c: ApiContext): Promise<Response> {
   if (limited) return limited
   const body = await parseBody(c, webVitalBodySchema)
   if (body instanceof Response) return body
-  const value = body as WebVitalBody
+  const value: WebVitalBody = body
   context.logger.info("web-vital", {
     vitalName: truncate(value.name, 200), vitalValue: value.value, vitalRating: truncate(value.rating, 20), vitalDelta: value.delta,
     vitalId: truncate(value.id, 200), vitalRoute: truncate(value.route, 80), url: truncate(value.url, 500), userAgent: truncate(value.userAgent, 500),

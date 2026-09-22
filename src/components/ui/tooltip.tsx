@@ -35,7 +35,7 @@ function TooltipContent({
   side,
   sideOffset = 4,
   ...props
-}: TooltipPrimitive.Popup.Props & { side?: any; sideOffset?: number }) {
+}: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, "side" | "sideOffset">) {
   return (
     <TooltipPrimitive.Portal>
       <TooltipPositioner side={side} sideOffset={sideOffset}>

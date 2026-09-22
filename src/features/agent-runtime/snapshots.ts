@@ -1,12 +1,17 @@
 import { DOCUMENT_SNAPSHOT_DATA_SCHEMA } from "@/editor/document/schema"
-import { migrateDocumentContent, stripEditorGeneratedTrailingParagraph } from "@/editor/document/migration"
+import { stripEditorGeneratedTrailingParagraph } from "@/editor/document/migration"
 import { computeDocumentDigest } from "@/lib/document-digest"
 import type { Value } from "platejs"
-import type { DocumentSnapshotV2 } from "@/types/agent-protocol"
+import {
+  documentSnapshotV2Schema,
+  type DocumentSnapshotV2,
+} from "@/contracts/agent/protocol"
+import type { PublishingSettings, VariableDefinition } from "@/contracts/document/schema"
+import { toEditorDocumentSnapshot } from "./agent-document"
 
 /** Snapshot returned by the agent recovery endpoint, including its storage metadata. */
 export type StagedAgentSnapshot = DocumentSnapshotV2 & {
-  cloudVersion: number
+  cloudVersion?: number
   digest?: string
 }
 
@@ -37,7 +42,7 @@ export function waitForAgentRetry(delayMs: number, signal: AbortSignal): Promise
 }
 
 export function snapshotDigest(snapshot: DocumentSnapshotV2): string {
-  return computeDocumentDigest(snapshot as Parameters<typeof computeDocumentDigest>[0])
+  return computeDocumentDigest(snapshot)
 }
 
 export function parseStagedSnapshot(stagedSnapshot: StagedAgentSnapshot): {
@@ -46,7 +51,7 @@ export function parseStagedSnapshot(stagedSnapshot: StagedAgentSnapshot): {
 } {
   const parsed = DOCUMENT_SNAPSHOT_DATA_SCHEMA.safeParse(stagedSnapshot)
   if (!parsed.success) throw new Error("The agent returned an invalid document snapshot.")
-  const snapshot = parsed.data as DocumentSnapshotV2
+  const snapshot = documentSnapshotV2Schema.parse(parsed.data)
   const digest = snapshotDigest(snapshot)
   if (stagedSnapshot.digest !== undefined && stagedSnapshot.digest !== digest) {
     throw new StagedSnapshotIntegrityError()
@@ -60,25 +65,22 @@ export function parseStagedSnapshot(stagedSnapshot: StagedAgentSnapshot): {
  * a failed reconciliation.
  */
 export function expectedAppliedSnapshotDigest(snapshot: DocumentSnapshotV2): string {
-  return snapshotDigest({
-    ...snapshot,
-    content: migrateDocumentContent(snapshot.content) as DocumentSnapshotV2["content"],
-  })
+  return computeDocumentDigest(toEditorDocumentSnapshot(snapshot))
 }
 
 export function liveAppliedSnapshotDigest(snapshot: DocumentSnapshotV2, liveState: {
   content: Value
   title: string
-  publishing: DocumentSnapshotV2["publishing"]
-  variables: DocumentSnapshotV2["variables"]
+  publishing: PublishingSettings
+  variables: VariableDefinition[]
 }): string {
-  const expectedContent = migrateDocumentContent(snapshot.content)
+  const expectedContent = toEditorDocumentSnapshot(snapshot).content
   const liveContent = stripEditorGeneratedTrailingParagraph(
-    migrateDocumentContent(liveState.content),
+    liveState.content,
     expectedContent,
   )
-  return snapshotDigest({
+  return computeDocumentDigest({
     ...liveState,
-    content: liveContent as DocumentSnapshotV2["content"],
+    content: liveContent,
   })
 }

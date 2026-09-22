@@ -31,4 +31,27 @@ describe("attachment queue", () => {
     expect(upload).toHaveBeenCalledOnce()
     expect(result.current.attachments[0]?.status).toBe("ready")
   })
+
+  it("rejects files outside the image and PDF allowlist", async () => {
+    const { result } = renderHook(() => useAttachmentQueue({ onUploadAttachment: vi.fn() }))
+
+    await act(async () => {
+      await result.current.addFiles([new File(["secret"], "notes.txt", { type: "text/plain" })])
+    })
+
+    expect(result.current.attachments).toHaveLength(0)
+    expect(result.current.fileError).toContain("Unsupported file type")
+  })
+
+  it("shows a generic upload failure instead of the provider exception", async () => {
+    const upload = vi.fn().mockRejectedValue(new Error("bucket=private stack trace"))
+    const { result } = renderHook(() => useAttachmentQueue({ onUploadAttachment: upload }))
+
+    await act(async () => {
+      await result.current.addFiles([new File(["pdf"], "file.pdf", { type: "application/pdf" })])
+    })
+    await waitFor(() => expect(result.current.attachments[0]?.status).toBe("error"))
+
+    expect(result.current.attachments[0]?.uploadError).toBe("upload failed. select it again to retry.")
+  })
 })

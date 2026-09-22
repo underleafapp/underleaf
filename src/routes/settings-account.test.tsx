@@ -123,7 +123,7 @@ describe("Account section", () => {
       await userEvent.type(input, "DELETE")
       await userEvent.click(deleteAccountBtn())
       await waitFor(() => {
-        expect(harness.toast.error).toHaveBeenCalledWith("Something went wrong")
+        expect(harness.toast.error).toHaveBeenCalledWith("Failed to deactivate account")
       })
     })
 
@@ -135,7 +135,7 @@ describe("Account section", () => {
       await userEvent.type(input, "DELETE")
       await userEvent.click(deleteAccountBtn())
       await waitFor(() => {
-        expect(harness.toast.error).toHaveBeenCalledWith("Unknown error")
+        expect(harness.toast.error).toHaveBeenCalledWith("Failed to deactivate account")
       })
     })
 
@@ -200,7 +200,7 @@ describe("Account section", () => {
     harness.renderPage()
     await userEvent.click(screen.getByRole("button", { name: /start free trial/i }))
     await waitFor(() => {
-      expect(harness.toast.error).toHaveBeenCalledWith("no price found")
+      expect(harness.toast.error).toHaveBeenCalledWith("Failed to start checkout. Please try again.")
       expect(harness.captureSentryException).toHaveBeenCalledWith(
         expect.any(Error),
         expect.objectContaining({ context: "settingsAccountUpgrade" }),

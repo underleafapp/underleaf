@@ -96,7 +96,9 @@ function parseSectionState(raw: string): Record<string, boolean> | null {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
   const entries = Object.entries(parsed)
   if (!entries.every(([, value]) => typeof value === "boolean")) return null
-  return Object.fromEntries(entries) as Record<string, boolean>
+  const result: Record<string, boolean> = {}
+  for (const [key, value] of entries) result[key] = value
+  return result
 }
 
 function parseTrashedDrafts(raw: string): TrashedDraftMeta[] | null {
@@ -105,8 +107,9 @@ function parseTrashedDrafts(raw: string): TrashedDraftMeta[] | null {
 
   return parsed.flatMap((entry): TrashedDraftMeta[] => {
     const mapped = mapDraftMeta(entry)
-    if (!mapped || !entry || typeof entry !== "object" || typeof (entry as { deletedAt?: unknown }).deletedAt !== "number") return []
-    const deletedAt = (entry as { deletedAt: number }).deletedAt
+    if (!mapped || !entry || typeof entry !== "object" || Array.isArray(entry)) return []
+    const deletedAt = (entry as Record<string, unknown>).deletedAt
+    if (typeof deletedAt !== "number") return []
     return Number.isFinite(deletedAt)
       ? [{ id: mapped.id, title: mapped.title, updatedAt: mapped.updatedAt, nodeCount: mapped.nodeCount, deletedAt: Math.max(0, deletedAt) }]
       : []

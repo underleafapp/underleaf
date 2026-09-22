@@ -3,6 +3,16 @@ import { readClientConfig } from "./runtime-config"
 
 const DEFAULT_API_BASE = "https://underleaf.xyz"
 
+/**
+ * Electron's renderer is served from `file:`/`app:`, so its API origin is
+ * cross-origin even though it is a first-party request. Browser requests keep
+ * the normal same-origin cookie policy; desktop requests must explicitly send
+ * the HttpOnly session cookie.
+ */
+export function getApiCredentials(): RequestCredentials {
+  return isDesktop() ? "include" : "same-origin"
+}
+
 export function getApiUrl(path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`
 

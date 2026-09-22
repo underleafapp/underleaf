@@ -43,3 +43,7 @@ export async function flushDocumentBeforeSwitch(documentId: string): Promise<boo
 export function clearDocumentSwitchFlush(documentId: string): void {
   if (registeredFlush?.documentId === documentId) registeredFlush = null
 }
+
+export function hasDocumentPersistenceOwner(documentId: string): boolean {
+  return registeredFlush?.documentId === documentId
+}

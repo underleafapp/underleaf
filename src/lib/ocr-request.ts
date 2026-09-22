@@ -1,7 +1,7 @@
 import ky from "ky"
+import { z } from "zod"
 import { getApiUrl } from "@/lib/api-url"
 import { isDesktop } from "@/lib/desktop-env"
-import { ocrResponseSchema } from "@/contracts/api"
 
 const OCR_MAX_RETRIES = 2
 const OCR_BASE_DELAY_MS = 1_000
@@ -36,8 +36,15 @@ export interface OcrRequestOptions {
   signal?: AbortSignal
 }
 
+export const ocrTextResponseSchema = z.object({ text: z.string().optional() }).passthrough()
+export const ocrBlocksResponseSchema = z.object({ items: z.unknown().optional() }).passthrough()
+
 /** Returns null for a rejected request, malformed JSON, or a non-2xx response. */
-export async function postOcr<T>(file: Blob, options: OcrRequestOptions = {}): Promise<T | null> {
+export async function postOcr<T>(
+  file: Blob,
+  schema: z.ZodType<T>,
+  options: OcrRequestOptions = {},
+): Promise<T | null> {
   const formData = new FormData()
   const filename = file instanceof File && file.name ? file.name : "page.png"
   formData.append("file", file, filename)
@@ -50,8 +57,8 @@ export async function postOcr<T>(file: Blob, options: OcrRequestOptions = {}): P
       credentials: isDesktop() ? "include" : "same-origin",
     })
     const body: unknown = await response.json()
-    const parsed = ocrResponseSchema.safeParse(body)
-    return parsed.success ? parsed.data as T : null
+    const parsed = schema.safeParse(body)
+    return parsed.success ? parsed.data : null
   } catch {
     return null
   }

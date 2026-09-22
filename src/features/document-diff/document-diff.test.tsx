@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { act, render, screen, waitFor } from "@testing-library/react"
 import type { PlateEditor } from "platejs/react"
 
-import { loadDocumentSnapshots, type DocumentVersionSnapshot } from "@/editor/document/storage"
+import { DocumentStorageError, loadDocumentSnapshots, type DocumentVersionSnapshot } from "@/editor/document/storage"
 import { useDocumentStore } from "@/editor/document/store"
 import { DocumentDiff } from "./document-diff"
 
@@ -88,11 +88,11 @@ describe("DocumentDiff", () => {
     loadSnapshotsMock.mockRejectedValue(new Error("network unavailable"))
     render(<DocumentDiff editor={makeEditor()} documentId="draft-1" />)
 
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("network unavailable"))
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Could not load document snapshots. Please try again."))
   })
 
   it("displays friendly sign-in message on 401 authentication errors", async () => {
-    loadSnapshotsMock.mockRejectedValue(new Error("Failed to load document snapshots (401)"))
+    loadSnapshotsMock.mockRejectedValue(new DocumentStorageError("Failed to load document snapshots (401)", new Response(null, { status: 401 })))
     render(<DocumentDiff editor={makeEditor()} documentId="draft-1" />)
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Sign in to view and compare saved document snapshots."))

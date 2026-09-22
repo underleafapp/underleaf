@@ -1,86 +1,11 @@
 import type {
   AgentEvent,
   AgentTurnRecoveryPayload,
-  DocumentSnapshotV2,
 } from "@/types/agent-protocol"
 import { normalizeAgentActivityMessage } from "@/lib/agent-activity"
-import type { InputAttachment } from "./chat-input"
-import type { ParsedAttachment } from "./chat-message"
-
-export type TurnPhase =
-  | "idle"
-  | "queued"
-  | "running"
-  | "waiting_user"
-  | "waiting_compile"
-  | "waiting_continue"
-  | "committing"
-  | "completed"
-  | "failed"
-  | "cancelled"
-
-export type AgentTurnPhase = TurnPhase
-
-export interface AgentChatMessage {
-  id: string
-  turnId?: string
-  role: "user" | "assistant"
-  kind: "text" | "activity" | "question" | "warning" | "error"
-  text: string
-  attachments?: ParsedAttachment[]
-  question?: string
-  questionId?: string
-  options?: string[]
-}
-
-export interface QueuedTurnMessage {
-  text: string
-  attachments?: InputAttachment[]
-}
-
-export interface AgentControllerState {
-  phase: TurnPhase
-  activeTurnId: string | null
-  lastEventId: number
-  eventSequenceGap: boolean
-  queuedMessage: QueuedTurnMessage | null
-  messages: AgentChatMessage[]
-  /** Completion text is held until the document commit barrier succeeds. */
-  pendingCompletionMessage: AgentChatMessage | null
-  currentActivity: { kind: string; message: string } | null
-  currentStatusMessage: string | null
-  activeQuestion: {
-    questionId: string
-    question: string
-    options?: string[]
-    resumeToken: string
-  } | null
-  activeCompileRequest: {
-    resumeToken: string
-    attempt: number
-    snapshot?: { version: number; digest: string }
-  } | null
-  activeContinuation: {
-    resumeToken: string
-    reason: "step_limit" | "timeout"
-    expiresAt: number
-  } | null
-  terminalSnapshot: {
-    version: number
-    digest: string
-  } | null
-  terminalSnapshotMetadata: {
-    version: number
-    digest: string
-  } | null
-  terminalDocument: DocumentSnapshotV2 | null
-  error: {
-    code: string
-    message: string
-    retryable?: boolean
-    retryAfter?: number
-  } | null
-}
+import { friendlyAgentError } from "@/lib/agent-errors"
+import type { AgentChatMessage, AgentControllerState, AgentTurnPhase, QueuedTurnMessage } from "./agent-controller-types"
+export type { AgentChatMessage, AgentControllerState, AgentTurnPhase, QueuedTurnMessage, TurnPhase } from "./agent-controller-types"
 
 export const initialAgentState: AgentControllerState = {
   phase: "idle",
@@ -133,8 +58,8 @@ export function agentReducer(
         pendingCompletionMessage: null,
         currentActivity: null,
         currentStatusMessage: null,
-        error: { code: action.code, message: action.message, retryable: true },
-        messages: [...state.messages, { id: `request-error-${state.activeTurnId}-${state.lastEventId}`, turnId: state.activeTurnId ?? undefined, role: "assistant", kind: "error", text: action.message }],
+        error: { code: action.code, message: friendlyAgentError(action.code, action.message), retryable: true },
+        messages: [...state.messages, { id: `request-error-${state.activeTurnId}-${state.lastEventId}`, turnId: state.activeTurnId ?? undefined, role: "assistant", kind: "error", text: friendlyAgentError(action.code, action.message) }],
       }
 
     case "START_TURN": {
@@ -426,7 +351,7 @@ export function agentReducer(
             turnId: event.turnId,
             role: "assistant",
             kind: "error",
-            text: event.message,
+            text: friendlyAgentError(event.code, event.message),
           }
           return {
             ...state,
@@ -436,7 +361,7 @@ export function agentReducer(
             activeCompileRequest: null,
             activeContinuation: null,            error: {
               code: event.code,
-              message: event.message,
+              message: friendlyAgentError(event.code, event.message),
               retryable: event.retryable,
               retryAfter: event.retryAfter,
             },
@@ -539,7 +464,9 @@ export function agentReducer(
         .map((m) => {
           const text = m.displayKind === "activity"
             ? normalizeAgentActivityMessage(m.content)
-            : m.content
+            : m.displayKind === "error"
+              ? friendlyAgentError(undefined, m.content)
+              : m.content
           const isQuestion = m.displayKind === "question"
           return {
             id: m.id,
@@ -574,9 +501,11 @@ export function agentReducer(
         : payload.snapshotMetadata
         ? { version: payload.snapshotMetadata.checkpointVersion ?? payload.snapshotMetadata.baseDraftVersion ?? 1, digest: payload.snapshotMetadata.checkpointDigest ?? payload.snapshotMetadata.baseDraftDigest ?? "" }
         : null
-      const terminalDocument = rawStaged ? (rawStaged as unknown as DocumentSnapshotV2) : null
+      const terminalDocument = rawStaged ? rawStaged : null
 
-      const resolvedError = payload.error ?? null
+      const resolvedError = payload.error
+        ? { ...payload.error, message: friendlyAgentError(payload.error.code, payload.error.message) }
+        : null
 
       return {
         ...state,

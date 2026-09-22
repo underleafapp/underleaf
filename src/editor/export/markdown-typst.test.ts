@@ -10,8 +10,12 @@ vi.mock("@platejs/math", async () => {
   }
 })
 
-import { stopWasmServer, TINY_PNG } from "@/test/typst-wasm-server"
+import { compileWithRealTypst, pdfHasMagic, stopWasmServer, TINY_PNG } from "@/test/typst-wasm-server"
 import { assertSuccessfulMarkdownCompile, compileMarkdown } from "@/test/markdown-typst-harness"
+import { htmlToPlateClipboardValue } from "./html"
+import { markdownToPlateValue } from "./markdown"
+import { normalizePastedMathArtifacts } from "@/editor/markdown-paste-heuristics"
+import { plateToTypst } from "./typst/serialize-document"
 
 // Markdown imports need the exact same asset path the generated Typst source
 // references. This keeps image tests deterministic and offline.
@@ -64,4 +68,50 @@ describe("Markdown to Typst end-to-end contract", { timeout: 120_000 }, () => {
       assertSuccessfulMarkdownCompile(result)
     }
   })
+
+  it("compiles a ChatGPT clipboard fragment with boxed inline and display math", async () => {
+    const value = htmlToPlateClipboardValue(
+      `<h2>When do you add a new start symbol?</h2>
+       <p>Use <strong>S₀</strong> when <span class="katex"><math><semantics><annotation encoding="application/x-tex">\\boxed{S_0\\to S}</annotation></semantics></math></span> is protected.</p>
+       <div class="katex-display"><math display="block"><semantics><annotation encoding="application/x-tex">\\boxed{S_0\\to\\epsilon}</annotation></semantics></math></div>`,
+      [],
+    )
+    expect(value).not.toBeNull()
+
+    const { source } = plateToTypst(value!)
+    const outcome = await compileWithRealTypst(source)
+    expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
+    expect(pdfHasMagic(outcome.pdf)).toBe(true)
+  }, 120_000)
+
+  it("compiles the plain-text CNF paste corpus without duplicate math or raw TeX failures", async () => {
+    const pasted = [
+      "CNF rules",
+      "",
+      "In Chomsky Normal Form, every production must be one of these:",
+      "",
+      "A→BC\\boxed{A\\to BC}",
+      "",
+      "A→a\\boxed{A\\to a}",
+      "",
+      "The language condition is ϵ∈L\\epsilon\\in L.",
+      "",
+      "A→BCA\\to BC B→aB\\to a",
+      "",
+      "```text",
+      "A→BC\\boxed{A\\to BC}",
+      "```",
+    ].join("\n")
+    const normalized = normalizePastedMathArtifacts(pasted)
+    const value = markdownToPlateValue(normalized)
+    const equations = JSON.stringify(value)
+    expect(equations).toContain('"texExpression":"\\\\boxed{A\\\\to BC}"')
+    expect(equations).toContain('"texExpression":"\\\\epsilon\\\\in L"')
+    expect(normalized).toContain("```text\nA→BC\\boxed{A\\to BC}\n```")
+
+    const { source } = plateToTypst(value)
+    const outcome = await compileWithRealTypst(source)
+    expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
+    expect(pdfHasMagic(outcome.pdf)).toBe(true)
+  }, 120_000)
 })

@@ -8,6 +8,8 @@ import type { DesktopEventChannel, DesktopEventPayload } from "../src/lib/deskto
 export interface FileSystemPort {
   readFileText(filePath: string): Promise<string>
   writeFileText(filePath: string, data: string): Promise<void>
+  /** Atomically replace destination with the fully-written source file. */
+  replaceFile(sourcePath: string, destinationPath: string): Promise<void>
   /** Creates a new file and fails if it already exists. */
   writeFileTextExclusive?: (filePath: string, data: string) => Promise<void>
   /** Returns the names of regular files in the directory (no subdirectories). */

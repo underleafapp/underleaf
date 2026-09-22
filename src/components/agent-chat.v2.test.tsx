@@ -88,7 +88,7 @@ describe("V3 agent stream reconciliation", () => {
     else fireEvent.click(screen.getByRole("button", { name: "Send message" }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-    expect(await screen.findByRole("alert")).toHaveTextContent("AI budget exhausted.")
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your AI usage limit has been reached. Please try again later.")
     expect(input).toHaveValue("hello")
     const firstTurnId = (JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { turnId: string }).turnId
 
@@ -333,7 +333,7 @@ describe("V3 agent stream reconciliation", () => {
     fireEvent.change(input, { target: { value: "Make a PDF" } })
     fireEvent.keyDown(input, { key: "Enter" })
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("PDF compilation failed")
+    expect(await screen.findByRole("alert")).toHaveTextContent("PDF compilation failed. Your AI edits were saved; retry compilation when ready.")
     expect(acknowledgements).toBe(0)
     expect(screen.queryByText("Done")).not.toBeInTheDocument()
     vi.unstubAllGlobals()
@@ -527,7 +527,7 @@ describe("V3 agent stream reconciliation", () => {
     fireEvent.change(input, { target: { value: "Apply tampered result" } })
     fireEvent.keyDown(input, { key: "Enter" })
 
-    await expect(screen.findByRole("alert")).resolves.toHaveTextContent(/invalid digest/i)
+    await expect(screen.findByRole("alert")).resolves.toHaveTextContent(/invalid document snapshot/i)
     expect(recoveryReads).toBe(1)
     expect(acknowledgements).toBe(0)
     expect(editor.children).toEqual(initialContent)
@@ -726,6 +726,24 @@ describe("V3 agent stream reconciliation", () => {
           })
           return Promise.resolve(new Response(second, { status: 200 }))
         }
+      }
+      if (url.includes("/queue") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { clientMessageId: string; message: string }
+        return Promise.resolve(new Response(JSON.stringify({
+          ok: true,
+          queueRevision: 1,
+          submission: {
+            id: "queued-second",
+            sessionId: "00000000-0000-4000-8000-000000000000",
+            clientMessageId: body.clientMessageId,
+            message: body.message,
+            attachments: [],
+            position: 0,
+            status: "pending",
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          },
+        }), { status: 200 }))
       }
       return Promise.resolve(new Response(JSON.stringify({ stagedSnapshot: { title: "Document", content: initialContent, publishing: {}, variables: [], cloudVersion: 1, digest: computeDocumentDigest({ title: "Document", content: initialContent, publishing: {}, variables: [] }) } }), { status: 200 }))
     })
@@ -1269,7 +1287,12 @@ describe("V3 agent stream reconciliation", () => {
     fireEvent.change(input, { target: { value: "Draft lab report" } })
     fireEvent.keyDown(input, { key: "Enter" })
 
-    await screen.findByText(terminalType === "turn_failed" ? "The provider timed out." : "Turn cancelled.")
+    if (terminalType === "turn_failed") {
+      await screen.findByRole("alert", { name: "", hidden: false })
+      expect(screen.getByRole("alert")).toHaveTextContent("The AI provider timed out. Your message is preserved; retry when ready.")
+    } else {
+      await screen.findByText("Turn cancelled.")
+    }
     await waitFor(() => expect(useDocumentStore.getState().isMutationLocked).toBe(false))
     expect(useDocumentStore.getState().title).toBe("Untitled document")
     expect(onTitleChange).not.toHaveBeenCalled()

@@ -243,4 +243,24 @@ describe("queue concurrency", () => {
     expect(result.current.submissions).toEqual([])
     expect(result.current.queueRevision).toBe(10)
   })
+
+  it("restores the authoritative item and clears undo after a failed removal", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "DELETE") return new Response("backend details", { status: 503 })
+        return new Response(JSON.stringify({ queueRevision: 1, submissions: [item] }))
+      }),
+    )
+
+    const { result } = renderHook(() => useAgentQueue({ ...options, activeTurnId: "t", turnPhase: "running" }))
+    await waitFor(() => expect(result.current.submissions).toHaveLength(1))
+
+    await act(async () => {
+      await expect(result.current.removeSubmission("q")).resolves.toBe(false)
+    })
+
+    expect(result.current.submissions).toEqual([item])
+    expect(result.current.lastRemovedItem).toBeNull()
+  })
 })

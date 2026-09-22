@@ -26,7 +26,11 @@ export interface ExportJobResult {
 }
 
 function exportStem(title: string): string {
-  return `${title.replace(/\s+/g, "_") || "document"}`
+  return title.trim()
+    .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, "_")
+    .replace(/\s+/g, "_")
+    .replace(/^\.+|\.+$/g, "")
+    .slice(0, 120) || "document"
 }
 
 /**
@@ -38,8 +42,8 @@ export async function createExportJob(request: ExportJobRequest): Promise<Export
   const stem = exportStem(request.title)
   switch (request.format) {
     case "pdf": {
-      if (!request.pdfBytes) throw new Error("PDF preview is not ready")
-      return { blob: new Blob([request.pdfBytes as unknown as BlobPart], { type: "application/pdf" }), filename: `${stem}.pdf` }
+      if (!request.pdfBytes?.length) throw new Error("PDF preview is not ready")
+      return { blob: new Blob([new Uint8Array(request.pdfBytes)], { type: "application/pdf" }), filename: `${stem}.pdf` }
     }
     case "docx": {
       if (!request.value) throw new Error("Document content is unavailable")
@@ -53,11 +57,14 @@ export async function createExportJob(request: ExportJobRequest): Promise<Export
       return { blob, filename: `${stem}.docx` }
     }
     case "typst":
-      return { blob: new Blob([request.typstText ?? ""], { type: "text/plain;charset=utf-8" }), filename: `${stem}.typ` }
+      if (request.typstText === undefined) throw new Error("Typst source is not ready")
+      return { blob: new Blob([request.typstText], { type: "text/plain;charset=utf-8" }), filename: `${stem}.typ` }
     case "markdown":
-      return { blob: new Blob([request.markdownText ?? ""], { type: "text/markdown" }), filename: `${stem}.md` }
+      if (request.markdownText === undefined) throw new Error("Markdown source is not ready")
+      return { blob: new Blob([request.markdownText], { type: "text/markdown" }), filename: `${stem}.md` }
     case "html": {
-      const body = wrapHtmlDocument(request.htmlText ?? "", {
+      if (request.htmlText === undefined) throw new Error("HTML source is not ready")
+      const body = wrapHtmlDocument(request.htmlText, {
         title: request.title,
         fontFamily: request.publishing?.fontFamily,
       })

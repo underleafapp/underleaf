@@ -243,7 +243,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     setIsBlurred(false)
     setDocLoaded(true)
     setLoadFailed(true)
-    setLoadError(error.message || String(error))
+    setLoadError("The PDF preview could not be loaded. Please try again.")
     logger.error("PDF preview failed to load", { error: error.message, pdfUrl })
     onLoadError?.()
   }

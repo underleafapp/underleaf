@@ -1,4 +1,5 @@
 import path from "node:path"
+import { randomUUID } from "node:crypto"
 import { type CommandContext, errorMessage } from "../command-context.ts"
 
 export async function readUnderleafFile(
@@ -22,9 +23,27 @@ export async function writeUnderleafFile(
   if (typeof data !== "string") {
     throw new Error('Missing or invalid "data" argument')
   }
+  // Never truncate the only durable document before its replacement is fully
+  // written. rename is atomic on the application's supported local filesystems.
+  const temporaryPath = path.join(
+    path.dirname(filePath),
+    `.${path.basename(filePath)}.${randomUUID()}.tmp`,
+  )
+  let temporaryWritten = false
   try {
-    await ctx.fs.writeFileText(filePath, data)
+    await ctx.fs.writeFileText(temporaryPath, data)
+    temporaryWritten = true
+    await ctx.fs.replaceFile(temporaryPath, filePath)
   } catch (err) {
+    if (temporaryWritten) {
+      // A failed replacement leaves the original destination intact. Remove
+      // only our private temp file, and keep the replacement failure primary.
+      try {
+        await ctx.fs.unlink(temporaryPath)
+      } catch {
+        // Preserve the replacement error; a stale temp file is recoverable.
+      }
+    }
     throw new Error(`Failed to write file: ${errorMessage(err)}`)
   }
 }

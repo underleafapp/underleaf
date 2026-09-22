@@ -31,7 +31,7 @@ export function DesktopIpcHandler() {
               navigate({ to: "/new", search: { draft: picked } })
             }
           } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Failed to open file")
+            toast.error("Failed to open file. Please try again.")
           }
           break
         }
@@ -65,8 +65,8 @@ export function DesktopIpcHandler() {
     })
 
     const unsubAuth = desktop.events.onAuthComplete((payload) => {
-      void completeDesktopAuth(payload, refreshUser).catch((err) => {
-        toast.error(err instanceof Error ? err.message : "Sign-in could not be completed. Please try again.")
+      void completeDesktopAuth(payload, refreshUser).catch(() => {
+        toast.error("Sign-in could not be completed. Please try again.")
       })
     })
     // `did-finish-load` precedes React effects. Let the main process know the

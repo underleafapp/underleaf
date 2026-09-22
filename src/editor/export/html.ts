@@ -8,6 +8,195 @@ import { canonicalizeForCodec } from "./document-ir"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 import { applyVariablesToValue } from "@/lib/templates/variables"
 
+interface ClipboardMathMarker {
+  token: string
+  texExpression: string
+  display: boolean
+}
+
+const CLIPBOARD_MATH_SELECTOR = [
+  "math",
+  "mjx-container",
+  ".katex-display",
+  ".katex",
+  "[data-math]",
+  "[data-latex]",
+  "[data-tex]",
+  "[data-formula]",
+].join(",")
+
+function stripMathDelimiters(value: string): string {
+  const trimmed = value.trim()
+  if (trimmed.startsWith("$$") && trimmed.endsWith("$$")) return trimmed.slice(2, -2).trim()
+  if (trimmed.startsWith("\\[") && trimmed.endsWith("\\]")) return trimmed.slice(2, -2).trim()
+  if (trimmed.startsWith("\\(") && trimmed.endsWith("\\)")) return trimmed.slice(2, -2).trim()
+  return trimmed
+}
+
+function mathSource(element: Element): string {
+  const annotation = Array.from(element.querySelectorAll("annotation")).find((candidate) => {
+    const encoding = candidate.getAttribute("encoding")?.trim().toLowerCase()
+    return encoding === "application/x-tex" || encoding === "application/tex" || encoding === "application/x-latex" || encoding === "application/latex" || encoding === "text/x-latex" || encoding === "text/tex"
+  })
+  const mathElement = element.matches("math") ? element : element.querySelector("math")
+  const dataElement = element.matches("[data-latex], [data-tex], [data-math], [data-formula]")
+    ? element
+    : element.querySelector("[data-latex], [data-tex], [data-math], [data-formula]")
+  const candidates = [
+    annotation?.textContent,
+    element.getAttribute("data-latex"),
+    element.getAttribute("data-tex"),
+    element.getAttribute("data-math"),
+    element.getAttribute("data-formula"),
+    dataElement?.getAttribute("data-latex"),
+    dataElement?.getAttribute("data-tex"),
+    dataElement?.getAttribute("data-math"),
+    dataElement?.getAttribute("data-formula"),
+    mathElement?.getAttribute("alttext"),
+    mathElement?.getAttribute("aria-label"),
+  ]
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return stripMathDelimiters(candidate)
+  }
+  return ""
+}
+
+function mathContainer(element: Element): Element {
+  if (element.matches(".katex-display, .katex, mjx-container")) return element
+  return element.closest(".katex-display, .katex, mjx-container") ?? element
+}
+
+function isDisplayMath(element: Element): boolean {
+  const math = element.matches("math") ? element : element.querySelector("math")
+  const className = typeof element.className === "string" ? element.className : ""
+  return (
+    element.matches(".katex-display, [data-display=\"block\"], [data-display=\"true\"]") ||
+    /(?:math[-_ ]?(?:display|block)|display[-_ ]?math)/i.test(className) ||
+    element.getAttribute("display") === "block" ||
+    element.getAttribute("display") === "true" ||
+    math?.getAttribute("display") === "block" ||
+    math?.getAttribute("display") === "true"
+  )
+}
+
+function prepareClipboardMathHtml(html: string): { html: string; markers: Map<string, ClipboardMathMarker> } | null {
+  if (!html.trim() || typeof DOMParser !== "function") return null
+
+  let parsed: Document
+  try {
+    parsed = new DOMParser().parseFromString(html, "text/html")
+  } catch {
+    return null
+  }
+
+  const markers = new Map<string, ClipboardMathMarker>()
+  const selectedContainers: Element[] = []
+  for (const candidate of Array.from(parsed.body.querySelectorAll(CLIPBOARD_MATH_SELECTOR))) {
+    const container = mathContainer(candidate)
+    if (selectedContainers.some((selected) => selected === container || selected.contains(container))) continue
+    const texExpression = mathSource(container)
+    if (!texExpression) continue
+    selectedContainers.push(container)
+
+    const token = `UNDERLEAFCLIPBOARDEQUATION${markers.size}`
+    markers.set(token, { token, texExpression, display: isDisplayMath(container) })
+    const placeholder = parsed.createElement("span")
+    placeholder.setAttribute("data-underleaf-clipboard-math", token)
+    placeholder.textContent = token
+    container.replaceWith(placeholder)
+  }
+
+  return markers.size > 0 ? { html: parsed.body.innerHTML, markers } : null
+}
+
+function makeFreshId(usedIds: Set<string>): string {
+  const base = crypto.randomUUID()
+  if (!usedIds.has(base)) return base
+  let suffix = 1
+  while (usedIds.has(`${base}-${suffix}`)) suffix += 1
+  return `${base}-${suffix}`
+}
+
+function restoreClipboardMath(value: Value, markers: Map<string, ClipboardMathMarker>): Value {
+  const markerPattern = new RegExp([...markers.keys()].map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g")
+
+  const equationFor = (marker: ClipboardMathMarker): Record<string, unknown> => ({
+    type: marker.display ? "equation" : "inline_equation",
+    texExpression: marker.texExpression,
+    children: [{ text: "" }],
+  })
+
+  const restoreLeaf = (leaf: Record<string, unknown>): unknown[] => {
+    if (typeof leaf.text !== "string" || !markerPattern.test(leaf.text)) return [leaf]
+    markerPattern.lastIndex = 0
+    const restored: unknown[] = []
+    let cursor = 0
+    for (const match of leaf.text.matchAll(markerPattern)) {
+      const index = match.index ?? 0
+      if (index > cursor) restored.push({ ...leaf, text: leaf.text.slice(cursor, index) })
+      const marker = markers.get(match[0])
+      if (marker) restored.push(equationFor(marker))
+      cursor = index + match[0].length
+    }
+    if (cursor < leaf.text.length) restored.push({ ...leaf, text: leaf.text.slice(cursor) })
+    return restored.length > 0 ? restored : [leaf]
+  }
+
+  const demoteBlockEquations = (children: unknown[]): unknown[] => children.map((child) => {
+    if (!child || typeof child !== "object" || Array.isArray(child)) return child
+    const record = child as Record<string, unknown>
+    return record.type === "equation" ? { ...record, type: "inline_equation" } : record
+  })
+
+  const restore = (node: unknown): unknown => {
+    if (Array.isArray(node)) {
+      return node.flatMap((child) => {
+        const restored = restore(child)
+        return Array.isArray(restored) ? restored : [restored]
+      })
+    }
+    if (!node || typeof node !== "object") return node
+    const record = node as Record<string, unknown>
+    if (typeof record.text === "string") return restoreLeaf(record)
+    if (!Array.isArray(record.children)) return record
+
+    let children = restore(record.children) as unknown[]
+    if (record.type === "p") {
+      const meaningfulChildren = children.filter((child) => {
+        if (!child || typeof child !== "object" || Array.isArray(child)) return true
+        const childRecord = child as Record<string, unknown>
+        return typeof childRecord.text !== "string" || childRecord.text.trim() !== ""
+      })
+      const onlyChild = meaningfulChildren.length === 1 ? meaningfulChildren[0] : undefined
+      if (onlyChild && typeof onlyChild === "object" && (onlyChild as Record<string, unknown>).type === "equation") {
+        return { ...(onlyChild as Record<string, unknown>), ...(typeof record.id === "string" ? { id: record.id } : {}) }
+      }
+    }
+    // A display equation embedded beside prose cannot be a block child of a
+    // paragraph, link, table cell, or other inline container. Keep the source
+    // as a correctly typed inline equation in those mixed contexts.
+    if (record.type === "p" || record.type === "a") children = demoteBlockEquations(children)
+    return { ...record, children }
+  }
+
+  return restore(value) as Value
+}
+
+function freshenElementIds(value: Value, existingIds: Iterable<string>): Value {
+  const usedIds = new Set(existingIds)
+  const visit = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(visit)
+    if (!node || typeof node !== "object") return node
+    const record = node as Record<string, unknown>
+    if (typeof record.type !== "string" || !Array.isArray(record.children)) return record
+    const children = record.children.map(visit)
+    const id = makeFreshId(usedIds)
+    usedIds.add(id)
+    return { ...record, id, children }
+  }
+  return visit(value) as Value
+}
+
 function createHtmlEditor(value?: Value) {
   return createEditorCodecContext(value).editor
 }
@@ -89,4 +278,23 @@ export function htmlToPlateValue(html: string): Value {
   const editor = createHtmlEditor()
   const val = deserializeHtml(editor, { element: html }) as unknown as Value
   return ensureContentIds(canonicalizeForCodec(val))
+}
+
+/**
+ * HTML clipboard → collision-free Plate fragment for pasted ChatGPT-style
+ * math. KaTeX/MathJax clipboard HTML contains both visible glyphs and a TeX
+ * annotation; the normal HTML deserializer preserves both as text. Replace
+ * those math containers with safe markers before deserializing, then restore
+ * them as native equation nodes so the editor and PDF use the same source.
+ * Returns null when the HTML has no recoverable TeX annotation.
+ */
+export function htmlToPlateClipboardValue(html: string, existingIds: Iterable<string>): Value | null {
+  const prepared = prepareClipboardMathHtml(html)
+  if (!prepared) return null
+  try {
+    const parsed = htmlToPlateValue(prepared.html)
+    return freshenElementIds(restoreClipboardMath(parsed, prepared.markers), existingIds)
+  } catch {
+    return null
+  }
 }

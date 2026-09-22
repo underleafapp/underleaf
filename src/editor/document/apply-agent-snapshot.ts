@@ -1,5 +1,6 @@
 import type { PlateEditor } from "platejs/react"
-import type { UnderleafDocument, PublishingSettings, VariableDefinition } from "./schema"
+import type { PublishingSettings, VariableDefinition } from "./schema"
+import type { DocumentSnapshotData } from "./snapshot-repository"
 import { useDocumentStore } from "./store"
 import { migrateDocumentContent } from "./migration"
 
@@ -18,6 +19,25 @@ export interface MetadataUndoEntry {
 
 const WRAPPED_EDITORS = new WeakSet<object>()
 
+function isMetadataUndoEntry(value: unknown): value is MetadataUndoEntry {
+  if (!value || typeof value !== "object") return false
+  const candidate = value as { before?: unknown; after?: unknown }
+  const isMetadata = (metadata: unknown): metadata is MetadataUndoEntry["before"] => {
+    if (!metadata || typeof metadata !== "object") return false
+    const value = metadata as { title?: unknown; publishing?: unknown; variables?: unknown }
+    return typeof value.title === "string"
+      && Boolean(value.publishing && typeof value.publishing === "object")
+      && Array.isArray(value.variables)
+  }
+  return isMetadata(candidate.before) && isMetadata(candidate.after)
+}
+
+function metadataUndoFor(batch: unknown): MetadataUndoEntry | undefined {
+  if (!batch || typeof batch !== "object" || !("metadataUndo" in batch)) return undefined
+  const metadata = (batch as { metadataUndo?: unknown }).metadataUndo
+  return isMetadataUndoEntry(metadata) ? metadata : undefined
+}
+
 /**
  * Intercept editor.undo and editor.redo so that when an agent-committed batch
  * is undone or redone, the associated document metadata (title, publishing, variables)
@@ -33,10 +53,10 @@ export function enableMetadataUndo(editor: PlateEditor): void {
 
   editor.undo = () => {
     if (useDocumentStore.getState().isMutationLocked) return
-    const history = (editor as any).history
+    const history = editor.history
     const undos = history?.undos
     const nextBatch = undos?.[undos.length - 1]
-    const metadata = nextBatch?.metadataUndo as MetadataUndoEntry | undefined
+    const metadata = metadataUndoFor(nextBatch)
     originalUndo()
     if (metadata) {
       const store = useDocumentStore.getState()
@@ -48,10 +68,10 @@ export function enableMetadataUndo(editor: PlateEditor): void {
 
   editor.redo = () => {
     if (useDocumentStore.getState().isMutationLocked) return
-    const history = (editor as any).history
+    const history = editor.history
     const redos = history?.redos
     const nextBatch = redos?.[redos.length - 1]
-    const metadata = nextBatch?.metadataUndo as MetadataUndoEntry | undefined
+    const metadata = metadataUndoFor(nextBatch)
     originalRedo()
     if (metadata) {
       const store = useDocumentStore.getState()
@@ -68,7 +88,7 @@ export function enableMetadataUndo(editor: PlateEditor): void {
  */
 export function applyAgentSnapshot(
   editor: PlateEditor,
-  snapshot: UnderleafDocument,
+  snapshot: DocumentSnapshotData,
   options?: { cloudVersion?: number },
 ): void {
   enableMetadataUndo(editor)
@@ -96,13 +116,13 @@ export function applyAgentSnapshot(
   })
 
   // Tag the newly created undo batch with the metadata delta
-  const history = (editor as any).history
+  const history = editor.history
   const lastBatch = history?.undos?.[history.undos.length - 1]
   if (lastBatch) {
-    lastBatch.metadataUndo = {
+    Object.assign(lastBatch, { metadataUndo: {
       before: beforeMetadata,
       after: afterMetadata,
-    }
+    } satisfies MetadataUndoEntry })
   }
 
   // Update store metadata

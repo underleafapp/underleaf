@@ -2,10 +2,27 @@ import { validateAgentContent, validateAgentState, computeAgentDocumentDigest } 
 import { buildDocumentManifest } from "./messages"
 import type { Session, DocumentContent, PublishingSettings, VariableDefinition } from "./types"
 import { applyDocumentOperation, generateDocumentOperation, type ToolAuthorizationPolicy } from "./tool-operations"
+import { MAX_DOC_NODES, MAX_NODE_DATA, serializedSize } from "../utils/limits"
 
 const MAX_READ_DOCUMENT_BYTES = 64_000
+const MAX_TOOL_BATCH = 32
+const MAX_TOOL_ID_LENGTH = 200
+const MAX_TOOL_NAME_LENGTH = 100
+const MAX_QUESTION_LENGTH = 10_000
+const MAX_QUESTION_OPTIONS = 20
+const MAX_QUESTION_OPTION_LENGTH = 500
 
 type Operation = Record<string, unknown>
+
+function objectRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
+}
+
+function stringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string")
+}
 
 const nodeSchema = {
   type: "object",
@@ -42,6 +59,10 @@ export interface ParsedToolCall {
   args: Record<string, unknown>
 }
 
+export type ToolExecutionSession = Pick<Session, "content" | "title" | "publishing" | "variables"> & {
+  status: Session["status"]
+}
+
 export interface ValidateToolBatchResult {
   valid: boolean
   error?: string
@@ -51,23 +72,24 @@ export interface ValidateToolBatchResult {
 export function validateSingleToolArgs(name: string, args: Record<string, unknown>): { valid: boolean; error?: string } {
   switch (name) {
     case "readDocument": {
-      if (args.ids !== undefined && (!Array.isArray(args.ids) || args.ids.some((id) => typeof id !== "string"))) {
+      if (args.ids !== undefined && (!Array.isArray(args.ids) || args.ids.length > 20 || args.ids.some((id) => typeof id !== "string" || id.length === 0))) {
         return { valid: false, error: "readDocument: ids must be an array of strings" }
       }
-      if (args.offset !== undefined && (!Number.isInteger(args.offset) || (args.offset as number) < 0)) {
+      if (args.offset !== undefined && (!Number.isInteger(args.offset) || (args.offset as number) < 0 || (args.offset as number) > MAX_DOC_NODES)) {
         return { valid: false, error: "readDocument: offset must be a non-negative integer" }
       }
-      if (args.limit !== undefined && (!Number.isInteger(args.limit) || (args.limit as number) < 1)) {
+      if (args.limit !== undefined && (!Number.isInteger(args.limit) || (args.limit as number) < 1 || (args.limit as number) > 20)) {
         return { valid: false, error: "readDocument: limit must be a positive integer" }
       }
       return { valid: true }
     }
     case "insertNodes": {
-      if (!Array.isArray(args.nodes) || args.nodes.length === 0) {
+      if (!Array.isArray(args.nodes) || args.nodes.length === 0 || args.nodes.length > MAX_DOC_NODES) {
         return { valid: false, error: "insertNodes: nodes must be a non-empty array of Plate nodes" }
       }
       for (const node of args.nodes) {
-        if (!node || typeof node !== "object" || typeof (node as any).id !== "string" || typeof (node as any).type !== "string" || !Array.isArray((node as any).children)) {
+        const record = objectRecord(node)
+        if (!record || typeof record.id !== "string" || record.id.length === 0 || typeof record.type !== "string" || !Array.isArray(record.children) || serializedSize(node) > MAX_NODE_DATA) {
           return { valid: false, error: "insertNodes: each node must have id, type, and children" }
         }
       }
@@ -86,20 +108,20 @@ export function validateSingleToolArgs(name: string, args: Record<string, unknow
       if (typeof args.nodeId !== "string" || !args.nodeId) {
         return { valid: false, error: "replaceNode: nodeId is required" }
       }
-      const node = args.node as any
-      if (!node || typeof node !== "object" || node.id !== args.nodeId || typeof node.type !== "string" || !Array.isArray(node.children)) {
+      const node = objectRecord(args.node)
+      if (!node || node.id !== args.nodeId || typeof node.type !== "string" || !Array.isArray(node.children) || serializedSize(node) > MAX_NODE_DATA) {
         return { valid: false, error: "replaceNode: node must be an object with matching id, type, and children" }
       }
       return { valid: true }
     }
     case "removeNodes": {
-      if (!Array.isArray(args.nodeIds) || args.nodeIds.length === 0 || args.nodeIds.some((id) => typeof id !== "string")) {
+      if (!Array.isArray(args.nodeIds) || args.nodeIds.length === 0 || args.nodeIds.length > MAX_DOC_NODES || args.nodeIds.some((id) => typeof id !== "string" || id.length === 0) || new Set(args.nodeIds).size !== args.nodeIds.length) {
         return { valid: false, error: "removeNodes: nodeIds must be a non-empty array of strings" }
       }
       return { valid: true }
     }
     case "moveNodes": {
-      if (!Array.isArray(args.nodeIds) || args.nodeIds.length === 0 || args.nodeIds.some((id) => typeof id !== "string")) {
+      if (!Array.isArray(args.nodeIds) || args.nodeIds.length === 0 || args.nodeIds.length > MAX_DOC_NODES || args.nodeIds.some((id) => typeof id !== "string" || id.length === 0) || new Set(args.nodeIds).size !== args.nodeIds.length) {
         return { valid: false, error: "moveNodes: nodeIds must be a non-empty array of strings" }
       }
       if (args.beforeId !== undefined && (typeof args.beforeId !== "string" || !args.beforeId)) {
@@ -126,7 +148,7 @@ export function validateSingleToolArgs(name: string, args: Record<string, unknow
       return { valid: true }
     }
     case "setVariables": {
-      if (!Array.isArray(args.variables)) {
+      if (!Array.isArray(args.variables) || args.variables.length > MAX_DOC_NODES) {
         return { valid: false, error: "setVariables: variables must be an array of {key, value} objects" }
       }
       return { valid: true }
@@ -142,10 +164,10 @@ export function validateSingleToolArgs(name: string, args: Record<string, unknow
     case "compileDocument":
       return { valid: true }
     case "askUser": {
-      if (typeof args.question !== "string" || !args.question.trim()) {
+      if (typeof args.question !== "string" || !args.question.trim() || args.question.length > MAX_QUESTION_LENGTH) {
         return { valid: false, error: "askUser: question is required" }
       }
-      if (args.options !== undefined && (!Array.isArray(args.options) || args.options.some((o) => typeof o !== "string"))) {
+      if (args.options !== undefined && (!stringArray(args.options) || args.options.length > MAX_QUESTION_OPTIONS || args.options.some((option) => !option.trim() || option.length > MAX_QUESTION_OPTION_LENGTH))) {
         return { valid: false, error: "askUser: options must be an array of strings" }
       }
       return { valid: true }
@@ -168,7 +190,7 @@ export function validateSingleToolArgs(name: string, args: Record<string, unknow
 }
 
 export function validateToolBatch(rawCalls: unknown[]): ValidateToolBatchResult {
-  if (!Array.isArray(rawCalls) || rawCalls.length === 0) {
+  if (!Array.isArray(rawCalls) || rawCalls.length === 0 || rawCalls.length > MAX_TOOL_BATCH) {
     return { valid: false, error: "No tool calls in batch" }
   }
 
@@ -183,13 +205,18 @@ export function validateToolBatch(rawCalls: unknown[]): ValidateToolBatchResult 
       return { valid: false, error: `Invalid tool call format at index ${i}` }
     }
     const candidate = raw as Record<string, unknown>
-    const id = String(candidate.toolCallId || candidate.id || `call_${i}`)
+    const rawId = candidate.toolCallId ?? candidate.id
+    if (rawId !== undefined && (typeof rawId !== "string" || rawId.length === 0 || rawId.length > MAX_TOOL_ID_LENGTH)) {
+      return { valid: false, error: `Invalid tool call ID at index ${i}` }
+    }
+    const id = rawId ?? `call_${i}`
     if (callIds.has(id)) return { valid: false, error: `Duplicate tool call ID: ${id}` }
     callIds.add(id)
-    const name = String(candidate.toolName || candidate.name || "")
-    if (!name) {
+    const rawName = candidate.toolName ?? candidate.name
+    if (typeof rawName !== "string" || rawName.length === 0 || rawName.length > MAX_TOOL_NAME_LENGTH) {
       return { valid: false, error: `Missing tool name at index ${i}` }
     }
+    const name = rawName
 
     const rawArgs = candidate.input ?? candidate.args ?? candidate.parameters ?? {}
     if (!rawArgs || typeof rawArgs !== "object" || Array.isArray(rawArgs)) {
@@ -254,7 +281,7 @@ export type AgentResumeInput =
  * result remain adjacent, so every provider sees a valid history and no
  * synthetic SYSTEM/user message is persisted.
  */
-export function applyAgentResume(session: Session, input: AgentResumeInput): boolean {
+export function applyAgentResume(session: Pick<Session, "messages">, input: AgentResumeInput): boolean {
   if (input.type === "continue") return true
   for (let assistantIndex = session.messages.length - 1; assistantIndex >= 0; assistantIndex--) {
     const assistant = session.messages[assistantIndex]
@@ -281,7 +308,8 @@ export function applyAgentResume(session: Session, input: AgentResumeInput): boo
       const partIndex = toolMessage.content.findIndex((part) => part?.type === "tool-result" && (part.toolCallId || part.id) === callId)
       if (partIndex < 0) continue
       const part = toolMessage.content[partIndex]
-      const previousValue = part.output?.value && typeof part.output.value === "object" ? part.output.value as Record<string, unknown> : {}
+      const output = objectRecord(part.output)
+      const previousValue = objectRecord(output?.value) ?? {}
       const operation = previousValue.operation && typeof previousValue.operation === "object" ? previousValue.operation as Record<string, unknown> : {}
       const value = input.type === "answer"
         ? { ...previousValue, status: "answered", answer: input.answer, questionId: input.questionId ?? operation.questionId }
@@ -294,7 +322,7 @@ export function applyAgentResume(session: Session, input: AgentResumeInput): boo
   return false
 }
 
-function stateFor(session: Session, selectedContent?: DocumentContent): ToolResult["state"] {
+function stateFor(session: ToolExecutionSession, selectedContent?: DocumentContent): ToolResult["state"] {
   const variables = session.variables ?? []
   return {
     ...(selectedContent ? { content: selectedContent } : {}),
@@ -306,14 +334,14 @@ function stateFor(session: Session, selectedContent?: DocumentContent): ToolResu
   }
 }
 
-function result(name: string, session: Session, operation?: Operation): ToolResult {
+function result(name: string, session: ToolExecutionSession, operation?: Operation): ToolResult {
   return { toolName: name, success: true, operation, state: stateFor(session) }
 }
 
 export function executeTool(
   name: string,
   args: Record<string, unknown> | null | undefined,
-  session: Session,
+  session: ToolExecutionSession,
   initialContent: string,
   options?: { signal?: AbortSignal; authorization?: ToolAuthorizationPolicy },
 ): ToolResult {
@@ -337,7 +365,13 @@ export function executeTool(
         let bytes = 2
         for (const node of candidates) {
           const nodeBytes = new TextEncoder().encode(JSON.stringify(node)).byteLength + 1
-          if (bytes + nodeBytes > MAX_READ_DOCUMENT_BYTES) break
+          if (bytes + nodeBytes > MAX_READ_DOCUMENT_BYTES) {
+            return {
+              toolName: name,
+              success: false,
+              error: `readDocument: node ${node.id} exceeds the ${MAX_READ_DOCUMENT_BYTES}-byte response limit; request a smaller node or use its manifest entry`,
+            }
+          }
           nodes.push(node)
           bytes += nodeBytes
         }
@@ -410,18 +444,23 @@ export function executeTool(
       case "compileDocument":
         return result(name, session, { type: name })
       case "showChanges": {
-        let before: unknown[] = []
-        try { before = JSON.parse(initialContent) as unknown[] } catch { /* defensive */ }
-        const beforeById = new Map(
-          before
-            .filter((node): node is { id: string } => !!node && typeof node === "object" && typeof (node as { id?: unknown }).id === "string")
-            .map((node) => [node.id, node] as const),
-        )
+        let beforeValue: unknown
+        try {
+          beforeValue = JSON.parse(initialContent) as unknown
+        } catch {
+          return { toolName: name, success: false, error: "showChanges: initial document snapshot is not valid JSON" }
+        }
+        const validatedBefore = validateAgentContent(beforeValue)
+        if (!validatedBefore.success) {
+          return { toolName: name, success: false, error: `showChanges: initial document snapshot is invalid: ${validatedBefore.message}` }
+        }
+        const before = validatedBefore.data
+        const beforeById = new Map(before.map((node, index) => [node.id, { node, index }] as const))
         const afterIds = new Set(session.content.map((node) => node.id))
         const changedNodeIds = session.content
-          .filter((node) => {
+          .filter((node, index) => {
             const previous = beforeById.get(node.id)
-            return !previous || JSON.stringify(previous) !== JSON.stringify(node)
+            return !previous || previous.index !== index || JSON.stringify(previous.node) !== JSON.stringify(node)
           })
           .map((node) => node.id)
         for (const previousId of beforeById.keys()) if (!afterIds.has(previousId)) changedNodeIds.push(previousId)

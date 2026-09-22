@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 
-import { InlineAiDiffReview } from "./inline-ai"
+import { inlineAiService } from "@/features/inline-ai/inline-ai-service"
+import { InlineAiDiffReview } from "@/features/inline-ai/inline-ai-diff-review"
+import { InlineAiActions } from "./inline-ai"
 
 describe("InlineAiDiffReview", () => {
   it("renders token-level inline diff by default", () => {
@@ -49,7 +51,7 @@ describe("InlineAiDiffReview", () => {
     expect(screen.getByText("After")).toBeInTheDocument()
   })
 
-  it("calls onAccept when Keep is clicked or Meta+Enter is pressed", () => {
+  it("calls onAccept when Keep is clicked or Meta+Enter is pressed within its review", () => {
     const onAccept = vi.fn()
     render(
       <InlineAiDiffReview
@@ -66,9 +68,39 @@ describe("InlineAiDiffReview", () => {
     })
     expect(onAccept).toHaveBeenCalledTimes(1)
 
-    // Test Meta+Enter shortcut
-    fireEvent.keyDown(window, { key: "Enter", metaKey: true })
+    expect(screen.getByTestId("inline-ai-diff-review")).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: "Enter", metaKey: true })
     expect(onAccept).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not let a proposal shortcut accept another visible proposal", () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    render(
+      <>
+        <InlineAiDiffReview original="First old" proposed="First new" onAccept={first} onReject={vi.fn()} />
+        <InlineAiDiffReview original="Second old" proposed="Second new" onAccept={second} onReject={vi.fn()} />
+      </>
+    )
+
+    fireEvent.keyDown(screen.getAllByTestId("inline-ai-diff-review")[0], { key: "Enter", ctrlKey: true })
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).not.toHaveBeenCalled()
+  })
+
+  it("does not apply a text proposal after an external edit changed its source", async () => {
+    const run = vi.spyOn(inlineAiService, "run").mockResolvedValue({ result: "Suggested replacement" })
+    const onResult = vi.fn()
+    const { rerender } = render(<InlineAiActions text="Original text" onResult={onResult} />)
+
+    fireEvent.click(screen.getByRole("button", { name: /rewrite/i }))
+    await waitFor(() => expect(screen.getByTestId("inline-ai-diff-review")).toBeInTheDocument())
+    rerender(<InlineAiActions text="Edited meanwhile" onResult={onResult} />)
+    fireEvent.click(screen.getByTitle("Keep changes (⌘Enter)"))
+
+    expect(onResult).not.toHaveBeenCalled()
+    expect(screen.queryByTestId("inline-ai-diff-review")).not.toBeInTheDocument()
+    run.mockRestore()
   })
 
   it("calls onReject when Reject is clicked or Escape is pressed", () => {
@@ -88,8 +120,7 @@ describe("InlineAiDiffReview", () => {
     })
     expect(onReject).toHaveBeenCalledTimes(1)
 
-    // Test Escape shortcut
-    fireEvent.keyDown(window, { key: "Escape" })
+    fireEvent.keyDown(screen.getByTestId("inline-ai-diff-review"), { key: "Escape" })
     expect(onReject).toHaveBeenCalledTimes(2)
   })
 })

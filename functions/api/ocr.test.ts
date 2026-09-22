@@ -248,6 +248,17 @@ describe("onRequest POST", () => {
     expect(openaiCreateMock).not.toHaveBeenCalled()
   })
 
+  it("rejects a malformed Gemini response without exposing provider data", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ candidates: [{ content: { parts: [{ text: 42 }] } }] }),
+    })
+    const response = await onRequest(makeContext())
+    expect(response.status).toBe(502)
+    const body = await response.json()
+    expect(body).toEqual({ error: "OCR service error" })
+  })
+
   it("sends image data to Gemini inline", async () => {
     const fetchMock = vi.fn().mockResolvedValue(geminiSuccess("text"))
     globalThis.fetch = fetchMock
@@ -314,7 +325,7 @@ describe("onRequest POST", () => {
     const response = await onRequest(makeContext())
     expect(response.status).toBe(502)
     const body = await response.json()
-    expect(body.detail).toBe("bad request")
+    expect(body).toEqual({ error: "OCR service error" })
     expect(openaiCreateMock).not.toHaveBeenCalled()
   })
 
@@ -324,7 +335,7 @@ describe("onRequest POST", () => {
     const response = await onRequest(makeContext())
     expect(response.status).toBe(502)
     const body = await response.json()
-    expect(body.detail).toBe("openai down")
+    expect(body).toEqual({ error: "OCR service error" })
   })
 
   it("uses OpenAI directly when no Gemini keys are configured", async () => {
@@ -507,7 +518,7 @@ describe("onRequest POST", () => {
     const response = await onRequest(ctx)
     expect(response.status).toBe(502)
     const body = await response.json()
-    expect(body.detail).toBe("openai pdf down")
+    expect(body).toEqual({ error: "OCR service error" })
     expect(releaseBudgetMock).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), "free", "u1", 9_000)
   })
 

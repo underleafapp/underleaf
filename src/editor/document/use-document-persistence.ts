@@ -4,6 +4,7 @@ import { toast } from "sonner"
 
 import { logger } from "@/lib/client-logger"
 import { createOnlinePort } from "@/lib/browser-ports"
+import { isDesktop } from "@/lib/desktop-env"
 import { captureSentryExceptionDeferred } from "@/lib/report-error"
 import { markPerformance } from "@/lib/performance"
 import { Analytics } from "@/lib/analytics"
@@ -197,7 +198,10 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       retryTimerRef.current = null
       transition({ type: "schedule", keepalive: options.keepalive, flush: options.flush || options.keepalive })
     }
-    if (isOffline() && !options.keepalive) {
+    // A desktop document is written directly through Electron IPC. Browser
+    // connectivity is irrelevant there, and navigator.onLine can be false
+    // while the local filesystem remains perfectly available.
+    if (!isDesktop() && isOffline() && !options.keepalive) {
       const offlineState = transition({ type: "failed", kind: "offline", message: "You are offline" })
       if (offlineState.phase === "offline") useDocumentStore.getState().setSaveStatus("error")
       return
@@ -285,7 +289,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
         }))
         Analytics.saveConflict()
       }
-      const next = transition({ type: "failed", kind, message: messageFor(error), now: Date.now() })
+      const next = transition({ type: "failed", kind, message: "Could not save the document. Please try again.", now: Date.now() })
       useDocumentStore.getState().setSaveStatus(kind === "conflict" ? "conflict" : "error")
       logger.warn("[document] autosave failed", {
         message: messageFor(error),
@@ -296,7 +300,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       captureSentryExceptionDeferred(error instanceof Error ? error : new Error(String(error)), { context: "documentAutosave" })
       if (kind !== "conflict" && kind !== "offline" && Date.now() - lastToastAtRef.current > 10_000) {
         lastToastAtRef.current = Date.now()
-        toast.error(messageFor(error))
+        toast.error("Could not save the document. Please try again.")
       }
       if (next.phase === "retrying" && next.retryAt !== null) {
         const delay = Math.min(AUTOSAVE_RETRY_MAX_MS, Math.max(0, next.retryAt - Date.now()))

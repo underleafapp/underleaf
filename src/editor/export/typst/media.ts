@@ -3,6 +3,7 @@ import { applyImageCrop, compressImage, getTargetWidth, qualityFromLevel } from 
 import { getContentArea } from "./settings"
 import { logger } from "@/lib/client-logger"
 import type { PublishingSettings } from "@/editor/document/schema"
+import type { CropRect } from "@/lib/image-compression"
 import type { AssetManifest, ResolvedAsset } from "./types"
 import {
   fingerprintFile,
@@ -25,6 +26,15 @@ export interface ResolvePlateMediaResult {
 
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024
 const MAX_MEDIA_COUNT = 100
+
+function isCropRect(value: unknown): value is CropRect {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false
+  const crop = value as Record<string, unknown>
+  return ["x", "y", "width", "height"].every((key) => {
+    const coordinate = crop[key]
+    return typeof coordinate === "number" && Number.isFinite(coordinate)
+  })
+}
 
 export async function resolvePlateMedia(
   value: Value,
@@ -88,9 +98,9 @@ export async function resolvePlateMedia(
           addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
           return el
         }
-        if (el.crop && typeof (el.crop as any).x === "number") {
+        if (isCropRect(el.crop)) {
           try {
-            const cropped = await applyImageCrop(file, el.crop as any)
+            const cropped = await applyImageCrop(file, el.crop)
             if (cropped !== file) file = cropped
           } catch (e) {
             logger.warn(`[typst-media] crop failed: ${e instanceof Error ? e.message : String(e)}`)

@@ -167,16 +167,21 @@ export async function claimPendingSteers(
   const steers = (rows.results || []).map(mapTurnSteerRow)
   if (steers.length === 0) return []
 
-  const statements: D1PreparedStatement[] = steers.map((s) =>
-    db.prepare(
+  // Claim each row with a compare-and-set. Selecting first and then issuing a
+  // blind batch update lets two stale workers both return the same steer even
+  // though only one update actually changed the row.
+  const claimed: TurnSteer[] = []
+  for (const steer of steers) {
+    const row = await db.prepare(
       `UPDATE chat_turn_steers_v3
        SET status = 'claimed', claimed_at = unixepoch(), updated_at = unixepoch()
-       WHERE user_id = ? AND id = ? AND status = 'accepted'`,
-    ).bind(userId, s.id),
-  )
-
-  await db.batch(statements)
-  return steers.map((s) => ({ ...s, status: "claimed" as const, claimedAt: Date.now() }))
+       WHERE user_id = ? AND session_id = ? AND id = ?
+         AND target_turn_id = ? AND status = 'accepted'
+       RETURNING *`,
+    ).bind(userId, sessionId, steer.id, turnId).first<Record<string, unknown>>()
+    if (row) claimed.push(mapTurnSteerRow(row))
+  }
+  return claimed
 }
 
 export async function markSteersApplied(

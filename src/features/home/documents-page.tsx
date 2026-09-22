@@ -30,7 +30,7 @@ import {
 } from "@/editor/document/repository"
 import { genDraftId, cn } from "@/lib/utils"
 import { saveDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
-import type { UnderleafDocument } from "@/editor/document/schema"
+import { CONTENT_SCHEMA, type UnderleafDocument } from "@/editor/document/schema"
 import { isDesktop } from "@/lib/desktop-env"
 import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-model"
 import { DocumentImportReviewDialog } from "@/components/document-import-review-dialog"
@@ -167,7 +167,7 @@ function DocumentsPage() {
         schemaRevision: 2,
         id: draftId,
         title: template.name || "Untitled",
-        content: cloneWithFreshIds(template.content) as any,
+        content: CONTENT_SCHEMA.parse(cloneWithFreshIds(template.content)),
         publishing: template.pdfDefaults ? { ...template.pdfDefaults } : {},
         variables: [],
         createdAt: now,
@@ -329,8 +329,10 @@ function DocumentsPage() {
     } catch (err) {
       toast.dismiss(loadingToast)
       toast.dismiss("home-import")
-      const message = err instanceof Error ? err.message : "Failed to import file"
-      toast.error(message)
+      toast.error(err instanceof Error && (
+        err.message === "No content could be extracted from this PDF" ||
+        err.message === "No content could be extracted from this Word document"
+      ) ? err.message : "Failed to import file. Please try again.")
     }
   }
   const handleDragEnter = (e: React.DragEvent) => {

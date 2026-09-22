@@ -42,5 +42,5 @@ it("reports media preparation failures through the compile store", async () => {
   const promise = compilePlateToPdf([{ id: "p", type: "p", children: [{ text: "text" }] }])
   expect(useCompileStore.getState().isCompiling).toBe(true)
   await expect(promise).rejects.toThrow("Image unavailable")
-  expect(useCompileStore.getState()).toMatchObject({ isCompiling: false, error: "Image unavailable", compileDiagnostics: [] })
+  expect(useCompileStore.getState()).toMatchObject({ isCompiling: false, error: "Compilation failed. Please try again.", compileDiagnostics: [] })
 })

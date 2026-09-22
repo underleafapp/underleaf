@@ -36,7 +36,7 @@ describe.each(['docx', 'pdf'] as const)('%s import commit', (source) => {
     const onAppend = vi.fn().mockRejectedValueOnce(new Error('Save failed')).mockResolvedValueOnce(undefined)
     render(<DocumentImportReviewDialog open file={file} result={result} onCancel={vi.fn()} onNewDraft={vi.fn()} onAppend={onAppend} />)
     fireEvent.click(screen.getByRole('button', { name: 'Append to current' }))
-    await waitFor(() => expect(screen.getByText('Save failed')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Could not import the document. Please try again.')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Append to current' }))
     await waitFor(() => expect(onAppend).toHaveBeenCalledTimes(2))
   })

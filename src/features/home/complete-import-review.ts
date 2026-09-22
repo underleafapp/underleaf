@@ -1,6 +1,6 @@
 import { deleteDrafts } from "@/editor/document/repository"
 import { deleteLocalDocumentV2, saveDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
-import { toIsoTimestamp, type UnderleafDocument } from "@/editor/document/schema"
+import { CONTENT_SCHEMA, toIsoTimestamp, type UnderleafDocument } from "@/editor/document/schema"
 import { captureSentryException } from "@/lib/sentry"
 import { genDraftId } from "@/lib/utils"
 import { importModelToPlateValue, materializeImportedPlateImages } from "@/lib/import-model-to-plate"
@@ -51,7 +51,7 @@ export async function completeImportReview({
     schemaRevision: 2,
     id: newId,
     title: source.result.title,
-    content: content as any,
+    content: CONTENT_SCHEMA.parse(content),
     variables: [],
     publishing: {},
     createdAt: now,
@@ -61,7 +61,7 @@ export async function completeImportReview({
   const draftPath = saved.filePath ?? newId
   try {
     await materializeImportedPlateImages(content, newId)
-    const updatedDoc = { ...doc, content: content as any, updatedAt: toIsoTimestamp() }
+    const updatedDoc: UnderleafDocument = { ...doc, content: CONTENT_SCHEMA.parse(content), updatedAt: toIsoTimestamp() }
     if (isDesktop()) await saveLocalDocumentV2(updatedDoc, { filePath: draftPath })
     else await saveDocumentV2(updatedDoc, { clientVersion: saved.version })
     invalidateDrafts()

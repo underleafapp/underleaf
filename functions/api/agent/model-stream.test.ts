@@ -33,4 +33,13 @@ describe("Gemini stream deadlines", () => {
     const result = await streamGemini(params())
     expect(result.toolCalls).toEqual([{ id: "compile", name: "compileDocument", args: {} }])
   })
+
+  it("deduplicates anonymous function calls repeated across chunks", async () => {
+    mocks.stream.mockResolvedValue((async function* () {
+      yield { functionCalls: [{ name: "compileDocument", args: {} }] }
+      yield { functionCalls: [{ name: "compileDocument", args: {} }] }
+    })())
+    const result = await streamGemini(params())
+    expect(result.toolCalls).toHaveLength(1)
+  })
 })

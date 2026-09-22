@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
-import { parseJsonBody } from "./request"
+import { decodePathSegment, parseJsonBody } from "./request"
 
 const bodySchema = z.object({ message: z.string().min(1) })
 
@@ -80,5 +80,12 @@ describe("parseJsonBody", () => {
 
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.reason).toBe("too_large")
+  })
+})
+
+describe("decodePathSegment", () => {
+  it("returns null for malformed percent escapes instead of throwing", () => {
+    expect(decodePathSegment("draft%ZZ")).toBeNull()
+    expect(decodePathSegment("draft%2Fv2")).toBe("draft/v2")
   })
 })

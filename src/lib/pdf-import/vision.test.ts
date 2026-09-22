@@ -132,8 +132,8 @@ describe("extractScannedPages", () => {
     expect(result.failedPages).toEqual([])
     expect(result.blankPages).toEqual([])
     expect(result.items).toEqual([
-      { kind: "paragraph", text: "hello", page: 1, engine: "vision" },
-      { kind: "paragraph", text: "hello", page: 2, engine: "vision" },
+      { kind: "paragraph", text: "hello", page: 1, engine: "vision", confidence: "medium" },
+      { kind: "paragraph", text: "hello", page: 2, engine: "vision", confidence: "medium" },
     ])
   })
 
@@ -194,7 +194,7 @@ describe("extractScannedPages", () => {
       const promise = extractScannedPages(file, { pageNumbers: [1], isAuthenticated: true })
       await vi.advanceTimersByTimeAsync(5000)
       const result = await promise
-      expect(result.items).toEqual([{ kind: "hr", page: 1, engine: "vision" }])
+      expect(result.items).toEqual([{ kind: "hr", page: 1, engine: "vision", confidence: "medium" }])
       expect(globalThis.fetch).toHaveBeenCalledTimes(2)
     } finally {
       vi.useRealTimers()

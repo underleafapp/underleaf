@@ -79,7 +79,7 @@ function TrashPage() {
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
       toast.success("Document restored")
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to restore document")
+      toast.error("Failed to restore document. Please try again.")
     }
   }
 
@@ -93,7 +93,7 @@ function TrashPage() {
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
       toast.success("Document deleted permanently")
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to delete document")
+      toast.error("Failed to delete document. Please try again.")
     }
   }
 
@@ -109,7 +109,7 @@ function TrashPage() {
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
       toast.success("Trash emptied")
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to empty trash")
+      toast.error("Failed to empty trash. Please try again.")
     }
   }
 

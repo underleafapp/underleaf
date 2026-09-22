@@ -130,6 +130,24 @@ async function runRequest(
   return { response, waits }
 }
 
+async function runRawRequest(body: string, origin = "https://underleaf.xyz") {
+  setup()
+  const context = {
+    request: new Request("https://underleaf.test/api/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body,
+    }),
+    env: {
+      DB: {},
+      DATA_BUCKET: { put: vi.fn(async () => undefined), get: vi.fn(async () => null) },
+    },
+    data: { logger: { setUserId: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } },
+    waitUntil: vi.fn(),
+  } as any
+  return onRequestPost(context)
+}
+
 async function readEvents(response: Response, waits: Promise<unknown>[]) {
   const reader = response.body!.getReader()
   const decoder = new TextDecoder()
@@ -158,6 +176,14 @@ beforeEach(() => {
 })
 
 describe("agent endpoint v3 lifecycle", () => {
+  it("preserves parser status and request CORS for malformed JSON", async () => {
+    const response = await runRawRequest("{")
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ error: "Invalid JSON body" })
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://underleaf.xyz")
+    expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true")
+  })
+
   it("does not create or consume resume state when budget reservation is rejected", async () => {
     const start = await runRequest({
       protocolVersion: 3,

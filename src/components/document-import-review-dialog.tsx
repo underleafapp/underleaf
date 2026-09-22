@@ -100,7 +100,7 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
     try {
       await onCloudOcr(cloudOcrPages)
     } catch (error) {
-      setOcrError(error instanceof Error ? error.message : "Cloud OCR failed")
+      setOcrError("Cloud OCR failed. Please try again.")
     } finally {
       setOcrBusy(false)
     }
@@ -119,7 +119,7 @@ function DocxReview({ props }: { props: DocumentImportReviewDialogProps }) {
     try {
       await handler(keptItems, { insertPageBreaks: true })
     } catch (error) {
-      setCommitError(error instanceof Error ? error.message : "Could not import the document")
+      setCommitError("Could not import the document. Please try again.")
     } finally {
       commitInFlight.current = false
       setCommitting(false)

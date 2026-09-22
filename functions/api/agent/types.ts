@@ -31,7 +31,7 @@ export interface SessionMessagePart {
   args?: Record<string, unknown>
   result?: unknown
   input?: Record<string, unknown>
-  output?: Record<string, unknown>
+  output?: unknown
   toolCallId?: string
   url?: string
   contentType?: string

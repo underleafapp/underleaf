@@ -131,6 +131,7 @@ export function generateDocumentOperation(
     case "removeNodes": {
       const nodeIds = Array.isArray(args.nodeIds) ? args.nodeIds.filter((id): id is string => typeof id === "string") : []
       if (nodeIds.length === 0) return rejected("removeNodes requires nodeIds")
+      if (new Set(nodeIds).size !== nodeIds.length) return rejected("removeNodes contains duplicate node IDs")
       const currentIds = topLevelIds(state.content)
       if (nodeIds.some((id) => !currentIds.has(id))) return rejected("A node to remove was not found")
       return { success: true, operation: { type: "removeNodes", nodeIds: [...nodeIds] } }
@@ -140,6 +141,7 @@ export function generateDocumentOperation(
       const beforeId = typeof args.beforeId === "string" ? args.beforeId : undefined
       const afterId = typeof args.afterId === "string" ? args.afterId : undefined
       if (!nodeIds.length || (beforeId && afterId)) return rejected("moveNodes requires nodeIds and one optional target")
+      if (new Set(nodeIds).size !== nodeIds.length) return rejected("moveNodes contains duplicate node IDs")
       const ids = topLevelIds(state.content)
       if (nodeIds.some((id) => !ids.has(id)) || (beforeId && !ids.has(beforeId)) || (afterId && !ids.has(afterId))) {
         return rejected("A move node or target was not found")

@@ -5,9 +5,10 @@ import {
   isOrderedList,
   OrderedListRules,
   TaskListRules,
+  toggleList,
 } from '@platejs/list';
 import { ListPlugin } from '@platejs/list/react';
-import { KEYS } from 'platejs';
+import { createBlockStartInputRule, KEYS } from 'platejs';
 
 import { IndentKit } from '@/components/editor/plugins/indent-kit';
 import { BlockList } from '@/components/ui/block-list';
@@ -18,24 +19,34 @@ export const ListKit = [
     inputRules: [
       BulletedListRules.markdown({ variant: '-' }),
       BulletedListRules.markdown({ variant: '*' }),
-      (BulletedListRules.markdown as any)({ variant: '+' }),
+      createBlockStartInputRule({
+        enabled: ({ editor }) => !editor.api.some({ match: { type: [editor.getType(KEYS.codeBlock)] } }),
+        match: '+',
+        trigger: ' ',
+        apply: ({ editor }, match) => {
+          editor.tf.delete({ at: match.range });
+          toggleList(editor, { listStyleType: KEYS.ul });
+          return true;
+        },
+      }),
       OrderedListRules.markdown({ variant: '.' }),
       OrderedListRules.markdown({ variant: ')' }),
       TaskListRules.markdown({ checked: false }),
       TaskListRules.markdown({ checked: true }),
-      {
-        type: 'blockStart',
+      createBlockStartInputRule({
+        enabled: ({ editor }) => !editor.api.some({ match: { type: [editor.getType(KEYS.codeBlock)] } }),
         trigger: ' ',
         match: '[ ]',
-        apply: ({ editor }: any, match: any) => {
+        apply: ({ editor }, match) => {
           editor.tf.delete({ at: match.range });
+          toggleList(editor, { listStyleType: KEYS.listTodo });
           editor.tf.setNodes({
             checked: false,
             listStyleType: KEYS.listTodo,
           });
           return true;
         },
-      } as any,
+      }),
     ],
     inject: {
       nodeProps: {

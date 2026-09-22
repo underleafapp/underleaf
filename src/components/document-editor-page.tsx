@@ -7,7 +7,6 @@ import { Plate, useEditorSelector } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
 import { SpinnerGapIcon } from '@phosphor-icons/react';
 
-import { Editor, EditorContainer } from '@/components/ui/editor';
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
 import { Button } from '@/components/ui/button';
 import { DocumentEditorHeader } from '@/components/document-editor-header';
@@ -15,7 +14,7 @@ import { EditorBlocksNav } from '@/components/editor-blocks-nav';
 import { BlocksPanel } from '@/features/document-workspace/blocks-panel';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
-import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
+import { DocumentEditorCanvas } from '@/components/document-editor-canvas';
 import { handleMarkdownPaste } from '@/editor/markdown-paste';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import {
@@ -203,11 +202,11 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
 
   const insertOutput = useCallback((result: import('@/features/terminal/terminal-panel').RunResultPayload) => {
     const text = [result.stdout, result.stderr].filter(Boolean).join('\n');
-    if (text) editor.tf.insertNodes({ id: crypto.randomUUID(), type: 'code_block', lang: 'plaintext', children: [{ text }] } as never);
+    if (text) editor.tf.insertNodes({ id: crypto.randomUUID(), type: 'code_block', lang: 'plaintext', children: [{ text }] });
   }, [editor]);
   const insertFigures = useCallback((result: import('@/features/terminal/terminal-panel').RunResultPayload) => {
     const nodes = result.artifacts.map((artifact) => ({ id: crypto.randomUUID(), type: 'img', url: artifact.dataUrl, children: [{ text: '' }] }));
-    if (nodes.length) editor.tf.insertNodes(nodes as never);
+    if (nodes.length) editor.tf.insertNodes(nodes);
   }, [editor]);
 
   useEffect(() => {
@@ -683,55 +682,6 @@ function WorkspaceLoading({ label }: { label: string }) {
     <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
       <SpinnerGapIcon className="mr-2 size-4 animate-spin text-primary" />
       {label}
-    </div>
-  );
-}
-
-function DocumentEditorCanvas({
-  editor,
-  scrollContainerRef,
-  setScrollContainerRef,
-  showBlocksNav,
-  onEditorPaste,
-  isMutationLocked,
-}: {
-  editor: ReturnType<typeof useUnderleafEditor>;
-  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
-  setScrollContainerRef: (node: HTMLDivElement | null) => void;
-  showBlocksNav: boolean;
-  onEditorPaste: (event: React.ClipboardEvent<HTMLDivElement>) => void;
-  isMutationLocked?: boolean;
-}) {
-  return (
-    <div
-      ref={setScrollContainerRef}
-      {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
-      className="absolute inset-0 overflow-x-hidden overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
-    >
-      <div className="relative mx-auto flex w-full justify-center px-3">
-        {showBlocksNav && <div className="hidden w-24 shrink-0 pointer-events-none xl:block" />}
-
-        <main className="w-full min-w-0 px-2 py-5 sm:px-3 sm:py-6">
-          <EditorContainer
-            className={cn("editor-surface min-h-[500px]", isMutationLocked && "opacity-60 pointer-events-none")}
-            onPasteCapture={(e) => {
-              if (isMutationLocked) { e.preventDefault(); e.stopPropagation(); return; }
-              onEditorPaste(e);
-            }}
-          >
-            <Editor variant="default" disabled={isMutationLocked} readOnly={isMutationLocked} placeholder="Start writing, or type '/' for commands…" spellCheck />
-          </EditorContainer>
-        </main>
-
-        {showBlocksNav && (
-          <aside
-            className="sticky top-8 hidden w-24 shrink-0 self-start translate-x-32 pt-12 pb-8 pl-4 pr-0 xl:block"
-            aria-label="Blocks navigation"
-          >
-            <EditorBlocksNav editor={editor} minItems={3} scrollContainerRef={scrollContainerRef} />
-          </aside>
-        )}
-      </div>
     </div>
   );
 }

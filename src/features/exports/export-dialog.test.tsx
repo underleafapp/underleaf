@@ -135,6 +135,34 @@ describe('ExportDialog', () => {
     expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly_Report.md')
   })
 
+  it('does not download a failed source conversion as if it were a document', async () => {
+    plateToMarkdown.mockImplementationOnce(() => { throw new Error('internal /private/path') })
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.click(screen.getByRole('button', { name: /More formats/i }))
+    await user.click(screen.getByRole('button', { name: /Markdown.*Portable plain text/i }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not generate Markdown.')
+    expect(screen.queryByText(/private\/path/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Download Markdown/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeDisabled()
+    expect(downloadBlob).not.toHaveBeenCalled()
+  })
+
+  it('ignores malformed cover details instead of rendering invalid values', async () => {
+    useDocumentStore.setState((state) => ({
+      publishing: { ...state.publishing, coverPage: { enabled: true, lines: [null, { label: 42, value: 'Valid' }] } },
+    }))
+    const user = userEvent.setup()
+    renderDialog()
+    await user.click(screen.getByRole('button', { name: /Preview/i }))
+    await user.click(screen.getByRole('button', { name: /Cover page.*Included/i }))
+
+    expect(screen.getByPlaceholderText('Value')).toHaveValue('Valid')
+    expect(screen.getAllByPlaceholderText('Label')).toHaveLength(1)
+  })
+
   it('reveals cover details only through the PDF options disclosure', async () => {
     const user = userEvent.setup()
     renderDialog()

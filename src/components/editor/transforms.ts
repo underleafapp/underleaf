@@ -31,9 +31,17 @@ import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 const ACTION_THREE_COLUMNS = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
 
+export function insertionAfterCurrentTopLevelBlock(editor: Pick<PlateEditor, "api">): { afterId?: string } {
+  const block = editor.api.block()
+  const id = block?.[0].id
+  // Document commands operate on top-level persistence nodes. A nested block
+  // (for example a table-cell paragraph) is not a valid command anchor.
+  return block?.[1].length === 1 && typeof id === 'string' && id.length > 0 ? { afterId: id } : {}
+}
+
 const insertCustomNode = (editor: PlateEditor, type: 'mermaid' | 'drawing' | 'barchart') => {
   const node = createCustomDocumentNode(type);
-  insertDocumentNodes(editor, [node], { select: true });
+  insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
 };
 
 const insertList = (editor: PlateEditor, type: string) => {
@@ -89,7 +97,7 @@ const insertBlockMap: Record<
   [KEYS.video]: (editor) => insertVideoPlaceholder(editor, { select: true }),
   pagebreak: (editor) => {
     const node = { type: 'pagebreak', children: [{ text: '' }] };
-    insertDocumentNodes(editor, [node], { select: true });
+    insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
   },
   mermaid: (editor) => {
     insertCustomNode(editor, 'mermaid');

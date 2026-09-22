@@ -59,9 +59,10 @@ describe("escapeTypst", () => {
     expect(escapeTypst("path/to")).toBe("path\\/to")
   })
 
-  it("escapes leading = to avoid heading interpretation", () => {
+  it("escapes leading heading and list markers to keep editor text literal", () => {
     expect(escapeTypst("= Heading")).toBe("\\= Heading")
     expect(escapeTypst("line 1\n= heading 2")).toBe("line 1\n\\= heading 2")
+    expect(escapeTypst("- not a list\n+ not a list")).toBe("\\- not a list\n\\+ not a list")
     expect(escapeTypst("a = b")).toBe("a = b")
   })
 })

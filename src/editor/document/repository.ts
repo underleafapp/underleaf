@@ -12,6 +12,7 @@ import {
   type DocumentConflictCommand,
   type DocumentConflictResolution,
 } from "./document-conflict"
+import { hasDocumentPersistenceOwner } from "./document-switch-lifecycle"
 
 export type { DraftMeta, DraftMetaListOptions, DraftMetadataPatch, DocumentRepository } from "./document-storage-types"
 export { DRAFT_META_SCHEMA, deriveDraftPreviewText, draftMetaFromDocument, mapDraftMeta } from "./draft-meta"
@@ -65,7 +66,11 @@ export async function renameDraft(id: string, title: string): Promise<void> {
   const cleanTitle = title.slice(0, 500)
   const activeStore = (await import("./store")).useDocumentStore
   const activeState = activeStore.getState()
-  if (activeState.id === id) {
+  // Desktop documents retain their immutable document id inside the file,
+  // while sidebar/navigation ids are the native file path. Treat either as
+  // the active document so a rename is persisted by the live autosave with
+  // its known filePath rather than creating a second file from the UUID.
+  if ((activeState.id === id || activeState.filePath === id) && hasDocumentPersistenceOwner(activeState.id)) {
     activeState.setTitle(cleanTitle)
     // The live Plate value belongs to useDocumentAutosave. A repository
     // mutation only has a separately loaded copy, so the normal full-document
@@ -80,7 +85,10 @@ export async function renameDraft(id: string, title: string): Promise<void> {
       ...current.document,
       title: cleanTitle,
       updatedAt: new Date().toISOString(),
-    }, { clientVersion: current.cloudVersion })
+    }, {
+      clientVersion: current.cloudVersion,
+      ...(current.filePath ? { filePath: current.filePath } : {}),
+    })
   } catch (error) {
     throw new DocumentRepositoryError("Failed to rename document", error)
   }

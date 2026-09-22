@@ -12,6 +12,7 @@ import {
 } from "./agent-client"
 import type { AgentRuntimeDispatch, AgentRuntimeQueuePort } from "./runtime-types"
 import { waitForAgentRetry } from "./snapshots"
+import { friendlyAgentError } from "@/lib/agent-errors"
 
 interface AgentRequestOptions {
   effectiveUserId: string
@@ -29,17 +30,6 @@ export interface AgentRequestRuntime {
   ackTurnRef: MutableRefObject<{ resolve: (ok: boolean) => void } | null>
   pollTurnRecovery: (sessionId: string, turnId: string) => Promise<AgentTurnRecoveryPayload | null>
   executeAgentRequest: (payload: AgentRequestPayload) => Promise<boolean>
-}
-
-function friendlyError(code: string | undefined, message: string | undefined, status?: number): string {
-  if (code === "ACCOUNT_REQUIRED" || status === 401) return "Sign in to use the AI agent."
-  if (code === "SESSION_BUSY" || status === 409) return "This chat is still finishing another turn. You can queue one message below."
-  if (code === "BUDGET_EXHAUSTED" || status === 402) return message || "Your AI usage limit has been reached. Please try again later."
-  if (code === "DOCUMENT_CONFLICT" || code === "STALE_DOCUMENT") return "The document changed while the agent was working. Review the result before trying again."
-  if (code === "TURN_STATE_UNAVAILABLE") return "The agent connection was interrupted. Your message is preserved; retry when ready."
-  if (code === "MODEL_TIMEOUT") return "The AI provider timed out. Your message is preserved; retry when ready."
-  if (code === "MODEL_UNAVAILABLE") return "The AI provider is temporarily unavailable. Your message is preserved; retry when ready."
-  return message || (status ? `The agent request failed (${status}).` : "The agent request failed. Your message is preserved; retry when ready.")
 }
 
 const RECOVERY_POLL_DELAY_MS = 2_000
@@ -97,15 +87,18 @@ export function useAgentRequests({
       if (!isCurrent() || controller.signal.aborted) return false
       if (!response.ok) {
         const error = (await response.json().catch(() => ({}))) as { code?: string; message?: string; error?: string }
-        const message = friendlyError(error.code, error.message || error.error, response.status)
+        const message = friendlyAgentError(error.code, error.message || error.error, response.status)
         toast.error(message)
         ackTurnRef.current?.resolve(false)
         ackTurnRef.current = null
         dispatch({ type: "REQUEST_FAILED", code: error.code || "REQUEST_FAILED", message })
         useDocumentStore.getState().setMutationLocked(false)
         if (payload.type !== "start" && payload.type !== "start_queued" && currentTurnId) await pollTurnRecovery(sid, currentTurnId)
+        activeTurnAbortRef.current = null
         return false
       }
+
+      serverConfirmedSessionRef.current = true
 
       if ((response.headers.get("content-type") || "").includes("application/json")) {
         ackTurnRef.current?.resolve(true)
@@ -138,7 +131,10 @@ export function useAgentRequests({
             },
           })
           currentTurnId = result.turnId
-          if (!result.receivedTerminal && !controller.signal.aborted && isCurrent() && currentTurnId) await pollTurnRecovery(sid, currentTurnId)
+          if (!result.receivedTerminal && !controller.signal.aborted && isCurrent()) {
+            if (currentTurnId) await pollTurnRecovery(sid, currentTurnId)
+            else dispatch({ type: "REQUEST_FAILED", code: "STREAM_INTERRUPTED", message: "The agent connection ended before it could start. Your message is preserved; retry when ready." })
+          }
         } catch {
           if (isCurrent() && !controller.signal.aborted && currentTurnId) await pollTurnRecovery(sid, currentTurnId)
         } finally {
@@ -155,6 +151,7 @@ export function useAgentRequests({
       ackTurnRef.current = null
       activeTurnAbortRef.current = null
       if (currentTurnId) await pollTurnRecovery(sid, currentTurnId)
+      else dispatch({ type: "REQUEST_FAILED", code: "STREAM_INTERRUPTED", message: "The agent connection failed before it could start. Your message is preserved; retry when ready." })
       return false
     }
   }, [contextGenerationRef, dispatch, effectiveUserId, pollTurnRecovery, queueRef, sessionRef])

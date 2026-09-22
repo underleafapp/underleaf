@@ -82,7 +82,7 @@ describe("PdfImportReviewDialog", () => {
     render(<PdfImportReviewDialog open file={file} result={result()} onCancel={onCancel} onNewDraft={onNewDraft} />)
 
     fireEvent.click(screen.getByRole("button", { name: "Import as new draft" }))
-    await waitFor(() => expect(screen.getByText("Server is down")).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText("Could not import the document. Please try again.")).toBeInTheDocument())
     expect(screen.getByRole("button", { name: "Import as new draft" })).not.toBeDisabled()
     expect(screen.getByRole("button", { name: "Cancel" })).not.toBeDisabled()
     expect(onCancel).not.toHaveBeenCalled()

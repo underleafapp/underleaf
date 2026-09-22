@@ -526,7 +526,7 @@ async function compileCore(
         compilePromise,
         timeoutPromise,
         abortPromise,
-      ]) as any
+      ])
 
       const elapsedMs = Math.round(performance.now() - startTime)
       const rawDiagnostics = (result?.diagnostics ?? []) as TypstDiagnostic[]

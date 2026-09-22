@@ -11,7 +11,7 @@ import {
   type WebhookPayload,
   verifyWebhook,
 } from "./webhook-utils"
-import { decodeWebhookPayload } from "./webhook-decoder"
+import { decodeWebhookPayload, isWebhookPayload } from "./webhook-decoder"
 
 /** Provider-neutral event envelope. Dodo's payload never crosses this port. */
 export interface BillingEvent {
@@ -46,7 +46,8 @@ export class DodoSubscriptionService implements SubscriptionService {
   constructor(private readonly env: Env) {}
 
   async apply(event: BillingEvent, logger: Logger): Promise<void> {
-    const payload = event.payload as WebhookPayload
+    if (!isWebhookPayload(event.payload)) throw new Error("Invalid Dodo webhook payload")
+    const payload: WebhookPayload = event.payload
     payload.webhook_id = event.deliveryId
     switch (payload.type) {
       case "subscription.active":

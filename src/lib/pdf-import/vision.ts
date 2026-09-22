@@ -1,5 +1,5 @@
-import type { ImportItem } from "@/lib/import-model"
-import { postOcr } from "@/lib/ocr-request"
+import { parseImportItems, type ImportItem } from "@/lib/import-model"
+import { ocrBlocksResponseSchema, ocrTextResponseSchema, postOcr } from "@/lib/ocr-request"
 
 /**
  * Vision fallback for scanned/hybrid PDFs.
@@ -140,13 +140,15 @@ export async function extractLocalOcrPages(
 
 /** POST one page image for structured reconstruction, with retry/backoff. */
 async function postBlocksRequest(blob: Blob, signal?: AbortSignal): Promise<ImportItem[] | null> {
-  const data = await postOcr<{ items?: unknown }>(blob, { mode: "blocks", signal })
-  return Array.isArray(data?.items) ? data.items as ImportItem[] : null
+  const data = await postOcr(blob, ocrBlocksResponseSchema, { mode: "blocks", signal })
+  if (!data || !Array.isArray(data.items)) return null
+  const parsed = parseImportItems(data.items)
+  return parsed.ok ? parsed.items : null
 }
 
 /** Plain-text OCR fallback for a page whose blocks reconstruction failed. */
 async function postTextRequest(blob: Blob, signal?: AbortSignal): Promise<string | null> {
-  const data = await postOcr<{ text?: string }>(blob, { signal })
+  const data = await postOcr(blob, ocrTextResponseSchema, { signal })
   return typeof data?.text === "string" ? data.text.trim() || null : null
 }
 

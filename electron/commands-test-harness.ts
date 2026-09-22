@@ -12,6 +12,7 @@ export function makeCtx(
   fs: {
     readFileText: Mock
     writeFileText: Mock
+    replaceFile: Mock
     writeFileTextExclusive: Mock
     listFileNames: Mock
     unlink: Mock
@@ -35,6 +36,7 @@ export function makeCtx(
   const fs = {
     readFileText: vi.fn(),
     writeFileText: vi.fn(),
+    replaceFile: vi.fn(),
     writeFileTextExclusive: vi.fn(),
     listFileNames: vi.fn(),
     unlink: vi.fn(),

@@ -158,6 +158,23 @@ describe("EditorKit", () => {
     }
   })
 
+  it.each([
+    { marker: "***", expected: { type: "hr" } },
+    { marker: "+", expected: { listStyleType: "disc" } },
+    { marker: "[ ]", expected: { listStyleType: "todo", checked: false } },
+  ])("applies the $marker Markdown input rule", ({ marker, expected }) => {
+    const editor = createPlateEditor({
+      plugins: EditorKit,
+      value: [{ id: "initial", type: "p", children: [{ text: "" }] }],
+    })
+    editor.tf.select({ path: [0, 0], offset: 0 })
+
+    editor.tf.insertText(marker)
+    editor.tf.insertText(" ")
+
+    expect(editor.children[0]).toMatchObject(expected)
+  })
+
   it("applies turn-into actions to every selected block without replacing node data", () => {
     const editor = createPlateEditor({
       plugins: EditorKit,

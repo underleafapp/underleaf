@@ -13,8 +13,6 @@ import {
 import { startAgentTurn, startQueuedAgentTurn } from "./start-agent-turn"
 import { resumeAgentTurn } from "./resume-agent-turn"
 
-const corsHeaders = getCorsHeaders()
-
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
@@ -22,6 +20,9 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request, env } = context
   const logger = getLogger(context)
+  // Resolve CORS from the actual request. A module-level header snapshot is
+  // shared across requests and silently drops credentials for allowed origins.
+  const corsHeaders = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const rateLimit = await isRateLimited(env.DB, ip, 60, 60, "agent")
@@ -40,12 +41,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
-  const rawJson = await readJsonBody<Record<string, unknown>>(request, MAX_AGENT_BODY)
+  const rawJson = await readJsonBody<Record<string, unknown>>(request, MAX_AGENT_BODY, corsHeaders)
   if (!rawJson.ok) {
-    return new Response(JSON.stringify({ error: "Empty or oversized request payload", code: "PAYLOAD_TOO_LARGE" }), {
-      status: 413,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
-    })
+    // Preserve the parser's distinction between malformed JSON (400) and an
+    // oversized body (413), including the CORS headers for browser clients.
+    return rawJson.response
   }
 
   const parsedRequest = safeParseAgentRequest(rawJson.body)

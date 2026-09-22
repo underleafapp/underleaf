@@ -36,6 +36,16 @@ export async function loadStagedSnapshot(
   return loadStagedSnapshotArtifact(bucket, turnArtifactIdentity(userId, sessionId, turnId))
 }
 
+/** Load a staged snapshot from an API environment without exposing its bucket to routes. */
+export async function loadStagedSnapshotForEnv(
+  env: { DATA_BUCKET?: R2Bucket },
+  userId: string,
+  sessionId: string,
+  turnId: string,
+): Promise<StagedSnapshotPayload | null> {
+  return loadStagedSnapshot(env.DATA_BUCKET, userId, sessionId, turnId)
+}
+
 export async function saveProviderContext(
   bucket: R2Bucket | undefined,
   userId: string,

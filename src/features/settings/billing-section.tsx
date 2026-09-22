@@ -29,8 +29,8 @@ export function BillingSection() {
       } else {
         window.location.href = url
       }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to start checkout")
+    } catch {
+      toast.error("Failed to start checkout. Please try again.")
       setLoading(null)
     }
   }
@@ -45,8 +45,8 @@ export function BillingSection() {
       } else {
         window.location.href = url
       }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to open subscription management")
+    } catch {
+      toast.error("Failed to open subscription management. Please try again.")
       setLoading(null)
     }
   }
@@ -167,4 +167,3 @@ export function BillingSection() {
     </div>
   )
 }
-

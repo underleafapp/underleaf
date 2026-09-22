@@ -1,7 +1,7 @@
 import Tesseract from "tesseract.js"
 import { isImageFile } from "@/lib/validation"
 import { logger } from "@/lib/client-logger"
-import { postOcr } from "@/lib/ocr-request"
+import { ocrTextResponseSchema, postOcr } from "@/lib/ocr-request"
 
 const PDF_TEXT_LAYER_THRESHOLD = 100
 
@@ -93,7 +93,7 @@ if (typeof window !== "undefined") {
 }
 
 async function fetchServerOcr(file: File): Promise<string | null> {
-  const data = await postOcr<{ text?: string }>(file)
+  const data = await postOcr(file, ocrTextResponseSchema)
   return typeof data?.text === "string" ? data.text.trim() || null : null
 }
 

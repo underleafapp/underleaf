@@ -78,7 +78,7 @@ export function useMarketplaceTemplates(
       onTemplateUpdated?.(updated)
     } catch (caught) {
       logger.warn(`[home] toggleUpvote failed: ${caught instanceof Error ? caught.message : String(caught)}`)
-      toast.error(caught instanceof Error && caught.message !== "Failed to toggle upvote" ? caught.message : "Failed to toggle upvote")
+      toast.error("Failed to toggle upvote. Please try again.")
     } finally {
       setUpvotingIds((previous) => {
         const next = new Set(previous)

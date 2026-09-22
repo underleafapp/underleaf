@@ -7,12 +7,15 @@ import {
   extractJson,
   parseStructuredOutput,
   structuredJsonSchema,
+  STRUCTURED_TABLE_SCHEMA,
+  STRUCTURED_CHART_SCHEMA,
   MAX_STRUCTURED_ATTEMPTS,
   type StructuredContext,
 } from "./utils/structured-ai"
 import type { Logger } from "./utils/logger"
 import type { AiEnv, ApiEnv } from "./types/environment"
 import { getLogger } from "./types/context"
+import { z } from "zod"
 
 type Env = ApiEnv & AiEnv
 
@@ -40,6 +43,14 @@ const CONTEXT_INSTRUCTIONS: Record<string, string> = {
 const MATH_LABEL_PREFIX = /^(?:typst|result|equation|math|answer|solution)\s*:\s*/i
 
 const STRUCTURED_CONTEXTS: ReadonlySet<string> = new Set(["table", "chart"])
+const INLINE_CONTEXTS = ["text", "code", "math", "table", "chart", "mermaid"] as const
+
+const inlineAiRequestSchema = z.object({
+  text: z.string().optional(),
+  action: z.string().optional(),
+  prompt: z.string().optional(),
+  context: z.enum(INLINE_CONTEXTS).optional(),
+})
 
 export function sanitizeMathResult(raw: string): string {
   let out = raw.trim()
@@ -113,7 +124,7 @@ async function runStructuredAi(
   env: Env,
   logger: Logger,
   opts: { context: StructuredContext; systemPrompt: string; userContent: string },
-): Promise<{ ok: true; result: string; data: Record<string, unknown> } | { ok: false; error: string; detail?: string }> {
+): Promise<{ ok: true; result: string; data: Record<string, unknown> } | { ok: false; error: string; diagnostic?: string }> {
   let content = opts.userContent
   let lastError = ""
   for (let attempt = 1; attempt <= MAX_STRUCTURED_ATTEMPTS; attempt++) {
@@ -144,7 +155,7 @@ async function runStructuredAi(
     lastError = parsed.error
     content += `\n\nYour previous response was invalid: ${parsed.error}. Return ONLY valid JSON matching the required shape.`
   }
-  return { ok: false, error: `The AI returned invalid ${opts.context} data`, detail: lastError }
+  return { ok: false, error: `The AI returned invalid ${opts.context} data`, diagnostic: lastError }
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
@@ -187,7 +198,14 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       context?: string
     }>(context.request, 128 * 1024, cors)
     if (!parsed.ok) return parsed.response
-    const { text, action, prompt: customPrompt, context: ctx } = parsed.body
+    const requestBody = inlineAiRequestSchema.safeParse(parsed.body)
+    if (!requestBody.success) {
+      return new Response(JSON.stringify({ error: "Invalid inline AI request payload" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
+    const { text, action, prompt: customPrompt, context: ctx } = requestBody.data
 
     if ((text?.length ?? 0) > MAX_AI_TEXT || (customPrompt?.length ?? 0) > MAX_AI_TEXT) {
       return new Response(JSON.stringify({ error: `Text exceeds ${MAX_AI_TEXT.toLocaleString()} character limit` }), {
@@ -196,7 +214,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       })
     }
 
-    if (!action || !(action in SYSTEM_PROMPTS)) {
+    if (!action || !Object.hasOwn(SYSTEM_PROMPTS, action)) {
       return new Response(JSON.stringify({ error: "Invalid action. Must be one of: rewrite, grammar, summarize, formal, optimize, simplify, comment, decomment, custom" }), {
         status: 400,
         headers: { "Content-Type": "application/json", ...cors },
@@ -219,8 +237,16 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
     const isStructured = ctx ? STRUCTURED_CONTEXTS.has(ctx) : false
     if (isStructured && typeof text === "string" && text.trim() !== "") {
+      const structuredInput = (() => {
+        try {
+          return JSON.parse(text) as unknown
+        } catch {
+          return undefined
+        }
+      })()
       try {
-        JSON.parse(text)
+        const schema = ctx === "table" ? STRUCTURED_TABLE_SCHEMA : STRUCTURED_CHART_SCHEMA
+        if (structuredInput === undefined || !schema.safeParse(structuredInput).success) throw new Error("invalid")
       } catch {
         return new Response(JSON.stringify({ error: `Invalid ${ctx} data` }), {
           status: 400,
@@ -246,7 +272,11 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         userContent,
       })
       if (!attempt.ok) {
-        return new Response(JSON.stringify({ error: attempt.error, detail: attempt.detail }), {
+        logger.warn("Inline AI structured output validation failed", {
+          context: ctx,
+          diagnostic: attempt.diagnostic?.slice(0, 500),
+        })
+        return new Response(JSON.stringify({ error: attempt.error }), {
           status: 422,
           headers: { "Content-Type": "application/json", ...cors },
         })

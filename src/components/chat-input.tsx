@@ -30,6 +30,7 @@ import {
   createSubmissionCommand,
   MAX_COMPOSER_CHARS,
 } from "@/features/agent-composer/composer-reducer"
+import type { ChatInputProps } from "./chat-input-types"
 
 const MAX_CHARS = MAX_COMPOSER_CHARS
 
@@ -47,35 +48,6 @@ const SPEECH_ERROR_HINTS: Record<string, string> = {
 export type { InputAttachment, UploadAttachmentResult }
 
 const FILE_ACCEPT = ".pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/bmp,image/tiff"
-
-interface ChatInputProps {
-  /** Return false (or reject) to keep the composer intact for retry. */
-  onSend: (text: string, attachments?: InputAttachment[]) => void | boolean | Promise<void | boolean>
-  /** When a turn is in flight, enqueue submission for subsequent turn. */
-  onQueue?: (text: string, attachments?: InputAttachment[]) => void | boolean | Promise<void | boolean>
-  /** When a turn is in flight, send a steering instruction to interrupt/guide the worker. */
-  onSteer?: (text: string, attachments?: InputAttachment[]) => void | boolean | Promise<void | boolean>
-  followUpMode?: "queue" | "steer"
-  onFollowUpModeChange?: (mode: "queue" | "steer") => void
-  onAbort?: () => void
-  disabled?: boolean
-  blockSend?: boolean
-  placeholder?: string
-  modelName?: string
-  modelPreference?: string
-  onModelPreferenceChange?: (model: string) => void
-  reasoningEffort?: ReasoningEffort
-  onReasoningEffortChange?: (effort: ReasoningEffort) => void
-  userPlan?: string
-  onAuthRequired?: () => void
-  /** Gate sends without making the host guess whether an anonymous id is real auth. */
-  requiresAuth?: boolean
-  /** Changes when the composer should become the active input after opening. */
-  focusRequestId?: string
-  onUploadAttachment?: (file: File, attachmentId: string, onProgress?: (pct: number) => void) => Promise<string | UploadAttachmentResult>
-  /** @deprecated Use onUploadAttachment. */
-  onUploadImage?: (file: File, attachmentId: string, onProgress?: (pct: number) => void) => Promise<string>
-}
 
 export function ChatInput({
   onSend,
@@ -117,6 +89,7 @@ export function ChatInput({
   inputLiveRef.current = input
 
   const [isDragging, setIsDragging] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const dragCounter = useRef(0)
   const submitInFlightRef = useRef(false)
   const {
@@ -268,6 +241,7 @@ export function ChatInput({
     const submission = createSubmissionCommand(input, inputAttachments)
     if (!submission) return
 
+    setSubmitError(null)
     if (isRecording) {
       toggleRecording()
     }
@@ -290,7 +264,10 @@ export function ChatInput({
     submitInFlightRef.current = true
     try {
       const accepted = await submit(submission.message, submission.attachments)
-      if (accepted === false) return
+      if (accepted === false) {
+        setSubmitError("The message could not be sent. Your draft is preserved; try again.")
+        return
+      }
       dispatchComposer({ type: "reset" })
       resetAttachments()
       resetTranscript()
@@ -298,6 +275,7 @@ export function ChatInput({
     } catch {
       // The owner decides how to render a request error. Keeping the draft is
       // the important part here so a transient network failure is retryable.
+      setSubmitError("The message could not be sent. Your draft is preserved; try again.")
     } finally {
       submitInFlightRef.current = false
     }
@@ -360,6 +338,11 @@ export function ChatInput({
           </button>
         </div>
       )}
+      {submitError && (
+        <div aria-live="polite" className="text-xs text-destructive px-1 pb-1.5">
+          {submitError}
+        </div>
+      )}
       <AttachmentList attachments={attachments} onRetry={(attachment) => { void uploadAttachment(attachment) }} onRemove={removeAttachment} />
       <div className="flex flex-col w-full">
         <div className="relative">
@@ -372,6 +355,7 @@ export function ChatInput({
             onChange={(e) => {
               const value = e.target.value
               if (value.length > MAX_CHARS) return
+              if (submitError) setSubmitError(null)
               if (
                 isRecording &&
                 !composer.dictationPaused &&
@@ -533,7 +517,7 @@ export function ChatInput({
                 />
                 <TooltipContent side="top">
                   {speechError
-                    ? SPEECH_ERROR_HINTS[speechError] ?? `Dictation error: ${speechError}`
+                    ? SPEECH_ERROR_HINTS[speechError] ?? "Dictation is unavailable — tap to retry"
                     : isRecording
                       ? "Stop recording"
                       : "Voice dictation"}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { assertImageDecodable } from "@/lib/image-compression"
 import { isImageFile } from "@/lib/validation"
+import { friendlyUploadError } from "@/lib/agent-errors"
 import type { ComposerAttachment } from "./composer-reducer"
 
 export const MAX_ATTACHMENTS = 10
@@ -123,7 +124,7 @@ export function useAttachmentQueue({
             ...current,
             status: "error",
             uploadProgress: undefined,
-            uploadError: `${error instanceof Error ? error.message : "Upload failed"}. Select it again to retry.`,
+            uploadError: friendlyUploadError(error),
           }
         : current,
       ))
@@ -137,13 +138,20 @@ export function useAttachmentQueue({
       return
     }
 
-    const oversized = files.filter((file) => file.size > MAX_FILE_SIZE)
+    const unsupported = files.filter((file) => !isImageFile(file) && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf"))
+    if (unsupported.length > 0) {
+      const message = `Unsupported file type: ${unsupported.map((file) => file.name).join(", ")}. Use an image or PDF.`
+      setFileError(message)
+      toast.error(message)
+    }
+    const supportedFiles = files.filter((file) => isImageFile(file) || file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"))
+    const oversized = supportedFiles.filter((file) => file.size > MAX_FILE_SIZE)
     if (oversized.length > 0) {
       const message = `File(s) too large (max 8MB): ${oversized.map((file) => file.name).join(", ")}`
       setFileError(message)
       toast.error(message)
     }
-    const validFiles = files.filter((file) => file.size <= MAX_FILE_SIZE)
+    const validFiles = supportedFiles.filter((file) => file.size <= MAX_FILE_SIZE)
     if (validFiles.length === 0) return
 
     const availableSlots = MAX_ATTACHMENTS - attachmentsCountRef.current

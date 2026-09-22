@@ -1,4 +1,5 @@
 import { verifyWebhook } from "./webhook-verification"
+import { z } from "zod"
 
 export const DODO_LIVE_API = "https://live.dodopayments.com"
 export const DODO_TEST_API = "https://test.dodopayments.com"
@@ -40,6 +41,19 @@ export interface DodoCustomerListResponse {
 export interface DodoPortalResponse {
   link?: string
 }
+
+export const dodoCheckoutResponseSchema = z.object({
+  checkout_url: z.string().optional(),
+  session_id: z.string().min(1),
+}).passthrough()
+
+export const dodoCustomerListResponseSchema = z.object({
+  items: z.array(z.object({ customer_id: z.string().min(1) }).passthrough()).optional(),
+}).passthrough()
+
+export const dodoPortalResponseSchema = z.object({
+  link: z.string().optional(),
+}).passthrough()
 
 export interface DodoWebhookHeaders {
   id: string | null
@@ -119,6 +133,9 @@ export function createDodoClient(environment: DodoEnvironment, fetcher?: typeof 
   return config ? new DodoClient(config, fetcher) : null
 }
 
-export async function readDodoJson<T>(response: Response): Promise<T> {
-  return response.json() as Promise<T>
+export async function readDodoJson<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
+  const value: unknown = await response.json()
+  const parsed = schema.safeParse(value)
+  if (!parsed.success) throw new Error("Dodo returned an invalid response")
+  return parsed.data
 }

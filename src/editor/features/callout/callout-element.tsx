@@ -44,7 +44,7 @@ export function CalloutElement({
       editor={editor}
       element={element}
       style={{
-        backgroundColor: element.backgroundColor as any,
+        backgroundColor: typeof element.backgroundColor === 'string' ? element.backgroundColor : undefined,
       }}
       attributes={{
         ...attributes,

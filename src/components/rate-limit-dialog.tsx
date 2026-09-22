@@ -137,7 +137,7 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
       const url = await createCheckoutSession("monthly")
       window.location.href = url
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to start checkout")
+      toast.error("Failed to start checkout. Please try again.")
       setSubscribing(false)
     }
   }
@@ -150,11 +150,6 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
           <DialogDescription>
             {messages.description}
           </DialogDescription>
-          {"note" in (messages as any) && (
-            <p className="text-xs text-muted-foreground/70 mt-2 leading-tight">
-              {(messages as any).note}
-            </p>
-          )}
         </DialogHeader>
 
         {countdownActive && (

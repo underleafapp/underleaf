@@ -11,7 +11,8 @@ export interface StoredOAuthState {
 
 export function parseStoredOAuthState(value: string): StoredOAuthState | null {
   try {
-    const parsed = JSON.parse(value) as Record<string, unknown>
+    const parsed: unknown = JSON.parse(value)
+    if (!isRecord(parsed)) return null
     return typeof parsed.browserBinding === "string"
       ? {
           browserBinding: parsed.browserBinding,
@@ -53,6 +54,30 @@ export interface GoogleIdentity {
   picture: string
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function readRequiredString(record: Record<string, unknown>, key: string): string | null {
+  const value = record[key]
+  return typeof value === "string" && value.length > 0 ? value : null
+}
+
+function parseGoogleIdentity(value: unknown): GoogleIdentity | null {
+  if (!isRecord(value)) return null
+  const id = readRequiredString(value, "id")
+  const email = readRequiredString(value, "email")
+  if (!id || !email) return null
+  // Google omits profile name/photo for accounts that have not configured
+  // public profile data. Keep the sign-in identity usable with safe defaults.
+  return {
+    id,
+    email,
+    name: readRequiredString(value, "name") ?? email,
+    picture: readRequiredString(value, "picture") ?? "",
+  }
+}
+
 export type GoogleOAuthStage = "token" | "userinfo"
 
 export class GoogleOAuthProviderError extends Error {
@@ -87,8 +112,12 @@ export class GoogleOAuthClient {
       throw new GoogleOAuthProviderError("token", response.status, await response.text())
     }
 
-    const tokens = await response.json() as { access_token: string }
-    return tokens.access_token
+    const tokens: unknown = await response.json()
+    const accessToken = isRecord(tokens) ? readRequiredString(tokens, "access_token") : null
+    if (!accessToken) {
+      throw new GoogleOAuthProviderError("token", response.status, "Provider returned an invalid token response")
+    }
+    return accessToken
   }
 
   async getIdentity(accessToken: string): Promise<GoogleIdentity> {
@@ -98,7 +127,11 @@ export class GoogleOAuthClient {
     if (!response.ok) {
       throw new GoogleOAuthProviderError("userinfo", response.status)
     }
-    return response.json() as Promise<GoogleIdentity>
+    const identity = parseGoogleIdentity(await response.json())
+    if (!identity) {
+      throw new GoogleOAuthProviderError("userinfo", response.status, "Provider returned an invalid identity response")
+    }
+    return identity
   }
 }
 

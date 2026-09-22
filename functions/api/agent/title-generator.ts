@@ -1,4 +1,5 @@
 import { cleanGeneratedTitle } from "../../../src/lib/document-title"
+import type { Logger } from "../utils/logger"
 
 export interface GeminiTitleEnv {
   GEMINI_API_KEY?: string
@@ -63,7 +64,7 @@ export async function generateDocumentTitleWithGemini(
   env: GeminiTitleEnv,
   userMessage: string,
   documentContent?: unknown[],
-  logger?: { warn: (...args: any[]) => void; info?: (...args: any[]) => void; error?: (...args: any[]) => void },
+  logger?: Pick<Logger, "warn" | "info" | "error">,
 ): Promise<string | null> {
   const keys = getGeminiApiKeys(env)
   if (keys.length === 0) {

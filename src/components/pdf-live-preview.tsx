@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import type { PlateEditor } from "platejs/react"
+import type { Value } from "platejs"
 import { SpinnerGapIcon, WarningCircleIcon } from "@phosphor-icons/react"
 import { PdfViewer } from "@/components/pdf-viewer"
 import { buildDocumentArtifact, compilePreparedPlateToPdf } from "@/editor/export/typst/compile"
@@ -20,7 +21,7 @@ import { cn } from "@/lib/utils"
 import { hasUploadingImages, useUploadStore } from "@/lib/upload-store"
 
 function makePdfUrl(pdf: Uint8Array): string {
-  return URL.createObjectURL(new Blob([pdf as unknown as BlobPart], { type: "application/pdf" }))
+  return URL.createObjectURL(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }))
 }
 
 export interface PdfLivePreviewProps {
@@ -83,7 +84,7 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
           firstCompileRef.current = false
           activePreviewTraceRef.current = trace
           startPreviewPerformance(trace)
-          const prepared = await buildDocumentArtifact(editor.children as any, { title, publishing, variables }, controller.signal)
+          const prepared = await buildDocumentArtifact(editor.children as Value, { title, publishing, variables }, controller.signal)
           if (!mounted || controller.signal.aborted || requestSequence !== requestSequenceRef.current) return
           markPreviewArtifactReady(trace)
           const result = await compilePreparedPlateToPdf(prepared, controller.signal)
@@ -101,7 +102,9 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
           if (!mounted || controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return
           if (activePreviewTraceRef.current === trace) activePreviewTraceRef.current = null
           clearPreviewPerformance(trace)
-          setErrorText(error instanceof CompileError ? error.details || error.message : error instanceof Error ? error.message : "Compilation failed")
+          setErrorText(error instanceof CompileError && (error.kind === "validation" || error.kind === "typst")
+            ? "Check the document content and try again."
+            : "The PDF could not be generated. Please try again.")
         }
       })()
     }, delay)

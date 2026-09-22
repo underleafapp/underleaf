@@ -29,6 +29,26 @@ const DocxEditorKit = [
   BaseMediaEmbedPlugin.withComponent(MediaEmbedElementDocx),
 ]
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function isPlateNode(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (typeof value.text === "string") return true
+  return Array.isArray(value.children) && value.children.every(isPlateNode)
+}
+
+function isPlateValue(value: unknown): value is Value {
+  return Array.isArray(value) && value.every(isPlateNode)
+}
+
+function normalizeImportedValue(value: unknown): Value {
+  const withIds: unknown = ensureContentIds(value)
+  if (isPlateValue(withIds)) return withIds
+  return [{ type: "p", children: [{ text: "" }] }]
+}
+
 export interface UnderleafDocxExportOptions {
   title?: string
   orientation?: "portrait" | "landscape"
@@ -58,7 +78,7 @@ export async function plateToDocxBlob(
     orientation: options.orientation,
     fontFamily: options.fontFamily,
     ...(margins ? { margins } : {}),
-    editorPlugins: DocxEditorKit as never[],
+    editorPlugins: DocxEditorKit,
   })
 }
 
@@ -69,7 +89,7 @@ export async function docxToPlateValue(arrayBuffer: ArrayBuffer): Promise<Value>
   // Mammoth/Plate import nodes do not guarantee the V2 identity invariant.
   // Normalize at the DOCX boundary so a direct save cannot be rejected or
   // produce source-map collisions later.
-  return ensureContentIds(canonicalizeForCodec(result.nodes as Value))
+  return ensureContentIds(canonicalizeForCodec(normalizeImportedValue(result.nodes)))
 }
 
 /** Stable adapter boundary for callers that do not need DOCX implementation details. */

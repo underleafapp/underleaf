@@ -14,6 +14,7 @@ import {
   portalResponseSchema,
   sessionListResponseSchema,
   subscriptionResponseSchema,
+  usageHistoryResponseSchema,
 } from "@/contracts/api"
 import type {
   AuthMeResponse,
@@ -245,7 +246,7 @@ export const apiClient = {
     }),
   },
   usage: {
-    history: <T = UsageHistoryResponse>() => apiRequest<T>("/api/usage/history", { wrapNetworkErrors: false }),
+    history: () => apiRequestParsed<UsageHistoryResponse>("/api/usage/history", usageHistoryResponseSchema, { wrapNetworkErrors: false }),
   },
   sessions: {
     list: (draftId?: string, signal?: AbortSignal) => {

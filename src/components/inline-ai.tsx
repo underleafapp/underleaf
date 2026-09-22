@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useReducer, useState } from "react"
-import { ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, LightningIcon, SparkleIcon, ChatCircleTextIcon, EraserIcon, CursorIcon, SpinnerGapIcon, XIcon, CheckIcon, CaretUpIcon, CaretDownIcon } from "@phosphor-icons/react"
+import { useMemo, useReducer, useState } from "react"
+import { ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, LightningIcon, SparkleIcon, ChatCircleTextIcon, EraserIcon, CursorIcon, SpinnerGapIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { Analytics } from "@/lib/analytics"
 import { captureSentryException } from "@/lib/sentry"
@@ -8,9 +8,8 @@ import { renderMermaid } from "@/lib/mermaid"
 import type { MermaidTheme } from "@/lib/mermaid"
 import { Button } from "@/components/ui/button"
 import { InputBorderless } from "@/components/ui/input-borderless"
-import { cn } from "@/lib/utils"
-import { diffInlineText } from "@/editor/document/diff"
 import { inlineAiService, type InlineAiResponse } from "@/features/inline-ai/inline-ai-service"
+import { InlineAiDiffReview } from "@/features/inline-ai/inline-ai-diff-review"
 import { mermaidProposal, structuredProposal, textProposal, type MermaidProposal, type StructuredProposal, type TextProposal } from "@/features/inline-ai/proposal-adapters"
 import { createProposalState, proposalReducer } from "@/features/inline-ai/proposal-state"
 
@@ -54,8 +53,7 @@ export function useInlineAiRun({ context = "text", analyticsId, sentryContext = 
     try {
       return await inlineAiService.run({ text: opts.text, action, context, prompt: opts.prompt })
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      toast.error(msg)
+      toast.error("The AI request failed. Please try again.")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: sentryContext })
       return null
     } finally {
@@ -200,6 +198,11 @@ export function InlineAiActions({ text, onResult, context }: { text: string; onR
       onAction={handleAction}
       onAccept={() => {
         if (proposedChange) {
+          if (text !== proposedChange.original) {
+            toast.error("This block changed after the AI suggestion was generated. Request a new suggestion to avoid overwriting your edits.")
+            dispatchProposal({ type: "clear" })
+            return
+          }
           onResult(proposedChange.proposed)
           dispatchProposal({ type: "clear" })
         }
@@ -259,6 +262,11 @@ export function MathInlineAi({ text, onResult }: { text: string; onResult: (newT
           original={proposedChange.original}
           proposed={proposedChange.proposed}
           onAccept={() => {
+            if (text !== proposedChange.original) {
+              toast.error("This equation changed after the AI suggestion was generated. Request a new suggestion to avoid overwriting your edits.")
+              dispatchProposal({ type: "clear" })
+              return
+            }
             onResult(proposedChange.proposed)
             dispatchProposal({ type: "clear" })
           }}
@@ -399,6 +407,11 @@ export function MermaidInlineAi({ source, theme, onResult }: {
           proposed={proposedChange.proposed}
           preview={proposedChange.preview}
           onAccept={() => {
+            if (source !== proposedChange.original) {
+              toast.error("This diagram changed after the AI suggestion was generated. Request a new suggestion to avoid overwriting your edits.")
+              dispatchProposal({ type: "clear" })
+              return
+            }
             onResult(proposedChange.proposed)
             dispatchProposal({ type: "clear" })
           }}
@@ -463,190 +476,16 @@ export function InlineStructuredAi({
       onAction={handleAction}
       onAccept={() => {
         if (proposedChange) {
+          if (display !== proposedChange.original) {
+            toast.error("This block changed after the AI suggestion was generated. Request a new suggestion to avoid overwriting your edits.")
+            dispatchProposal({ type: "clear" })
+            return
+          }
           onApply(proposedChange.data)
           dispatchProposal({ type: "clear" })
         }
       }}
       onReject={() => dispatchProposal({ type: "clear" })}
     />
-  )
-}
-
-export function InlineAiDiffReview({
-  original,
-  proposed,
-  preview,
-  onAccept,
-  onReject,
-}: {
-  original: string
-  proposed: string
-  /** Optional rendered SVG markup shown below the source diff (e.g. a mermaid preview). */
-  preview?: string
-  onAccept: () => void
-  onReject: () => void
-}) {
-  const [expanded, setExpanded] = useState(true)
-  const [viewMode, setViewMode] = useState<"inline" | "stacked">("inline")
-
-  const textDiff = useMemo(() => diffInlineText(original, proposed), [original, proposed])
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-        e.preventDefault()
-        onAccept()
-      } else if (e.key === "Escape") {
-        e.preventDefault()
-        onReject()
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [onAccept, onReject])
-
-  return (
-    <div className="overflow-hidden rounded-xl border border-border/70 bg-card/95 text-card-foreground shadow-xs backdrop-blur-xs transition-all">
-      <div className="flex items-center justify-between gap-2 border-b border-border/40 bg-muted/30 px-3 py-1.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            className="flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-primary transition-colors cursor-pointer"
-          >
-            <SparkleIcon className="size-3.5 text-amber-500 shrink-0" weight="fill" />
-            <span className="truncate">AI suggestion</span>
-            {expanded ? <CaretUpIcon className="size-3 text-muted-foreground" /> : <CaretDownIcon className="size-3 text-muted-foreground" />}
-          </button>
-          {expanded && (original || proposed) && (
-            <div className="flex items-center rounded-md border border-border/50 bg-background/80 p-0.5 text-[10px]">
-              <button
-                type="button"
-                onClick={() => setViewMode("inline")}
-                className={cn(
-                  "rounded px-1.5 py-0.5 font-medium transition-colors",
-                  viewMode === "inline" ? "bg-muted text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"
-                )}
-                title="Inline changes"
-              >
-                Inline
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("stacked")}
-                className={cn(
-                  "rounded px-1.5 py-0.5 font-medium transition-colors",
-                  viewMode === "stacked" ? "bg-muted text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"
-                )}
-                title="Split comparison"
-              >
-                Split
-              </button>
-            </div>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={onReject}
-            className="h-6 px-2 text-[11px] text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md"
-            title="Reject changes (Esc)"
-          >
-            <XIcon weight="bold" className="size-3" />
-            <span>Reject</span>
-            <kbd className="ml-1 hidden font-mono text-[9px] text-muted-foreground/70 sm:inline-block">esc</kbd>
-          </Button>
-          <Button
-            variant="default"
-            size="xs"
-            onClick={onAccept}
-            className="h-6 px-2 text-[11px] rounded-md bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-600 dark:hover:bg-emerald-500 shadow-2xs"
-            title="Keep changes (⌘Enter)"
-          >
-            <CheckIcon weight="bold" className="size-3" />
-            <span>Keep</span>
-            <kbd className="ml-1 hidden font-mono text-[9px] text-white/80 sm:inline-block">⌘↵</kbd>
-          </Button>
-        </div>
-      </div>
-      {expanded && (original || proposed) && (
-        <div className="p-3 text-xs leading-relaxed space-y-2">
-          {viewMode === "inline" ? (
-            <div className="rounded-lg border border-border/40 bg-muted/10 p-2.5 max-h-48 overflow-y-auto whitespace-pre-wrap break-words font-sans selection:bg-primary/20">
-              {textDiff.tokens.map((token, i) => {
-                if (token.type === "removed") {
-                  return (
-                    <span
-                      key={i}
-                      className="rounded-xs bg-rose-500/15 text-rose-800 dark:text-rose-200 line-through decoration-rose-500/60 decoration-1 px-0.5"
-                    >
-                      {token.text}
-                    </span>
-                  )
-                }
-                if (token.type === "added") {
-                  return (
-                    <span
-                      key={i}
-                      className="rounded-xs bg-emerald-500/20 text-emerald-900 dark:text-emerald-100 font-medium px-0.5"
-                    >
-                      {token.text}
-                    </span>
-                  )
-                }
-                return <span key={i} className="text-foreground/90">{token.text}</span>
-              })}
-            </div>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2 max-h-48 overflow-y-auto">
-              {original && (
-                <div className="rounded-lg border border-rose-500/20 bg-rose-500/[0.04] p-2.5 overflow-hidden">
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-                    Original
-                  </div>
-                  <div className="whitespace-pre-wrap break-words font-sans text-foreground/80">
-                    {textDiff.tokens
-                      .filter((t) => t.type === "equal" || t.type === "removed")
-                      .map((token, i) => (
-                        <span
-                          key={i}
-                          className={token.type === "removed" ? "bg-rose-500/20 text-rose-900 dark:text-rose-100 rounded-xs px-0.5" : ""}
-                        >
-                          {token.text}
-                        </span>
-                      ))}
-                  </div>
-                </div>
-              )}
-              {proposed && (
-                <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/[0.04] p-2.5 overflow-hidden">
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                    Proposed
-                  </div>
-                  <div className="whitespace-pre-wrap break-words font-sans text-foreground/90">
-                    {textDiff.tokens
-                      .filter((t) => t.type === "equal" || t.type === "added")
-                      .map((token, i) => (
-                        <span
-                          key={i}
-                          className={token.type === "added" ? "bg-emerald-500/25 text-emerald-950 dark:text-emerald-100 font-medium rounded-xs px-0.5" : ""}
-                        >
-                          {token.text}
-                        </span>
-                      ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-          {preview && (
-            <div className="rounded-lg border border-border/50 bg-white dark:bg-black/40 overflow-hidden p-2">
-              <div className="svg-fit" dangerouslySetInnerHTML={{ __html: preview }} />
-            </div>
-          )}
-        </div>
-      )}
-    </div>
   )
 }

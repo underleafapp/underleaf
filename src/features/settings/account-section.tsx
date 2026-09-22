@@ -10,7 +10,7 @@ import { useTheme } from "@/lib/theme-provider"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
 import { isDesktop } from "@/lib/desktop-env"
 import { desktop } from "@/lib/desktop-bridge"
-import { apiClient, ApiError } from "@/lib/api-client"
+import { apiClient } from "@/lib/api-client"
 import { Analytics } from "@/lib/analytics"
 import { captureSentryException } from "@/lib/sentry"
 import { toast } from "sonner"
@@ -39,7 +39,7 @@ export function AccountSection() {
         window.location.href = url
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to start checkout")
+      toast.error("Failed to start checkout. Please try again.")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "settingsAccountUpgrade" })
       setLoading(null)
     }
@@ -56,7 +56,7 @@ export function AccountSection() {
         window.location.href = url
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to open subscription management")
+      toast.error("Failed to open subscription management. Please try again.")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "settingsAccountPortal" })
       setLoading(null)
     }
@@ -70,12 +70,6 @@ export function AccountSection() {
       await signOut()
       window.location.reload()
     } catch (err) {
-      if (err instanceof ApiError && err.code !== "NETWORK_ERROR") {
-        const fallback = `Request failed (${err.status})`
-        toast.error(err.message === fallback ? "Unknown error" : err.message)
-        setDeleting(false)
-        return
-      }
       toast.error("Failed to deactivate account")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "settingsDeleteAccount" })
       setDeleting(false)

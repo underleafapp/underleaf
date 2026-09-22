@@ -15,7 +15,7 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react"
 
-import { getDocumentSnapshotKey, loadDocumentSnapshots, type DocumentVersionSnapshot } from "@/editor/document/storage"
+import { DocumentStorageError, getDocumentSnapshotKey, loadDocumentSnapshots, type DocumentVersionSnapshot } from "@/editor/document/storage"
 import { createDocumentDiff } from "@/editor/document/diff"
 import { reduceDiffNavigation } from "@/features/document-diff/navigation"
 import { snapshotLabel } from "@/features/document-diff/snapshot-format"
@@ -66,8 +66,9 @@ export function DocumentDiff({ editor, documentId, filePath, active = true }: Do
         if (cancelled) return
         setSnapshots([])
         setSelectedSnapshotId("")
-        const message = reason instanceof Error ? reason.message : "Could not load document snapshots"
-        setError(message.includes("401") || message.toLowerCase().includes("authentication") ? "Sign in to view and compare saved document snapshots." : message)
+        setError(reason instanceof DocumentStorageError && reason.status === 401
+          ? "Sign in to view and compare saved document snapshots."
+          : "Could not load document snapshots. Please try again.")
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }

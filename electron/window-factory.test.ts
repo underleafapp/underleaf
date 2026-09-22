@@ -7,6 +7,12 @@ function fakeWindow(): DesktopWindow & { emit(target: "ready-to-show" | "closed"
     on: vi.fn((event: string, listener: (...args: any[]) => void) => { windowEvents.set(`web:${event}`, listener as () => void) }),
     once: vi.fn((event: string, listener: (...args: any[]) => void) => { windowEvents.set(`web:${event}`, listener as () => void) }),
     setWindowOpenHandler: vi.fn(),
+    replaceMisspelling: vi.fn(),
+    session: { addWordToSpellCheckerDictionary: vi.fn() },
+    cut: vi.fn(),
+    copy: vi.fn(),
+    paste: vi.fn(),
+    selectAll: vi.fn(),
   }
   return {
     webContents,

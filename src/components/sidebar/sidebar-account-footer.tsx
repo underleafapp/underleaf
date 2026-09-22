@@ -54,7 +54,7 @@ export function SidebarAccountFooter({ onImport, onOpenTemplates, onClose, isAct
       window.location.href = url
     } catch (error) {
       logger.warn(`[sidebar] upgrade checkout failed: ${error instanceof Error ? error.message : String(error)}`)
-      toast.error(error instanceof Error ? error.message : "Failed to start checkout")
+      toast.error("Failed to start checkout. Please try again.")
       setUpgrading(false)
     }
   }

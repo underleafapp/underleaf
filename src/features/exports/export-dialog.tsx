@@ -51,6 +51,46 @@ import { DEFAULT_FONT_FAMILY, resolveFontFamily } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
 import { PdfViewer } from '@/components/pdf-viewer';
 import { hasUploadingImages, useUploadStore } from '@/lib/upload-store';
+import { AdditionalFormatOption, FormatOption } from '@/features/exports/export-format-options';
+
+type CoverLine = { label: string; value: string };
+type CoverPageForm = {
+  enabled: boolean;
+  title: string;
+  author: string;
+  subject: string;
+  date: string;
+  college: string;
+  registrationNumber: string;
+  lines: CoverLine[];
+  variant: 'centered' | 'minimal' | 'academic';
+  fontFamily?: string;
+};
+
+function readCoverPage(value: unknown): CoverPageForm {
+  const source = value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+  const string = (key: string) => typeof source[key] === 'string' ? source[key] as string : '';
+  const variant: CoverPageForm['variant'] = source.variant === 'minimal' || source.variant === 'academic' ? source.variant : 'centered';
+  const lines = Array.isArray(source.lines) ? source.lines.flatMap((line): CoverLine[] => {
+    if (line === null || typeof line !== 'object' || Array.isArray(line)) return [];
+    const entry = line as Record<string, unknown>;
+    return [{ label: typeof entry.label === 'string' ? entry.label : '', value: typeof entry.value === 'string' ? entry.value : '' }];
+  }) : [];
+  return {
+    enabled: source.enabled === true,
+    title: string('title'),
+    author: string('author'),
+    subject: string('subject'),
+    date: string('date'),
+    college: string('college'),
+    registrationNumber: string('registrationNumber'),
+    lines,
+    variant,
+    fontFamily: typeof source.fontFamily === 'string' ? source.fontFamily : undefined,
+  };
+}
 
 export interface ExportDialogProps {
   open: boolean;
@@ -65,72 +105,6 @@ export const EXPORT_FORMATS = {
   primary: ['pdf', 'docx'] as const,
   additional: ['markdown', 'html', 'typst', 'underleaf'] as const,
 } satisfies { primary: readonly ExportFormat[]; additional: readonly ExportFormat[] };
-
-type PrimaryFormat = (typeof EXPORT_FORMATS.primary)[number];
-type AdditionalFormat = (typeof EXPORT_FORMATS.additional)[number];
-
-function FormatOption({
-  format,
-  selected,
-  onSelect,
-  icon,
-  title,
-  description,
-}: {
-  format: PrimaryFormat;
-  selected: boolean;
-  onSelect: () => void;
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}) {
-  return (
-    <button
-      type="button"
-      data-format={format}
-      aria-pressed={selected}
-      onClick={onSelect}
-      className={cn(
-        'flex min-h-11 items-center gap-3 rounded-xl border px-3 text-left text-xs transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-        selected ? 'border-foreground/25 bg-muted font-medium' : 'border-border'
-      )}
-    >
-      <span className={cn('flex size-8 items-center justify-center rounded-lg', selected ? 'bg-background' : 'bg-muted')}>{icon}</span>
-      <span className="min-w-0 flex-1"><span className="block text-foreground">{title}</span><span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">{description}</span></span>
-      <CaretRightIcon className="size-4 text-muted-foreground" />
-    </button>
-  );
-}
-
-function AdditionalFormatOption({
-  format,
-  selected,
-  onSelect,
-  icon,
-  title,
-  description,
-}: {
-  format: AdditionalFormat;
-  selected: boolean;
-  onSelect: () => void;
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}) {
-  return (
-    <button
-      type="button"
-      data-format={format}
-      aria-pressed={selected}
-      onClick={onSelect}
-      className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-    >
-      <span className="text-muted-foreground">{icon}</span>
-      <span className="min-w-0 flex-1"><span className="block font-medium">{title}</span><span className="block text-[11px] text-muted-foreground">{description}</span></span>
-      {selected && <CheckIcon className="size-3.5" />}
-    </button>
-  );
-}
 
 export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSettings }: ExportDialogProps) {
   const [format, setFormat] = React.useState<ExportFormat>('pdf');
@@ -165,6 +139,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const [typstText, setTypstText] = React.useState('');
   const [markdownText, setMarkdownText] = React.useState('');
   const [htmlText, setHtmlText] = React.useState('');
+  const [sourceState, setSourceState] = React.useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [copiedFormat, setCopiedFormat] = React.useState<string | null>(null);
   const [isExportingDocx, setIsExportingDocx] = React.useState(false);
   const [docxOrientation, setDocxOrientation] = React.useState<'portrait' | 'landscape'>('portrait');
@@ -177,6 +152,11 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     const controller = new AbortController();
     setPreviewState('compiling');
     setErrorText(null);
+    setPdfBytes(null);
+    setPdfUrl((previous) => {
+      if (previous) URL.revokeObjectURL(previous);
+      return null;
+    });
 
     const timer = window.setTimeout(() => {
       const editorValue = editor.children as Value;
@@ -192,7 +172,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
         .then((result) => {
           if (cancelled) return;
           setPdfBytes(result.pdf);
-          const blob = new Blob([result.pdf as unknown as BlobPart], { type: 'application/pdf' });
+          const blob = new Blob([new Uint8Array(result.pdf)], { type: 'application/pdf' });
           const nextUrl = URL.createObjectURL(blob);
           setPdfUrl((prev) => {
             if (prev) URL.revokeObjectURL(prev);
@@ -203,13 +183,9 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
         .catch((err: unknown) => {
           if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
           setPdfBytes(null);
-          const msg =
-            err instanceof CompileError
-              ? err.details || err.message
-              : err instanceof Error
-                ? err.message
-                : String(err);
-          setErrorText(msg);
+          setErrorText(err instanceof CompileError && (err.kind === 'typst' || err.kind === 'validation')
+            ? 'Check the document content and try again.'
+            : 'The PDF could not be generated. Please try again.');
           setPreviewState('error');
         });
     }, 350);
@@ -233,32 +209,44 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     if (!open) return;
     const controller = new AbortController();
     let cancelled = false;
+    if (format !== 'typst' && format !== 'markdown' && format !== 'html') return;
+    setSourceState('loading');
     if (format === 'typst') {
+      setTypstText('');
       void buildDocumentArtifact(editor.children as Value, {
           title,
           publishing,
           variables,
         }, controller.signal)
         .then((artifact) => {
-          if (!cancelled) setTypstText(artifact.source);
+          if (!cancelled) {
+            setTypstText(artifact.source);
+            setSourceState('ready');
+          }
         })
         .catch(() => {
-          if (!cancelled) setTypstText('// Failed to generate Typst source');
+          if (!cancelled) setSourceState('error');
         });
     } else if (format === 'markdown') {
+      setMarkdownText('');
       try {
         const md = plateToMarkdown(editor.children as Value, { variables });
         setMarkdownText(md);
+        setSourceState('ready');
       } catch {
-        setMarkdownText('Failed to generate markdown');
+        setSourceState('error');
       }
     } else if (format === 'html') {
+      setHtmlText('');
       void (async () => {
         try {
           const html = await plateToHtml(editor.children as Value, { variables });
-          setHtmlText(html);
+          if (!cancelled) {
+            setHtmlText(html);
+            setSourceState('ready');
+          }
         } catch {
-          setHtmlText('Failed to generate HTML');
+          if (!cancelled) setSourceState('error');
         }
       })();
     }
@@ -268,41 +256,33 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     };
   }, [open, format, editor, title, publishing, variables]);
 
-  const cover = (publishing.coverPage as Record<string, any>) || {
-    enabled: false,
-    title: '',
-    author: '',
-    subject: '',
-    date: '',
-    college: '',
-    registrationNumber: '',
-    lines: [],
-  };
+  const cover = readCoverPage(publishing.coverPage);
   const coverEnabled = cover.enabled === true;
 
-  const updateCover = (patch: Record<string, any>) => {
+  const updateCover = (patch: Partial<CoverPageForm>) => {
     setPublishing((prev) => ({
       ...prev,
-      coverPage: { ...cover, ...patch },
+      coverPage: { ...prev.coverPage, ...readCoverPage(prev.coverPage), ...patch },
     }));
   };
 
+  const updateCoverLines = (change: (lines: CoverLine[]) => CoverLine[]) => {
+    setPublishing((prev) => {
+      const current = readCoverPage(prev.coverPage);
+      return { ...prev, coverPage: { ...prev.coverPage, ...current, lines: change(current.lines) } };
+    });
+  };
+
   const updateCoverLine = (index: number, field: 'label' | 'value', value: string) => {
-    const lines = Array.isArray(cover.lines) ? [...cover.lines] : [];
-    lines[index] = { ...lines[index], [field]: value };
-    updateCover({ lines });
+    updateCoverLines((current) => current.map((line, position) => position === index ? { ...line, [field]: value } : line));
   };
 
   const addCoverLine = () => {
-    const lines = Array.isArray(cover.lines) ? [...cover.lines] : [];
-    lines.push({ label: '', value: '' });
-    updateCover({ lines });
+    updateCoverLines((current) => [...current, { label: '', value: '' }]);
   };
 
   const removeCoverLine = (index: number) => {
-    const lines = Array.isArray(cover.lines) ? [...cover.lines] : [];
-    lines.splice(index, 1);
-    updateCover({ lines });
+    updateCoverLines((current) => current.filter((_, position) => position !== index));
   };
 
   // Export actions
@@ -315,7 +295,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       toast.success('Downloaded PDF');
       onOpenChange(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to export PDF');
+      toast.error('Failed to export PDF. Please try again.');
     }
   };
 
@@ -347,7 +327,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       toast.success('Downloaded Typst source file');
       onOpenChange(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to export Typst');
+      toast.error('Failed to export Typst. Please try again.');
     }
   };
 
@@ -359,7 +339,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       toast.success('Downloaded Markdown file');
       onOpenChange(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to export Markdown');
+      toast.error('Failed to export Markdown. Please try again.');
     }
   };
 
@@ -371,7 +351,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       toast.success('Downloaded HTML file');
       onOpenChange(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to export HTML');
+      toast.error('Failed to export HTML. Please try again.');
     }
   };
 
@@ -383,7 +363,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       toast.success('Downloaded Underleaf document');
       onOpenChange(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to export document backup');
+      toast.error('Failed to export document backup. Please try again.');
     }
   };
 
@@ -417,10 +397,13 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     underleaf: 'Download backup',
   }[format];
 
-  const exportDisabled = (format === 'pdf' && (previewState !== 'ready' || !pdfBytes || isUploadingImages)) || isExportingDocx;
+  const exportDisabled = (format === 'pdf' && (previewState !== 'ready' || !pdfBytes || isUploadingImages))
+    || ((format === 'typst' || format === 'markdown' || format === 'html') && sourceState !== 'ready')
+    || isExportingDocx;
 
   const setSelectedFormat = (nextFormat: ExportFormat) => {
     setFormat(nextFormat);
+    if (nextFormat === 'typst' || nextFormat === 'markdown' || nextFormat === 'html') setSourceState('loading');
     setPreviewExpanded(false);
     setCoverSettingsOpen(false);
     setMoreFormatsOpen(false);
@@ -590,7 +573,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                     <div className="mt-5 flex flex-col gap-4">
                       <div>
                         <Label className="mb-2 block text-xs">Layout</Label>
-                        <VariantPicker
+                        <VariantPicker<CoverPageForm['variant']>
                           value={cover.variant || 'centered'}
                           onChange={(variant) => updateCover({ variant })}
                           options={[
@@ -650,7 +633,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                           </Button>
                         </div>
                         <div className="flex flex-col gap-1.5">
-                          {(cover.lines ?? []).map((line: any, index: number) => (
+                          {cover.lines.map((line, index) => (
                             <div key={index} className="grid grid-cols-1 sm:grid-cols-[0.8fr_1.2fr_auto] items-center gap-1.5">
                               <InputBorderless
                                 value={line.label}
@@ -782,7 +765,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                   <p className="text-sm font-medium">Typst Source</p>
                   <p className="text-xs text-muted-foreground">Native Typst source code for local compilation and CLI workflows.</p>
                 </div>
-                <Button variant="outline" size="xs" onClick={() => copyToClipboard(typstText, 'Typst')}>
+                <Button variant="outline" size="xs" disabled={sourceState !== 'ready'} onClick={() => copyToClipboard(typstText, 'Typst')}>
                   {copiedFormat === 'Typst' ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
                   {copiedFormat === 'Typst' ? 'Copied' : 'Copy'}
                 </Button>
@@ -794,6 +777,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                 value={typstText}
                 className="min-h-0 flex-1 resize-none rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               />
+              {sourceState === 'error' && <p role="alert" className="text-xs text-destructive">Could not generate Typst source.</p>}
           </div>
           )}
 
@@ -804,7 +788,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                   <p className="text-sm font-medium">Markdown</p>
                   <p className="text-xs text-muted-foreground">Portable plain text for technical workflows.</p>
                 </div>
-                <Button variant="outline" size="xs" onClick={() => copyToClipboard(markdownText, 'Markdown')}>
+                <Button variant="outline" size="xs" disabled={sourceState !== 'ready'} onClick={() => copyToClipboard(markdownText, 'Markdown')}>
                   {copiedFormat === 'Markdown' ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
                   {copiedFormat === 'Markdown' ? 'Copied' : 'Copy'}
                 </Button>
@@ -816,6 +800,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                 value={markdownText}
                 className="min-h-0 flex-1 resize-none rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               />
+              {sourceState === 'error' && <p role="alert" className="text-xs text-destructive">Could not generate Markdown.</p>}
           </div>
           )}
 
@@ -826,7 +811,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                   <p className="text-sm font-medium">HTML</p>
                   <p className="text-xs text-muted-foreground">Structured markup ready for the web.</p>
                 </div>
-                <Button variant="outline" size="xs" onClick={() => copyToClipboard(htmlText, 'HTML')}>
+                <Button variant="outline" size="xs" disabled={sourceState !== 'ready'} onClick={() => copyToClipboard(htmlText, 'HTML')}>
                   {copiedFormat === 'HTML' ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
                   {copiedFormat === 'HTML' ? 'Copied' : 'Copy'}
                 </Button>
@@ -838,6 +823,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                 value={htmlText}
                 className="min-h-0 flex-1 resize-none rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               />
+              {sourceState === 'error' && <p role="alert" className="text-xs text-destructive">Could not generate HTML.</p>}
           </div>
           )}
 

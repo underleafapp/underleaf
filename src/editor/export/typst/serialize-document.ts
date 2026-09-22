@@ -18,6 +18,28 @@ type CoverPageConfig = {
   fontFamily?: string
   [key: string]: unknown
 }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+/** PUBLISHING_SCHEMA preserves coverPage extras, so narrow its render fields before use. */
+function normalizeCoverPageConfig(value: unknown): CoverPageConfig | undefined {
+  if (!isRecord(value)) return undefined
+  const config: CoverPageConfig = {}
+  for (const key of ["title", "author", "subject", "college", "registrationNumber", "date", "fontFamily"] as const) {
+    if (typeof value[key] === "string") config[key] = value[key]
+  }
+  if (typeof value.enabled === "boolean") config.enabled = value.enabled
+  if (value.variant === "centered" || value.variant === "minimal" || value.variant === "academic") config.variant = value.variant
+  if (Array.isArray(value.lines)) {
+    config.lines = value.lines.flatMap((line): Array<{ label: string; value: string }> => {
+      if (!isRecord(line) || typeof line.label !== "string" || typeof line.value !== "string") return []
+      return [{ label: line.label, value: line.value }]
+    })
+  }
+  return config
+}
 import { isListNode, renderNode, serializeBlockChildren, serializeListRun, typstRenderServices } from "./serialize-node"
 import type { SourceMapEntry, TypstHeadingNumbering, TypstRenderContext, TypstSerializeOptions } from "./types"
 import { typstWriter } from "./typst-writer"
@@ -146,7 +168,7 @@ export function plateToTypst(
   options: TypstSerializeOptions = {},
 ): SerializeDocumentResult {
   const variables: VariableDefinition[] = options.variables ?? []
-  const coverConfig = options.publishing?.coverPage as CoverPageConfig | undefined
+  const coverConfig = normalizeCoverPageConfig(options.publishing?.coverPage)
   const context = buildVariableContext(coverConfig ?? null, variables)
 
   const rawTitle = options.title || "Untitled document"
@@ -210,7 +232,7 @@ function renderCoverPageSetup(options: TypstSerializeOptions): string {
 
   // Document Cover Page if enabled
   if (coverConfig?.enabled) {
-    const resolvedCover = resolveBlockData(coverConfig as unknown as Record<string, unknown>, context) as unknown as CoverPageConfig
+    const resolvedCover = normalizeCoverPageConfig(resolveBlockData(coverConfig, context)) ?? {}
     const rawCover = renderCover(resolvedCover, resolvedCover.variant)
     if (rawCover) {
       const coverSetup = renderCoverPageSetup(options)

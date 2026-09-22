@@ -50,6 +50,23 @@ describe("Google OAuth client", () => {
     const client = new GoogleOAuthClient(fetcher as unknown as typeof fetch)
     await expect(client.exchangeCode("code", config)).rejects.toMatchObject<Partial<GoogleOAuthProviderError>>({ stage: "token", status: 400, providerMessage: "bad token" })
   })
+
+  it("rejects missing identity keys but accepts optional profile fields", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
+    const client = new GoogleOAuthClient(fetcher as unknown as typeof fetch)
+
+    await expect(client.exchangeCode("code", config)).rejects.toMatchObject({ stage: "token" })
+    const identityFetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: "g1", email: "a@b.test" }), { status: 200 }))
+    await expect(new GoogleOAuthClient(identityFetcher as unknown as typeof fetch).getIdentity("access")).resolves.toEqual({
+      id: "g1",
+      email: "a@b.test",
+      name: "a@b.test",
+      picture: "",
+    })
+    const malformedIdentityFetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ name: "A" }), { status: 200 }))
+    await expect(new GoogleOAuthClient(malformedIdentityFetcher as unknown as typeof fetch).getIdentity("access")).rejects.toMatchObject({ stage: "userinfo" })
+  })
 })
 
 describe("OAuth identity service", () => {
