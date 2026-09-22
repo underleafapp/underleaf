@@ -8,6 +8,14 @@ export interface TemplateNodeSeed {
 }
 
 type TemplateInlineNode = Record<string, unknown>
+type TemplatePlateNode = Record<string, unknown>
+type TemplateLabel = { label?: string }
+
+function hasSameMarks(node: TemplateInlineNode, marks: Record<string, boolean>): boolean {
+  const previousMarks = Object.keys(node).filter((key) => key !== "text").sort()
+  const nextMarks = Object.keys(marks).sort()
+  return previousMarks.length === nextMarks.length && previousMarks.every((key, index) => key === nextMarks[index])
+}
 
 /**
  * Template callouts only need a small, deterministic Markdown subset. Keeping
@@ -24,17 +32,7 @@ function parseTemplateInlineMarkdown(markdown: string): TemplateInlineNode[] {
   const pushText = (text: string, marks?: Record<string, boolean>) => {
     if (!text) return
     const previous = nodes[nodes.length - 1]
-    const previousMarks = previous
-      ? Object.keys(previous).filter((key) => key !== "text").sort()
-      : []
-    const nextMarks = Object.keys(marks ?? {}).sort()
-    if (
-      previous &&
-      typeof previous.text === "string" &&
-      !previous.type &&
-      previousMarks.length === nextMarks.length &&
-      previousMarks.every((key, index) => key === nextMarks[index])
-    ) {
+    if (previous && typeof previous.text === "string" && !previous.type && hasSameMarks(previous, marks ?? {})) {
       previous.text += text
       return
     }
@@ -81,38 +79,68 @@ function parseTemplateMarkdown(markdown: string): TemplateInlineNode[] {
     }))
 }
 
+function textChildren(value: unknown): Array<{ text: string }> {
+  return [{ text: String(value ?? "") }]
+}
+
+function createSectionNodes(id: string, label: TemplateLabel, data: Record<string, unknown>): TemplatePlateNode[] {
+  const heading = String(data.heading ?? data.title ?? "")
+  const body = String(data.content ?? "")
+  const nodes: TemplatePlateNode[] = []
+  if (heading) nodes.push({ id: `${id}-heading`, type: `h${data.level ?? 1}`, ...label, children: textChildren(heading) })
+  if (body || nodes.length === 0) nodes.push({ id: `${id}-body`, type: "p", ...label, children: textChildren(body) })
+  return nodes
+}
+
+function createTableNode(id: string, label: TemplateLabel, data: Record<string, unknown>): TemplatePlateNode {
+  const headers = Array.isArray(data.headers) ? data.headers.map(String) : []
+  const rows = Array.isArray(data.rows) ? data.rows.filter(Array.isArray).map((row) => row.map(String)) : []
+  const children = [
+    ...(headers.length > 0 ? [{ type: "tr", children: headers.map((cell) => ({ type: "th", children: textChildren(cell) })) }] : []),
+    ...rows.map((row) => ({ type: "tr", children: row.map((cell) => ({ type: "td", children: textChildren(cell) })) })),
+  ]
+  return {
+    id,
+    type: "table",
+    ...label,
+    children,
+    ...(typeof data.caption === "string" ? { caption: data.caption } : {}),
+    ...(typeof data.variant === "string" ? { variant: data.variant } : {}),
+  }
+}
+
+function createListNodes(id: string, label: TemplateLabel, data: Record<string, unknown>): TemplatePlateNode[] {
+  const style = data.ordered ? "decimal" : "disc"
+  const items = Array.isArray(data.items) ? data.items : []
+  if (items.length === 0) {
+    return [{ id, type: "p", ...label, indent: 1, listStyleType: style, children: textChildren("") }]
+  }
+  return items.map((item, index) => ({
+    id: `${id}-${index + 1}`,
+    type: "p",
+    ...label,
+    indent: 1,
+    listStyleType: style,
+    children: textChildren(item),
+  }))
+}
+
 export function createTemplateContent(templateId: string, seeds: TemplateNodeSeed[]): Value {
   return seeds.flatMap((seed, index) => {
     const data = seed.overrides ?? {}
     const id = `${templateId}-${index + 1}`
     const label = seed.name ? { label: seed.name } : {}
     switch (seed.type) {
-      case "heading": return { id, type: `h${data.level ?? 1}`, ...label, children: [{ text: String(data.text ?? "") }] }
-      case "section": {
-        const heading = String(data.heading ?? data.title ?? "")
-        const body = String(data.content ?? "")
-        const nodes: Array<Record<string, unknown>> = []
-        if (heading) nodes.push({ id: `${id}-heading`, type: `h${data.level ?? 1}`, ...label, children: [{ text: heading }] })
-        if (body || nodes.length === 0) nodes.push({ id: `${id}-body`, type: "p", ...label, children: [{ text: body }] })
-        return nodes
-      }
+      case "heading": return { id, type: `h${data.level ?? 1}`, ...label, children: textChildren(data.text) }
+      case "section": return createSectionNodes(id, label, data)
       case "code": return { id, type: "code_block", ...label, lang: String(data.language ?? "text"), children: String(data.code ?? "").split("\n").map((line) => ({ type: "code_line", children: [{ text: line }] })) }
-      case "table": return { id, type: "table", ...label, children: [
-        ...(((data.headers as string[] | undefined) ?? []).length ? [{ type: "tr", children: ((data.headers as string[]) ?? []).map((cell) => ({ type: "th", children: [{ text: cell }] })) }] : []),
-        ...(((data.rows as string[][] | undefined) ?? []).map((row) => ({ type: "tr", children: row.map((cell) => ({ type: "td", children: [{ text: cell }] })) }))),
-      ], ...(typeof data.caption === "string" ? { caption: data.caption } : {}), ...(typeof data.variant === "string" ? { variant: data.variant } : {}) }
+      case "table": return createTableNode(id, label, data)
       case "blockquote": return { id, type: "blockquote", ...label, children: [{ type: "p", children: [{ text: String(data.quote ?? "") }] }] }
       case "callout": {
         const parsed = parseTemplateMarkdown(String(data.content ?? ""))
         return { id, type: "callout", ...label, variant: data.variant, ...(typeof data.icon === "string" ? { icon: data.icon } : {}), children: parsed.length ? parsed : [{ type: "p", children: [{ text: "" }] }] }
       }
-      case "list": {
-        const style = data.ordered ? "decimal" : "disc"
-        const items = (data.items as string[] | undefined) ?? []
-        return items.length
-          ? items.map((item, itemIndex) => ({ id: `${id}-${itemIndex + 1}`, type: "p", ...label, indent: 1, listStyleType: style, children: [{ text: String(item) }] }))
-          : [{ id, type: "p", ...label, indent: 1, listStyleType: style, children: [{ text: "" }] }]
-      }
+      case "list": return createListNodes(id, label, data)
       case "toc": return { id, type: "toc", ...label, title: String(data.title ?? "Table of Contents"), children: [{ text: "" }] }
       case "mermaid": return { id, type: "mermaid", ...label, source: String(data.source ?? ""), caption: data.caption, children: [{ text: "" }] }
       case "math": return { id, type: "equation", ...label, texExpression: String(data.equation ?? ""), children: [{ text: "" }] }

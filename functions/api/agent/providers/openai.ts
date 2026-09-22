@@ -39,6 +39,11 @@ function stringValue(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined
 }
 
+function responsesFinishReason(response: NonNullable<ResponsesEvent["response"]>, hasToolCalls: boolean): string {
+  if (response.status === "incomplete" && response.incomplete_details?.reason === "max_output_tokens") return "length"
+  return hasToolCalls ? "tool_calls" : "stop"
+}
+
 async function streamOpenAIResponses(openai: OpenAIClient, params: StreamResponseParams): Promise<StreamResponseResult> {
   const { modelName, systemPrompt, messages, tools, signal, logger, onChunk, reasoningEffort } = params
   const responsesInput = convertToResponsesInput(messages)
@@ -103,8 +108,9 @@ async function streamOpenAIResponses(openai: OpenAIClient, params: StreamRespons
         if (response?.status === "failed") {
           throw new Error(stringValue(response.error?.message) || "Model response failed")
         }
-        if (response?.status === "completed") finishReason = assembler.size > 0 ? "tool_calls" : "stop"
-        else if (response?.status === "incomplete") finishReason = response.incomplete_details?.reason === "max_output_tokens" ? "length" : assembler.size > 0 ? "tool_calls" : "stop"
+        if (response?.status === "completed" || response?.status === "incomplete") {
+          finishReason = responsesFinishReason(response, assembler.size > 0)
+        }
         if (response?.error) throw new Error(stringValue(response.error.message) || "Model response failed")
       } else if (event.type === "response.failed") {
         throw new Error(stringValue(event.response?.error?.message) || stringValue(event.message) || "Model response failed")

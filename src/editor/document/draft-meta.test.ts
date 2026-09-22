@@ -62,4 +62,25 @@ describe("DraftMeta contract", () => {
       nodeCount: 0,
     })
   })
+
+  it("normalizes optional flags and nullable timestamps without leaking invalid values", () => {
+    expect(mapDraftMeta({
+      id: "draft-1",
+      updatedAt: 0,
+      nodeCount: 0,
+      starred: true,
+      isTrashed: false,
+      starredAt: -10,
+      trashedAt: null,
+      deletedAt: -20,
+      previewText: "preview",
+    })).toMatchObject({
+      starred: true,
+      isTrashed: false,
+      starredAt: 0,
+      trashedAt: null,
+      deletedAt: 0,
+      previewText: "preview",
+    })
+  })
 })

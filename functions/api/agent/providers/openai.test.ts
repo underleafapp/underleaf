@@ -50,4 +50,13 @@ describe("OpenAI Responses terminal events", () => {
 
     await expect(streamOpenAI(params())).resolves.toMatchObject({ textContent: "complete", finishReason: "stop" })
   })
+
+  it("maps incomplete terminal events to an explicit finish reason", async () => {
+    mocks.create.mockResolvedValue((async function* () {
+      yield { type: "response.output_text.delta", delta: "truncated" }
+      yield { type: "response.completed", response: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } } }
+    })())
+
+    await expect(streamOpenAI(params())).resolves.toMatchObject({ textContent: "truncated", finishReason: "length" })
+  })
 })

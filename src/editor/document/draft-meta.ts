@@ -39,6 +39,11 @@ function toCount(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0
 }
 
+function optionalTimestamp(value: unknown): number | null | undefined {
+  if (value === null) return null
+  return typeof value === "number" ? toTimestamp(value) : undefined
+}
+
 /** Extract text without depending on a renderer or editor runtime. */
 export function extractDraftText(value: unknown, maxLength = 2_000): string {
   const pending: unknown[] = [value]
@@ -70,10 +75,11 @@ export function extractDraftText(value: unknown, maxLength = 2_000): string {
 /** Stable, renderer-independent preview text for list/sidebar consumers. */
 export function deriveDraftPreviewText(content: unknown, maxLength = 240): string {
   if (!Array.isArray(content)) return ""
-  const parts = content
-    .map((node) => extractDraftText(node, maxLength))
-    .map((text) => text.trim())
-    .filter(Boolean)
+  const parts: string[] = []
+  for (const node of content) {
+    const text = extractDraftText(node, maxLength).trim()
+    if (text) parts.push(text)
+  }
   return parts.join(" · ").slice(0, maxLength)
 }
 
@@ -81,21 +87,22 @@ export function deriveDraftPreviewText(content: unknown, maxLength = 240): strin
 export function mapDraftMeta(value: unknown): DraftMeta | null {
   const record = asRecord(value)
   if (!record || typeof record.id !== "string" || record.id.trim() === "") return null
-  const candidate = {
+  const candidate: Record<string, unknown> = {
     id: record.id,
     title: typeof record.title === "string" ? record.title.slice(0, 500) : "Untitled document",
     updatedAt: toTimestamp(record.updatedAt),
     nodeCount: toCount(record.nodeCount),
-    ...(typeof record.version === "number" && Number.isInteger(record.version) && record.version >= 0 ? { version: record.version } : {}),
-    ...(typeof record.starred === "boolean" ? { starred: record.starred } : {}),
-    ...(typeof record.trashed === "boolean" ? { trashed: record.trashed } : {}),
-    ...(record.starredAt === null || typeof record.starredAt === "number" ? { starredAt: record.starredAt === null ? null : toTimestamp(record.starredAt) } : {}),
-    ...(record.trashedAt === null || typeof record.trashedAt === "number" ? { trashedAt: record.trashedAt === null ? null : toTimestamp(record.trashedAt) } : {}),
-    ...(typeof record.isPinned === "boolean" ? { isPinned: record.isPinned } : {}),
-    ...(typeof record.isTrashed === "boolean" ? { isTrashed: record.isTrashed } : {}),
-    ...(typeof record.deletedAt === "number" ? { deletedAt: toTimestamp(record.deletedAt) } : {}),
-    ...(typeof record.previewText === "string" ? { previewText: record.previewText.slice(0, 2_000) } : {}),
   }
+  if (typeof record.version === "number" && Number.isInteger(record.version) && record.version >= 0) candidate.version = record.version
+  for (const key of ["starred", "trashed", "isPinned", "isTrashed"] as const) {
+    if (typeof record[key] === "boolean") candidate[key] = record[key]
+  }
+  for (const key of ["starredAt", "trashedAt"] as const) {
+    const timestamp = optionalTimestamp(record[key])
+    if (timestamp !== undefined) candidate[key] = timestamp
+  }
+  if (typeof record.deletedAt === "number") candidate.deletedAt = toTimestamp(record.deletedAt)
+  if (typeof record.previewText === "string") candidate.previewText = record.previewText.slice(0, 2_000)
   const parsed = DRAFT_META_SCHEMA.safeParse(candidate)
   return parsed.success ? parsed.data : null
 }
