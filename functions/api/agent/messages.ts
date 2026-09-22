@@ -1,4 +1,13 @@
 import type { AgentMessage, AgentMessagePart } from "./model-types"
+import { extractTextFromContent } from "./message-insights"
+
+export {
+  classifyTask,
+  extractCleanTitle,
+  extractTextFromContent,
+  generateAccomplishmentSummary,
+  generateConversationTitle,
+} from "./message-insights"
 
 // Attachment marker line appended by the chat input: "--- Image: <url> ---".
 const IMAGE_REFERENCE_LINE_RE = /^---\s*image:[^\n]*\n?/gim
@@ -284,19 +293,6 @@ export function repairToolCallOrdering(messages: readonly AgentMessage[]): Agent
   return out
 }
 
-export function extractTextFromContent(content: string | AgentMessagePart[] | unknown): string {
-  if (typeof content === "string") return content
-  if (Array.isArray(content)) {
-    return content
-      .filter((part): part is AgentMessagePart & { type: "text"; text: string } =>
-        !!part && typeof part === "object" && part.type === "text" && typeof part.text === "string",
-      )
-      .map((part) => part.text)
-      .join("")
-  }
-  return ""
-}
-
 export function compactPastDocument(messages: AgentMessage[], content?: unknown[]): AgentMessage[] {
   if (!Array.isArray(messages) || messages.length <= 6) return messages
 
@@ -384,17 +380,6 @@ export function compactPastDocument(messages: AgentMessage[], content?: unknown[
 
   return [firstMsg, { role: "user", content: summaryText }, ...recentMessages]
 }
-
-export function generateConversationTitle(userMessage?: string): string {
-  if (!userMessage?.trim()) return "Untitled Chat"
-  const lines = userMessage.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-  const firstLine = lines[0] || ""
-  if (!firstLine) return "Untitled Chat"
-  const normalized = firstLine.replace(/\s+/g, " ").trim()
-  return normalized.slice(0, 80) || "Untitled Chat"
-}
-
-export const extractCleanTitle = generateConversationTitle
 
 export interface ChatMessageRecordV3 {
   userId: string
@@ -485,151 +470,4 @@ export async function getSessionVisibleMessagesV3(
     content: String(row.content ?? ""),
     createdAt: Number(row.created_at ?? 0) * 1000,
   }))
-}
-
-export function generateAccomplishmentSummary(session: { messages?: AgentMessage[]; title?: string }): string {
-  const actions: string[] = []
-  const seenActions = new Set<string>()
-
-  function addAction(action: string) {
-    if (!seenActions.has(action)) {
-      seenActions.add(action)
-      actions.push(action)
-    }
-  }
-
-  for (const msg of session.messages || []) {
-    const parts = Array.isArray(msg.content) ? msg.content : []
-    for (const part of parts) {
-      const isTool = part.type === "tool-call" || part.type === "tool_call" || Boolean(part.toolName)
-      if (isTool) {
-        const toolName = part.toolName || part.name
-        const args = asRecord(part.args) ?? asRecord(part.input) ?? {}
-
-        if (toolName === "insertNodes") {
-          addAction("Inserted document nodes")
-        } else if (toolName === "replaceNode") {
-          addAction("Replaced document content")
-        } else if (toolName === "moveNodes") {
-          addAction("Moved document nodes")
-        } else if (toolName === "removeNodes") {
-          addAction("Removed document nodes")
-        } else if (toolName === "setTitle") {
-          addAction("Set document title")
-        } else if (toolName === "setPublishing") {
-          addAction("Updated publishing settings")
-        }
-      }
-    }
-  }
-
-  if (actions.length > 0) {
-    if (actions.length === 1) return actions[0]
-    if (actions.length === 2) return `${actions[0]} & ${actions[1].toLowerCase()}`
-    return `${actions[0]}, ${actions[1].toLowerCase()} & ${actions.length - 2} more`
-  }
-
-  const lastUserMsg = [...(session.messages || [])].reverse().find(m => {
-    if (m?.role !== "user") return false
-    const text = extractTextFromContent(m.content)
-    return Boolean(text) && !text.startsWith("SYSTEM")
-  })
-  if (lastUserMsg) {
-    const text = extractTextFromContent(lastUserMsg.content)
-    if (text) return extractCleanTitle(text)
-  }
-
-  return session.title || "Untitled Chat"
-}
-
-function lastMessageWasAskUser(messages?: AgentMessage[]): boolean {
-  if (!messages || messages.length === 0) return false
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const msg = messages[i]
-    if (msg?.role === "assistant") {
-      if (Array.isArray(msg.content)) {
-        return msg.content.some(
-          (part) =>
-            part.type === "tool-call" &&
-            (part.toolName === "askUser")
-        )
-      }
-      return false
-    }
-  }
-  return false
-}
-
-export function classifyTask(
-  message?: string,
-  nodeCount?: number,
-  pastMessages?: AgentMessage[]
-): "simple" | "complex" | "approval" {
-  if (!message) return "complex"
-  const trimmed = message.trim().toLowerCase()
-
-  const shortApprovals = ["do it", "do this", "yes", "proceed", "go ahead", "make changes", "apply", "sure", "ok", "okay"]
-  if (shortApprovals.some(a => trimmed.includes(a)) && lastMessageWasAskUser(pastMessages)) {
-    return "approval"
-  }
-
-  if (/why (did|does|would|is).*(stop|not|break|fail|hang|freeze|ignore)/i.test(trimmed) ||
-      /you (didn'?t|did not|stopped|broke|failed|ignored)/i.test(trimmed)) {
-    return "complex"
-  }
-
-  const isGreetingOrGeneralQA = (text: string): boolean => {
-    const greetings = ["hi", "hello", "hey", "yo", "hallo", "good morning", "good afternoon", "good evening", "howdy", "what's up", "sup", "help", "thanks", "thank you"]
-    if (greetings.includes(text) || greetings.some(g => text.startsWith(g + " ") || text.startsWith(g + "!") || text.startsWith(g + "."))) {
-      return true
-    }
-    const isQuestion = text.endsWith("?") || text.startsWith("what is") || text.startsWith("explain ") || text.startsWith("why ") || text.startsWith("how does")
-    const hasActionVerb = /\b(add|create|write|generate|make|insert|delete|remove|change|update|fix|format|reorder|move|rewrite)\b/i.test(text)
-    return isQuestion && !hasActionVerb
-  }
-
-  if (isGreetingOrGeneralQA(trimmed) && trimmed.length < 150) {
-    return "simple"
-  }
-
-  const actionPattern = /\b(add|adding|insert|inserting|create|creating|write|writing|generate|generating|make|making|build|building|update|updating|change|changing|edit|editing|fix|fixing|typo|spelling|grammar|rename|renaming|reorder|reordering|move|moving|delete|deleting|remove|removing|capitalize|capitalizing|format|formatting|rewrite|rewriting|organize|organizing|replace|replacing|style|styling|clean|cleaning|structure|structuring|improve|improving|enhance|enhancing|redo|redoing|rework|reworking|expand|expanding|extend|extending|refine|refining|polish|polishing|restructure|restructuring|redesign|redesigning|reorganize|reorganizing|revise|revising|shorten|shortening|proofread|elaborate|continue|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume)\b/i
-
-  if (actionPattern.test(trimmed)) {
-    return "complex"
-  }
-
-  if (trimmed.includes("data:image/") || trimmed.includes("[image") || trimmed.includes("[file") || trimmed.includes("attachment")) {
-    return "complex"
-  }
-
-  if (shortApprovals.some(a => trimmed.includes(a))) {
-    return "complex"
-  }
-
-  if (trimmed.length > 80) return "complex"
-
-  // Context-aware: short follow-ups after a document-editing turn are usually
-  // continuation requests ("more details", "shorter", "the second section"),
-  // not small talk. Route them into document processing.
-  if (!isGreetingOrGeneralQA(trimmed) && hasPriorDocEdits(pastMessages)) {
-    return "complex"
-  }
-
-  return "simple"
-}
-
-function hasPriorDocEdits(messages?: AgentMessage[]): boolean {
-  if (!Array.isArray(messages)) return false
-  const editingTools = new Set([
-    "insertNodes", "replaceNode", "removeNodes", "moveNodes", "setTitle", "setPublishing",
-  ])
-  for (const msg of messages) {
-    if (!msg || msg.role !== "assistant" || !Array.isArray(msg.content)) continue
-    for (const part of msg.content) {
-      if (part.type === "tool-call" && editingTools.has(part.toolName ?? "")) {
-        return true
-      }
-    }
-  }
-  return false
 }
