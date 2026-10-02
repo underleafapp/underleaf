@@ -1,9 +1,22 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 
 import { mediaCaptionText, safeMediaUrl } from "./media-policy"
 import { mediaCaptionText as legacyMediaCaptionText } from "@/components/ui/media-caption-text"
 
 describe("media policy", () => {
+  const originalDesktop = window.underleafDesktop
+  afterEach(() => {
+    if (originalDesktop === undefined) delete window.underleafDesktop
+    else window.underleafDesktop = originalDesktop
+  })
+
+  it("resolves persisted upload paths against the API origin for desktop images", () => {
+    window.underleafDesktop = {} as NonNullable<Window['underleafDesktop']>
+    expect(safeMediaUrl('/api/uploads/photo')).toBe('https://underleaf.xyz/api/uploads/photo')
+    expect(safeMediaUrl('/api/uploads/../private')).toBeUndefined()
+    expect(safeMediaUrl('/api/uploads/photo', 'embed')).toBeUndefined()
+    expect(safeMediaUrl('/assets/photo.png')).toBe('/assets/photo.png')
+  })
   it.each([
     ["https://cdn.example.test/image.png", "https://cdn.example.test/image.png"],
     ["/uploads/image.png", "/uploads/image.png"],

@@ -1,9 +1,37 @@
-import { afterAll, describe, expect, it } from "vitest"
-import { compileWithRealTypst, pdfHasMagic, stopWasmServer } from "@/test/typst-wasm-server"
+import { File as NodeFile, Blob as NodeBlob } from 'node:buffer'
+import { afterAll, describe, expect, it, vi } from "vitest"
+import { compileWithRealTypst, pdfHasMagic, stopWasmServer, TINY_PNG } from "@/test/typst-wasm-server"
 import { plateToTypst } from "./serialize-document"
 import { TYPST_BLOCK_TYPES } from "./contract"
+import { resolvePlateMedia, resetProcessedMediaCache } from './media'
 
 afterAll(() => stopWasmServer())
+
+it('fetches an uploaded image and compiles its resolved bytes to a PDF', async () => {
+  vi.stubGlobal('File', NodeFile)
+  vi.stubGlobal('fetch', vi.fn(async () => ({
+    ok: true,
+    blob: async () => new NodeBlob([TINY_PNG], { type: 'image/png' }),
+  })))
+  resetProcessedMediaCache()
+  try {
+    const value = [{ id: 'uploaded-image', type: 'img', url: '/api/uploads/photo', children: [{ text: '' }] }]
+    const { assetManifest, images } = await resolvePlateMedia(value)
+    expect(assetManifest.diagnostics).toEqual([])
+    expect(images).toHaveLength(1)
+    const { source } = plateToTypst(value, { assets: assetManifest.byNodeId })
+    expect(source).not.toContain('/api/uploads/')
+    const outcome = await compileWithRealTypst(source, await Promise.all(images.map(async ({ id, file }) => ({
+      path: `/images/${id}.png`,
+      data: new Uint8Array(await file.arrayBuffer()),
+    }))))
+    expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
+    expect(pdfHasMagic(outcome.pdf)).toBe(true)
+  } finally {
+    vi.unstubAllGlobals()
+    resetProcessedMediaCache()
+  }
+}, 120_000)
 
 const compileCases = [
   { id: "compile-heading", type: "h1", children: [{ text: "Heading" }] },

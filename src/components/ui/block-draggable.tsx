@@ -19,7 +19,6 @@ import {
   useElement,
   usePluginOption,
 } from 'platejs/react';
-import { useSelected } from 'platejs/react';
 
 import {
   Tooltip,
@@ -237,7 +236,6 @@ function Gutter({
     BlockSelectionPlugin,
     'isSelectionAreaVisible'
   );
-  const selected = useSelected();
 
   return (
     <div
@@ -249,7 +247,7 @@ function Gutter({
           ? 'group-hover/container:opacity-100'
           : 'group-hover:opacity-100',
         isSelectionAreaVisible && 'hidden',
-        !selected && 'opacity-0 hover:opacity-100',
+        'opacity-0 hover:opacity-100',
         className
       )}
       contentEditable={false}

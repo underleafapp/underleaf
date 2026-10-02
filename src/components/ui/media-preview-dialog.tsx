@@ -10,6 +10,7 @@ import { cva } from 'class-variance-authority';
 import { useEditorRef } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
+import { safeMediaUrl } from '@/lib/media-policy';
 import {
   CloseIcon,
   DecreaseIcon,
@@ -60,7 +61,7 @@ export function MediaPreviewDialog() {
 
     const link = document.createElement('a');
     link.download = getImageDownloadFilename(currentPreview.url);
-    link.href = currentPreview.url;
+    link.href = safeMediaUrl(currentPreview.url) ?? '';
     link.rel = 'noopener noreferrer';
     document.body.append(link);
     link.click();
@@ -81,6 +82,7 @@ export function MediaPreviewDialog() {
       <div className="absolute inset-0 flex items-center justify-center">
         <div className="relative flex max-h-screen w-full items-center">
           <PreviewImage
+            src={safeMediaUrl(currentPreview?.url)}
             className={cn(
               'mx-auto block max-h-[calc(100vh-4rem)] w-auto object-contain transition-transform'
             )}

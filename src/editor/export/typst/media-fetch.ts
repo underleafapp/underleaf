@@ -1,4 +1,5 @@
 import { MEDIA_CACHE_BYTES, remoteFileCache, REMOTE_CACHE_TTL_MS, type RemoteCacheEntry } from "./media-cache"
+import { getApiCredentials, getApiUrl, resolveUploadUrl } from "@/lib/api-url"
 
 export function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new DOMException("Compilation aborted", "AbortError")
@@ -18,7 +19,7 @@ export function waitForMedia<T>(promise: Promise<T>, signal?: AbortSignal): Prom
 export async function resolveImageFile(node: Record<string, unknown>, signal?: AbortSignal): Promise<File | null> {
   throwIfAborted(signal)
   if (typeof File !== "undefined" && node.file instanceof File) return node.file
-  const url = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : ""
+  const url = resolveUploadUrl(typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : "")
   if (!url) return null
   const isBlob = url.startsWith("blob:")
   if (!isBlob) {
@@ -53,7 +54,11 @@ export async function resolveImageFile(node: Record<string, unknown>, signal?: A
         // The shared request intentionally is not tied to one compile's abort
         // signal. A later revision can reuse the bytes already in flight; the
         // caller still checks its signal immediately after awaiting this value.
-        const res = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+        const isApiAsset = new URL(url, getApiUrl('/')).origin === new URL(getApiUrl('/')).origin
+        const res = await fetch(url, {
+          signal: AbortSignal.timeout(30_000),
+          ...(isApiAsset ? { credentials: getApiCredentials() } : {}),
+        })
         if (!res.ok) return null
         const blob = await res.blob()
         const ext = blob.type.split("/")[1]?.split("+")[0] || "png"
