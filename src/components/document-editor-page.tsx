@@ -17,7 +17,7 @@ import { BlocksPanel } from '@/features/document-workspace/blocks-panel';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { DocumentEditorCanvas } from '@/components/document-editor-canvas';
-import { handleMarkdownPaste } from '@/editor/markdown-paste';
+import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import {
   useDocument,
@@ -36,7 +36,8 @@ import { DocumentWorkspace, LeftDocumentWorkspace, WorkspacePanelView } from '@/
 import type { WorkspaceView } from '@/lib/editor-ui-store';
 import { DocumentWorkspaceProvider, useDocumentWorkspace } from '@/features/document-workspace/workspace-provider';
 import { CodeRunContext, type CodeRunRequest } from '@/components/code-run-context';
-import { TerminalPanel, parseRunResult, type RunState } from '@/features/terminal/terminal-panel';
+import { parseRunResult, type RunState } from '@/features/terminal/run-result';
+import { LazyTerminalPanel as TerminalPanel } from '@/features/terminal/lazy-terminal-panel';
 import { desktop } from '@/lib/desktop-bridge';
 import { isDesktop } from '@/lib/desktop-env';
 import { createCommandBus, PLATFORM_COMMAND_IDS, type CommandBus } from '@/features/commands/command-bus';
@@ -202,11 +203,11 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     if (current) void desktop.code.cleanup(current.draftId, current.blockId).catch(() => undefined);
   }, [runState]);
 
-  const insertOutput = useCallback((result: import('@/features/terminal/terminal-panel').RunResultPayload) => {
+  const insertOutput = useCallback((result: import('@/features/terminal/run-result').RunResultPayload) => {
     const text = [result.stdout, result.stderr].filter(Boolean).join('\n');
     if (text) editor.tf.insertNodes({ id: crypto.randomUUID(), type: 'code_block', lang: 'plaintext', children: [{ text }] });
   }, [editor]);
-  const insertFigures = useCallback((result: import('@/features/terminal/terminal-panel').RunResultPayload) => {
+  const insertFigures = useCallback((result: import('@/features/terminal/run-result').RunResultPayload) => {
     const nodes = result.artifacts.map((artifact) => ({ id: crypto.randomUUID(), type: 'img', url: artifact.dataUrl, children: [{ text: '' }] }));
     if (nodes.length) editor.tf.insertNodes(nodes);
   }, [editor]);
@@ -345,7 +346,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
 
 
   const handleEditorPaste = useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
-    void handleMarkdownPaste(event, editor, document.id)
+    void captureMarkdownPaste(event, editor, document.id)
   }, [document.id, editor]);
 
   const renderWorkspaceView = useCallback((view: WorkspaceView, { active, panelId }: { panelId: string; active: boolean }) => {

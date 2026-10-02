@@ -15,58 +15,7 @@ import { captureSentryException } from "@/lib/sentry"
 // biome-ignore lint/suspicious/noEmptyInterface: empty handle is intentional
 export interface TerminalPanelHandle {}
 
-export interface RunResultArtifact {
-  name: string
-  dataUrl: string
-}
-
-export interface RunResultPayload {
-  run_id: string
-  language?: string
-  exitCode: number | null
-  timedOut: boolean
-  stdout: string
-  stderr: string
-  durationMs: number
-  artifacts: RunResultArtifact[]
-}
-
-export interface RunState {
-  draftId: string
-  blockId: string
-  runId: string
-  command: string
-  status: "running" | "done"
-  result?: RunResultPayload
-}
-
-export function parseRunResult(payload: unknown): RunResultPayload | null {
-  if (payload === null || typeof payload !== "object") return null
-  const raw = payload as Record<string, unknown>
-  if (typeof raw.run_id !== "string") return null
-  if (raw.exitCode !== null && typeof raw.exitCode !== "number") return null
-  if (typeof raw.timedOut !== "boolean") return null
-  if (typeof raw.stdout !== "string" || typeof raw.stderr !== "string") return null
-  if (typeof raw.durationMs !== "number") return null
-  if (!Array.isArray(raw.artifacts)) return null
-  const artifacts: RunResultArtifact[] = []
-  for (const entry of raw.artifacts) {
-    if (entry === null || typeof entry !== "object") return null
-    const item = entry as Record<string, unknown>
-    if (typeof item.name !== "string" || typeof item.dataUrl !== "string") return null
-    artifacts.push({ name: item.name, dataUrl: item.dataUrl })
-  }
-  return {
-    run_id: raw.run_id,
-    language: typeof raw.language === "string" ? raw.language : undefined,
-    exitCode: raw.exitCode,
-    timedOut: raw.timedOut,
-    stdout: raw.stdout,
-    stderr: raw.stderr,
-    durationMs: raw.durationMs,
-    artifacts,
-  }
-}
+import type { RunResultPayload, RunState } from './run-result'
 
 function runOutputLines(result: RunResultPayload): number {
   const text = result.stdout + (result.stderr ? `\n${result.stderr}` : "")
@@ -179,29 +128,6 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         activeRunRef.current = { runId: runState.runId, command: runState.command, received: false }
       }
     }, [runState?.status, runState?.runId, runState?.command])
-
-    // When a run completes, make sure its full output is visible in the buffer
-    // (even when the panel mounted after the run already started) and print the
-    // exit line.
-    useEffect(() => {
-      if (!runState || runState.status !== "done" || !runState.result) return
-      const term = terminalRef.current
-      if (!term) return
-      const result = runState.result
-      const active = activeRunRef.current
-      const wasStreamed = active !== null && active.runId === runState.runId && active.received
-      if (!wasStreamed) {
-        const combined = result.stdout + (result.stderr ? result.stderr : "")
-        if (combined !== "") term.write(combined)
-      }
-      const status = result.timedOut
-        ? "timed out"
-        : result.exitCode === null
-          ? "terminated"
-          : `exit ${result.exitCode}`
-      term.write(`\r\n\x1b[90m→ ${status} in ${(result.durationMs / 1000).toFixed(1)}s\x1b[0m\r\n`)
-      activeRunRef.current = null
-    }, [runState])
 
     // Create xterm.js terminal
     useEffect(() => {
@@ -327,7 +253,30 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         terminalRef.current = null
         fitAddonRef.current = null
       }
-    }, [visible, startTerminal, stopTerminal, isDark])
+    }, [visible, startTerminal, stopTerminal])
+
+    // When a run completes, make sure its full output is visible in the buffer
+    // (even when the panel mounted after the run already started) and print the
+    // exit line.
+    useEffect(() => {
+      if (!runState || runState.status !== "done" || !runState.result) return
+      const term = terminalRef.current
+      if (!term) return
+      const result = runState.result
+      const active = activeRunRef.current
+      const wasStreamed = active !== null && active.runId === runState.runId && active.received
+      if (!wasStreamed) {
+        const combined = result.stdout + (result.stderr ? result.stderr : "")
+        if (combined !== "") term.write(combined)
+      }
+      const status = result.timedOut
+        ? "timed out"
+        : result.exitCode === null
+          ? "terminated"
+          : `exit ${result.exitCode}`
+      term.write(`\r\n\x1b[90m→ ${status} in ${(result.durationMs / 1000).toFixed(1)}s\x1b[0m\r\n`)
+      activeRunRef.current = null
+    }, [runState, visible])
 
     // Sync xterm theme on theme switch
     useEffect(() => {

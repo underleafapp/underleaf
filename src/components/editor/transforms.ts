@@ -5,6 +5,7 @@ import type { PlateEditor } from 'platejs/react';
 import { insertCallout } from '@platejs/callout';
 import { insertCodeBlock, toggleCodeBlock } from '@platejs/code-block';
 import { insertDate } from '@platejs/date';
+import { isOrderedList } from '@platejs/list';
 import { insertFootnote } from '@platejs/footnote';
 import { insertColumnGroup, toggleColumnGroup } from '@platejs/layout';
 import { triggerFloatingLink } from '@platejs/link/react';
@@ -39,12 +40,11 @@ function entryIds(entries: readonly NodeEntry<TElement>[]): string[] {
   return entries.flatMap(([node]) => typeof node.id === 'string' ? [node.id] : []);
 }
 
-export function insertionAfterCurrentTopLevelBlock(editor: Pick<PlateEditor, "api">): { afterId?: string } {
+export function insertionAfterCurrentTopLevelBlock(editor: Pick<PlateEditor, "api"> & Partial<Pick<PlateEditor, "children">>): { afterId?: string } {
   const block = editor.api.block()
-  const id = block?.[0].id
-  // Document commands operate on top-level persistence nodes. A nested block
-  // (for example a table-cell paragraph) is not a valid command anchor.
-  return block?.[1].length === 1 && typeof id === 'string' && id.length > 0 ? { afterId: id } : {}
+  const id = block && block[1].length > 1 ? editor.children?.[block[1][0]]?.id : block?.[0].id
+  // Document commands need the enclosing top-level node, even from a table cell.
+  return typeof id === 'string' && id.length > 0 ? { afterId: id } : {}
 }
 
 const insertCustomNode = (editor: PlateEditor, type: 'mermaid' | 'drawing' | 'barchart') => {
@@ -196,11 +196,11 @@ const setList = (
   type: string,
   entry: NodeEntry<TElement>
 ) => {
-  const [, path] = entry;
+  const [node, path] = entry;
   editor.tf.setNodes({
-    indent: 1,
+    indent: typeof node.indent === "number" && node.indent > 0 ? node.indent : 1,
     listStyleType: type,
-    ...(type === KEYS.listTodo ? { checked: false } : {}),
+    ...(type === KEYS.listTodo ? { checked: node.checked === true } : {}),
   }, { at: path });
 
   if (type !== KEYS.listTodo) {
@@ -215,8 +215,14 @@ const setBlockMap: Record<
   [KEYS.listTodo]: setList,
   [KEYS.ol]: setList,
   [KEYS.ul]: setList,
-  [ACTION_THREE_COLUMNS]: (editor) => toggleColumnGroup(editor, { columns: 3 }),
-  [KEYS.codeBlock]: (editor) => toggleCodeBlock(editor),
+  [ACTION_THREE_COLUMNS]: (editor, _type, [, path]) => {
+    editor.tf.select(editor.api.range(path)!);
+    toggleColumnGroup(editor, { columns: 3 });
+  },
+  [KEYS.codeBlock]: (editor, _type, [, path]) => {
+    editor.tf.select(editor.api.range(path)!);
+    toggleCodeBlock(editor);
+  },
 };
 
 export const setBlockType = (
@@ -246,7 +252,7 @@ export const setBlockType = (
       }
 
       editor.tf.toggleBlock(type, {
-        ...(at ? { at } : {}),
+        ...((at ?? selectedPath) ? { at: at ?? selectedPath } : {}),
         wrap: true,
       });
 
@@ -256,8 +262,12 @@ export const setBlockType = (
     const setEntry = (entry: NodeEntry<TElement>) => {
       const [node, path] = entry;
 
-      if (node[KEYS.listType]) {
+      const isListTarget = [KEYS.ol, KEYS.ul, KEYS.listTodo].some(key => key === type);
+      if (node[KEYS.listType] && !isListTarget) {
         editor.tf.unsetNodes([KEYS.listType, 'indent'], { at: path });
+      }
+      if (!isListTarget || type !== KEYS.ol) {
+        editor.tf.unsetNodes(['listStart', 'listRestart', 'listRestartPolite'], { at: path });
       }
       if (type !== KEYS.listTodo && node.checked !== undefined) {
         editor.tf.unsetNodes('checked', { at: path });
@@ -273,7 +283,7 @@ export const setBlockType = (
 
     if (type === ACTION_THREE_COLUMNS && selectedEntries.length > 0) {
       editor.tf.select(editor.api.nodesRange(selectedEntries));
-      actionFor(setBlockMap, type)?.(editor, type, selectedEntries[0]);
+      toggleColumnGroup(editor, { columns: 3 });
       selectionApi?.set(entryIds(selectedEntries));
       return;
     }
@@ -281,11 +291,8 @@ export const setBlockType = (
     if (at) {
       const entry = editor.api.node<TElement>(at);
 
-      if (entry) {
-        setEntry(entry);
-
-        return;
-      }
+      if (entry) setEntry(entry);
+      return;
     }
 
     const entries = selectedEntries.length > 0
@@ -301,7 +308,8 @@ export const setBlockType = (
 export const getBlockType = (block: TElement) => {
   const listType = block[KEYS.listType];
   if (!listType) return block.type;
-  if (listType === KEYS.ol || listType === KEYS.listTodo) return listType;
+  if (listType === KEYS.listTodo) return listType;
+  if (isOrderedList(block)) return KEYS.ol;
   return KEYS.ul;
 };
 
@@ -317,11 +325,14 @@ function getMovableSelectedEntries(editor: PlateEditor): NodeEntry<TElement>[] {
 
   if (!editor.selection) return [];
 
-  const topIndex = editor.selection.anchor.path[0];
-  const topNode = editor.children[topIndex];
-  if (!topNode) return [];
+  const edges = editor.api.edges(editor.selection);
+  if (!edges) return [];
+  const [start, end] = edges;
+  const first = start.path[0];
+  // An endpoint at the start of the next block does not select that block.
+  const last = end.path[0] > first && editor.api.isStart(end, [end.path[0]]) ? end.path[0] - 1 : end.path[0];
+  return editor.children.slice(first, last + 1).map((node, index) => [node as TElement, [first + index]]);
 
-  return [[topNode as TElement, [topIndex]]];
 }
 
 export function canMoveSelectedBlocks(

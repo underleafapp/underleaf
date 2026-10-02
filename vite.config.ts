@@ -74,6 +74,12 @@ export default defineConfig({
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
     manifest: true,
     rollupOptions: {
+      treeshake: {
+        // KaTeX initializes only its own font/macro registries. Its unused
+        // imports in Plate barrels must not eagerly load the renderer; used
+        // render APIs still retain that initialization in the lazy chunk.
+        moduleSideEffects: (id) => !/[\\/]node_modules[\\/]katex[\\/]dist[\\/]katex\.mjs$/.test(id),
+      },
       output: {
         /* manualChunks intentionally omitted: Rollup feature boundaries are
          * the lazy boundaries. */

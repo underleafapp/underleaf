@@ -10,9 +10,18 @@ import {
   nodeId,
   nodeType,
   uniqueNodeId,
+  freshenFragmentIds,
 } from "./node-utils"
 
 describe("document node utilities", () => {
+  it("freshens incoming text-leaf IDs without rewriting opaque metadata", () => {
+    const value = [{ id: 'root', type: 'p', metadata: { id: 'keep' }, children: [{ id: 'existing', text: 'incoming' }] }]
+    const next = freshenFragmentIds(value, ['existing', 'root'])
+    expect(next[0].children[0].id).not.toBe('existing')
+    expect(next[0].id).not.toBe('root')
+    expect(next[0].metadata.id).toBe('keep')
+    expect(value[0].children[0].id).toBe('existing')
+  })
   const tree = [{
     id: " root ",
     type: "p",

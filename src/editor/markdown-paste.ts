@@ -1,8 +1,11 @@
 import type { ClipboardEvent } from "react"
 import type { PlateEditor } from "platejs/react"
+import { isUrl } from 'platejs'
 import type { Value } from "platejs"
 import { collectNodeIds, nodeType, uniqueNodeId } from "./document/node-utils"
 import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "./markdown-paste-heuristics"
+
+import { captureEditorTarget } from "./selection-target"
 
 const SOURCE_NODE_PATTERN = /(?:code|equation|math|mermaid|drawing|source)/i
 
@@ -20,7 +23,8 @@ function isClipboardType(type: string, expected: string): boolean {
 
 function getClipboardData(clipboard: DataTransfer, type: string): string {
   try {
-    return clipboard.getData(type) || ""
+    const actualType = Array.from(clipboard.types).find(candidate => isClipboardType(candidate, type))
+    return (actualType ? clipboard.getData(actualType) : "") || clipboard.getData(type) || ""
   } catch {
     return ""
   }
@@ -87,11 +91,15 @@ function clipboardHtmlTextFallback(html: string): string {
   }
 }
 
-function sourceContextType(editor: PlateEditor): string | null {
-  if (!editor.selection) return null
+function sourceContextType(editor: PlateEditor, selection = editor.selection): string | null {
+  if (!selection) return null
+  try {
+    if (editor.api?.some?.({ at: selection, match: node => "text" in node && node.code === true })) return "inline_code"
+  } catch { /* A stale selection must not reject a clipboard event. */ }
   if (typeof editor.api?.above === "function") {
     try {
       const entry = editor.api.above({
+        at: selection.anchor,
         match: (node) => SOURCE_NODE_PATTERN.test(nodeType(node)),
       })
       const node = Array.isArray(entry) ? entry[0] : entry
@@ -103,7 +111,7 @@ function sourceContextType(editor: PlateEditor): string | null {
       // the paste handler from a stale editor API.
     }
   }
-  const anchorPath = editor.selection.anchor?.path
+  const anchorPath = selection.anchor?.path
   if (!Array.isArray(anchorPath)) return null
   const topLevelIndex = anchorPath[0]
   if (typeof topLevelIndex !== "number") return null
@@ -132,13 +140,6 @@ function insertionSelection(editor: PlateEditor, preferred?: PlateEditor["select
   if (isValidSelection(editor, preferred)) return preferred
   if (isValidSelection(editor, editor.selection)) return editor.selection
   return null
-}
-
-function captureSelection(editor: PlateEditor): PlateEditor["selection"] {
-  const selection = editor.selection
-  return selection?.anchor && selection.focus
-    ? { anchor: { ...selection.anchor }, focus: { ...selection.focus } }
-    : null
 }
 
 function insertNodesAtSelection(
@@ -205,30 +206,35 @@ export async function handleMarkdownPaste(
   event: ClipboardEvent<HTMLDivElement>,
   editor: PlateEditor,
   draftId?: string,
+  options: { target?: ReturnType<typeof captureEditorTarget>; claimPlainText?: boolean } = {},
 ): Promise<boolean> {
   const clipboard = event.clipboardData
   if (!clipboard || hasFiles(clipboard) || hasNativeEditorFragment(clipboard)) return false
-  if ((event.target as Element | null)?.closest?.("input, textarea, select")) return false
+  const target = event.target as Element | null
+  if (editor.api?.isReadOnly?.() || target?.closest?.("input, textarea, select") || target?.closest?.("[contenteditable]")?.getAttribute("contenteditable") === "false") return false
 
-  // MarkdownPlugin owns ordinary text paste on the visual surface, but source
-  // blocks must remain literal. Handle this synchronously in the capture phase
-  // so the Markdown parser cannot turn code/diagram source into paragraphs.
-  const sourceType = sourceContextType(editor)
+  // Source blocks remain literal even when the codec was loaded asynchronously.
+  const preferredSelection = options.target?.resolve() ?? editor.selection
+  const sourceType = sourceContextType(editor, preferredSelection)
   if (sourceType) {
     const sourceText = getClipboardData(clipboard, "text/plain") || getClipboardData(clipboard, "text/markdown")
     if (!sourceText) return false
 
     event.preventDefault()
     event.stopPropagation()
-    insertLiteral(editor, sourceText, undefined, /^code_(?:block|line)$/i.test(sourceType) ? "code_line" : null)
+    insertLiteral(editor, sourceText, preferredSelection, /^code_(?:block|line)$/i.test(sourceType) ? "code_line" : null)
     return true
   }
 
   const html = getClipboardData(clipboard, "text/html")
+  if (/\bdata-(?:slate|plate)-fragment\s*=/i.test(html)) return false
   const hasExplicitMarkdown = Array.from(clipboard.types).some((type) => isClipboardType(type, "text/markdown"))
   const explicitMarkdown = hasExplicitMarkdown ? getClipboardData(clipboard, "text/markdown") : ""
   const rawText = explicitMarkdown || getClipboardData(clipboard, "text/plain")
   const text = normalizePastedMathArtifacts(rawText)
+  // Plate's link paste behavior can wrap an existing text selection. Keep
+  // that native path instead of replacing the label with a Markdown fragment.
+  if (!hasExplicitMarkdown && !html && isUrl(text)) return false
   const hasMathHtml = !hasExplicitMarkdown && hasClipboardMathMarkup(html)
 
   // Claim MathJax/KaTeX clipboard content synchronously. The codec is loaded
@@ -244,37 +250,45 @@ export async function handleMarkdownPaste(
   if (!text && !hasMathHtml) return false
 
   if (hasMathHtml) {
-    const targetSelection = captureSelection(editor)
-    let nodes: Value | null = null
+    const tracked = options.target ?? captureEditorTarget(editor)
     try {
-      const { htmlToPlateClipboardValue } = await import("@/editor/export/html")
-      nodes = htmlToPlateClipboardValue(html, collectNodeIds(editor.children))
-    } catch {
-      nodes = null
-    }
-    if (!nodes || nodes.length === 0) {
-      // The event is already owned by this handler. Preserve the available
-      // plain-text flavor rather than losing a paste when an unusual HTML
-      // math wrapper cannot be decoded.
-      insertLiteral(editor, text || clipboardHtmlTextFallback(html))
-      return true
-    }
-    try {
-      if (draftId) {
-        await (await import("@/editor/export/markdown")).PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
+      let nodes: Value | null = null
+      try {
+        const { htmlToPlateClipboardValue } = await import("@/editor/export/html")
+        nodes = htmlToPlateClipboardValue(html, collectNodeIds(editor.children))
+      } catch {
+        nodes = null
       }
-      insertNodesAtSelection(editor, nodes, targetSelection)
-      return true
-    } catch {
-      insertLiteral(editor, text || clipboardHtmlTextFallback(html))
-      return true
-    }
+      if (!nodes || nodes.length === 0) {
+        // The event is already owned by this handler. Preserve the available
+        // plain-text flavor rather than losing a paste when an unusual HTML
+        // math wrapper cannot be decoded.
+        if (tracked.hadSelection && !tracked.resolve()) return true
+        insertLiteral(editor, text || clipboardHtmlTextFallback(html), tracked.resolve())
+        return true
+      }
+      try {
+        if (draftId) {
+          await (await import("@/editor/export/markdown")).PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
+        }
+        if (tracked.hadSelection && !tracked.resolve()) return true
+        insertNodesAtSelection(editor, nodes, tracked.resolve())
+        return true
+      } catch {
+        if (tracked.hadSelection && !tracked.resolve()) return true
+        insertLiteral(editor, text || clipboardHtmlTextFallback(html), tracked.resolve())
+        return true
+      }
+    } finally { if (!options.target) tracked.release() }
   }
 
   if (!text || (hasPreservableRichHtml(html, text) && !hasExplicitMarkdown)) return false
 
   const markdown = explicitMarkdown || text
-  const isStructuredMarkdown = isClearlyStructuredMarkdown(markdown)
+  // Single-line inline Markdown previously belonged to Plate's native parser.
+  // Preserve the literal paragraph-per-line fallback for ambiguous multiline prose.
+  const claimPlainText = options.claimPlainText === true && !html && !/[\r\n]/.test(markdown)
+  const isStructuredMarkdown = !!explicitMarkdown || claimPlainText || isClearlyStructuredMarkdown(markdown)
   const hasUnsafeSyntax = hasUnsafeMarkdownPasteSyntax(markdown)
   if (!isStructuredMarkdown || hasUnsafeSyntax) {
     // Plate's native Markdown/MDX recovery can truncate malformed JSX-like
@@ -284,7 +298,7 @@ export async function handleMarkdownPaste(
     if (hasUnsafeSyntax || /[\r\n]/.test(text) || (!isStructuredMarkdown && hasLikelyMarkdownRecoveryHazard(markdown))) {
       event.preventDefault()
       event.stopPropagation()
-      insertLiteral(editor, text)
+      insertLiteral(editor, text, preferredSelection)
       return true
     }
     return false
@@ -295,36 +309,42 @@ export async function handleMarkdownPaste(
   // ownership of an unambiguous Markdown paste, prevent Plate's later native
   // paste plugins from consuming the same clipboard event first.
   event.stopPropagation()
-  const targetSelection = captureSelection(editor)
-  let nodes: Value | null = null
+  const tracked = options.target ?? captureEditorTarget(editor)
   try {
-    const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
-    nodes = PlateMarkdownCodec.deserializeFragment(markdown, collectNodeIds(editor.children))
-    if (nodes && draftId) {
-      // Use the same asset materializer as .md imports. Failure is non-fatal:
-      // the parsed document is still inserted with its original image URL so
-      // a bad network response never discards the user's pasted text.
-      await PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
+    let nodes: Value | null = null
+    try {
+      const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
+      nodes = PlateMarkdownCodec.deserializeFragment(markdown, collectNodeIds(editor.children), { explicit: !!explicitMarkdown || claimPlainText })
+      if (nodes && draftId) {
+        // Use the same asset materializer as .md imports. Failure is non-fatal:
+        // the parsed document is still inserted with its original image URL so
+        // a bad network response never discards the user's pasted text.
+        await PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
+      }
+    } catch {
+      if (tracked.hadSelection && !tracked.resolve()) return true
+      insertLiteral(editor, text, tracked.resolve())
+      return true
     }
-  } catch {
-    insertLiteral(editor, text, targetSelection)
-    return true
-  }
-  if (!nodes || nodes.length === 0) {
-    insertLiteral(editor, text, targetSelection)
-    return true
-  }
+    if (!nodes || nodes.length === 0) {
+      if (tracked.hadSelection && !tracked.resolve()) return true
+      insertLiteral(editor, text, tracked.resolve())
+      return true
+    }
 
-  try {
-    // The selection at paste time is authoritative. Async media
-    // materialization can take long enough for the caret to move; using the
-    // later selection would insert the original paste into an unrelated block.
-    insertNodesAtSelection(editor, nodes, targetSelection)
-    return true
-  } catch {
-    // The clipboard has already been intercepted, so preserve the original
-    // input rather than losing it if a plugin rejects the parsed fragment.
-    insertLiteral(editor, text, targetSelection)
-    return true
-  }
+    try {
+      // The selection at paste time is authoritative. Async media
+      // materialization can take long enough for the caret to move; using the
+      // later selection would insert the original paste into an unrelated block.
+      if (tracked.hadSelection && !tracked.resolve()) return true
+      insertNodesAtSelection(editor, nodes, tracked.resolve())
+      return true
+    } catch {
+      // The clipboard has already been intercepted, so preserve the original
+      // input rather than losing it if a plugin rejects the parsed fragment.
+      if (tracked.hadSelection && !tracked.resolve()) return true
+      insertLiteral(editor, text, tracked.resolve())
+      return true
+    }
+  } finally { if (!options.target) tracked.release() }
 }

@@ -1,9 +1,10 @@
 'use client';
 
 import { createPlatePlugin } from 'platejs/react';
+import { lazy, Suspense } from 'react';
 
 import { FloatingToolbar } from '@/components/ui/floating-toolbar';
-import { FloatingToolbarButtons } from '@/components/ui/floating-toolbar-buttons';
+const FloatingToolbarButtons = lazy(() => import('@/components/ui/editor-toolbar-buttons').then(module => ({ default: module.EditorToolbarButtons })));
 
 export const FloatingToolbarKit = [
   createPlatePlugin({
@@ -11,7 +12,7 @@ export const FloatingToolbarKit = [
     render: {
       afterEditable: () => (
         <FloatingToolbar>
-          <FloatingToolbarButtons />
+          <Suspense fallback={null}><FloatingToolbarButtons /></Suspense>
         </FloatingToolbar>
       ),
     },

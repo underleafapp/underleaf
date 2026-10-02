@@ -1,7 +1,9 @@
 import type { PlateEditor } from 'platejs/react';
 import { getApiCredentials, getApiUrl } from '@/lib/api-url';
 import { useAuthStore } from '@/lib/auth-store';
-import { ensureContentIds } from '@underleaf/document-core';
+import type { Value } from 'platejs';
+import { captureEditorTarget } from '../selection-target';
+import { collectNodeIds, freshenFragmentIds, isNodeRecord } from '../document/node-utils';
 
 export type AiAction = 'rewrite' | 'grammar' | 'summarize' | 'formal' | 'custom';
 
@@ -36,8 +38,9 @@ export async function requestInlineAi(
     throw new Error(data.error || `AI request failed (${res.status})`);
   }
 
-  const data = (await res.json()) as { result?: string };
-  return data.result || '';
+  const data: unknown = await res.json();
+  if (!isNodeRecord(data) || typeof data.result !== 'string') throw new Error('AI response contained an invalid result');
+  return data.result;
 }
 
 /**
@@ -48,55 +51,37 @@ export async function executeAiTransform(
   editor: PlateEditor,
   options: RunAiOptions
 ): Promise<void> {
-  const targetSelection = editor.selection;
-  if (!targetSelection) return;
+  const target = captureEditorTarget(editor);
+  try {
+    const initial = target.resolve();
+    if (!initial) return;
+    const selectedText = editor.api.string(initial);
+    if (!selectedText && options.action !== 'custom') return;
+    const result = await requestInlineAi(selectedText, options);
+    if (!result) return;
 
-  const selectedText = editor.api.string(targetSelection);
-  if (!selectedText && options.action !== 'custom') return;
-
-  const result = await requestInlineAi(selectedText, options);
-  if (!result) return;
-
-  const isSelectionValid = (sel: typeof editor.selection) => {
-    if (!sel) return false;
-    if (typeof editor.api?.hasPath !== 'function') return true;
-    try {
-      return editor.api.hasPath(sel.anchor.path) && editor.api.hasPath(sel.focus.path);
-    } catch {
-      return false;
-    }
-  };
-
-  const at = isSelectionValid(targetSelection) ? targetSelection : editor.selection;
-  if (!at) return;
-
-  const hasMarkdownFormatting = /[*_`~[\]$#|>-]/.test(result) || result.includes('\n');
-  if (hasMarkdownFormatting) {
-    try {
-      // Markdown codecs pull in the static Plate editor and syntax tooling.
-      // They are needed only after the user invokes AI, so keep them out of
-      // the editor's initial static dependency closure.
-      const { PlateMarkdownCodec } = await import('@/editor/export/markdown');
-      const nodes = PlateMarkdownCodec.deserialize(result);
-      if (nodes && nodes.length > 0) {
-        const withIds = ensureContentIds(nodes);
-        editor.tf.withoutNormalizing(() => {
-          editor.tf.select?.(at);
-          editor.tf.deleteFragment();
-          editor.tf.insertNodes(withIds, { at, select: true });
-        });
-        return;
-      }
-    } catch {
-      // fallback to insertText
-    }
+    const nodes = /[*_`~[\]$#|>-]|\n/.test(result) ? await parseAiContent(editor, result) : null;
+    const at = target.resolve();
+    // A late response must not overwrite text the user has since edited.
+    if (!at || editor.api.string(at) !== selectedText) return;
+    editor.tf.withoutNormalizing(() => {
+      if (nodes) editor.tf.insertFragment(nodes, { at });
+      else editor.tf.insertText(result, { at });
+    });
+  } finally {
+    target.release();
   }
+}
 
-  editor.tf.withoutNormalizing(() => {
-    editor.tf.select?.(at);
-    editor.tf.deleteFragment();
-    editor.tf.insertText(result, { at });
-  });
+async function parseAiContent(editor: PlateEditor, result: string): Promise<Value | null> {
+  try {
+    const { PlateMarkdownCodec } = await import('@/editor/export/markdown');
+    const value = PlateMarkdownCodec.deserialize(result);
+    if (!value.length || !PlateMarkdownCodec.validate(value).success) return null;
+    return freshenFragmentIds(value, collectNodeIds(editor.children));
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -106,30 +91,22 @@ export async function executeAiGenerateBelow(
   editor: PlateEditor,
   prompt: string
 ): Promise<void> {
-  const result = await requestInlineAi('', { action: 'custom', customPrompt: prompt });
-  if (!result) return;
-
+  const index = editor.selection ? (editor.api.edges(editor.selection)?.[1].path[0] ?? editor.children.length - 1) : editor.children.length - 1;
+  const original = editor.children[index];
+  const ref = original ? editor.api.pathRef([index]) : null;
   try {
-    const { PlateMarkdownCodec } = await import('@/editor/export/markdown');
-    const nodes = PlateMarkdownCodec.deserialize(result);
-    if (nodes && nodes.length > 0) {
-      const withIds = ensureContentIds(nodes);
-      editor.tf.withoutNormalizing(() => {
-        editor.tf.insertNodes(withIds, { select: true });
+    const result = await requestInlineAi('', { action: 'custom', customPrompt: prompt });
+    if (!result) return;
+    const nodes = await parseAiContent(editor, result);
+    const path = ref?.current;
+    if (editor.api.isReadOnly() || (original && (!path || editor.children[path[0]]?.id !== original.id))) return;
+    editor.tf.withoutNormalizing(() => {
+      editor.tf.insertNodes(nodes ?? [editor.api.create.block({ type: 'p', children: [{ text: result }] })], {
+        at: [path ? path[0] + 1 : editor.children.length],
+        select: true,
       });
-      return;
-    }
-  } catch {
-    // fallback
+    });
+  } finally {
+    ref?.unref();
   }
-
-  editor.tf.withoutNormalizing(() => {
-    editor.tf.insertNodes(
-      editor.api.create.block({
-        type: 'p',
-        children: [{ text: result }],
-      }),
-      { select: true }
-    );
-  });
 }

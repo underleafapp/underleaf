@@ -11,6 +11,7 @@ export const TEST_TIERS = ["unit", "contract", "adversarial", "pipeline", "elect
 
 export const PIPELINE_FILES = new Set([
   "src/editor/export/markdown.test.ts",
+  "src/editor/export/codec-audit.test.ts",
   "src/editor/export/markdown-typst.test.ts",
   "src/editor/export/typst/serialize.test.ts",
   "src/editor/export/typst/compile.test.ts",

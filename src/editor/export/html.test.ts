@@ -65,6 +65,26 @@ const testDocumentValue = [
 ] as any
 
 describe("plateToHtml", () => {
+  it("keeps inline equations inside the surrounding paragraph in valid HTML", async () => {
+    const html = await plateToHtml([{ id: 'paragraph', type: 'p', children: [
+      { text: 'Before ' }, { id: 'inline', type: 'inline_equation', texExpression: 'x^2', children: [{ text: '' }] }, { text: ' after' },
+    ] }] as any)
+    const parsed = new DOMParser().parseFromString(html, 'text/html')
+    const equation = parsed.querySelector('[data-block-id="inline"]')!
+    expect(equation.tagName).toBe('SPAN')
+    expect(equation.querySelector('div')).toBeNull()
+    expect(equation.parentElement?.getAttribute('data-block-id')).toBe('paragraph')
+    expect(equation.parentElement?.textContent).toContain('Before ')
+    expect(equation.parentElement?.textContent).toContain(' after')
+  })
+
+  it("preserves literal HTML-like text instead of turning it into markup", async () => {
+    const source = '<b>literal</b> & "quotes"'
+    const html = await plateToHtml([{ id: 'literal', type: 'p', children: [{ text: source }] }])
+    const parsed = new DOMParser().parseFromString(html, 'text/html')
+    expect(parsed.querySelector('[data-block-id="literal"]')?.textContent).toBe(source)
+    expect(parsed.querySelector('b')).toBeNull()
+  })
   it("renders kit static components for the golden document", async () => {
     const html = await plateToHtml(testDocumentValue)
 

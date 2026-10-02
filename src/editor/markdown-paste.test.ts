@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 import type { PlateEditor } from "platejs/react"
 
 vi.mock("@platejs/math", async () => {
@@ -15,6 +15,10 @@ vi.mock("@platejs/math", async () => {
 })
 
 import { handleMarkdownPaste } from "./markdown-paste"
+
+// Measure clipboard behavior after Vitest transforms the optional codec graph;
+// cold module transformation is substantially slower than browser chunk loading.
+beforeAll(async () => { await import('./export/markdown') }, 30000)
 
 function makeEditor(type = "p") {
   const insertNodes = vi.fn()
@@ -57,6 +61,34 @@ function pasteEvent(text: string, options: { html?: string; markdown?: string; t
 }
 
 describe("handleMarkdownPaste", () => {
+  it("keeps plain URL paste available to native link wrapping", async () => {
+    const editor = makeEditor()
+    expect(await handleMarkdownPaste(pasteEvent('https://example.com'), editor, undefined, { claimPlainText: true })).toBe(false)
+    expect(editor.insertNodes).not.toHaveBeenCalled()
+    const code = makeEditor('code_block')
+    expect(await handleMarkdownPaste(pasteEvent('https://example.com'), code, undefined, { claimPlainText: true })).toBe(true)
+    expect(code.insertText).toHaveBeenCalled()
+  })
+  it("keeps ambiguous multiline prose literal through the lazy clipboard owner", async () => {
+    const editor = makeEditor()
+    await handleMarkdownPaste(pasteEvent('one\ntwo'), editor, undefined, { claimPlainText: true })
+    expect(editor.insertText).toHaveBeenCalledWith('one\ntwo', expect.anything())
+    expect(editor.insertNodes).not.toHaveBeenCalled()
+  })
+  it("keeps single-line inline Markdown formatting through the lazy clipboard owner", async () => {
+    const editor = makeEditor()
+    await handleMarkdownPaste(pasteEvent('**bold** and `code`'), editor, undefined, { claimPlainText: true })
+    expect(editor.insertNodes.mock.calls[0][0][0].children).toEqual([
+      { text: 'bold', bold: true }, { text: ' and ' }, { text: 'code', code: true },
+    ])
+  }, 20000)
+
+  it("tolerates a stale inline-code query during clipboard dispatch", async () => {
+    const editor = makeEditor()
+    Object.assign(editor, { api: { some: () => { throw new Error('stale selection') } } })
+    await expect(handleMarkdownPaste(pasteEvent('one\ntwo'), editor)).resolves.toBe(true)
+    expect(editor.insertText).toHaveBeenCalled()
+  })
   it("keeps C source with angle-bracket includes and nested fences intact", async () => {
     const source = [
       "#include <stdio.h>",
@@ -321,5 +353,74 @@ describe("handleMarkdownPaste", () => {
       expect.objectContaining({ at: expect.anything() }),
     )
     expect(editor.insertNodes).not.toHaveBeenCalled()
+  })
+})
+
+// Regression cases recorded in docs/editor-audit.md.
+describe('Markdown paste audit', () => {
+  it('P01: reads the actual parameterized clipboard MIME key', async () => {
+    const editor = makeEditor()
+    const event = pasteEvent('fallback')
+    Object.assign(event.clipboardData, {
+      types: ['text/plain', 'text/markdown; charset=utf-8'],
+      getData: (type: string) => type === 'text/markdown; charset=utf-8' ? '# Heading\n\nBody' : type === 'text/plain' ? 'fallback' : '',
+    })
+    await handleMarkdownPaste(event, editor)
+    expect(editor.insertNodes).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ type: 'h1' })]), expect.anything())
+  })
+  it('P02: respects native Slate fragments embedded in HTML', async () => {
+    const editor = makeEditor()
+    const event = pasteEvent('# Heading\n\nBody', { html: '<span data-slate-fragment="encoded"># Heading</span>' })
+    expect(await handleMarkdownPaste(event, editor)).toBe(false)
+  })
+  it('P03: does not hijack paste in a non-editable embedded control', async () => {
+    const editor = makeEditor()
+    const target = document.createElement('div')
+    target.contentEditable = 'false'
+    target.setAttribute('contenteditable', 'false')
+    const event = pasteEvent('# Heading\n\nBody')
+    Object.defineProperty(event, 'target', { value: target })
+    expect(await handleMarkdownPaste(event, editor)).toBe(false)
+  })
+  it('P04: inline-code marks receive literal source paste', async () => {
+    const { createPlateEditor } = await import('platejs/react')
+    const editor = createPlateEditor({ value: [{ type: 'p', children: [{ text: 'code', code: true }] }] })
+    editor.tf.select({ path: [0, 0], offset: 2 })
+    await handleMarkdownPaste(pasteEvent('# heading\n\n- item'), editor)
+    expect(editor.children).toHaveLength(1)
+    expect((editor.children[0].children[0] as any).text).toBe('co# heading\n\n- itemde')
+  })
+  it('P05: math fallback uses the selection captured before lazy import', async () => {
+    const editor = makeEditor()
+    editor.children[0].children = [{ text: 'ab' }]
+    const original = structuredClone(editor.selection)
+    const pending = handleMarkdownPaste(pasteEvent('math fallback', { html: '<math>unrecoverable</math>' }), editor)
+    editor.selection = { anchor: { path: [0, 0], offset: 1 }, focus: { path: [0, 0], offset: 1 } }
+    await pending
+    expect(editor.insertText).toHaveBeenCalledWith('math fallback', { at: original })
+  })
+  it('P06: an async paste follows its target through preceding block insertions', async () => {
+    const { createPlateEditor } = await import('platejs/react')
+    const editor = createPlateEditor({ value: [{ id: 'target', type: 'p', children: [{ text: '' }] }] })
+    editor.tf.select({ path: [0, 0], offset: 0 })
+    const pending = handleMarkdownPaste(pasteEvent('# Heading\n\nBody'), editor)
+    editor.tf.insertNodes({ id: 'new', type: 'p', children: [{ text: 'keep' }] }, { at: [0] })
+    await pending
+    expect(editor.children[0]).toMatchObject({ id: 'new', children: [{ text: 'keep' }] })
+  })
+  it('P07: deleting the paste target never redirects the paste to another block', async () => {
+    const { createPlateEditor } = await import('platejs/react')
+    const editor = createPlateEditor({ value: [{ id: 'target', type: 'p', children: [{ text: '' }] }, { id: 'other', type: 'p', children: [{ text: 'keep' }] }] })
+    editor.tf.select({ path: [0, 0], offset: 0 })
+    const pending = handleMarkdownPaste(pasteEvent('# Heading\n\nBody'), editor)
+    editor.tf.removeNodes({ at: [0] })
+    editor.tf.select({ path: [0, 0], offset: 0 })
+    await pending
+    expect(editor.children).toEqual([{ id: 'other', type: 'p', children: [{ text: 'keep' }] }])
+  })
+  it('P08: explicit Markdown MIME supports a single-line heading', async () => {
+    const editor = makeEditor()
+    await handleMarkdownPaste(pasteEvent('fallback', { markdown: '# Heading', types: ['text/plain', 'text/markdown'] }), editor)
+    expect(editor.insertNodes).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ type: 'h1' })]), expect.anything())
   })
 })

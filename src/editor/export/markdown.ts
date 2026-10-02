@@ -1,19 +1,23 @@
 import type { Value } from "platejs"
 
-import { MarkdownPlugin } from "@platejs/markdown"
+import { MarkdownPlugin, getMergedOptionsDeserialize, htmlToJsx, mdastToSlate } from "@platejs/markdown"
+import { unified } from "unified"
+import remarkParse from "remark-parse"
+import type { Root } from "mdast"
 import { ensureContentIds } from "@underleaf/document-core"
 
 import { createEditorCodecContext } from "./editor-codec-context"
+import { mapMarkdownProse, markdownOpaqueRanges } from "../markdown-syntax"
 import { canonicalizeForCodec } from "./document-ir"
 import { assetService } from "@/lib/asset-service"
-import { CONTENT_SCHEMA } from "@/editor/document/schema"
+import { CONTENT_SCHEMA, findTreeBoundsIssue } from "@/editor/document/schema"
 import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
 import {
   CUSTOM_DOCUMENT_NODE_DEFINITIONS,
   findCustomDocumentNodeDefinition,
   findCustomDocumentNodeDefinitionByMarkdownTag,
 } from "@/editor/document/custom-node-definitions"
-import { firstNodeString, isNodeRecord, nodeId, nodeType, uniqueNodeId } from "@/editor/document/node-utils"
+import { firstNodeString, freshenFragmentIds, isNodeRecord, nodeId, nodeType } from "@/editor/document/node-utils"
 import { applyVariablesToValue } from "@/lib/templates/variables"
 
 export { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
@@ -23,7 +27,7 @@ function createMarkdownEditor(value?: Value) {
 }
 
 const CUSTOM_MARKDOWN_TAG = new RegExp(
-  `<(${[...CUSTOM_DOCUMENT_NODE_DEFINITIONS.map((node) => node.markdownTag), "underleaf-toggle", "underleaf-pagebreak"].join("|")}) data-underleaf="([A-Za-z0-9+/=]+)"\\s*/>`,
+  `<(${[...CUSTOM_DOCUMENT_NODE_DEFINITIONS.map((node) => node.markdownTag), "underleaf-toggle", "underleaf-pagebreak"].join("|")}) data-underleaf="([^"]*)"\\s*/>`,
   "g",
 )
 
@@ -71,30 +75,32 @@ function deserializeMarkdown(markdown: string): Value {
   const customMap = new Map<string, Record<string, unknown>>()
   CUSTOM_MARKDOWN_TAG.lastIndex = 0
   let tokenIndex = 0
-  const cleanMarkdown = markdown.replace(CUSTOM_MARKDOWN_TAG, (_match, tag, payload) => {
-    const node = decodeCustomNode(tag, payload)
-    if (!node) return ""
-    const token = `UNDERLEAFCUSTOMTOKEN${tokenIndex++}${crypto.randomUUID().replaceAll("-", "")}`
+  const opaque = markdownOpaqueRanges(markdown)
+  const cleanMarkdown = markdown.replace(CUSTOM_MARKDOWN_TAG, (match, tag, payload, offset: number) => {
+    if (opaque.some(range => offset >= range.start && offset < range.end)) return match
+    const precedingSlashes = markdown.slice(0, offset).match(/\\+$/)?.[0].length ?? 0
+    if (precedingSlashes % 2 === 1) return match
+    const decoded = decodeCustomNode(tag, payload)
+    const valid = decoded && !findTreeBoundsIssue([decoded]) && CONTENT_SCHEMA.safeParse(ensureContentIds([decoded] as Value)).success
+    const node = valid ? decoded : { type: "p", children: [{ text: match }] }
+    let token = `UNDERLEAFCUSTOMTOKEN${tokenIndex++}${crypto.randomUUID().replaceAll("-", "")}`
+    while (markdown.includes(token)) token += "X"
     customMap.set(token, node)
     return token
   })
 
   const editor = createMarkdownEditor()
-  const markdownApi = editor.getApi(MarkdownPlugin).markdown
-  let mdxParseError: Error | null = null
-  const parsedWithMdx = markdownApi.deserialize(cleanMarkdown, {
-    onError: (error) => {
-      mdxParseError = error
-    },
-  }) as Value
-  // Plate's default recovery for an MDX parse error assumes the error is an
-  // unfinished JSX fragment and may discard everything after its first `<`.
-  // Source text commonly contains angle brackets (`#include <stdio.h>`), so
-  // retry the complete payload without MDX instead of accepting that partial
-  // recovery. Valid Underleaf MDX extensions still use the normal path.
-  const parsed = mdxParseError
-    ? markdownApi.deserialize(cleanMarkdown, { withoutMdx: true }) as Value
-    : parsedWithMdx
+  const parse = (withoutMdx = false): Value => {
+    const options = getMergedOptionsDeserialize(editor, { withoutMdx })
+    const parser = unified().use(remarkParse).use(options.remarkPlugins ?? [])
+    // Upstream HTML-to-JSX normalization also rewrites fenced and inline code.
+    const source = withoutMdx ? cleanMarkdown : mapMarkdownProse(cleanMarkdown, htmlToJsx)
+    const tree = parser.runSync(parser.parse(source)) as Root
+    return mdastToSlate(tree, options).map(node => "text" in node
+      ? { type: "p", children: [node] } : node) as Value
+  }
+  let parsed: Value
+  try { parsed = parse() } catch { parsed = parse(true) }
   const rawNodes = canonicalizeForCodec(parsed)
   if (customMap.size === 0) return rawNodes
 
@@ -106,8 +112,12 @@ function deserializeMarkdown(markdown: string): Value {
         if (isNodeRecord(child)) {
           if (nodeType(child) === "p" && Array.isArray(child.children) && child.children.length === 1) {
             const leaf = child.children[0] as { text?: unknown }
-            if (typeof leaf?.text === "string" && customMap.has(leaf.text.trim())) {
-              result.push(customMap.get(leaf.text.trim()))
+            if (typeof leaf?.text === "string" && [...customMap.keys()].some(token => (leaf.text as string).includes(token))) {
+              const pattern = new RegExp(`(${[...customMap.keys()].join("|")})`, "g")
+              for (const part of leaf.text.split(pattern)) {
+                if (customMap.has(part)) result.push(structuredClone(customMap.get(part)))
+                else if (part.trim()) result.push({ type: "p", children: [{ text: part }] })
+              }
               continue
             }
           }
@@ -181,35 +191,15 @@ export function markdownToPlateValue(markdown: string): Value {
   return ensureContentIds(deserializeMarkdown(markdown))
 }
 
-function assignFreshElementIds(value: unknown, usedIds: Set<string>): unknown {
-  if (Array.isArray(value)) {
-    return value.map((node) => assignFreshElementIds(node, usedIds))
-  }
-  if (!isNodeRecord(value)) return value
-  const node = value
-  const isElement = Boolean(nodeType(node)) && Array.isArray(node.children)
-  const children = Array.isArray(node.children)
-    ? node.children.map((child) => assignFreshElementIds(child, usedIds))
-    : node.children
-  if (!isElement) return { ...node, ...(children ? { children } : {}) }
-
-  // Pasted fragments are independent content. Always assigning a fresh id
-  // eliminates collisions with the live document and among parser extensions.
-  const id = uniqueNodeId(usedIds)
-  usedIds.add(id)
-  return { ...node, id, ...(children ? { children } : {}) }
-}
-
 /**
  * Markdown → validated, collision-free Plate fragment for the interactive
  * editor. `null` means the caller should allow Plate's normal plain-text or
  * rich-content paste behaviour instead.
  */
-export function markdownPasteToPlateValue(markdown: string, existingIds: Iterable<string>): Value | null {
-  if (!isClearlyStructuredMarkdown(markdown) || hasUnsafeMarkdownPasteSyntax(markdown)) return null
+export function markdownPasteToPlateValue(markdown: string, existingIds: Iterable<string>, options: { explicit?: boolean } = {}): Value | null {
+  if ((!options.explicit && !isClearlyStructuredMarkdown(markdown)) || hasUnsafeMarkdownPasteSyntax(markdown)) return null
   try {
-    const usedIds = new Set(existingIds)
-    const value = assignFreshElementIds(markdownToPlateValue(markdown), usedIds) as Value
+    const value = freshenFragmentIds(markdownToPlateValue(markdown), existingIds)
     const parsed = CONTENT_SCHEMA.safeParse(value)
     return parsed.success ? parsed.data as Value : null
   } catch {

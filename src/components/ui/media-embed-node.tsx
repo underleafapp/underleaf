@@ -1,7 +1,7 @@
 'use client';
 
 import LiteYouTubeEmbed from 'react-lite-youtube-embed';
-import { Tweet } from 'react-tweet';
+import { lazy, Suspense } from 'react';
 
 import type { TMediaEmbedElement } from 'platejs';
 import type { PlateElementProps } from 'platejs/react';
@@ -21,6 +21,8 @@ import {
   Resizable,
   ResizeHandle,
 } from './resize-handle';
+
+const Tweet = lazy(() => import('react-tweet').then(module => ({ default: module.Tweet })));
 
 export const MediaEmbedElement = withHOC(
   ResizableProvider,
@@ -118,7 +120,9 @@ export const MediaEmbedElement = withHOC(
                       '[&_.react-tweet-theme]:ring-2 [&_.react-tweet-theme]:ring-ring [&_.react-tweet-theme]:ring-offset-2'
                   )}
                 >
-                  <Tweet id={embed!.id!} />
+                  <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Loading post…</div>}>
+                    <Tweet id={embed!.id!} />
+                  </Suspense>
                 </div>
               )}
 

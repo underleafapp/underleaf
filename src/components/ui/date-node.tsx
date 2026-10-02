@@ -1,5 +1,5 @@
 'use client';
-
+import { lazy, Suspense, useState } from 'react';
 
 import {
   formatDateValue,
@@ -11,7 +11,6 @@ import type { PlateElementProps } from 'platejs/react';
 
 import { PlateElement, useReadOnly } from 'platejs/react';
 
-import { Calendar } from '@/components/ui/plate/calendar';
 import {
   Popover,
   PopoverContent,
@@ -20,9 +19,12 @@ import {
 import { cn } from '@/lib/utils';
 import { inlineSuggestionVariants } from '@/lib/plate/suggestion';
 
+const Calendar = lazy(() => import('./plate/calendar').then(module => ({ default: module.Calendar })));
+
 export function DateElement(props: PlateElementProps<TDateElement>) {
   const { editor, element } = props;
   const readOnly = useReadOnly();
+  const [open, setOpen] = useState(false);
 
   const trigger = (
     <span
@@ -44,6 +46,7 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
   return (
     <PlateElement
       {...props}
+      as="span"
       className="inline-block"
       attributes={{
         ...props.attributes,
@@ -53,22 +56,25 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
       {readOnly ? (
         trigger
       ) : (
-        <Popover>
+        <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>{trigger}</PopoverTrigger>
           <PopoverContent className="w-auto p-0">
-            <Calendar
-              selected={parseCanonicalDateValue(element.date ?? '')}
-              onSelect={(date) => {
-                if (!date) return;
-
-                editor.tf.setNodes(
-                  { date: formatDateValue(date), rawDate: undefined },
-                  { at: element }
-                );
-              }}
-              mode="single"
-              initialFocus
-            />
+            {open && (
+              <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Loading calendar…</div>}>
+                <Calendar
+                  selected={parseCanonicalDateValue(element.date ?? '')}
+                  onSelect={(date) => {
+                    if (!date) return;
+                    editor.tf.setNodes(
+                      { date: formatDateValue(date), rawDate: undefined },
+                      { at: element }
+                    );
+                  }}
+                  mode="single"
+                  initialFocus
+                />
+              </Suspense>
+            )}
           </PopoverContent>
         </Popover>
       )}
