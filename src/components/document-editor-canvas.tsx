@@ -1,17 +1,20 @@
-import type React from 'react';
+import { useCallback, type RefObject, type ClipboardEvent } from 'react';
+import { useDrop } from 'react-dnd';
+import { NativeTypes } from 'react-dnd-html5-backend';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { EditorBlocksNav } from '@/components/editor-blocks-nav';
 import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { cn } from '@/lib/utils';
+import { insertDroppedFiles } from '@/components/editor/plugins/dnd-kit';
 
 interface DocumentEditorCanvasProps {
   editor: ReturnType<typeof useUnderleafEditor>;
-  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  scrollContainerRef: RefObject<HTMLDivElement | null>;
   setScrollContainerRef: (node: HTMLDivElement | null) => void;
   showBlocksNav: boolean;
-  onEditorPaste: (event: React.ClipboardEvent<HTMLDivElement>) => void;
+  onEditorPaste: (event: ClipboardEvent<HTMLDivElement>) => void;
   isMutationLocked?: boolean;
 }
 
@@ -23,16 +26,29 @@ export function DocumentEditorCanvas({
   onEditorPaste,
   isMutationLocked,
 }: DocumentEditorCanvasProps) {
+  const [, dropRef] = useDrop<{ files: File[] }>(() => ({
+    accept: NativeTypes.FILE,
+    canDrop: () => !isMutationLocked,
+    drop: (item, monitor) => {
+      // Block targets handle precise placement. The canvas also accepts files
+      // in the blank space below the last block, without inserting them twice.
+      if (monitor.didDrop()) return;
+      insertDroppedFiles(editor, Array.from(item.files ?? []));
+    },
+  }), [editor, isMutationLocked]);
+  const setCanvasRef = useCallback((node: HTMLDivElement | null) => {
+    setScrollContainerRef(node);
+    dropRef(node);
+  }, [setScrollContainerRef, dropRef]);
+
   return (
     <div
-      ref={setScrollContainerRef}
+      ref={setCanvasRef}
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
       className="absolute inset-0 overflow-x-hidden overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
     >
-      <div className="relative mx-auto flex w-full justify-center px-3">
-        {showBlocksNav && <div className="hidden w-24 shrink-0 pointer-events-none xl:block" />}
-
-        <main className="w-full min-w-0 px-2 py-5 sm:px-3 sm:py-6">
+      <div className="relative flex w-full">
+        <main className="w-full min-w-0 pl-16 pr-4 py-5 sm:pl-18 sm:py-6">
           <EditorContainer
             className={cn('editor-surface min-h-[500px]', isMutationLocked && 'opacity-60 pointer-events-none')}
             onPasteCapture={(event) => {
@@ -45,7 +61,7 @@ export function DocumentEditorCanvas({
         </main>
 
         {showBlocksNav && (
-          <aside className="sticky top-8 hidden w-24 shrink-0 self-start translate-x-32 pt-12 pb-8 pl-4 pr-0 xl:block" aria-label="Blocks navigation">
+          <aside className="sticky top-8 hidden w-18 shrink-0 self-start pt-12 pb-8 pr-2 xl:block" aria-label="Blocks navigation">
             <EditorBlocksNav editor={editor} minItems={3} scrollContainerRef={scrollContainerRef} />
           </aside>
         )}

@@ -6,9 +6,11 @@ import { HTML5Backend } from 'react-dnd-html5-backend';
 import { createDragDropManager, type DragDropManager } from 'dnd-core';
 
 import { DndPlugin } from '@platejs/dnd';
-import { PlaceholderPlugin } from '@platejs/media/react';
+import { PlaceholderPlugin, withHistoryMark } from '@platejs/media/react';
 
 import { KEYS, PathApi } from 'platejs';
+import type { Path } from 'platejs';
+import type { PlateEditor } from 'platejs/react';
 import { BlockDraggable } from '@/components/ui/block-draggable';
 
 const DND_MANAGER_KEY = Symbol.for('__UNDERLEAF_DND_MANAGER__');
@@ -47,37 +49,40 @@ export function PlateDndProvider({ children }: { children: React.ReactNode }) {
   return <DndProvider backend={HTML5Backend}>{children}</DndProvider>;
 }
 
+export function insertDroppedFiles(editor: PlateEditor, files: File[], target?: Path) {
+  const api = editor.getApi(PlaceholderPlugin);
+  let currentAt = target ?? [editor.children.length];
+
+  editor.tf.withoutMerging(() => {
+    withHistoryMark(editor, () => editor.tf.withoutNormalizing(() => {
+      for (const file of files) {
+        const id = crypto.randomUUID();
+        api.placeholder.addUploadingFile(id, file);
+        editor.tf.insertNodes(
+          {
+            id,
+            children: [{ text: '' }],
+            mediaType: file.type.startsWith('image/') ? KEYS.img : KEYS.file,
+            type: editor.getType(KEYS.placeholder),
+          },
+          { at: currentAt, nextBlock: false }
+        );
+        currentAt = PathApi.next(currentAt);
+      }
+    }));
+  });
+}
+
 export const DndKit = [
   DndPlugin.configure({
     options: {
       enableScroller: true,
       scrollerProps: {},
-      onDropFiles: ({ dragItem, editor, target }) => {
+      onDropFiles: ({ dragItem, editor, target, monitor }) => {
+        if (monitor?.didDrop()) return;
         const files = Array.from(dragItem.files ?? []);
         if (files.length === 0) return;
-
-        const api = editor.getApi(PlaceholderPlugin);
-        let currentAt = target;
-
-        editor.tf.withoutMerging(() => {
-          for (const file of files) {
-            const id = crypto.randomUUID();
-            const isImage = file.type.startsWith('image/');
-            api.placeholder.addUploadingFile(id, file);
-            editor.tf.insertNodes(
-              {
-                id,
-                children: [{ text: '' }],
-                mediaType: isImage ? KEYS.img : KEYS.file,
-                type: editor.getType(KEYS.placeholder),
-              },
-              { at: currentAt, nextBlock: false }
-            );
-            if (currentAt) {
-              currentAt = PathApi.next(currentAt);
-            }
-          }
-        });
+        insertDroppedFiles(editor, files, target);
       },
     },
     render: {
