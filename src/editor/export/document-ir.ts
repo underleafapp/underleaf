@@ -54,7 +54,7 @@ export type IrBlock =
   | (IrBase & { readonly kind: "paragraph"; readonly children: readonly IrContent[] })
   | (IrBase & { readonly kind: "heading"; readonly level: 1 | 2 | 3 | 4 | 5 | 6; readonly children: readonly IrContent[] })
   | (IrBase & { readonly kind: "list-item"; readonly ordered: boolean; readonly listStyleType?: string; readonly indent?: number; readonly children: readonly IrContent[] })
-  | (IrBase & { readonly kind: "code"; readonly language: string; readonly lines: readonly string[] })
+  | (IrBase & { readonly kind: "code"; readonly language: string; readonly lines: readonly string[]; readonly codeLines?: readonly IrContent[] })
   | (IrBase & { readonly kind: "equation"; readonly expression: string; readonly inline?: boolean })
   | (IrBase & {
     readonly kind: "table"
@@ -64,7 +64,7 @@ export type IrBlock =
     /** Lossless Plate representation when the source has table metadata. */
     readonly tableRows?: readonly IrTableRow[]
   })
-  | (IrBase & { readonly kind: "image"; readonly asset: IrAssetReference; readonly caption?: string })
+  | (IrBase & { readonly kind: "image"; readonly asset: IrAssetReference; readonly caption?: string; readonly captionContent?: IrJsonValue; readonly preview?: string })
   | (IrBase & { readonly kind: "blockquote"; readonly children: readonly IrContent[] })
   | (IrBase & { readonly kind: "footnote"; readonly label?: string; readonly children: readonly IrContent[] })
   | (IrBase & { readonly kind: "horizontal-rule" })
@@ -89,25 +89,31 @@ function contentChildren(children: readonly IrContent[]): Record<string, unknown
   return children.length > 0 ? children.map(contentToPlate) : [{ text: "" }]
 }
 
+function isInlineContent(child: IrContent): boolean {
+  return child.kind === "text"
+    || (child.kind === "equation" && !!child.inline)
+    || (child.kind === "container" && ["a", "date", "footnoteReference", "footnoteInput"].includes(child.nodeType))
+}
+
 function blockquoteChildren(children: readonly IrContent[], quoteId: string): Record<string, unknown>[] {
   const blocks: Record<string, unknown>[] = []
-  let inline: IrText[] = []
+  let inline: IrContent[] = []
   let paragraphIndex = 0
   const flushInline = () => {
     if (inline.length === 0) return
     blocks.push({
       id: `${quoteId}-text${paragraphIndex === 0 ? "" : `-${paragraphIndex}`}`,
       type: "p",
-      children: textChildren(inline),
+      children: contentChildren(inline),
     })
     paragraphIndex += 1
     inline = []
   }
   for (const child of children) {
-    if (child.kind === "text") inline.push(child)
+    if (isInlineContent(child)) inline.push(child)
     else {
       flushInline()
-      blocks.push(blockToPlate(child))
+      blocks.push(contentToPlate(child))
     }
   }
   flushInline()
@@ -139,7 +145,7 @@ function blockToPlate(node: IrBlock): Record<string, unknown> {
       return withAttributes({
         type: "code_block",
         lang: node.language,
-        children: node.lines.map((line) => ({ type: "code_line", children: [{ text: line }] })),
+        children: node.codeLines?.length ? node.codeLines.map(contentToPlate) : (node.lines.length ? node.lines : [""]).map((line) => ({ type: "code_line", children: [{ text: line }] })),
       }, node.id, node.attributes)
     case "equation":
       return withAttributes({
@@ -175,7 +181,8 @@ function blockToPlate(node: IrBlock): Record<string, unknown> {
         type: "img",
         ...(node.asset.uri ? { url: node.asset.uri, preview: node.asset.uri } : {}),
         ...(node.asset.handle !== undefined ? { file: node.asset.handle } : {}),
-        ...(node.caption ? { caption: textChildren([{ kind: "text", text: node.caption }]) } : {}),
+        ...(node.preview !== undefined ? { preview: node.preview } : {}),
+        ...(node.captionContent !== undefined ? { caption: node.captionContent } : node.caption ? { caption: textChildren([{ kind: "text", text: node.caption }]) } : {}),
         children: [{ text: "" }],
       }, node.id, node.attributes)
     case "blockquote":
@@ -204,12 +211,13 @@ export function documentIrToPlateValue(ir: DocumentIr): Value {
 }
 
 function asJsonValue(value: unknown): IrJsonValue | undefined {
+  if (typeof value === "number" && !Number.isFinite(value)) return undefined
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value
   if (Array.isArray(value)) {
     const items = value.map(asJsonValue)
     return items.every((item): item is IrJsonValue => item !== undefined) ? items : undefined
   }
-  if (!isNodeRecord(value) || value instanceof Blob || value instanceof File) return undefined
+  if (!isNodeRecord(value) || (typeof Blob !== "undefined" && value instanceof Blob) || (typeof File !== "undefined" && value instanceof File)) return undefined
   const result: Record<string, IrJsonValue> = {}
   for (const [key, item] of Object.entries(value)) {
     const json = asJsonValue(item)
@@ -265,7 +273,7 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
     if (listStyle) return {
       kind: "list-item",
       id,
-      ordered: listStyle !== "disc",
+      ordered: !["disc", "circle", "square", "todo", "none"].includes(listStyle),
       listStyleType: listStyle,
       indent: typeof node.indent === "number" ? node.indent : undefined,
       children,
@@ -280,7 +288,7 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
   }
   if (type === "code_block") {
     const lines = Array.isArray(node.children) ? node.children.map(documentNodeText) : [""]
-    return { kind: "code", id, language: typeof node.lang === "string" ? node.lang : "text", lines, attributes: nodeAttributes(node, CODE_KEYS) }
+    return { kind: "code", id, language: typeof node.lang === "string" ? node.lang : "text", lines, codeLines: children, attributes: nodeAttributes(node, CODE_KEYS) }
   }
   if (type === "equation" || type === "inline_equation") {
     return { kind: "equation", id, expression: typeof node.texExpression === "string" ? node.texExpression : "", inline: type === "inline_equation", attributes: nodeAttributes(node, EQUATION_KEYS) }
@@ -316,7 +324,7 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
   }
   if (type === "img") {
     const uri = firstNodeString(node, ["url", "imageUrl", "preview"])
-    return { kind: "image", id, asset: { ...(uri ? { uri } : {}), ...(node.file !== undefined ? { handle: node.file } : {}) }, ...(node.caption ? { caption: documentNodeText(node.caption) } : {}), attributes: nodeAttributes(node, IMAGE_KEYS) }
+    return { kind: "image", id, asset: { ...(uri ? { uri } : {}), ...(node.file !== undefined ? { handle: node.file } : {}) }, ...(node.caption !== undefined ? { caption: documentNodeText(node.caption), ...(Array.isArray(node.caption) ? { captionContent: asJsonValue(node.caption) } : {}) } : {}), ...(typeof node.preview === "string" ? { preview: node.preview } : {}), attributes: nodeAttributes(node, IMAGE_KEYS) }
   }
   if (type === "hr") return { kind: "horizontal-rule", id, attributes: nodeAttributes(node, ELEMENT_KEYS) }
   if (type === "pagebreak") return { kind: "page-break", id, attributes: nodeAttributes(node, ELEMENT_KEYS) }

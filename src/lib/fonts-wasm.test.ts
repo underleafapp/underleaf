@@ -50,7 +50,8 @@ async function compileSource(source: string): Promise<CompileOutcome> {
   const compiler = await $typst.getCompiler()
   await compiler.reset()
   const destFile = `/tmp/fonts-wasm-${Math.random().toString(36).slice(2)}.typ`
-  await compiler.addSource(destFile, source)
+  // Raw PDF hashes must compare glyph/layout content, not wall-clock metadata.
+  await compiler.addSource(destFile, `#set document(date: none)\n${source}`)
   const result = (await compiler.compile({
     mainFilePath: destFile,
     format: CompileFormatEnum.pdf,

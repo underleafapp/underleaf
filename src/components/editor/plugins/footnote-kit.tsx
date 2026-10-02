@@ -6,11 +6,20 @@ import {
   FootnoteReferencePlugin,
 } from '@platejs/footnote/react';
 
-import {
-  FootnoteDefinitionElement,
-  FootnoteInputElement,
-  FootnoteReferenceElement,
-} from '@/components/ui/footnote-node';
+import { lazyEditorElement } from '@/components/editor/lazy-element';
+
+const FootnoteDefinitionElement = lazyEditorElement(async () => {
+  const module = await import('@/components/ui/footnote-node');
+  return { default: module.FootnoteDefinitionElement };
+});
+const FootnoteInputElement = lazyEditorElement(async () => {
+  const module = await import('@/components/ui/footnote-node');
+  return { default: module.FootnoteInputElement };
+});
+const FootnoteReferenceElement = lazyEditorElement(async () => {
+  const module = await import('@/components/ui/footnote-node');
+  return { default: module.FootnoteReferenceElement };
+});
 
 export const FootnoteKit = [
   FootnoteInputPlugin.withComponent(FootnoteInputElement),

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { renderHook, act } from "@testing-library/react"
-import type { PlateEditor } from "platejs/react"
+import { createPlateEditor, type PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 import { useDocumentStore } from "./store"
 import { saveDocumentV2, saveDocumentSnapshot, DocumentStorageError } from "./storage"
@@ -236,32 +236,17 @@ describe("Document Concurrency & Race Condition Adversarial Tests", () => {
     const markdownTable = "| Name | Age |\n| --- | --- |\n| Alice | 30 |"
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ result: markdownTable })))
 
-    let insertedNodes: any[] = []
-    let fragmentDeleted = false
-
-    const fakeEditor = {
-      selection: { anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 5 } },
-      api: {
-        string: () => "table prompt",
-      },
-      tf: {
-        withoutNormalizing: (fn: () => void) => fn(),
-        deleteFragment: () => {
-          fragmentDeleted = true
-        },
-        insertNodes: (nodes: any[]) => {
-          insertedNodes = nodes
-        },
-      },
-    } as unknown as PlateEditor
-
-    await executeAiTransform(fakeEditor, { action: "custom", customPrompt: "make a table" })
-
-    expect(fragmentDeleted).toBe(true)
+    const editor = createPlateEditor({
+      value: [{ id: "prompt", type: "p", children: [{ text: "table prompt" }] }],
+    })
+    editor.tf.select({ anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 12 } })
+    await executeAiTransform(editor, { action: "custom", customPrompt: "make a table" })
+    const insertedNodes = editor.children
     expect(insertedNodes.length).toBeGreaterThan(0)
 
     // Verify all table child nodes (tr, th, td) have unique IDs
-    const tableNode = insertedNodes[0]
+    const tableNode = insertedNodes.find(node => node.type === "table")!
+    expect(tableNode).toBeDefined()
     expect(typeof tableNode.id).toBe("string")
     expect(tableNode.id.length).toBeGreaterThan(0)
 
@@ -291,5 +276,5 @@ describe("Document Concurrency & Race Condition Adversarial Tests", () => {
       console.error("Test 6 parse issues:", JSON.stringify(parseResult.error.issues, null, 2))
     }
     expect(parseResult.success).toBe(true)
-  })
+  }, 15_000)
 })

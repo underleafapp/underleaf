@@ -3,7 +3,8 @@
 import * as React from 'react';
 
 import { formatCodeBlock, isLangSupported } from '@platejs/code-block';
-import { BracesIcon, Check, CheckIcon, CopyIcon, PlayIcon } from "@/components/ui/icons";
+import { CodeBlockPlugin } from '@platejs/code-block/react';
+import { BracesIcon, Check, PlayIcon } from "@/components/ui/icons";
 import { type TCodeBlockElement, type TCodeSyntaxLeaf } from 'platejs';
 import {
   type PlateElementProps,
@@ -31,7 +32,7 @@ import {
   codeBlockLanguages,
   getCodeBlockLanguageLabel,
 } from '@/components/ui/code-block-languages';
-import { copyText } from '@/lib/clipboard';
+import { CodeCopyButton } from './code-copy-button';
 import { cn } from '@/lib/utils';
 import { isDesktop } from '@/lib/desktop-env';
 import { useCodeRun } from '@/components/code-run-context';
@@ -48,6 +49,18 @@ export function CodeBlockElement({
   ...props
 }: CodeBlockElementProps) {
   const { editor, element } = props;
+  const readOnly = useReadOnly();
+  React.useEffect(() => {
+    let active = true;
+    if (!editor.getOptions(CodeBlockPlugin).lowlight) {
+      void import('@/components/editor/plugins/lowlight').then(({ lowlight }) => {
+        if (!active || editor.getOptions(CodeBlockPlugin).lowlight) return;
+        editor.setOptions(CodeBlockPlugin, { lowlight });
+        editor.api.redecorate();
+      }).catch(() => { /* Keep source editable if the optional grammar chunk fails. */ });
+    }
+    return () => { active = false; };
+  }, [editor]);
   const runCode = useCodeRun();
   const draftId = useDocumentStore((state) => state.id);
   const code = codeBlockContent(element);
@@ -63,7 +76,7 @@ export function CodeBlockElement({
           className="absolute top-1.5 right-1.5 z-10 flex select-none items-center gap-0.5 rounded-md border border-border/50 bg-background/85 px-1 py-0.5 backdrop-blur-xs shadow-xs"
           contentEditable={false}
         >
-          {isLangSupported(element.lang) && (
+          {!readOnly && isLangSupported(element.lang) && (
             <Button
               size="icon"
               variant="ghost"
@@ -90,7 +103,7 @@ export function CodeBlockElement({
 
           <CodeBlockCombobox showLanguageLabel={showLanguageLabel} />
 
-          <CopyButton
+          <CodeCopyButton
             size="icon"
             variant="ghost"
             className="size-5.5 gap-1 text-muted-foreground text-xs"
@@ -203,41 +216,6 @@ function CodeBlockLanguageLabel({ lang }: { lang?: string | null }) {
     <span className="flex h-6 select-none items-center px-2 text-muted-foreground text-xs">
       {label}
     </span>
-  );
-}
-
-function CopyButton({
-  value,
-  ...props
-}: { value: (() => string) | string } & Omit<
-  React.ComponentProps<typeof Button>,
-  'value'
->) {
-  const [hasCopied, setHasCopied] = React.useState(false);
-
-  React.useEffect(() => {
-    setTimeout(() => {
-      setHasCopied(false);
-    }, 2000);
-  }, [hasCopied]);
-
-  return (
-    <Button
-      onClick={() => {
-        void copyText(
-          typeof value === 'function' ? value() : value
-        );
-        setHasCopied(true);
-      }}
-      {...props}
-    >
-      <span className="sr-only">Copy</span>
-      {hasCopied ? (
-        <CheckIcon className="!size-3" />
-      ) : (
-        <CopyIcon className="!size-3" />
-      )}
-    </Button>
   );
 }
 

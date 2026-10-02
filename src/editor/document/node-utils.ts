@@ -120,3 +120,23 @@ export function cloneTreeWithFreshIds(
 
   return result
 }
+
+/** Allocate incoming element and leaf identities without rewriting opaque metadata. */
+export function freshenFragmentIds<T>(value: T, existingIds: Iterable<string>): T {
+  const used = new Set(existingIds)
+  const visit = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(visit)
+    if (!isNodeRecord(node)) return node
+    if (typeof node.text === 'string') {
+      if (typeof node.id !== 'string') return node
+      const id = uniqueNodeId(used)
+      used.add(id)
+      return { ...node, id }
+    }
+    if (!nodeType(node) || !Array.isArray(node.children)) return node
+    const id = uniqueNodeId(used)
+    used.add(id)
+    return { ...node, id, children: node.children.map(visit) }
+  }
+  return visit(value) as T
+}

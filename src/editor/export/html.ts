@@ -1,7 +1,8 @@
 import type { Value } from "platejs"
 
 import { deserializeHtml } from "@platejs/core"
-import { serializeHtml } from "platejs/static"
+import { PlateStatic } from "platejs/static"
+import { createElement } from 'react'
 
 import { isNodeRecord, nodeId, nodeType, uniqueNodeId } from "@/editor/document/node-utils"
 import { createEditorCodecContext } from "./editor-codec-context"
@@ -205,12 +206,11 @@ export interface PlateToHtmlOptions {
 export async function plateToHtml(value: Value, options?: PlateToHtmlOptions): Promise<string> {
   const transformedValue = options?.variables ? applyVariablesToValue(value, options.variables) : value
   const editor = createHtmlEditor(canonicalizeForCodec(transformedValue))
-  const html = await serializeHtml(editor, {
-    stripClassNames: true,
-    preserveClassNames: [],
-    stripDataAttributes: true,
-  })
-  return html.replace(/ data-slate-[a-z-]+="[^"]*"/g, "")
+  // Plate's serializer globally decodes React's escaped markup. That turns
+  // literal source into HTML and breaks quoted attributes before stripping.
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const html = renderToStaticMarkup(createElement(PlateStatic, { editor }))
+  return html.replace(/ class="[^"]*"/g, '').replace(/ data-(?:slate-[a-z-]+|testid)="[^"]*"/g, '')
 }
 
 import { ensureContentIds } from "@underleaf/document-core"

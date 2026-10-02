@@ -43,7 +43,9 @@ export const EDITOR_FEATURE_DESCRIPTORS = Object.freeze([
   { id: "dnd", interactiveOnly: true },
   { id: "exit-break", interactiveOnly: true },
   { id: "trailing-block", interactiveOnly: true },
-  { id: "markdown" },
+  // Clipboard conversion loads the shared codec on demand. A synchronous
+  // Markdown parser on the interactive surface duplicates that ownership.
+  { id: "markdown", staticOnly: true },
   { id: "footnote" },
   { id: "floating-toolbar", interactiveOnly: true },
 ] as const satisfies readonly EditorFeatureDescriptor[])

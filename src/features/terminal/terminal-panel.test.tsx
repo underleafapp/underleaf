@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, waitFor, act } from "@testing-library/react"
-import { TerminalPanel, parseRunResult, type RunState } from "./terminal-panel"
+import { TerminalPanel } from "./terminal-panel"
+import { parseRunResult, type RunState } from "./run-result"
 
-const { invokeMock, onMock, terminalInstances, desktopMock } = vi.hoisted(() => ({
+const { invokeMock, onMock, terminalInstances, desktopMock, themeState } = vi.hoisted(() => ({
+  themeState: { resolvedTheme: 'light' },
   invokeMock: vi.fn().mockResolvedValue(undefined),
   onMock: vi.fn<(channel: string, callback: (payload: unknown) => void) => (() => void)>(() => () => {}),
   terminalInstances: [] as Array<{
@@ -44,7 +46,7 @@ vi.mock("@/lib/desktop-bridge", () => ({
 }))
 
 vi.mock("@/lib/theme-provider", () => ({
-  useTheme: () => ({ theme: "light", resolvedTheme: "light", setTheme: vi.fn() }),
+  useTheme: () => ({ theme: themeState.resolvedTheme, resolvedTheme: themeState.resolvedTheme, setTheme: vi.fn() }),
 }))
 
 vi.mock("@/lib/client-logger", () => ({
@@ -133,9 +135,30 @@ describe("parseRunResult", () => {
 })
 
 describe("TerminalPanel", () => {
+  it("replays a completed run when the terminal first mounts", async () => {
+    const result = parseRunResult(runResultPayload({ stdout: 'completed before loading\n' }))!
+    renderPanel({ runState: { draftId: 'draft-1', blockId: 'b1', runId: 'run-1', command: 'python3 blk.py', status: 'done', result } })
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('start_terminal'))
+    expect(terminalInstances[0].write).toHaveBeenCalledWith('completed before loading\n')
+    expect(terminalInstances[0].write).toHaveBeenCalledWith('\r\n\x1b[90m→ exit 0 in 0.1s\x1b[0m\r\n')
+  })
+
+  it("preserves the terminal buffer and process when switching themes", async () => {
+    themeState.resolvedTheme = 'light'
+    const view = renderPanel()
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('start_terminal'))
+    const term = terminalInstances[0]
+    themeState.resolvedTheme = 'dark'
+    view.rerender(<TerminalPanel visible runState={null} onKillRun={noop} onInsertOutput={noop} onInsertFigures={noop} onDismissResult={noop} />)
+    expect(terminalInstances).toHaveLength(1)
+    expect(term.dispose).not.toHaveBeenCalled()
+    expect(term.options.theme).toMatchObject({ background: '#0d0d0d' })
+    themeState.resolvedTheme = 'light'
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     terminalInstances.length = 0
+    themeState.resolvedTheme = 'light'
   })
 
   it("starts the backend terminal and syncs the initial size on mount", async () => {

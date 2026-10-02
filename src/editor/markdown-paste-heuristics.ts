@@ -5,6 +5,7 @@ import remarkParse from "remark-parse"
 import { unified } from "unified"
 import { CONTINUE, EXIT, visit } from "unist-util-visit"
 import type { Node } from "unist"
+import { mapMarkdownProse, maskMarkdownCode } from "./markdown-syntax"
 
 /**
  * Parse clipboard Markdown with the same syntax families as the editor's
@@ -26,7 +27,7 @@ const fallbackMarkdownParser = unified()
   .use(remarkGfm)
   .use(remarkMath)
 
-const ALLOWED_EXTENSION_TAG = /^(?:callout|underleaf-[a-z0-9-]+)$/i
+const ALLOWED_EXTENSION_TAG = /^(?:callout|underleaf-(?:mermaid|drawing|barchart|toggle|pagebreak))$/
 const MDX_RECOVERY_HAZARD = /<[^>\r\n]*[./][^>\r\n]*>/
 const LATEX_BOX_COMMAND = /\\(?:boxed|fbox)\s*\{/g
 const LATEX_DUPLICATE_COMMAND = /\\(?:to|rightarrow|leftarrow|Rightarrow|Leftarrow|leftrightarrow|epsilon|varepsilon|in|notin|leq|geq|neq|ne|mid|vert|frac|sqrt|sum|int|cup|cap|subset|subseteq|supset|supseteq|approx|times|cdot|pm|text)\b/g
@@ -43,6 +44,7 @@ const STRUCTURAL_NODES = new Set([
 
 interface AstNode extends Node {
   name?: unknown
+  attributes?: Array<{ type: string; value?: unknown }>
 }
 
 function parseMarkdown(markdown: string): AstNode | null {
@@ -127,7 +129,8 @@ export function isClearlyStructuredMarkdown(markdown: string): boolean {
  * JSX is the serialized Underleaf extension set used by our Markdown codec.
  */
 export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
-  if (hasLikelyMdxEsm(markdown)) return true
+  const prose = maskMarkdownCode(markdown)
+  if (hasLikelyMdxEsm(prose)) return true
 
   // Invalid JavaScript-like prose (for example, "import raw materials") is
   // rejected by remark-mdx's Acorn parser. Re-parse it as plain Markdown so
@@ -139,7 +142,7 @@ export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
   } catch {
     mdxParseFailed = true
   }
-  if (mdxParseFailed && (hasLikelyUnfinishedJsx(markdown) || hasUnclosedMdxExpression(markdown))) return true
+  if (mdxParseFailed && (hasLikelyUnfinishedJsx(prose) || hasUnclosedMdxExpression(prose))) return true
 
   const tree = parseMarkdown(markdown)
   if (!tree) return true
@@ -156,7 +159,8 @@ export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
       return EXIT
     }
     if (astNode.type === "mdxJsxFlowElement" || astNode.type === "mdxJsxTextElement") {
-      if (!isAllowedExtension(astNode)) {
+      if (!isAllowedExtension(astNode) || astNode.attributes?.some(attribute =>
+        attribute.type !== "mdxJsxAttribute" || (attribute.value !== null && typeof attribute.value === "object"))) {
         unsafe = true
         return EXIT
       }
@@ -173,7 +177,7 @@ export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
  * fenced code block containing the same text is safe to parse structurally.
  */
 export function hasLikelyMarkdownRecoveryHazard(markdown: string): boolean {
-  return MDX_RECOVERY_HAZARD.test(markdown) && !/<(?:https?|mailto):/i.test(markdown)
+  return MDX_RECOVERY_HAZARD.test(maskMarkdownCode(markdown).replace(/<(?:https?|mailto):[^>]*>/gi, ""))
 }
 
 function findBalancedBrace(text: string, openBrace: number): number {
@@ -336,7 +340,7 @@ export function normalizePastedMathArtifacts(text: string): string {
         LATEX_BOX_COMMAND.lastIndex = cursor
         continue
       }
-      const prefixStart = start - prefixMatch![0].length
+      const prefixStart = start - prefix.length
 
       output += segment.slice(cursor, prefixStart)
       output += `$${expression}$`
@@ -346,23 +350,5 @@ export function normalizePastedMathArtifacts(text: string): string {
     return normalizeDuplicatedLatexMath(normalizeDuplicatedFractionMath(output + segment.slice(cursor)))
   }
 
-  // Markdown code is intentionally opaque. This simple fence/token split
-  // covers both fenced code blocks and inline code without trying to parse or
-  // rewrite programming-language contents.
-  const protectedParts = text.split(/(`{1,}|~{3,})/g)
-  let inCode = false
-  let delimiter = ""
-  return protectedParts.map((part) => {
-    if (/^`{1,}$/.test(part) || /^~{3,}$/.test(part)) {
-      if (!inCode) {
-        inCode = true
-        delimiter = part
-      } else if (part === delimiter || (delimiter.startsWith("~") && /^~{3,}$/.test(part))) {
-        inCode = false
-        delimiter = ""
-      }
-      return part
-    }
-    return inCode ? part : normalizeSegment(part)
-  }).join("")
+  return mapMarkdownProse(text, normalizeSegment)
 }

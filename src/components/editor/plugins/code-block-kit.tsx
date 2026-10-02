@@ -11,13 +11,13 @@ import {
   CodeLineElement,
   CodeSyntaxLeaf,
 } from '@/components/ui/code-block-node';
-import { lowlight } from './lowlight';
 
 export const CodeBlockKit = [
   CodeBlockPlugin.configure({
     inputRules: [CodeBlockRules.markdown({ on: 'match' })],
     node: { component: CodeBlockElement },
-    options: { defaultLanguage: 'auto', lowlight },
+    // The code element loads grammars on its first render and redecorates.
+    options: { defaultLanguage: 'auto' },
     shortcuts: { toggle: { keys: 'mod+alt+8' } },
   }),
   CodeLinePlugin.withComponent(CodeLineElement),

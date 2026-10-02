@@ -8,7 +8,8 @@ import TextareaAutosize, {
 import type { TEquationElement } from 'platejs';
 import type { PlateElementProps } from 'platejs/react';
 
-import { useEquationElement, useEquationInput } from '@platejs/math/react';
+import { useEquationInput } from '@platejs/math/react';
+import { useEquationPreview } from './use-equation-preview';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { CornerDownLeftIcon, RadicalIcon } from "@/components/ui/icons";
 import {
@@ -38,31 +39,13 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
     typeof props.element.texExpression === 'string'
       ? props.element.texExpression
       : '';
-  const element =
-    texExpression === props.element.texExpression
-      ? props.element
-      : { ...props.element, texExpression };
   const lineBreakBadge = (
     props as PlateElementProps<TEquationElement> & {
       lineBreakBadge?: React.ReactNode;
     }
   ).lineBreakBadge;
 
-  useEquationElement({
-    element,
-    katexRef,
-    options: {
-      displayMode: true,
-      errorColor: '#cc0000',
-      fleqn: false,
-      leqno: false,
-      macros: { '\\f': '#1f(#2)' },
-      output: 'htmlAndMathml',
-      strict: 'warn',
-      throwOnError: false,
-      trust: false,
-    },
-  });
+  useEquationPreview(katexRef, texExpression, true);
 
   return (
     <PlateElement className="my-1" {...props}>
@@ -113,10 +96,6 @@ export function InlineEquationElement(
     typeof props.element.texExpression === 'string'
       ? props.element.texExpression
       : '';
-  const element =
-    texExpression === props.element.texExpression
-      ? props.element
-      : { ...props.element, texExpression };
   const katexRef = React.useRef<HTMLDivElement | null>(null);
   const selected = useSelected();
   const isCollapsed = useEditorSelector(
@@ -132,32 +111,19 @@ export function InlineEquationElement(
     }
   }, [selected, isCollapsed]);
 
-  useEquationElement({
-    element,
-    katexRef,
-    options: {
-      displayMode: true,
-      errorColor: '#cc0000',
-      fleqn: false,
-      leqno: false,
-      macros: { '\\f': '#1f(#2)' },
-      output: 'htmlAndMathml',
-      strict: 'warn',
-      throwOnError: false,
-      trust: false,
-    },
-  });
+  useEquationPreview(katexRef, texExpression, false);
 
   return (
     <PlateElement
       {...props}
+      as="span"
       className={cn(
         'mx-1 inline-block select-none rounded-sm [&_.katex-display]:my-0!'
       )}
     >
       <Popover open={open} onOpenChange={setOpen} modal={false}>
         <PopoverTrigger asChild>
-          <div
+          <span
             className={cn(
               'after:-top-0.5 after:-left-1 after:absolute after:inset-0 after:z-1 after:h-[calc(100%)+4px] after:w-[calc(100%+8px)] after:rounded-sm after:content-[""]',
               'h-6',
@@ -182,7 +148,7 @@ export function InlineEquationElement(
                 New equation
               </span>
             )}
-          </div>
+          </span>
         </PopoverTrigger>
 
         <EquationPopoverContent

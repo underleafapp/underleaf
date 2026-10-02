@@ -1,4 +1,4 @@
-import imageCompression from "browser-image-compression"
+import type imageCompression from "browser-image-compression"
 export interface CropRect {
   x: number
   y: number
@@ -53,7 +53,8 @@ export async function compressImage(file: File, opts: CompressOptions): Promise<
   if (opts.format) options.fileType = opts.format
 
   try {
-    const compressed = await imageCompression(file, options)
+    const { default: compress } = await import('browser-image-compression')
+    const compressed = await compress(file, options)
     if (!opts.keepWhenLarger && compressed.size >= file.size) return file
     return compressed
   } catch (err) {

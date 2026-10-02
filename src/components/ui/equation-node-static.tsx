@@ -2,7 +2,8 @@
 import type { TEquationElement } from 'platejs';
 import type { SlateElementProps } from 'platejs/static';
 
-import { getEquationHtml } from '@platejs/math';
+import katex from 'katex';
+import { equationRenderOptions } from './equation-render-options';
 import { RadicalIcon } from "@/components/ui/icons";
 import { SlateElement } from 'platejs/static';
 
@@ -17,26 +18,9 @@ export function EquationElementStatic(
     typeof props.element.texExpression === 'string'
       ? props.element.texExpression
       : '';
-  const element =
-    texExpression === props.element.texExpression
-      ? props.element
-      : { ...props.element, texExpression };
   const captionText = mediaCaptionText((props.element as TEquationElement & { caption?: unknown }).caption);
 
-  const html = getEquationHtml({
-    element,
-    options: {
-      displayMode: true,
-      errorColor: '#cc0000',
-      fleqn: false,
-      leqno: false,
-      macros: { '\\f': '#1f(#2)' },
-      output: 'htmlAndMathml',
-      strict: 'warn',
-      throwOnError: false,
-      trust: false,
-    },
-  });
+  const html = katex.renderToString(texExpression, equationRenderOptions(true));
 
   return (
     <SlateElement className="my-1" {...props}>
@@ -72,31 +56,15 @@ export function InlineEquationElementStatic(
     typeof props.element.texExpression === 'string'
       ? props.element.texExpression
       : '';
-  const element =
-    texExpression === props.element.texExpression
-      ? props.element
-      : { ...props.element, texExpression };
-  const html = getEquationHtml({
-    element,
-    options: {
-      displayMode: true,
-      errorColor: '#cc0000',
-      fleqn: false,
-      leqno: false,
-      macros: { '\\f': '#1f(#2)' },
-      output: 'htmlAndMathml',
-      strict: 'warn',
-      throwOnError: false,
-      trust: false,
-    },
-  });
+  const html = katex.renderToString(texExpression, equationRenderOptions(false));
 
   return (
     <SlateElement
       {...props}
+      as="span"
       className="inline-block select-none rounded-sm [&_.katex-display]:my-0"
     >
-      <div
+      <span
         className={cn(
           'after:-top-0.5 after:-left-1 after:absolute after:inset-0 after:z-1 after:h-[calc(100%)+4px] after:w-[calc(100%+8px)] after:rounded-sm after:content-[""]',
           'h-6',
@@ -112,7 +80,7 @@ export function InlineEquationElementStatic(
           )}
           dangerouslySetInnerHTML={{ __html: html }}
         />
-      </div>
+      </span>
       {props.children}
     </SlateElement>
   );

@@ -16,6 +16,7 @@ import remarkEmoji from 'remark-emoji';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import type { Plugin } from 'unified';
+import { editorMarkdownRules } from '@/editor/markdown-rules';
 import { isNodeRecord } from '@/editor/document/node-utils';
 
 interface MarkdownExpressionNode {
@@ -43,6 +44,7 @@ function parseCalloutAttributes(attributes: MdMdxJsxFlowElement['attributes']): 
 }
 
 const markdownRules = {
+  ...editorMarkdownRules,
   mdxTextExpression: {
     deserialize: (node: MarkdownExpressionNode) => ({ text: `{${node.value ?? ''}}` }),
   },
@@ -55,8 +57,8 @@ const markdownRules = {
       deco: MdDecoration,
       options: DeserializeMdOptions,
     ) => ({
-      type: 'callout',
       ...parseCalloutAttributes(node.attributes),
+      type: 'callout',
       children: convertChildrenDeserialize(node.children, deco, options),
     }),
   },
