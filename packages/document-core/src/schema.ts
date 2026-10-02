@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
+import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
 
 export const CURRENT_DOCUMENT_VERSION = 2 as const
 export const CURRENT_DOCUMENT_SCHEMA_REVISION = 2 as const
@@ -72,6 +73,8 @@ const PLATE_NODE_SCHEMA: z.ZodType<unknown> = z.lazy(() => z.union([
 ]))
 
 export const CONTENT_SCHEMA = z.preprocess((value, ctx) => {
+  const integrity = documentIntegrityIssues(value)
+  if (integrity.length) { for (const issue of integrity) ctx.addIssue({ code: z.ZodIssueCode.custom, ...issue }); return z.NEVER }
   const bounds = firstTreeIssue(value)
   if (bounds) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: [], message: bounds.message }); return z.NEVER }
   return value
@@ -89,10 +92,14 @@ export const CONTENT_SCHEMA = z.preprocess((value, ctx) => {
 }))
 export type DocumentContent = z.infer<typeof CONTENT_SCHEMA>
 
-export const DOCUMENT_SNAPSHOT_DATA_SCHEMA = z.object({ content: CONTENT_SCHEMA, title: z.string().max(DOCUMENT_POLICY.maxTitleCharacters), publishing: PUBLISHING_SCHEMA, variables: z.array(VARIABLE_SCHEMA) })
+export const DOCUMENT_SNAPSHOT_DATA_SCHEMA = z.object({ content: CONTENT_SCHEMA, title: z.string().max(DOCUMENT_POLICY.maxTitleCharacters), publishing: PUBLISHING_SCHEMA, variables: z.array(VARIABLE_SCHEMA) }).superRefine((data, ctx) => {
+  for (const issue of documentIntegrityIssues(data)) ctx.addIssue({ code: z.ZodIssueCode.custom, ...issue })
+})
 export const UNDERLEAF_DOCUMENT_SCHEMA = z.object({
   version: z.literal(CURRENT_DOCUMENT_VERSION), schemaRevision: z.literal(CURRENT_DOCUMENT_SCHEMA_REVISION), id: z.string().min(1),
   title: z.string().max(DOCUMENT_POLICY.maxTitleCharacters), content: CONTENT_SCHEMA, variables: z.array(VARIABLE_SCHEMA).default([]),
   publishing: PUBLISHING_SCHEMA.default({}), createdAt: z.string(), updatedAt: z.string(),
+}).superRefine((document, ctx) => {
+  for (const issue of documentIntegrityIssues(document)) ctx.addIssue({ code: z.ZodIssueCode.custom, ...issue })
 })
 export type UnderleafDocument = z.infer<typeof UNDERLEAF_DOCUMENT_SCHEMA>

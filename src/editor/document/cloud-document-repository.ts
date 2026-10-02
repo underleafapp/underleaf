@@ -7,6 +7,7 @@ import { KeyedOperationQueue } from "./operation-queue"
 import { CloudSnapshotRepository, type SnapshotRepository } from "./snapshot-repository"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "./schema"
 import { mapDraftMeta } from "./draft-meta"
+import { detachDocumentData } from "@underleaf/contracts/document-integrity"
 
 const MAX_DOCUMENT_BODY_BYTES = 60_000
 
@@ -16,9 +17,9 @@ function parseCloudDocument(body: Record<string, unknown>, id: string): LoadDocu
   // The storage boundary accepts only the canonical persisted shape. Legacy
   // rewrites belong in an explicit offline migration tool, never in a read.
   const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(body)
-  if (!parsed.success) {
+  if (!parsed.success || parsed.data.id !== id) {
     logger.warn(`[document/repository] invalid V2 document payload for ${id}`, {
-      issues: parsed.error.issues.slice(0, 5),
+      issues: parsed.success ? ["Document identity mismatch"] : parsed.error.issues.slice(0, 5),
     })
     return { ok: false, reason: "invalid" }
   }
@@ -65,6 +66,7 @@ export class CloudDocumentRepository implements DocumentRepository {
         if (error instanceof ApiError && (error.status === 415 || error.code === "UNSUPPORTED_LEGACY_FORMAT")) {
           return { ok: false, reason: "legacy-format" }
         }
+        if (error instanceof ApiError && error.code === "CORRUPT_DOCUMENT") return { ok: false, reason: "invalid" }
         lastError = error
       }
     }
@@ -83,7 +85,7 @@ export class CloudDocumentRepository implements DocumentRepository {
 
     // Capture a detached value before entering the queue.  Plate can mutate
     // the source object while an older save is in flight.
-    const snapshotData = parsed.data
+    const snapshotData = detachDocumentData(parsed.data)
     const mutationId = options.mutationId ?? crypto.randomUUID()
     return this.saves.enqueue(document.id, async (signal) => {
       if (signal.aborted) throw new DOMException("Document save aborted", "AbortError")
@@ -122,13 +124,7 @@ export class CloudDocumentRepository implements DocumentRepository {
   }
 
   async listMetas(options: DraftMetaListOptions = {}): Promise<DraftMeta[]> {
-    let data: { drafts: unknown[] }
-    try {
-      data = await this.api.list(options)
-    } catch (error) {
-      if (error instanceof ApiError) return []
-      throw error
-    }
+    const data = await this.api.list(options)
     return (data.drafts ?? [])
       .map(mapDraftMeta)
       .filter((draft): draft is DraftMeta => draft !== null)

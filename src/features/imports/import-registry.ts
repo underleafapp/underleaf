@@ -14,7 +14,7 @@ import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-m
 import { genDraftId } from "@/lib/utils"
 import { EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { validateImageFile } from "@/lib/validation"
-import { assetService } from "@/lib/asset-service"
+import { blobDataUrl, embedTransientDocumentAssets, embedOwnedDocumentAssets } from "@/lib/durable-document-assets"
 import { assertImageDecodable } from "@/lib/image-compression"
 
 export type ImportKind = "underleaf" | "markdown" | "html" | "pdf" | "docx" | "code" | "image" | "text"
@@ -117,7 +117,7 @@ const registry: readonly ImportConverter[] = [
       const json = validation.data
       return {
         format: "underleaf",
-        document: { ...json, id: draftId, createdAt: json.createdAt || toIsoTimestamp(), updatedAt: toIsoTimestamp() },
+        document: { ...json, content: await embedOwnedDocumentAssets(json.content), id: draftId, createdAt: json.createdAt || toIsoTimestamp(), updatedAt: toIsoTimestamp() },
       }
     },
   },
@@ -223,8 +223,8 @@ const registry: readonly ImportConverter[] = [
       if (validationError) throw new Error(validationError)
       await assertImageDecodable(file)
       const blockId = crypto.randomUUID()
-      const result = await assetService.upload(blockId, file, { type: "draft-image", draftId, compress: true })
-      const content = [{ id: blockId, type: "img", url: result.url, children: [{ text: "" }] }]
+      const url = await blobDataUrl(file)
+      const content = [{ id: blockId, type: "img", url, children: [{ text: "" }] }]
       return { format: "image", document: draftFor(draftId, titleFor(file), content as UnderleafDocument["content"]) }
     },
   },
@@ -265,6 +265,7 @@ export async function importFileWithRegistry(file: File, options: ImportRegistry
     return prepared
   }
 
+  await embedTransientDocumentAssets(prepared.document.content)
   const saved = options.desktop
     ? await saveLocalDocumentV2(prepared.document)
     : await saveDocumentV2(prepared.document)

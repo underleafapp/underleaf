@@ -37,13 +37,22 @@ describe("importSidebarFile", () => {
     mocks.deleteLocalDocumentV2.mockResolvedValue(undefined)
   })
 
-  it("rolls back the actual desktop file when post-save materialization fails", async () => {
+  it("commits finalized content once without post-save materialization or rollback", async () => {
     mocks.materializeImportedPlateImages.mockRejectedValue(new Error("materialization failed"))
 
     await expect(importSidebarFile(new File(["pdf"], "report.pdf"), { desktop: true }))
-      .rejects.toThrow("materialization failed")
+      .resolves.toBe("/documents/report.underleaf")
 
-    expect(mocks.deleteLocalDocumentV2).toHaveBeenCalledWith("/documents/report.underleaf")
+    expect(mocks.saveLocalDocumentV2).toHaveBeenCalledOnce()
+    expect(mocks.materializeImportedPlateImages).not.toHaveBeenCalled()
+    expect(mocks.deleteLocalDocumentV2).not.toHaveBeenCalled()
+    expect(mocks.releaseImportPreviews).toHaveBeenCalledOnce()
+  })
+
+  it("does not delete an unacknowledged import and releases its previews", async () => {
+    mocks.saveLocalDocumentV2.mockRejectedValueOnce(new Error("disk full"))
+    await expect(importSidebarFile(new File(["pdf"], "report.pdf"), { desktop: true })).rejects.toThrow("disk full")
+    expect(mocks.deleteLocalDocumentV2).not.toHaveBeenCalled()
     expect(mocks.releaseImportPreviews).toHaveBeenCalledOnce()
   })
 })

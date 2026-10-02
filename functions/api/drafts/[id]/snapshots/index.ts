@@ -7,6 +7,7 @@ import type { ApiEnv } from "../../../types/environment"
 import { getLogger } from "../../../types/context"
 import type { Logger } from "../../../utils/logger"
 import { decodePathSegment } from "../../../utils/request"
+import { canonicalJson } from "../../../utils/canonical-json"
 
 type Env = ApiEnv
 
@@ -72,7 +73,7 @@ export async function handleSnapshotList(
         const item: Record<string, unknown> = {
           id: r.id,
           draftId: r.draft_id,
-          timestamp: r.timestamp * 1000,
+          timestamp: r.timestamp < 100_000_000_000 ? r.timestamp * 1000 : r.timestamp,
           title: r.title,
           nodeCount: r.node_count,
           type: r.type,
@@ -153,23 +154,13 @@ export async function handleSnapshotSave(
       return json({ error: "Snapshot data exceeds " + (MAX_SNAPSHOT_DATA / 1024 / 1024) + " MB limit", code: "SNAPSHOT_LIMIT_EXCEEDED" }, 400, cors)
     }
 
-    const now = Math.floor(Date.now() / 1000)
+    const now = Date.now()
 
     const write = await env.DB.prepare(
       `INSERT INTO version_snapshots (id, user_id, draft_id, timestamp, title, node_count, type,
         agent_session_id, agent_turn_index, parent_snapshot_id, label, data, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, id) DO UPDATE SET
-         timestamp = excluded.timestamp,
-         title = excluded.title,
-         node_count = excluded.node_count,
-         type = excluded.type,
-         agent_session_id = excluded.agent_session_id,
-         agent_turn_index = excluded.agent_turn_index,
-         parent_snapshot_id = excluded.parent_snapshot_id,
-         label = excluded.label,
-         data = excluded.data
-       WHERE version_snapshots.draft_id = excluded.draft_id`
+       ON CONFLICT (user_id, id) DO NOTHING`
     ).bind(
       body.id,
       userId,
@@ -192,12 +183,16 @@ export async function handleSnapshotSave(
     const changes = (write as { meta?: { changes?: number } }).meta?.changes
     if (changes === 0) {
       const existing = await env.DB.prepare(
-        "SELECT draft_id FROM version_snapshots WHERE user_id = ? AND id = ?",
-      ).bind(userId, body.id).first<{ draft_id: string }>()
-      if (existing && existing.draft_id === draftId) {
+        "SELECT draft_id, data, type, label, agent_session_id, agent_turn_index, parent_snapshot_id FROM version_snapshots WHERE user_id = ? AND id = ?",
+      ).bind(userId, body.id).first<SnapshotRow>()
+      if (existing && existing.draft_id === draftId && canonicalJson(JSON.parse(existing.data)) === canonicalJson(snapshotValidation.data)
+        && existing.type === (body.type === "manual_save" ? "manual_save" : "auto_save")
+        && existing.label === (label || null) && existing.agent_session_id === (agentSessionId || null)
+        && existing.agent_turn_index === (typeof agentTurnIndex === "number" ? agentTurnIndex : null)
+        && existing.parent_snapshot_id === (parentSnapshotId || null)) {
         return json({ success: true, id: body.id, replayed: true }, 200, cors)
       }
-      return json({ error: "Snapshot id already belongs to another draft", code: "SNAPSHOT_ID_CONFLICT" }, 409, cors)
+      return json({ error: "Snapshot ids are immutable", code: "SNAPSHOT_ID_CONFLICT" }, 409, cors)
     }
 
     // Prune old snapshots so a single draft can never accumulate unbounded rows

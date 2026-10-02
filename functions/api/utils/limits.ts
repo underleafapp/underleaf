@@ -1,10 +1,13 @@
 import { json } from "./response"
+import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 
 export const MAX_DOC_NODES = 500
 export const MAX_NODE_DATA = 256_000
+export const MAX_DRAFT_NODES = DOCUMENT_POLICY.maxNodes
+export const MAX_DRAFT_NODE_DATA = DOCUMENT_POLICY.maxDataBytes
 export const MAX_TITLE = 500
-export const MAX_DRAFT_BODY = 20 * 1024 * 1024
-export const MAX_SNAPSHOT_DATA = 2 * 1024 * 1024
+export const MAX_DRAFT_BODY = DOCUMENT_POLICY.maxRequestBytes
+export const MAX_SNAPSHOT_DATA = DOCUMENT_POLICY.maxDataBytes
 export const MAX_SNAPSHOTS_PER_DRAFT = 100
 export const MAX_SESSION_NODES = 500
 export const MAX_TEMPLATES = 100

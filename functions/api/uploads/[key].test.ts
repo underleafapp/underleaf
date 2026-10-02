@@ -97,10 +97,11 @@ function makeDb(insertChanges = 1, opts: { selectMissClientKeys?: string[]; inse
 }
 
 function mockBucket() {
+  const stored = new Map<string, { blob: Blob; metadata: Record<string, string> }>()
   return {
-    put: vi.fn().mockResolvedValue(undefined),
-    get: vi.fn().mockResolvedValue(null),
-    delete: vi.fn().mockResolvedValue(undefined),
+    put: vi.fn(async (key: string, blob: Blob, options: { httpMetadata: Record<string, string> }) => { stored.set(key, { blob, metadata: options.httpMetadata }) }),
+    get: vi.fn(async (key: string) => { const item = stored.get(key); return item ? { arrayBuffer: () => item.blob.arrayBuffer(), httpMetadata: item.metadata, body: item.blob.stream() } : null }),
+    delete: vi.fn(async (key: string) => { stored.delete(key) }),
   } as unknown as R2Bucket
 }
 
@@ -335,8 +336,24 @@ describe("PUT /api/uploads/:key", () => {
     expect(rows.size).toBe(1)
 
     const putCall = bucket.put as ReturnType<typeof vi.fn>
-    expect(putCall).toHaveBeenCalledTimes(2)
-    expect(putCall.mock.calls[0][0]).toBe(putCall.mock.calls[1][0])
+    expect(putCall).toHaveBeenCalledTimes(1)
+  })
+
+  it("rejects replacement bytes under an existing immutable upload key", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    const { db } = makeDb()
+    const bucket = mockBucket()
+    const env = { DB: db, DATA_BUCKET: bucket }
+    const headers = { "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1" }
+    const first = await onRequestPut(makeContext({ env, request: putRequest(headers) }))
+    expect(first.status).toBe(200)
+    const changed = new Request(`https://example.com/api/uploads/${CLIENT_KEY}`, {
+      method: "PUT", headers,
+      body: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]),
+    })
+    const second = await onRequestPut(makeContext({ env, request: changed }))
+    expect(second.status).toBe(409)
+    expect(bucket.put).toHaveBeenCalledTimes(1)
   })
 
   it("returns 500 and rolls back when the row insert fails with no competing row", async () => {
@@ -372,6 +389,8 @@ describe("PUT /api/uploads/:key", () => {
       created_at: Date.now(),
     })
 
+    await bucket.put(`drafts/u1/draft-1/images/${WINNER_KEY}`, await putRequest({ "Content-Type": "image/png" }).blob(), { httpMetadata: { contentType: "image/png" } })
+    vi.mocked(bucket.put).mockClear()
     const ctx = makeContext({
       env: { DB: db, DATA_BUCKET: bucket },
       request: putRequest({ "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1" }),
@@ -383,11 +402,10 @@ describe("PUT /api/uploads/:key", () => {
     expect(data.url).toBe(`/api/uploads/${WINNER_KEY}`)
 
     // Our just-written object is removed and the winner's object is
-    // overwritten with the latest content; no new row is created.
+    // preserved without another write; no new row is created.
     const putCall = bucket.put as ReturnType<typeof vi.fn>
     const deleteCall = bucket.delete as ReturnType<typeof vi.fn>
-    expect(putCall).toHaveBeenCalledTimes(2)
-    expect(putCall.mock.calls[1][0]).toBe(`drafts/u1/draft-1/images/${WINNER_KEY}`)
+    expect(putCall).toHaveBeenCalledTimes(1)
     expect(deleteCall).toHaveBeenCalledTimes(1)
     expect(deleteCall.mock.calls[0][0]).toBe(putCall.mock.calls[0][0])
     expect(deleteCall.mock.calls[0][0]).not.toBe(`drafts/u1/draft-1/images/${WINNER_KEY}`)

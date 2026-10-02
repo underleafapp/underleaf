@@ -371,3 +371,19 @@ CREATE TABLE IF NOT EXISTS desktop_auth_codes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_desktop_auth_codes_expiry ON desktop_auth_codes(expires_at);
+
+-- Permanent identities and transactionally recorded immutable commits.
+CREATE TABLE IF NOT EXISTS draft_tombstones (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  deleted_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS draft_commits (
+  object_key TEXT PRIMARY KEY,
+  draft_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  committed_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_draft_commits_latest
+  ON draft_commits(user_id, draft_id, version DESC);

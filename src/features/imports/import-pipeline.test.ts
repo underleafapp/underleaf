@@ -40,14 +40,14 @@ describe("ImportPipeline", () => {
     expect(progress).toEqual(["detect", "detect", "classify", "review"])
   })
 
-  it("commits a reviewed result with a V2 document and rolls back on upload failure", async () => {
+  it("does not create or delete a document when materialization fails", async () => {
     const saveLocal = vi.fn(async () => ({ version: 1, filePath: "/docs/report.underleaf" }))
     const materialize = vi.fn(async () => { throw new Error("upload failed") })
     const deleteLocal = vi.fn(async () => {})
     const pipeline = { source: "pdf" as const, file: new File(["pdf"], "report.pdf"), review: { source: "pdf" as const, file: new File(["pdf"], "report.pdf"), result, warnings: [], stats: result.stats ?? { itemCount: 1, pageCount: 1, nodeCount: 1, imageCount: 0, warningCount: 0 } } }
     await expect(commitImportReview(pipeline, result.items, { desktop: true, saveLocal, materialize, deleteLocal })).rejects.toThrow("upload failed")
-    expect(saveLocal).toHaveBeenCalledWith(expect.objectContaining({ version: 2, schemaRevision: 2 }))
-    expect(deleteLocal).toHaveBeenCalledWith("/docs/report.underleaf")
+    expect(saveLocal).not.toHaveBeenCalled()
+    expect(deleteLocal).not.toHaveBeenCalled()
     expect(vi.mocked(releaseImportPreviews)).toHaveBeenCalledOnce()
   })
 })

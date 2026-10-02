@@ -1,11 +1,11 @@
 import { describe, expect, it, beforeAll, beforeEach, vi } from "vitest"
 import { StrictMode } from "react"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 
 // The real createFileRoute requires an active router/generator context; other
 // route tests in this repo stub it the same way. The page component itself is
 // rendered for real, including platejs.
-const { navigateMock } = vi.hoisted(() => ({ navigateMock: vi.fn() }))
+const { navigateMock, blockerMock } = vi.hoisted(() => ({ navigateMock: vi.fn(), blockerMock: vi.fn() }))
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({
@@ -23,6 +23,7 @@ vi.mock("@tanstack/react-router", () => ({
   lazyRouteComponent: (fn: unknown) => fn,
   Link: (props: Record<string, unknown>) => <a {...props} />,
   useNavigate: () => navigateMock,
+  useBlocker: blockerMock,
   useLocation: () => ({ pathname: "/new", search: "?draft=test-1" }),
   redirect: () => undefined,
 }))
@@ -86,6 +87,7 @@ import { useDocumentStore } from "@/editor/document/store"
 import { DEFAULT_WORKSPACE_PANELS, useEditorUIStore } from "@/lib/editor-ui-store"
 import type { UnderleafDocument } from "@/editor/document/schema"
 import { Route } from "./new"
+import { registerDocumentSwitchFlush } from "@/editor/document/document-switch-lifecycle"
 
 function workspaceWithEditor() {
   return [
@@ -135,6 +137,7 @@ beforeAll(async () => {
 beforeEach(() => {
   window.history.replaceState({}, "", "/new?draft=test-1")
   navigateMock.mockReset()
+  blockerMock.mockClear()
   vi.spyOn(toast, "error").mockImplementation(() => "" as any)
   loadDocumentV2Mock.mockReset()
   loadDocumentV2Mock.mockResolvedValue({ ok: true, document: seededDocument(), cloudVersion: 3 })
@@ -171,6 +174,21 @@ function renderPage(strictMode = false) {
 }
 
 describe("/new route", () => {
+  it("blocks departure after failed saving while allowing session-only search changes", async () => {
+    renderPage()
+    await screen.findByText("Hello Plate-native /new")
+    const flush = vi.fn(async () => false)
+    const release = registerDocumentSwitchFlush("test-1", flush)
+    act(() => useDocumentStore.getState().touchContent())
+    const { shouldBlockFn, enableBeforeUnload } = blockerMock.mock.calls.at(-1)![0]
+    expect(enableBeforeUnload).toBe(false)
+    const current = { pathname: "/new", search: { draft: "test-1" } }
+    await expect(shouldBlockFn({ current, next: { pathname: "/", search: {} } })).resolves.toBe(true)
+    await expect(shouldBlockFn({ current, next: { pathname: "/new", search: { draft: "test-1", session: "chat" } } })).resolves.toBe(false)
+    expect(flush).toHaveBeenCalledOnce()
+    release()
+    act(() => useDocumentStore.getState().markSaved())
+  })
   describe("validateSearch", () => {
     const validateSearch = Route.options.validateSearch as (s: Record<string, unknown>) => unknown
 
@@ -221,19 +239,11 @@ describe("/new route", () => {
     expect(await screen.findByText("Unable to open document")).toBeInTheDocument()
   })
 
-  it("creates and persists a fresh document when the draft is not found", async () => {
+  it("does not replace a missing existing document with a blank draft", async () => {
     loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "not-found" })
     renderPage()
-    await screen.findByText("Untitled document")
-    await waitFor(() => {
-      expect(saveDocumentV2Mock).toHaveBeenCalledTimes(1)
-    })
-    const saved = saveDocumentV2Mock.mock.calls[0][0] as UnderleafDocument
-    expect(saved.version).toBe(2)
-    expect(saved.content[0]).toMatchObject({ type: "p" })
-    expect(typeof saved.id).toBe("string")
-    expect(loadDocumentV2Mock).toHaveBeenCalledWith("test-1", expect.objectContaining({ retryNotFound: true }))
-    expect(toast.error).toHaveBeenCalledWith("Document not found — opening a new document")
+    await screen.findByText("Unable to open document")
+    expect(saveDocumentV2Mock).not.toHaveBeenCalled()
   })
 
   it("creates and persists a fresh document without error toast when isNew is true", async () => {

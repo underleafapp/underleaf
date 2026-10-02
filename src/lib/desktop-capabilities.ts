@@ -32,7 +32,7 @@ export interface DesktopCapabilities {
     openDialog(): Promise<string | null>
     saveDialog(defaultName?: string): Promise<string | null>
     read(path: string): Promise<string>
-    write(path: string, data: string): Promise<void>
+    write(path: string, data: string, options?: { expectedContent?: string; exclusive?: boolean }): Promise<void>
     documentsDirectory(): Promise<string>
     list(path: string): Promise<string[]>
     createDirectory(path: string): Promise<void>
@@ -100,7 +100,7 @@ export function createDesktopCapabilities(transport: DesktopTransport): DesktopC
       openDialog: () => transport.invoke("open_file_dialog"),
       saveDialog: (defaultName) => transport.invoke("save_file_dialog", defaultName ? { defaultName } : undefined),
       read: (path) => transport.invoke("read_underleaf_file", { path }),
-      write: (path, data) => transport.invoke("write_underleaf_file", { path, data }),
+      write: (path, data, options) => transport.invoke("write_underleaf_file", { path, data, ...options }),
       documentsDirectory: () => transport.invoke("get_documents_dir"),
       list: (path) => transport.invoke("list_directory", { path }),
       createDirectory: (path) => transport.invoke("create_directory", { path }),

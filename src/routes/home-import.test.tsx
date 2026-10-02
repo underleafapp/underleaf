@@ -8,7 +8,6 @@ import {
   mockCompleteImportReview,
   mockImportDocument,
   mockIsDesktop,
-  mockMaterializeImportedPlateImages,
   mockNavigate,
   mockSaveLocalDocumentV2,
   mockToast,
@@ -61,10 +60,9 @@ describe("DocumentsPage PDF import", () => {
     expect(mockToast.error).not.toHaveBeenCalled()
   })
 
-  it("removes a newly saved desktop draft if imported image materialization fails", async () => {
+  it("preserves existing files when native import creation fails", async () => {
     mockIsDesktop.mockReturnValue(true)
-    mockSaveLocalDocumentV2.mockResolvedValue({ version: 1, filePath: "/tmp/failed-import.underleaf" })
-    mockMaterializeImportedPlateImages.mockRejectedValue(new Error("upload failed"))
+    mockSaveLocalDocumentV2.mockRejectedValue(new Error("create failed"))
     await renderHome()
     mockImportDocument.mockResolvedValue(sampleResult())
     const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
@@ -73,10 +71,11 @@ describe("DocumentsPage PDF import", () => {
     await waitFor(() => expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument())
     fireEvent.click(screen.getByText("Import as new draft"))
 
-    await waitFor(() => expect(mockDeleteLocalDocumentV2).toHaveBeenCalledWith("/tmp/failed-import.underleaf"))
+    await waitFor(() => expect(mockSaveLocalDocumentV2).toHaveBeenCalled())
+    expect(mockDeleteLocalDocumentV2).not.toHaveBeenCalled()
   })
 
-  it("rewrites the initial desktop draft instead of creating another file after materialization", async () => {
+  it("saves a finalized native import in one create", async () => {
     mockIsDesktop.mockReturnValue(true)
     mockSaveLocalDocumentV2.mockResolvedValue({ version: 1, filePath: "/tmp/imported-once.underleaf" })
     await renderHome()
@@ -87,10 +86,8 @@ describe("DocumentsPage PDF import", () => {
     await waitFor(() => expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument())
     fireEvent.click(screen.getByText("Import as new draft"))
 
-    await waitFor(() => expect(mockSaveLocalDocumentV2).toHaveBeenLastCalledWith(
-      expect.any(Object),
-      { filePath: "/tmp/imported-once.underleaf" },
-    ))
+    await waitFor(() => expect(mockSaveLocalDocumentV2).toHaveBeenCalledTimes(1))
+    expect(mockSaveLocalDocumentV2).toHaveBeenCalledWith(expect.any(Object))
   })
 
   it("keeps the review dialog open when saving the new draft fails", async () => {

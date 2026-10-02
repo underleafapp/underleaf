@@ -4,6 +4,7 @@ import { parseJsonBody } from "../utils/request"
 import { draftIdSchema } from "../utils/request-schemas"
 import type { AdminEnv, ApiEnv, ObjectStorageEnv } from "../types/environment"
 import { z } from "zod"
+import { isRecoverableDraftObject } from "../utils/draft-commits"
 
 type Env = ApiEnv & ObjectStorageEnv & AdminEnv
 const cleanupRequestSchema = z.object({ draftId: draftIdSchema })
@@ -30,12 +31,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const page = await context.env.DATA_BUCKET.list({ prefix, cursor, limit: 1000 })
     const now = Date.now()
     const GRACE_PERIOD_MS = 15 * 60 * 1000
-    const stale = page.objects
-      .filter((object) => object.key !== draft.object_key && (now - object.uploaded.getTime() > GRACE_PERIOD_MS))
-      .map((object) => object.key)
-    if (stale.length) {
-      await context.env.DATA_BUCKET.delete(stale)
-      deleted += stale.length
+    for (const object of page.objects) {
+      if (now - object.uploaded.getTime() <= GRACE_PERIOD_MS) continue
+      // Re-read per candidate. Committed immutable objects are recovery
+      // evidence and must never be classified as abandoned uploads.
+      if (await isRecoverableDraftObject(context.env, draftId, object.key)) continue
+      await context.env.DATA_BUCKET.delete(object.key)
+      deleted += 1
     }
     cursor = page.truncated ? page.cursor : undefined
   } while (cursor)

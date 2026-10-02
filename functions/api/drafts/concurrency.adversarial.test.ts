@@ -37,16 +37,23 @@ beforeEach(() => {
   vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "user-1" } } as any)
 })
 
+async function executeBatch(statements: any[]) {
+  const result = await statements[0].first()
+  if (result) for (const statement of statements.slice(1)) await statement.run()
+  return [{ results: result ? [result] : [] }, ...statements.slice(1).map(() => ({ results: [] }))]
+}
+
 describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
   it("Test 1: Canonical JSON stringify prevents false 409 IDEMPOTENCY_KEY_REUSE when keys are permuted", async () => {
     let savedReceiptHash: string | null = null
     let savedReceiptVersion: number = 2
 
     const db = {
+      batch: vi.fn(executeBatch),
       prepare: vi.fn((query: string) => ({
         bind: vi.fn((...args: unknown[]) => ({
           first: vi.fn(async () => {
-            if (query.includes("draft_save_receipts")) {
+            if (query.startsWith("SELECT request_hash")) {
               return savedReceiptHash
                 ? { request_hash: savedReceiptHash, version: savedReceiptVersion }
                 : null
@@ -62,13 +69,12 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
           run: vi.fn(async () => {
             if (query.includes("draft_save_receipts")) {
               savedReceiptHash = args[3] as string
-              savedReceiptVersion = args[4] as number
+              savedReceiptVersion = 3
             }
             return { meta: { changes: 1 } }
           }),
         })),
       })),
-      batch: vi.fn(async () => []),
     } as unknown as D1Database
 
     const bucket = {
@@ -131,6 +137,7 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
   it("Test 2: deleteDraftResources cleans up draft_save_receipts in D1 batch", async () => {
     const executedQueries: string[] = []
     const db = {
+      batch: vi.fn(executeBatch),
       prepare: vi.fn((query: string) => {
         executedQueries.push(query)
         return {
@@ -146,7 +153,6 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
           })),
         }
       }),
-      batch: vi.fn(async () => []),
     } as unknown as D1Database
 
     const bucket = {
@@ -168,6 +174,7 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
     }
 
     const db = {
+      batch: vi.fn(executeBatch),
       prepare: vi.fn((query: string) => ({
         bind: vi.fn(() => ({
           first: vi.fn(async () => {
@@ -206,14 +213,15 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
 
   it("Test 4: Snapshot upsert with changes === 0 returns 200 replay if ID belongs to same draft", async () => {
     const db = {
+      batch: vi.fn(executeBatch),
       prepare: vi.fn((query: string) => ({
         bind: vi.fn(() => ({
           first: vi.fn(async () => {
             if (query.includes("SELECT document_version FROM drafts")) {
               return { document_version: 2 }
             }
-            if (query.includes("SELECT draft_id FROM version_snapshots")) {
-              return { draft_id: "draft-snap-1" }
+            if (query.includes("SELECT draft_id, data, type")) {
+              return { draft_id: "draft-snap-1", data: JSON.stringify(snapshotPayload.data), type: "auto_save", label: null, agent_session_id: null, agent_turn_index: null, parent_snapshot_id: null }
             }
             return null
           }),
@@ -254,6 +262,7 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
 
   it("Test 5: PUT to a trashed draft is rejected with 400 DRAFT_TRASHED", async () => {
     const db = {
+      batch: vi.fn(executeBatch),
       prepare: vi.fn((query: string) => ({
         bind: vi.fn(() => ({
           first: vi.fn(async () => {
@@ -298,10 +307,11 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
 
   it("cleans an immutable R2 version when the D1 pointer write fails", async () => {
     const db = {
+      batch: vi.fn(executeBatch),
       prepare: vi.fn((query: string) => ({
         bind: vi.fn(() => ({
           first: vi.fn(async () => {
-            if (query.includes("draft_save_receipts")) return null
+            if (query.startsWith("SELECT request_hash")) return null
             if (query.includes("UPDATE drafts SET")) throw new Error("D1 unavailable")
             if (query.includes("object_key = ?")) return null
             if (query.includes("FROM drafts WHERE id = ?")) {
@@ -345,10 +355,11 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
     const acceptedUpdateComplete = new Promise<void>((resolve) => { releaseAcceptedUpdate = resolve })
 
     const db = {
+      batch: vi.fn(executeBatch),
       prepare: vi.fn((query: string) => ({
         bind: vi.fn((...args: unknown[]) => ({
           first: vi.fn(async () => {
-            if (query.includes("draft_save_receipts")) return receipt
+            if (query.startsWith("SELECT request_hash")) return receipt
             if (query.includes("SELECT id FROM drafts WHERE id = ? AND object_key = ?")) {
               return liveObjectKey === args[1] ? { id: draftId } : null
             }
@@ -372,7 +383,7 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
           }),
           run: vi.fn(async () => {
             if (query.includes("draft_save_receipts")) {
-              receipt = { request_hash: args[3] as string, version: args[4] as number }
+              receipt = { request_hash: args[3] as string, version: currentVersion }
             }
             return { meta: { changes: 1 } }
           }),

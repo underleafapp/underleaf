@@ -4,6 +4,8 @@ import { UploadError, uploadWithRetry } from '@/lib/upload-service';
 import { useUploadStore } from '@/lib/upload-store';
 import { useDocumentStore } from '@/editor/document/store';
 import { toast } from 'sonner';
+import { isDesktop } from '@/lib/desktop-env';
+import { blobDataUrl } from '@/lib/durable-document-assets';
 
 export interface UploadedFile {
   url: string
@@ -86,7 +88,9 @@ export function useUploadFile(uploadKey?: string): UseUploadFileResult {
     const draftId = useDocumentStore.getState().id
     const uploadType = draftId ? 'draft-image' : 'chat-image'
 
-    void uploadWithRetry(uploadId, file, {
+    const upload = isDesktop()
+      ? blobDataUrl(file, controller.signal).then(url => ({ url, contentType: file.type }))
+      : uploadWithRetry(crypto.randomUUID(), file, {
       type: uploadType,
       draftId: draftId || undefined,
       signal: controller.signal,
@@ -96,7 +100,8 @@ export function useUploadFile(uploadKey?: string): UseUploadFileResult {
         setUploadProgress(uploadId, pct)
         setProgress(pct)
       },
-    }).then((result) => {
+    })
+    void upload.then((result) => {
       if (!mountedRef.current || activeRequestIdRef.current !== requestId) return
       setProgress(100)
       setUploadedFile({

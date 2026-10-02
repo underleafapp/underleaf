@@ -321,7 +321,7 @@ describe("moveFile", () => {
     await expect(moveFile(ctx, {
       source: "/Documents/Underleaf/source.underleaf",
       destination: "/Documents/Underleaf/destination.underleaf",
-    })).rejects.toThrow("destination version sidecar already exists")
+    })).rejects.toThrow("destination already exists")
     expect(ctx.fs.readFileText).not.toHaveBeenCalled()
     expect(ctx.fs.writeFileTextExclusive).not.toHaveBeenCalled()
     expect(ctx.fs.unlink).not.toHaveBeenCalled()
@@ -347,10 +347,10 @@ describe("listDirectory", () => {
     ])
   })
 
-  it("returns an empty list when the directory cannot be read", async () => {
+  it("propagates directory failures instead of claiming paths are unused", async () => {
     const ctx = makeCtx()
     ctx.fs.listFileNames.mockRejectedValue(new Error("ENOENT"))
-    expect(await listDirectory(ctx, { path: "/Documents/Underleaf" })).toEqual([])
+    await expect(listDirectory(ctx, { path: "/Documents/Underleaf" })).rejects.toThrow()
   })
 })
 

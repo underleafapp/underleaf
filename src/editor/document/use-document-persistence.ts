@@ -12,6 +12,7 @@ import {
   CURRENT_DOCUMENT_SCHEMA_REVISION,
   toIsoTimestamp,
   type UnderleafDocument,
+  UNDERLEAF_DOCUMENT_SCHEMA,
 } from "./schema"
 import { useDocumentStore } from "./store"
 import {
@@ -34,6 +35,8 @@ import {
 } from "./autosave-state-machine"
 import type { DocumentPageLifecycleOptions } from "./use-document-page-lifecycle"
 import { createDocumentConflict } from "./document-conflict"
+import { awaitDocumentSaveBarrier } from "./document-save-barrier"
+import { detachDocumentData } from "@underleaf/contracts/document-integrity"
 
 export const CLOUD_SYNC_IDLE_MS = 3_000
 export const MAX_CLOUD_SYNC_INTERVAL_MS = 60_000
@@ -71,7 +74,7 @@ function failureKind(error: unknown): "retryable" | "offline" | "conflict" | "fa
     : error && typeof error === "object" && typeof (error as { status?: unknown }).status === "number"
       ? (error as { status: number }).status
       : undefined
-  if (status !== undefined && status < 500 && status !== 429) {
+  if (status !== undefined && status > 0 && status < 500 && status !== 429 && status !== 408) {
     return "fatal"
   }
   // Transport failures often surface as a TypeError (for example a dropped
@@ -99,6 +102,8 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
   const inFlightRef = useRef(false)
   const saveGenerationRef = useRef(0)
   const currentMutationIdRef = useRef<string>(crypto.randomUUID())
+  const retryDocumentRef = useRef<{ revision: number; document: UnderleafDocument; clientVersion?: number } | null>(null)
+  const pendingManualSnapshotRef = useRef(false)
   const lastDirtyRevisionRef = useRef(0)
   const firstInputReportedRef = useRef(false)
   const lastToastAtRef = useRef(0)
@@ -146,7 +151,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
     const state = useDocumentStore.getState()
     if (!state.id || state.id !== boundDocumentIdRef.current) return null
     const now = toIsoTimestamp()
-    return {
+    return detachDocumentData(UNDERLEAF_DOCUMENT_SCHEMA.parse({
       version: 2,
       schemaRevision: CURRENT_DOCUMENT_SCHEMA_REVISION,
       id: state.id,
@@ -156,11 +161,13 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       publishing: state.publishing,
       createdAt: state.createdAt ?? now,
       updatedAt: now,
-    }
+    }))
   }, [])
 
   const canUseKeepalive = useCallback((): boolean => {
-    const document = currentDocument()
+    if (isDesktop()) return false
+    let document: UnderleafDocument | null
+    try { document = currentDocument() } catch { return false }
     if (!document) return false
     const body = JSON.stringify({
       ...document,
@@ -187,6 +194,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
     }
 
     if (inFlightRef.current) {
+      pendingManualSnapshotRef.current ||= options.manualSnapshot === true
       transition({ type: "schedule", keepalive: options.keepalive, flush: options.flush || options.keepalive })
       return
     }
@@ -214,10 +222,22 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
     if (lastDirtyRevisionRef.current !== currentRevision) {
       lastDirtyRevisionRef.current = currentRevision
       currentMutationIdRef.current = crypto.randomUUID()
+      retryDocumentRef.current = null
     }
     const mutationId = currentMutationIdRef.current
-    const document = currentDocument()
+    const captured = retryDocumentRef.current
+    let document: UnderleafDocument | null
+    try {
+      document = captured?.revision === currentRevision ? captured.document : currentDocument()
+    } catch (error) {
+      transition({ type: "failed", kind: "fatal", message: messageFor(error), now: Date.now() })
+      latestState.setSaveStatus("error")
+      toast.error("The document could not be saved. Its live content is still available.")
+      return
+    }
     if (!document) return
+    const clientVersion = captured?.revision === currentRevision ? captured.clientVersion : latestState.cloudVersion
+    retryDocumentRef.current = { revision: currentRevision, document, clientVersion }
 
     transition({ type: "begin", revision: currentRevision, flush: options.flush || options.keepalive })
     inFlightRef.current = true
@@ -235,20 +255,27 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       const result = await saveDocumentWithConflictRecovery({
         document,
         filePath: latestState.filePath,
-        clientVersion: latestState.cloudVersion,
-        getClientVersion: () => useDocumentStore.getState().cloudVersion,
+        clientVersion,
         mutationId,
         keepalive: options.keepalive === true,
       })
 
-      if (saveGenerationRef.current !== currentGeneration) return
       if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
+      if (saveGenerationRef.current !== currentGeneration) {
+        // Discard invalidates content acknowledgement, not the server's CAS
+        // advance. Retain a completed version so subsequent live edits can save.
+        const current = useDocumentStore.getState()
+        if (result.filePath) current.setFilePath(result.filePath)
+        if (result.version > (current.cloudVersion ?? 0)) current.setCloudVersion(result.version)
+        return
+      }
 
       const current = useDocumentStore.getState()
       current.setDocumentConflict(null)
       if (result.filePath) current.setFilePath(result.filePath)
       current.setCloudVersion(result.version)
       current.markSaved(currentRevision)
+      retryDocumentRef.current = null
       const next = transition({ type: "succeeded", revision: currentRevision })
       if (next.phase === "clean" && useDocumentStore.getState().globalRevision === currentRevision) {
         useDocumentStore.getState().setSaveStatus("saved")
@@ -263,7 +290,8 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
         reconciledConflict: result.reconciledConflict,
       })
 
-      if (options.manualSnapshot) {
+      if (options.manualSnapshot || (pendingManualSnapshotRef.current && current.globalRevision === currentRevision)) {
+        pendingManualSnapshotRef.current = false
         captureSnapshot(document, "manual_save")
       } else if (shouldCaptureAutoSnapshot()) {
         captureSnapshot(document, "auto_save")
@@ -282,9 +310,10 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
         const state = useDocumentStore.getState()
         state.setDocumentConflict(createDocumentConflict({
           local: document,
+          filePath: latestState.filePath,
           localRevision: currentRevision,
           expectedVersion: state.cloudVersion,
-          ...(remoteConflict ? { remote: remoteConflict.document, remoteVersion: remoteConflict.version } : {}),
+          ...(remoteConflict ? { remote: remoteConflict.document, remoteVersion: remoteConflict.version, remoteFileContent: remoteConflict.fileContent } : {}),
           source: "save",
         }))
         Analytics.saveConflict()
@@ -314,7 +343,10 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       }
     } finally {
       inFlightRef.current = false
-      if (saveGenerationRef.current === currentGeneration && useDocumentStore.getState().id === boundDocumentIdRef.current) {
+      if (useDocumentStore.getState().id === boundDocumentIdRef.current) {
+        if (saveGenerationRef.current !== currentGeneration && useDocumentStore.getState().globalRevision !== useDocumentStore.getState().savedRevision) {
+          transition({ type: "edit", revision: useDocumentStore.getState().globalRevision })
+        }
         const after = syncMachine()
         if (after.phase === "scheduled" || after.phase === "flushing") {
           scheduleSaveRef.current?.({ keepalive: after.pendingKeepalive, flush: after.flushRequested })
@@ -369,6 +401,8 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
   const discardPendingChanges = useCallback(() => {
     clearScheduledTimers()
     saveGenerationRef.current += 1
+    retryDocumentRef.current = null
+    pendingManualSnapshotRef.current = false
     const state = useDocumentStore.getState()
     const revision = state.globalRevision
     const documentId = state.id
@@ -380,6 +414,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
   }, [clearScheduledTimers, transition])
 
   useEffect(() => {
+    scheduleSaveRef.current?.()
     let previous = useDocumentStore.getState()
     const unsubscribe = useDocumentStore.subscribe((state, prev) => {
       if (state.globalRevision !== prev.globalRevision && (
@@ -406,45 +441,23 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
 
   const saveBarrier = useCallback(async (): Promise<{ success: boolean; version: number }> => {
     cancelScheduledSave()
-    let state = useDocumentStore.getState()
-    if (state.globalRevision === state.savedRevision && state.saveStatus === "saved") {
-      return { success: true, version: state.cloudVersion ?? 0 }
-    }
-    for (let attempt = 0; attempt < 60; attempt += 1) {
-      await saveNow()
-      state = useDocumentStore.getState()
-      if (state.globalRevision === state.savedRevision && state.saveStatus === "saved") {
-        return { success: true, version: state.cloudVersion ?? 0 }
-      }
-      if (state.saveStatus === "error" || state.saveStatus === "conflict") {
-        return { success: false, version: state.cloudVersion ?? 0 }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    }
-    state = useDocumentStore.getState()
-    return {
-      success: state.globalRevision === state.savedRevision && state.saveStatus === "saved",
-      version: state.cloudVersion ?? 0,
-    }
+    return awaitDocumentSaveBarrier(boundDocumentIdRef.current, saveNow)
   }, [cancelScheduledSave, saveNow])
 
   const flushBeforeSwitch = useCallback(async (): Promise<boolean> => {
     cancelScheduledSave()
-    await saveNow({ flush: true })
-    const afterFlush = useDocumentStore.getState()
-    if (afterFlush.saveStatus === "error" || afterFlush.saveStatus === "conflict") return false
     // If another save was already in flight, saveNow intentionally leaves it
     // running. Wait for that old document to settle before its identity is
     // cleared by the loader.
     const barrier = await saveBarrier()
     return barrier.success
-  }, [cancelScheduledSave, saveBarrier, saveNow])
+  }, [cancelScheduledSave, saveBarrier])
 
   useEffect(() => {
     const documentId = boundDocumentIdRef.current
     if (!documentId) return
-    return registerDocumentSwitchFlush(documentId, flushBeforeSwitch)
-  }, [flushBeforeSwitch])
+    return registerDocumentSwitchFlush(documentId, flushBeforeSwitch, currentDocument)
+  }, [currentDocument, flushBeforeSwitch])
 
   const pageLifecycle: DocumentPageLifecycleOptions = {
     hasPendingChanges: () => {

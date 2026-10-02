@@ -3,6 +3,9 @@ export const DOCUMENT_POLICY = {
   maxTitleCharacters: 500,
   maxNodes: 10_000,
   maxDepth: 100,
+  // Reserve transport/envelope space within the 20 MiB request limit.
+  maxDataBytes: 19 * 1024 * 1024,
+  maxRequestBytes: 20 * 1024 * 1024,
 } as const
 
 export const AGENT_POLICY = {

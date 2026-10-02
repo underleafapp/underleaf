@@ -23,6 +23,7 @@ describe("admin V2 content migration", () => {
     const first = vi.fn()
       .mockResolvedValueOnce(null)
     const db = {
+      batch: vi.fn(async () => [{ results: [] }, { results: [] }]),
       prepare: vi.fn((sql: string) => ({
         bind: vi.fn(() => sql.startsWith("SELECT id, user_id")
           ? { all: vi.fn().mockResolvedValue({ results: [{ id: "draft-1", user_id: "u1", version: 7, object_key: "drafts/u1/draft-1/versions/live.json" }] }) }
@@ -40,6 +41,6 @@ describe("admin V2 content migration", () => {
     } as any)
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ conflicted: 1, migrated: 0 })
-    expect(bucket.delete).toHaveBeenCalledWith("drafts/u1/draft-1/versions/schema2-7.json")
+    expect(bucket.delete).toHaveBeenCalledWith(expect.stringMatching(/^drafts\/u1\/draft-1\/versions\/schema2-7-.+\.json$/))
   })
 })

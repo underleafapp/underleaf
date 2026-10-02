@@ -1,5 +1,7 @@
 'use client';
 
+import { reloadRemoteDocument } from '@/editor/document/reload-remote-document';
+
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 
@@ -338,30 +340,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
 
   const handleReloadRemote = useCallback((remote: import('@/editor/document/schema').UnderleafDocument, version: number) => {
     discardPendingChanges();
-    useDocumentStore.setState({ isApplyingRemote: true });
-    try {
-      editor.tf.withoutNormalizing(() => {
-        for (let index = editor.children.length - 1; index >= 0; index -= 1) {
-          editor.tf.removeNodes({ at: [index] });
-        }
-        editor.tf.insertNodes(remote.content as import('platejs').Value, { at: [0], select: true });
-      });
-      // Replace every persisted field in one state update. Calling individual
-      // setters marks a remote reload dirty and schedules a stale autosave.
-      useDocumentStore.setState((state) => ({
-        ...state,
-        id: remote.id,
-        title: remote.title,
-        publishing: remote.publishing,
-        variables: remote.variables,
-        createdAt: remote.createdAt,
-        cloudVersion: version,
-        savedRevision: state.globalRevision,
-        saveStatus: 'saved',
-      }));
-    } finally {
-      queueMicrotask(() => useDocumentStore.setState({ isApplyingRemote: false }));
-    }
+    reloadRemoteDocument(editor, remote, version);
   }, [discardPendingChanges, editor]);
 
 

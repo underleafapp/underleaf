@@ -38,6 +38,7 @@ import { createCapabilityFileService } from "./file-service.ts"
 import { createBrowserWindowFactory, type DesktopWindow } from "./window-factory.ts"
 import { createRendererEventPort } from "./renderer-events.ts"
 import { replaceFilePreservingMode } from "./atomic-file.ts"
+import { withFileLock } from "./file-lock.ts"
 import { startMainLifecycle, type AppLifecyclePort } from "./main-lifecycle.ts"
 
 // Name the app properly for the About panel / macOS menu (affects userData
@@ -65,10 +66,16 @@ let authListenerReady = false
 const rendererEvents = createRendererEventPort(() => mainWindow?.webContents ?? null)
 
 const fsPort: FileSystemPort = {
+  withFileLock,
   readFileText: (filePath) => fsp.readFile(filePath, "utf8"),
   writeFileText: (filePath, data) => fsp.writeFile(filePath, data, "utf8"),
   replaceFile: (sourcePath, destinationPath) => replaceFilePreservingMode(fsp, sourcePath, destinationPath),
-  writeFileTextExclusive: (filePath, data) => fsp.writeFile(filePath, data, { encoding: "utf8", flag: "wx" }),
+  writeFileTextExclusive: async (filePath, data) => {
+    const handle = await fsp.open(filePath, "wx")
+    try { await handle.writeFile(data, "utf8"); await handle.sync() } finally { await handle.close() }
+    const directory = await fsp.open(path.dirname(filePath), "r")
+    try { await directory.sync() } finally { await directory.close() }
+  },
   listFileNames: async (dir) => {
     const entries = await fsp.readdir(dir, { withFileTypes: true })
     return entries.filter((entry) => entry.isFile()).map((entry) => entry.name)
@@ -80,8 +87,9 @@ const fsPort: FileSystemPort = {
     try {
       const stat = await fsp.stat(filePath)
       return { isFile: stat.isFile() }
-    } catch {
-      return null
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null
+      throw error
     }
   },
 }

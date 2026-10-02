@@ -48,13 +48,19 @@ export function projectPersistedDocument(
   return projection
 }
 
-function isSingleEmptyParagraph(content: unknown): boolean {
-  if (!Array.isArray(content) || content.length !== 1) return false
+function emptyParagraphProjection(content: unknown): unknown {
+  if (!Array.isArray(content) || content.length !== 1) return content
   const first = content[0] as { type?: unknown; children?: unknown[] }
-  return first?.type === "p"
+  const empty = first?.type === "p"
     && Array.isArray(first.children)
     && first.children.length === 1
     && (first.children[0] as { text?: unknown })?.text === ""
+  if (!empty) return content
+  const { id: _id, ...semantic } = first as Record<string, unknown>
+  const leaf = { ...(first.children![0] as Record<string, unknown>) }
+  for (const mark of ["bold", "italic", "underline", "strikethrough", "code"]) if (leaf[mark] === false) delete leaf[mark]
+  semantic.children = [leaf]
+  return [semantic]
 }
 
 /**
@@ -72,7 +78,7 @@ export function arePersistedDocumentFieldsEqual(
   if (!deepEqual(left.title, right.title)) return false
   if (options.includeIdentity && !deepEqual(left.id, right.id)) return false
   if (!deepEqual(left.content, right.content)
-    && (!isSingleEmptyParagraph(left.content) || !isSingleEmptyParagraph(right.content))) {
+    && !deepEqual(emptyParagraphProjection(left.content), emptyParagraphProjection(right.content))) {
     return false
   }
   return deepEqual(left.publishing, right.publishing)
@@ -109,4 +115,3 @@ export { canonicalStringify }
 export function samePersistedDocument(a: UnderleafDocument, b: UnderleafDocument): boolean {
   return arePersistedDocumentFieldsEqual(a, b, { includeIdentity: true })
 }
-

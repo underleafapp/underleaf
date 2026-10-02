@@ -4,7 +4,7 @@ import { logger } from "@/lib/client-logger"
 import { useDocumentStore } from "./store"
 import { getDocumentSnapshotKey, saveDocumentSnapshot } from "./storage"
 import type { UnderleafDocument } from "./schema"
-import { computePersistedDocumentDigest } from "./persistence-semantics"
+import { canonicalStringify, projectPersistedDocument } from "./persistence-semantics"
 
 export const SNAPSHOT_INTERVAL_MS = 60_000
 
@@ -19,7 +19,7 @@ function snapshotHash(document: UnderleafDocument): string {
   // Snapshot deduplication must use the same canonical projection as draft
   // equality and optimistic conflict checks. A hand-rolled JSON concatenation
   // made equivalent objects with different key order look like new history.
-  return computePersistedDocumentDigest(document)
+  return canonicalStringify(projectPersistedDocument(document))
 }
 
 /**

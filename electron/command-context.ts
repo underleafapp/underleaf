@@ -6,6 +6,7 @@ import type { CapabilityFileService } from "./file-service.ts"
 import type { DesktopEventChannel, DesktopEventPayload } from "../src/lib/desktop-contract.ts"
 
 export interface FileSystemPort {
+  withFileLock?: <T>(filePath: string, operation: () => Promise<T>) => Promise<T>
   readFileText(filePath: string): Promise<string>
   writeFileText(filePath: string, data: string): Promise<void>
   /** Atomically replace destination with the fully-written source file. */

@@ -44,11 +44,13 @@ export interface DocumentSaveAttemptOptions {
   getClientVersion?: () => number | undefined
   mutationId: string
   keepalive?: boolean
+  signal?: AbortSignal
 }
 
 export interface RemoteConflictSnapshot {
   document: UnderleafDocument
   version: number
+  fileContent?: string
 }
 
 /**
@@ -97,6 +99,7 @@ export async function saveDocumentWithConflictRecovery(
     getClientVersion: options.getClientVersion,
     mutationId,
     keepalive: keepalive === true,
+    signal: options.signal,
   }
 
   if (filePath) {
@@ -107,9 +110,11 @@ export async function saveDocumentWithConflictRecovery(
       }
     } catch (error) {
       if (!isDocumentConflictError(error)) throw error
+      const loaded = await ports.load(filePath, { observe: false }).catch(() => null)
       throw new DocumentSaveConflictError(
         "This local document was modified by another writer.",
         error,
+        loaded?.ok ? { document: loaded.document, version: loaded.cloudVersion, fileContent: loaded.fileContent } : undefined,
       )
     }
   }
@@ -130,7 +135,8 @@ export async function saveDocumentWithConflictRecovery(
       )
     }
 
-    if (!samePersistedDocument(document, remote.document)) {
+    if (!samePersistedDocument(document, remote.document)
+      || (options.clientVersion !== undefined && remote.cloudVersion <= options.clientVersion)) {
       throw new DocumentSaveConflictError(
         "This document was modified by someone else. Choose how to recover your local changes.",
         error,
@@ -138,24 +144,8 @@ export async function saveDocumentWithConflictRecovery(
       )
     }
 
-    try {
-      return {
-        ...(await ports.saveCloud(document, {
-          ...saveOptions,
-          clientVersion: remote.cloudVersion,
-          getClientVersion: () => remote.cloudVersion,
-        })),
-        reconciledConflict: true,
-      }
-    } catch (retryError) {
-      if (isDocumentConflictError(retryError)) {
-        throw new DocumentSaveConflictError(
-          "This document changed again while reconciling the save.",
-          retryError,
-          { document: remote.document, version: remote.cloudVersion },
-        )
-      }
-      throw retryError
-    }
+    // The requested persisted value is already committed. A second write is
+    // unnecessary and would reuse the mutation with a different CAS version.
+    return { version: remote.cloudVersion, reconciledConflict: true }
   }
 }

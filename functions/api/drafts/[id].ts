@@ -2,12 +2,14 @@ import { getContextSessionUser, type User } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/response"
 import { deleteDraftResource, draftVersionKey, r2Key } from "../utils/drafts"
 import { isRateLimitedWithBinding } from "../utils/rate-limit"
-import { readJsonBody, serializedSize, MAX_DRAFT_BODY, MAX_DOC_NODES, MAX_NODE_DATA, MAX_TITLE } from "../utils/limits"
+import { readJsonBody, serializedSize, MAX_DRAFT_BODY, MAX_DRAFT_NODES as MAX_DOC_NODES, MAX_DRAFT_NODE_DATA as MAX_NODE_DATA, MAX_TITLE } from "../utils/limits"
 import { UNDERLEAF_DOCUMENT_SCHEMA as documentSchema } from "@underleaf/document-core/schema"
 import type { Logger } from "../utils/logger"
 import type { DraftApiEnv } from "../types/environment"
 import { getLogger } from "../types/context"
 import { decodePathSegment } from "../utils/request"
+import { canonicalJson as canonicalStringify } from "../utils/canonical-json"
+import { commitDraftSave, hasDraftTombstone, isReferencedDraftObject } from "../utils/draft-commits"
 
 type Env = DraftApiEnv
 
@@ -30,19 +32,6 @@ function apiError(
 
 function validMutationId(value: unknown): value is string {
   return typeof value === "string" && value.length >= 8 && value.length <= 128
-}
-
-function canonicalStringify(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value)
-  }
-  if (Array.isArray(value)) {
-    return `[${value.map(canonicalStringify).join(",")}]`
-  }
-  const record = value as Record<string, unknown>
-  const keys = Object.keys(record).sort()
-  const entries = keys.map((key) => `${JSON.stringify(key)}:${canonicalStringify(record[key])}`)
-  return `{${entries.join(",")}}`
 }
 
 async function requestHash(value: unknown): Promise<string> {
@@ -69,27 +58,11 @@ async function replayReceipt(
   return json({ success: true, version: receipt.version, replayed: true }, 200, cors)
 }
 
-async function storeReceipt(
-  db: D1Database,
-  userId: string,
-  draftId: string,
-  mutationId: string,
-  hash: string,
-  version: number,
-): Promise<void> {
-  await db.prepare(
-    "INSERT OR IGNORE INTO draft_save_receipts (user_id, draft_id, mutation_id, request_hash, version, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-  ).bind(userId, draftId, mutationId, hash, version, Date.now()).run()
-}
-
 async function deleteUnreferencedObject(db: D1Database, bucket: R2Bucket, objectKey: string, logger: Logger, draftId: string): Promise<void> {
   try {
     // Concurrent requests derive distinct keys when their bodies differ. Never
     // delete an object if a competing request has already made it the live version.
-    const reference = await db.prepare("SELECT id FROM drafts WHERE id = ? AND object_key = ?")
-      .bind(draftId, objectKey)
-      .first<{ id: string }>()
-    if (reference) return
+    if (await isReferencedDraftObject(db, draftId, objectKey)) return
     await bucket.delete(objectKey)
   } catch (error) {
     logger.warn("Failed to clean up unreferenced draft version", { draftId, objectKey, error })
@@ -143,10 +116,14 @@ export async function handleDraftGet(
     const obj = await env.DATA_BUCKET.get(draftRow?.object_key || r2Key(ownerId, draftId))
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
-    const data = await obj.json() as unknown
+    let data: unknown
+    try { data = await obj.json() } catch {
+      return apiError(cors, 422, "CORRUPT_DOCUMENT", "The stored document is not valid JSON.")
+    }
     const validation = documentSchema.safeParse(data)
-    if (!validation.success) {
-      return json({ error: "unsupported legacy format", code: "UNSUPPORTED_LEGACY_FORMAT" }, 415, cors)
+    if (!validation.success || validation.data.id !== draftId) {
+      const legacy = data && typeof data === "object" && (data as { version?: unknown }).version !== 2
+      return apiError(cors, legacy ? 415 : 422, legacy ? "UNSUPPORTED_LEGACY_FORMAT" : "CORRUPT_DOCUMENT", "The stored document could not be validated.")
     }
     const response = json({
       ...validation.data,
@@ -195,6 +172,8 @@ export async function handleDraftPut(
       return apiError(cors, 400, "INVALID_MUTATION_ID", "A valid mutationId is required for document saves.")
     }
     const hash = await requestHash(body)
+    const deleted = await hasDraftTombstone(env, draftId)
+    if (deleted) return apiError(cors, 410, "DRAFT_DELETED", "This draft was permanently deleted.")
     const replay = await replayReceipt(env.DB, userId, draftId, mutationId, hash, cors)
     if (replay) return replay
 
@@ -230,6 +209,7 @@ export async function handleDraftPut(
     const now = Date.now()
 
     const clientVersion = typeof body.clientVersion === "number" ? body.clientVersion : null
+    if (!indexed && clientVersion !== null) return apiError(cors, 409, "VERSION_CONFLICT", "The document no longer exists.")
     if (indexed && clientVersion !== indexed.version) {
       return apiError(cors, 409, "VERSION_CONFLICT", "Version conflict", {
         currentVersion: indexed.version,
@@ -249,12 +229,14 @@ export async function handleDraftPut(
     // A first save must be a strict INSERT. If two tabs race to create the
     // same draft id, only one can win; the loser cleans up its immutable R2
     // object and receives a conflict instead of overwriting version 1.
-    const updated = indexed
-      ? await env.DB.prepare(
+    const commit = indexed
+      ? env.DB.prepare(
         `UPDATE drafts SET
            title = ?, updated_at = ?, node_count = ?,
            document_version = 2, object_key = ?, version = version + 1
-         WHERE id = ? AND user_id = ? AND document_version = 2 AND version = ?
+         WHERE id = ? AND user_id = ? AND document_version = 2 AND version = ? AND trashed_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM draft_tombstones WHERE id = ?)
+           AND NOT EXISTS (SELECT 1 FROM draft_save_receipts WHERE user_id = ? AND draft_id = ? AND mutation_id = ?)
          RETURNING version`,
       ).bind(
         document.title,
@@ -264,11 +246,14 @@ export async function handleDraftPut(
         draftId,
         ownerId,
         indexed.version,
-      ).first<{ version: number }>()
-      : await env.DB.prepare(
+        draftId, userId, draftId, mutationId,
+      )
+      : env.DB.prepare(
         `INSERT INTO drafts
          (id, user_id, title, updated_at, created_at, version, node_count, document_version, object_key)
-         VALUES (?, ?, ?, ?, ?, 1, ?, 2, ?)
+         SELECT ?, ?, ?, ?, ?, 1, ?, 2, ?
+         WHERE NOT EXISTS (SELECT 1 FROM draft_tombstones WHERE id = ?)
+           AND NOT EXISTS (SELECT 1 FROM draft_save_receipts WHERE user_id = ? AND draft_id = ? AND mutation_id = ?)
          ON CONFLICT (id) DO NOTHING
          RETURNING version`,
       ).bind(
@@ -279,7 +264,10 @@ export async function handleDraftPut(
         now,
         document.content.length,
         objectKey,
-      ).first<{ version: number }>()
+        draftId, userId, draftId, mutationId,
+      )
+    const results = await commitDraftSave(env, commit, { userId, draftId, mutationId, hash, now, objectKey })
+    const updated = results[0].results?.[0]
 
     if (!updated) {
       await deleteUnreferencedObject(env.DB, env.DATA_BUCKET, objectKey, logger, draftId)
@@ -289,16 +277,8 @@ export async function handleDraftPut(
       return apiError(cors, 409, "VERSION_CONFLICT", "Version conflict")
     }
 
-    // The durable pointer now references this immutable object. Receipt
-    // persistence is useful for retries but must not make a committed save
-    // look uncommitted if it happens to fail afterwards.
+    // The pointer, immutable receipt, and commit evidence are acknowledged together.
     uncommittedObjectKey = null
-
-    try {
-      await storeReceipt(env.DB, userId, draftId, mutationId, hash, updated.version)
-    } catch (error) {
-      logger.error("Draft saved but idempotency receipt could not be stored", { draftId, mutationId, error })
-    }
 
     logger.info("Draft saved", { draftId, mutationId, version: updated.version, mode: "put" })
     return json({ success: true, version: updated.version, replayed: false }, 200, cors)
