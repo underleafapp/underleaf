@@ -259,6 +259,6 @@ describe("desktop document storage", () => {
     }]
     invokeMock.mockResolvedValue(JSON.stringify(copiedSnapshot))
 
-    await expect(loadDocumentSnapshots(filePath)).resolves.toEqual([])
+    await expect(loadDocumentSnapshots(filePath)).rejects.toThrow("Invalid version sidecar entry")
   })
 })

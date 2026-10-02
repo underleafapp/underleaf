@@ -148,9 +148,8 @@ describe("useDocumentAutosave", () => {
     await act(async () => { await result.current.saveNow() })
 
     expect(loadDocumentV2).toHaveBeenCalledWith("doc-1", { retryNotFound: true })
-    expect(saveDocumentV2).toHaveBeenCalledTimes(2)
-    expect(saveDocumentV2.mock.calls[1]?.[1]).toMatchObject({ clientVersion: 8 })
-    expect(useDocumentStore.getState().cloudVersion).toBe(9)
+    expect(saveDocumentV2).toHaveBeenCalledTimes(1)
+    expect(useDocumentStore.getState().cloudVersion).toBe(8)
     expect(useDocumentStore.getState().saveStatus).toBe("saved")
     unmount()
   })

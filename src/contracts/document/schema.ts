@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { documentIntegrityIssues } from '@underleaf/contracts/document-integrity';
 
 /**
  * Runtime-neutral V2 document contract.
@@ -221,6 +222,11 @@ export const CONTENT_ELEMENT_SCHEMA = z.object({
 
 export const CONTENT_SCHEMA = z.preprocess(
   (value, ctx) => {
+    const integrity = documentIntegrityIssues(value);
+    if (integrity.length) {
+      for (const issue of integrity) ctx.addIssue({ code: z.ZodIssueCode.custom, ...issue });
+      return z.NEVER;
+    }
     const issue = findTreeBoundsIssue(value);
     if (issue) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: [], message: issue.message });
@@ -245,6 +251,8 @@ export const DOCUMENT_SNAPSHOT_DATA_SCHEMA = z.object({
   title: z.string().max(500),
   publishing: PUBLISHING_SCHEMA,
   variables: z.array(VARIABLE_SCHEMA),
+}).superRefine((data, ctx) => {
+  for (const issue of documentIntegrityIssues(data)) ctx.addIssue({ code: z.ZodIssueCode.custom, ...issue });
 });
 
 export const UNDERLEAF_DOCUMENT_SCHEMA = z.object({
@@ -257,6 +265,8 @@ export const UNDERLEAF_DOCUMENT_SCHEMA = z.object({
   publishing: PUBLISHING_SCHEMA.default({}),
   createdAt: z.string(),
   updatedAt: z.string(),
+}).superRefine((document, ctx) => {
+  for (const issue of documentIntegrityIssues(document)) ctx.addIssue({ code: z.ZodIssueCode.custom, ...issue });
 });
 
 export type UnderleafDocument = z.infer<typeof UNDERLEAF_DOCUMENT_SCHEMA>;

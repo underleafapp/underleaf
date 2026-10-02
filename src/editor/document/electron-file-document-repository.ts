@@ -6,6 +6,10 @@ import { KeyedOperationQueue } from "./operation-queue"
 import { ElectronSnapshotRepository, type SnapshotRepository } from "./snapshot-repository"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "./schema"
 import { draftMetaFromDocument } from "./draft-meta"
+import { detachDocumentData } from "@underleaf/contracts/document-integrity"
+
+const saves = new KeyedOperationQueue<string>()
+const creates = new KeyedOperationQueue<string>()
 
 function parseLocalDocument(raw: string, id: string): LoadDocumentV2Result {
   let body: unknown
@@ -33,8 +37,8 @@ function isAbortError(error: unknown): boolean {
 
 export class ElectronFileDocumentRepository implements DocumentRepository {
   readonly snapshots: SnapshotRepository
-  private readonly saves = new KeyedOperationQueue<string>()
-  private readonly creates = new KeyedOperationQueue<string>()
+  private readonly observed = new Map<string, string>()
+  private readonly deleted = new Set<string>()
 
   constructor(
     private readonly files: ElectronDocumentFilePort = createElectronDocumentFilePort(),
@@ -49,7 +53,9 @@ export class ElectronFileDocumentRepository implements DocumentRepository {
     try {
       const raw = await this.files.read(filePath)
       if (options.signal?.aborted) throw new DOMException("Document load aborted", "AbortError")
-      return parseLocalDocument(raw, filePath)
+      const result = parseLocalDocument(raw, filePath)
+      if (result.ok && options.observe !== false) this.observed.set(filePath, raw)
+      return result.ok && options.observe === false ? { ...result, fileContent: raw } : result
     } catch (error) {
       if (isAbortError(error)) throw error
       const message = error instanceof Error ? error.message : String(error)
@@ -61,15 +67,24 @@ export class ElectronFileDocumentRepository implements DocumentRepository {
   async save(document: UnderleafDocument, options: SaveDocumentV2Options & { filePath?: string } = {}): Promise<{ version: number; filePath: string }> {
     const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(document)
     if (!parsed.success) throw new DocumentStorageError("Cannot save an invalid V2 document")
+    const snapshot = detachDocumentData(parsed.data)
     const filePath = options.filePath ?? (isUnderleafDocumentPath(document.id) ? document.id : undefined)
-    const write = (targetPath: string) => this.saves.enqueue(targetPath, async (signal) => {
+    const write = (targetPath: string, exclusive = false) => saves.enqueue(targetPath, async (signal) => {
       if (signal.aborted) throw new DOMException("Document save aborted", "AbortError")
       try {
-        await this.files.write(targetPath, JSON.stringify(parsed.data, null, 2))
+        if (this.deleted.has(targetPath) && !exclusive) throw new Error("LOCAL_VERSION_CONFLICT: document was deleted")
+        const data = JSON.stringify(snapshot, null, 2)
+        const expectedContent = options.expectedContent ?? this.observed.get(targetPath)
+        // A supplied path must have been loaded by this owner before it can
+        // replace an existing file. New paths are always claimed exclusively.
+        await this.files.write(targetPath, data, expectedContent !== undefined && !exclusive
+          ? { expectedContent } : { exclusive: true })
+        this.observed.set(targetPath, data)
+        this.deleted.delete(targetPath)
       } catch (error) {
         throw new DocumentStorageError(
           `Failed to save local document: ${error instanceof Error ? error.message : String(error)}`,
-          error,
+          /LOCAL_VERSION_CONFLICT/.test(String(error)) ? { status: 409, cause: error } : error,
         )
       }
       return { version: 1, filePath: targetPath }
@@ -78,9 +93,14 @@ export class ElectronFileDocumentRepository implements DocumentRepository {
 
     const directory = await this.paths.documentsDirectory()
     if (directory.trim() === "") throw new DocumentStorageError("Could not determine the desktop documents directory")
-    return this.creates.enqueue(directory.toLocaleLowerCase(), async (signal) => {
+    return creates.enqueue(directory.toLocaleLowerCase(), async (signal) => {
       if (signal.aborted) throw new DOMException("Document save aborted", "AbortError")
-      return write(await this.paths.newDocumentPath(document.title))
+      for (let attempt = 0; attempt < 10; attempt++) {
+        try { return await write(await this.paths.newDocumentPath(document.title), true) } catch (error) {
+          if (!/EEXIST/.test(String(error)) || attempt === 9) throw error
+        }
+      }
+      throw new DocumentStorageError("Could not allocate a new document path")
     }, { signal: options.signal })
   }
 
@@ -95,7 +115,8 @@ export class ElectronFileDocumentRepository implements DocumentRepository {
       await Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, async () => {
         while (cursor < files.length) {
           const index = cursor++
-          results[index] = await this.load(files[index])
+          try { results[index] = parseLocalDocument(await this.files.read(files[index]), files[index]) }
+          catch { results[index] = { ok: false, reason: "invalid" } }
         }
       }))
       return results.flatMap((result, index): DraftMeta[] => {
@@ -116,8 +137,11 @@ export class ElectronFileDocumentRepository implements DocumentRepository {
   async deleteMany(ids: string[]): Promise<void> {
     for (const id of [...new Set(ids.filter((value) => typeof value === "string" && value.length > 0))]) {
       try {
-        await this.files.delete(id)
+        this.deleted.add(id)
+        await saves.enqueue(id, () => this.files.delete(id))
+        this.observed.delete(id)
       } catch (error) {
+        this.deleted.delete(id)
         throw new DocumentStorageError(
           `Failed to delete local document: ${error instanceof Error ? error.message : String(error)}`,
           error,

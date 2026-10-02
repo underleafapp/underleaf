@@ -43,7 +43,7 @@ export const DESKTOP_COMMAND_CONTRACT = {
   },
   read_underleaf_file: { args: pathArgs, result: z.string() },
   write_underleaf_file: {
-    args: z.object({ path: z.string().min(1), data: z.string() }),
+    args: z.object({ path: z.string().min(1), data: z.string(), expectedContent: z.string().optional(), exclusive: z.boolean().optional() }),
     result: noResult,
   },
   get_documents_dir: { args: noArgs, result: z.string() },

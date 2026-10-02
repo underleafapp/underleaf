@@ -1,6 +1,7 @@
 import { getContextSessionUser, isAdminUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { draftVersionKey, r2Key } from "../utils/drafts"
+import { isReferencedDraftObject } from "../utils/draft-commits"
 import { validateDocument } from "../utils/document-validation"
 import { readJsonBody } from "../utils/limits"
 import { migrateDocumentToCurrent } from "../../../src/editor/document/migration"
@@ -53,15 +54,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       continue
     }
 
-    const snapshotKey = draftVersionKey(row.user_id, row.id, `pre-schema2-${row.version}`)
-    const targetKey = draftVersionKey(row.user_id, row.id, `schema2-${row.version}`)
+    const operationId = crypto.randomUUID()
+    const snapshotKey = draftVersionKey(row.user_id, row.id, `pre-schema2-${row.version}-${operationId}`)
+    const targetKey = draftVersionKey(row.user_id, row.id, `schema2-${row.version}-${operationId}`)
     let targetWritten = false
     try {
       await context.env.DATA_BUCKET.put(snapshotKey, JSON.stringify(raw), { httpMetadata: { contentType: "application/json" } })
       await context.env.DATA_BUCKET.put(targetKey, JSON.stringify(parsed.data), { httpMetadata: { contentType: "application/json" } })
       targetWritten = true
-      const updated = await context.env.DB.prepare(
-        "UPDATE drafts SET title = ?, updated_at = ?, node_count = ?, object_key = ?, version = version + 1 WHERE id = ? AND user_id = ? AND version = ? RETURNING version",
+      const commit = context.env.DB.prepare(
+        "UPDATE drafts SET title = ?, updated_at = ?, node_count = ?, object_key = ?, version = version + 1 WHERE id = ? AND user_id = ? AND version = ? AND trashed_at IS NULL RETURNING version",
       ).bind(
         parsed.data.title,
         Date.now(),
@@ -70,20 +72,30 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         row.id,
         row.user_id,
         row.version,
-      ).first<{ version: number }>()
+      )
+      const result = await context.env.DB.batch<{ version: number }>([commit,
+        context.env.DB.prepare(`INSERT OR IGNORE INTO draft_commits (object_key, draft_id, user_id, version, committed_at)
+          SELECT object_key, id, user_id, version, ? FROM drafts WHERE id = ? AND object_key = ?`)
+          .bind(Date.now(), row.id, targetKey),
+      ])
+      const updated = result[0].results?.[0]
       if (updated) {
         migrated += 1
         targetWritten = false
       } else {
-        // This immutable object never became the draft pointer. Leaving it
-        // behind lets a later reindex select an uncommitted migration as the
-        // newest object after an index repair.
+        // This operation owns a unique losing object; committed versions
+        // remain protected by the manifest when acknowledgements are lost.
         await context.env.DATA_BUCKET.delete(targetKey)
         targetWritten = false
         conflicted += 1
       }
     } catch (error) {
-      if (targetWritten) await context.env.DATA_BUCKET.delete(targetKey).catch(() => undefined)
+      // A D1 response can be lost after commit. Confirm the pointer before
+      // compensating; on a failed reference read retain the recoverable bytes.
+      if (targetWritten) {
+        const reference = await isReferencedDraftObject(context.env.DB, row.id, targetKey).catch(() => true)
+        if (!reference) await context.env.DATA_BUCKET.delete(targetKey).catch(() => undefined)
+      }
       throw error
     }
   }

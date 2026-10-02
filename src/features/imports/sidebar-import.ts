@@ -1,13 +1,12 @@
-import { deleteDrafts } from "@/editor/document/repository"
 import {
-  deleteLocalDocumentV2,
   saveDocumentV2,
   saveLocalDocumentV2,
 } from "@/editor/document/storage"
 import { toIsoTimestamp, type UnderleafDocument } from "@/editor/document/schema"
-import { importModelToPlateValue, materializeImportedPlateImages } from "@/lib/import-model-to-plate"
+import { importModelToPlateValue } from "@/lib/import-model-to-plate"
 import { releaseImportPreviews } from "@/lib/import-model"
 import { genDraftId } from "@/lib/utils"
+import { embedTransientDocumentAssets } from "@/lib/durable-document-assets"
 import { importFileWithRegistry, type ImportRegistryOptions } from "./import-registry"
 import { commitImportReview } from "./import-pipeline"
 
@@ -25,6 +24,7 @@ export async function importSidebarFile(file: File, options: ImportRegistryOptio
   const source = imported.result
   const nodes = importModelToPlateValue(source.items, { insertPageBreaks: imported.format === "pdf" })
   const content = nodes.length > 0 ? nodes : [{ id: crypto.randomUUID(), type: "p", children: [{ text: `Imported ${file.name}` }] }]
+  await embedTransientDocumentAssets(content)
   const draftId = genDraftId()
   const now = toIsoTimestamp()
   const document: UnderleafDocument = {
@@ -39,29 +39,9 @@ export async function importSidebarFile(file: File, options: ImportRegistryOptio
     updatedAt: now,
   }
 
-  let savedDraftId = draftId
-  let persistedPath: string | undefined
   try {
-    const saved = options.desktop
-      ? await saveLocalDocumentV2(document)
-      : await saveDocumentV2(document)
-    persistedPath = saved.filePath
-    savedDraftId = saved.filePath ?? draftId
-    await materializeImportedPlateImages(nodes, draftId)
-    const updated = { ...document, content: nodes as UnderleafDocument["content"], updatedAt: toIsoTimestamp() }
-    if (options.desktop) {
-      await saveLocalDocumentV2(updated, { filePath: savedDraftId })
-    } else {
-      await saveDocumentV2(updated, { clientVersion: saved.version })
-    }
-    return savedDraftId
-  } catch (error) {
-    if (options.desktop) {
-      await deleteLocalDocumentV2(persistedPath ?? document.id).catch(() => {})
-    } else {
-      await deleteDrafts([draftId]).catch(() => {})
-    }
-    throw error
+    const saved = options.desktop ? await saveLocalDocumentV2(document) : await saveDocumentV2(document)
+    return saved.filePath ?? draftId
   } finally {
     releaseImportPreviews(source.items)
   }

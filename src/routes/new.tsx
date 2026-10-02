@@ -1,8 +1,10 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, useNavigate, useBlocker } from "@tanstack/react-router"
 import { useCallback } from "react"
 
 import { DocumentEditorPage } from "@/components/document-editor-page"
 import { ErrorBoundary } from "@/components/error-boundary"
+import { useDocumentStore } from "@/editor/document/store"
+import { flushDocumentBeforeSwitch } from "@/editor/document/document-switch-lifecycle"
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -26,6 +28,15 @@ export const Route = createFileRoute("/new")({
 function NewAssignment() {
   const navigate = useNavigate()
   const search = Route.useSearch()
+  useBlocker({
+    enableBeforeUnload: false, // the persistence owner handles repository-specific close protection
+    shouldBlockFn: async ({ current, next }) => {
+      if (next.pathname === current.pathname && (next.search as { draft?: string }).draft === (current.search as { draft?: string }).draft) return false
+      const state = useDocumentStore.getState()
+      if (!state.id || state.errorReason || state.globalRevision === state.savedRevision) return false
+      return !(await flushDocumentBeforeSwitch(state.id))
+    },
+  })
   const handleDraftIdChange = useCallback(
     (draftId: string) => {
       void navigate({

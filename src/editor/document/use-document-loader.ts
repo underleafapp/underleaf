@@ -48,6 +48,8 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
     initialContentRef,
   } = options
   const loadGenerationRef = useRef(0)
+  const initialSaveRef = useRef<{ id: string; promise: Promise<{ version: number; filePath?: string }> } | null>(null)
+  const creationRef = useRef<{ request?: string; id: string } | null>(null)
 
   const hydrate = useCallback(async (loaded: HydratedDocument, isCurrent: () => boolean = () => true) => {
     if (!isCurrent()) return
@@ -94,12 +96,15 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
       currentStore.setPublishing(publishing)
       currentStore.setSaveStatus("saving")
       try {
-        const result = isDesktop()
-          ? await saveLocalDocumentV2(document)
-          : await saveDocumentV2(document, {
+        const pending = initialSaveRef.current
+        const promise = pending?.id === loaded.id ? pending.promise : (isDesktop()
+          ? saveLocalDocumentV2(document)
+          : saveDocumentV2(document, {
             clientVersion: loaded.cloudVersion,
             getClientVersion: () => useDocumentStore.getState().cloudVersion,
-          })
+          }))
+        initialSaveRef.current = { id: loaded.id, promise }
+        const result = await promise
         if (!isCurrent()) return
         if (result.filePath) {
           useDocumentStore.getState().setFilePath(result.filePath)
@@ -154,7 +159,16 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
 
   useEffect(() => {
     const store = useDocumentStore.getState()
-    if (store.id && store.id === requestedId && initialContentRef.current !== null) {
+    const controller = new AbortController()
+    const generation = ++loadGenerationRef.current
+    const isCurrent = () => generation === loadGenerationRef.current && !controller.signal.aborted
+    if (store.id && store.id === (requestedId ?? creationRef.current?.id) && initialContentRef.current !== null) {
+      if (requestedId) creationRef.current = null
+      if (!store.isLoaded && initialSaveRef.current?.id === store.id) {
+        void hydrate({ id: store.id, title: store.title, content: null, createdAt: store.createdAt,
+          publishing: store.publishing, variables: store.variables }, isCurrent)
+        return () => controller.abort()
+      }
       store.setIsLoaded(true)
       return
     }
@@ -163,13 +177,8 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
     // global metadata store still names the same draft, keep the editor behind
     // its loading boundary until this owner has hydrated its Plate value.
     // Otherwise a blank fallback editor can mount and overwrite saved content.
-    store.setIsLoaded(false)
-
     const previousDocumentId = store.id && store.id !== requestedId ? store.id : null
-
-    const controller = new AbortController()
-    const generation = ++loadGenerationRef.current
-    const isCurrent = () => generation === loadGenerationRef.current && !controller.signal.aborted
+    if (!previousDocumentId) store.setIsLoaded(false)
 
     void (async () => {
       if (previousDocumentId) {
@@ -188,12 +197,16 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
         resetDocumentStore()
         clearDocumentSwitchFlush(previousDocumentId)
       }
+      useDocumentStore.getState().setIsLoaded(false)
 
       // Desktop creation uses a temporary UUID until the native file is
       // written. Cloud creation keeps a concrete route id when supplied.
       if (!requestedId || (isDesktop() && creationRequested)) {
+        if (!creationRef.current || creationRef.current.request !== requestedId) {
+          creationRef.current = { request: requestedId, id: requestedId || crypto.randomUUID() }
+        }
         await hydrate({
-          id: requestedId || crypto.randomUUID(),
+          id: creationRef.current.id,
           title: "Untitled document",
           content: null,
           createdAt: null,
@@ -206,6 +219,9 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
         retryNotFound: !creationRequested,
       })
       if (!isCurrent()) return
+      // A subsequent New route is a distinct create; keep the identity only
+      // during effect replay of the current creation request.
+      creationRef.current = null
       if (result.ok) {
         await hydrate({
           id: result.document.id,
@@ -221,7 +237,13 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
       }
       switch (result.reason) {
         case "not-found":
-          if (!creationRequested) toast.error("Document not found — opening a new document")
+          if (!creationRequested) {
+            toast.error("Document not found")
+            useDocumentStore.getState().setDocumentIdentity(requestedId, null)
+            useDocumentStore.getState().setErrorReason("not-found")
+            useDocumentStore.getState().setIsLoaded(true)
+            break
+          }
           await hydrate({
             id: requestedId || crypto.randomUUID(),
             title: "Untitled document",

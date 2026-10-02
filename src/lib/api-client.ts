@@ -68,6 +68,8 @@ export interface ApiRequestOptions extends RequestInit {
   relative?: boolean
   /** Let fire-and-forget telemetry preserve the native network error. */
   wrapNetworkErrors?: boolean
+  timeoutMs?: number
+  responseType?: "json" | "blob"
 }
 
 function defaultCredentials(): RequestCredentials {
@@ -113,7 +115,36 @@ function resolveUrl(path: string, relative: boolean): string {
  * decoding while leaving domain response validation to each client method.
  */
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const { fetchImpl = fetch, skipBody = false, relative = false, wrapNetworkErrors = true, ...requestOptions } = options
+  if (options.timeoutMs === undefined) return performApiRequest<T>(path, options)
+  if (options.signal?.aborted) throw new DOMException("Request aborted", "AbortError")
+  const controller = new AbortController()
+  let rejectAbort: (reason: unknown) => void = () => undefined
+  const aborted = new Promise<never>((_, reject) => { rejectAbort = reject })
+  const onAbort = () => {
+    rejectAbort(new DOMException("Request aborted", "AbortError"))
+    controller.abort(options.signal?.reason)
+  }
+  options.signal?.addEventListener("abort", onAbort, { once: true })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      performApiRequest<T>(path, { ...options, signal: controller.signal }),
+      aborted,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new ApiError("Request timed out", 408, { code: "REQUEST_TIMEOUT" }))
+          controller.abort()
+        }, options.timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+    options.signal?.removeEventListener("abort", onAbort)
+  }
+}
+
+async function performApiRequest<T>(path: string, options: ApiRequestOptions): Promise<T> {
+  const { fetchImpl = fetch, skipBody = false, relative = false, wrapNetworkErrors = true, timeoutMs: _timeoutMs, responseType = "json", ...requestOptions } = options
   let response: Response
   try {
     response = await fetchImpl(resolveUrl(path, relative), {
@@ -126,7 +157,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     if (!wrapNetworkErrors) throw error
     throw new ApiError(error instanceof Error ? error.message : String(error), 0, { code: "NETWORK_ERROR" }, undefined, error)
   }
-  const body = skipBody && response.ok ? undefined : await decodeBody(response)
+  const body = response.ok && responseType === "blob" ? await response.blob() : skipBody && response.ok ? undefined : await decodeBody(response)
   const traceId = response.headers?.get("x-trace-id") ?? undefined
   if (!response.ok) {
     const problemResult = apiProblemSchema.safeParse(body)

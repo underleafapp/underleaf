@@ -1,7 +1,7 @@
 import { chmod, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { replaceFilePreservingMode } from "./atomic-file.ts"
 
@@ -12,6 +12,19 @@ afterEach(async () => {
 })
 
 describe("replaceFilePreservingMode", () => {
+  it("syncs the complete file before rename and the directory before acknowledgement", async () => {
+    const operations: string[] = []
+    const fs = {
+      stat: vi.fn(async () => ({ mode: 0o600 })),
+      chmod: vi.fn(async () => { operations.push("chmod") }),
+      rename: vi.fn(async () => { operations.push("rename") }),
+      open: vi.fn(async (file: string) => ({
+        sync: async () => { operations.push(`sync:${file}`) }, close: async () => {},
+      })),
+    }
+    await replaceFilePreservingMode(fs, "/docs/tmp", "/docs/document.underleaf")
+    expect(operations).toEqual(["chmod", "sync:/docs/tmp", "rename", "sync:/docs"])
+  })
   it.runIf(process.platform !== "win32")("keeps restrictive document permissions after atomic replacement", async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), "underleaf-atomic-"))
     temporaryDirectories.push(directory)

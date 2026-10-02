@@ -5,6 +5,7 @@ import { migrateDocumentToCurrent } from "../../../src/editor/document/migration
 import { readJsonBody } from "../utils/limits"
 import type { AdminEnv, ApiEnv, ObjectStorageEnv } from "../types/environment"
 import { boundedCursor, runAdminJob } from "./job-runner"
+import { commitRecoveredDraft, getCommittedDraftVersion } from "../utils/draft-commits"
 
 type Env = ApiEnv & ObjectStorageEnv & AdminEnv
 
@@ -16,27 +17,6 @@ const MAX_R2_CURSOR_LENGTH = 2048
 // retired representation after an index loss. Other immutable versions,
 // including completed `schema2-*` migrations, remain recoverable.
 const CANONICAL_OBJECT = /^drafts\/([^/]+)\/([^/]+)\/(draft\.json|versions\/(?!pre-schema2-)[^/]+\.json)$/
-
-async function latestCanonicalObject(
-  bucket: R2Bucket,
-  userId: string,
-  draftId: string,
-): Promise<R2Object | null> {
-  let cursor: string | undefined
-  let latest: R2Object | null = null
-  do {
-    const page = await bucket.list({ prefix: `drafts/${userId}/${draftId}/`, cursor, limit: 1000 })
-    for (const candidate of page.objects) {
-      if (!CANONICAL_OBJECT.test(candidate.key)) continue
-      if (!latest || candidate.uploaded.getTime() > latest.uploaded.getTime()
-        || (candidate.uploaded.getTime() === latest.uploaded.getTime() && candidate.key > latest.key)) {
-        latest = candidate
-      }
-    }
-    cursor = page.truncated ? page.cursor : undefined
-  } while (cursor)
-  return latest
-}
 
 /**
  * Repairs missing V2 D1 index rows without ever touching V1 objects. This is
@@ -72,20 +52,28 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       const match = CANONICAL_OBJECT.exec(object.key)
       if (!match) return {}
       const [, userId, draftId] = match
-      const latest = await latestCanonicalObject(context.env.DATA_BUCKET, userId, draftId)
-      if (!latest || latest.key !== object.key) return {}
-      const body = await context.env.DATA_BUCKET.get(latest.key)
+      const commit = await getCommittedDraftVersion(context.env, userId, draftId)
+      if (!commit || commit.object_key !== object.key) return { metrics: { skipped: 1 } }
+      const body = await context.env.DATA_BUCKET.get(commit.object_key)
       if (!body) return { metrics: { skipped: 1 } }
-      const parsed = validateDocument(migrateDocumentToCurrent(await body.json()))
+      const raw = await body.json()
+      const parsed = validateDocument(migrateDocumentToCurrent(raw))
       if (!parsed.success || parsed.data.id !== draftId) return { metrics: { skipped: 1 } }
       const existing = await context.env.DB.prepare("SELECT id FROM drafts WHERE id = ?").bind(draftId).first()
       if (existing) return {}
       if (itemDryRun) return { metrics: { wouldIndex: 1 } }
-      const updatedAt = Number.isFinite(Date.parse(parsed.data.updatedAt)) ? Date.parse(parsed.data.updatedAt) : latest.uploaded.getTime()
+      const updatedAt = Number.isFinite(Date.parse(parsed.data.updatedAt)) ? Date.parse(parsed.data.updatedAt) : object.uploaded.getTime()
       const createdAt = Number.isFinite(Date.parse(parsed.data.createdAt)) ? Date.parse(parsed.data.createdAt) : updatedAt
-      await context.env.DB.prepare(
-        "INSERT INTO drafts (id, user_id, title, updated_at, created_at, version, node_count, document_version, object_key) VALUES (?, ?, ?, ?, ?, 1, ?, 2, ?)",
-      ).bind(draftId, userId, parsed.data.title, updatedAt, createdAt, parsed.data.content.length, latest.key).run()
+      // Give recovery a fresh CAS generation; old tabs must conflict even
+      // when their historical version happens to match the recovered object.
+      const version = commit.version + 1
+      const target = `drafts/${userId}/${draftId}/versions/recovery-${crypto.randomUUID()}.json`
+      await context.env.DATA_BUCKET.put(target, JSON.stringify(parsed.data), { httpMetadata: { contentType: "application/json" } })
+      const result = await commitRecoveredDraft(context.env, {
+        draftId, userId, title: parsed.data.title, updatedAt, createdAt, version,
+        nodeCount: parsed.data.content.length, target,
+      })
+      if (!result[0].results?.length) return { metrics: { skipped: 1 } }
       return { metrics: { indexed: 1 } }
     },
   })

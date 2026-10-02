@@ -6,6 +6,7 @@ import { DOCUMENT_SNAPSHOT_DATA_SCHEMA, type UnderleafDocument } from "./schema"
 import type { ElectronDocumentFilePort } from "./electron-file-port"
 import { ElectronDocumentPathService } from "./electron-document-path"
 import { logger } from "@/lib/client-logger"
+import { detachDocumentData } from "@underleaf/contracts/document-integrity"
 
 export interface DocumentSnapshotData {
   content: UnderleafDocument["content"]
@@ -114,7 +115,6 @@ function makeSnapshot(
   if (options.type !== "manual_save") {
     const lastCall = lastAutoSave.get(draftId)
     if (lastCall !== undefined && now - lastCall < policy.autoSaveThrottleMs) return null
-    lastAutoSave.set(draftId, now)
   }
 
   return {
@@ -128,7 +128,7 @@ function makeSnapshot(
     agentSessionId: options.agentSessionId,
     agentTurnIndex: options.agentTurnIndex,
     parentSnapshotId: options.parentSnapshotId,
-    data: parsedData.data,
+    data: detachDocumentData(parsedData.data),
   }
 }
 
@@ -143,6 +143,7 @@ export class CloudSnapshotRepository implements SnapshotRepository {
     if (!snapshot) return ""
     try {
       await this.api.saveSnapshot(draftId, snapshot as unknown as Record<string, unknown>)
+      if (snapshot.type === "auto_save") this.lastAutoSave.set(draftId, Date.now())
       return snapshot.id
     } catch (error) {
       if (error instanceof ApiError) {
@@ -190,17 +191,20 @@ export class ElectronSnapshotRepository implements SnapshotRepository {
     private readonly paths: ElectronDocumentPathService,
   ) {}
 
-  private async read(draftId: string): Promise<DocumentVersionSnapshot[]> {
+  private async read(draftId: string): Promise<{ snapshots: DocumentVersionSnapshot[]; raw?: string }> {
     try {
       const raw = await this.files.read(this.paths.snapshotPath(draftId))
       const parsed: unknown = JSON.parse(raw)
-      if (!Array.isArray(parsed)) return []
-      return parsed.flatMap((item) => {
+      if (!Array.isArray(parsed)) throw new Error("Invalid version sidecar")
+      const snapshots = parsed.map((item) => {
         const decoded = decodeSnapshotEnvelope(item, draftId)
-        return decoded ? [decoded] : []
+        if (!decoded) throw new Error("Invalid version sidecar entry")
+        return decoded
       })
-    } catch {
-      return []
+      return { snapshots, raw }
+    } catch (error) {
+      if (/ENOENT|no such file|not found/i.test(String(error))) return { snapshots: [] }
+      throw error
     }
   }
 
@@ -209,10 +213,19 @@ export class ElectronSnapshotRepository implements SnapshotRepository {
     if (!snapshot) return ""
     return this.writes.enqueue(draftId, async () => {
       try {
-        const existing = await this.read(draftId)
-        const snapshots = sortedSnapshots([snapshot, ...existing]).slice(0, this.retentionPolicy.maxSnapshots)
-        await this.files.write(this.paths.snapshotPath(draftId), JSON.stringify(snapshots, null, 2))
-        return snapshot.id
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const existing = await this.read(draftId)
+          const snapshots = sortedSnapshots([snapshot, ...existing.snapshots]).slice(0, this.retentionPolicy.maxSnapshots)
+          try {
+            await this.files.write(this.paths.snapshotPath(draftId), JSON.stringify(snapshots, null, 2),
+              existing.raw === undefined ? { exclusive: true } : { expectedContent: existing.raw })
+            if (snapshot.type === "auto_save") this.lastAutoSave.set(draftId, Date.now())
+            return snapshot.id
+          } catch (error) {
+            if (!/LOCAL_VERSION_CONFLICT|EEXIST/.test(String(error)) || attempt === 4) throw error
+          }
+        }
+        return ""
       } catch (error) {
         logger.warn(`[document/snapshots] local snapshot failed: ${error instanceof Error ? error.message : String(error)}`)
         return ""
@@ -221,6 +234,6 @@ export class ElectronSnapshotRepository implements SnapshotRepository {
   }
 
   async load(draftId: string): Promise<DocumentVersionSnapshot[]> {
-    return sortedSnapshots(await this.read(draftId))
+    return sortedSnapshots((await this.read(draftId)).snapshots)
   }
 }

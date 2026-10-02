@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./errors": "./src/errors.ts",
     "./config/policy": "./src/config/policy.ts",
+    "./document-integrity": "./src/document-integrity.ts",
     "./identities": "./src/identities.ts"
   },
   "dependencies": { "zod": "^4.4.3" }

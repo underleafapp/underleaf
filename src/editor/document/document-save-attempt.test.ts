@@ -32,7 +32,18 @@ function ports(overrides: Partial<DocumentSavePorts> = {}): DocumentSavePorts {
 }
 
 describe("saveDocumentWithConflictRecovery", () => {
-  it("retries an equivalent cloud conflict using the remote version", async () => {
+  it("native conflicts read the file path and preserve a usable recovery snapshot", async () => {
+    const remote = document({ title: "external" })
+    const savePorts = ports({
+      saveLocal: vi.fn().mockRejectedValue({ status: 409 }),
+      load: vi.fn().mockResolvedValue({ ok: true, document: remote, cloudVersion: 1, filePath: "/tmp/doc.underleaf" }),
+    })
+    await expect(saveDocumentWithConflictRecovery({ document: document(), filePath: "/tmp/doc.underleaf", mutationId: "mutation-1" }, savePorts))
+      .rejects.toMatchObject({ status: 409, remoteConflict: { document: remote, version: 1 } })
+    expect(savePorts.load).toHaveBeenCalledWith("/tmp/doc.underleaf", { observe: false })
+    expect(savePorts.saveCloud).not.toHaveBeenCalled()
+  })
+  it("adopts an already committed equivalent document", async () => {
     const saveCloud = vi.fn()
       .mockRejectedValueOnce({ status: 409, message: "stale" })
       .mockResolvedValueOnce({ version: 9 })
@@ -46,17 +57,16 @@ describe("saveDocumentWithConflictRecovery", () => {
       document: document(),
       clientVersion: 7,
       mutationId: "mutation-1",
-    }, savePorts)).resolves.toEqual({ version: 9, reconciledConflict: true })
+    }, savePorts)).resolves.toEqual({ version: 8, reconciledConflict: true })
 
-    expect(saveCloud).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ id: "doc-1" }),
-      expect.objectContaining({
-        clientVersion: 8,
-        getClientVersion: expect.any(Function),
-        mutationId: "mutation-1",
-      }),
-    )
+    expect(saveCloud).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not acknowledge an equivalent stale replica at the conflicting client version", async () => {
+    const savePorts = ports({ saveCloud: vi.fn().mockRejectedValue({ status: 409 }),
+      load: vi.fn().mockResolvedValue({ ok: true, document: document(), cloudVersion: 7 }) })
+    await expect(saveDocumentWithConflictRecovery({ document: document(), clientVersion: 7, mutationId: "mutation-1" }, savePorts))
+      .rejects.toMatchObject({ status: 409 })
   })
 
   it("returns the remote snapshot on a divergent conflict", async () => {

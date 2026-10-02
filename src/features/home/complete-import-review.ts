@@ -1,12 +1,12 @@
-import { deleteDrafts } from "@/editor/document/repository"
-import { deleteLocalDocumentV2, saveDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
+import { saveDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
 import { CONTENT_SCHEMA, toIsoTimestamp, type UnderleafDocument } from "@/editor/document/schema"
 import { captureSentryException } from "@/lib/sentry"
 import { genDraftId } from "@/lib/utils"
-import { importModelToPlateValue, materializeImportedPlateImages } from "@/lib/import-model-to-plate"
+import { importModelToPlateValue } from "@/lib/import-model-to-plate"
 import type { ImportItem } from "@/lib/import-model"
 import { isDesktop } from "@/lib/desktop-env"
 import { toast } from "sonner"
+import { embedTransientDocumentAssets } from "@/lib/durable-document-assets"
 import { commitImportReview, type ImportPipelineResult } from "@/features/imports/import-pipeline"
 
 interface ImportReviewSource {
@@ -44,6 +44,7 @@ export async function completeImportReview({
 
   const content = importModelToPlateValue(items, { insertPageBreaks })
   if (content.length === 0) throw new Error("The selected content could not be converted into Plate content")
+  await embedTransientDocumentAssets(content)
   const newId = genDraftId()
   const now = toIsoTimestamp()
   const doc: UnderleafDocument = {
@@ -57,18 +58,13 @@ export async function completeImportReview({
     createdAt: now,
     updatedAt: now,
   }
-  const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
-  const draftPath = saved.filePath ?? newId
+  let draftPath: string
   try {
-    await materializeImportedPlateImages(content, newId)
-    const updatedDoc: UnderleafDocument = { ...doc, content: CONTENT_SCHEMA.parse(content), updatedAt: toIsoTimestamp() }
-    if (isDesktop()) await saveLocalDocumentV2(updatedDoc, { filePath: draftPath })
-    else await saveDocumentV2(updatedDoc, { clientVersion: saved.version })
+    const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
+    draftPath = saved.filePath ?? newId
     invalidateDrafts()
   } catch (error) {
     captureSentryException(error instanceof Error ? error : new Error(String(error)), { context: "pdfImport" })
-    if (isDesktop()) await deleteLocalDocumentV2(draftPath).catch(() => {})
-    else await deleteDrafts([newId]).catch(() => {})
     throw error
   } finally {
     releasePreviews()

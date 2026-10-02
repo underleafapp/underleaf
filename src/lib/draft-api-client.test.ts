@@ -81,7 +81,7 @@ describe("draft API client", () => {
     const client = createDraftApiClient(apiRequest)
 
     await expect(client.load("draft-1", { fetchImpl, signal: controller.signal })).rejects.toBe(abortError)
-    expect(fetchImpl.mock.calls[0]?.[1]?.signal).toBe(controller.signal)
+    expect(fetchImpl.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal)
   })
 
   it("keeps page-hide saves to one keepalive attempt", async () => {
@@ -111,5 +111,23 @@ describe("draft API client", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("returns every listing page while retaining trash filters", async () => {
+    const page = Array.from({ length: 100 }, (_, id) => ({ id: String(id) }))
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ drafts: page, nextCursor: "page 2" }))
+      .mockResolvedValueOnce(jsonResponse({ drafts: [{ id: "100" }], nextCursor: null }))
+    const result = await createDraftApiClient().list({ fetchImpl, trashedOnly: true })
+    expect(result.drafts).toHaveLength(101)
+    const second = new URL(String(fetchImpl.mock.calls[1][0]), "https://example.test")
+    expect(second.searchParams.get("cursor")).toBe("page 2")
+    expect(second.searchParams.get("trash")).toBe("only")
+  })
+
+  it("rejects repeated pagination cursors instead of looping forever", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () => jsonResponse({ drafts: [], nextCursor: "same" }))
+    await expect(createDraftApiClient().list({ fetchImpl })).rejects.toMatchObject({ code: "MALFORMED_RESPONSE" })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 })

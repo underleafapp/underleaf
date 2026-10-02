@@ -85,6 +85,16 @@ export async function handleUploadPut(
       let serverKey = target.serverKey
       let storageKey = target.storageKey
       const httpMetadata = buildUploadMetadata(contentType, filename)
+      const matchesStoredBytes = async (key: string): Promise<boolean> => {
+        const stored = await env.DATA_BUCKET.get(key)
+        if (!stored || normalizeContentType(stored.httpMetadata?.contentType ?? "") !== contentType) return false
+        const bytes = new Uint8Array(await stored.arrayBuffer())
+        return bytes.length === signatureBytes.length && bytes.every((byte, index) => byte === signatureBytes[index])
+      }
+      if (existing) {
+        if (!await matchesStoredBytes(storageKey)) return json({ error: "Upload keys cannot replace existing content", code: "UPLOAD_KEY_REUSE" }, 409, cors)
+        return json({ success: true, url: `/api/uploads/${serverKey}`, contentType, size: blob.size, key: serverKey }, 200, cors)
+      }
 
       await env.DATA_BUCKET.put(storageKey, blob, { httpMetadata })
       if (!existing) writes.track(storageKey)
@@ -100,7 +110,7 @@ export async function handleUploadPut(
           }
           serverKey = winner.id
           storageKey = winner.r2_key
-          await env.DATA_BUCKET.put(storageKey, blob, { httpMetadata })
+          if (!await matchesStoredBytes(storageKey)) return json({ error: "Upload keys cannot replace existing content", code: "UPLOAD_KEY_REUSE" }, 409, cors)
         } else {
           writes.commit()
         }

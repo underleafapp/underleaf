@@ -1,6 +1,7 @@
 import type { DocumentRepository } from "./document-storage-types"
 import type { UnderleafDocument } from "./schema"
 import { cloneTreeWithFreshIds } from "./node-utils"
+import { embedOwnedDocumentAssets } from "@/lib/durable-document-assets"
 
 export type DocumentConflictSource = "save" | "dialog" | "agent"
 
@@ -8,6 +9,8 @@ export type DocumentConflictSource = "save" | "dialog" | "agent"
 export interface DocumentConflict {
   readonly kind: "document-conflict"
   readonly documentId: string
+  readonly filePath?: string
+  readonly remoteFileContent?: string
   readonly local: UnderleafDocument
   readonly localRevision?: number
   readonly expectedVersion?: number
@@ -20,6 +23,8 @@ export interface DocumentConflict {
 
 export interface CreateDocumentConflictInput {
   local: UnderleafDocument
+  filePath?: string | null
+  remoteFileContent?: string
   localRevision?: number
   expectedVersion?: number
   remote?: UnderleafDocument
@@ -51,6 +56,8 @@ export function createDocumentConflict(input: CreateDocumentConflictInput): Docu
   return Object.freeze({
     kind: "document-conflict" as const,
     documentId: input.local.id,
+    ...(input.filePath ? { filePath: input.filePath } : {}),
+    ...(input.remoteFileContent !== undefined ? { remoteFileContent: input.remoteFileContent } : {}),
     local: input.local,
     ...(input.localRevision !== undefined ? { localRevision: input.localRevision } : {}),
     ...(input.expectedVersion !== undefined ? { expectedVersion: input.expectedVersion } : {}),
@@ -82,10 +89,10 @@ export async function resolveDocumentConflict(
 ): Promise<DocumentConflictResolution> {
   switch (command.type) {
     case "reload": {
-      if (conflict.remote && conflict.remoteVersion !== undefined) {
-        return { type: "reloaded", document: conflict.remote, version: conflict.remoteVersion }
+      if (!conflict.filePath && conflict.remote && conflict.remoteVersion !== undefined) {
+        return { type: "reloaded", document: conflict.remote, version: conflict.remoteVersion, ...(conflict.filePath ? { filePath: conflict.filePath } : {}) }
       }
-      const loaded = await repository.load(conflict.documentId)
+      const loaded = await repository.load(conflict.filePath ?? conflict.documentId)
       if (!loaded.ok) throw new DocumentConflictResolutionError("The remote document could not be loaded")
       return { type: "reloaded", document: loaded.document, version: loaded.cloudVersion, filePath: loaded.filePath }
     }
@@ -98,12 +105,15 @@ export async function resolveDocumentConflict(
         title: (command.title ?? `${conflict.local.title} (local copy)`).slice(0, 500),
         createdAt: now,
         updatedAt: now,
-        content: cloneWithFreshIds(conflict.local.content) as UnderleafDocument["content"],
+        content: await embedOwnedDocumentAssets(cloneWithFreshIds(conflict.local.content)) as UnderleafDocument["content"],
       }
       const saved = await repository.save(forked)
       return { type: "forked", document: forked, version: saved.version, filePath: saved.filePath }
     }
     case "overwrite-if-current": {
+      if (conflict.filePath && conflict.remoteFileContent === undefined) {
+        throw new DocumentConflictResolutionError("Reload this file before choosing to overwrite it")
+      }
       if (!Number.isInteger(command.expectedVersion) || command.expectedVersion < 0) {
         throw new DocumentConflictResolutionError("Overwrite requires a valid current document version")
       }
@@ -113,6 +123,8 @@ export async function resolveDocumentConflict(
       const saved = await repository.save(conflict.local, {
         clientVersion: command.expectedVersion,
         getClientVersion: () => command.expectedVersion,
+        ...(conflict.filePath ? { filePath: conflict.filePath } : {}),
+        ...(conflict.remoteFileContent !== undefined ? { expectedContent: conflict.remoteFileContent } : {}),
       })
       return { type: "overwritten", document: conflict.local, version: saved.version, filePath: saved.filePath }
     }

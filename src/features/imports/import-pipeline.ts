@@ -22,6 +22,7 @@ import {
 } from "@/lib/import-model"
 import { validateImportFile } from "@/lib/import-validation"
 import { genDraftId } from "@/lib/utils"
+import { embedTransientDocumentAssets } from "@/lib/durable-document-assets"
 
 export type ImportPipelineStage = "detect" | "extract" | "local-ocr" | "classify" | "review" | "commit"
 
@@ -122,28 +123,16 @@ export async function commitImportReview(
   }
   const saveLocal = options.saveLocal ?? saveLocalDocumentV2
   const saveRemote = options.saveRemote ?? saveDocumentV2
-  const materialize = options.materialize ?? materializeImportedPlateImages
-  const deleteLocal = options.deleteLocal ?? deleteLocalDocumentV2
-  const deleteRemote = options.deleteRemote ?? deleteDrafts
+  const materialize = options.materialize ?? embedTransientDocumentAssets
 
   options.onProgress?.({ source: pipeline.source, stage: "commit", completed: 0, total: 1 })
-  let saved: { version: number; filePath?: string } | undefined
   try {
-    saved = options.desktop ? await saveLocal(document) : await saveRemote(document)
-    const filePath = saved.filePath ?? draftId
     const updatedContent = await materialize(content, draftId)
     const updated = { ...document, content: updatedContent as UnderleafDocument["content"], updatedAt: toIsoTimestamp() }
-    if (options.desktop) {
-      await saveLocal(updated, { filePath })
-    } else {
-      await saveRemote(updated, { clientVersion: saved.version })
-    }
+    const saved = options.desktop ? await saveLocal(updated) : await saveRemote(updated)
+    const filePath = saved.filePath ?? draftId
     options.onProgress?.({ source: pipeline.source, stage: "commit", completed: 1, total: 1 })
     return { draftId: filePath, filePath: saved.filePath, version: saved.version, nodeCount: updatedContent.length }
-  } catch (error) {
-    if (options.desktop) await deleteLocal(savedFilePath(saved, draftId)).catch(() => {})
-    else await deleteRemote([draftId]).catch(() => {})
-    throw error
   } finally {
     releaseImportPreviews(pipeline.review.result.items)
   }
@@ -182,10 +171,6 @@ function emitExtractionProgress(
     completed: progress.completed,
     total: progress.total,
   })
-}
-
-function savedFilePath(saved: { filePath?: string } | undefined, fallback: string): string {
-  return saved?.filePath ?? fallback
 }
 
 export type { CloudOcrResult }

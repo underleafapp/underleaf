@@ -12,7 +12,8 @@ import {
   type DocumentConflictCommand,
   type DocumentConflictResolution,
 } from "./document-conflict"
-import { hasDocumentPersistenceOwner } from "./document-switch-lifecycle"
+import { hasDocumentPersistenceOwner, flushDocumentBeforeSwitch, captureActiveDocument } from "./document-switch-lifecycle"
+import { embedOwnedDocumentAssets } from "@/lib/durable-document-assets"
 
 export type { DraftMeta, DraftMetaListOptions, DraftMetadataPatch, DocumentRepository } from "./document-storage-types"
 export { DRAFT_META_SCHEMA, deriveDraftPreviewText, draftMetaFromDocument, mapDraftMeta } from "./draft-meta"
@@ -95,15 +96,21 @@ export async function renameDraft(id: string, title: string): Promise<void> {
 }
 
 export async function duplicateDraft(id: string): Promise<string> {
+  const active = (await import("./store")).useDocumentStore.getState()
+  if ((active.id === id || active.filePath === id) && hasDocumentPersistenceOwner(active.id)
+    && !(await flushDocumentBeforeSwitch(active.id))) throw new DocumentRepositoryError("Save this document before duplicating it")
   const repository = getDocumentRepository()
-  const current = await loadForMutation(repository, id)
+  // Capture the acknowledged live owner directly; a replica read immediately
+  // after its save can still return the preceding version.
+  const captured = (active.id === id || active.filePath === id) ? captureActiveDocument(active.id) : null
+  const current = captured ? { document: captured } : await loadForMutation(repository, id)
   const newId = crypto.randomUUID()
   const now = new Date().toISOString()
   const duplicate = {
     ...current.document,
     id: newId,
     title: `${current.document.title} (copy)`.slice(0, 500),
-    content: cloneWithFreshIds(current.document.content) as typeof current.document.content,
+    content: await embedOwnedDocumentAssets(cloneWithFreshIds(current.document.content)) as typeof current.document.content,
     createdAt: now,
     updatedAt: now,
   }

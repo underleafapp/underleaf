@@ -4,7 +4,7 @@ import { ApiError, apiRequest, type ApiRequestOptions } from "./api-client"
 import { DOCUMENT_SNAPSHOT_DATA_SCHEMA, UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "@/contracts/document/schema"
 
 const DRAFT_BODY_SCHEMA = z.record(z.string(), z.unknown())
-const DRAFT_LIST_SCHEMA = z.object({ drafts: z.array(z.unknown()).default([]) }).passthrough()
+const DRAFT_LIST_SCHEMA = z.object({ drafts: z.array(z.unknown()).default([]), nextCursor: z.string().nullable().optional() }).passthrough()
 const SNAPSHOT_LIST_SCHEMA = z.object({ snapshots: z.array(z.unknown()).default([]) }).passthrough()
 const SAVE_RECEIPT_SCHEMA = z.object({ version: z.number().int().nonnegative() }).passthrough()
 
@@ -27,7 +27,7 @@ export interface DraftApiClient {
   saveSnapshot(draftId: string, snapshot: Record<string, unknown>, options?: DraftApiRequestOptions): Promise<void>
 }
 
-type RequestOptions = Pick<ApiRequestOptions, "signal" | "fetchImpl" | "keepalive">
+type RequestOptions = Pick<ApiRequestOptions, "signal" | "fetchImpl" | "keepalive" | "timeoutMs">
 
 function jsonHeaders(): HeadersInit {
   return { "Content-Type": "application/json" }
@@ -97,7 +97,7 @@ async function withSaveRetry<T>(request: () => Promise<T>, keepalive: boolean, s
       lastError = error
       if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) throw error
       if (error instanceof ApiError && error.code === "MALFORMED_RESPONSE") throw error
-      if (error instanceof ApiError && error.status >= 400 && error.status < 500) throw error
+      if (error instanceof ApiError && !error.retryable) throw error
       if (attempt + 1 < attempts) await waitForRetry(200 * (attempt + 1), signal)
     }
   }
@@ -111,6 +111,7 @@ export function createDraftApiClient(request: typeof apiRequest = apiRequest): D
         headers: jsonHeaders(),
         signal: options.signal,
         fetchImpl: options.fetchImpl,
+        timeoutMs: 10_000,
       })
       return parseRecord(body, "draft")
     },
@@ -126,6 +127,7 @@ export function createDraftApiClient(request: typeof apiRequest = apiRequest): D
           signal: options.signal,
           keepalive: options.keepalive,
           fetchImpl: options.fetchImpl,
+          timeoutMs: 10_000,
         } satisfies RequestOptions & RequestInit)
         return parseSaveReceipt(result)
       }, options.keepalive === true, options.signal)
@@ -135,13 +137,21 @@ export function createDraftApiClient(request: typeof apiRequest = apiRequest): D
       const params = new URLSearchParams()
       if (options.includeTrashed) params.set("includeTrash", "true")
       if (options.trashedOnly) params.set("trash", "only")
-      const path = params.size > 0 ? `/api/drafts?${params.toString()}` : "/api/drafts"
-      const body = await request<unknown>(path, {
-        headers: jsonHeaders(),
-        signal: options.signal,
-        fetchImpl: options.fetchImpl,
-      })
-      return parseList(body, DRAFT_LIST_SCHEMA, "draft list") as { drafts: unknown[] }
+      const drafts: unknown[] = []
+      const cursors = new Set<string>()
+      for (;;) {
+        const path = params.size > 0 ? `/api/drafts?${params.toString()}` : "/api/drafts"
+        const body = await request<unknown>(path, { headers: jsonHeaders(), signal: options.signal,
+          fetchImpl: options.fetchImpl, timeoutMs: 10_000 })
+        const parsed = DRAFT_LIST_SCHEMA.safeParse(body)
+        if (!parsed.success) throw malformedResponse("Malformed draft list response", parsed.error.issues)
+        drafts.push(...parsed.data.drafts)
+        if (!parsed.data.nextCursor) break
+        if (cursors.has(parsed.data.nextCursor)) throw malformedResponse("Repeated draft pagination cursor")
+        cursors.add(parsed.data.nextCursor)
+        params.set("cursor", parsed.data.nextCursor)
+      }
+      return { drafts }
     },
 
     async updateMetadata(payload, options = {}) {
@@ -180,6 +190,7 @@ export function createDraftApiClient(request: typeof apiRequest = apiRequest): D
         headers: jsonHeaders(),
         body: JSON.stringify(snapshot),
         skipBody: true,
+        timeoutMs: 10_000,
         signal: options.signal,
         fetchImpl: options.fetchImpl,
       }), false, options.signal)

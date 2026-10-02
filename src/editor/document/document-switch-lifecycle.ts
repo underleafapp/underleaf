@@ -1,10 +1,12 @@
 import { useDocumentStore } from "./store"
+import type { UnderleafDocument } from "./schema"
 
 type DocumentSwitchFlush = () => Promise<boolean>
 
 interface RegisteredSwitchFlush {
   documentId: string
   flush: DocumentSwitchFlush
+  capture?: () => UnderleafDocument | null
 }
 
 // The loader and persistence owner live at different points in the component
@@ -15,8 +17,9 @@ let registeredFlush: RegisteredSwitchFlush | null = null
 export function registerDocumentSwitchFlush(
   documentId: string,
   flush: DocumentSwitchFlush,
+  capture?: () => UnderleafDocument | null,
 ): () => void {
-  const registration = { documentId, flush }
+  const registration = { documentId, flush, capture }
   registeredFlush = registration
 
   // React can unmount the old editor before the loader's route-change effect
@@ -46,4 +49,8 @@ export function clearDocumentSwitchFlush(documentId: string): void {
 
 export function hasDocumentPersistenceOwner(documentId: string): boolean {
   return registeredFlush?.documentId === documentId
+}
+
+export function captureActiveDocument(documentId: string): UnderleafDocument | null {
+  return registeredFlush?.documentId === documentId ? registeredFlush.capture?.() ?? null : null
 }

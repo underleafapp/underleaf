@@ -76,7 +76,7 @@ describe("V2 draft endpoint", () => {
   })
 
   it("rejects a legacy indexed document instead of overwriting it", async () => {
-    const { db } = makeDb([null, { user_id: "user-1", document_version: 1 }])
+    const { db } = makeDb([null, null, { user_id: "user-1", document_version: 1 }])
     const request = new Request("https://example.com/api/drafts/draft-1", {
       method: "PUT", body: JSON.stringify({ ...document, mutationId: "mutation-legacy-1" }),
     })
@@ -101,8 +101,8 @@ describe("V2 draft endpoint", () => {
     const { db } = makeDb([{ version: 3, user_id: "user-1", document_version: 2 }])
     const ctx = makeContext({ env: { DB: db, DATA_BUCKET: { get: vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue(legacyDoc) }) } } })
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(415)
-    expect((await response.json()).code).toBe("UNSUPPORTED_LEGACY_FORMAT")
+    expect(response.status).toBe(422)
+    expect((await response.json()).code).toBe("CORRUPT_DOCUMENT")
   })
 
   it("applies rate limiting keyed by user id with 120/min limit on PUT", async () => {
@@ -124,6 +124,7 @@ describe("V2 draft endpoint", () => {
 
   it("successfully persists a document save on valid PUT with mutationId", async () => {
     const db = {
+      batch: vi.fn(async () => [{ results: [{ version: 1 }] }, { results: [] }, { results: [] }]),
       prepare: vi.fn((query: string) => ({
         bind: vi.fn(() => ({
           first: vi.fn(async () => {
