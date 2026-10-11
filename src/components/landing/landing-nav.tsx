@@ -19,9 +19,7 @@ export function LandingNav({ onSignIn }: LandingNavProps) {
           <a href="#templates" className="hover:text-foreground transition-colors">Templates</a>
           <a href="#pricing" className="hover:text-foreground transition-colors">Pricing</a>
         </div>
-        <Link to="/new" className="hidden sm:block">
-          <Button variant="outline" className="h-9 px-4 text-sm">Start free</Button>
-        </Link>
+        <Button variant="outline" className="hidden sm:block h-9 px-4 text-sm" onClick={onSignIn}>Start free</Button>
         <Button className="h-9 px-5 text-sm bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]" onClick={onSignIn}>
           Sign in
         </Button>
