@@ -35,7 +35,7 @@ const base = () => ({
   userId: "user-1",
   sessionId: "session-1",
   turnId: "turn-1",
-  emitActivity: vi.fn(async (_kind: string, _message: string) => undefined),
+  emitActivity: vi.fn(async () => undefined),
 })
 
 beforeEach(() => vi.clearAllMocks())
@@ -104,34 +104,5 @@ describe("agent worker tool batches", () => {
     })
     expect(result.snapshot.title).toBe("Document")
     expect(JSON.stringify(result.toolResults)).toContain("earlier operation")
-  })
-
-  it("returns bounded skill data to the model without marking discovery as a document edit", async () => {
-    const input = base()
-    const result = await executeAgentToolBatch({
-      ...input,
-      calls: [
-        { toolCallId: "catalog", name: "listSkills", args: {} },
-        { toolCallId: "layout", name: "readSkill", args: { skillId: "check-pdf-layout" } },
-      ],
-    })
-
-    expect(result.toolResults).toHaveLength(2)
-    expect(result.toolResults[0]).toMatchObject({
-      type: "tool-result",
-      toolName: "listSkills",
-      output: { value: { ok: true, operation: { type: "listSkills", skills: expect.any(Array) } } },
-    })
-    expect(result.toolResults[1]).toMatchObject({
-      type: "tool-result",
-      toolName: "readSkill",
-      output: { value: { ok: true, operation: { skillId: "check-pdf-layout", instructions: expect.stringContaining("does not show rendered pages") } } },
-    })
-    expect(input.emitActivity.mock.calls.map(([kind]) => kind)).toEqual(["skill", "skill"])
-    expect(input.emitActivity.mock.calls.map(([, message]) => message)).toEqual([
-      "Checking built-in document skills",
-      "Loading built-in skill instructions",
-    ])
-    expect(result.snapshot.content).toEqual(snapshot().content)
   })
 })

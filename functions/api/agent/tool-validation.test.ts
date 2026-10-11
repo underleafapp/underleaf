@@ -14,8 +14,6 @@ const VALID_ARGS: Record<string, Record<string, unknown>> = {
   setPublishing: { publishing: {} },
   setVariables: { variables: [] },
   selectTemplate: { templateId: "blank" },
-  listSkills: {},
-  readSkill: { skillId: "academic-report" },
   compileDocument: {},
   showChanges: {},
   askUser: { question: "Which style?" },
@@ -33,6 +31,14 @@ describe("agent tool validation", () => {
   it("does not treat Object prototype properties as registered tools", () => {
     expect(validateSingleToolArgs("toString", {})).toEqual({ valid: false, error: "Unknown tool: toString" })
     expect(validateSingleToolArgs("constructor", {})).toEqual({ valid: false, error: "Unknown tool: constructor" })
+  })
+
+  it("does not advertise or accept removed built-in skill tools", () => {
+    for (const name of ["listSkills", "readSkill"]) {
+      expect(TOOL_DEFINITIONS.some((tool) => tool.name === name)).toBe(false)
+      expect(validateSingleToolArgs(name, {})).toEqual({ valid: false, error: `Unknown tool: ${name}` })
+      expect(validateToolBatch([{ id: "removed", name, args: {} }]).valid).toBe(false)
+    }
   })
 
   it("rejects mixed, duplicate, and empty node identity lists", () => {
@@ -77,22 +83,5 @@ describe("agent tool validation", () => {
     expect(validateSingleToolArgs("askUser", { question: "x".repeat(10_001) }).valid).toBe(false)
     expect(validateSingleToolArgs("readDocument", { limit: 21 }).valid).toBe(false)
     expect(validateSingleToolArgs("readDocument", { offset: 501 }).valid).toBe(false)
-  })
-
-  it("strictly rejects unknown skill IDs and arguments outside the bounded skill tools", () => {
-    expect(validateSingleToolArgs("readSkill", { skillId: "not-a-skill" })).toEqual({
-      valid: false,
-      error: "Unknown skill: not-a-skill",
-    })
-    expect(validateSingleToolArgs("readSkill", { skillId: "x".repeat(65) }).valid).toBe(false)
-    expect(validateSingleToolArgs("listSkills", { instructions: true })).toEqual({
-      valid: false,
-      error: "listSkills: does not accept arguments",
-    })
-    expect(validateSingleToolArgs("readSkill", { skillId: "academic-report", extra: true })).toEqual({
-      valid: false,
-      error: "readSkill: accepts only skillId",
-    })
-    expect(validateToolBatch([{ id: "skill", name: "readSkill", args: { skillId: "unknown" } }]).valid).toBe(false)
   })
 })

@@ -1,7 +1,5 @@
 const TOOL_ACTIVITY_MESSAGES: Record<string, string> = {
   readDocument: "Reviewing the document",
-  listSkills: "Checking built-in document skills",
-  readSkill: "Loading built-in skill instructions",
   insertNodes: "Adding content to the document",
   replaceNode: "Updating content in the document",
   removeNodes: "Removing content from the document",

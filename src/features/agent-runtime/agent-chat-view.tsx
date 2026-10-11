@@ -10,9 +10,7 @@ import { uploadWithRetry } from "@/lib/upload-service"
 import { toast } from "sonner"
 import type { AgentChatMessage } from "@/components/agent-controller"
 import type { UseAgentQueueReturn } from "@/hooks/use-agent-queue"
-import type { AgentSkillId } from "@/contracts/agent/skills"
 import { scopeAgentMessage, type AgentRuntimeResult } from "./runtime-types"
-import { AgentSkillPicker, withAgentSkillInvocation } from "./agent-skill-picker"
 import { friendlyAgentError } from "@/lib/agent-errors"
 
 export interface AgentChatViewProps {
@@ -31,20 +29,6 @@ export interface AgentChatViewProps {
 export function AgentChatView({ runtime, queue, user, reasoningEffort, onReasoningEffortChange, open, onOpenChange, hideTrigger, embedded, initialPrompt }: AgentChatViewProps) {
   const { state, sessionId, authOpen, setAuthOpen, selectedModelPreference, setSelectedModelPreference, compileRetryNeeded, conflictState, requireAuth, retryTurn } = runtime
   const [newResponse, setNewResponse] = useState(false)
-  const [selectedSkillId, setSelectedSkillId] = useState<AgentSkillId | "">("")
-  const selectedSkillIdRef = useRef<AgentSkillId | "">("")
-  const skillSelectionRevisionRef = useRef(0)
-  const handleSkillChange = useCallback((skillId: AgentSkillId | "") => {
-    skillSelectionRevisionRef.current += 1
-    selectedSkillIdRef.current = skillId
-    setSelectedSkillId(skillId)
-  }, [])
-  const clearSkillSelectionIfUnchanged = useCallback((submittedRevision: number) => {
-    if (skillSelectionRevisionRef.current !== submittedRevision) return
-    skillSelectionRevisionRef.current += 1
-    selectedSkillIdRef.current = ""
-    setSelectedSkillId("")
-  }, [])
   const scrollRef = useRef<HTMLDivElement>(null)
   const isNearBottomRef = useRef(true)
   const handleScroll = useCallback(() => {
@@ -93,60 +77,8 @@ export function AgentChatView({ runtime, queue, user, reasoningEffort, onReasoni
             </span>
           </div>
         )}
-        <AgentSkillPicker value={selectedSkillId} onChange={handleSkillChange} />
         <AgentQueueTray submissions={queue.submissions} pendingSteers={queue.pendingSteers} activeTurnId={state.activeTurnId} isBusy={isTurnActive} isDrainingPaused={queue.isDrainingPaused} pauseReason={queue.pauseReason} lastRemovedItem={queue.lastRemovedItem} onEdit={async (id, updates) => queue.editSubmission(id, updates)} onRemove={async (id) => queue.removeSubmission(id)} onRestore={async (id) => queue.restoreSubmission(id)} onReorder={async (ids) => queue.reorderSubmissions(ids)} onSteerNow={async (submission) => { const result = await queue.steerActiveTurn(submission.message, submission.attachments); if (result.ok) { await queue.removeSubmission(submission.id); toast.success("Steering instruction sent") } else if (result.rejectionReason === "TURN_ALREADY_TERMINAL") toast.error("Turn already finished. Message remains in queue."); else toast.error(result.error || "Failed to send steering instruction") }} onRunNext={async (id) => queue.promoteNext(id)} onResumeDraining={() => { queue.resumeDraining(); void queue.promoteNext() }} />
-        <ChatInput
-          onSend={async (text, attachments) => {
-            const submittedRevision = skillSelectionRevisionRef.current
-            const submittedSkillId = selectedSkillIdRef.current
-            const accepted = await runtime.startTurn(withAgentSkillInvocation(text, submittedSkillId), attachments)
-            if (accepted) clearSkillSelectionIfUnchanged(submittedRevision)
-            return accepted
-          }}
-          onQueue={async (text, attachments) => {
-            const submittedRevision = skillSelectionRevisionRef.current
-            const submittedSkillId = selectedSkillIdRef.current
-            const canonical = (attachments ?? []).map((attachment) => ({ url: attachment.preview, contentType: attachment.contentType, filename: attachment.filename }))
-            const message = scopeAgentMessage(withAgentSkillInvocation(text, submittedSkillId), scopedBlockIds)
-            const accepted = (await queue.enqueue(message, canonical, selectedModelPreference, reasoningEffort)).ok
-            if (accepted) clearSkillSelectionIfUnchanged(submittedRevision)
-            return accepted
-          }}
-          onSteer={async (text, attachments) => {
-            const submittedRevision = skillSelectionRevisionRef.current
-            const submittedSkillId = selectedSkillIdRef.current
-            const canonical = (attachments ?? []).map((attachment) => ({ url: attachment.preview, contentType: attachment.contentType, filename: attachment.filename }))
-            const message = withAgentSkillInvocation(text, submittedSkillId)
-            const scopedMessage = scopeAgentMessage(message, scopedBlockIds)
-            const result = await queue.steerActiveTurn(scopedMessage, canonical)
-            if (!result.ok && result.rejectionReason === "TURN_ALREADY_TERMINAL") {
-              toast.info("Turn already finished. Queueing message instead.")
-              const accepted = (await queue.enqueue(scopedMessage, canonical, selectedModelPreference, reasoningEffort)).ok
-              if (accepted) clearSkillSelectionIfUnchanged(submittedRevision)
-              return accepted
-            }
-            if (result.ok) {
-              toast.success("Steering instruction sent")
-              clearSkillSelectionIfUnchanged(submittedRevision)
-            }
-            return result.ok
-          }}
-          followUpMode={queue.lastFollowUpMode}
-          onFollowUpModeChange={queue.setLastFollowUpMode}
-          onAbort={isTurnActive ? runtime.cancelTurn : undefined}
-          requiresAuth={!user}
-          onAuthRequired={requireAuth}
-          blockSend={isTurnActive && state.phase !== "waiting_user"}
-          modelName={user?.plan === "premium" ? MODEL_REGISTRY[selectedModelId].name : "GPT-5.4 Mini"}
-          modelPreference={selectedModelPreference}
-          onModelPreferenceChange={setSelectedModelPreference}
-          reasoningEffort={reasoningEffort}
-          onReasoningEffortChange={onReasoningEffortChange}
-          onUploadAttachment={(file, attachmentId, onProgress) => uploadWithRetry(attachmentId, file, { type: file.type === "application/pdf" ? "chat-attachment" : "chat-image", compress: true, onProgress }).then((result) => ({ url: result.url, contentType: result.contentType }))}
-          focusRequestId={initialPrompt?.id}
-          placeholder={scopedBlockIds.length > 0 ? scopedPlaceholder : "Ask for document edits…"}
-          userPlan={user?.plan ?? "anonymous"}
-        />
+        <ChatInput onSend={runtime.startTurn} onQueue={async (text, attachments) => { const canonical = (attachments ?? []).map((attachment) => ({ url: attachment.preview, contentType: attachment.contentType, filename: attachment.filename })); return (await queue.enqueue(scopeAgentMessage(text, scopedBlockIds), canonical, selectedModelPreference, reasoningEffort)).ok }} onSteer={async (text, attachments) => { const canonical = (attachments ?? []).map((attachment) => ({ url: attachment.preview, contentType: attachment.contentType, filename: attachment.filename })); const scopedText = scopeAgentMessage(text, scopedBlockIds); const result = await queue.steerActiveTurn(scopedText, canonical); if (!result.ok && result.rejectionReason === "TURN_ALREADY_TERMINAL") { toast.info("Turn already finished. Queueing message instead."); return (await queue.enqueue(scopedText, canonical, selectedModelPreference, reasoningEffort)).ok } if (result.ok) toast.success("Steering instruction sent"); return result.ok }} followUpMode={queue.lastFollowUpMode} onFollowUpModeChange={queue.setLastFollowUpMode} onAbort={isTurnActive ? runtime.cancelTurn : undefined} requiresAuth={!user} onAuthRequired={requireAuth} blockSend={isTurnActive && state.phase !== "waiting_user"} modelName={user?.plan === "premium" ? MODEL_REGISTRY[selectedModelId].name : "GPT-5.4 Mini"} modelPreference={selectedModelPreference} onModelPreferenceChange={setSelectedModelPreference} reasoningEffort={reasoningEffort} onReasoningEffortChange={onReasoningEffortChange} onUploadAttachment={(file, attachmentId, onProgress) => uploadWithRetry(attachmentId, file, { type: file.type === "application/pdf" ? "chat-attachment" : "chat-image", compress: true, onProgress }).then((result) => ({ url: result.url, contentType: result.contentType }))} focusRequestId={initialPrompt?.id} placeholder={scopedBlockIds.length > 0 ? scopedPlaceholder : "Ask for document edits…"} userPlan={user?.plan ?? "anonymous"} />
       </div>
       <SignInDialog open={authOpen} onOpenChange={setAuthOpen} title="Sign in to use the AI agent" description="Sign in to chat with the document agent and keep your work synced." />
     </div>

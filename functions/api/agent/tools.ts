@@ -1,10 +1,7 @@
 import { computeAgentDocumentDigest, validateAgentContent, validateAgentState } from "./document"
 import { buildDocumentManifest } from "./messages"
 import { DOCUMENT_MUTATION_TOOL_NAMES } from "./tool-definitions"
-import { validateSingleToolArgs } from "./tool-validation"
 import { applyDocumentOperation, generateDocumentOperation, type ToolAuthorizationPolicy } from "./tool-operations"
-import { AGENT_SKILL_CATALOG, getAgentSkill, MAX_AGENT_SKILL_INSTRUCTIONS_CHARS } from "../../../src/contracts/agent/skills"
-import { readCuratedSkillInstructions } from "./curated-skill-instructions"
 import type { DocumentContent, PublishingSettings, Session, VariableDefinition } from "./types"
 
 export { CONTROL_TOOL_NAMES, TOOL_DEFINITIONS } from "./tool-definitions"
@@ -163,31 +160,6 @@ function executeControl(
   return succeeded(name, session, { type: name, ...input })
 }
 
-function executeSkillTool(name: "listSkills" | "readSkill", input: Record<string, unknown>): ToolResult {
-  const validation = validateSingleToolArgs(name, input)
-  if (!validation.valid) return failed(name, validation.error ?? `Invalid arguments for ${name}`)
-  if (name === "listSkills") {
-    return {
-      toolName: name,
-      success: true,
-      operation: { type: name, skills: AGENT_SKILL_CATALOG },
-    }
-  }
-
-  const skillId = typeof input.skillId === "string" ? input.skillId : ""
-  const skill = getAgentSkill(skillId)
-  if (!skill) return failed(name, `Unknown skill: ${skillId}`)
-  const instructions = readCuratedSkillInstructions(skill.id)
-  if (!instructions || instructions.length > MAX_AGENT_SKILL_INSTRUCTIONS_CHARS) {
-    return failed(name, `Skill instructions for ${skill.id} are unavailable or exceed the response limit`)
-  }
-  return {
-    toolName: name,
-    success: true,
-    operation: { type: name, skillId: skill.id, version: skill.version, instructions },
-  }
-}
-
 export function executeTool(
   name: string,
   args: Record<string, unknown> | null | undefined,
@@ -215,9 +187,6 @@ export function executeTool(
         return readDocument(input, session)
       case "showChanges":
         return showChanges(session, initialContent)
-      case "listSkills":
-      case "readSkill":
-        return executeSkillTool(name, input)
       case "askUser":
       case "compileDocument":
       case "complete":

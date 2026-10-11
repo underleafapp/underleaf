@@ -42,11 +42,9 @@ describe("agent worker messages", () => {
     expect(prompt).toContain("n-1 | p")
     expect(prompt).toContain("TITLE: Report")
     expect(prompt).toContain('"figure.png" (image/png)')
-    expect(prompt).toContain("BUILT-IN SKILL CATALOG")
-    expect(prompt).toContain("academic-report@1.0.0")
-    expect(prompt).toContain("readSkill")
-    expect(prompt).not.toContain("Never fabricate sources")
-    expect(prompt.length).toBeLessThan(10_000)
+    expect(prompt).not.toContain("BUILT-IN SKILL CATALOG")
+    expect(prompt).not.toContain("listSkills")
+    expect(prompt).not.toContain("readSkill")
   })
 
   it("serializes reasoning, text, and tool calls in provider order", () => {
