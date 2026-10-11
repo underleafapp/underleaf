@@ -184,6 +184,7 @@ export function plateToTypst(
     ],
     diagnostics: [],
     footnotes: new Map(),
+    footnoteLabels: new Map(),
     assets: options.assets ?? new Map(),
     variableContext: context,
     services: typstRenderServices,

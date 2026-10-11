@@ -8,7 +8,8 @@ import {
   BlockMenuPlugin,
   BlockSelectionPlugin,
 } from '@platejs/selection/react';
-import { GripVertical, Plus } from "@/components/ui/icons";
+import { DotsSixVerticalIcon } from '@phosphor-icons/react';
+import { Plus } from "@/components/ui/icons";
 import { type TElement, getPluginByType, isType, KEYS, PathApi } from 'platejs';
 import {
   type PlateEditor,
@@ -236,13 +237,15 @@ function Gutter({
     BlockSelectionPlugin,
     'isSelectionAreaVisible'
   );
+  const isImage = isType(editor, element, KEYS.img);
 
   return (
     <div
       {...props}
       className={cn(
         'slate-gutterLeft',
-        '-left-14 sm:-left-16 absolute top-0 z-50 flex h-full cursor-default transition-opacity duration-150',
+        isImage ? '-left-22 sm:-left-24' : '-left-14 sm:-left-16',
+        'absolute top-0 z-50 flex h-full cursor-default transition-opacity duration-150',
         getPluginByType(editor, element.type)?.node.isContainer
           ? 'group-hover/container:opacity-100'
           : 'group-hover:opacity-100',
@@ -389,7 +392,7 @@ const DragHandle = React.memo(function DragHandle({
           data-plate-prevent-unselect
           role="button"
         >
-          <GripVertical className="size-4 text-muted-foreground" />
+          <DotsSixVerticalIcon className="size-4 text-muted-foreground" />
         </button>
       </TooltipTrigger>
       <TooltipContent side="left">Drag to move, click for menu</TooltipContent>

@@ -154,7 +154,7 @@ describe("normalizeColor", () => {
     expect(normalizeColor("#FFFFFFF")).toBeUndefined()
     expect(normalizeColor("not-a-color")).toBeUndefined()
     expect(normalizeColor("#GGG")).toBeUndefined()
-    expect(normalizeColor("rgb(0,0,0)")).toBeUndefined()
+    expect(normalizeColor("rgb(0,0,0)")).toBe("#000000")
   })
 
   it("trims whitespace before validating", () => {
@@ -167,9 +167,9 @@ describe("normalizeColor", () => {
     expect(normalizeColor("fff")).toBe("#fff")
   })
 
-  it("rejects 4- and 8-digit hex (no alpha/RGBA support)", () => {
+  it("rejects malformed hex and accepts 8-digit alpha colors", () => {
     expect(normalizeColor("#FFFF")).toBeUndefined()
-    expect(normalizeColor("#FFFFFFFF")).toBeUndefined()
+    expect(normalizeColor("#FFFFFFFF")).toBe("#ffffffff")
     expect(normalizeColor("1234")).toBeUndefined()
   })
 
@@ -294,3 +294,7 @@ describe("normalizeColor — additional edges", () => {
     expect(normalizeColor("fff")).toBe("#fff")
   })
 })
+
+
+it.each([['rgb(255, 0, 128)', '#ff0080'], ['rgba(0, 128, 255, 0.5)', '#0080ff80'], ['rgb(100%, 0%, 0%)', '#ff0000'], ['red', '#ff0000']])('B22: CSS color %s survives PDF export', (input, expected) => expect(normalizeColor(input)).toBe(expected));
+it.each(['rgb(999, 0, 0)', 'rgba(0, 0, 0, 2)', 'rgb(1); #panic("bad")', 'var(--color)'])('B22: unsafe or malformed color %s is rejected', input => expect(normalizeColor(input)).toBeUndefined());

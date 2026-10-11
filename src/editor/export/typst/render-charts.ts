@@ -18,15 +18,20 @@ export function renderBarChart(node: TElement, ctx: TypstRenderContext): string 
     return `#text(fill: luma(115))[Empty chart]`
   }
   const title = model.title
-  const allValues = datasets.flatMap((dataset) => dataset.data)
-  const maxValue = Math.max(...allValues, 0)
-  const minValue = Math.min(...allValues, 0)
-  const range = Math.max(maxValue - minValue, 1)
+  let maxValue = 0
+  let minValue = 0
+  for (const dataset of datasets) for (const value of dataset.data) {
+    maxValue = Math.max(maxValue, value)
+    minValue = Math.min(minValue, value)
+  }
+  const scale = Math.max(Math.abs(minValue), maxValue, 1)
+  const upper = maxValue / scale
+  const range = upper - minValue / scale || 1
   const plotW = 9
   const plotH = 4.5
   const groupW = plotW / labels.length
   const barW = (groupW * 0.7) / datasets.length
-  const baseline = 0.5 + (maxValue / range) * plotH
+  const baseline = 0.5 + (upper / range) * plotH
   const showValues = record.showValues === true || record.showValueLabels === true
   const rawRadius = record.barRadius ?? record.barRoundness
   const radius = rawRadius === 0 ? 0 : Math.max(0, Math.min(safePositiveNumber(rawRadius, 1), 20))
@@ -43,7 +48,7 @@ export function renderBarChart(node: TElement, ctx: TypstRenderContext): string 
 
   for (let i = 0; i <= 4; i++) {
     const y = 0.5 + i * (plotH / 4)
-    const value = maxValue - (range * i) / 4
+    const value = Math.max(minValue, Math.min(maxValue, (upper - (range * i) / 4) * scale))
     lines.push(`    #place(top + left, dx: 2.5cm, dy: ${y.toFixed(2)}cm)[#line(stroke: 0.3pt + luma(220), end: (${plotW}cm, 0pt))]`)
     lines.push(`    #place(top + left, dx: 2.2cm, dy: ${(y - 0.12).toFixed(2)}cm)[#text(size: 7pt, fill: luma(140))[${Number.isInteger(value) ? value : value.toFixed(1)}]]`)
   }
@@ -51,7 +56,7 @@ export function renderBarChart(node: TElement, ctx: TypstRenderContext): string 
     const groupX = 2.5 + i * groupW
     for (let j = 0; j < datasets.length; j++) {
       const value = datasets[j].data[i] ?? 0
-      const barHeight = Math.max((Math.abs(value) / range) * plotH, value === 0 ? 0.02 : 0.05)
+      const barHeight = Math.max((Math.abs(value / scale) / range) * plotH, value === 0 ? 0.02 : 0.05)
       const x = groupX + groupW * 0.15 + j * barW
       const y = value >= 0 ? baseline - barHeight : baseline
       lines.push(`    #place(top + left, dx: ${x.toFixed(2)}cm, dy: ${y.toFixed(2)}cm)[`)
@@ -76,5 +81,8 @@ export function renderBarChart(node: TElement, ctx: TypstRenderContext): string 
   lines.push(`]`)
   const chart = lines.join("\n")
   const caption = captionText(record.caption, ctx)
-  return caption ? `#figure(\n  [${chart.replace(/\n/g, "\n  ")}],\n  caption: [${caption}],\n  supplement: [Figure],\n)` : chart
+  const content = caption
+    ? `#figure(\n  [${chart.replace(/\n/g, "\n  ")}],\n  caption: [${caption}],\n  supplement: [Figure],\n)`
+    : chart
+  return `#block(width: 100%, breakable: false)[\n  ${content.replace(/\n/g, "\n  ")}\n]`
 }

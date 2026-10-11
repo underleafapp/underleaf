@@ -2,24 +2,8 @@
 import type { SlateElementProps } from 'platejs/static';
 
 import { type Heading, BaseTocPlugin, isHeading } from '@platejs/toc';
-import { cva } from 'class-variance-authority';
 import { type SlateEditor, type TElement, NodeApi } from 'platejs';
 import { SlateElement } from 'platejs/static';
-
-import { Button } from '@/components/ui/plate/button';
-
-const headingItemVariants = cva(
-  'block h-auto w-full cursor-pointer truncate rounded-none px-0.5 py-1.5 text-left font-medium text-muted-foreground underline decoration-[0.5px] underline-offset-4 hover:bg-accent hover:text-muted-foreground',
-  {
-    variants: {
-      depth: {
-        1: 'pl-0.5',
-        2: 'pl-[26px]',
-        3: 'pl-[50px]',
-      },
-    },
-  }
-);
 
 export function TocElementStatic(props: SlateElementProps) {
   const { editor } = props;
@@ -30,15 +14,9 @@ export function TocElementStatic(props: SlateElementProps) {
       <div>
         {headingList.length > 0 ? (
           headingList.map((item: Heading) => (
-            <Button
-              key={item.title}
-              variant="ghost"
-              className={headingItemVariants({
-                depth: item.depth as 1 | 2 | 3,
-              })}
-            >
+            <a key={item.id} href={`#block-${item.id}`} style={{ display: 'block', paddingLeft: (item.depth - 1) * 24, margin: '6px 0' }}>
               {item.title}
-            </Button>
+            </a>
           ))
         ) : (
           <div className="text-gray-500 text-sm">
@@ -100,12 +78,6 @@ export function TocElementDocx(props: SlateElementProps) {
   const { editor } = props;
   const headingList = getHeadingList(editor);
 
-  const depthIndent: Record<number, string> = {
-    1: '0',
-    2: '24pt',
-    3: '48pt',
-  };
-
   return (
     <SlateElement {...props}>
       <div
@@ -120,7 +92,7 @@ export function TocElementDocx(props: SlateElementProps) {
               key={item.id}
               style={{
                 margin: '4pt 0',
-                paddingLeft: depthIndent[item.depth] || '0',
+                paddingLeft: `${(item.depth - 1) * 24}pt`,
               }}
             >
               <a

@@ -2,7 +2,6 @@
 
 import React from 'react';
 
-
 import { useComposedRef } from '@udecode/cn';
 import debounce from 'lodash.debounce';
 import {
@@ -464,6 +463,7 @@ function ColorDropdownMenuItem({
         className
       )}
       style={{ backgroundColor: value }}
+      aria-label={name || value}
       onSelect={(e) => {
         e.preventDefault();
         updateColor(value);
@@ -476,7 +476,7 @@ function ColorDropdownMenuItem({
 
   return name ? (
     <Tooltip>
-      <TooltipTrigger>{content}</TooltipTrigger>
+      <TooltipTrigger asChild>{content}</TooltipTrigger>
       <TooltipContent className="mb-1 capitalize">{name}</TooltipContent>
     </Tooltip>
   ) : (

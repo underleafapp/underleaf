@@ -8,14 +8,23 @@ vi.mock('platejs/react', () => ({
   PlateElement: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   useEditorRef: () => ({ api: { findPath: mocks.findPath }, tf: { setNodes: mocks.setNodes } }),
   useReadOnly: () => mocks.readOnly,
+  withHOC: (_provider: unknown, Component: unknown) => Component,
 }))
+vi.mock('./resize-handle', async () => {
+  const React = await import('react')
+  return {
+    mediaResizeHandleVariants: () => '',
+    Resizable: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    ResizeHandle: () => null,
+  }
+})
 
 describe('chart editor and preview', () => {
   it('honors the editor read-only state for native inputs', () => {
     mocks.readOnly = true
     mocks.setNodes.mockClear()
     render(<ChartElement {...({ element: { id: 'chart', type: 'barchart', labels: ['A'], datasets: [], children: [{ text: '' }] } } as any)} />)
-    expect(screen.getByRole('button', { name: 'Edit Data' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Edit Data' })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Chart title')).toHaveAttribute('readonly')
     fireEvent.change(screen.getByLabelText('Chart title'), { target: { value: 'Changed' } })
     expect(mocks.setNodes).not.toHaveBeenCalled()
@@ -51,4 +60,11 @@ describe('chart editor and preview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add series' }))
     expect(mocks.setNodes).toHaveBeenLastCalledWith({ labels: ['A'], datasets: [{ label: 'Series 1', data: [0] }] }, { at: [0] })
   })
+})
+
+it('B71/B72: editor chart honors visible values and configured rounding', () => {
+  render(<ChartElement {...({ element: { id: 'chart', type: 'barchart', labels: ['Profit', 'Loss'], datasets: [{ label: 'Net', data: [4, -2] }], showValues: true, barRadius: 14, children: [{ text: '' }] } } as any)} />)
+  expect(screen.getByText('4')).toBeVisible()
+  expect(screen.getByText('-2')).toBeVisible()
+  expect(screen.getByRole('img', { name: 'Net, Profit: 4' })).toHaveStyle({ borderRadius: '14px' })
 })

@@ -12,6 +12,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/plate/dropdown-menu';
 import { CALLOUT_ICON_OPTIONS, resolveCalloutIcon, resolveCalloutId } from '@/lib/callout-icons';
+import {
+  CALLOUT_VARIANTS,
+  normalizeCalloutVariant,
+} from '@/lib/callout-colors';
 import { cn } from '@/lib/utils';
 
 import { createCalloutKit } from './callout-feature';
@@ -37,14 +41,20 @@ export function CalloutElement({
 
   const IconComponent = resolveCalloutIcon(element.icon);
   const activeIconId = resolveCalloutId(element.icon);
+  const activeVariant = normalizeCalloutVariant(element.variant);
+  const activePalette = CALLOUT_VARIANTS[activeVariant];
+  const customBackground = typeof element.backgroundColor === 'string' && element.backgroundColor.trim()
+    ? element.backgroundColor
+    : undefined;
 
   return (
     <PlateElement
-      className={cn('my-2 flex rounded-lg border border-border/60 bg-muted/40 p-3.5 pl-3 text-foreground', className)}
+      className={cn('my-2 flex rounded-lg border border-border/60 border-l-[3px] p-3.5 pl-3 text-foreground', className)}
       editor={editor}
       element={element}
       style={{
-        backgroundColor: typeof element.backgroundColor === 'string' ? element.backgroundColor : undefined,
+        backgroundColor: customBackground ?? activePalette.fill,
+        borderLeftColor: activePalette.accent,
       }}
       attributes={{
         ...attributes,
@@ -57,7 +67,8 @@ export function CalloutElement({
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              className="size-7 select-none p-0 text-muted-foreground hover:text-foreground hover:bg-muted-foreground/15 rounded-md flex items-center justify-center shrink-0 transition-colors"
+              className="size-7 select-none p-0 rounded-md flex items-center justify-center shrink-0 transition-colors hover:bg-muted-foreground/15"
+              style={{ color: activePalette.accent }}
               aria-label="Change callout icon"
               contentEditable={false}
             >

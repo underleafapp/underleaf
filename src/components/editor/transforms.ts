@@ -13,6 +13,7 @@ import { insertEquation, insertInlineEquation } from '@platejs/math';
 import {
   insertAudioPlaceholder,
   insertFilePlaceholder,
+  insertImagePlaceholder,
   insertMedia,
   insertVideoPlaceholder,
 } from '@platejs/media';
@@ -89,11 +90,7 @@ const insertBlockMap: Record<
   [KEYS.codeBlock]: (editor) => insertCodeBlock(editor, { select: true }),
   [KEYS.equation]: (editor) => insertEquation(editor, { select: true }),
   [KEYS.file]: (editor) => insertFilePlaceholder(editor, { select: true }),
-  [KEYS.img]: (editor) =>
-    insertMedia(editor, {
-      select: true,
-      type: KEYS.img,
-    }),
+  [KEYS.img]: (editor) => insertImagePlaceholder(editor, { select: true }),
   [KEYS.mediaEmbed]: (editor) =>
     insertMedia(editor, {
       select: true,
@@ -318,9 +315,17 @@ function getMovableSelectedEntries(editor: PlateEditor): NodeEntry<TElement>[] {
   const selectedEntries = selectionApi?.getNodes({ sort: true }) ?? [];
 
   if (selectedEntries.length > 0) {
-    return selectedEntries.every(([, path]) => path.length === 1)
-      ? selectedEntries
-      : [];
+    // Block selection entries can retain paths from before a drag. Resolve
+    // stable identities against the current tree before enabling or moving.
+    const current = selectedEntries.flatMap(([node, oldPath]) => {
+      const path = typeof node.id === 'string'
+        ? editor.children.findIndex((child) => child.id === node.id)
+        : oldPath.length === 1 ? oldPath[0] : -1;
+      return path >= 0 && oldPath.length === 1
+        ? [[editor.children[path] as TElement, [path]] as NodeEntry<TElement>] : [];
+    });
+    return current.length === selectedEntries.length
+      ? current.sort((a, b) => a[1][0] - b[1][0]) : [];
   }
 
   if (!editor.selection) return [];

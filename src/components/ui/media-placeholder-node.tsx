@@ -13,12 +13,13 @@ import {
 import { ImageIcon, Loader2Icon } from "@/components/ui/icons";
 import prettyBytes from 'pretty-bytes';
 import { KEYS } from 'platejs';
-import { PlateElement, useEditorPlugin, withHOC } from 'platejs/react';
+import { PlateElement, useEditorPlugin, useReadOnly, withHOC } from 'platejs/react';
 import { useFilePicker } from 'use-file-picker';
 
 import { cn } from '@/lib/utils';
 import { useUploadFile } from '@/lib/plate/use-upload-file';
 import { useUploadStore } from '@/lib/upload-store';
+import { replaceUploadPlaceholders } from '@/editor/replace-upload-placeholders';
 
 const CONTENT: Record<
   string,
@@ -39,6 +40,7 @@ export const PlaceholderElement = withHOC(
   PlaceholderProvider,
   function PlaceholderElement(props: PlateElementProps<TPlaceholderElement>) {
     const { editor, element } = props;
+    const readOnly = useReadOnly();
 
     const { api } = useEditorPlugin(PlaceholderPlugin);
 
@@ -60,30 +62,10 @@ export const PlaceholderElement = withHOC(
       onFilesSelected: (data: { plainFiles?: File[] }) => {
         const updatedFiles = data.plainFiles ?? [];
         const firstFile = updatedFiles[0];
-        const restFiles = updatedFiles.slice(1);
-
-        if (firstFile) replaceCurrentPlaceholder(firstFile);
-
-        if (restFiles.length > 0) {
-          try {
-            const dt = new DataTransfer();
-            for (const file of restFiles) dt.items.add(file);
-            editor
-              .getTransforms(PlaceholderPlugin)
-              .insert.media(dt.files);
-          } catch {
-            for (const file of restFiles) {
-              const placeholderId = crypto.randomUUID();
-              api.placeholder.addUploadingFile(placeholderId, file);
-              editor.tf.insertNodes({
-                id: placeholderId,
-                type: KEYS.placeholder,
-                mediaType: isImage ? KEYS.img : KEYS.file,
-                children: [{ text: '' }],
-              });
-            }
-          }
-        }
+        if (!firstFile || readOnly) return;
+        if (!firstFile.type.startsWith('image/')) { replaceCurrentPlaceholder(firstFile); return; }
+        const uploads = replaceUploadPlaceholders(editor, element, updatedFiles.filter(file => file.type.startsWith('image/')));
+        for (const upload of uploads) api.placeholder.addUploadingFile(upload.id, upload.file);
       },
     });
 
@@ -150,9 +132,11 @@ export const PlaceholderElement = withHOC(
     return (
       <PlateElement className="my-1" {...props}>
         {(!loading || !isImage) && (
-          <div
+          <button
+            type="button"
+            disabled={readOnly || Boolean(loading) || !isImage}
             className={cn(
-              'flex cursor-pointer select-none items-center rounded-sm bg-muted p-3 pr-9 hover:bg-primary/10'
+              'flex w-full cursor-pointer select-none items-center rounded-sm bg-muted p-3 pr-9 text-left hover:bg-primary/10 disabled:cursor-default'
             )}
             onClick={() => !loading && isImage && openFilePicker()}
             contentEditable={false}
@@ -160,7 +144,7 @@ export const PlaceholderElement = withHOC(
             <div className="relative mr-3 flex text-muted-foreground/80 [&_svg]:size-6">
               {currentContent.icon}
             </div>
-            <div className="whitespace-nowrap text-muted-foreground text-sm">
+            <div className="min-w-0 break-words text-muted-foreground text-sm">
               <div>
                 {loading ? uploadingFile?.name : currentContent.content}
               </div>
@@ -177,7 +161,7 @@ export const PlaceholderElement = withHOC(
               )}
               {!loading && error && <div className="mt-1 whitespace-normal text-destructive">{error} Click to retry.</div>}
             </div>
-          </div>
+          </button>
         )}
 
         {isImage && loading && (

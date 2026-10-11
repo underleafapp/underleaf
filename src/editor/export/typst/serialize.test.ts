@@ -108,7 +108,7 @@ describe("plateToTypst", () => {
     const { source } = plateToTypst(testDocumentValue)
     expect(source).toContain("#list(")
     expect(source).toContain("marker: [•]")
-    expect(source).toContain("☑ Shipped task")
+    expect(source).toContain("☑ #text(fill: luma(120))[#strike[Shipped task]]")
     expect(source).toContain("☐ Open task")
     expect(source).toContain("#enum(")
   })
@@ -217,7 +217,7 @@ describe("plateToTypst", () => {
   it("serializes every list branch and handles malformed children", () => {
     expect(renderNode({ type: "p", listStyleType: "bullet", indent: 0, children: [{ text: "Bullet" }] } as any, ctx)).toContain("#list(")
     expect(renderNode({ type: "p", listStyleType: "number", indent: 2, children: [{ text: "Number" }] } as any, ctx)).toContain("#enum(")
-    expect(renderNode({ type: "p", listStyleType: "todo", checked: true, children: [{ text: "Done" }] } as any, ctx)).toContain("☑ Done")
+    expect(renderNode({ type: "p", listStyleType: "todo", checked: true, children: [{ text: "Done" }] } as any, ctx)).toContain("☑ #text(fill: luma(120))[#strike[Done]]")
     expect(renderNode({ type: "p", listStyleType: "todo", checked: false, children: [{ text: "Open" }] } as any, ctx)).toContain("☐ Open")
     expect(renderNode({ type: "blockquote", children: [null, { type: "p", children: [{ text: "Quote" }] }] } as any, ctx)).toContain("Quote")
     expect(renderNode({ type: "p", children: undefined } as any, ctx)).toBe("")
@@ -391,7 +391,7 @@ describe("plateToTypst", () => {
     ] as any, { assets: new Map([["image", { id: "image", ext: "png" }]]) })
     expect(result.source).toContain("#sub[")
     expect(result.source).toContain("#box(")
-    expect(result.source).toContain('width: 240pt')
+    expect(result.source).toContain('width: 180pt')
     expect(result.source).toContain("#underline[Caption]")
     expect(result.source).toContain('#link("https://example.com/video")')
     expect(result.source).toContain("pending.png")
@@ -400,12 +400,12 @@ describe("plateToTypst", () => {
   it("reports unsafe URLs, colors, sizes, widths, and malformed table styling", () => {
     const result = plateToTypst([
       { id: "unsafe", type: "p", indent: 2, lineHeight: 1.5, children: [
-        { text: "unsafe", color: "rgb(1, 2, 3)", backgroundColor: "#xyz", fontSize: "calc(1em)", fontFamily: "not-a-bundled-font" },
+        { text: "unsafe", color: "rgb(999, 2, 3)", backgroundColor: "#xyz", fontSize: "calc(1em)", fontFamily: "not-a-bundled-font" },
         { type: "a", url: "javascript:alert(1)", children: [{ text: "bad link" }] },
       ] },
       { id: "unsafe-image", type: "img", url: "javascript:alert(1)", children: [{ text: "" }] },
       { id: "bad-image", type: "img", url: "https://example.com/image.png", width: "calc(100% - 2px)", children: [{ text: "" }] },
-      { id: "bad-table", type: "table", children: [{ type: "tr", children: [{ type: "td", backgroundColor: "rgb(1,2,3)", children: [{ text: "cell" }] }] }] },
+      { id: "bad-table", type: "table", children: [{ type: "tr", children: [{ type: "td", backgroundColor: "rgb(999,2,3)", children: [{ text: "cell" }] }] }] },
       { id: "bad-chart", type: "barchart", labels: ["A"], datasets: [{ data: [1], color: "not-a-color" }] },
     ] as any)
     expect(result.source).toContain("bad link")
@@ -483,4 +483,82 @@ it("preserves ragged table rows and cells below rowspans", () => {
   expect(source).toContain("table.cell(x: 1, y: 1)[C]")
   expect(source).toContain("table.cell(x: 0, y: 2)[D]")
   expect(source).toContain("table.cell(x: 0, y: 3)[E]")
+})
+
+
+describe('Browser audit PDF regressions', () => {
+  const p = (text = '') => ({ type: 'p', children: [{ text }] });
+  const cell = (extra = {}) => ({ type: 'td', ...extra, children: [p()] });
+  const table = (extra = {}, cells = [cell()]) => ({ id: 'table', type: 'table', ...extra, children: [{ type: 'tr', size: 195, children: cells }] });
+  it('B06: empty table cells remain empty content without unsupported paragraph fallbacks', () => {
+    const { source, diagnostics } = plateToTypst([table()] as any);
+    expect(source).not.toContain('Unsupported');
+    expect(diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+    expect(source).toContain('table.cell(x: 0, y: 0)[]');
+  });
+  it('B31: canonical lowercase merged cell spans reserve occupied columns', () => {
+    const value = table({}, [cell({ colspan: 2, rowspan: 2 }), cell()]);
+    value.children.push({ type: 'tr', size: 0, children: [cell()] });
+    const { source } = plateToTypst([value] as any);
+    expect(source).toContain('colspan: 2, rowspan: 2');
+    expect(source).toContain('table.cell(x: 2, y: 1)');
+  });
+  it('B31: existing imported cells retain spans stored in Plate attributes', () => {
+    const value = table({}, [cell({ attributes: { colspan: '2', rowspan: '2' } }), cell()]);
+    value.children.push({ type: 'tr', size: 0, children: [cell()] });
+    const { source } = plateToTypst([value] as any);
+    expect(source).toContain('colspan: 2, rowspan: 2');
+    expect(source).toContain('table.cell(x: 2, y: 1)');
+  });
+  it('B32: resized row heights retain CSS pixel dimensions in PDF', () => {
+    expect(plateToTypst([table()] as any).source).toContain('rows: (146.25pt,)');
+  });
+  it('B33: no-borders overrides each default cell edge', () => {
+    const borders = Object.fromEntries(['top','right','bottom','left'].map(edge => [edge, { size: 0 }]));
+    expect(plateToTypst([table({}, [cell({ borders })])] as any).source).toContain('stroke: (top: none, right: none, bottom: none, left: none)');
+  });
+  it('B27/B28: custom border paint, thickness and alignment survive PDF', () => {
+    expect(plateToTypst([table({}, [cell({ align: 'right', borders: { top: { size: 3, color: 'rgb(255, 0, 0)' } } })])] as any).source).toContain('align: right, stroke: (top: (paint: rgb("#ff0000"), thickness: 2.25pt))');
+  });
+  it('B50: partially resized table columns fit as proportional tracks', () => {
+    const source = plateToTypst([table({ colSizes: [undefined, undefined, 474] }, [cell(),cell(),cell()])] as any).source;
+    expect(source).toContain('columns: (120fr, 120fr, 474fr,)');
+    expect(source).not.toContain('474pt');
+  });
+  it('B12: image height is constrained to the printable page and preserves aspect ratio', () => {
+    const source = plateToTypst([{ id: 'portrait', type: 'img', url: '/portrait.png', width: 600, children: [{ text: '' }] }] as any).source;
+    expect(source).toContain('width: 450pt');
+    expect(source).toContain('measure(pic).height > 242mm');
+    expect(source).toContain('height: 242mm, fit: "contain"');
+  });
+  it('B16: aligned tagged equations use equation numbering instead of an unsupported LaTeX tag', () => {
+    const source = plateToTypst([{ id: 'math', type: 'equation', texExpression: String.raw`\begin{aligned}x&=1\\y&=2\end{aligned}\tag{QA}`, children: [{ text: '' }] }] as any).source;
+    expect(source).toContain('math.equation(block: true, numbering: (..nums) => [(QA)]');
+    expect(source).not.toContain('\\tag');
+  });
+  it('B17: repeated references share the same PDF footnote content and label', () => {
+    const ref = { type: 'footnoteReference', identifier: '1', children: [{ text: '' }] };
+    const value = [{ id: 'refs', type: 'p', children: [ref, { text: ' again ' }, { ...ref }] }, { id: 'note', type: 'footnoteDefinition', identifier: '1', children: [p('Unique note')] }];
+    const source = plateToTypst(value as any).source;
+    expect(source.match(/Unique note/g)).toHaveLength(1);
+    expect(source).toContain('#footnote(<underleaf-note-1>)');
+  });
+  it('B20: completed tasks retain their muted strikethrough formatting', () => {
+    expect(plateToTypst([{ ...p('Done'), id: 'task', listStyleType: 'todo', checked: true }] as any).source).toContain('☑ #text(fill: luma(120))[#strike[Done]]');
+  });
+  it('B21: explicit list restarts generate separate numbered runs', () => {
+    const source = plateToTypst([{ ...p('Five'), id: 'five', listStyleType: 'decimal', listRestart: 5 }, { ...p('Nine'), id: 'nine', listStyleType: 'decimal', listRestart: 9 }] as any).source;
+    expect(source).toContain('start: 5'); expect(source).toContain('start: 9');
+  });
+});
+
+it('B73: finite chart extremes produce finite axes and proportional bars in Typst', () => {
+  const { source } = plateToTypst([{ id: 'extreme', type: 'barchart', labels: ['Max', 'Min'], datasets: [{ data: [1.7e308, -1.7e308] }], children: [{ text: '' }] }] as any)
+  expect(source).not.toMatch(/NaN|Infinity/)
+  expect(source).toContain('height: 2.25cm')
+  expect(source).toContain('dy: 2.75cm')
+})
+it('B74: nested code syntax elements retain their text in PDF source', () => {
+  const { source } = plateToTypst([{ id: 'code', type: 'code_block', lang: 'js', children: [{ type: 'code_line', children: [{ type: 'code_syntax', children: [{ text: 'const' }] }, { text: ' sample = 42;' }] }] }] as any)
+  expect(source).toContain('const sample = 42;')
 })

@@ -1,4 +1,4 @@
-import { createFileRoute, redirect, useNavigate, useBlocker } from "@tanstack/react-router"
+import { createFileRoute, redirect, useNavigate, useBlocker, useLocation } from "@tanstack/react-router"
 import { useCallback } from "react"
 
 import { DocumentEditorPage } from "@/components/document-editor-page"
@@ -35,6 +35,7 @@ export const Route = createFileRoute("/new")({
 function NewAssignment() {
   const navigate = useNavigate()
   const search = Route.useSearch()
+  const hash = useLocation({ select: (location) => location.hash })
   useBlocker({
     enableBeforeUnload: false, // the persistence owner handles repository-specific close protection
     shouldBlockFn: async ({ current, next }) => {
@@ -54,10 +55,11 @@ function NewAssignment() {
           isNew: undefined,
           template: undefined,
         }),
+        hash,
         replace: true,
       })
     },
-    [navigate],
+    [navigate, hash],
   )
 
   return (

@@ -1,3 +1,4 @@
+import { htmlTableProperties, htmlRowProperties, htmlCellProperties } from '@/editor/html-node-properties';
 import {
   BaseTableCellHeaderPlugin,
   BaseTableCellPlugin,
@@ -13,8 +14,8 @@ import {
 } from '@/components/ui/table-node-static';
 
 export const BaseTableKit = [
-  BaseTablePlugin.withComponent(TableElementStatic),
-  BaseTableRowPlugin.withComponent(TableRowElementStatic),
-  BaseTableCellPlugin.withComponent(TableCellElementStatic),
-  BaseTableCellHeaderPlugin.withComponent(TableCellHeaderElementStatic),
+  BaseTablePlugin.configure({ parsers: { html: { deserializer: { parse: ({ element }) => htmlTableProperties(element) } } } }).withComponent(TableElementStatic),
+  BaseTableRowPlugin.configure({ parsers: { html: { deserializer: { parse: ({ element }) => htmlRowProperties(element) } } } }).withComponent(TableRowElementStatic),
+  BaseTableCellPlugin.configure({ node: { dangerouslyAllowAttributes: [] }, parsers: { html: { deserializer: { parse: ({ element }) => htmlCellProperties(element) } } } }).withComponent(TableCellElementStatic),
+  BaseTableCellHeaderPlugin.configure({ node: { dangerouslyAllowAttributes: [] }, parsers: { html: { deserializer: { parse: ({ element }) => htmlCellProperties(element) } } } }).withComponent(TableCellHeaderElementStatic),
 ];

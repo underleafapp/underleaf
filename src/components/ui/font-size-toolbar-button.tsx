@@ -4,7 +4,6 @@ import * as React from 'react';
 
 import type { TElement } from 'platejs';
 
-import { toUnitLess } from '@platejs/basic-styles';
 import { FontSizePlugin } from '@platejs/basic-styles/react';
 import { KEYS } from 'platejs';
 import { useEditorPlugin, useEditorSelector } from 'platejs/react';
@@ -12,12 +11,13 @@ import { useEditorPlugin, useEditorSelector } from 'platejs/react';
 import {
   Popover,
   PopoverContent,
-  PopoverTrigger,
+  PopoverAnchor,
 } from '@/components/ui/plate/popover';
 import { cn } from '@/lib/utils';
 
 import { ToolbarButton } from './toolbar';
 import { DecreaseIcon, IncreaseIcon } from './semantic-icons';
+import { fontSizePixels, parseFontSizeInput } from './font-size-value';
 
 const DEFAULT_FONT_SIZE = '16';
 
@@ -25,6 +25,9 @@ const FONT_SIZE_MAP = {
   h1: '36',
   h2: '24',
   h3: '20',
+  h4: '18',
+  h5: '16',
+  h6: '14',
 } as const;
 
 const FONT_SIZES = [
@@ -53,12 +56,14 @@ export function FontSizeToolbarButton() {
     const fontSize = editor.api.marks()?.[KEYS.fontSize];
 
     if (fontSize) {
-      return toUnitLess(fontSize as string);
+      return String(fontSizePixels(fontSize) ?? 16);
     }
 
     const [block] = editor.api.block<TElement>() || [];
 
     if (!block?.type) return DEFAULT_FONT_SIZE;
+    const blockSize = fontSizePixels(block.fontSize);
+    if (blockSize) return String(blockSize);
 
     return block.type in FONT_SIZE_MAP
       ? FONT_SIZE_MAP[block.type as keyof typeof FONT_SIZE_MAP]
@@ -66,17 +71,13 @@ export function FontSizeToolbarButton() {
   }, []);
 
   const handleInputChange = () => {
-    const newSize = toUnitLess(inputValue);
-
-    if (
-      Number.parseInt(newSize, 10) < 1 ||
-      Number.parseInt(newSize, 10) > 100
-    ) {
+    const newSize = parseFontSizeInput(inputValue);
+    if (newSize === undefined) {
+      setInputValue(cursorFontSize);
       editor.tf.focus();
-
       return;
     }
-    if (newSize !== toUnitLess(cursorFontSize)) {
+    if (newSize !== Number(cursorFontSize)) {
       tf.fontSize.addMark(`${newSize}px`);
     }
 
@@ -84,7 +85,7 @@ export function FontSizeToolbarButton() {
   };
 
   const handleFontSizeChange = (delta: number) => {
-    const newSize = Number(displayValue) + delta;
+    const newSize = Math.min(100, Math.max(1, Number(cursorFontSize) + delta));
     tf.fontSize.addMark(`${newSize}px`);
     editor.tf.focus();
   };
@@ -98,12 +99,14 @@ export function FontSizeToolbarButton() {
       </ToolbarButton>
 
       <Popover open={isFocused} modal={false}>
-        <PopoverTrigger asChild nativeButton={false}>
+        <PopoverAnchor asChild>
           <input
             className={cn(
               'h-full w-10 shrink-0 bg-transparent px-1 text-center text-sm hover:bg-muted'
             )}
             value={displayValue}
+            aria-label="Font size in pixels"
+            inputMode="decimal"
             onBlur={() => {
               setIsFocused(false);
               handleInputChange();
@@ -111,18 +114,23 @@ export function FontSizeToolbarButton() {
             onChange={(e) => setInputValue(e.target.value)}
             onFocus={() => {
               setIsFocused(true);
-              setInputValue(toUnitLess(cursorFontSize));
+              setInputValue(cursorFontSize);
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
                 handleInputChange();
               }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setInputValue(cursorFontSize);
+                setIsFocused(false);
+              }
             }}
             data-plate-focus="true"
             type="text"
           />
-        </PopoverTrigger>
+        </PopoverAnchor>
         <PopoverContent
           className="w-10 px-px py-1"
           onOpenAutoFocus={(e) => e.preventDefault()}
@@ -136,7 +144,9 @@ export function FontSizeToolbarButton() {
               onClick={() => {
                 tf.fontSize.addMark(`${size}px`);
                 setIsFocused(false);
+                editor.tf.focus();
               }}
+              onMouseDown={(event) => event.preventDefault()}
               data-highlighted={size === displayValue}
               type="button"
             >

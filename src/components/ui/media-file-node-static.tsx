@@ -32,7 +32,6 @@ export function FileElementStatic(props: SlateElementProps<TFileElement>) {
         download={name}
         href={url}
         rel="noopener noreferrer"
-        role="button"
         target="_blank"
       >
         <div
@@ -42,7 +41,7 @@ export function FileElementStatic(props: SlateElementProps<TFileElement>) {
           )}
         >
           <UploadFileIcon className="size-5" />
-          <div>{name}</div>
+          <div>{name || 'Download file'}</div>
         </div>
       </a>
       {caption && <div className="text-xs text-muted-foreground">{caption}</div>}

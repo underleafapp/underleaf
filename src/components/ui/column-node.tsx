@@ -186,6 +186,7 @@ function ColumnFloatingToolbar({ children }: React.PropsWithChildren) {
           <Button
             variant="ghost"
             className="size-8"
+            aria-label="Two equal columns"
             onClick={() => onColumnChange(['50%', '50%'])}
           >
             <DoubleColumnOutlined />
@@ -193,6 +194,7 @@ function ColumnFloatingToolbar({ children }: React.PropsWithChildren) {
           <Button
             variant="ghost"
             className="size-8"
+            aria-label="Three equal columns"
             onClick={() => onColumnChange(['33%', '33%', '33%'])}
           >
             <ThreeColumnOutlined />
@@ -200,6 +202,7 @@ function ColumnFloatingToolbar({ children }: React.PropsWithChildren) {
           <Button
             variant="ghost"
             className="size-8"
+            aria-label="Wide left column"
             onClick={() => onColumnChange(['70%', '30%'])}
           >
             <RightSideDoubleColumnOutlined />
@@ -207,6 +210,7 @@ function ColumnFloatingToolbar({ children }: React.PropsWithChildren) {
           <Button
             variant="ghost"
             className="size-8"
+            aria-label="Wide right column"
             onClick={() => onColumnChange(['30%', '70%'])}
           >
             <LeftSideDoubleColumnOutlined />
@@ -214,13 +218,14 @@ function ColumnFloatingToolbar({ children }: React.PropsWithChildren) {
           <Button
             variant="ghost"
             className="size-8"
+            aria-label="Wide center column"
             onClick={() => onColumnChange(['25%', '50%', '25%'])}
           >
             <DoubleSideDoubleColumnOutlined />
           </Button>
 
           <Separator orientation="vertical" className="mx-1 h-6" />
-          <Button variant="ghost" className="size-8" {...buttonProps}>
+          <Button variant="ghost" className="size-8" aria-label="Delete columns" {...buttonProps}>
             <Trash2Icon />
           </Button>
         </div>

@@ -137,11 +137,11 @@ export function BlockCardRow({
         onClick={onCardClick}
         className={cn(
           "group relative flex w-full min-w-0 items-center gap-2.5 rounded-xl border px-2.5 py-2.5 transition-[background-color,border-color,transform,opacity] duration-150 cursor-pointer",
-          "border-border/65 bg-background shadow-[0_1px_1px_rgb(0_0_0/0.025)] hover:border-border hover:bg-muted/20",
-          isActive && "border-primary bg-primary/5 ring-1 ring-primary/25",
+          "border-neutral-300/80 bg-neutral-100 hover:border-neutral-400 hover:bg-neutral-200 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-neutral-600 dark:hover:bg-neutral-700",
+          isActive && "border-neutral-500 bg-neutral-200/70 ring-1 ring-neutral-400/50 dark:border-neutral-500 dark:bg-neutral-700/70 dark:ring-neutral-500/50",
           isDragging && "scale-[0.985] border-dashed opacity-40",
           isMutationLocked && "cursor-default opacity-75",
-          card.isDisabled && "border-dashed border-muted-foreground/35 bg-muted/10 opacity-65",
+          card.isDisabled && "border-dashed border-neutral-300/70 bg-neutral-100/60 dark:border-neutral-700/70 dark:bg-neutral-800/60 opacity-65",
         )}
       >
         <div

@@ -147,9 +147,9 @@ describe("account-scoped sidebar storage", () => {
 })
 
 describe("workspace width storage", () => {
-  it("defaults to 512px when unset", async () => {
+  it("defaults the right workspace panel to 400px when unset", async () => {
     const { getWorkspaceWidth } = await import("./sidebar-storage")
-    expect(getWorkspaceWidth()).toBe(512)
+    expect(getWorkspaceWidth()).toBe(400)
   })
 
   it("stores and retrieves a valid workspace width", async () => {

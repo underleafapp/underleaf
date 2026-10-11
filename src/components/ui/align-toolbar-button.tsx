@@ -46,13 +46,14 @@ export function AlignToolbarButton(props: React.ComponentProps<typeof DropdownMe
   const { editor, tf } = useEditorPlugin(TextAlignPlugin);
   const value =
     useSelectionFragmentProp({
-      defaultValue: 'start',
+      defaultValue: 'left',
       getProp: (node) => node.align,
     }) ?? 'left';
 
+  const normalizedValue = value === 'start' ? 'left' : value === 'end' ? 'right' : value;
   const [open, setOpen] = React.useState(false);
   const IconValue =
-    items.find((item) => item.value === value)?.icon ?? AlignTextLeftIcon;
+    items.find((item) => item.value === normalizedValue)?.icon ?? AlignTextLeftIcon;
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false} {...props}>
@@ -64,7 +65,7 @@ export function AlignToolbarButton(props: React.ComponentProps<typeof DropdownMe
 
       <DropdownMenuContent className="min-w-0" align="start">
         <DropdownMenuRadioGroup
-          value={value}
+          value={normalizedValue}
           onValueChange={(value) => {
             tf.textAlign.setNodes(value as Alignment);
             editor.tf.focus();
@@ -75,6 +76,7 @@ export function AlignToolbarButton(props: React.ComponentProps<typeof DropdownMe
               key={itemValue}
               className="pl-2 data-[state=checked]:bg-accent *:first:[span]:hidden"
               value={itemValue}
+              aria-label={`Align ${itemValue}`}
             >
               <Icon />
             </DropdownMenuRadioItem>

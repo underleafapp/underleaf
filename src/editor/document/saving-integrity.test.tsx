@@ -208,3 +208,19 @@ it('the historical 32-bit collision does not suppress different snapshots', asyn
   await act(async () => { h.result.current.captureSnapshot(doc('A', '1dv3oez/93698'), 'auto_save'); await Promise.resolve() })
   expect(mocks.snapshot).toHaveBeenCalledTimes(2)
 })
+
+it('B01: new document is saved and loaded before route navigation can invoke a blocker', async () => {
+  resetDocumentStore()
+  const navigation = vi.fn(() => {
+    const state = store.getState()
+    expect(state.isLoaded).toBe(true)
+    expect(state.globalRevision).toBe(state.savedRevision)
+    expect(state.saveStatus).toBe('saved')
+  })
+  renderHook(() => {
+    const ref = useRef<Value | null>(null)
+    useDocumentLoader({ creationRequested: true, initialContentRef: ref, onDraftIdChange: navigation })
+  })
+  await act(async () => { await Promise.resolve(); await Promise.resolve() })
+  expect(navigation).toHaveBeenCalledOnce()
+})

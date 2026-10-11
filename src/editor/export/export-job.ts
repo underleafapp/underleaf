@@ -1,6 +1,7 @@
 import type { Value } from "platejs"
 import type { UnderleafDocument } from "@/editor/document/schema"
 import { plateToDocxBlob } from "./docx"
+import { htmlFontCss } from "./html-fonts"
 import { wrapHtmlDocument } from "./html"
 
 export type ExportJobFormat = "pdf" | "docx" | "markdown" | "html" | "typst" | "underleaf"
@@ -67,6 +68,7 @@ export async function createExportJob(request: ExportJobRequest): Promise<Export
       const body = wrapHtmlDocument(request.htmlText, {
         title: request.title,
         fontFamily: request.publishing?.fontFamily,
+        fontCss: await htmlFontCss(request.value, request.publishing?.fontFamily),
       })
       return { blob: new Blob([body], { type: "text/html;charset=utf-8" }), filename: `${stem}.html` }
     }

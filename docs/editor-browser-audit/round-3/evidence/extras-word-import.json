@@ -1,0 +1,611 @@
+[
+  {
+    "type": "h1",
+    "children": [
+      {
+        "text": "Nested and import stress",
+        "bold": true
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000"
+  },
+  {
+    "type": "p",
+    "listStyleType": "decimal",
+    "indent": 1,
+    "children": [
+      {
+        "text": "First numbered item"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-1"
+  },
+  {
+    "type": "p",
+    "listStyleType": "decimal",
+    "indent": 1,
+    "children": [
+      {
+        "text": "Second numbered item"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-2"
+  },
+  {
+    "type": "p",
+    "listStyleType": "decimal",
+    "indent": 1,
+    "children": [
+      {
+        "text": "Third numbered item"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-3"
+  },
+  {
+    "type": "table",
+    "children": [
+      {
+        "id": "00000000-0000-4000-8000-000000000000-5",
+        "type": "tr",
+        "children": [
+          {
+            "colSpan": 1,
+            "rowSpan": 1,
+            "id": "00000000-0000-4000-8000-000000000000-6",
+            "type": "td",
+            "children": [
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "text": "ℹ️"
+                  }
+                ],
+                "id": "00000000-0000-4000-8000-000000000000-7"
+              }
+            ]
+          },
+          {
+            "colSpan": 1,
+            "rowSpan": 1,
+            "id": "00000000-0000-4000-8000-000000000000-8",
+            "type": "td",
+            "children": [
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "text": "Alpha "
+                  }
+                ],
+                "id": "00000000-0000-4000-8000-000000000000-9"
+              },
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "text": "bold",
+                    "bold": true
+                  }
+                ],
+                "id": "00000000-0000-4000-8000-000000000000-10"
+              },
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "text": "omega"
+                  }
+                ],
+                "id": "00000000-0000-4000-8000-000000000000-11"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-4"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Quote alpha "
+      },
+      {
+        "text": "emphasis",
+        "italic": true
+      },
+      {
+        "text": " omega"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-12"
+  },
+  {
+    "type": "table",
+    "children": [
+      {
+        "id": "00000000-0000-4000-8000-000000000000-14",
+        "type": "tr",
+        "children": [
+          {
+            "colSpan": 1,
+            "rowSpan": 1,
+            "id": "00000000-0000-4000-8000-000000000000-15",
+            "type": "td",
+            "children": [
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "text": "💡"
+                  }
+                ],
+                "id": "00000000-0000-4000-8000-000000000000-16"
+              }
+            ]
+          },
+          {
+            "colSpan": 1,
+            "rowSpan": 1,
+            "id": "00000000-0000-4000-8000-000000000000-17",
+            "type": "td",
+            "children": [
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "text": "Callout link "
+                  }
+                ],
+                "id": "00000000-0000-4000-8000-000000000000-18"
+              },
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "target": "_blank",
+                    "url": "https://example.com/",
+                    "type": "a",
+                    "children": [
+                      {
+                        "text": "web destination"
+                      }
+                    ],
+                    "id": "00000000-0000-4000-8000-000000000000-20"
+                  }
+                ],
+                "id": "00000000-0000-4000-8000-000000000000-19"
+              },
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "text": "and math "
+                  }
+                ],
+                "id": "00000000-0000-4000-8000-000000000000-21"
+              },
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "text": ""
+                  }
+                ],
+                "id": "00000000-0000-4000-8000-000000000000-22"
+              },
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "text": "end"
+                  }
+                ],
+                "id": "00000000-0000-4000-8000-000000000000-23"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-13"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Toggle title"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-24"
+  },
+  {
+    "type": "h2",
+    "children": [
+      {
+        "text": "Nested toggle heading",
+        "bold": true
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-25"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Toggle child text"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-26"
+  },
+  {
+    "type": "h2",
+    "children": [
+      {
+        "text": "Nested column heading",
+        "bold": true
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-27"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Column body"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-28"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Other column body"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-29"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "target": "_blank",
+        "url": "#block-x3-1",
+        "type": "a",
+        "children": [
+          {
+            "text": "Nested and import stress"
+          }
+        ],
+        "id": "00000000-0000-4000-8000-000000000000-31"
+      },
+      {
+        "target": "_blank",
+        "url": "#block-x3-11",
+        "type": "a",
+        "children": [
+          {
+            "text": "Nested toggle heading"
+          }
+        ],
+        "id": "00000000-0000-4000-8000-000000000000-32"
+      },
+      {
+        "target": "_blank",
+        "url": "#block-x3-14",
+        "type": "a",
+        "children": [
+          {
+            "text": "Nested column heading"
+          }
+        ],
+        "id": "00000000-0000-4000-8000-000000000000-33"
+      },
+      {
+        "target": "_blank",
+        "url": "#block-x3-21",
+        "type": "a",
+        "children": [
+          {
+            "text": "Anchor destination"
+          }
+        ],
+        "id": "00000000-0000-4000-8000-000000000000-34"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-30"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": ""
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-35"
+  },
+  {
+    "type": "h2",
+    "children": [
+      {
+        "text": "Anchor destination",
+        "bold": true
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-36"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "target": "_blank",
+        "url": "#block-x3-21",
+        "type": "a",
+        "children": [
+          {
+            "text": "Go to internal destination"
+          }
+        ],
+        "id": "00000000-0000-4000-8000-000000000000-38"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-37"
+  },
+  {
+    "type": "p",
+    "listStyleType": "disc",
+    "indent": 1,
+    "children": [
+      {
+        "text": "☑"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-39"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Repeated note "
+      },
+      {
+        "text": "[new-note]",
+        "superscript": true
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-40"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "target": "_blank",
+        "url": "#footnote-ref-x3-25",
+        "type": "a",
+        "children": [
+          {
+            "text": "new-note"
+          }
+        ],
+        "id": "00000000-0000-4000-8000-000000000000-42"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-41"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Footnote text with bold"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-43"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "graph LR A[Start] --> B[Finish]"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-44"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Mermaid caption"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-45"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": ""
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-46"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Drawing caption"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-47"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": ""
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-48"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Math after"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-49"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Ratio equation"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-50"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": ""
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-51"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": ""
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-52"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "After page break"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-53"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Word style probe"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-54"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Colored"
+      },
+      {
+        "text": " STRONG",
+        "bold": true
+      },
+      {
+        "text": " emphasis",
+        "italic": true
+      },
+      {
+        "text": " code underlined"
+      },
+      {
+        "text": " struck",
+        "strikethrough": true
+      },
+      {
+        "text": " sub",
+        "subscript": true
+      },
+      {
+        "text": " super",
+        "superscript": true
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-55"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "const first = 1;"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-56"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "const second = 2;"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-57"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Caption array chart"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-58"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Only"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-59"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Value"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-60"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "String chart caption"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-61"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": ""
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-62"
+  },
+  {
+    "type": "p",
+    "children": [
+      {
+        "text": "Tail marker"
+      }
+    ],
+    "id": "00000000-0000-4000-8000-000000000000-63"
+  }
+]

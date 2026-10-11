@@ -11,7 +11,7 @@ export function DateElementStatic(props: SlateElementProps<TDateElement>) {
   const { element } = props;
 
   return (
-    <SlateElement as="span" className="inline-block" {...props}>
+    <SlateElement as="span" className="inline-block" {...props} attributes={{ ...props.attributes, 'data-block-id': element.id as string }}>
       <span
         className={cn(
           'w-fit rounded-sm bg-muted px-1 text-muted-foreground',

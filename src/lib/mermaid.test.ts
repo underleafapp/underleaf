@@ -34,6 +34,17 @@ afterEach(() => {
 })
 
 describe("renderMermaid", () => {
+  it('B10: removes temporary error DOM on rejection and after a subsequent valid render', async () => {
+    mermaidMock.render.mockImplementationOnce(async (_id, _source, container) => {
+      container.innerHTML = '<svg data-audit-mermaid-error="true"></svg>'
+      throw new Error('Invalid diagram')
+    })
+    await expect(renderMermaid('broken')).rejects.toThrow('Invalid diagram')
+    expect(document.querySelector('[data-audit-mermaid-error]')).toBeNull()
+    mermaidMock.render.mockResolvedValueOnce({ svg: SVG_SAMPLE })
+    await renderMermaid(FLOWCHART)
+    expect(document.querySelector('[data-audit-mermaid-error]')).toBeNull()
+  })
   it("renders a diagram and returns the svg with parsed viewBox", async () => {
     const result = await renderMermaid(FLOWCHART, "neutral")
     expect(result.svg).toBe(SVG_SAMPLE)

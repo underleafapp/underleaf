@@ -2,7 +2,7 @@
 
 import React from 'react';
 
-import type { TListElement } from 'platejs';
+import { NodeApi, type TListElement } from 'platejs';
 
 import { isOrderedList } from '@platejs/list';
 import {
@@ -75,6 +75,7 @@ function TodoMarker(props: PlateElementProps) {
           readOnly && 'pointer-events-none'
         )}
         {...checkboxProps}
+        aria-label={NodeApi.string(props.element).trim() || 'Task'}
       />
     </div>
   );

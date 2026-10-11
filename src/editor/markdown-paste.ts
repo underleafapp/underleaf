@@ -1,7 +1,8 @@
+import { pasteTableText } from './paste-table'
 import type { ClipboardEvent } from "react"
 import type { PlateEditor } from "platejs/react"
 import { isUrl } from 'platejs'
-import type { Value } from "platejs"
+import type { TElement, Value } from "platejs"
 import { collectNodeIds, nodeType, uniqueNodeId } from "./document/node-utils"
 import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "./markdown-paste-heuristics"
 
@@ -149,7 +150,8 @@ function insertNodesAtSelection(
 ): void {
   editor.tf.withoutNormalizing(() => {
     const at = insertionSelection(editor, preferredSelection) ?? undefined
-    if (at) editor.tf.insertNodes(nodes, { at, select: true })
+    if (at && typeof editor.tf.insertFragment === "function") editor.tf.insertFragment(nodes, { at })
+    else if (at) editor.tf.insertNodes(nodes, { at, select: true })
     else editor.tf.insertNodes(nodes, { select: true })
   })
 }
@@ -232,10 +234,22 @@ export async function handleMarkdownPaste(
   const explicitMarkdown = hasExplicitMarkdown ? getClipboardData(clipboard, "text/markdown") : ""
   const rawText = explicitMarkdown || getClipboardData(clipboard, "text/plain")
   const text = normalizePastedMathArtifacts(rawText)
-  // Plate's link paste behavior can wrap an existing text selection. Keep
-  // that native path instead of replacing the label with a Markdown fragment.
+  // Distribute tab-separated values at the logical cell position, expanding
+  // the destination and unmerging any cells covered by the rectangle.
+  if (!html && !hasExplicitMarkdown && text.includes("\t") && preferredSelection) {
+    const table = editor.api.above?.<TElement>({ at: preferredSelection.anchor, match: node => nodeType(node) === 'table' })
+    const matrix = text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n').map(row => row.split('\t'))
+    if (table && matrix.length * Math.max(...matrix.map(row => row.length)) <= 10000) {
+      const usedIds = collectNodeIds(editor.children)
+      event.preventDefault()
+      event.stopPropagation()
+      pasteTableText(editor, matrix, table[0], table[1], preferredSelection.anchor.path, () => nextFragmentId(usedIds))
+      return true
+    }
+  }
+
   if (!hasExplicitMarkdown && !html && isUrl(text)) return false
-  const hasMathHtml = !hasExplicitMarkdown && hasClipboardMathMarkup(html)
+  const hasMathHtml = !hasExplicitMarkdown && (hasClipboardMathMarkup(html) || /\bdata-underleaf-node\s*=/.test(html))
 
   // Claim MathJax/KaTeX clipboard content synchronously. The codec is loaded
   // lazily below, but allowing the browser's native paste to run while that
@@ -288,6 +302,12 @@ export async function handleMarkdownPaste(
   // Single-line inline Markdown previously belonged to Plate's native parser.
   // Preserve the literal paragraph-per-line fallback for ambiguous multiline prose.
   const claimPlainText = options.claimPlainText === true && !html && !/[\r\n]/.test(markdown)
+  if (claimPlainText && !isClearlyStructuredMarkdown(markdown) && !/[*_~`\[\]$]/.test(markdown)) {
+    event.preventDefault()
+    event.stopPropagation()
+    insertLiteral(editor, text, preferredSelection)
+    return true
+  }
   const isStructuredMarkdown = !!explicitMarkdown || claimPlainText || isClearlyStructuredMarkdown(markdown)
   const hasUnsafeSyntax = hasUnsafeMarkdownPasteSyntax(markdown)
   if (!isStructuredMarkdown || hasUnsafeSyntax) {

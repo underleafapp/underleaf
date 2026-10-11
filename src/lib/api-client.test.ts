@@ -9,6 +9,13 @@ function response(body: unknown, status = 200, headers?: HeadersInit): Response 
 }
 
 describe("api client transport", () => {
+  it("returns exact binary font bytes without attempting JSON decoding", async () => {
+    const bytes = new Uint8Array([0, 128, 255, 1])
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(bytes, { headers: { 'Content-Type': 'font/ttf' } }))
+    const result = await apiRequest<ArrayBuffer>('/fonts/catalog/font.ttf', { fetchImpl, relative: true, responseType: 'arrayBuffer' })
+    expect(new Uint8Array(result)).toEqual(bytes)
+    expect(fetchImpl.mock.calls[0][0]).toBe('/fonts/catalog/font.ttf')
+  })
   it("normalizes problem responses into AppError-compatible ApiErrors", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(response(
       { error: "Version conflict", code: "VERSION_CONFLICT", details: { expected: 2 } },

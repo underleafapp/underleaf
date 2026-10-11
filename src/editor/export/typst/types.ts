@@ -53,6 +53,7 @@ export interface TypstRenderContext {
   variables: Array<{ key: string; value: string }>
   diagnostics: TypstDiagnostic[]
   footnotes: Map<string, string>
+  footnoteLabels?: Map<string, string>
   assets: ReadonlyMap<string, SerializedAsset>
   /** Full context enables built-in and formatted variables in body leaves. */
   variableContext?: VariableContext

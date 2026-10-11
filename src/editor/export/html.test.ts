@@ -90,11 +90,11 @@ describe("plateToHtml", () => {
 
     expect(html).toContain("<h1")
     expect(html).toContain("Golden document")
-    expect(html).toContain("<strong>")
+    expect(html).toContain("<strong")
     expect(html).toContain("bold")
-    expect(html).toContain("<em>")
+    expect(html).toContain("<em")
     expect(html).toContain("italic")
-    expect(html).toContain("<code>")
+    expect(html).toContain("<code")
     expect(html).toContain("inline-code")
     expect(html).toContain('href="https://underleaf.dev/"')
     expect(html).toContain("<blockquote")
@@ -118,7 +118,7 @@ describe("plateToHtml", () => {
   it("strips editor internals but keeps block identity", async () => {
     const html = await plateToHtml(testDocumentValue)
     expect(html).not.toContain("data-slate")
-    expect(html).not.toContain('class="')
+    expect(html).toContain('id="block-test-h1"')
     expect(html).toContain('data-block-id="test-h1"')
   })
 
@@ -142,6 +142,18 @@ describe("plateToHtml", () => {
 })
 
 describe("htmlToPlateValue", () => {
+  it('round trips list markers, inline marks, task state and explicit numbering', async () => {
+    const value = [
+      { type: 'p', listStyleType: 'disc', indent: 1, children: [{ text: 'Bullet', bold: true }] },
+      { type: 'p', listStyleType: 'todo', checked: true, indent: 1, children: [{ text: 'Finished' }] },
+      { type: 'p', listStyleType: 'decimal', listRestart: 7, indent: 1, children: [{ text: 'Seventh' }] },
+    ]
+    const restored = htmlToPlateValue(await plateToHtml(value))
+    expect(restored).toHaveLength(3)
+    expect(restored[0]).toMatchObject({ listStyleType: 'disc', children: [{ text: 'Bullet', bold: true }] })
+    expect(restored[1]).toMatchObject({ listStyleType: 'todo', checked: true, children: [{ text: 'Finished' }] })
+    expect(restored[2]).toMatchObject({ listStyleType: 'decimal', listRestart: 7, children: [{ text: 'Seventh' }] })
+  })
   it("deserializes headings and marks against the kit plugins", () => {
     const value = htmlToPlateValue(
       "<h1>Title</h1><p>Hello <strong>world</strong></p>",
@@ -272,4 +284,142 @@ describe("wrapHtmlDocument", () => {
     expect(html).not.toContain("color:red")
     expect(html).toContain('font-family: "Latin Modern Roman";')
   })
+})
+
+
+describe('Browser audit HTML regressions', () => {
+  it('B13/B38: imported images retain descriptive alt and pixel width', () => {
+    expect(htmlToPlateValue('<img src="https://example.com/a.png" alt="A red dot" width="150">')[0]).toMatchObject({ type: 'img', alt: 'A red dot', width: 150 });
+  });
+  it('B25–B28: imported table dimensions, cell styles and alignment survive deserialization', () => {
+    const table = htmlToPlateValue('<table style="width:600px"><tr style="height:100px"><td style="border:3px solid red;text-align:right;background:rgb(0, 0, 255)">A</td><td>B</td><td>C</td></tr></table>')[0] as any;
+    expect(table.colSizes).toEqual([200,200,200]);
+    expect(table.children[0].size).toBe(100);
+    expect(table.children[0].children[0]).toMatchObject({ align: 'right', background: 'rgb(0, 0, 255)', borders: { top: { size: 3, color: 'red' } } });
+  });
+  it('B21: ordered HTML list start and item values retain restarts', () => {
+    const value = htmlToPlateValue('<ol start="5"><li>Five</li><li value="9">Nine</li></ol>');
+    expect(value[0]).toMatchObject({ listRestart: 5 });
+    expect(value[1]).toMatchObject({ listRestart: 9 });
+  });
+  it('B39: exported equations have one visible MathML representation', async () => {
+    const doc = new DOMParser().parseFromString(await plateToHtml([{ id: 'math', type: 'equation', texExpression: 'x^2', children: [{ text: '' }] }] as any), 'text/html');
+    expect(doc.querySelectorAll('math')).toHaveLength(1);
+    expect(doc.querySelector('.katex-html')).toBeNull();
+  });
+  it('B40/B45: exported columns and callouts retain inline layout without app CSS', async () => {
+    const doc = new DOMParser().parseFromString(await plateToHtml([{ id: 'cols', type: 'column_group', children: [{ id: 'col', type: 'column', width: '50%', children: [{ type: 'p', children: [{ text: 'Column' }] }] }] }, { id: 'callout', type: 'callout', children: [{ type: 'p', children: [{ text: 'Note' }] }] }] as any), 'text/html');
+    expect(doc.querySelector('[data-block-id="cols"] > div')?.getAttribute('style')).toContain('display:flex');
+    expect(doc.querySelector('[data-block-id="callout"]')?.getAttribute('style')).toContain('background-color');
+    expect(doc.querySelector('[data-block-id="callout"] > div')?.getAttribute('style')).toContain('display:flex');
+  });
+  it('B41: exported chart bars have sized positioned parents without utility CSS', async () => {
+    const html = await plateToHtml([{ id: 'chart', type: 'barchart', labels: ['A'], datasets: [{ label: 'S', data: [-5] }], children: [{ text: '' }] }] as any);
+    const bar = new DOMParser().parseFromString(html, 'text/html').querySelector('[role="img"]')!;
+    expect(bar.getAttribute('style')).toContain('position:absolute');
+    expect(bar.parentElement?.getAttribute('style')).toContain('height:100%');
+    expect(bar.parentElement?.parentElement?.getAttribute('style')).toContain('height:160px');
+  });
+  it('B42/B34: TOC entries are anchors pointing to headings with depth-six indentation', async () => {
+    const html = await plateToHtml([{ id: 'toc', type: 'toc', children: [{ text: '' }] }, { id: 'deep', type: 'h6', children: [{ text: 'Deep' }] }] as any);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const link = doc.querySelector('a[href="#block-deep"]')!;
+    expect(link.getAttribute('style')).toContain('padding-left:120px');
+    expect(doc.getElementById('block-deep')).not.toBeNull();
+  });
+  it('B43: exported task markers belong inside an unordered task item', async () => {
+    const html = await plateToHtml([{ id: 'task', type: 'p', listStyleType: 'todo', checked: true, children: [{ text: 'Done' }] }] as any);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.querySelector('ol')).toBeNull();
+    expect(doc.querySelector('ul > li [aria-label="Completed task"]')).not.toBeNull();
+    expect(html).toContain('text-decoration:line-through');
+  });
+  it('B46/B47/B51: standalone style fits drawings, preserves caption lines and prints page breaks', async () => {
+    const html = wrapHtmlDocument(await plateToHtml([{ id: 'break', type: 'pagebreak', children: [{ text: '' }] }, { id: 'image', type: 'img', url: '/image.png', caption: 'First\nSecond', children: [{ text: '' }] }] as any));
+    expect(html).toContain('svg { max-width: 100%; height: auto; }');
+    expect(html).toContain('white-space:pre-wrap');
+    expect(html).toContain('break-before:page');
+    expect(html).not.toContain('Page Break');
+  });
+  it('B48: footnote references and definitions have working forward and back anchors', async () => {
+    const html = await plateToHtml([{ id: 'refs', type: 'p', children: [{ id: 'ref', type: 'footnoteReference', identifier: '1', children: [{ text: '' }] }] }, { id: 'def', type: 'footnoteDefinition', identifier: '1', children: [{ type: 'p', children: [{ text: 'Note' }] }] }] as any);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.getElementById('footnote-1')).not.toBeNull();
+    expect(doc.querySelector('a[href="#footnote-1"]')).not.toBeNull();
+    expect(doc.getElementById('footnote-ref-ref')).not.toBeNull();
+    expect(doc.querySelector('a[href="#footnote-ref-ref"]')).not.toBeNull();
+  });
+});
+
+it('B44: syntax token colors are retained in standalone HTML', async () => {
+  const html = wrapHtmlDocument(await plateToHtml([{ id: 'code', type: 'code_block', lang: 'js', children: [{ type: 'code_line', children: [{ text: 'const answer = 42;' }] }] }] as any));
+  expect(html).toContain('hljs-keyword');
+  expect(html).toContain('.hljs-keyword, .hljs-selector-tag, .hljs-built_in { color: #c792ea; }');
+});
+
+describe('second browser audit HTML regressions', () => {
+  const media = (type: string, extra: any = {}) => ({ id: `own-${type}`, type, url: 'https://example.com/media', width: 240, align: 'right', caption: [{ text: 'Caption' }], children: [{ text: '' }], ...extra })
+  it.each(['video', 'audio', 'file', 'media_embed'])('round trip restores %s properties instead of an empty media block', async type => {
+    const node = media(type, type === 'file' ? { name: 'Report.txt' } : {})
+    const value = htmlToPlateValue(await plateToHtml([node] as any))
+    expect(value).toHaveLength(1)
+    expect(value[0]).toMatchObject(node)
+  })
+  it('round trip restores dates and raw date badges', async () => {
+    const value = [{ id: 'dates-own', type: 'p', children: [{ text: 'Before ' }, { id: 'd1', type: 'date', date: '2026-10-02', children: [{ text: '' }] }, { text: ' and ' }, { id: 'd2', type: 'date', rawDate: 'Someday', children: [{ text: '' }] }] }]
+    expect(htmlToPlateValue(await plateToHtml(value as any))).toEqual(value)
+  })
+  it('round trip retains chart data and settings', async () => {
+    const node = media('barchart', { title: 'Chart', caption: 'Caption', labels: ['A', 'B'], datasets: [{ label: 'Net', data: [4, -2], color: '#123456' }], showValues: true, barRadius: 12 })
+    expect(htmlToPlateValue(await plateToHtml([node] as any))[0]).toMatchObject(node)
+  })
+  it('code round trip excludes the language label and preserves source line breaks', async () => {
+    const value = [{ id: 'own-code', type: 'code_block', lang: 'js', children: [{ id: 'line1', type: 'code_line', children: [{ text: 'const x = 1;' }] }, { id: 'line2', type: 'code_line', children: [{ text: '  print(x);' }] }] }]
+    const [code] = htmlToPlateValue(await plateToHtml(value as any))
+    expect(code.lang).toBe('js')
+    expect(code.children.map((line: any) => line.children[0].text)).toEqual(['const x = 1;', '  print(x);'])
+  })
+  it('partial HTML copies use selected text rather than hidden source children', async () => {
+    const source = await plateToHtml([{ id: 'partial', type: 'p', children: [{ text: 'Visible selected. Hidden remainder.' }] }])
+    const selected = source.replace('Visible selected. Hidden remainder.', 'Visible selected.')
+    expect(htmlToPlateValue(selected)[0].children).toEqual([{ text: 'Visible selected.' }])
+    const pasted = htmlToPlateClipboardValue(selected, ['partial'])!
+    expect(pasted[0].id).not.toBe('partial')
+  })
+  it('untrusted metadata cannot inject children or bypass validation', () => {
+    const encoded = encodeURIComponent(JSON.stringify({ type: 'p', children: [{ text: 'Injected' }] }))
+    const parsed = htmlToPlateValue(`<div data-underleaf-node="${encoded}">Selected</div>`)
+    expect(parsed[0].children).toEqual([{ text: 'Selected' }])
+    expect(htmlToPlateClipboardValue('<p data-underleaf-node="%invalid">Safe text</p>', [])).toBeNull()
+  })
+  it('HTML maps font slugs to installed family names and preserves spacing in display', async () => {
+    const html = await plateToHtml([{ id: 'family', type: 'p', fontFamily: 'source-serif-4', children: [{ text: 'A   B\nC' }] }])
+    const element = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-block-id="family"]') as HTMLElement
+    expect(element.style.fontFamily).toBe('"Source Serif 4"')
+    expect(htmlToPlateValue(html)[0].fontFamily).toBe('source-serif-4')
+    expect(wrapHtmlDocument(html)).toContain('white-space: pre-wrap')
+  })
+})
+
+it('B85/B86/B87/B88/B89/B92: standalone media and table layouts remain contained and preserve settings', async () => {
+  const html = await plateToHtml([
+    { id: 'right', type: 'img', width: 2000, align: 'right', url: '/image.png', children: [{ text: '' }] },
+    { id: 'table', type: 'table', colSizes: [400, 400], children: [{ id: 'row', type: 'tr', children: [0, 1].map(i => ({ id: `cell-${i}`, type: 'td', children: [{ id: `p-${i}`, type: 'p', children: [{ text: 'Cell' }] }] })) }] },
+    { id: 'dash', type: 'hr', variant: 'dashed', children: [{ text: '' }] },
+    { id: 'space', type: 'hr', variant: 'spacer', children: [{ text: '' }] },
+    { id: 'line', type: 'p', lineHeight: 1.5, children: [{ text: 'Line height' }] },
+  ] as any)
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  expect((doc.querySelector('[data-block-id="right"]') as HTMLElement).style.textAlign).toBe('right')
+  expect((doc.querySelector('figure') as HTMLElement).style.maxWidth).toBe('100%')
+  expect((doc.querySelector('figure') as HTMLElement).style.display).toBe('inline-block')
+  expect((doc.querySelector('[data-block-id="table"]') as HTMLElement).style.overflowX).toBe('auto')
+  expect((doc.querySelector('[data-block-id="dash"] hr') as HTMLElement).style.borderTopStyle).toBe('dashed')
+  expect((doc.querySelector('[data-block-id="space"] hr') as HTMLElement).style.background).toBe('transparent')
+  expect((doc.querySelector('[data-block-id="line"]') as HTMLElement).style.lineHeight).toBe('1.5')
+  expect(wrapHtmlDocument('')).toContain('.slate-video video, .slate-audio audio, .slate-media_embed iframe { width: 100%; max-width: 100%; }')
+})
+it('B83: selected HTML text keeps tabs, repeated spaces and soft breaks on reimport', async () => {
+  const text = 'Spaced   words\tand tabs\nsoft break'
+  expect(htmlToPlateValue(await plateToHtml([{ id: 'spaces', type: 'p', children: [{ text }] }]))[0].children).toEqual([{ text }])
 })

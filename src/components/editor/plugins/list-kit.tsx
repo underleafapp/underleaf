@@ -1,3 +1,4 @@
+import { htmlListProperties } from '@/editor/html-node-properties';
 'use client';
 
 import {
@@ -16,6 +17,7 @@ import { BlockList } from '@/components/ui/block-list';
 export const ListKit = [
   ...IndentKit,
   ListPlugin.configure({
+    parsers: { html: { deserializer: { parse: ({ element }) => htmlListProperties(element) } } },
     inputRules: [
       BulletedListRules.markdown({ variant: '-' }),
       BulletedListRules.markdown({ variant: '*' }),

@@ -8,7 +8,7 @@ export function ColumnElementStatic(props: SlateElementProps<TColumnElement>) {
   const { width } = props.element;
 
   return (
-    <div className="group/column relative" style={{ width: width ?? '100%' }}>
+    <div className="group/column relative" style={{ width: width ?? '100%', minWidth: 0 }}>
       <SlateElement
         className="h-full px-2 pt-2 group-first/column:pl-0 group-last/column:pr-0"
         {...props}
@@ -24,7 +24,7 @@ export function ColumnElementStatic(props: SlateElementProps<TColumnElement>) {
 export function ColumnGroupElementStatic(props: SlateElementProps) {
   return (
     <SlateElement className="mb-2" {...props}>
-      <div className="flex size-full rounded">{props.children}</div>
+      <div className="flex size-full rounded" style={{ display: "flex", width: "100%", gap: 16 }}>{props.children}</div>
     </SlateElement>
   );
 }

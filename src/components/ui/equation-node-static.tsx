@@ -20,7 +20,7 @@ export function EquationElementStatic(
       : '';
   const captionText = mediaCaptionText((props.element as TEquationElement & { caption?: unknown }).caption);
 
-  const html = katex.renderToString(texExpression, equationRenderOptions(true));
+  const html = katex.renderToString(texExpression, { ...equationRenderOptions(true), output: 'mathml' });
 
   return (
     <SlateElement className="my-1" {...props}>
@@ -56,7 +56,7 @@ export function InlineEquationElementStatic(
     typeof props.element.texExpression === 'string'
       ? props.element.texExpression
       : '';
-  const html = katex.renderToString(texExpression, equationRenderOptions(false));
+  const html = katex.renderToString(texExpression, { ...equationRenderOptions(false), output: 'mathml' });
 
   return (
     <SlateElement

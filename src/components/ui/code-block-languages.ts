@@ -91,7 +91,7 @@ export const codeBlockLanguages: { label: string; value: string }[] = [
 ];
 
 export function getCodeBlockLanguageLabel(lang?: string | null) {
-  const value = lang?.trim();
+  const value = normalizeCodeLanguage(lang);
 
   if (!value) return null;
 
@@ -99,4 +99,16 @@ export function getCodeBlockLanguageLabel(lang?: string | null) {
     codeBlockLanguages.find((language) => language.value === value)?.label ??
     value
   );
+}
+
+const LANGUAGE_ALIASES: Record<string, string> = { js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', py: 'python', rb: 'ruby', sh: 'bash', yml: 'yaml', md: 'markdown', 'c++': 'cpp', 'c#': 'csharp', cs: 'csharp', text: 'plaintext' };
+
+export function normalizeCodeLanguage(lang?: string | null): string {
+  const value = lang?.trim().toLowerCase() ?? '';
+  return LANGUAGE_ALIASES[value] ?? value;
+}
+
+export function matchesCodeLanguage(language: { label: string; value: string }, search: string): boolean {
+  const query = search.trim().toLowerCase();
+  return !query || language.label.toLowerCase().includes(query) || language.value.includes(query) || language.value === normalizeCodeLanguage(query);
 }

@@ -1,15 +1,19 @@
 'use client';
 
 import * as React from 'react';
-import { PlateElement, useEditorRef } from 'platejs/react';
+import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
 import { Code2, RefreshCw, AlertTriangle } from "@/components/ui/icons";
+import { ResizableProvider } from '@platejs/resizable';
 import { renderMermaid, type MermaidTheme } from '@/lib/mermaid';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/plate/button';
+import {
+  mediaResizeHandleVariants,
+  Resizable,
+  ResizeHandle,
+} from './resize-handle';
 
-const THEMES: MermaidTheme[] = ['default', 'neutral', 'forest', 'dark'];
-
-export function MermaidElement({
+function MermaidElementBase({
   attributes,
   children,
   className,
@@ -18,9 +22,11 @@ export function MermaidElement({
   ...props
 }: React.ComponentProps<typeof PlateElement>) {
   const editorRef = useEditorRef();
+  const readOnly = useReadOnly();
 
   const source = typeof element.source === 'string' ? element.source : 'graph TD\n  A[Start] --> B{Process}\n  B -->|Yes| C[Result]\n  B -->|No| D[Retry]';
   const theme = (element.theme as MermaidTheme) || 'default';
+  const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
 
   const [codeOpen, setCodeOpen] = React.useState(!element.source);
@@ -98,6 +104,7 @@ export function MermaidElement({
   }, [persistSource]);
 
   const updateSource = (newSource: string) => {
+    if (readOnly) return;
     setLocalSource(newSource);
     localSourceRef.current = newSource;
     // Mermaid serializes its render queue globally. Coalescing keystrokes is
@@ -112,14 +119,8 @@ export function MermaidElement({
     return () => window.clearTimeout(timer);
   }, [localSource, persistSource]);
 
-  const updateTheme = (newTheme: MermaidTheme) => {
-    const currentPath = editorRef.api.findPath(element);
-    if (currentPath) {
-      editorRef.tf.setNodes({ theme: newTheme }, { at: currentPath });
-    }
-  };
-
   const updateCaption = (newCaption: string) => {
+    if (readOnly) return;
     const currentPath = editorRef.api.findPath(element);
     if (currentPath) {
       editorRef.tf.setNodes({ caption: newCaption }, { at: currentPath });
@@ -138,81 +139,92 @@ export function MermaidElement({
       }}
       {...props}
     >
-      <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-xs">
-        {/* Header controls */}
-        <div className="flex items-center justify-between border-b border-border/60 bg-muted/40 px-3.5 py-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold tracking-wide text-foreground">Mermaid Diagram</span>
-            {isRendering && <RefreshCw className="size-3 animate-spin text-muted-foreground" />}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <select
-              value={theme}
-              onChange={(e) => updateTheme(e.target.value as MermaidTheme)}
-              className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground outline-none"
-              title="Diagram theme"
-            >
-              {THEMES.map((t) => (
-                <option key={t} value={t}>
-                  {t.charAt(0).toUpperCase() + t.slice(1)}
-                </option>
-              ))}
-            </select>
-            <Button
-              variant={codeOpen ? 'secondary' : 'ghost'}
-              size="sm"
-              onClick={() => setCodeOpen(!codeOpen)}
-              className="h-7 gap-1 px-2 text-xs"
-            >
-              <Code2 className="size-3.5" />
-              {codeOpen ? 'Hide Code' : 'Edit Code'}
-            </Button>
-          </div>
-        </div>
-
-        {/* Code Editor (collapsible) */}
-        {codeOpen && (
-          <div className="border-b border-border/60 bg-muted/20 p-3">
-            <textarea
-              value={localSource}
-              onChange={(e) => updateSource(e.target.value)}
-              onBlur={() => persistSource(localSourceRef.current)}
-              placeholder="graph TD&#10;  A --> B"
-              rows={4}
-              className="w-full resize-y rounded-md border border-border bg-background font-mono text-xs p-2.5 text-foreground outline-none focus:ring-1 focus:ring-primary"
-              spellCheck={false}
-            />
-          </div>
-        )}
-
-        {/* Render Preview */}
-        <div className="p-4 min-h-[140px] flex items-center justify-center bg-background/50 overflow-x-auto">
-          {renderError ? (
-            <div className="flex flex-col items-center gap-1.5 text-destructive p-3 text-center">
-              <AlertTriangle className="size-5" />
-              <p className="text-xs font-medium">{renderError}</p>
-            </div>
-          ) : svgHtml ? (
-            <div
-              className="w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto"
-              dangerouslySetInnerHTML={{ __html: svgHtml }}
-            />
-          ) : (
-            <div className="text-xs text-muted-foreground">Rendering diagram…</div>
-          )}
-        </div>
-
-        {/* Caption */}
-        <div className="border-t border-border/40 px-3.5 py-1.5 bg-muted/20">
-          <input
-            value={caption}
-            onChange={(e) => updateCaption(e.target.value)}
-            placeholder="Add a figure caption…"
-            className="w-full bg-transparent text-xs text-muted-foreground placeholder:text-muted-foreground/50 outline-none"
+      <figure className="group relative m-0 w-full cursor-default" contentEditable={false}>
+        <Resizable
+          align={align}
+          className="group"
+          options={{ align, maxWidth: '100%', minWidth: 92, readOnly }}
+        >
+          <ResizeHandle
+            className={mediaResizeHandleVariants({ direction: 'left' })}
+            options={{ direction: 'left' }}
           />
-        </div>
-      </div>
+          <div className="w-full">
+            {codeOpen && (
+              <div className="mb-3">
+                <textarea
+                  value={localSource}
+                  onChange={(e) => updateSource(e.target.value)}
+                  onBlur={() => persistSource(localSourceRef.current)}
+                  placeholder="graph TD&#10;  A --> B"
+                  rows={4}
+                  readOnly={readOnly}
+                  className="w-full resize-y rounded-md border border-border bg-background font-mono text-xs p-2.5 text-foreground outline-none focus:ring-1 focus:ring-primary"
+                  spellCheck={false}
+                />
+              </div>
+            )}
+
+            <div className="relative min-h-[140px] flex items-center justify-center overflow-x-auto py-4">
+              {isRendering && (
+                <RefreshCw
+                  aria-label="Updating diagram"
+                  className="absolute right-20 top-3 z-10 size-3 animate-spin text-muted-foreground"
+                  data-underleaf-ui
+                />
+              )}
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={codeOpen ? 'Hide Mermaid source' : 'Edit Mermaid source'}
+                  aria-pressed={codeOpen}
+                  title={codeOpen ? 'Hide Mermaid source' : 'Edit Mermaid source'}
+                  data-underleaf-ui
+                  data-plate-prevent-deselect
+                  data-plate-prevent-unselect
+                  onClick={() => setCodeOpen((open) => !open)}
+                  className="absolute right-7 top-1 z-10 size-7 rounded-md bg-background/85 text-muted-foreground backdrop-blur-sm hover:bg-muted hover:text-foreground"
+                >
+                  <Code2 className="size-4" />
+                </Button>
+              )}
+
+              {renderError ? (
+                <div className="flex flex-col items-center gap-1.5 text-destructive p-3 text-center">
+                  <AlertTriangle className="size-5" />
+                  <p className="text-xs font-medium">{renderError}</p>
+                </div>
+              ) : svgHtml ? (
+                <div
+                  className="w-full flex justify-center [&>svg]:w-full [&>svg]:max-w-full [&>svg]:h-auto"
+                  dangerouslySetInnerHTML={{ __html: svgHtml }}
+                />
+              ) : (
+                <div className="text-xs text-muted-foreground">Rendering diagram…</div>
+              )}
+            </div>
+
+            <div className="mt-1">
+              <input
+                value={caption}
+                onChange={(e) => updateCaption(e.target.value)}
+                placeholder="Add a figure caption…"
+                readOnly={readOnly}
+                className="w-full bg-transparent text-center text-xs text-muted-foreground placeholder:text-muted-foreground/50 outline-none"
+              />
+            </div>
+          </div>
+          <ResizeHandle
+            className={mediaResizeHandleVariants({ direction: 'right' })}
+            options={{ direction: 'right' }}
+          />
+        </Resizable>
+      </figure>
       {children}
     </PlateElement>
   );
 }
+
+export const MermaidElement = withHOC(ResizableProvider, MermaidElementBase);

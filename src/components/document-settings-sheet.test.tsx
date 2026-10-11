@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { DocumentSettingsMenu } from "./document-settings-sheet"
 import { Button } from "./ui/button"
 
@@ -37,4 +37,17 @@ describe("DocumentSettingsMenu", () => {
     const customTrigger = screen.getByRole("button", { name: "Custom Settings Trigger" })
     expect(customTrigger).toBeInTheDocument()
   })
+})
+
+it('B52: the document font menu can restore Latin Modern Roman after choosing another family', async () => {
+  const { useDocumentStore, resetDocumentStore } = await import('@/editor/document/store')
+  const user = (await import('@testing-library/user-event')).default.setup()
+  useDocumentStore.setState({ publishing: { fontFamily: 'inter' } })
+  render(<DocumentSettingsMenu open />)
+  await user.click(screen.getByRole('menuitem', { name: /Font Family/ }))
+  const item = await screen.findByRole('menuitemradio', { name: /Latin Modern Roman.*Default/ })
+  item.focus()
+  await user.keyboard('{Enter}')
+  expect(useDocumentStore.getState().publishing.fontFamily).toBeUndefined()
+  resetDocumentStore()
 })

@@ -69,7 +69,7 @@ export interface ApiRequestOptions extends RequestInit {
   /** Let fire-and-forget telemetry preserve the native network error. */
   wrapNetworkErrors?: boolean
   timeoutMs?: number
-  responseType?: "json" | "blob"
+  responseType?: "json" | "blob" | "arrayBuffer"
 }
 
 function defaultCredentials(): RequestCredentials {
@@ -157,7 +157,7 @@ async function performApiRequest<T>(path: string, options: ApiRequestOptions): P
     if (!wrapNetworkErrors) throw error
     throw new ApiError(error instanceof Error ? error.message : String(error), 0, { code: "NETWORK_ERROR" }, undefined, error)
   }
-  const body = response.ok && responseType === "blob" ? await response.blob() : skipBody && response.ok ? undefined : await decodeBody(response)
+  const body = response.ok && responseType === "arrayBuffer" ? await response.arrayBuffer() : response.ok && responseType === "blob" ? await response.blob() : skipBody && response.ok ? undefined : await decodeBody(response)
   const traceId = response.headers?.get("x-trace-id") ?? undefined
   if (!response.ok) {
     const problemResult = apiProblemSchema.safeParse(body)

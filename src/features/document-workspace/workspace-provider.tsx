@@ -57,8 +57,8 @@ export function useDocumentWorkspaceModel(): DocumentWorkspaceContextValue {
   const middlePanel = useMemo(() => (
     workspacePanels.find((panel) => panel.id === "middle") ?? {
       id: "middle",
-      tabs: ["agent"] as WorkspaceView[],
-      activeTab: "agent" as WorkspaceView,
+      tabs: ["editor", "agent"] as WorkspaceView[],
+      activeTab: "editor" as WorkspaceView,
     }
   ), [workspacePanels])
 

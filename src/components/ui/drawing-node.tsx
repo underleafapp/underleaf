@@ -1,15 +1,22 @@
 'use client';
 
 import * as React from 'react';
-import { PlateElement, useEditorRef, useReadOnly } from 'platejs/react';
+import 'drawesome/styles.css';
+import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
+import { ResizableProvider } from '@platejs/resizable';
 import type { DrawHandle, Stroke } from 'drawesome';
 import deepEqual from 'fast-deep-equal';
 import { advanceStrokeIdCounter, DRAWING_BOARD, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
+import {
+  mediaResizeHandleVariants,
+  Resizable,
+  ResizeHandle,
+} from './resize-handle';
 
 const DrawCanvas = React.lazy(() => import('drawesome').then((module) => ({ default: module.Draw })));
 
-export function DrawingElement({
+function DrawingElementBase({
   attributes,
   children,
   className,
@@ -23,6 +30,7 @@ export function DrawingElement({
 
   const rawStrokes = element.strokes;
   const strokes = React.useMemo(() => sanitizeStrokes(rawStrokes), [rawStrokes]);
+  const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
   const canvasRef = React.useRef<HTMLDivElement>(null);
   const [shouldMountCanvas, setShouldMountCanvas] = React.useState(false);
@@ -82,42 +90,58 @@ export function DrawingElement({
       }}
       {...props}
     >
-      <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-xs">
-        <div className="flex items-center justify-between border-b border-border/60 bg-muted/40 px-3.5 py-2">
-          <span className="text-xs font-semibold tracking-wide text-foreground">Drawing Canvas</span>
-        </div>
-
-        <div ref={canvasRef} className="relative h-[340px] w-full bg-background/50 overflow-hidden">
-          {readOnly ? (
-            <div className="svg-fit flex size-full items-center justify-center" dangerouslySetInnerHTML={{ __html: renderDrawingSvg(strokes).svg }} />
-          ) : shouldMountCanvas ? (
-            <React.Suspense fallback={<div className="flex size-full items-center justify-center text-xs text-muted-foreground">Loading drawing canvas…</div>}>
-              <DrawCanvas
-                ref={drawingRef}
-                board={DRAWING_BOARD}
-                initialStrokes={strokes}
-                onChange={handleChange}
-                className="size-full"
-                placement="bottom"
-                shortcuts={false}
-              />
-            </React.Suspense>
-          ) : (
-            <div className="flex size-full items-center justify-center text-xs text-muted-foreground">Drawing canvas ready when visible</div>
-          )}
-        </div>
-
-        <div className="border-t border-border/40 px-3.5 py-1.5 bg-muted/20">
-          <input
-            value={caption}
-            readOnly={readOnly}
-            onChange={handleCaptionChange}
-            placeholder="Add a figure caption…"
-            className="w-full bg-transparent text-xs text-muted-foreground placeholder:text-muted-foreground/50 outline-none"
+      <figure className="group relative m-0 w-full cursor-default" contentEditable={false}>
+        <Resizable
+          align={align}
+          className="group"
+          options={{ align, maxWidth: '100%', minWidth: 92, readOnly }}
+        >
+          <ResizeHandle
+            className={mediaResizeHandleVariants({ direction: 'left' })}
+            options={{ direction: 'left' }}
           />
-        </div>
-      </div>
+          <div className="w-full">
+            <div ref={canvasRef} className="relative aspect-[4/3] w-full">
+              {readOnly ? (
+                <div className="svg-fit flex size-full items-center justify-center" dangerouslySetInnerHTML={{ __html: renderDrawingSvg(strokes).svg }} />
+              ) : shouldMountCanvas ? (
+                <React.Suspense fallback={<div className="flex size-full items-center justify-center text-xs text-muted-foreground">Loading drawing canvas…</div>}>
+                  <DrawCanvas
+                    ref={drawingRef}
+                    board={DRAWING_BOARD}
+                    background="transparent"
+                    initialStrokes={strokes}
+                    onChange={handleChange}
+                    className="drawing-canvas size-full"
+                    placement="bottom"
+                    shortcuts={false}
+                    settings="tool"
+                  />
+                </React.Suspense>
+              ) : (
+                <div className="flex size-full items-center justify-center text-xs text-muted-foreground">Drawing canvas ready when visible</div>
+              )}
+            </div>
+
+            <div className="mt-1">
+              <input
+                value={caption}
+                readOnly={readOnly}
+                onChange={handleCaptionChange}
+                placeholder="Add a figure caption…"
+                className="w-full bg-transparent text-center text-xs text-muted-foreground placeholder:text-muted-foreground/50 outline-none"
+              />
+            </div>
+          </div>
+          <ResizeHandle
+            className={mediaResizeHandleVariants({ direction: 'right' })}
+            options={{ direction: 'right' }}
+          />
+        </Resizable>
+      </figure>
       {children}
     </PlateElement>
   );
 }
+
+export const DrawingElement = withHOC(ResizableProvider, DrawingElementBase);

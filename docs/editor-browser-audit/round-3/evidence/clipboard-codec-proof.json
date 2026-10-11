@@ -1,0 +1,11 @@
+{
+  "metadata": {
+    "error": "TypeError: Cannot read properties of undefined (reading 'display')"
+  },
+  "clipboard": {
+    "error": "TypeError: Cannot read properties of undefined (reading 'display')"
+  },
+  "parsed": {
+    "error": "TypeError: Cannot read properties of undefined (reading 'display')"
+  }
+}

@@ -49,6 +49,8 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
   const [spacerHeights, setSpacerHeights] = useState<{ top: number; bottom: number }>({ top: 0, bottom: 0 })
   const containerRef = useRef<HTMLDivElement>(null)
   const scrollPositionRef = useRef(0)
+  const preservingScrollRef = useRef(false)
+  const pendingScrollRestoreRef = useRef(false)
   const pinchRef = useRef<{ initialDist: number; initialScale: number } | null>(null)
   const scaleRef = useRef(scale)
   const pinchEnabledRef = useRef(enablePinchToResize)
@@ -116,6 +118,10 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
   }, [])
 
   const handleScroll = useCallback(() => {
+    // Replacing a PDF can make the browser clamp scrollTop while the new
+    // document is still loading. Keep the last position captured from the
+    // previous document until the replacement has enough layout to restore it.
+    if (preservingScrollRef.current) return
     if (containerRef.current) {
       scrollPositionRef.current = containerRef.current.scrollTop
     }
@@ -130,9 +136,10 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
   // useLayoutEffect guarantees the reset lands before paint; a passive effect
   // would leave one stale frame.
   useLayoutEffect(() => {
+    preservingScrollRef.current = true
+    pendingScrollRestoreRef.current = false
     const el = containerRef.current
     if (el) {
-      scrollPositionRef.current = el.scrollTop
       el.addEventListener("scroll", handleScroll, { passive: true })
     }
     setIsBlurred(true)
@@ -154,6 +161,42 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
   useEffect(() => {
     docLoadedRef.current = docLoaded
   }, [docLoaded])
+
+  // Restore only after the new document has enough layout to support the old
+  // offset. For virtualized PDFs, first move the rendered window and spacers
+  // around the saved offset; assigning scrollTop against the initial two-page
+  // window would be clamped back near the top by the browser.
+  useLayoutEffect(() => {
+    if (!docLoaded || !pendingScrollRestoreRef.current || numPages === undefined) return
+    const el = containerRef.current
+    if (!el) return
+
+    if (numPages > PDF_SMALL_DOCUMENT_PAGE_COUNT) {
+      if (!pageWidth || pageWidth <= 0) return
+      const layout = computePdfWindowLayout(
+        scrollPositionRef.current,
+        el.clientHeight,
+        numPages,
+        pageWidth,
+        pageHeightsRef.current,
+      )
+      const rangeMatches = windowRange !== null && windowRange.start === layout.start && windowRange.end === layout.end
+      const spacersMatch = spacerHeights.top === layout.topOffset && spacerHeights.bottom === layout.bottomOffset
+      if (!rangeMatches || !spacersMatch) {
+        setWindowRange({ start: layout.start, end: layout.end })
+        setSpacerHeights({ top: layout.topOffset, bottom: layout.bottomOffset })
+        return
+      }
+    }
+
+    el.scrollTop = scrollPositionRef.current
+    // Shorter replacement PDFs can clamp the saved position to their end.
+    // Keep the actual restored value for the next compile in that case.
+    scrollPositionRef.current = el.scrollTop
+    pendingScrollRestoreRef.current = false
+    preservingScrollRef.current = false
+    scheduleLayout()
+  }, [docLoaded, numPages, pageWidth, windowRange, spacerHeights, scheduleLayout])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -224,22 +267,17 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     setLoadFailed(false)
     pageHeightsRef.current = []
     pageRefs.current = []
+    pendingScrollRestoreRef.current = true
+    setSpacerHeights({ top: 0, bottom: 0 })
     if (count > PDF_SMALL_DOCUMENT_PAGE_COUNT) {
       setWindowRange({ start: 0, end: Math.min(count - 1, PDF_PAGE_WINDOW_BUFFER) })
     } else {
       setWindowRange(null)
     }
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (containerRef.current && scrollPositionRef.current > 0) {
-          containerRef.current.scrollTop = scrollPositionRef.current
-        }
-        scheduleLayout()
-      })
-    })
   }
 
   function onDocumentLoadError(error: Error) {
+    preservingScrollRef.current = true
     setIsBlurred(false)
     setDocLoaded(true)
     setLoadFailed(true)
@@ -306,6 +344,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
           variant="outline"
           size="sm"
           onClick={() => {
+            preservingScrollRef.current = true
             setLoadFailed(false)
             setLoadError(null)
             setDocLoaded(false)

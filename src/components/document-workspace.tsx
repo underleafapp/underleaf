@@ -5,7 +5,7 @@ import { ArrowsLeftRightIcon, CursorIcon, FilePdfIcon, PencilSimpleIcon, PlusIco
 
 import { Button } from "@/components/ui/button"
 import { SidebarResizer } from "@/components/sidebar/sidebar-resizer"
-import { DEFAULT_WORKSPACE_WIDTH, MIN_WORKSPACE_WIDTH, MAX_WORKSPACE_WIDTH } from "@/lib/sidebar-storage"
+import { DEFAULT_LEFT_WORKSPACE_WIDTH, DEFAULT_WORKSPACE_WIDTH, MIN_WORKSPACE_WIDTH, MAX_WORKSPACE_WIDTH } from "@/lib/sidebar-storage"
 import type { WorkspacePanel, WorkspaceView } from "@/lib/editor-ui-store"
 import { cn } from "@/lib/utils"
 
@@ -307,8 +307,8 @@ export function LeftDocumentWorkspace({
     panels.find((panel) => panel.id === "left") ??
     panels.find((panel) => panel.id === "left-sidebar") ?? {
       id: "left",
-      tabs: ["agent"] as WorkspaceView[],
-      activeTab: "agent" as WorkspaceView,
+      tabs: ["blocks"] as WorkspaceView[],
+      activeTab: "blocks" as WorkspaceView,
     }
 
   if (!open || !leftPanel) return null
@@ -340,7 +340,7 @@ export function LeftDocumentWorkspace({
           onWidthChange={onWidthChange}
           minWidth={MIN_WORKSPACE_WIDTH}
           maxWidth={() => (typeof window !== "undefined" ? Math.max(MIN_WORKSPACE_WIDTH, window.innerWidth - 360) : MAX_WORKSPACE_WIDTH)}
-          defaultWidth={DEFAULT_WORKSPACE_WIDTH}
+          defaultWidth={DEFAULT_LEFT_WORKSPACE_WIDTH}
           ariaLabel="Resize left workspace panel"
           className="hidden md:flex"
         />
@@ -366,8 +366,8 @@ export function DocumentWorkspace({
   const rightPanel =
     panels.find((panel) => panel.id === "right-sidebar") ?? {
       id: "right-sidebar",
-      tabs: ["editor", "preview"] as WorkspaceView[],
-      activeTab: "editor" as WorkspaceView,
+      tabs: ["preview"] as WorkspaceView[],
+      activeTab: "preview" as WorkspaceView,
     }
 
   if (!open || !rightPanel) return null

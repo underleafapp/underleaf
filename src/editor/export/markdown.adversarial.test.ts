@@ -423,9 +423,9 @@ describe("Markdown paste adversarial inputs", () => {
     })
 
     await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
-    expect(editor.insertNodes).toHaveBeenCalledWith(
+    expect(editor.insertFragment).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ type: "h1" })]),
-      expect.objectContaining({ select: true }),
+      expect.objectContaining({ at: expect.anything() }),
     )
   })
 

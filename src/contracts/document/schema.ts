@@ -69,6 +69,8 @@ export const MERMAID_NODE_DATA_SCHEMA = z.object({
   source: z.string(),
   theme: z.enum(['default', 'neutral', 'forest', 'dark']).optional(),
   caption: z.string().optional(),
+  width: z.number().finite().positive().optional(),
+  align: z.enum(['center', 'left', 'right', 'justify']).optional(),
 }).passthrough();
 
 export const BARCHART_NODE_DATA_SCHEMA = z.object({
