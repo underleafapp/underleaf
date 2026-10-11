@@ -99,8 +99,9 @@ class ClientLogger {
     const batch = this.buffer.splice(0)
 
     try {
-      if (apiBeacon("/api/log", { events: batch, traceId: this.traceId, environment: ENV })) return
-      void apiJson("/api/log", { events: batch, traceId: this.traceId, environment: ENV }, { keepalive: true }).catch(() => {
+      const payload = { events: batch, traceId: this.traceId ?? undefined, environment: ENV }
+      if (apiBeacon("/api/log", payload)) return
+      void apiJson("/api/log", payload, { keepalive: true }).catch(() => {
         if (import.meta.env.DEV) console.warn("[logger] fetch flush failed")
       })
     } catch {
@@ -111,7 +112,7 @@ class ClientLogger {
   private flushSync() {
     if (!isPageContext() || this.buffer.length === 0) return
     const batch = this.buffer.splice(0)
-    if (!apiBeacon("/api/log", { events: batch, traceId: this.traceId, environment: ENV }) && import.meta.env.DEV) {
+    if (!apiBeacon("/api/log", { events: batch, traceId: this.traceId ?? undefined, environment: ENV }) && import.meta.env.DEV) {
       console.warn("[logger] sync flush failed")
     }
   }

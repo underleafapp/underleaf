@@ -22,15 +22,24 @@ export function StartCta({ onSignIn, showSignIn = true, fullWidth }: StartCtaPro
           fullWidth && "w-full flex-col items-stretch sm:w-auto sm:flex-row sm:items-center"
         )}
       >
-        <Link to={user ? "/home" : "/new"} className={cn("shrink-0", fullWidth && "w-full sm:w-auto")}>
+        {user ? <Link to="/home" className={cn("shrink-0", fullWidth && "w-full sm:w-auto")}>
           <Button
             className="h-11 px-7 text-sm bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)] w-full sm:w-auto"
             onClick={() => trackEvent("landing_cta_clicked", { action: user ? "dashboard" : "start_writing" })}
           >
-            {user ? "Go to dashboard" : "Start writing"}
+            Go to dashboard
             <ArrowRightIcon />
           </Button>
-        </Link>
+        </Link> : <Button
+          className={cn("h-11 px-7 text-sm bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]", fullWidth ? "w-full sm:w-auto" : "shrink-0")}
+          onClick={() => {
+            trackEvent("landing_cta_clicked", { action: "start_writing" })
+            onSignIn()
+          }}
+        >
+          Start writing
+          <ArrowRightIcon />
+        </Button>}
         {showSignIn && (
           <Button variant="outline" className="h-11 px-7 text-sm bg-gradient-to-b from-white/70 to-white/20 hover:bg-card/60 dark:from-white/10 dark:to-white/5 w-full sm:w-auto" onClick={() => { trackEvent("landing_cta_clicked", { action: "sign_in" }); onSignIn() }}>
             <SignInIcon />

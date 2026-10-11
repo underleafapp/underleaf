@@ -1,12 +1,19 @@
-import { createFileRoute, useNavigate, useBlocker } from "@tanstack/react-router"
+import { createFileRoute, redirect, useNavigate, useBlocker } from "@tanstack/react-router"
 import { useCallback } from "react"
 
 import { DocumentEditorPage } from "@/components/document-editor-page"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { useDocumentStore } from "@/editor/document/store"
 import { flushDocumentBeforeSwitch } from "@/editor/document/document-switch-lifecycle"
+import { getInitialAuthCheck } from "@/lib/auth"
+import { isDesktop } from "@/lib/desktop-env"
 
 export const Route = createFileRoute("/new")({
+  beforeLoad: async () => {
+    if (isDesktop()) return
+    const user = await getInitialAuthCheck()
+    if (!user) throw redirect({ to: "/" })
+  },
   validateSearch: (search: Record<string, unknown>) => {
     const result: { draft?: string; template?: string; upgrade?: string; session?: string; isNew?: boolean } = {}
     if (typeof search.draft === "string") result.draft = search.draft
