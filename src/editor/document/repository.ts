@@ -45,8 +45,8 @@ export async function updateDraftMetadata(patch: DraftMetadataPatch): Promise<vo
   return getDocumentRepository().updateMetadata(patch)
 }
 
-async function loadForMutation(repository: DocumentRepository, id: string) {
-  const result = await repository.load(id)
+async function loadForMutation(repository: DocumentRepository, id: string, signal?: AbortSignal) {
+  const result = signal ? await repository.load(id, { signal }) : await repository.load(id)
   if (result.ok) return result
   if (result.reason === "not-found") throw new DocumentRepositoryError("Document not found")
   if (result.reason === "legacy-format") throw new DocumentRepositoryError("Unsupported legacy format")
@@ -95,15 +95,19 @@ export async function renameDraft(id: string, title: string): Promise<void> {
   }
 }
 
-export async function duplicateDraft(id: string): Promise<string> {
+export async function duplicateDraft(id: string, options: { signal?: AbortSignal } = {}): Promise<string> {
+  const assertActive = () => { if (options.signal?.aborted) throw new DOMException("Document duplication cancelled.", "AbortError") }
+  assertActive()
   const active = (await import("./store")).useDocumentStore.getState()
   if ((active.id === id || active.filePath === id) && hasDocumentPersistenceOwner(active.id)
     && !(await flushDocumentBeforeSwitch(active.id))) throw new DocumentRepositoryError("Save this document before duplicating it")
   const repository = getDocumentRepository()
+  assertActive()
   // Capture the acknowledged live owner directly; a replica read immediately
   // after its save can still return the preceding version.
   const captured = (active.id === id || active.filePath === id) ? captureActiveDocument(active.id) : null
-  const current = captured ? { document: captured } : await loadForMutation(repository, id)
+  const current = captured ? { document: captured } : await loadForMutation(repository, id, options.signal)
+  assertActive()
   const newId = crypto.randomUUID()
   const now = new Date().toISOString()
   const duplicate = {
@@ -114,7 +118,8 @@ export async function duplicateDraft(id: string): Promise<string> {
     createdAt: now,
     updatedAt: now,
   }
-  const saved = await repository.save(duplicate)
+  assertActive()
+  const saved = options.signal ? await repository.save(duplicate, { signal: options.signal }) : await repository.save(duplicate)
   return saved.filePath ?? newId
 }
 

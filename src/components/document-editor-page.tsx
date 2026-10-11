@@ -46,7 +46,7 @@ import { isDesktop } from '@/lib/desktop-env';
 import { createCommandBus, PLATFORM_COMMAND_IDS, type CommandBus } from '@/features/commands/command-bus';
 import { installKeyboardCommandAdapter, type KeyboardCommandBinding } from '@/features/commands/keyboard-adapter';
 import { installMenuCommandAdapter } from '@/features/commands/menu-adapter';
-import { getTopLevelModelContext } from '@/features/site-tools/model-context';
+import { canUseLocalAgentConnection, getTopLevelModelContext } from '@/features/site-tools/model-context';
 const LiveDocumentTools = lazy(() => import('@/features/site-tools/live-document-tools').then((module) => ({ default: module.LiveDocumentTools })));
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
@@ -676,7 +676,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
           onInsertFigures={insertFigures}
           onDismissResult={dismissRun}
         />
-        {getTopLevelModelContext() && (
+        {(getTopLevelModelContext() || canUseLocalAgentConnection()) && (
           <Suspense fallback={null}>
             <LiveDocumentTools editor={editor} documentId={document.id} saveBarrier={saveBarrier} />
           </Suspense>

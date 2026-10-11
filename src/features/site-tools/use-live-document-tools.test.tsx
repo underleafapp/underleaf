@@ -8,7 +8,8 @@ import { LiveDocumentTools } from "./live-document-tools"
 import { useLiveDocumentTools } from "./use-live-document-tools"
 import type { WebMCPModelContext, WebMCPTool } from "./browser-adapter"
 import type { ToolDocumentPort, ToolDocumentSnapshot, ToolServiceResult } from "./types"
-import type { Command } from "@/components/command-menu-context"
+import * as modelContext from "./model-context"
+import { agentRuntime } from "./runtime"
 
 const mocks = vi.hoisted(() => ({ error: vi.fn(), registerCommands: vi.fn() }))
 vi.mock("sonner", () => ({ toast: { error: mocks.error } }))
@@ -55,6 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   if (modelContextDescriptor) Object.defineProperty(document, "modelContext", modelContextDescriptor)
   else Reflect.deleteProperty(document, "modelContext")
   resetDocumentStore()
@@ -80,10 +82,31 @@ describe("automatic live document tools", () => {
   })
 
   it("does no service work in unsupported browsers", () => {
+    vi.spyOn(modelContext, "canUseLocalAgentConnection").mockReturnValue(false)
     const factory = vi.fn(createPort)
     const { result } = renderHook(() => useLiveDocumentTools("live-one", factory))
     expect(result.current.registered).toBe(false)
     expect(factory).not.toHaveBeenCalled()
+  })
+
+  it("allows direct read and edit in an ordinary local browser without WebMCP", async () => {
+    vi.spyOn(modelContext, "getTopLevelModelContext").mockReturnValue(null)
+    vi.spyOn(modelContext, "canUseLocalAgentConnection").mockReturnValue(true)
+    const { result, unmount } = renderHook(() => useLiveDocumentTools("live-one", createPort))
+    expect(result.current.registered).toBe(false)
+    let context!: ToolServiceResult
+    await act(async () => { context = await agentRuntime.execute("getDocumentContext", {}) as ToolServiceResult })
+    expect(context).toMatchObject({ success: true, documentId: "live-one", writable: true })
+    let edited!: ToolServiceResult
+    await act(async () => {
+      edited = await agentRuntime.execute("applyDocumentChanges", {
+        documentId: context.documentId, expectedRevision: context.revision, operationId: "direct-only-edit",
+        operations: [{ name: "setTitle", args: { title: "Edited without WebMCP" } }],
+      }) as ToolServiceResult
+    })
+    expect(edited).toMatchObject({ success: true, applied: true, saved: true })
+    unmount()
+    await expect(agentRuntime.execute("getDocumentContext", {})).resolves.toMatchObject({ success: false, error: { code: "TOOL_UNAVAILABLE" } })
   })
 
   it.each([true, false])("automatically follows navigation with removable host=%s", async (removable) => {
@@ -138,12 +161,10 @@ describe("automatic live document tools", () => {
     await expect(retainedRead.execute({})).resolves.toMatchObject({ error: { code: "TOOL_UNAVAILABLE" } })
   })
 
-  it("renders no floating UI and keeps Stop available through the existing command palette", async () => {
+  it("renders no floating UI; application tools own the command palette actions", async () => {
     makeContext()
     const { container } = render(<LiveDocumentTools editor={{} as PlateEditor} documentId="live-one" saveBarrier={async () => ({ success: true, version: 1 })} />)
     expect(container).toBeEmptyDOMElement()
-    await waitFor(() => expect(mocks.registerCommands).toHaveBeenCalled())
-    const commands = mocks.registerCommands.mock.calls.at(-1)![1] as Command[]
-    expect(commands).toMatchObject([{ id: "stop-external-agent-work", label: "Stop external agent work", disabled: true }])
+    expect(mocks.registerCommands).not.toHaveBeenCalled()
   })
 })

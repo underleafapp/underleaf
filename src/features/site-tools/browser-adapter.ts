@@ -1,14 +1,16 @@
 import { DOCUMENT_TOOL_DEFINITIONS } from "./definitions"
-import type { DocumentToolName, DocumentToolService, ToolServiceResult } from "./types"
+import type { AgentToolDefinition } from "./runtime"
 
-export type WebMCPDocumentToolService = Pick<DocumentToolService, "execute">
+export interface WebMCPDocumentToolService {
+  execute(name: string, args?: unknown, signal?: AbortSignal): Promise<unknown>
+}
 
 export interface WebMCPTool {
-  name: DocumentToolName
+  name: string
   description: string
   inputSchema: Record<string, unknown>
   annotations: { readOnlyHint: boolean }
-  execute: (args: Record<string, unknown>) => Promise<ToolServiceResult>
+  execute: (args: Record<string, unknown>) => Promise<unknown>
 }
 
 export interface WebMCPModelContext {
@@ -35,18 +37,20 @@ interface TargetState {
   binding: Binding | null
   ready: boolean
   blocked: boolean
-  tools: Map<DocumentToolName, RegisteredTool>
+  tools: Map<string, RegisteredTool>
   queue: Promise<void>
 }
 
-const targets = new WeakMap<WebMCPModelContext, TargetState>()
+const targets = new WeakMap<WebMCPModelContext, Map<string, TargetState>>()
 const RELOAD_ERROR = "Reload this page to reconnect the document tools."
 
-function targetState(target: WebMCPModelContext): TargetState {
-  let state = targets.get(target)
+function targetState(target: WebMCPModelContext, namespace: string): TargetState {
+  let groups = targets.get(target)
+  if (!groups) { groups = new Map(); targets.set(target, groups) }
+  let state = groups.get(namespace)
   if (!state) {
     state = { binding: null, ready: false, blocked: false, tools: new Map(), queue: Promise.resolve() }
-    targets.set(target, state)
+    groups.set(namespace, state)
   }
   return state
 }
@@ -57,7 +61,7 @@ function enqueue<T>(state: TargetState, operation: () => Promise<T>): Promise<T>
   return current
 }
 
-function unavailable(name: DocumentToolName): ToolServiceResult {
+function unavailable(name: string) {
   return { success: false, toolName: name, error: { code: "TOOL_UNAVAILABLE", message: "No loaded document is available to these tools." } }
 }
 
@@ -97,9 +101,10 @@ export function registerWebMCPDocumentTools(
   service: WebMCPDocumentToolService,
   target: WebMCPModelContext | null,
   isCurrent: () => boolean = () => true,
+  definitions: readonly AgentToolDefinition[] = DOCUMENT_TOOL_DEFINITIONS,
 ): WebMCPRegistration {
   if (!target) return { ready: Promise.resolve({ supported: false }), dispose: async () => {} }
-  const state = targetState(target)
+  const state = targetState(target, definitions.map((tool) => tool.name).join(","))
   const binding: Binding = { active: true, service, isCurrent }
   let cleanupPromise: Promise<void> | null = null
 
@@ -109,7 +114,7 @@ export function registerWebMCPDocumentTools(
     state.binding = binding
     state.ready = false
     try {
-      for (const definition of DOCUMENT_TOOL_DEFINITIONS) {
+      for (const definition of definitions) {
         if (!state.tools.has(definition.name)) {
           const entry: RegisteredTool = {}
           entry.cleanup = cleanupHandle(await target.registerTool({

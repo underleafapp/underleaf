@@ -10,7 +10,9 @@ The existing Underleaf chat remains available with its original document tools.
 
 The release includes shared native document operations, a guarded live-document
 service, a feature-detected WebMCP adapter, automatic document registration,
-and regression tests. Remote authenticated MCP and operating other apps require
+and regression tests. Application/file workflows and the local MCP companion are
+documented in [external-agent-workflows-plan.md](external-agent-workflows-plan.md)
+and [agent-bridge.md](../scripts/agent-bridge.md). Remote authenticated MCP and operating other apps require
 separate infrastructure and remain follow-on work.
 
 ## Implementation steps
@@ -88,8 +90,9 @@ without a removal API keep dormant dispatchers that report no document available
 until an editor is loaded again. They automatically dispatch to that current editor;
 mutations still require its identity/revision. In a host that rejects registration
 or fails cleanup, a transient error may ask for a reload. Normal navigation does
-not require one. Browsers without WebMCP continue to use the normal app interface;
-Chromium ancestry alone does not add this API.
+not require one. Browsers without WebMCP can use the local MCP companion;
+Chromium ancestry alone does not add the browser API. The companion shares the
+same live editor service and requires one-time configuration in the agent host.
 
 ## Verification record
 

@@ -12,6 +12,7 @@ import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { DesktopIpcHandler } from "@/components/desktop-ipc-handler"
 import { CommandMenuContext, useCommandMenu } from "@/components/command-menu-context"
 import { queryClient } from "@/lib/query-client"
+import { DeferredApplicationTools } from "@/features/site-tools/deferred-application-tools"
 
 const COMMAND_MENU_OPEN_EVENT = "underleaf:command-menu-open"
 
@@ -173,6 +174,7 @@ function RootLayout() {
           <div className="min-h-screen bg-background text-foreground antialiased mac:bg-transparent mac:dark:bg-transparent">
             <OfflineBanner />
             <DeferredCommandMenuProvider>
+              <DeferredApplicationTools />
               <Outlet />
             </DeferredCommandMenuProvider>
             <CheckoutHandler />

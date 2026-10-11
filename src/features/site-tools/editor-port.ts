@@ -129,7 +129,7 @@ export function createEditorDocumentToolPort({ editor, documentId, saveBarrier, 
 
     apply(snapshot) {
       if (!mutationAllowed(documentId, canEdit)) {
-        throw new Error("Enable document editing and resolve any editor lock or save conflict first.")
+        throw new Error("Resolve the editor lock or save conflict before applying changes.")
       }
       assertCurrentDocument(documentId)
       expectedAfterApply = snapshot

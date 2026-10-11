@@ -5,7 +5,8 @@ import { useDocumentStore } from "@/editor/document/store"
 import { createDocumentToolService } from "./service"
 import type { DocumentToolService, ToolActivity, ToolDocumentPort } from "./types"
 import { registerWebMCPDocumentTools } from "./browser-adapter"
-import { getTopLevelModelContext } from "./model-context"
+import { canUseLocalAgentConnection, getTopLevelModelContext } from "./model-context"
+import { agentRuntime } from "./runtime"
 
 export type LiveDocumentToolPortFactory = (canEdit: () => boolean) => ToolDocumentPort
 
@@ -30,14 +31,16 @@ export function useLiveDocumentTools(documentId: string, createPort: LiveDocumen
     setRegistrationError(null)
     setActivity(null)
     const target = getTopLevelModelContext()
-    if (!target) return
+    if (!target && !canUseLocalAgentConnection()) return
     let active = true
     const isCurrent = () => {
       const state = useDocumentStore.getState()
       return active && activeDocumentIdRef.current === documentId
         && state.isLoaded && !state.errorReason && state.id === documentId
     }
-    const service = createDocumentToolService(createPort(isCurrent))
+    const port = createPort(isCurrent)
+    const service = createDocumentToolService(port)
+    const unbind = agentRuntime.bindEditor({ service, port, isCurrent })
     serviceRef.current = service
     const unsubscribe = service.subscribe((next) => {
       if (!isCurrent()) return
@@ -46,7 +49,7 @@ export function useLiveDocumentTools(documentId: string, createPort: LiveDocumen
         toast.error("The assistant's changes are applied, but saving needs attention.", { id: `document-tools-${next.id}` })
       }
     })
-    const registration = registerWebMCPDocumentTools(service, target, isCurrent)
+    const registration = registerWebMCPDocumentTools(agentRuntime, target, isCurrent)
     void registration.ready.then((result) => {
       if (!active || activeDocumentIdRef.current !== documentId) return
       setRegistered(result.supported)
@@ -57,6 +60,7 @@ export function useLiveDocumentTools(documentId: string, createPort: LiveDocumen
     })
     return () => {
       active = false
+      unbind()
       unsubscribe()
       if (serviceRef.current === service) serviceRef.current = null
       void registration.dispose()
@@ -64,6 +68,6 @@ export function useLiveDocumentTools(documentId: string, createPort: LiveDocumen
     }
   }, [documentId, createPort])
 
-  const stop = useCallback(() => serviceRef.current?.cancel(), [])
+  const stop = useCallback(() => agentRuntime.cancel(), [])
   return { registered, registrationError, activity, stop }
 }
