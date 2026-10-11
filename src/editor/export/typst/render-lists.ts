@@ -46,7 +46,8 @@ function listItemContent(node: TElement, ctx: TypstRenderContext): string {
   const record = node as Record<string, unknown>
   const style = typeof record.listStyleType === "string" ? record.listStyleType : "disc"
   const checked = style === "todo" ? (record.checked === true ? "☑ " : "☐ ") : ""
-  return `${checked}${content || "#text(fill: luma(115))[Empty list item]"}`
+  const body = content || "#text(fill: luma(115))[Empty list item]"
+  return `${checked}${style === "todo" && record.checked === true ? `#text(fill: luma(120))[#strike[${body}]]` : body}`
 }
 
 function renderListGroup(nodes: TElement[], ctx: TypstRenderContext, contents: string[]): string {
@@ -63,7 +64,7 @@ function renderListGroup(nodes: TElement[], ctx: TypstRenderContext, contents: s
     return `#list(${[...options, ...items].join(", ")})`
   }
   options.push(`numbering: "${typstWriter.string(listNumbering(style, ctx))}"`)
-  const start = Number(first.listStart)
+  const start = Number(first.listRestart ?? first.listStart)
   if (Number.isInteger(start) && start > 0) options.push(`start: ${start}`)
   return `#enum(${[...options, ...items].join(", ")})`
 }
@@ -83,7 +84,7 @@ export function renderListCluster(nodes: TElement[], ctx: TypstRenderContext): L
     const record = node as Record<string, unknown>
     const level = Math.max(0, Number(record.indent) || 0)
     if (!isListNode(node) || level < firstLevel || level > firstLevel) break
-    if (group.length > 0 && !isSameListRun(group[0], node)) break
+    if (group.length > 0 && (!isSameListRun(group[0], node) || record.listRestart !== undefined)) break
     if (group.length === 0 && String(record.listStyleType ?? "disc") !== firstStyle) break
     group.push(node)
     nestedByItem.push(undefined)

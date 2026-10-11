@@ -1,0 +1,554 @@
+{
+  "version": 2,
+  "schemaRevision": 2,
+  "id": "b5399d00-b71b-452e-9edd-44706d2431e3",
+  "title": "Editor audit round 2 repairs",
+  "content": [
+    {
+      "id": "round2-1",
+      "type": "h1",
+      "children": [
+        {
+          "text": "Second editor audit"
+        }
+      ]
+    },
+    {
+      "id": "round2-2",
+      "type": "p",
+      "children": [
+        {
+          "text": "Formatting probe: select this sentence."
+        }
+      ]
+    },
+    {
+      "id": "round2-3",
+      "type": "h4",
+      "children": [
+        {
+          "text": "Heading four"
+        }
+      ]
+    },
+    {
+      "id": "round2-4",
+      "type": "h5",
+      "children": [
+        {
+          "text": "Heading five"
+        }
+      ]
+    },
+    {
+      "id": "round2-5",
+      "type": "h6",
+      "children": [
+        {
+          "text": "Heading six"
+        }
+      ]
+    },
+    {
+      "id": "round2-dates",
+      "type": "p",
+      "children": [
+        {
+          "text": "Dates: "
+        },
+        {
+          "id": "round2-6",
+          "type": "date",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "date": "2026-10-02"
+        },
+        {
+          "text": " | "
+        },
+        {
+          "id": "round2-7",
+          "type": "date",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "rawDate": "someday"
+        },
+        {
+          "text": " | "
+        },
+        {
+          "id": "round2-8",
+          "type": "date",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "text": " end."
+        }
+      ]
+    },
+    {
+      "id": "round2-link",
+      "type": "p",
+      "children": [
+        {
+          "text": "Link: "
+        },
+        {
+          "id": "round2-9",
+          "type": "a",
+          "children": [
+            {
+              "text": "Visit audit"
+            }
+          ],
+          "url": "https://example.com/audit"
+        },
+        {
+          "text": " after."
+        }
+      ]
+    },
+    {
+      "id": "round2-10",
+      "type": "toggle",
+      "children": [
+        {
+          "text": "Toggle title"
+        }
+      ]
+    },
+    {
+      "id": "round2-11",
+      "type": "p",
+      "children": [
+        {
+          "text": "Toggle child"
+        }
+      ],
+      "indent": 1
+    },
+    {
+      "id": "round2-12",
+      "type": "p",
+      "children": [
+        {
+          "text": "After toggle"
+        }
+      ]
+    },
+    {
+      "id": "round2-13",
+      "type": "video",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/file.txt",
+      "width": 240,
+      "caption": [
+        {
+          "text": "Video caption"
+        }
+      ]
+    },
+    {
+      "id": "round2-14",
+      "type": "audio",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/file.txt",
+      "caption": [
+        {
+          "text": "Audio caption"
+        }
+      ]
+    },
+    {
+      "id": "round2-15",
+      "type": "file",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "name": "audit.txt",
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/file.txt",
+      "caption": [
+        {
+          "text": "File caption"
+        }
+      ]
+    },
+    {
+      "id": "round2-16",
+      "type": "media_embed",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "url": "https://example.com/audit",
+      "width": 240,
+      "caption": [
+        {
+          "text": "Unsupported embed caption"
+        }
+      ]
+    },
+    {
+      "id": "round2-17",
+      "type": "barchart",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "title": "Value labels and radius",
+      "labels": [
+        "First",
+        "Second"
+      ],
+      "datasets": [
+        {
+          "label": "Data",
+          "data": [
+            4,
+            -2
+          ]
+        }
+      ],
+      "showValues": true,
+      "barRadius": 14,
+      "caption": "Chart caption"
+    },
+    {
+      "id": "round2-18",
+      "type": "barchart",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "title": "Extreme chart",
+      "labels": [
+        "Max",
+        "Min"
+      ],
+      "datasets": [
+        {
+          "label": "Big",
+          "data": [
+            1.7e+308,
+            -1.7e+308
+          ]
+        }
+      ],
+      "showValues": true
+    },
+    {
+      "id": "round2-code",
+      "type": "code_block",
+      "lang": "js",
+      "children": [
+        {
+          "id": "round2-code-line",
+          "type": "code_line",
+          "children": [
+            {
+              "id": "round2-syntax",
+              "type": "code_syntax",
+              "tokenType": "keyword",
+              "children": [
+                {
+                  "text": "const"
+                }
+              ]
+            },
+            {
+              "text": " sample = 42;"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "round2-19",
+      "type": "p",
+      "children": [
+        {
+          "text": "Preserved   spaces\tand tab"
+        }
+      ]
+    },
+    {
+      "id": "round2-20",
+      "type": "p",
+      "children": [
+        {
+          "text": "Centered paragraph"
+        }
+      ],
+      "align": "center",
+      "lineHeight": 1.5
+    },
+    {
+      "id": "round2-21",
+      "type": "p",
+      "children": [
+        {
+          "text": "Font probe"
+        }
+      ],
+      "fontSize": "24px",
+      "fontFamily": "caveat"
+    },
+    {
+      "id": "round2-22",
+      "type": "p",
+      "children": [
+        {
+          "text": "Indent probe"
+        }
+      ],
+      "indent": 2
+    },
+    {
+      "id": "round2-23",
+      "type": "h2",
+      "children": [
+        {
+          "text": "End of audit"
+        }
+      ]
+    },
+    {
+      "id": "round2-24",
+      "type": "p",
+      "children": [
+        {
+          "text": "Final paragraph"
+        }
+      ]
+    },
+    {
+      "id": "extra-5",
+      "type": "h1",
+      "children": [
+        {
+          "text": "More export edge cases"
+        }
+      ]
+    },
+    {
+      "id": "extra-6",
+      "type": "p",
+      "children": [
+        {
+          "text": "Family slug probe"
+        }
+      ],
+      "fontFamily": "source-serif-4"
+    },
+    {
+      "id": "extra-7",
+      "type": "p",
+      "children": [
+        {
+          "text": "Spaced   words\tand tabs\nsoft break"
+        }
+      ]
+    },
+    {
+      "id": "extra-8",
+      "type": "p",
+      "children": [
+        {
+          "text": "Custom line height"
+        }
+      ],
+      "lineHeight": 2
+    },
+    {
+      "id": "extra-9",
+      "type": "img",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/landscape.png",
+      "width": 220,
+      "align": "right",
+      "caption": [
+        {
+          "text": "Bold caption",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "extra-10",
+      "type": "img",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/landscape.png",
+      "width": 2000,
+      "alt": "Oversized image"
+    },
+    {
+      "id": "extra-11",
+      "type": "img",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/broken.png",
+      "alt": "Broken fixture"
+    },
+    {
+      "id": "extra-12",
+      "type": "hr",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "variant": "dashed"
+    },
+    {
+      "id": "extra-13",
+      "type": "hr",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "variant": "spacer"
+    },
+    {
+      "id": "extra-14",
+      "type": "table",
+      "children": [
+        {
+          "id": "x-row",
+          "type": "tr",
+          "children": [
+            {
+              "id": "x-c0",
+              "type": "td",
+              "children": [
+                {
+                  "id": "extra-1",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Cell 0"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x-c1",
+              "type": "td",
+              "children": [
+                {
+                  "id": "extra-2",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Cell 1"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x-c2",
+              "type": "td",
+              "children": [
+                {
+                  "id": "extra-3",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Cell 2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x-c3",
+              "type": "td",
+              "children": [
+                {
+                  "id": "extra-4",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Cell 3"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "colSizes": [
+        400,
+        400,
+        400,
+        400
+      ],
+      "caption": [
+        {
+          "text": "Wide table"
+        }
+      ]
+    },
+    {
+      "id": "extra-15",
+      "type": "p",
+      "children": [
+        {
+          "text": "End edge cases"
+        }
+      ]
+    },
+    {
+      "id": "verify-picker",
+      "type": "placeholder",
+      "mediaType": "img",
+      "children": [
+        {
+          "text": ""
+        }
+      ]
+    }
+  ],
+  "variables": [],
+  "publishing": {},
+  "createdAt": "2026-10-02T16:12:23.471493+00:00",
+  "updatedAt": "2026-10-02T16:12:23.471493+00:00",
+  "mutationId": "67302b05-5cd2-42d1-8737-60b41c5d394e"
+}

@@ -3,7 +3,6 @@
 import * as React from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  CheckIcon,
   CursorIcon,
   DotsThreeIcon,
   ExportIcon,
@@ -174,28 +173,6 @@ export function DocumentEditorHeader({
                 <MagnifyingGlassIcon className="size-4" />
                 Command palette
                 <span className="ml-auto text-xs text-muted-foreground">⌘⇧K</span>
-              </DropdownMenuItem>
-              {onToggleChatSidebar && (
-                <DropdownMenuItem onClick={onToggleChatSidebar}>
-                  <CursorIcon className="size-4 text-primary" />
-                  {showChatSidebar ? 'Hide workspace tools' : 'Show workspace tools'}
-                  <span className="ml-auto text-xs text-muted-foreground">⌘J</span>
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setTheme('light')}>
-                <SunIcon className="size-4" />
-                Light theme
-                {theme === 'light' && <CheckIcon className="ml-auto size-4 text-primary" />}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTheme('dark')}>
-                <MoonIcon className="size-4" />
-                Dark theme
-                {theme === 'dark' && <CheckIcon className="ml-auto size-4 text-primary" />}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTheme('system')}>
-                System theme
-                {theme === 'system' && <CheckIcon className="ml-auto size-4 text-primary" />}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={onOpenExportDialog}>

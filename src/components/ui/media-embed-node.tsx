@@ -42,6 +42,7 @@ export const MediaEmbedElement = withHOC(
     const width = useResizableValue('width');
     const provider = embed?.provider;
     const embedUrl = safeMediaUrl(embed?.url, 'embed');
+    const fallbackUrl = safeMediaUrl(props.element.url, 'embed');
 
     return (
       <MediaToolbar plugin={MediaEmbedPlugin}>
@@ -56,6 +57,7 @@ export const MediaEmbedElement = withHOC(
                 align,
                 maxWidth: isTweet ? 550 : '100%',
                 minWidth: isTweet ? 300 : 100,
+                readOnly,
               }}
             >
               <ResizeHandle
@@ -123,6 +125,11 @@ export const MediaEmbedElement = withHOC(
                   <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Loading post…</div>}>
                     <Tweet id={embed!.id!} />
                   </Suspense>
+                </div>
+              )}
+              {!isTweet && !isVideo && (
+                <div className="rounded-md border bg-muted p-4 text-sm">
+                  {fallbackUrl ? <a href={fallbackUrl} target="_blank" rel="noopener noreferrer" className="break-all underline">Open embedded media: {fallbackUrl}</a> : <span role="status">Embedded media unavailable</span>}
                 </div>
               )}
 

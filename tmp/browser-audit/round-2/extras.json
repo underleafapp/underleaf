@@ -1,0 +1,204 @@
+{
+  "version": 2,
+  "schemaRevision": 2,
+  "id": "efe43f4d-ebcd-4e28-a0d9-21d0ed64015e",
+  "title": "Second audit extras",
+  "content": [
+    {
+      "id": "extra-5",
+      "type": "h1",
+      "children": [
+        {
+          "text": "More export edge cases"
+        }
+      ]
+    },
+    {
+      "id": "extra-6",
+      "type": "p",
+      "children": [
+        {
+          "text": "Family slug probe"
+        }
+      ],
+      "fontFamily": "source-serif-4"
+    },
+    {
+      "id": "extra-7",
+      "type": "p",
+      "children": [
+        {
+          "text": "Spaced   words\tand tabs\nsoft break"
+        }
+      ]
+    },
+    {
+      "id": "extra-8",
+      "type": "p",
+      "children": [
+        {
+          "text": "Custom line height"
+        }
+      ],
+      "lineHeight": 2
+    },
+    {
+      "id": "extra-9",
+      "type": "img",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/landscape.png",
+      "width": 220,
+      "align": "right",
+      "caption": [
+        {
+          "text": "Bold caption",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "extra-10",
+      "type": "img",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/landscape.png",
+      "width": 2000,
+      "alt": "Oversized image"
+    },
+    {
+      "id": "extra-11",
+      "type": "img",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/broken.png",
+      "alt": "Broken fixture"
+    },
+    {
+      "id": "extra-12",
+      "type": "hr",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "variant": "dashed"
+    },
+    {
+      "id": "extra-13",
+      "type": "hr",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "variant": "spacer"
+    },
+    {
+      "id": "extra-14",
+      "type": "table",
+      "children": [
+        {
+          "id": "x-row",
+          "type": "tr",
+          "children": [
+            {
+              "id": "x-c0",
+              "type": "td",
+              "children": [
+                {
+                  "id": "extra-1",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Cell 0"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x-c1",
+              "type": "td",
+              "children": [
+                {
+                  "id": "extra-2",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Cell 1"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x-c2",
+              "type": "td",
+              "children": [
+                {
+                  "id": "extra-3",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Cell 2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x-c3",
+              "type": "td",
+              "children": [
+                {
+                  "id": "extra-4",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Cell 3"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "colSizes": [
+        400,
+        400,
+        400,
+        400
+      ],
+      "caption": [
+        {
+          "text": "Wide table"
+        }
+      ]
+    },
+    {
+      "id": "extra-15",
+      "type": "p",
+      "children": [
+        {
+          "text": "End edge cases"
+        }
+      ]
+    }
+  ],
+  "variables": [],
+  "publishing": {},
+  "createdAt": "2026-10-02T14:07:11.141479+00:00",
+  "updatedAt": "2026-10-02T14:07:11.142045+00:00",
+  "mutationId": "9053157c-0b80-47a7-ae52-d3249ddd12aa"
+}

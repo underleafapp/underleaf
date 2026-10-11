@@ -70,7 +70,7 @@ export function DocumentSettingsMenu({
   const setPublishing = useDocumentStore((s) => s.setPublishing);
 
   const currentFont = resolveFontFamily(publishing.fontFamily) ?? DEFAULT_FONT_FAMILY;
-  const currentFontId = fontIdForStoredValue(currentFont);
+  const currentFontId = fontIdForStoredValue(currentFont) ?? "default";
   const currentPaper = publishing.paperSize || 'a4';
   const currentMargin = publishing.margin || 'normal';
   const currentFontSize = publishing.fontSize || 11;
@@ -127,10 +127,12 @@ export function DocumentSettingsMenu({
               <DropdownMenuRadioGroup
                 value={currentFontId}
                 onValueChange={(val) => {
-                  if (FONT_CATALOG.some((font) => font.id === val))
+                  if (val === 'default') setPublishing((prev) => ({ ...prev, fontFamily: undefined }));
+                  else if (FONT_CATALOG.some((font) => font.id === val))
                     setPublishing((prev) => ({ ...prev, fontFamily: val }));
                 }}
               >
+                <DropdownMenuRadioItem value="default" className="text-xs">{DEFAULT_FONT_FAMILY} (Default)</DropdownMenuRadioItem>
                 {FONT_CATALOG.map((font) => (
                   <DropdownMenuRadioItem key={font.id} value={font.id} className="text-xs">
                     <span className="truncate">{font.family}</span>

@@ -21,6 +21,9 @@ const headingItemVariants = cva(
         1: 'pl-0.5',
         2: 'pl-[26px]',
         3: 'pl-[50px]',
+        4: 'pl-[74px]',
+        5: 'pl-[98px]',
+        6: 'pl-[122px]',
       },
     },
   }
@@ -41,7 +44,7 @@ export function TocElement(props: PlateElementProps) {
               variant="ghost"
               className={headingItemVariants({
                 active: item.id === activeContentId,
-                depth: item.depth as 1 | 2 | 3,
+                depth: item.depth as 1 | 2 | 3 | 4 | 5 | 6,
               })}
               onClick={(e) => btnProps.onClick(e, item, 'smooth')}
               aria-current={

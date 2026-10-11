@@ -39,9 +39,11 @@ const inputVariants = cva(
 export function MediaToolbar({
   children,
   plugin,
+  allowEditLink = true,
 }: {
   children: React.ReactNode;
   plugin: WithRequiredKey;
+  allowEditLink?: boolean;
 }) {
   const editor = useEditorRef();
   const readOnly = useReadOnly();
@@ -61,11 +63,10 @@ export function MediaToolbar({
   const isEditing = useFloatingMediaValue('isEditing');
 
   React.useEffect(() => {
-    if (!open && isEditing) {
+    if ((!open || !allowEditLink) && isEditing) {
       FloatingMediaStore.set('isEditing', false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [allowEditLink, isEditing, open]);
 
   const element = useElement();
   const { props: buttonProps } = useRemoveNodeButton({ element });
@@ -78,7 +79,7 @@ export function MediaToolbar({
         className="w-auto p-1"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        {isEditing ? (
+        {allowEditLink && isEditing ? (
           <div className="flex w-[330px] flex-col">
             <div className="flex items-center">
               <div className="flex items-center pr-1 pl-2 text-muted-foreground">
@@ -94,11 +95,13 @@ export function MediaToolbar({
           </div>
         ) : (
           <div className="box-content flex items-center">
-            <FloatingMediaPrimitive.EditButton
-              className={buttonVariants({ size: 'sm', variant: 'ghost' })}
-            >
-              Edit link
-            </FloatingMediaPrimitive.EditButton>
+            {allowEditLink && (
+              <FloatingMediaPrimitive.EditButton
+                className={buttonVariants({ size: 'sm', variant: 'ghost' })}
+              >
+                Edit link
+              </FloatingMediaPrimitive.EditButton>
+            )}
 
             <CaptionButton size="sm" variant="ghost">
               Caption
@@ -106,7 +109,7 @@ export function MediaToolbar({
 
             <Separator orientation="vertical" className="mx-1 h-6" />
 
-            <Button size="sm" variant="ghost" {...buttonProps}>
+            <Button size="sm" variant="ghost" {...buttonProps} aria-label="Delete media">
               <DeleteIcon />
             </Button>
           </div>

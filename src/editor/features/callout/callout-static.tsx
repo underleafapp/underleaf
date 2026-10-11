@@ -4,6 +4,7 @@ import { BaseCalloutPlugin } from '@platejs/callout';
 import { SlateElement } from 'platejs/static';
 
 import { resolveCalloutEmoji, resolveCalloutIcon } from '@/lib/callout-icons';
+import { CALLOUT_VARIANTS, normalizeCalloutVariant } from '@/lib/callout-colors';
 import { cn } from '@/lib/utils';
 
 import { createCalloutKit } from './callout-feature';
@@ -14,19 +15,25 @@ export function CalloutElementStatic({
   ...props
 }: SlateElementProps) {
   const IconComponent = resolveCalloutIcon(props.element.icon);
+  const palette = CALLOUT_VARIANTS[normalizeCalloutVariant(props.element.variant)];
+  const customBackground = typeof props.element.backgroundColor === 'string'
+    ? props.element.backgroundColor
+    : undefined;
 
   return (
     <SlateElement
-      className={cn('my-1 flex rounded-sm bg-muted p-4 pl-3', className)}
+      className={cn('my-1 flex rounded-sm border-l-[3px] bg-muted p-4 pl-3', className)}
       style={{
-        backgroundColor: typeof props.element.backgroundColor === 'string' ? props.element.backgroundColor : undefined,
+        padding: 16, borderRadius: 4, margin: '4px 0',
+        backgroundColor: customBackground ?? palette.fill,
+        borderLeftColor: palette.accent,
       }}
       {...props}
     >
-      <div className="flex w-full gap-2 rounded-md items-start">
-        <div className="size-6 select-none flex items-center justify-center text-muted-foreground shrink-0">
+      <div className="flex w-full gap-2 rounded-md items-start" style={{ display: "flex", width: "100%", gap: 8, alignItems: "flex-start" }}>
+        <div className="size-6 select-none flex items-center justify-center shrink-0" style={{ width: 24, height: 24, flexShrink: 0, color: palette.accent }}>
           <span data-plate-prevent-deserialization className="inline-flex items-center justify-center">
-            <IconComponent className="size-4.5" weight="duotone" />
+            <IconComponent className="size-4.5" size={18} weight="duotone" />
           </span>
         </div>
         <div className="w-full">{children}</div>
@@ -44,8 +51,9 @@ export const createStaticCalloutKit = () =>
  * and content.
  */
 export function CalloutElementDocx({ children, ...props }: SlateElementProps) {
+  const palette = CALLOUT_VARIANTS[normalizeCalloutVariant(props.element.variant)];
   const backgroundColor =
-    (props.element.backgroundColor as string) || '#f4f4f5';
+    (props.element.backgroundColor as string) || palette.fill;
   const icon = resolveCalloutEmoji(props.element.icon);
 
   return (
@@ -55,6 +63,7 @@ export function CalloutElementDocx({ children, ...props }: SlateElementProps) {
           width: '100%',
           borderCollapse: 'collapse',
           border: 'none',
+          borderLeft: `3px solid ${palette.accent}`,
           backgroundColor,
           borderRadius: '4px',
           marginTop: '4pt',

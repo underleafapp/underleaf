@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "schemaRevision": 2,
+  "id": "281ce37f-2fa2-44da-a8bf-2c79e4d4e015",
+  "title": "Second audit paste",
+  "content": [
+    {
+      "id": "extra-16",
+      "type": "p",
+      "children": [
+        {
+          "text": "Paste destination"
+        }
+      ]
+    }
+  ],
+  "variables": [],
+  "publishing": {},
+  "createdAt": "2026-10-02T14:07:11.141479+00:00",
+  "updatedAt": "2026-10-02T14:07:11.142045+00:00",
+  "mutationId": "2264aa44-2c36-4315-b650-d7eddc93076d"
+}

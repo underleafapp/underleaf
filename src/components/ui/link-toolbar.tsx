@@ -9,7 +9,7 @@ import {
   flip,
   offset,
 } from '@platejs/floating';
-import { getLinkAttributes } from '@platejs/link';
+import { getLinkAttributes, validateUrl } from '@platejs/link';
 import {
   type LinkFloatingToolbarState,
   FloatingLinkUrlInput,
@@ -44,6 +44,9 @@ export function LinkFloatingToolbar({
 }: {
   state?: LinkFloatingToolbarState;
 }) {
+  const editor = useEditorRef();
+  const [urlError, setUrlError] = React.useState(false);
+  const errorId = React.useId();
   const activeCommentId = usePluginOption({ key: KEYS.comment }, 'activeId');
   const activeSuggestionId = usePluginOption(
     { key: KEYS.suggestion },
@@ -99,7 +102,17 @@ export function LinkFloatingToolbar({
   if (hidden) return null;
 
   const input = (
-    <div className="flex w-[330px] flex-col" {...inputProps}>
+    <div className="flex w-[330px] max-w-[calc(100vw-32px)] flex-col" {...inputProps}
+      onChangeCapture={() => setUrlError(false)}
+      onKeyDownCapture={(event) => {
+        if (event.key !== 'Enter') return;
+        const url = event.currentTarget.querySelector<HTMLInputElement>('input[placeholder="Paste link"]')?.value ?? '';
+        if (!validateUrl(editor, url)) {
+          event.preventDefault();
+          event.stopPropagation();
+          setUrlError(true);
+        }
+      }}>
       <div className="flex items-center">
         <div className="flex items-center pr-1 pl-2 text-muted-foreground">
           <Link className="size-4" />
@@ -108,9 +121,13 @@ export function LinkFloatingToolbar({
         <FloatingLinkUrlInput
           className={inputVariants()}
           placeholder="Paste link"
+          aria-label="Link URL"
+          aria-invalid={urlError || undefined}
+          aria-describedby={urlError ? errorId : undefined}
           data-plate-focus
         />
       </div>
+      {urlError && <p id={errorId} role="alert" className="px-2 py-1 text-xs text-destructive">Enter a valid link, such as https://example.com.</p>}
       <Separator className="my-1" />
       <div className="flex items-center">
         <div className="flex items-center pr-1 pl-2 text-muted-foreground">
@@ -150,6 +167,7 @@ export function LinkFloatingToolbar({
           variant: 'ghost',
         })}
         type="button"
+        aria-label="Remove link"
         {...unlinkButtonProps}
       >
         <Unlink width={18} />

@@ -1,0 +1,1088 @@
+diff --git a/scripts/test-tier-manifest.mjs b/scripts/test-tier-manifest.mjs
+index b4371166..6f7275ed 100644
+--- a/scripts/test-tier-manifest.mjs
++++ b/scripts/test-tier-manifest.mjs
+@@ -11,6 +11,7 @@ export const TEST_TIERS = ["unit", "contract", "adversarial", "pipeline", "elect
+ 
+ export const PIPELINE_FILES = new Set([
+   "src/editor/export/markdown.test.ts",
++  "src/editor/export/codec-audit.test.ts",
+   "src/editor/export/markdown-typst.test.ts",
+   "src/editor/export/typst/serialize.test.ts",
+   "src/editor/export/typst/compile.test.ts",
+diff --git a/src/components/editor/plugins/markdown-kit.tsx b/src/components/editor/plugins/markdown-kit.tsx
+index 873038a8..3c72ee1c 100644
+--- a/src/components/editor/plugins/markdown-kit.tsx
++++ b/src/components/editor/plugins/markdown-kit.tsx
+@@ -16,6 +16,7 @@ import remarkEmoji from 'remark-emoji';
+ import remarkGfm from 'remark-gfm';
+ import remarkMath from 'remark-math';
+ import type { Plugin } from 'unified';
++import { editorMarkdownRules } from '@/editor/markdown-rules';
+ import { isNodeRecord } from '@/editor/document/node-utils';
+ 
+ interface MarkdownExpressionNode {
+@@ -43,6 +44,7 @@ function parseCalloutAttributes(attributes: MdMdxJsxFlowElement['attributes']):
+ }
+ 
+ const markdownRules = {
++  ...editorMarkdownRules,
+   mdxTextExpression: {
+     deserialize: (node: MarkdownExpressionNode) => ({ text: `{${node.value ?? ''}}` }),
+   },
+@@ -55,8 +57,8 @@ const markdownRules = {
+       deco: MdDecoration,
+       options: DeserializeMdOptions,
+     ) => ({
+-      type: 'callout',
+       ...parseCalloutAttributes(node.attributes),
++      type: 'callout',
+       children: convertChildrenDeserialize(node.children, deco, options),
+     }),
+   },
+diff --git a/src/components/editor/transforms.ts b/src/components/editor/transforms.ts
+index fc842adb..17f0d7cc 100644
+--- a/src/components/editor/transforms.ts
++++ b/src/components/editor/transforms.ts
+@@ -5,6 +5,7 @@ import type { PlateEditor } from 'platejs/react';
+ import { insertCallout } from '@platejs/callout';
+ import { insertCodeBlock, toggleCodeBlock } from '@platejs/code-block';
+ import { insertDate } from '@platejs/date';
++import { isOrderedList } from '@platejs/list';
+ import { insertFootnote } from '@platejs/footnote';
+ import { insertColumnGroup, toggleColumnGroup } from '@platejs/layout';
+ import { triggerFloatingLink } from '@platejs/link/react';
+@@ -39,12 +40,11 @@ function entryIds(entries: readonly NodeEntry<TElement>[]): string[] {
+   return entries.flatMap(([node]) => typeof node.id === 'string' ? [node.id] : []);
+ }
+ 
+-export function insertionAfterCurrentTopLevelBlock(editor: Pick<PlateEditor, "api">): { afterId?: string } {
++export function insertionAfterCurrentTopLevelBlock(editor: Pick<PlateEditor, "api"> & Partial<Pick<PlateEditor, "children">>): { afterId?: string } {
+   const block = editor.api.block()
+-  const id = block?.[0].id
+-  // Document commands operate on top-level persistence nodes. A nested block
+-  // (for example a table-cell paragraph) is not a valid command anchor.
+-  return block?.[1].length === 1 && typeof id === 'string' && id.length > 0 ? { afterId: id } : {}
++  const id = block && block[1].length > 1 ? editor.children?.[block[1][0]]?.id : block?.[0].id
++  // Document commands need the enclosing top-level node, even from a table cell.
++  return typeof id === 'string' && id.length > 0 ? { afterId: id } : {}
+ }
+ 
+ const insertCustomNode = (editor: PlateEditor, type: 'mermaid' | 'drawing' | 'barchart') => {
+@@ -196,11 +196,11 @@ const setList = (
+   type: string,
+   entry: NodeEntry<TElement>
+ ) => {
+-  const [, path] = entry;
++  const [node, path] = entry;
+   editor.tf.setNodes({
+-    indent: 1,
++    indent: typeof node.indent === "number" && node.indent > 0 ? node.indent : 1,
+     listStyleType: type,
+-    ...(type === KEYS.listTodo ? { checked: false } : {}),
++    ...(type === KEYS.listTodo ? { checked: node.checked === true } : {}),
+   }, { at: path });
+ 
+   if (type !== KEYS.listTodo) {
+@@ -215,8 +215,14 @@ const setBlockMap: Record<
+   [KEYS.listTodo]: setList,
+   [KEYS.ol]: setList,
+   [KEYS.ul]: setList,
+-  [ACTION_THREE_COLUMNS]: (editor) => toggleColumnGroup(editor, { columns: 3 }),
+-  [KEYS.codeBlock]: (editor) => toggleCodeBlock(editor),
++  [ACTION_THREE_COLUMNS]: (editor, _type, [, path]) => {
++    editor.tf.select(editor.api.range(path)!);
++    toggleColumnGroup(editor, { columns: 3 });
++  },
++  [KEYS.codeBlock]: (editor, _type, [, path]) => {
++    editor.tf.select(editor.api.range(path)!);
++    toggleCodeBlock(editor);
++  },
+ };
+ 
+ export const setBlockType = (
+@@ -246,7 +252,7 @@ export const setBlockType = (
+       }
+ 
+       editor.tf.toggleBlock(type, {
+-        ...(at ? { at } : {}),
++        ...((at ?? selectedPath) ? { at: at ?? selectedPath } : {}),
+         wrap: true,
+       });
+ 
+@@ -256,9 +262,13 @@ export const setBlockType = (
+     const setEntry = (entry: NodeEntry<TElement>) => {
+       const [node, path] = entry;
+ 
+-      if (node[KEYS.listType]) {
++      const isListTarget = [KEYS.ol, KEYS.ul, KEYS.listTodo].some(key => key === type);
++      if (node[KEYS.listType] && !isListTarget) {
+         editor.tf.unsetNodes([KEYS.listType, 'indent'], { at: path });
+       }
++      if (!isListTarget || type !== KEYS.ol) {
++        editor.tf.unsetNodes(['listStart', 'listRestart', 'listRestartPolite'], { at: path });
++      }
+       if (type !== KEYS.listTodo && node.checked !== undefined) {
+         editor.tf.unsetNodes('checked', { at: path });
+       }
+@@ -273,7 +283,7 @@ export const setBlockType = (
+ 
+     if (type === ACTION_THREE_COLUMNS && selectedEntries.length > 0) {
+       editor.tf.select(editor.api.nodesRange(selectedEntries));
+-      actionFor(setBlockMap, type)?.(editor, type, selectedEntries[0]);
++      toggleColumnGroup(editor, { columns: 3 });
+       selectionApi?.set(entryIds(selectedEntries));
+       return;
+     }
+@@ -281,11 +291,8 @@ export const setBlockType = (
+     if (at) {
+       const entry = editor.api.node<TElement>(at);
+ 
+-      if (entry) {
+-        setEntry(entry);
+-
+-        return;
+-      }
++      if (entry) setEntry(entry);
++      return;
+     }
+ 
+     const entries = selectedEntries.length > 0
+@@ -301,7 +308,8 @@ export const setBlockType = (
+ export const getBlockType = (block: TElement) => {
+   const listType = block[KEYS.listType];
+   if (!listType) return block.type;
+-  if (listType === KEYS.ol || listType === KEYS.listTodo) return listType;
++  if (listType === KEYS.listTodo) return listType;
++  if (isOrderedList(block)) return KEYS.ol;
+   return KEYS.ul;
+ };
+ 
+@@ -317,11 +325,14 @@ function getMovableSelectedEntries(editor: PlateEditor): NodeEntry<TElement>[] {
+ 
+   if (!editor.selection) return [];
+ 
+-  const topIndex = editor.selection.anchor.path[0];
+-  const topNode = editor.children[topIndex];
+-  if (!topNode) return [];
++  const edges = editor.api.edges(editor.selection);
++  if (!edges) return [];
++  const [start, end] = edges;
++  const first = start.path[0];
++  // An endpoint at the start of the next block does not select that block.
++  const last = end.path[0] > first && editor.api.isStart(end, [end.path[0]]) ? end.path[0] - 1 : end.path[0];
++  return editor.children.slice(first, last + 1).map((node, index) => [node as TElement, [first + index]]);
+ 
+-  return [[topNode as TElement, [topIndex]]];
+ }
+ 
+ export function canMoveSelectedBlocks(
+diff --git a/src/editor/ai/transforms.ts b/src/editor/ai/transforms.ts
+index fc20dc7e..f56bc8dc 100644
+--- a/src/editor/ai/transforms.ts
++++ b/src/editor/ai/transforms.ts
+@@ -1,7 +1,9 @@
+ import type { PlateEditor } from 'platejs/react';
+ import { getApiCredentials, getApiUrl } from '@/lib/api-url';
+ import { useAuthStore } from '@/lib/auth-store';
+-import { ensureContentIds } from '@underleaf/document-core';
++import type { Value } from 'platejs';
++import { captureEditorTarget } from '../selection-target';
++import { collectNodeIds, freshenFragmentIds, isNodeRecord } from '../document/node-utils';
+ 
+ export type AiAction = 'rewrite' | 'grammar' | 'summarize' | 'formal' | 'custom';
+ 
+@@ -36,8 +38,9 @@ export async function requestInlineAi(
+     throw new Error(data.error || `AI request failed (${res.status})`);
+   }
+ 
+-  const data = (await res.json()) as { result?: string };
+-  return data.result || '';
++  const data: unknown = await res.json();
++  if (!isNodeRecord(data) || typeof data.result !== 'string') throw new Error('AI response contained an invalid result');
++  return data.result;
+ }
+ 
+ /**
+@@ -48,55 +51,37 @@ export async function executeAiTransform(
+   editor: PlateEditor,
+   options: RunAiOptions
+ ): Promise<void> {
+-  const targetSelection = editor.selection;
+-  if (!targetSelection) return;
+-
+-  const selectedText = editor.api.string(targetSelection);
+-  if (!selectedText && options.action !== 'custom') return;
+-
+-  const result = await requestInlineAi(selectedText, options);
+-  if (!result) return;
+-
+-  const isSelectionValid = (sel: typeof editor.selection) => {
+-    if (!sel) return false;
+-    if (typeof editor.api?.hasPath !== 'function') return true;
+-    try {
+-      return editor.api.hasPath(sel.anchor.path) && editor.api.hasPath(sel.focus.path);
+-    } catch {
+-      return false;
+-    }
+-  };
+-
+-  const at = isSelectionValid(targetSelection) ? targetSelection : editor.selection;
+-  if (!at) return;
++  const target = captureEditorTarget(editor);
++  try {
++    const initial = target.resolve();
++    if (!initial) return;
++    const selectedText = editor.api.string(initial);
++    if (!selectedText && options.action !== 'custom') return;
++    const result = await requestInlineAi(selectedText, options);
++    if (!result) return;
+ 
+-  const hasMarkdownFormatting = /[*_`~[\]$#|>-]/.test(result) || result.includes('\n');
+-  if (hasMarkdownFormatting) {
+-    try {
+-      // Markdown codecs pull in the static Plate editor and syntax tooling.
+-      // They are needed only after the user invokes AI, so keep them out of
+-      // the editor's initial static dependency closure.
+-      const { PlateMarkdownCodec } = await import('@/editor/export/markdown');
+-      const nodes = PlateMarkdownCodec.deserialize(result);
+-      if (nodes && nodes.length > 0) {
+-        const withIds = ensureContentIds(nodes);
+-        editor.tf.withoutNormalizing(() => {
+-          editor.tf.select?.(at);
+-          editor.tf.deleteFragment();
+-          editor.tf.insertNodes(withIds, { at, select: true });
+-        });
+-        return;
+-      }
+-    } catch {
+-      // fallback to insertText
+-    }
++    const nodes = /[*_`~[\]$#|>-]|\n/.test(result) ? await parseAiContent(editor, result) : null;
++    const at = target.resolve();
++    // A late response must not overwrite text the user has since edited.
++    if (!at || editor.api.string(at) !== selectedText) return;
++    editor.tf.withoutNormalizing(() => {
++      if (nodes) editor.tf.insertFragment(nodes, { at });
++      else editor.tf.insertText(result, { at });
++    });
++  } finally {
++    target.release();
+   }
++}
+ 
+-  editor.tf.withoutNormalizing(() => {
+-    editor.tf.select?.(at);
+-    editor.tf.deleteFragment();
+-    editor.tf.insertText(result, { at });
+-  });
++async function parseAiContent(editor: PlateEditor, result: string): Promise<Value | null> {
++  try {
++    const { PlateMarkdownCodec } = await import('@/editor/export/markdown');
++    const value = PlateMarkdownCodec.deserialize(result);
++    if (!value.length || !PlateMarkdownCodec.validate(value).success) return null;
++    return freshenFragmentIds(value, collectNodeIds(editor.children));
++  } catch {
++    return null;
++  }
+ }
+ 
+ /**
+@@ -106,30 +91,22 @@ export async function executeAiGenerateBelow(
+   editor: PlateEditor,
+   prompt: string
+ ): Promise<void> {
+-  const result = await requestInlineAi('', { action: 'custom', customPrompt: prompt });
+-  if (!result) return;
+-
++  const index = editor.selection ? (editor.api.edges(editor.selection)?.[1].path[0] ?? editor.children.length - 1) : editor.children.length - 1;
++  const original = editor.children[index];
++  const ref = original ? editor.api.pathRef([index]) : null;
+   try {
+-    const { PlateMarkdownCodec } = await import('@/editor/export/markdown');
+-    const nodes = PlateMarkdownCodec.deserialize(result);
+-    if (nodes && nodes.length > 0) {
+-      const withIds = ensureContentIds(nodes);
+-      editor.tf.withoutNormalizing(() => {
+-        editor.tf.insertNodes(withIds, { select: true });
++    const result = await requestInlineAi('', { action: 'custom', customPrompt: prompt });
++    if (!result) return;
++    const nodes = await parseAiContent(editor, result);
++    const path = ref?.current;
++    if (editor.api.isReadOnly() || (original && (!path || editor.children[path[0]]?.id !== original.id))) return;
++    editor.tf.withoutNormalizing(() => {
++      editor.tf.insertNodes(nodes ?? [editor.api.create.block({ type: 'p', children: [{ text: result }] })], {
++        at: [path ? path[0] + 1 : editor.children.length],
++        select: true,
+       });
+-      return;
+-    }
+-  } catch {
+-    // fallback
++    });
++  } finally {
++    ref?.unref();
+   }
+-
+-  editor.tf.withoutNormalizing(() => {
+-    editor.tf.insertNodes(
+-      editor.api.create.block({
+-        type: 'p',
+-        children: [{ text: result }],
+-      }),
+-      { select: true }
+-    );
+-  });
+ }
+diff --git a/src/editor/document/concurrency.adversarial.test.ts b/src/editor/document/concurrency.adversarial.test.ts
+index 7507a34a..1fdfbffe 100644
+--- a/src/editor/document/concurrency.adversarial.test.ts
++++ b/src/editor/document/concurrency.adversarial.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+ import { renderHook, act } from "@testing-library/react"
+-import type { PlateEditor } from "platejs/react"
++import { createPlateEditor, type PlateEditor } from "platejs/react"
+ import type { Value } from "platejs"
+ import { useDocumentStore } from "./store"
+ import { saveDocumentV2, saveDocumentSnapshot, DocumentStorageError } from "./storage"
+@@ -236,32 +236,17 @@ describe("Document Concurrency & Race Condition Adversarial Tests", () => {
+     const markdownTable = "| Name | Age |\n| --- | --- |\n| Alice | 30 |"
+     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ result: markdownTable })))
+ 
+-    let insertedNodes: any[] = []
+-    let fragmentDeleted = false
+-
+-    const fakeEditor = {
+-      selection: { anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 5 } },
+-      api: {
+-        string: () => "table prompt",
+-      },
+-      tf: {
+-        withoutNormalizing: (fn: () => void) => fn(),
+-        deleteFragment: () => {
+-          fragmentDeleted = true
+-        },
+-        insertNodes: (nodes: any[]) => {
+-          insertedNodes = nodes
+-        },
+-      },
+-    } as unknown as PlateEditor
+-
+-    await executeAiTransform(fakeEditor, { action: "custom", customPrompt: "make a table" })
+-
+-    expect(fragmentDeleted).toBe(true)
++    const editor = createPlateEditor({
++      value: [{ id: "prompt", type: "p", children: [{ text: "table prompt" }] }],
++    })
++    editor.tf.select({ anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 12 } })
++    await executeAiTransform(editor, { action: "custom", customPrompt: "make a table" })
++    const insertedNodes = editor.children
+     expect(insertedNodes.length).toBeGreaterThan(0)
+ 
+     // Verify all table child nodes (tr, th, td) have unique IDs
+-    const tableNode = insertedNodes[0]
++    const tableNode = insertedNodes.find(node => node.type === "table")!
++    expect(tableNode).toBeDefined()
+     expect(typeof tableNode.id).toBe("string")
+     expect(tableNode.id.length).toBeGreaterThan(0)
+ 
+@@ -291,5 +276,5 @@ describe("Document Concurrency & Race Condition Adversarial Tests", () => {
+       console.error("Test 6 parse issues:", JSON.stringify(parseResult.error.issues, null, 2))
+     }
+     expect(parseResult.success).toBe(true)
+-  })
++  }, 15_000)
+ })
+diff --git a/src/editor/document/node-utils.ts b/src/editor/document/node-utils.ts
+index b8fac3f5..58de6a5f 100644
+--- a/src/editor/document/node-utils.ts
++++ b/src/editor/document/node-utils.ts
+@@ -120,3 +120,16 @@ export function cloneTreeWithFreshIds(
+ 
+   return result
+ }
++
++/** Allocate identities for incoming elements without rewriting IDs inside opaque metadata. */
++export function freshenFragmentIds<T>(value: T, existingIds: Iterable<string>): T {
++  const used = new Set(existingIds)
++  const visit = (node: unknown): unknown => {
++    if (Array.isArray(node)) return node.map(visit)
++    if (!isNodeRecord(node) || !nodeType(node) || !Array.isArray(node.children)) return node
++    const id = uniqueNodeId(used)
++    used.add(id)
++    return { ...node, id, children: node.children.map(visit) }
++  }
++  return visit(value) as T
++}
+diff --git a/src/editor/export/document-ir.ts b/src/editor/export/document-ir.ts
+index 3f08ee1e..f35034d5 100644
+--- a/src/editor/export/document-ir.ts
++++ b/src/editor/export/document-ir.ts
+@@ -54,7 +54,7 @@ export type IrBlock =
+   | (IrBase & { readonly kind: "paragraph"; readonly children: readonly IrContent[] })
+   | (IrBase & { readonly kind: "heading"; readonly level: 1 | 2 | 3 | 4 | 5 | 6; readonly children: readonly IrContent[] })
+   | (IrBase & { readonly kind: "list-item"; readonly ordered: boolean; readonly listStyleType?: string; readonly indent?: number; readonly children: readonly IrContent[] })
+-  | (IrBase & { readonly kind: "code"; readonly language: string; readonly lines: readonly string[] })
++  | (IrBase & { readonly kind: "code"; readonly language: string; readonly lines: readonly string[]; readonly codeLines?: readonly IrContent[] })
+   | (IrBase & { readonly kind: "equation"; readonly expression: string; readonly inline?: boolean })
+   | (IrBase & {
+     readonly kind: "table"
+@@ -64,7 +64,7 @@ export type IrBlock =
+     /** Lossless Plate representation when the source has table metadata. */
+     readonly tableRows?: readonly IrTableRow[]
+   })
+-  | (IrBase & { readonly kind: "image"; readonly asset: IrAssetReference; readonly caption?: string })
++  | (IrBase & { readonly kind: "image"; readonly asset: IrAssetReference; readonly caption?: string; readonly captionContent?: IrJsonValue; readonly preview?: string })
+   | (IrBase & { readonly kind: "blockquote"; readonly children: readonly IrContent[] })
+   | (IrBase & { readonly kind: "footnote"; readonly label?: string; readonly children: readonly IrContent[] })
+   | (IrBase & { readonly kind: "horizontal-rule" })
+@@ -89,25 +89,31 @@ function contentChildren(children: readonly IrContent[]): Record<string, unknown
+   return children.length > 0 ? children.map(contentToPlate) : [{ text: "" }]
+ }
+ 
++function isInlineContent(child: IrContent): boolean {
++  return child.kind === "text"
++    || (child.kind === "equation" && !!child.inline)
++    || (child.kind === "container" && ["a", "date", "footnoteReference", "footnoteInput"].includes(child.nodeType))
++}
++
+ function blockquoteChildren(children: readonly IrContent[], quoteId: string): Record<string, unknown>[] {
+   const blocks: Record<string, unknown>[] = []
+-  let inline: IrText[] = []
++  let inline: IrContent[] = []
+   let paragraphIndex = 0
+   const flushInline = () => {
+     if (inline.length === 0) return
+     blocks.push({
+       id: `${quoteId}-text${paragraphIndex === 0 ? "" : `-${paragraphIndex}`}`,
+       type: "p",
+-      children: textChildren(inline),
++      children: contentChildren(inline),
+     })
+     paragraphIndex += 1
+     inline = []
+   }
+   for (const child of children) {
+-    if (child.kind === "text") inline.push(child)
++    if (isInlineContent(child)) inline.push(child)
+     else {
+       flushInline()
+-      blocks.push(blockToPlate(child))
++      blocks.push(contentToPlate(child))
+     }
+   }
+   flushInline()
+@@ -139,7 +145,7 @@ function blockToPlate(node: IrBlock): Record<string, unknown> {
+       return withAttributes({
+         type: "code_block",
+         lang: node.language,
+-        children: node.lines.map((line) => ({ type: "code_line", children: [{ text: line }] })),
++        children: node.codeLines?.length ? node.codeLines.map(contentToPlate) : (node.lines.length ? node.lines : [""]).map((line) => ({ type: "code_line", children: [{ text: line }] })),
+       }, node.id, node.attributes)
+     case "equation":
+       return withAttributes({
+@@ -175,7 +181,8 @@ function blockToPlate(node: IrBlock): Record<string, unknown> {
+         type: "img",
+         ...(node.asset.uri ? { url: node.asset.uri, preview: node.asset.uri } : {}),
+         ...(node.asset.handle !== undefined ? { file: node.asset.handle } : {}),
+-        ...(node.caption ? { caption: textChildren([{ kind: "text", text: node.caption }]) } : {}),
++        ...(node.preview !== undefined ? { preview: node.preview } : {}),
++        ...(node.captionContent !== undefined ? { caption: node.captionContent } : node.caption ? { caption: textChildren([{ kind: "text", text: node.caption }]) } : {}),
+         children: [{ text: "" }],
+       }, node.id, node.attributes)
+     case "blockquote":
+@@ -204,12 +211,13 @@ export function documentIrToPlateValue(ir: DocumentIr): Value {
+ }
+ 
+ function asJsonValue(value: unknown): IrJsonValue | undefined {
++  if (typeof value === "number" && !Number.isFinite(value)) return undefined
+   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value
+   if (Array.isArray(value)) {
+     const items = value.map(asJsonValue)
+     return items.every((item): item is IrJsonValue => item !== undefined) ? items : undefined
+   }
+-  if (!isNodeRecord(value) || value instanceof Blob || value instanceof File) return undefined
++  if (!isNodeRecord(value) || (typeof Blob !== "undefined" && value instanceof Blob) || (typeof File !== "undefined" && value instanceof File)) return undefined
+   const result: Record<string, IrJsonValue> = {}
+   for (const [key, item] of Object.entries(value)) {
+     const json = asJsonValue(item)
+@@ -265,7 +273,7 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
+     if (listStyle) return {
+       kind: "list-item",
+       id,
+-      ordered: listStyle !== "disc",
++      ordered: !["disc", "circle", "square", "todo", "none"].includes(listStyle),
+       listStyleType: listStyle,
+       indent: typeof node.indent === "number" ? node.indent : undefined,
+       children,
+@@ -280,7 +288,7 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
+   }
+   if (type === "code_block") {
+     const lines = Array.isArray(node.children) ? node.children.map(documentNodeText) : [""]
+-    return { kind: "code", id, language: typeof node.lang === "string" ? node.lang : "text", lines, attributes: nodeAttributes(node, CODE_KEYS) }
++    return { kind: "code", id, language: typeof node.lang === "string" ? node.lang : "text", lines, codeLines: children, attributes: nodeAttributes(node, CODE_KEYS) }
+   }
+   if (type === "equation" || type === "inline_equation") {
+     return { kind: "equation", id, expression: typeof node.texExpression === "string" ? node.texExpression : "", inline: type === "inline_equation", attributes: nodeAttributes(node, EQUATION_KEYS) }
+@@ -316,7 +324,7 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
+   }
+   if (type === "img") {
+     const uri = firstNodeString(node, ["url", "imageUrl", "preview"])
+-    return { kind: "image", id, asset: { ...(uri ? { uri } : {}), ...(node.file !== undefined ? { handle: node.file } : {}) }, ...(node.caption ? { caption: documentNodeText(node.caption) } : {}), attributes: nodeAttributes(node, IMAGE_KEYS) }
++    return { kind: "image", id, asset: { ...(uri ? { uri } : {}), ...(node.file !== undefined ? { handle: node.file } : {}) }, ...(node.caption !== undefined ? { caption: documentNodeText(node.caption), ...(Array.isArray(node.caption) ? { captionContent: asJsonValue(node.caption) } : {}) } : {}), ...(typeof node.preview === "string" ? { preview: node.preview } : {}), attributes: nodeAttributes(node, IMAGE_KEYS) }
+   }
+   if (type === "hr") return { kind: "horizontal-rule", id, attributes: nodeAttributes(node, ELEMENT_KEYS) }
+   if (type === "pagebreak") return { kind: "page-break", id, attributes: nodeAttributes(node, ELEMENT_KEYS) }
+diff --git a/src/editor/export/markdown.ts b/src/editor/export/markdown.ts
+index fb65cf69..d778976a 100644
+--- a/src/editor/export/markdown.ts
++++ b/src/editor/export/markdown.ts
+@@ -1,19 +1,23 @@
+ import type { Value } from "platejs"
+ 
+-import { MarkdownPlugin } from "@platejs/markdown"
++import { MarkdownPlugin, getMergedOptionsDeserialize, htmlToJsx, mdastToSlate } from "@platejs/markdown"
++import { unified } from "unified"
++import remarkParse from "remark-parse"
++import type { Root } from "mdast"
+ import { ensureContentIds } from "@underleaf/document-core"
+ 
+ import { createEditorCodecContext } from "./editor-codec-context"
++import { mapMarkdownProse, markdownOpaqueRanges } from "../markdown-syntax"
+ import { canonicalizeForCodec } from "./document-ir"
+ import { assetService } from "@/lib/asset-service"
+-import { CONTENT_SCHEMA } from "@/editor/document/schema"
++import { CONTENT_SCHEMA, findTreeBoundsIssue } from "@/editor/document/schema"
+ import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
+ import {
+   CUSTOM_DOCUMENT_NODE_DEFINITIONS,
+   findCustomDocumentNodeDefinition,
+   findCustomDocumentNodeDefinitionByMarkdownTag,
+ } from "@/editor/document/custom-node-definitions"
+-import { firstNodeString, isNodeRecord, nodeId, nodeType, uniqueNodeId } from "@/editor/document/node-utils"
++import { firstNodeString, freshenFragmentIds, isNodeRecord, nodeId, nodeType } from "@/editor/document/node-utils"
+ import { applyVariablesToValue } from "@/lib/templates/variables"
+ 
+ export { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown } from "@/editor/markdown-paste-heuristics"
+@@ -23,7 +27,7 @@ function createMarkdownEditor(value?: Value) {
+ }
+ 
+ const CUSTOM_MARKDOWN_TAG = new RegExp(
+-  `<(${[...CUSTOM_DOCUMENT_NODE_DEFINITIONS.map((node) => node.markdownTag), "underleaf-toggle", "underleaf-pagebreak"].join("|")}) data-underleaf="([A-Za-z0-9+/=]+)"\\s*/>`,
++  `<(${[...CUSTOM_DOCUMENT_NODE_DEFINITIONS.map((node) => node.markdownTag), "underleaf-toggle", "underleaf-pagebreak"].join("|")}) data-underleaf="([^"]*)"\\s*/>`,
+   "g",
+ )
+ 
+@@ -71,30 +75,32 @@ function deserializeMarkdown(markdown: string): Value {
+   const customMap = new Map<string, Record<string, unknown>>()
+   CUSTOM_MARKDOWN_TAG.lastIndex = 0
+   let tokenIndex = 0
+-  const cleanMarkdown = markdown.replace(CUSTOM_MARKDOWN_TAG, (_match, tag, payload) => {
+-    const node = decodeCustomNode(tag, payload)
+-    if (!node) return ""
+-    const token = `UNDERLEAFCUSTOMTOKEN${tokenIndex++}${crypto.randomUUID().replaceAll("-", "")}`
++  const opaque = markdownOpaqueRanges(markdown)
++  const cleanMarkdown = markdown.replace(CUSTOM_MARKDOWN_TAG, (match, tag, payload, offset: number) => {
++    if (opaque.some(range => offset >= range.start && offset < range.end)) return match
++    const precedingSlashes = markdown.slice(0, offset).match(/\\+$/)?.[0].length ?? 0
++    if (precedingSlashes % 2 === 1) return match
++    const decoded = decodeCustomNode(tag, payload)
++    const valid = decoded && !findTreeBoundsIssue([decoded]) && CONTENT_SCHEMA.safeParse(ensureContentIds([decoded] as Value)).success
++    const node = valid ? decoded : { type: "p", children: [{ text: match }] }
++    let token = `UNDERLEAFCUSTOMTOKEN${tokenIndex++}${crypto.randomUUID().replaceAll("-", "")}`
++    while (markdown.includes(token)) token += "X"
+     customMap.set(token, node)
+     return token
+   })
+ 
+   const editor = createMarkdownEditor()
+-  const markdownApi = editor.getApi(MarkdownPlugin).markdown
+-  let mdxParseError: Error | null = null
+-  const parsedWithMdx = markdownApi.deserialize(cleanMarkdown, {
+-    onError: (error) => {
+-      mdxParseError = error
+-    },
+-  }) as Value
+-  // Plate's default recovery for an MDX parse error assumes the error is an
+-  // unfinished JSX fragment and may discard everything after its first `<`.
+-  // Source text commonly contains angle brackets (`#include <stdio.h>`), so
+-  // retry the complete payload without MDX instead of accepting that partial
+-  // recovery. Valid Underleaf MDX extensions still use the normal path.
+-  const parsed = mdxParseError
+-    ? markdownApi.deserialize(cleanMarkdown, { withoutMdx: true }) as Value
+-    : parsedWithMdx
++  const parse = (withoutMdx = false): Value => {
++    const options = getMergedOptionsDeserialize(editor, { withoutMdx })
++    const parser = unified().use(remarkParse).use(options.remarkPlugins ?? [])
++    // Upstream HTML-to-JSX normalization also rewrites fenced and inline code.
++    const source = withoutMdx ? cleanMarkdown : mapMarkdownProse(cleanMarkdown, htmlToJsx)
++    const tree = parser.runSync(parser.parse(source)) as Root
++    return mdastToSlate(tree, options).map(node => "text" in node
++      ? { type: "p", children: [node] } : node) as Value
++  }
++  let parsed: Value
++  try { parsed = parse() } catch { parsed = parse(true) }
+   const rawNodes = canonicalizeForCodec(parsed)
+   if (customMap.size === 0) return rawNodes
+ 
+@@ -106,8 +112,12 @@ function deserializeMarkdown(markdown: string): Value {
+         if (isNodeRecord(child)) {
+           if (nodeType(child) === "p" && Array.isArray(child.children) && child.children.length === 1) {
+             const leaf = child.children[0] as { text?: unknown }
+-            if (typeof leaf?.text === "string" && customMap.has(leaf.text.trim())) {
+-              result.push(customMap.get(leaf.text.trim()))
++            if (typeof leaf?.text === "string" && [...customMap.keys()].some(token => (leaf.text as string).includes(token))) {
++              const pattern = new RegExp(`(${[...customMap.keys()].join("|")})`, "g")
++              for (const part of leaf.text.split(pattern)) {
++                if (customMap.has(part)) result.push(structuredClone(customMap.get(part)))
++                else if (part.trim()) result.push({ type: "p", children: [{ text: part }] })
++              }
+               continue
+             }
+           }
+@@ -181,35 +191,15 @@ export function markdownToPlateValue(markdown: string): Value {
+   return ensureContentIds(deserializeMarkdown(markdown))
+ }
+ 
+-function assignFreshElementIds(value: unknown, usedIds: Set<string>): unknown {
+-  if (Array.isArray(value)) {
+-    return value.map((node) => assignFreshElementIds(node, usedIds))
+-  }
+-  if (!isNodeRecord(value)) return value
+-  const node = value
+-  const isElement = Boolean(nodeType(node)) && Array.isArray(node.children)
+-  const children = Array.isArray(node.children)
+-    ? node.children.map((child) => assignFreshElementIds(child, usedIds))
+-    : node.children
+-  if (!isElement) return { ...node, ...(children ? { children } : {}) }
+-
+-  // Pasted fragments are independent content. Always assigning a fresh id
+-  // eliminates collisions with the live document and among parser extensions.
+-  const id = uniqueNodeId(usedIds)
+-  usedIds.add(id)
+-  return { ...node, id, ...(children ? { children } : {}) }
+-}
+-
+ /**
+  * Markdown → validated, collision-free Plate fragment for the interactive
+  * editor. `null` means the caller should allow Plate's normal plain-text or
+  * rich-content paste behaviour instead.
+  */
+-export function markdownPasteToPlateValue(markdown: string, existingIds: Iterable<string>): Value | null {
+-  if (!isClearlyStructuredMarkdown(markdown) || hasUnsafeMarkdownPasteSyntax(markdown)) return null
++export function markdownPasteToPlateValue(markdown: string, existingIds: Iterable<string>, options: { explicit?: boolean } = {}): Value | null {
++  if ((!options.explicit && !isClearlyStructuredMarkdown(markdown)) || hasUnsafeMarkdownPasteSyntax(markdown)) return null
+   try {
+-    const usedIds = new Set(existingIds)
+-    const value = assignFreshElementIds(markdownToPlateValue(markdown), usedIds) as Value
++    const value = freshenFragmentIds(markdownToPlateValue(markdown), existingIds)
+     const parsed = CONTENT_SCHEMA.safeParse(value)
+     return parsed.success ? parsed.data as Value : null
+   } catch {
+diff --git a/src/editor/markdown-paste-heuristics.ts b/src/editor/markdown-paste-heuristics.ts
+index af134bea..ecd69028 100644
+--- a/src/editor/markdown-paste-heuristics.ts
++++ b/src/editor/markdown-paste-heuristics.ts
+@@ -5,6 +5,7 @@ import remarkParse from "remark-parse"
+ import { unified } from "unified"
+ import { CONTINUE, EXIT, visit } from "unist-util-visit"
+ import type { Node } from "unist"
++import { mapMarkdownProse, maskMarkdownCode } from "./markdown-syntax"
+ 
+ /**
+  * Parse clipboard Markdown with the same syntax families as the editor's
+@@ -26,7 +27,7 @@ const fallbackMarkdownParser = unified()
+   .use(remarkGfm)
+   .use(remarkMath)
+ 
+-const ALLOWED_EXTENSION_TAG = /^(?:callout|underleaf-[a-z0-9-]+)$/i
++const ALLOWED_EXTENSION_TAG = /^(?:callout|underleaf-(?:mermaid|drawing|barchart|toggle|pagebreak))$/
+ const MDX_RECOVERY_HAZARD = /<[^>\r\n]*[./][^>\r\n]*>/
+ const LATEX_BOX_COMMAND = /\\(?:boxed|fbox)\s*\{/g
+ const LATEX_DUPLICATE_COMMAND = /\\(?:to|rightarrow|leftarrow|Rightarrow|Leftarrow|leftrightarrow|epsilon|varepsilon|in|notin|leq|geq|neq|ne|mid|vert|frac|sqrt|sum|int|cup|cap|subset|subseteq|supset|supseteq|approx|times|cdot|pm|text)\b/g
+@@ -43,6 +44,7 @@ const STRUCTURAL_NODES = new Set([
+ 
+ interface AstNode extends Node {
+   name?: unknown
++  attributes?: Array<{ type: string; value?: unknown }>
+ }
+ 
+ function parseMarkdown(markdown: string): AstNode | null {
+@@ -127,7 +129,8 @@ export function isClearlyStructuredMarkdown(markdown: string): boolean {
+  * JSX is the serialized Underleaf extension set used by our Markdown codec.
+  */
+ export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
+-  if (hasLikelyMdxEsm(markdown)) return true
++  const prose = maskMarkdownCode(markdown)
++  if (hasLikelyMdxEsm(prose)) return true
+ 
+   // Invalid JavaScript-like prose (for example, "import raw materials") is
+   // rejected by remark-mdx's Acorn parser. Re-parse it as plain Markdown so
+@@ -139,7 +142,7 @@ export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
+   } catch {
+     mdxParseFailed = true
+   }
+-  if (mdxParseFailed && (hasLikelyUnfinishedJsx(markdown) || hasUnclosedMdxExpression(markdown))) return true
++  if (mdxParseFailed && (hasLikelyUnfinishedJsx(prose) || hasUnclosedMdxExpression(prose))) return true
+ 
+   const tree = parseMarkdown(markdown)
+   if (!tree) return true
+@@ -156,7 +159,8 @@ export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
+       return EXIT
+     }
+     if (astNode.type === "mdxJsxFlowElement" || astNode.type === "mdxJsxTextElement") {
+-      if (!isAllowedExtension(astNode)) {
++      if (!isAllowedExtension(astNode) || astNode.attributes?.some(attribute =>
++        attribute.type !== "mdxJsxAttribute" || (attribute.value !== null && typeof attribute.value === "object"))) {
+         unsafe = true
+         return EXIT
+       }
+@@ -173,7 +177,7 @@ export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
+  * fenced code block containing the same text is safe to parse structurally.
+  */
+ export function hasLikelyMarkdownRecoveryHazard(markdown: string): boolean {
+-  return MDX_RECOVERY_HAZARD.test(markdown) && !/<(?:https?|mailto):/i.test(markdown)
++  return MDX_RECOVERY_HAZARD.test(maskMarkdownCode(markdown).replace(/<(?:https?|mailto):[^>]*>/gi, ""))
+ }
+ 
+ function findBalancedBrace(text: string, openBrace: number): number {
+@@ -336,7 +340,7 @@ export function normalizePastedMathArtifacts(text: string): string {
+         LATEX_BOX_COMMAND.lastIndex = cursor
+         continue
+       }
+-      const prefixStart = start - prefixMatch![0].length
++      const prefixStart = start - prefix.length
+ 
+       output += segment.slice(cursor, prefixStart)
+       output += `$${expression}$`
+@@ -346,23 +350,5 @@ export function normalizePastedMathArtifacts(text: string): string {
+     return normalizeDuplicatedLatexMath(normalizeDuplicatedFractionMath(output + segment.slice(cursor)))
+   }
+ 
+-  // Markdown code is intentionally opaque. This simple fence/token split
+-  // covers both fenced code blocks and inline code without trying to parse or
+-  // rewrite programming-language contents.
+-  const protectedParts = text.split(/(`{1,}|~{3,})/g)
+-  let inCode = false
+-  let delimiter = ""
+-  return protectedParts.map((part) => {
+-    if (/^`{1,}$/.test(part) || /^~{3,}$/.test(part)) {
+-      if (!inCode) {
+-        inCode = true
+-        delimiter = part
+-      } else if (part === delimiter || (delimiter.startsWith("~") && /^~{3,}$/.test(part))) {
+-        inCode = false
+-        delimiter = ""
+-      }
+-      return part
+-    }
+-    return inCode ? part : normalizeSegment(part)
+-  }).join("")
++  return mapMarkdownProse(text, normalizeSegment)
+ }
+diff --git a/src/editor/markdown-paste.test.ts b/src/editor/markdown-paste.test.ts
+index e31b6197..2802cceb 100644
+--- a/src/editor/markdown-paste.test.ts
++++ b/src/editor/markdown-paste.test.ts
+@@ -323,3 +323,72 @@ describe("handleMarkdownPaste", () => {
+     expect(editor.insertNodes).not.toHaveBeenCalled()
+   })
+ })
++
++// Regression cases recorded in docs/editor-audit.md.
++describe('Markdown paste audit', () => {
++  it('P01: reads the actual parameterized clipboard MIME key', async () => {
++    const editor = makeEditor()
++    const event = pasteEvent('fallback')
++    Object.assign(event.clipboardData, {
++      types: ['text/plain', 'text/markdown; charset=utf-8'],
++      getData: (type: string) => type === 'text/markdown; charset=utf-8' ? '# Heading\n\nBody' : type === 'text/plain' ? 'fallback' : '',
++    })
++    await handleMarkdownPaste(event, editor)
++    expect(editor.insertNodes).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ type: 'h1' })]), expect.anything())
++  })
++  it('P02: respects native Slate fragments embedded in HTML', async () => {
++    const editor = makeEditor()
++    const event = pasteEvent('# Heading\n\nBody', { html: '<span data-slate-fragment="encoded"># Heading</span>' })
++    expect(await handleMarkdownPaste(event, editor)).toBe(false)
++  })
++  it('P03: does not hijack paste in a non-editable embedded control', async () => {
++    const editor = makeEditor()
++    const target = document.createElement('div')
++    target.contentEditable = 'false'
++    target.setAttribute('contenteditable', 'false')
++    const event = pasteEvent('# Heading\n\nBody')
++    Object.defineProperty(event, 'target', { value: target })
++    expect(await handleMarkdownPaste(event, editor)).toBe(false)
++  })
++  it('P04: inline-code marks receive literal source paste', async () => {
++    const { createPlateEditor } = await import('platejs/react')
++    const editor = createPlateEditor({ value: [{ type: 'p', children: [{ text: 'code', code: true }] }] })
++    editor.tf.select({ path: [0, 0], offset: 2 })
++    await handleMarkdownPaste(pasteEvent('# heading\n\n- item'), editor)
++    expect(editor.children).toHaveLength(1)
++    expect((editor.children[0].children[0] as any).text).toBe('co# heading\n\n- itemde')
++  })
++  it('P05: math fallback uses the selection captured before lazy import', async () => {
++    const editor = makeEditor()
++    editor.children[0].children = [{ text: 'ab' }]
++    const original = structuredClone(editor.selection)
++    const pending = handleMarkdownPaste(pasteEvent('math fallback', { html: '<math>unrecoverable</math>' }), editor)
++    editor.selection = { anchor: { path: [0, 0], offset: 1 }, focus: { path: [0, 0], offset: 1 } }
++    await pending
++    expect(editor.insertText).toHaveBeenCalledWith('math fallback', { at: original })
++  })
++  it('P06: an async paste follows its target through preceding block insertions', async () => {
++    const { createPlateEditor } = await import('platejs/react')
++    const editor = createPlateEditor({ value: [{ id: 'target', type: 'p', children: [{ text: '' }] }] })
++    editor.tf.select({ path: [0, 0], offset: 0 })
++    const pending = handleMarkdownPaste(pasteEvent('# Heading\n\nBody'), editor)
++    editor.tf.insertNodes({ id: 'new', type: 'p', children: [{ text: 'keep' }] }, { at: [0] })
++    await pending
++    expect(editor.children[0]).toMatchObject({ id: 'new', children: [{ text: 'keep' }] })
++  })
++  it('P07: deleting the paste target never redirects the paste to another block', async () => {
++    const { createPlateEditor } = await import('platejs/react')
++    const editor = createPlateEditor({ value: [{ id: 'target', type: 'p', children: [{ text: '' }] }, { id: 'other', type: 'p', children: [{ text: 'keep' }] }] })
++    editor.tf.select({ path: [0, 0], offset: 0 })
++    const pending = handleMarkdownPaste(pasteEvent('# Heading\n\nBody'), editor)
++    editor.tf.removeNodes({ at: [0] })
++    editor.tf.select({ path: [0, 0], offset: 0 })
++    await pending
++    expect(editor.children).toEqual([{ id: 'other', type: 'p', children: [{ text: 'keep' }] }])
++  })
++  it('P08: explicit Markdown MIME supports a single-line heading', async () => {
++    const editor = makeEditor()
++    await handleMarkdownPaste(pasteEvent('fallback', { markdown: '# Heading', types: ['text/plain', 'text/markdown'] }), editor)
++    expect(editor.insertNodes).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ type: 'h1' })]), expect.anything())
++  })
++})
+diff --git a/src/editor/markdown-paste.ts b/src/editor/markdown-paste.ts
+index ce08befd..b97ef9b6 100644
+--- a/src/editor/markdown-paste.ts
++++ b/src/editor/markdown-paste.ts
+@@ -4,6 +4,8 @@ import type { Value } from "platejs"
+ import { collectNodeIds, nodeType, uniqueNodeId } from "./document/node-utils"
+ import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "./markdown-paste-heuristics"
+ 
++import { captureEditorTarget } from "./selection-target"
++
+ const SOURCE_NODE_PATTERN = /(?:code|equation|math|mermaid|drawing|source)/i
+ 
+ function hasFiles(clipboard: DataTransfer): boolean {
+@@ -20,7 +22,8 @@ function isClipboardType(type: string, expected: string): boolean {
+ 
+ function getClipboardData(clipboard: DataTransfer, type: string): string {
+   try {
+-    return clipboard.getData(type) || ""
++    const actualType = Array.from(clipboard.types).find(candidate => isClipboardType(candidate, type))
++    return (actualType ? clipboard.getData(actualType) : "") || clipboard.getData(type) || ""
+   } catch {
+     return ""
+   }
+@@ -89,6 +92,7 @@ function clipboardHtmlTextFallback(html: string): string {
+ 
+ function sourceContextType(editor: PlateEditor): string | null {
+   if (!editor.selection) return null
++  if (editor.api?.some?.({ match: node => "text" in node && node.code === true })) return "inline_code"
+   if (typeof editor.api?.above === "function") {
+     try {
+       const entry = editor.api.above({
+@@ -134,13 +138,6 @@ function insertionSelection(editor: PlateEditor, preferred?: PlateEditor["select
+   return null
+ }
+ 
+-function captureSelection(editor: PlateEditor): PlateEditor["selection"] {
+-  const selection = editor.selection
+-  return selection?.anchor && selection.focus
+-    ? { anchor: { ...selection.anchor }, focus: { ...selection.focus } }
+-    : null
+-}
+-
+ function insertNodesAtSelection(
+   editor: PlateEditor,
+   nodes: Value,
+@@ -208,7 +205,8 @@ export async function handleMarkdownPaste(
+ ): Promise<boolean> {
+   const clipboard = event.clipboardData
+   if (!clipboard || hasFiles(clipboard) || hasNativeEditorFragment(clipboard)) return false
+-  if ((event.target as Element | null)?.closest?.("input, textarea, select")) return false
++  const target = event.target as Element | null
++  if (editor.api?.isReadOnly?.() || target?.closest?.("input, textarea, select") || target?.closest?.("[contenteditable]")?.getAttribute("contenteditable") === "false") return false
+ 
+   // MarkdownPlugin owns ordinary text paste on the visual surface, but source
+   // blocks must remain literal. Handle this synchronously in the capture phase
+@@ -225,6 +223,7 @@ export async function handleMarkdownPaste(
+   }
+ 
+   const html = getClipboardData(clipboard, "text/html")
++  if (/\bdata-(?:slate|plate)-fragment\s*=/i.test(html)) return false
+   const hasExplicitMarkdown = Array.from(clipboard.types).some((type) => isClipboardType(type, "text/markdown"))
+   const explicitMarkdown = hasExplicitMarkdown ? getClipboardData(clipboard, "text/markdown") : ""
+   const rawText = explicitMarkdown || getClipboardData(clipboard, "text/plain")
+@@ -244,37 +243,42 @@ export async function handleMarkdownPaste(
+   if (!text && !hasMathHtml) return false
+ 
+   if (hasMathHtml) {
+-    const targetSelection = captureSelection(editor)
+-    let nodes: Value | null = null
+-    try {
+-      const { htmlToPlateClipboardValue } = await import("@/editor/export/html")
+-      nodes = htmlToPlateClipboardValue(html, collectNodeIds(editor.children))
+-    } catch {
+-      nodes = null
+-    }
+-    if (!nodes || nodes.length === 0) {
+-      // The event is already owned by this handler. Preserve the available
+-      // plain-text flavor rather than losing a paste when an unusual HTML
+-      // math wrapper cannot be decoded.
+-      insertLiteral(editor, text || clipboardHtmlTextFallback(html))
+-      return true
+-    }
++    const tracked = captureEditorTarget(editor)
+     try {
+-      if (draftId) {
+-        await (await import("@/editor/export/markdown")).PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
++      let nodes: Value | null = null
++      try {
++        const { htmlToPlateClipboardValue } = await import("@/editor/export/html")
++        nodes = htmlToPlateClipboardValue(html, collectNodeIds(editor.children))
++      } catch {
++        nodes = null
+       }
+-      insertNodesAtSelection(editor, nodes, targetSelection)
+-      return true
+-    } catch {
+-      insertLiteral(editor, text || clipboardHtmlTextFallback(html))
+-      return true
+-    }
++      if (!nodes || nodes.length === 0) {
++        // The event is already owned by this handler. Preserve the available
++        // plain-text flavor rather than losing a paste when an unusual HTML
++        // math wrapper cannot be decoded.
++        if (tracked.hadSelection && !tracked.resolve()) return true
++        insertLiteral(editor, text || clipboardHtmlTextFallback(html), tracked.resolve())
++        return true
++      }
++      try {
++        if (draftId) {
++          await (await import("@/editor/export/markdown")).PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
++        }
++        if (tracked.hadSelection && !tracked.resolve()) return true
++        insertNodesAtSelection(editor, nodes, tracked.resolve())
++        return true
++      } catch {
++        if (tracked.hadSelection && !tracked.resolve()) return true
++        insertLiteral(editor, text || clipboardHtmlTextFallback(html), tracked.resolve())
++        return true
++      }
++    } finally { tracked.release() }
+   }
+ 
+   if (!text || (hasPreservableRichHtml(html, text) && !hasExplicitMarkdown)) return false
+ 
+   const markdown = explicitMarkdown || text
+-  const isStructuredMarkdown = isClearlyStructuredMarkdown(markdown)
++  const isStructuredMarkdown = !!explicitMarkdown || isClearlyStructuredMarkdown(markdown)
+   const hasUnsafeSyntax = hasUnsafeMarkdownPasteSyntax(markdown)
+   if (!isStructuredMarkdown || hasUnsafeSyntax) {
+     // Plate's native Markdown/MDX recovery can truncate malformed JSX-like
+@@ -295,36 +299,42 @@ export async function handleMarkdownPaste(
+   // ownership of an unambiguous Markdown paste, prevent Plate's later native
+   // paste plugins from consuming the same clipboard event first.
+   event.stopPropagation()
+-  const targetSelection = captureSelection(editor)
+-  let nodes: Value | null = null
++  const tracked = captureEditorTarget(editor)
+   try {
+-    const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
+-    nodes = PlateMarkdownCodec.deserializeFragment(markdown, collectNodeIds(editor.children))
+-    if (nodes && draftId) {
+-      // Use the same asset materializer as .md imports. Failure is non-fatal:
+-      // the parsed document is still inserted with its original image URL so
+-      // a bad network response never discards the user's pasted text.
+-      await PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
++    let nodes: Value | null = null
++    try {
++      const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
++      nodes = PlateMarkdownCodec.deserializeFragment(markdown, collectNodeIds(editor.children), { explicit: !!explicitMarkdown })
++      if (nodes && draftId) {
++        // Use the same asset materializer as .md imports. Failure is non-fatal:
++        // the parsed document is still inserted with its original image URL so
++        // a bad network response never discards the user's pasted text.
++        await PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
++      }
++    } catch {
++      if (tracked.hadSelection && !tracked.resolve()) return true
++      insertLiteral(editor, text, tracked.resolve())
++      return true
++    }
++    if (!nodes || nodes.length === 0) {
++      if (tracked.hadSelection && !tracked.resolve()) return true
++      insertLiteral(editor, text, tracked.resolve())
++      return true
+     }
+-  } catch {
+-    insertLiteral(editor, text, targetSelection)
+-    return true
+-  }
+-  if (!nodes || nodes.length === 0) {
+-    insertLiteral(editor, text, targetSelection)
+-    return true
+-  }
+ 
+-  try {
+-    // The selection at paste time is authoritative. Async media
+-    // materialization can take long enough for the caret to move; using the
+-    // later selection would insert the original paste into an unrelated block.
+-    insertNodesAtSelection(editor, nodes, targetSelection)
+-    return true
+-  } catch {
+-    // The clipboard has already been intercepted, so preserve the original
+-    // input rather than losing it if a plugin rejects the parsed fragment.
+-    insertLiteral(editor, text, targetSelection)
+-    return true
+-  }
++    try {
++      // The selection at paste time is authoritative. Async media
++      // materialization can take long enough for the caret to move; using the
++      // later selection would insert the original paste into an unrelated block.
++      if (tracked.hadSelection && !tracked.resolve()) return true
++      insertNodesAtSelection(editor, nodes, tracked.resolve())
++      return true
++    } catch {
++      // The clipboard has already been intercepted, so preserve the original
++      // input rather than losing it if a plugin rejects the parsed fragment.
++      if (tracked.hadSelection && !tracked.resolve()) return true
++      insertLiteral(editor, text, tracked.resolve())
++      return true
++    }
++  } finally { tracked.release() }
+ }
+diff --git a/src/lib/fonts-wasm.test.ts b/src/lib/fonts-wasm.test.ts
+index 292f0c1b..3d8df496 100644
+--- a/src/lib/fonts-wasm.test.ts
++++ b/src/lib/fonts-wasm.test.ts
+@@ -50,7 +50,8 @@ async function compileSource(source: string): Promise<CompileOutcome> {
+   const compiler = await $typst.getCompiler()
+   await compiler.reset()
+   const destFile = `/tmp/fonts-wasm-${Math.random().toString(36).slice(2)}.typ`
+-  await compiler.addSource(destFile, source)
++  // Raw PDF hashes must compare glyph/layout content, not wall-clock metadata.
++  await compiler.addSource(destFile, `#set document(date: none)\n${source}`)
+   const result = (await compiler.compile({
+     mainFilePath: destFile,
+     format: CompileFormatEnum.pdf,
+diff --git a/vitest.pipeline.config.ts b/vitest.pipeline.config.ts
+index ebf2e9e5..0fb542d7 100644
+--- a/vitest.pipeline.config.ts
++++ b/vitest.pipeline.config.ts
+@@ -4,6 +4,7 @@ import path from "node:path"
+ 
+ const pipelineFiles = [
+   "src/editor/export/markdown.test.ts",
++  "src/editor/export/codec-audit.test.ts",
+   "src/editor/export/markdown-typst.test.ts",
+   "src/editor/export/typst/serialize.test.ts",
+   "src/editor/export/typst/compile.test.ts",

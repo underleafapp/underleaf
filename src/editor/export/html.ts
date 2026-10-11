@@ -9,6 +9,7 @@ import { createEditorCodecContext } from "./editor-codec-context"
 import { canonicalizeForCodec } from "./document-ir"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 import { applyVariablesToValue } from "@/lib/templates/variables"
+import { addHtmlNodeMetadata, readHtmlNodeMetadata } from './html-node-metadata'
 
 interface ClipboardMathMarker {
   token: string
@@ -205,12 +206,23 @@ export interface PlateToHtmlOptions {
  * `data-block-id` is kept so exported HTML preserves Underleaf node identity. */
 export async function plateToHtml(value: Value, options?: PlateToHtmlOptions): Promise<string> {
   const transformedValue = options?.variables ? applyVariablesToValue(value, options.variables) : value
-  const editor = createHtmlEditor(canonicalizeForCodec(transformedValue))
+  const canonical = ensureContentIds(canonicalizeForCodec(transformedValue))
+  const resolveFonts = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(resolveFonts)
+    if (!isNodeRecord(node)) return node
+    // Digits in family names (for example Source Serif 4) require CSS quotes.
+    const family = typeof node.fontFamily === 'string' ? resolveFontFamily(node.fontFamily) : undefined
+    return { ...node, ...(family ? { fontFamily: `"${family}"` } : {}), ...(Array.isArray(node.children) ? { children: node.children.map(resolveFonts) } : {}) }
+  }
+  const editor = createHtmlEditor(resolveFonts(canonical) as Value)
   // Plate's serializer globally decodes React's escaped markup. That turns
   // literal source into HTML and breaks quoted attributes before stripping.
   const { renderToStaticMarkup } = await import('react-dom/server')
   const html = renderToStaticMarkup(createElement(PlateStatic, { editor }))
-  return html.replace(/ class="[^"]*"/g, '').replace(/ data-(?:slate-[a-z-]+|testid)="[^"]*"/g, '')
+  return addHtmlNodeMetadata(html.replace(/ class="([^"]*)"/g, (_, value: string) => {
+    const classes = value.split(/\s+/).filter(name => /^(?:slate-|hljs-)/.test(name))
+    return classes.length ? ` class="${classes.join(' ')}"` : ''
+  }).replace(/<([a-z][\w-]*)([^>]*\sdata-block-id="([^"]*)"[^>]*)>/gi, (tag, name, attrs, id) => /\sid=/.test(attrs) ? tag : `<${name} id="block-${id}"${attrs}>`).replace(/ data-(?:slate-[a-z-]+|testid)="[^"]*"/g, ''), canonical)
 }
 
 import { ensureContentIds } from "@underleaf/document-core"
@@ -218,6 +230,7 @@ import { ensureContentIds } from "@underleaf/document-core"
 export interface PlateToHtmlDocumentOptions {
   title?: string
   fontFamily?: string
+  fontCss?: string
 }
 
 function escapeHtmlText(value: string): string {
@@ -239,6 +252,7 @@ export function wrapHtmlDocument(bodyHtml: string, options: PlateToHtmlDocumentO
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtmlText(title)}</title>
   <style>
+    ${options.fontCss ?? ""}
     body {
       font-family: "${escapeHtmlText(font)}";
       line-height: 1.6;
@@ -249,6 +263,8 @@ export function wrapHtmlDocument(bodyHtml: string, options: PlateToHtmlDocumentO
     }
     h1, h2, h3, h4, h5, h6 { color: #0f172a; margin-top: 1.5em; margin-bottom: 0.5em; font-weight: 600; }
     p { margin: 0.75em 0; }
+    .slate-p, h1, h2, h3, h4, h5, h6 { white-space: pre-wrap; }
+    .slate-video video, .slate-audio audio, .slate-media_embed iframe { width: 100%; max-width: 100%; }
     blockquote { border-left: 3px solid #3b82f6; padding-left: 1rem; margin: 1rem 0; color: #475569; background: #f8fafc; padding: 0.75rem 1rem; border-radius: 0 4px 4px 0; }
     code { font-family: ui-monospace, monospace; background: #f1f5f9; padding: 0.2em 0.4em; border-radius: 4px; font-size: 0.9em; }
     pre code { background: none; padding: 0; }
@@ -257,6 +273,13 @@ export function wrapHtmlDocument(bodyHtml: string, options: PlateToHtmlDocumentO
     th, td { border: 1px solid #e2e8f0; padding: 0.5rem 0.75rem; text-align: left; }
     th { background: #f8fafc; font-weight: 600; }
     img { max-width: 100%; height: auto; border-radius: 4px; }
+    svg { max-width: 100%; height: auto; }
+    figcaption { white-space: pre-wrap; }
+    .hljs-keyword, .hljs-selector-tag, .hljs-built_in { color: #c792ea; }
+    .hljs-string, .hljs-attr { color: #c3e88d; }
+    .hljs-number, .hljs-literal { color: #f78c6c; }
+    .hljs-comment { color: #90a4ae; }
+    .hljs-title, .hljs-function { color: #82aaff; }
     hr { border: none; border-top: 1px solid #e2e8f0; margin: 2rem 0; }
     a { color: #2563eb; text-decoration: underline; }
   </style>
@@ -269,8 +292,28 @@ ${bodyHtml}
 
 /** HTML → Plate value, deserialized against the kit's plugin configuration. */
 export function htmlToPlateValue(html: string): Value {
+  const restored = readHtmlNodeMetadata(html)
+  if (restored) return restored
   const editor = createHtmlEditor()
-  const val = deserializeHtml(editor, { element: html }) as unknown as Value
+  // Static blocks inside a list item must become its inline content rather
+  // than a second paragraph nested inside Plate's paragraph list node.
+  const parsed = new DOMParser().parseFromString(html, 'text/html')
+  for (const block of parsed.body.querySelectorAll('.slate-p')) {
+    const list = block.firstElementChild
+    if (block.childNodes.length === 1 && list?.matches('ul, ol')) block.replaceWith(list)
+  }
+  for (const item of parsed.body.querySelectorAll('li')) {
+    if (item.dataset.listStyleType === 'todo') {
+      item.querySelector(':scope > [role="img"]')?.remove()
+      const taskBody = item.querySelector(':scope > div')
+      if (taskBody) taskBody.replaceWith(...taskBody.childNodes)
+    }
+    for (const block of item.querySelectorAll(':scope > p, :scope > .slate-p')) {
+      if (block instanceof HTMLElement && !item.style.cssText) item.style.cssText = block.style.cssText
+      block.replaceWith(...block.childNodes)
+    }
+  }
+  const val = deserializeHtml(editor, { element: parsed.body.innerHTML }) as unknown as Value
   return ensureContentIds(canonicalizeForCodec(val))
 }
 
@@ -283,6 +326,8 @@ export function htmlToPlateValue(html: string): Value {
  * Returns null when the HTML has no recoverable TeX annotation.
  */
 export function htmlToPlateClipboardValue(html: string, existingIds: Iterable<string>): Value | null {
+  const restored = readHtmlNodeMetadata(html)
+  if (restored) return freshenElementIds(restored, existingIds)
   const prepared = prepareClipboardMathHtml(html)
   if (!prepared) return null
   try {

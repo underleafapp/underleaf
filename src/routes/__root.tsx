@@ -10,6 +10,7 @@ import { bind } from "cuelume"
 import { toast } from "sonner"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { DesktopIpcHandler } from "@/components/desktop-ipc-handler"
+import { CommandMenuContext, useCommandMenu } from "@/components/command-menu-context"
 import { queryClient } from "@/lib/query-client"
 
 const COMMAND_MENU_OPEN_EVENT = "underleaf:command-menu-open"
@@ -39,12 +40,13 @@ function DeferredAnalyticsProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  return Provider ? <Provider>{children}</Provider> : <>{children}</>
+  return <>{children}{Provider ? <Provider>{null}</Provider> : null}</>
 }
 
 function DeferredCommandMenuProvider({ children }: { children: ReactNode }) {
   const [Provider, setProvider] = useState<React.ComponentType<{ children: ReactNode; initialOpen?: boolean }> | null>(null)
   const [initialOpen, setInitialOpen] = useState(false)
+  const [context, setContext] = useState(useCommandMenu())
 
   useEffect(() => {
     let active = true
@@ -86,7 +88,16 @@ function DeferredCommandMenuProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  return Provider ? <Provider initialOpen={initialOpen}>{children}</Provider> : <>{children}</>
+  return <CommandMenuContext value={context}>
+    {children}
+    {Provider ? <Provider initialOpen={initialOpen}><CommandMenuBridge onChange={setContext} /></Provider> : null}
+  </CommandMenuContext>
+}
+
+function CommandMenuBridge({ onChange }: { onChange: (value: React.ContextType<typeof CommandMenuContext>) => void }) {
+  const context = useCommandMenu()
+  useEffect(() => onChange(context), [context.open, context.setOpen, context.registerCommands, onChange])
+  return null
 }
 
 function CheckoutHandler() {

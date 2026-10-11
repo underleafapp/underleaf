@@ -29,6 +29,7 @@ export function HeadingElementStatic({
       as={variant!}
       className={headingVariants({ variant })}
       {...props}
+      style={{ ...props.style, lineHeight: typeof props.element.lineHeight === 'number' ? props.element.lineHeight : undefined }}
     >
       {/* Bookmark anchor for DOCX TOC internal links */}
       {id && <span id={id} />}

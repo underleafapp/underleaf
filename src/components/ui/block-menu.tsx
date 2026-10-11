@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { createPortal } from 'react-dom'
+import { PaletteIcon } from '@phosphor-icons/react'
 
 import {
   ArrowDownIcon,
@@ -17,8 +17,18 @@ import {
   SparklesIcon,
   Trash2Icon,
   TypeIcon,
-  XIcon,
 } from "@/components/ui/icons"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   AlignTextCenterIcon,
   AlignTextJustifyIcon,
@@ -37,6 +47,13 @@ import {
   setBlockType,
 } from '@/components/editor/transforms'
 import { copyText } from '@/lib/clipboard'
+import {
+  CALLOUT_VARIANTS,
+  CALLOUT_VARIANT_OPTIONS,
+  normalizeCalloutVariant,
+  type CalloutVariant,
+} from '@/lib/callout-colors'
+import { MERMAID_THEME_OPTIONS, type MermaidTheme } from '@/lib/mermaid'
 import { cn } from '@/lib/utils'
 import { EDITOR_ACTIONS } from '@/editor/action-registry'
 
@@ -79,12 +96,12 @@ function emitBlockAction(action: string, ids: string[]) {
   )
 }
 
-function emitAskAgent(ids: string[]) {
+function emitAskAgent(ids: string[], anchor?: { left: number; top: number; right: number; bottom: number }) {
   if (typeof window === 'undefined') return
 
   window.dispatchEvent(
     new CustomEvent('underleaf:ask-agent', {
-      detail: { blockIds: ids },
+      detail: { blockIds: ids, anchor },
     }),
   )
 }
@@ -99,20 +116,15 @@ function BlockMenuItem({
   const Icon = action.icon
 
   return (
-    <button
-      type="button"
-      role="menuitem"
-      tabIndex={-1}
+    <DropdownMenuItem
       disabled={action.disabled}
       data-plate-prevent-deselect
       data-plate-prevent-unselect
-      onPointerDown={(event) => event.preventDefault()}
       onClick={action.onSelect}
+      variant={destructive ? 'destructive' : 'default'}
       className={cn(
-        'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] outline-none transition-colors',
-        'hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground',
-        'disabled:pointer-events-none disabled:opacity-45',
-        destructive && 'text-destructive hover:bg-destructive/10 hover:text-destructive',
+        'gap-2 px-2 py-1.5 text-[13px]',
+        destructive && 'focus:bg-destructive/10 focus:text-destructive',
       )}
     >
       <Icon className="size-4 shrink-0 opacity-75" />
@@ -122,12 +134,8 @@ function BlockMenuItem({
           {action.shortcut}
         </span>
       )}
-    </button>
+    </DropdownMenuItem>
   )
-}
-
-function MenuDivider() {
-  return <div role="separator" className="my-1 h-px bg-border/70" />
 }
 
 export function BlockMenu() {
@@ -137,6 +145,17 @@ export function BlockMenu() {
   const selectedIdsOption = usePluginOption(BlockSelectionPlugin, 'selectedIds')
   const menuRef = React.useRef<HTMLDivElement>(null)
   const returnFocusRef = React.useRef<HTMLElement | null>(null)
+  const wasOpenRef = React.useRef(false)
+  const isOpen = Boolean(openId)
+
+  // Capture the editor control that opened the menu before the menu primitive
+  // moves focus into its first item.
+  if (isOpen && !wasOpenRef.current && typeof document !== 'undefined') {
+    returnFocusRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+  }
+  wasOpenRef.current = isOpen
 
   const close = React.useCallback(() => {
     editor.getApi(BlockMenuPlugin).blockMenu.hide()
@@ -155,66 +174,84 @@ export function BlockMenu() {
     if (ids.length === 0 && openId && openId !== 'context') return [openId]
     return ids
   }, [editor, openId, selectedIdsOption])
-  const [measuredMenuSize, setMeasuredMenuSize] = React.useState({ width: 224, height: 420 })
 
-  React.useLayoutEffect(() => {
-    if (!openId || !menuRef.current) return
+  const selectedCalloutEntries = React.useMemo(() => {
+    const ids = new Set(selectedIds)
+    if (ids.size === 0) return []
 
-    const rect = menuRef.current.getBoundingClientRect()
-    setMeasuredMenuSize({ width: rect.width, height: rect.height })
-  }, [openId, selectedIds.length, setMeasuredMenuSize])
+    return Array.from(editor.api.nodes({
+      at: [],
+      match: (node) => node.type === KEYS.callout && typeof node.id === 'string' && ids.has(node.id),
+      mode: 'all',
+    }))
+  }, [editor, selectedIds])
 
-  React.useEffect(() => {
-    if (!openId) return
+  const selectedMermaidEntries = React.useMemo(() => {
+    const ids = new Set(selectedIds)
+    if (ids.size === 0) return []
 
-    returnFocusRef.current = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null
-    const focusableItems = () => Array.from(
-      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [],
-    )
-    window.requestAnimationFrame(() => focusableItems()[0]?.focus())
+    return Array.from(editor.api.nodes({
+      at: [],
+      match: (node) => node.type === 'mermaid' && typeof node.id === 'string' && ids.has(node.id),
+      mode: 'all',
+    }))
+  }, [editor, selectedIds])
 
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) close()
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        close()
-        return
-      }
-      const items = focusableItems()
-      const activeIndex = items.indexOf(document.activeElement as HTMLElement)
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault()
-        const direction = event.key === 'ArrowDown' ? 1 : -1
-        items[(activeIndex + direction + items.length) % items.length]?.focus()
-      } else if (event.key === 'Home' || event.key === 'End') {
-        event.preventDefault()
-        items[event.key === 'Home' ? 0 : items.length - 1]?.focus()
-      } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        const match = items.find((item) => item.textContent?.trim().toLowerCase().startsWith(event.key.toLowerCase()))
-        if (match) {
-          event.preventDefault()
-          match.focus()
-        }
-      }
+  const firstSelectedCallout = selectedCalloutEntries[0]?.[0]
+  const firstCalloutVariant = normalizeCalloutVariant(firstSelectedCallout?.variant)
+  const firstCalloutBackground = firstSelectedCallout?.backgroundColor
+  const calloutColorInputValue = typeof firstCalloutBackground === 'string' && /^#[\da-f]{6}$/i.test(firstCalloutBackground)
+    ? firstCalloutBackground
+    : CALLOUT_VARIANTS[firstCalloutVariant].fill
+
+  const applyCalloutVariant = (variant: CalloutVariant) => {
+    const ids = new Set(selectedIds)
+    const entries = Array.from(editor.api.nodes({
+      at: [],
+      match: (node) => node.type === KEYS.callout && typeof node.id === 'string' && ids.has(node.id),
+      mode: 'all',
+    }))
+
+    for (const [, path] of entries) {
+      editor.tf.setNodes({ variant }, { at: path })
+      editor.tf.unsetNodes('backgroundColor', { at: path })
     }
 
-    document.addEventListener('pointerdown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-      if (returnFocusRef.current?.isConnected) {
-        returnFocusRef.current.focus()
-      }
-      returnFocusRef.current = null
-    }
-  }, [close, openId])
+    emitBlockAction(`callout-color:${variant}`, entries.map(([node]) => node.id).filter((id): id is string => typeof id === 'string'))
+    close()
+  }
 
-  if (!openId || typeof document === 'undefined') return null
+  const applyCustomCalloutColor = (backgroundColor: string) => {
+    const ids = new Set(selectedIds)
+    const entries = Array.from(editor.api.nodes({
+      at: [],
+      match: (node) => node.type === KEYS.callout && typeof node.id === 'string' && ids.has(node.id),
+      mode: 'all',
+    }))
+
+    for (const [, path] of entries) {
+      editor.tf.setNodes({ backgroundColor }, { at: path })
+    }
+
+    emitBlockAction('callout-color:custom', entries.map(([node]) => node.id).filter((id): id is string => typeof id === 'string'))
+    close()
+  }
+
+  const applyMermaidTheme = (theme: MermaidTheme) => {
+    const ids = new Set(selectedIds)
+    const entries = Array.from(editor.api.nodes({
+      at: [],
+      match: (node) => node.type === 'mermaid' && typeof node.id === 'string' && ids.has(node.id),
+      mode: 'all',
+    }))
+
+    for (const [, path] of entries) {
+      editor.tf.setNodes({ theme }, { at: path })
+    }
+
+    emitBlockAction(`mermaid-theme:${theme}`, entries.map(([node]) => node.id).filter((id): id is string => typeof id === 'string'))
+    close()
+  }
 
   const run = (action: string, callback: () => void) => {
     callback()
@@ -228,7 +265,13 @@ export function BlockMenu() {
       icon: SparklesIcon,
       onSelect: () => {
         emitBlockAction('ask-agent', selectedIds)
-        emitAskAgent(selectedIds)
+        const menuRect = menuRef.current?.getBoundingClientRect()
+        emitAskAgent(selectedIds, menuRect && {
+          left: menuRect.left,
+          top: menuRect.top,
+          right: menuRect.right,
+          bottom: menuRect.bottom,
+        })
         close()
       },
     },
@@ -305,109 +348,208 @@ export function BlockMenu() {
       ),
   }
 
-  return createPortal(
-    <div
-      ref={menuRef}
-      role="menu"
-      aria-label="Block actions"
-      data-testid="block-menu"
-      data-plate-prevent-deselect
-      data-plate-prevent-unselect
-      className="fixed z-50 w-56 origin-top-left rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl shadow-black/10 duration-100 motion-reduce:animate-none motion-reduce:transition-none animate-in fade-in-0 zoom-in-95"
-      style={{
-        left: Math.max(8, Math.min(position.x, window.innerWidth - measuredMenuSize.width - 8)),
-        top: Math.max(8, Math.min(position.y, window.innerHeight - measuredMenuSize.height - 8)),
+  return (
+    <DropdownMenu
+      open={isOpen}
+      modal={false}
+      onOpenChange={(open) => {
+        if (!open && isOpen) close()
       }}
-      onPointerDown={(event) => event.stopPropagation()}
     >
-      <div className="flex items-center justify-between px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-        <span>
+      <DropdownMenuTrigger
+        type="button"
+        aria-hidden="true"
+        tabIndex={-1}
+        data-plate-prevent-deselect
+        data-plate-prevent-unselect
+        className="pointer-events-none fixed size-px overflow-hidden opacity-0"
+        style={{
+          left: isOpen ? position.x : -10000,
+          top: isOpen ? position.y : -10000,
+        }}
+      />
+
+      <DropdownMenuContent
+        ref={menuRef}
+        aria-label="Block actions"
+        finalFocus={() => {
+          const target = returnFocusRef.current
+          returnFocusRef.current = null
+          return target ?? false
+        }}
+        data-testid="block-menu"
+        data-plate-prevent-deselect
+        data-plate-prevent-unselect
+        className="w-56 min-w-56 p-1.5"
+        align="start"
+        side="bottom"
+        sideOffset={2}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <DropdownMenuLabel className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.16em]">
           {selectedIds.length} block{selectedIds.length === 1 ? '' : 's'}
-        </span>
-        <button
-          type="button"
-          aria-label="Close block menu"
-          data-plate-prevent-deselect
-          data-plate-prevent-unselect
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={close}
-          className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          <XIcon className="size-3.5" />
-        </button>
-      </div>
+        </DropdownMenuLabel>
 
-      <div className="rounded-lg bg-muted/35 p-0.5">
-        {primaryActions.map((action) => (
-          <BlockMenuItem key={action.label} action={action} />
-        ))}
-      </div>
+        <div className="rounded-lg bg-muted/35 p-0.5">
+          {primaryActions.map((action) => (
+            <BlockMenuItem key={action.label} action={action} />
+          ))}
+        </div>
 
-      <MenuDivider />
+        <DropdownMenuSeparator />
 
-      <div className="px-2 pb-1 pt-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-        Turn into
-      </div>
-      <div className="grid grid-cols-2 gap-0.5">
-        {typeActions.map(({ label, type, icon: Icon }) => (
-          <button
-            key={type}
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger
             data-plate-prevent-deselect
             data-plate-prevent-unselect
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() =>
-              run(`turn-into:${type}`, () => setBlockType(editor, type))
-            }
-            className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none"
+            className="gap-2 px-2 py-1.5 text-[13px]"
           >
-            <Icon className="size-3.5 shrink-0 opacity-70" />
-            <span className="truncate">{label}</span>
-          </button>
-        ))}
-      </div>
+            <TypeIcon className="size-4 shrink-0 text-muted-foreground" />
+            <span>Turn into</span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-56 min-w-56 max-h-80 overflow-y-auto p-1.5">
+            {typeActions.map(({ label, type, icon: Icon }) => (
+              <DropdownMenuItem
+                key={type}
+                data-plate-prevent-deselect
+                data-plate-prevent-unselect
+                onClick={() =>
+                  run(`turn-into:${type}`, () => setBlockType(editor, type))
+                }
+                className="gap-2 px-2 py-1.5 text-[13px]"
+              >
+                <Icon className="size-4 shrink-0 text-muted-foreground" />
+                <span>{label}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
 
-      <MenuDivider />
-      <div className="grid grid-cols-2 gap-0.5">
-        {formatActions.map((action) => (
+        {selectedCalloutEntries.length > 0 && (
+          <>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger
+                data-plate-prevent-deselect
+                data-plate-prevent-unselect
+                className="gap-2 px-2 py-1.5 text-[13px]"
+              >
+                <PaletteIcon className="size-4 shrink-0 text-muted-foreground" />
+                <span>Callout color</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-48 min-w-48 p-1.5">
+                {CALLOUT_VARIANT_OPTIONS.map(({ id, label }) => {
+                  const palette = CALLOUT_VARIANTS[id]
+                  const isSelected = selectedCalloutEntries.every(([node]) =>
+                    normalizeCalloutVariant(node.variant) === id &&
+                    !(typeof node.backgroundColor === 'string' && node.backgroundColor.trim()),
+                  )
+
+                  return (
+                    <DropdownMenuItem
+                      key={id}
+                      data-plate-prevent-deselect
+                      data-plate-prevent-unselect
+                      onClick={() => applyCalloutVariant(id)}
+                      className="gap-2 px-2 py-1.5 text-[13px]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-4 shrink-0 rounded-sm border"
+                        style={{ backgroundColor: palette.fill, borderColor: palette.accent }}
+                      />
+                      <span className="flex-1">{label}</span>
+                      {isSelected && <CheckIcon className="size-3.5" />}
+                    </DropdownMenuItem>
+                  )
+                })}
+                <div className="mt-1 flex items-center justify-between border-t border-border/60 px-2 pt-2 text-xs">
+                  <label htmlFor="block-menu-callout-color" className="cursor-pointer">Custom color</label>
+                  <input
+                    id="block-menu-callout-color"
+                    type="color"
+                    aria-label="Custom callout background"
+                    value={calloutColorInputValue}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => event.stopPropagation()}
+                    onChange={(event) => applyCustomCalloutColor(event.currentTarget.value)}
+                    className="size-6 cursor-pointer rounded border-0 bg-transparent p-0"
+                  />
+                </div>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSeparator />
+          </>
+        )}
+
+        {selectedMermaidEntries.length > 0 && (
+          <>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger
+                data-plate-prevent-deselect
+                data-plate-prevent-unselect
+                className="gap-2 px-2 py-1.5 text-[13px]"
+              >
+                <PaletteIcon className="size-4 shrink-0 text-muted-foreground" />
+                <span>Diagram theme</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-48 min-w-48 p-1.5">
+                {MERMAID_THEME_OPTIONS.map(({ id, label }) => {
+                  const isSelected = selectedMermaidEntries.every(([node]) => (node.theme || 'default') === id)
+
+                  return (
+                    <DropdownMenuItem
+                      key={id}
+                      data-plate-prevent-deselect
+                      data-plate-prevent-unselect
+                      onClick={() => applyMermaidTheme(id)}
+                      className="gap-2 px-2 py-1.5 text-[13px]"
+                    >
+                      <span className="flex-1">{label}</span>
+                      {isSelected && <CheckIcon className="size-3.5" />}
+                    </DropdownMenuItem>
+                  )
+                })}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSeparator />
+          </>
+        )}
+
+        {selectedCalloutEntries.length === 0 && selectedMermaidEntries.length === 0 && <DropdownMenuSeparator />}
+        <div className="grid grid-cols-2 gap-0.5">
+          {formatActions.map((action) => (
+            <BlockMenuItem key={action.label} action={action} />
+          ))}
+          {alignmentActions.map(({ label, value, icon: Icon }) => (
+            <DropdownMenuItem
+              key={value}
+              data-plate-prevent-deselect
+              data-plate-prevent-unselect
+              onClick={() =>
+                run(`align:${value}`, () =>
+                  editor.getTransforms(BlockSelectionPlugin).blockSelection.setNodes({ align: value }),
+                )
+              }
+              className="gap-1.5 px-2 py-1.5 text-xs"
+            >
+              <Icon className="size-3.5 shrink-0 opacity-70" />
+              <span className="truncate">{label}</span>
+            </DropdownMenuItem>
+          ))}
+        </div>
+
+        <DropdownMenuSeparator />
+        {moveActions.map((action) => (
           <BlockMenuItem key={action.label} action={action} />
         ))}
-        {alignmentActions.map(({ label, value, icon: Icon }) => (
-          <button
-            key={value}
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            data-plate-prevent-deselect
-            data-plate-prevent-unselect
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() =>
-              run(`align:${value}`, () =>
-                editor.getTransforms(BlockSelectionPlugin).blockSelection.setNodes({ align: value }),
-              )
-            }
-            className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none"
-          >
-            <Icon className="size-3.5 shrink-0 opacity-70" />
-            <span className="truncate">{label}</span>
-          </button>
-        ))}
-      </div>
 
-      <MenuDivider />
-      {moveActions.map((action) => (
-        <BlockMenuItem key={action.label} action={action} />
-      ))}
-
-      <MenuDivider />
-      <BlockMenuItem action={deleteAction} destructive />
-      <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[10px] text-muted-foreground/70">
-        <MoreHorizontalIcon className="size-3" />
-        <span>Drag the handle to move blocks</span>
-      </div>
-    </div>,
-    document.body,
+        <DropdownMenuSeparator />
+        <BlockMenuItem action={deleteAction} destructive />
+        <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[10px] text-muted-foreground/70">
+          <MoreHorizontalIcon className="size-3" />
+          <span>Drag the handle to move blocks</span>
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

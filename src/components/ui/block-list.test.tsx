@@ -35,9 +35,10 @@ function renderList(
 }
 
 describe('BlockList', () => {
-  it('keeps unordered list items flat and wraps ordered list items', () => {
+  it('keeps editable bullets flat and exports semantic lists for both styles', () => {
     expect(BlockList({ element, children: 'Item' } as never)).toBeUndefined()
-    expect(BlockListStatic({ element, children: 'Item' } as never)).toBeUndefined()
+    expect(renderList(BlockListStatic, element)).toContain('<ul')
+    expect(renderList(BlockListStatic, element)).toContain('<li>Item</li>')
     expect(renderList(BlockList, orderedElement)).toContain('<ol')
     expect(renderList(BlockListStatic, orderedElement)).toContain('<ol')
   })

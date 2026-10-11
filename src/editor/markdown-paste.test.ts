@@ -424,3 +424,34 @@ describe('Markdown paste audit', () => {
     expect(editor.insertNodes).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ type: 'h1' })]), expect.anything())
   })
 })
+
+describe('Browser audit paste regressions', () => {
+  it('B24: mid-paragraph plain text paste joins text without splitting blocks', async () => {
+    const { createPlateEditor } = await import('platejs/react')
+    const editor = createPlateEditor({ value: [{ id: 'p', type: 'p', children: [{ text: 'Hello world' }] }] })
+    editor.tf.select({ path: [0, 0], offset: 6 })
+    await handleMarkdownPaste(pasteEvent('brave '), editor, undefined, { claimPlainText: true })
+    expect(editor.children).toHaveLength(1)
+    expect(editor.api.string([0])).toBe('Hello brave world')
+  })
+  it('B36: inline Markdown pasted in an empty callout stays inside the callout', async () => {
+    const { createPlateEditor } = await import('platejs/react')
+    const { BaseCalloutPlugin } = await import('@platejs/callout')
+    const editor = createPlateEditor({ plugins: [BaseCalloutPlugin], value: [{ id: 'callout', type: 'callout', children: [{ type: 'p', children: [{ text: '' }] }] }] })
+    editor.tf.select({ path: [0, 0, 0], offset: 0 })
+    await handleMarkdownPaste(pasteEvent('**Inside**'), editor, undefined, { claimPlainText: true })
+    expect(editor.children).toHaveLength(1)
+    expect(editor.children[0].type).toBe('callout')
+    expect(editor.api.string([0])).toBe('Inside')
+  })
+  it('B07: TSV expands a table and distributes cells as a rectangle', async () => {
+    const { createPlateEditor } = await import('platejs/react')
+    const { TablePlugin, TableRowPlugin, TableCellPlugin } = await import('@platejs/table/react')
+    const editor = createPlateEditor({ plugins: [TablePlugin, TableRowPlugin, TableCellPlugin], value: [{ id: 'table', type: 'table', children: [{ type: 'tr', children: [{ type: 'td', children: [{ type: 'p', children: [{ text: '' }] }] }] }] }] })
+    editor.tf.select({ path: [0, 0, 0, 0, 0], offset: 0 })
+    await handleMarkdownPaste(pasteEvent('A\tB\tC\nD\tE\tF\nG\tH\tI'), editor)
+    const rows = editor.children[0].children as any[]
+    expect(rows.map(row => row.children.map((cell: any) => editor.api.string(editor.api.findPath(cell))))).toEqual([['A','B','C'], ['D','E','F'], ['G','H','I']])
+    expect(editor.children).toHaveLength(1)
+  })
+})

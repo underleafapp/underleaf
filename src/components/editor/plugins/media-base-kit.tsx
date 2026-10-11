@@ -1,3 +1,4 @@
+import { htmlImageProperties } from '@/editor/html-node-properties';
 import { BaseCaptionPlugin } from '@platejs/caption';
 import {
   BaseAudioPlugin,
@@ -16,7 +17,7 @@ import { VideoElementStatic } from '@/components/ui/media-video-node-static';
 import { MediaEmbedElementStatic } from '@/components/ui/media-embed-node-static';
 
 export const BaseMediaKit = [
-  BaseImagePlugin.withComponent(ImageElementStatic),
+  BaseImagePlugin.configure({ parsers: { html: { deserializer: { parse: ({ element }) => htmlImageProperties(element) } } } }).withComponent(ImageElementStatic),
   BaseVideoPlugin.withComponent(VideoElementStatic),
   BaseAudioPlugin.withComponent(AudioElementStatic),
   BaseFilePlugin.withComponent(FileElementStatic),

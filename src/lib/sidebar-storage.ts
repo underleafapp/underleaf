@@ -17,7 +17,8 @@ export const DEFAULT_SIDEBAR_WIDTH = 260
 export const MIN_SIDEBAR_WIDTH = 220
 export const MAX_SIDEBAR_WIDTH = 420
 
-export const DEFAULT_WORKSPACE_WIDTH = 512
+export const DEFAULT_WORKSPACE_WIDTH = 400
+export const DEFAULT_LEFT_WORKSPACE_WIDTH = 340
 export const MIN_WORKSPACE_WIDTH = 340
 export const MAX_WORKSPACE_WIDTH = 1200
 
@@ -240,7 +241,7 @@ type WidthSetting = { key: WidthStorageKey; fallback: number; min: number; max: 
 const WIDTH_SETTINGS = {
   sidebar: { key: "sidebarWidth", fallback: DEFAULT_SIDEBAR_WIDTH, min: MIN_SIDEBAR_WIDTH, max: MAX_SIDEBAR_WIDTH },
   workspace: { key: "workspaceWidth", fallback: DEFAULT_WORKSPACE_WIDTH, min: MIN_WORKSPACE_WIDTH, max: MAX_WORKSPACE_WIDTH },
-  leftWorkspace: { key: "leftWorkspaceWidth", fallback: DEFAULT_WORKSPACE_WIDTH, min: MIN_WORKSPACE_WIDTH, max: MAX_WORKSPACE_WIDTH },
+  leftWorkspace: { key: "leftWorkspaceWidth", fallback: DEFAULT_LEFT_WORKSPACE_WIDTH, min: MIN_WORKSPACE_WIDTH, max: MAX_WORKSPACE_WIDTH },
 } as const satisfies Record<string, WidthSetting>
 
 function normalizeWidth(width: number, setting: WidthSetting): number {

@@ -31,6 +31,8 @@ import {
 import {
   codeBlockLanguages,
   getCodeBlockLanguageLabel,
+  matchesCodeLanguage,
+  normalizeCodeLanguage,
 } from '@/components/ui/code-block-languages';
 import { CodeCopyButton } from './code-copy-button';
 import { cn } from '@/lib/utils';
@@ -130,15 +132,14 @@ function CodeBlockCombobox({
   const element = useElement<TCodeBlockElement>();
   // Code blocks without an explicit language use the plugin's auto-detection
   // default. Keep the control in sync with that effective language.
-  const value = codeBlockLanguage(element.lang);
+  const value = normalizeCodeLanguage(codeBlockLanguage(element.lang));
   const [searchValue, setSearchValue] = React.useState('');
 
   const items = React.useMemo(
     () =>
       codeBlockLanguages.filter(
         (language) =>
-          !searchValue ||
-          language.label.toLowerCase().includes(searchValue.toLowerCase())
+          matchesCodeLanguage(language, searchValue)
       ),
     [searchValue]
   );

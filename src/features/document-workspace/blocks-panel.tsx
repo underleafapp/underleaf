@@ -7,6 +7,7 @@ import { useEditorSelector, type PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 
 import { scrollToBlock } from "@/components/editor-blocks-nav"
+import { insertDroppedFiles } from "@/components/editor/plugins/dnd-kit"
 import { firstNodeString, nodeId } from "@/editor/document/node-utils"
 import { useDocumentStore } from "@/editor/document/store"
 import { cn } from "@/lib/utils"
@@ -25,6 +26,14 @@ function selectedTopLevelBlockId(nodes: Value, selection: PlateEditor["selection
 function cardMatchesQuery(card: BlockCardData, query: string): boolean {
   return [card.name, card.type, card.typeLabel, card.description]
     .some((value) => value.toLowerCase().includes(query))
+}
+
+function hasFilePayload(dataTransfer: DataTransfer): boolean {
+  const types = dataTransfer.types ? Array.from(dataTransfer.types) : []
+  const items = dataTransfer.items ? Array.from(dataTransfer.items) : []
+  return types.includes("Files")
+    || items.some((item) => item.kind === "file")
+    || (dataTransfer.files?.length ?? 0) > 0
 }
 
 export function calculateDestinationIndex(
@@ -161,7 +170,7 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
   }, [isMutationLocked])
 
   const handleDragOver = useCallback((event: DragEvent<HTMLDivElement>, index: number) => {
-    if (isMutationLocked) return
+    if (isMutationLocked || hasFilePayload(event.dataTransfer)) return
     event.preventDefault()
     event.dataTransfer.dropEffect = "move"
 
@@ -186,6 +195,17 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
 
   const handleDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
+
+    if (hasFilePayload(event.dataTransfer)) {
+      event.stopPropagation()
+      clearDragState()
+      if (!isMutationLocked) {
+        const files = Array.from(event.dataTransfer.files)
+        if (files.length > 0) insertDroppedFiles(editor, files)
+      }
+      return
+    }
+
     if (isMutationLocked || draggedIndex === null || !dropTarget) {
       clearDragState()
       return
@@ -205,6 +225,11 @@ export const BlocksPanelStatic = memo(function BlocksPanelStatic({
     <div
       className={cn("flex h-full w-full flex-col overflow-hidden bg-transparent select-none", className)}
       onDragOver={(e) => {
+        if (hasFilePayload(e.dataTransfer)) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = isMutationLocked ? "none" : "copy"
+          return
+        }
         if (draggedIndex !== null) e.preventDefault()
       }}
       onDrop={handleDrop}

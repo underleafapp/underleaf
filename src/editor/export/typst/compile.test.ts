@@ -207,3 +207,55 @@ it("compiles ragged rows with rowspans at their original coordinates", async () 
   expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
   expect(pdfHasMagic(outcome.pdf)).toBe(true)
 }, 120_000)
+
+it('B06/B16/B17/B22/B27/B31–B33/B50: repaired audit fixtures compile with the real Typst engine', async () => {
+  const p = (text = '') => ({ type: 'p', children: [{ text }] })
+  const value = [
+    { id: 'tagged', type: 'equation', texExpression: String.raw`\begin{aligned}x&=1\\y&=2\end{aligned}\tag{QA}`, caption: 'Tagged equation', children: [{ text: '' }] },
+    { id: 'refs', type: 'p', children: [{ type: 'footnoteReference', identifier: '1', children: [{ text: '' }] }, { text: ' and ' }, { type: 'footnoteReference', identifier: '1', children: [{ text: '' }] }] },
+    { id: 'def', type: 'footnoteDefinition', identifier: '1', children: [p('Shared note')] },
+    { id: 'table', type: 'table', colSizes: [undefined, undefined, 474], children: [
+      { type: 'tr', size: 195, children: [{ type: 'td', colspan: 2, rowspan: 2, background: 'rgba(0, 128, 255, 0.5)', borders: { top: { size: 3, color: 'red' } }, children: [p()] }, { type: 'td', children: [p('Third')] }] },
+      { type: 'tr', children: [{ type: 'td', borders: { top: { size: 0 }, right: { size: 0 }, bottom: { size: 0 }, left: { size: 0 } }, children: [p('No borders')] }] },
+    ] },
+  ]
+  const { source } = plateToTypst(value as any)
+  const outcome = await compileWithRealTypst(source)
+  expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
+  expect(pdfHasMagic(outcome.pdf)).toBe(true)
+}, 120_000)
+
+it('B12: a tall portrait compiles within a single printable page', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const data = new Uint8Array(await readFile(`${process.cwd()}/docs/editor-browser-audit/evidence/fixtures/portrait.png`))
+  const { source } = plateToTypst([{ id: 'portrait', type: 'img', children: [{ text: '' }] }], { assets: new Map([['portrait', { id: 'portrait', ext: 'png' }]]) })
+  const outcome = await compileWithRealTypst(source, [{ path: '/images/portrait.png', data }])
+  expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
+  expect(pdfHasMagic(outcome.pdf)).toBe(true)
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const pdf = await getDocument({ data: new Uint8Array(outcome.pdf!), useSystemFonts: true, disableFontFace: true }).promise
+  expect(pdf.numPages).toBe(1)
+  await pdf.destroy()
+}, 120_000)
+
+it('B73/B74: extreme charts and nested syntax compile without losing source text', async () => {
+  const { source } = plateToTypst([
+    { id: 'extreme', type: 'barchart', labels: ['Max', 'Min'], datasets: [{ data: [1.7e308, -1.7e308] }], children: [{ text: '' }] },
+    { id: 'nested-code', type: 'code_block', lang: 'js', children: [{ type: 'code_line', children: [{ type: 'code_syntax', children: [{ text: 'const' }] }, { text: ' sample = 42;' }] }] },
+  ] as any)
+  expect(source).not.toMatch(/NaN|Infinity/)
+  const outcome = await compileWithRealTypst(source)
+  expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
+  expect(pdfHasMagic(outcome.pdf)).toBe(true)
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const pdf = await getDocument({ data: new Uint8Array(outcome.pdf!), useSystemFonts: true, disableFontFace: true }).promise
+  const texts: string[] = []
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i)
+    const content = await page.getTextContent()
+    texts.push(...content.items.map(item => 'str' in item ? item.str : ''))
+  }
+  expect(texts.join(' ')).toContain('const')
+  expect(texts.join(' ')).not.toMatch(/NaN|Infinity/)
+  await pdf.destroy()
+}, 120_000)

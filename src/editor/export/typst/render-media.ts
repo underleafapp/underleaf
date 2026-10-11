@@ -4,8 +4,12 @@ import type { ImageNode } from "./node-types"
 import type { TypstRenderContext } from "./types"
 import { typstWriter } from "./typst-writer"
 
-function renderFigureImage(path: string, width: string, caption: string, align: unknown): string {
-  const image = `#image("${typstWriter.mediaPath(path)}", width: ${width})`
+function renderFigureImage(path: string, width: string, caption: string, align: unknown, ctx: TypstRenderContext): string {
+  const paper = ctx.options.publishing?.paperSize?.toLowerCase() ?? 'a4'
+  const height = ({ a3: 420, a4: 297, a5: 210, letter: 279.4, legal: 355.6, tabloid: 431.8 } as Record<string, number>)[paper] ?? 297
+  const margin = ctx.options.publishing?.margin === 'compact' ? 15 : ctx.options.publishing?.margin === 'wide' ? 30 : 25
+  const maximum = Math.max(50, height - margin * 2 - (caption ? 20 : 5))
+  const image = `#context { let pic = image("${typstWriter.mediaPath(path)}", width: ${width}); if measure(pic).height > ${maximum}mm { image("${typstWriter.mediaPath(path)}", width: ${width}, height: ${maximum}mm, fit: "contain") } else { pic } }`
   const body = caption
     ? `#figure(\n  ${image.slice(1)},\n  caption: [${caption}],\n  supplement: [Figure],\n)`
     : image
@@ -22,7 +26,7 @@ export function renderImage(node: TElement, ctx: TypstRenderContext): string {
   const path = asset ? `/images/${asset.id}.${asset.ext}` : safeUrl
   if (!path) return visibleFallback(node, ctx, "Image unavailable")
   if (hasConfiguredValue(record.width) && typstWriter.length(record.width) === "100%") addDiagnostic(ctx, "Invalid image width was ignored.")
-  return renderFigureImage(path, typstWriter.length(record.width), captionText(record.caption, ctx), record.align)
+  return renderFigureImage(path, typstWriter.length(typeof record.width === 'number' ? `${record.width * 0.75}pt` : record.width), captionText(record.caption, ctx), record.align, ctx)
 }
 
 export function renderPreparedImage(node: TElement, ctx: TypstRenderContext, kind: string): string {
@@ -31,7 +35,7 @@ export function renderPreparedImage(node: TElement, ctx: TypstRenderContext, kin
   const asset = nodeId ? ctx.assets?.get(nodeId) : undefined
   if (asset) {
     if (hasConfiguredValue(record.width) && typstWriter.length(record.width) === "100%") addDiagnostic(ctx, `Invalid ${kind.toLowerCase()} width was ignored.`)
-    return renderFigureImage(`/images/${asset.id}.${asset.ext}`, typstWriter.length(record.width), captionText(record.caption, ctx), record.align)
+    return renderFigureImage(`/images/${asset.id}.${asset.ext}`, typstWriter.length(typeof record.width === 'number' ? `${record.width * 0.75}pt` : record.width), captionText(record.caption, ctx), record.align, ctx)
   }
   const source = typeof record.source === "string" ? record.source.trim() : ""
   if (kind === "Mermaid" && source) {

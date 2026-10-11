@@ -1,5 +1,12 @@
 export type MermaidTheme = "default" | "neutral" | "forest" | "dark"
 
+export const MERMAID_THEME_OPTIONS: { id: MermaidTheme; label: string }[] = [
+  { id: "default", label: "Default" },
+  { id: "neutral", label: "Neutral" },
+  { id: "forest", label: "Forest" },
+  { id: "dark", label: "Dark" },
+]
+
 export interface MermaidRenderResult {
   svg: string
   viewBox: { width: number; height: number } | null
@@ -15,7 +22,7 @@ export class MermaidRenderError extends Error {
   }
 }
 
-const VALID_THEMES: MermaidTheme[] = ["default", "neutral", "forest", "dark"]
+const VALID_THEMES = MERMAID_THEME_OPTIONS.map(({ id }) => id)
 
 export function isMermaidTheme(value: unknown): value is MermaidTheme {
   return typeof value === "string" && (VALID_THEMES as string[]).includes(value)
@@ -84,6 +91,7 @@ async function ensureTheme(mermaid: MermaidModule, theme: MermaidTheme): Promise
     // <foreignObject>: browsers handle both, but Typst's SVG renderer (usvg)
     // drops foreignObject content, which made every label vanish from the PDF.
     htmlLabels: false,
+    suppressErrorRendering: true,
   })
   initializedTheme = theme
 }
@@ -98,10 +106,13 @@ export function renderMermaid(source: string, theme?: unknown): Promise<MermaidR
 
   return enqueue(async () => {
     const mermaid = await loadMermaid()
+    const container = document.createElement('div')
+    container.style.cssText = 'position:absolute;left:-100000px;top:0'
+    document.body.append(container)
     try {
       await ensureTheme(mermaid, safeTheme)
       const id = `mermaid-${crypto.randomUUID().replace(/-/g, "")}`
-      const { svg } = await mermaid.render(id, text)
+      const { svg } = await mermaid.render(id, text, container)
       if (!svg || !svg.trim()) {
         throw new MermaidRenderError("Diagram renderer returned no SVG output")
       }
@@ -110,6 +121,8 @@ export function renderMermaid(source: string, theme?: unknown): Promise<MermaidR
       if (err instanceof MermaidRenderError) throw err
       const message = err instanceof Error ? err.message : String(err)
       throw new MermaidRenderError(message)
+    } finally {
+      container.remove()
     }
   })
 }

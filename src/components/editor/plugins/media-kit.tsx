@@ -1,3 +1,4 @@
+import { htmlImageProperties } from '@/editor/html-node-properties';
 'use client';
 
 import { CaptionPlugin } from '@platejs/caption/react';
@@ -27,6 +28,7 @@ const PlaceholderElement = lazyEditorElement(async () => {
 
 export const MediaKit = [
   ImagePlugin.configure({
+    parsers: { html: { deserializer: { parse: ({ element }) => htmlImageProperties(element) } } },
     options: { disableUploadInsert: true },
     render: { afterEditable: MediaPreviewDialog, node: ImageElement },
   }),

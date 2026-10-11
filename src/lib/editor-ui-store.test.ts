@@ -11,10 +11,10 @@ describe("editor workspace state", () => {
     useEditorUIStore.setState({ workspacePanels: defaultPanels() })
   })
 
-  it("defaults to left panel with agent, middle panel with editor and right sidebar with preview", () => {
+  it("defaults to blocks on the left, editor and agent in the middle, and preview on the right", () => {
     expect(useEditorUIStore.getState().workspacePanels).toEqual([
-      { id: "left", tabs: ["agent"], activeTab: "agent" },
-      { id: "middle", tabs: ["editor"], activeTab: "editor" },
+      { id: "left", tabs: ["blocks"], activeTab: "blocks" },
+      { id: "middle", tabs: ["editor", "agent"], activeTab: "editor" },
       { id: "right-sidebar", tabs: ["preview"], activeTab: "preview" },
     ])
     expect(useEditorUIStore.getState().leftPanelOpen).toBe(true)
@@ -22,14 +22,14 @@ describe("editor workspace state", () => {
   })
 
   it("adds a new view exclusively by removing it from the other panel", () => {
-    // Agent is in left panel. If we add agent to right-sidebar, it moves from left to right-sidebar.
+    // Agent is in the middle panel. If we add it to right-sidebar, it moves there.
     useEditorUIStore.getState().addWorkspaceTab("right-sidebar", "agent")
 
     const panels = useEditorUIStore.getState().workspacePanels
-    const left = panels.find((p) => p.id === "left")
+    const middle = panels.find((p) => p.id === "middle")
     const right = panels.find((p) => p.id === "right-sidebar")
 
-    expect(left?.tabs).not.toContain("agent")
+    expect(middle?.tabs).not.toContain("agent")
     expect(right?.tabs).toContain("agent")
     expect(right?.activeTab).toBe("agent")
   })
@@ -61,6 +61,7 @@ describe("editor workspace state", () => {
 
   it("removes tab and keeps empty panel in store for empty state", () => {
     useEditorUIStore.getState().removeWorkspaceTab("middle", "editor")
+    useEditorUIStore.getState().removeWorkspaceTab("middle", "agent")
 
     const middle = useEditorUIStore.getState().workspacePanels.find((p) => p.id === "middle")
     expect(middle).toBeDefined()

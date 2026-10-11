@@ -63,7 +63,7 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
             role="button"
           >
             {texExpression.length > 0 ? (
-              <span ref={katexRef} />
+              <span ref={katexRef} className="block min-w-0 w-full [&_.katex-display]:w-full [&_.katex-display]:overflow-x-auto" />
             ) : (
               <div className="flex h-7 w-full items-center gap-2 whitespace-nowrap text-muted-foreground text-sm">
                 <RadicalIcon className="size-6 text-muted-foreground/80" />

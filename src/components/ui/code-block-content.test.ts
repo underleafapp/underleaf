@@ -22,3 +22,9 @@ describe("codeBlockContent", () => {
     expect(codeBlockLanguage("  typescript  ")).toBe("typescript")
   })
 })
+
+import { codeBlockLanguages, getCodeBlockLanguageLabel, matchesCodeLanguage } from './code-block-languages'
+it.each([['js', 'JavaScript'], ['ts', 'TypeScript'], ['py', 'Python'], ['yml', 'YAML']])('B75: language alias %s is discoverable and labeled %s', (alias, label) => {
+  expect(getCodeBlockLanguageLabel(alias)).toBe(label)
+  expect(codeBlockLanguages.filter(language => matchesCodeLanguage(language, alias)).map(language => language.label)).toContain(label)
+})

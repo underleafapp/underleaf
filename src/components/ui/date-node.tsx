@@ -69,6 +69,7 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
                       { date: formatDateValue(date), rawDate: undefined },
                       { at: element }
                     );
+                    setOpen(false);
                   }}
                   mode="single"
                   initialFocus

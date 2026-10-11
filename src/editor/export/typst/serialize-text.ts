@@ -64,6 +64,15 @@ function wrapMark(mark: keyof Marks, inner: string): string {
 
 const MARK_ORDER = ["bold", "italic", "underline", "strikethrough", "highlight", "subscript", "superscript", "kbd"] as const
 
+function footnoteReference(identifier: string, content: string, ctx: TypstRenderContext): string {
+  if (!identifier || !ctx.footnoteLabels) return `#footnote[${content}]`
+  const existing = ctx.footnoteLabels.get(identifier)
+  if (existing) return `#footnote(<${existing}>)`
+  const label = `underleaf-note-${ctx.footnoteLabels.size + 1}`
+  ctx.footnoteLabels.set(identifier, label)
+  return `#footnote[${content}] <${label}>`
+}
+
 function safeTextSize(value: unknown): string | undefined {
   if (typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 200) return `${value}pt`
   if (typeof value !== "string") return undefined
@@ -163,7 +172,7 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
         } else if (definition === undefined) {
           ctx.diagnostics.push({ severity: "warning", message: `Footnote reference ${identifier} has no definition.` })
         }
-        out += `#footnote[${inner || typstWriter.text(identifier) || "Missing footnote"}]`
+        out += footnoteReference(identifier, inner || typstWriter.text(identifier) || "Missing footnote", ctx)
         break
       }
       case "footnoteReference": {
@@ -174,7 +183,7 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
         } else if (definition === undefined) {
           ctx.diagnostics.push({ severity: "warning", message: `Footnote reference ${identifier} has no definition.` })
         }
-        out += `#footnote[${definition || typstWriter.text(identifier) || "Missing footnote"}]`
+        out += footnoteReference(identifier, definition || typstWriter.text(identifier) || "Missing footnote", ctx)
         break
       }
       case "footnoteInput": {

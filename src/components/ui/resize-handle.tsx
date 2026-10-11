@@ -9,6 +9,7 @@ import {
   Resizable as ResizablePrimitive,
   useResizeHandle,
   useResizeHandleState,
+  useResizableValue,
 } from '@platejs/resizable';
 import { cva } from 'class-variance-authority';
 
@@ -40,6 +41,8 @@ const resizeHandleVariants = cva('absolute z-40', {
   },
 });
 
+const ResizeOptionsContext = React.createContext({ align: 'center', minWidth: 92, maxWidth: '100%' as number | string });
+
 export function ResizeHandle({
   className,
   options,
@@ -48,6 +51,23 @@ export function ResizeHandle({
   VariantProps<typeof resizeHandleVariants>) {
   const state = useResizeHandleState(options ?? {});
   const resizeHandle = useResizeHandle(state);
+  const width = useResizableValue('width');
+  const limits = React.useContext(ResizeOptionsContext);
+  const align = limits.align;
+  const handleRef = React.useRef<HTMLDivElement>(null);
+  const [bounds, setBounds] = React.useState({ width: 92, maximum: 1200 });
+  React.useEffect(() => {
+    const box = handleRef.current?.parentElement;
+    if (!box) return;
+    const measure = () => {
+      const parentWidth = box.parentElement?.clientWidth || 1200;
+      setBounds({ width: Math.round(box.getBoundingClientRect().width), maximum: typeof limits.maxWidth === 'number' ? Math.min(parentWidth, limits.maxWidth) : parentWidth });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [limits.maxWidth]);
 
   if (state.readOnly) return null;
 
@@ -60,6 +80,29 @@ export function ResizeHandle({
       data-resizing={state.isResizing}
       {...resizeHandle.props}
       {...props}
+      ref={handleRef}
+      role="slider"
+      tabIndex={0}
+      aria-label={`Resize media ${state.direction}`}
+      aria-orientation={state.isHorizontal ? 'horizontal' : 'vertical'}
+      aria-valuemin={Math.min(limits.minWidth, bounds.maximum)}
+      aria-valuemax={bounds.maximum}
+      aria-valuenow={typeof width === 'number' ? width : bounds.width}
+      onKeyDown={(event) => {
+        props.onKeyDown?.(event);
+        if (event.defaultPrevented) return;
+        const keys = state.isHorizontal ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+        if (!keys.includes(event.key) && event.key !== 'Home' && event.key !== 'End') return;
+        event.preventDefault();
+        const box = event.currentTarget.parentElement;
+        const current = box?.getBoundingClientRect()[state.isHorizontal ? 'width' : 'height'] ?? 92;
+        const maximum = bounds.maximum;
+        const minimum = Math.min(limits.minWidth, maximum);
+        const next = event.key === 'Home' ? minimum : event.key === 'End' ? maximum
+          : current + (event.key === keys[0] ? -1 : 1) * (event.shiftKey ? 1 : 10);
+        const delta = (Math.max(minimum, Math.min(maximum, next)) - current) / (state.isHorizontal && align === 'center' ? 2 : 1);
+        state.onResize({ initialSize: current, delta: ['left', 'top'].includes(state.direction) ? -delta : delta, direction: state.direction, finished: true });
+      }}
     />
   );
 }
@@ -81,9 +124,11 @@ export function Resizable({
 }: React.ComponentProps<typeof ResizablePrimitive> &
   VariantProps<typeof resizableVariants>) {
   return (
+    <ResizeOptionsContext value={{ align: props.options?.align ?? align ?? 'center', minWidth: typeof props.options?.minWidth === 'number' ? props.options.minWidth : 92, maxWidth: props.options?.maxWidth ?? '100%' }}>
     <ResizablePrimitive
       {...props}
       className={cn(resizableVariants({ align }), className)}
     />
+    </ResizeOptionsContext>
   );
 }

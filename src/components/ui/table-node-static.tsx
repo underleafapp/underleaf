@@ -1,3 +1,4 @@
+import { cellBorderStyles } from '@/editor/html-node-properties';
 import * as React from 'react';
 
 import type { TTableCellElement, TTableElement } from 'platejs';
@@ -21,7 +22,7 @@ export function TableElementStatic({
     <SlateElement
       {...props}
       className="overflow-x-auto py-5"
-      style={{ paddingLeft: marginLeft }}
+      style={{ paddingLeft: marginLeft, overflowX: 'auto', maxWidth: '100%' }}
     >
       <div className="group/table relative w-fit">
         <table
@@ -38,7 +39,7 @@ export function TableElementStatic({
 
 export function TableRowElementStatic(props: SlateElementProps) {
   return (
-    <SlateElement {...props} as="tr" className="h-full">
+    <SlateElement {...props} as="tr" className="h-full" style={{ height: typeof props.element.size === 'number' ? props.element.size : undefined }}>
       {props.children}
     </SlateElement>
   );
@@ -76,6 +77,9 @@ export function TableCellElementStatic({
       )}
       style={
         {
+          ...cellBorderStyles(element.borders),
+          textAlign: element.align as React.CSSProperties['textAlign'],
+          backgroundColor: element.background,
           '--cellBackground': element.background,
           maxWidth: width || 240,
           minWidth: width || 120,

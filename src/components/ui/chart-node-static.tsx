@@ -9,15 +9,13 @@ export function ChartElementStatic({
   element,
   ...props
 }: SlateElementProps) {
-  const title = typeof element.title === 'string' ? element.title : '';
   const { labels, datasets } = readChartData(element);
   const caption = typeof element.caption === 'string' ? element.caption : '';
 
   return (
     <SlateElement className={cn('my-4', className)} element={element} {...props}>
       <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
-        {title && <p className="mb-2 text-sm font-semibold text-foreground">{title}</p>}
-        <ChartPreview labels={labels} datasets={datasets} />
+        <ChartPreview labels={labels} datasets={datasets} showValues={element.showValues === true || element.showValueLabels === true} barRadius={typeof (element.barRadius ?? element.barRoundness) === 'number' ? Number(element.barRadius ?? element.barRoundness) : undefined} />
         {caption && (
           <p className="mt-2 text-center text-xs text-muted-foreground italic">{caption}</p>
         )}

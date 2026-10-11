@@ -38,6 +38,7 @@ function PopoverTrigger({
     <PopoverPrimitive.Trigger
       data-slot="popover-trigger"
       render={render}
+      nativeButton={render && typeof render.type === 'string' ? render.type === 'button' : undefined}
       {...props}
     >
       {asChild ? undefined : children}

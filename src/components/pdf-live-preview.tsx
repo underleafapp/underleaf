@@ -30,15 +30,17 @@ export interface PdfLivePreviewProps {
   sidebarSurface?: boolean
   /** Hidden preview tabs keep their rendered result without recompiling. */
   active?: boolean
+  onShowEditor?: () => void
 }
 
-export function PdfLivePreview({ editor, className, sidebarSurface = false, active = true }: PdfLivePreviewProps) {
+export function PdfLivePreview({ editor, className, sidebarSurface = false, active = true, onShowEditor }: PdfLivePreviewProps) {
   const title = useDocumentStore((s) => s.title) || "Untitled document"
   const publishing = useDocumentStore((s) => s.publishing)
   const variables = useDocumentStore((s) => s.variables)
   const globalRevision = useDocumentStore((s) => s.globalRevision)
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads))
   const [pdfUrl, setPdfUrl] = React.useState<string | null>(null)
+  const [errorBlockId, setErrorBlockId] = React.useState<string | undefined>();
   const [errorText, setErrorText] = React.useState<string | null>(null)
   const [scale, setScale] = React.useState(0.9)
   const firstCompileRef = React.useRef(true)
@@ -74,6 +76,7 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
     const requestSequence = ++requestSequenceRef.current
     const trace = createPreviewPerformance(requestSequence)
     setErrorText(null)
+    setErrorBlockId(undefined)
     // Compile immediately on first display, then wait for a quiet editing
     // window. The previous schedule was based on the prior compile start,
     // which could leave the preview stale for several seconds after typing.
@@ -102,9 +105,9 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
           if (!mounted || controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return
           if (activePreviewTraceRef.current === trace) activePreviewTraceRef.current = null
           clearPreviewPerformance(trace)
-          setErrorText(error instanceof CompileError && (error.kind === "validation" || error.kind === "typst")
-            ? "Check the document content and try again."
-            : "The PDF could not be generated. Please try again.")
+          const diagnostic = error instanceof CompileError ? error.diagnostics.find(item => item.severity === 'error') : undefined
+          setErrorText(diagnostic?.message || (error instanceof CompileError ? error.details || error.message : 'The PDF could not be generated. Please try again.'))
+          setErrorBlockId(diagnostic?.blockId)
         }
       })()
     }, delay)
@@ -125,7 +128,14 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
 
   return (
     <div className={cn("flex h-full flex-col bg-muted/40", sidebarSurface && "bg-transparent", className)}>
-      {errorText && <div className="flex items-start gap-2 bg-destructive/10 px-3 py-2 text-xs text-destructive"><WarningCircleIcon className="mt-0.5 size-4 shrink-0" /><div className="min-w-0 flex-1"><p className="font-semibold">Typst compilation failed</p><p className="break-words font-mono text-[11px] opacity-90">{errorText}</p></div></div>}
+      {errorText && <div className="flex items-start gap-2 bg-destructive/10 px-3 py-2 text-xs text-destructive"><WarningCircleIcon className="mt-0.5 size-4 shrink-0" /><div className="min-w-0 flex-1"><p className="font-semibold">Typst compilation failed</p><p className="break-words font-mono text-[11px] opacity-90">{errorText}</p>{errorBlockId && <button type="button" className="mt-1 underline" onClick={() => {
+        onShowEditor?.();
+        const entry = editor.api.node({ at: [], match: node => node.id === errorBlockId });
+        if (entry) editor.tf.select(editor.api.start(entry[1]));
+        const scroll = () => Array.from(document.querySelectorAll<HTMLElement>('[data-block-id]')).find(node => node.dataset.blockId === errorBlockId)?.scrollIntoView({ block: 'center' });
+        scroll();
+        if (onShowEditor) requestAnimationFrame(scroll);
+      }}>Show affected block</button>}</div></div>}
       <div className="min-h-0 flex-1 overflow-auto p-4">
         {pdfUrl ? (
           <PdfViewer pdfUrl={pdfUrl} scale={scale} onScaleChange={setScale} onDocumentReady={handleDocumentReady} renderTextLayer={false} renderAnnotationLayer={false} />

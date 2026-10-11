@@ -11,8 +11,8 @@ export interface WorkspacePanel {
 }
 
 export const DEFAULT_WORKSPACE_PANELS: readonly WorkspacePanel[] = [
-  { id: "left", tabs: ["agent"], activeTab: "agent" },
-  { id: "middle", tabs: ["editor"], activeTab: "editor" },
+  { id: "left", tabs: ["blocks"], activeTab: "blocks" },
+  { id: "middle", tabs: ["editor", "agent"], activeTab: "editor" },
   { id: "right-sidebar", tabs: ["preview"], activeTab: "preview" },
 ]
 
@@ -72,20 +72,20 @@ function normalizeWorkspacePanels(value: unknown): WorkspacePanel[] | null {
   let rightPanel = rawPanels.find((p) => p.id === "right-sidebar")
 
   if (!leftPanel) {
-    const defaultLeftTabs: WorkspaceView[] = (["agent"] as WorkspaceView[]).filter((t) => !usedViews.has(t))
+    const defaultLeftTabs: WorkspaceView[] = (["blocks"] as WorkspaceView[]).filter((t) => !usedViews.has(t))
     leftPanel = {
       id: "left",
       tabs: defaultLeftTabs,
-      activeTab: defaultLeftTabs[0] ?? "agent",
+      activeTab: defaultLeftTabs[0] ?? "blocks",
     }
   }
-  if (leftPanel.tabs.length === 0 && !middlePanel?.tabs.includes("agent") && !rightPanel?.tabs.includes("agent")) {
-    leftPanel.tabs = ["agent"]
-    leftPanel.activeTab = "agent"
+  if (leftPanel.tabs.length === 0 && !middlePanel?.tabs.includes("blocks") && !rightPanel?.tabs.includes("blocks")) {
+    leftPanel.tabs = ["blocks"]
+    leftPanel.activeTab = "blocks"
   }
 
   if (!middlePanel) {
-    const defaultMiddleTabs: WorkspaceView[] = (["editor"] as WorkspaceView[]).filter((t) => !usedViews.has(t) && !leftPanel!.tabs.includes(t))
+    const defaultMiddleTabs: WorkspaceView[] = (["editor", "agent"] as WorkspaceView[]).filter((t) => !usedViews.has(t) && !leftPanel!.tabs.includes(t))
     middlePanel = {
       id: "middle",
       tabs: defaultMiddleTabs,
@@ -95,6 +95,9 @@ function normalizeWorkspacePanels(value: unknown): WorkspacePanel[] | null {
   if (middlePanel.tabs.length === 0 && !leftPanel?.tabs.includes("editor") && !rightPanel?.tabs.includes("editor")) {
     middlePanel.tabs = ["editor"]
     middlePanel.activeTab = "editor"
+  }
+  if (!leftPanel.tabs.includes("agent") && !middlePanel.tabs.includes("agent") && !rightPanel?.tabs.includes("agent")) {
+    middlePanel.tabs = [...middlePanel.tabs, "agent"]
   }
 
   if (!rightPanel) {

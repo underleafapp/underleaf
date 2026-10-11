@@ -127,7 +127,7 @@ const chartCard: CardBuilder = (node) => {
 const mediaCard: CardBuilder = (node) => {
   const caption = firstNodeString(node, ["caption", "name", "alt"])
   const url = firstNodeString(node, ["url", "src"])
-  return card(caption ? `Image: ${caption}` : "Image", "IMAGE", ImageIcon, url || caption || "Image attachment", "sky", url)
+  return card(caption ? `Image: ${caption}` : "Image", "IMAGE", ImageIcon, caption || "Image attachment", "sky", url)
 }
 
 const CARD_BUILDERS: Readonly<Record<string, CardBuilder>> = {

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { render, act, screen } from "@testing-library/react"
+import { render, act, screen, fireEvent } from "@testing-library/react"
 
 const mockRefreshUser = vi.fn()
 
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: (options: any) => ({ options }),
-  Outlet: () => null,
+  Outlet: () => <input data-testid="route-state" defaultValue="initial" />,
   useNavigate: () => vi.fn(),
 }))
 
@@ -153,4 +153,16 @@ describe("__root CheckoutHandler", () => {
 
     expect(window.location.search).not.toContain("checkout")
   })
+})
+
+
+it('B01: deferred shell providers preserve the mounted route and its input state', async () => {
+  render(<RootLayout />)
+  fireEvent.change(screen.getByTestId('route-state'), { target: { value: 'unsaved editor state' } })
+  await act(async () => {
+    window.dispatchEvent(new Event('underleaf:command-menu-open'))
+    window.dispatchEvent(new Event('underleaf:analytics-consent'))
+    await vi.dynamicImportSettled()
+  })
+  expect(screen.getByTestId('route-state')).toHaveValue('unsaved editor state')
 })

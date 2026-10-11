@@ -1,9 +1,12 @@
 'use client';
 
+import { useBlockAnchor } from '@/editor/use-block-anchor';
+import { CompactDocumentWorkspace, useCompactWorkspace } from '@/components/compact-document-workspace';
 import { reloadRemoteDocument } from '@/editor/document/reload-remote-document';
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
+import { createPortal } from 'react-dom';
 
 import { Plate, useEditorSelector } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
@@ -68,6 +71,9 @@ export interface DocumentEditorPageProps {
   /** Called when persistence resolves a temporary/native draft id. */
   onDraftIdChange?: (draftId: string) => void;
 }
+
+type AgentPopupAnchor = { left: number; top: number; right: number; bottom: number };
+type AgentPopupRequest = { id: string; blockIds: string[]; anchor?: AgentPopupAnchor };
 
 export function DocumentEditorPage(props: DocumentEditorPageProps = {}) {
   const document = useDocument(props);
@@ -154,8 +160,15 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     setActiveWorkspaceTab,
     middlePanel,
     panelForView,
-    showWorkspaceView,
+    showWorkspaceView: showPanelView,
   } = useDocumentWorkspace();
+  const compact = useCompactWorkspace();
+  const [compactView, setCompactView] = useState<WorkspaceView>('editor');
+  const showWorkspaceView = useCallback((view: WorkspaceView) => {
+    setCompactView(view);
+    showPanelView(view);
+  }, [showPanelView]);
+  useBlockAnchor(document.id);
   const [showBlocksNav, setShowBlocksNav] = useState(true);
   const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
   const saveStatus = useDocumentStore((state) => state.saveStatus);
@@ -163,7 +176,9 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
   const commandMenu = useOptionalCommandMenu();
   const [terminalVisible, setTerminalVisible] = useState(false);
   const [runState, setRunState] = useState<RunState | null>(null);
-  const [agentPromptRequest, setAgentPromptRequest] = useState<{ id: string; blockIds: string[] } | null>(null);
+  const [agentPopupRequest, setAgentPopupRequest] = useState<AgentPopupRequest | null>(null);
+  const [agentPopupPosition, setAgentPopupPosition] = useState<{ left: number; top: number } | null>(null);
+  const agentPopupRef = useRef<HTMLDivElement>(null);
   const runStartingRef = useRef(false);
   const earlyResultsRef = useRef(new Map<string, ReturnType<typeof parseRunResult>>());
   const commandBus = useMemo(() => createCommandBus(), []);
@@ -233,22 +248,87 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
 
   useEffect(() => {
     const handleAskAgent = (event: Event) => {
-      const detail = (event as CustomEvent<{ blockIds?: unknown }>).detail;
+      const detail = (event as CustomEvent<{ blockIds?: unknown; anchor?: unknown }>).detail;
       const blockIds = Array.isArray(detail?.blockIds)
         ? detail.blockIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
         : [];
       if (blockIds.length === 0) return;
 
-      setAgentPromptRequest({
+      const rawAnchor = detail?.anchor;
+      const candidate = typeof rawAnchor === 'object' && rawAnchor !== null
+        ? rawAnchor as Partial<AgentPopupAnchor>
+        : undefined;
+      const anchor = candidate && [candidate.left, candidate.top, candidate.right, candidate.bottom]
+        .every((value) => typeof value === 'number' && Number.isFinite(value))
+        ? {
+            left: candidate.left as number,
+            top: candidate.top as number,
+            right: candidate.right as number,
+            bottom: candidate.bottom as number,
+          }
+        : undefined;
+
+      setAgentPopupPosition(null);
+      setAgentPopupRequest({
         id: crypto.randomUUID(),
         blockIds: [...new Set(blockIds)],
+        anchor,
       });
-      showWorkspaceView('agent');
     };
 
     window.addEventListener('underleaf:ask-agent', handleAskAgent);
     return () => window.removeEventListener('underleaf:ask-agent', handleAskAgent);
-  }, [showWorkspaceView]);
+  }, []);
+
+  const updateAgentPopupPosition = useCallback(() => {
+    const popup = agentPopupRef.current;
+    if (!popup || !agentPopupRequest) return;
+
+    const rect = popup.getBoundingClientRect();
+    const margin = 12;
+    const anchor = agentPopupRequest.anchor;
+    const leftOfAnchor = anchor ? anchor.left - rect.width - margin : window.innerWidth - rect.width - margin;
+    const rightOfAnchor = anchor ? anchor.right + margin : leftOfAnchor;
+    const preferredLeft = rightOfAnchor + rect.width <= window.innerWidth - margin
+      ? rightOfAnchor
+      : leftOfAnchor;
+    const left = Math.max(margin, Math.min(preferredLeft, window.innerWidth - rect.width - margin));
+    const preferredTop = anchor?.top ?? window.innerHeight - rect.height - margin;
+    const top = Math.max(margin, Math.min(preferredTop, window.innerHeight - rect.height - margin));
+
+    setAgentPopupPosition((current) => current?.left === left && current.top === top ? current : { left, top });
+  }, [agentPopupRequest]);
+
+  useLayoutEffect(() => {
+    if (!agentPopupRequest) {
+      setAgentPopupPosition(null);
+      return;
+    }
+
+    updateAgentPopupPosition();
+    window.addEventListener('resize', updateAgentPopupPosition);
+    return () => window.removeEventListener('resize', updateAgentPopupPosition);
+  }, [agentPopupRequest, updateAgentPopupPosition]);
+
+  useEffect(() => {
+    if (!agentPopupRequest) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!agentPopupRef.current?.contains(event.target as Node)) setAgentPopupRequest(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setAgentPopupRequest(null);
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [agentPopupRequest]);
 
   useEffect(() => {
     markPerformance('underleaf.editor-ready', { nodeCount: editor.children.length });
@@ -351,6 +431,10 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
 
   const renderWorkspaceView = useCallback((view: WorkspaceView, { active, panelId }: { panelId: string; active: boolean }) => {
     if (view === 'agent') {
+      if (agentPopupRequest) {
+        return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Ask agent is open in a floating popup.</div>;
+      }
+
       return (
         <Suspense fallback={<WorkspaceLoading label="Loading AI Agent…" />}>
           <ChatSidebar
@@ -369,7 +453,6 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
                 replace: true,
               });
             }}
-            initialPrompt={agentPromptRequest}
           />
         </Suspense>
       );
@@ -391,7 +474,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     if (view === 'preview') {
       return (
         <Suspense fallback={<WorkspaceLoading label="Loading PDF preview…" />}>
-          <PdfLivePreview editor={editor} active={active} className="bg-transparent" sidebarSurface={panelId === 'right-sidebar'} />
+          <PdfLivePreview editor={editor} active={active} onShowEditor={() => showWorkspaceView('editor')} className="bg-transparent" sidebarSurface={panelId === 'right-sidebar'} />
         </Suspense>
       );
     }
@@ -415,7 +498,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     }
 
     return null;
-  }, [agentPromptRequest, document.filePath, document.id, editor, handleEditorPaste, isMutationLocked, navigate, saveBarrier, saveNow, sessionId, showBlocksNav]);
+  }, [agentPopupRequest, document.filePath, document.id, editor, handleEditorPaste, isMutationLocked, navigate, saveBarrier, saveNow, sessionId, showBlocksNav]);
 
   return (
     <CodeRunContext.Provider value={runCodeBlock}>
@@ -454,6 +537,15 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
                 onDocumentSettingsOpenChange={(open) => !isMutationLocked && setDocumentSettingsOpen(open)}
               />
               <div className="flex flex-1 min-h-0 relative overflow-hidden bg-muted dark:bg-background">
+                {compact ? <CompactDocumentWorkspace
+                  panels={workspacePanels} active={compactView} onSelect={showWorkspaceView}
+                  onAddTab={(_, view) => showWorkspaceView(view)}
+                  onRemoveTab={(_, view) => {
+                    const panel = panelForView(view);
+                    if (panel) removeWorkspaceTab(panel.id, view);
+                  }}
+                  renderView={renderWorkspaceView}
+                /> : <>
                 <LeftDocumentWorkspace
                   open={leftPanelOpen}
                   onClose={() => setLeftPanelOpen(false)}
@@ -485,9 +577,45 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
                   onWidthChange={setWorkspaceWidth}
                   renderView={renderWorkspaceView}
                 />
+                </>}
               </div>
           </Plate>
         </main>
+
+        {agentPopupRequest && typeof document !== 'undefined' && createPortal(
+          <div
+            ref={agentPopupRef}
+            role="dialog"
+            aria-label={`Ask agent about ${agentPopupRequest.blockIds.length === 1 ? 'selected block' : 'selected blocks'}`}
+            data-testid="ask-agent-popup"
+            className="fixed z-[70] flex h-[min(36rem,calc(100dvh-1.5rem))] w-[min(26rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-border/80 bg-background shadow-2xl shadow-black/15 animate-in fade-in-0 zoom-in-95 motion-reduce:animate-none"
+            style={{ left: agentPopupPosition?.left ?? 12, top: agentPopupPosition?.top ?? 12 }}
+          >
+            <span className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 text-xs font-medium text-muted-foreground">Ask agent</span>
+            <Suspense fallback={<WorkspaceLoading label="Loading AI Agent…" />}>
+              <ChatSidebar
+                editor={editor}
+                saveNow={saveNow}
+                saveBarrier={saveBarrier}
+                open
+                contentOnly
+                className="h-full min-h-0 min-w-0 flex-1"
+                onOpenChange={() => undefined}
+                sessionId={sessionId}
+                onSessionIdChange={(nextSessionId) => {
+                  void navigate({
+                    to: '/new',
+                    search: (previous) => ({ ...previous, session: nextSessionId ?? undefined }),
+                    replace: true,
+                  });
+                }}
+                initialPrompt={agentPopupRequest}
+                onClose={() => setAgentPopupRequest(null)}
+              />
+            </Suspense>
+          </div>,
+          document.body,
+        )}
 
         {/* Export Dialog */}
         {exportOpen && (

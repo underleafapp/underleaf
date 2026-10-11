@@ -298,10 +298,6 @@ export function FootnoteDefinitionElement(
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
-                }}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
 
                   if (hasMultipleReferences) {
                     setReferencePickerOpen((open) => !open);
@@ -311,6 +307,7 @@ export function FootnoteDefinitionElement(
 
                   footnoteTransforms.focusReference({ identifier });
                 }}
+                onMouseDown={(event) => event.preventDefault()}
               >
                 {identifier}
               </button>

@@ -3,6 +3,7 @@
 
 import type { TImageElement } from 'platejs';
 import type { PlateElementProps } from 'platejs/react';
+import { useEffect, useState } from 'react';
 
 import { useDraggable } from '@platejs/dnd';
 import { Image, ImagePlugin, useMediaState } from '@platejs/media/react';
@@ -25,13 +26,15 @@ export const ImageElement = withHOC(
   function ImageElement(props: PlateElementProps<TImageElement>) {
     const { align = 'center', focused, readOnly, selected } = useMediaState();
     const width = useResizableValue('width');
+    const [failed, setFailed] = useState(false);
+    useEffect(() => { setFailed(false); }, [props.element.url]);
 
     const { isDragging, handleRef } = useDraggable({
       element: props.element,
     });
 
     return (
-      <MediaToolbar plugin={ImagePlugin}>
+      <MediaToolbar plugin={ImagePlugin} allowEditLink={false}>
         <PlateElement {...props} className="py-2.5">
           <figure className="group relative m-0" contentEditable={false}>
             <Resizable
@@ -46,7 +49,7 @@ export const ImageElement = withHOC(
                 options={{ direction: 'left' }}
               />
               <div>
-                <Image
+                {failed ? <div role="status" className="rounded-md border bg-muted p-4 text-sm">Image unavailable{props.element.alt ? `: ${props.element.alt}` : ''}</div> : <Image
                   ref={handleRef}
                   className={cn(
                     'block w-full max-w-full cursor-pointer object-cover px-0',
@@ -54,12 +57,14 @@ export const ImageElement = withHOC(
                     focused && selected && 'ring-2 ring-ring ring-offset-2',
                     isDragging && 'opacity-50'
                   )}
-                  alt={props.attributes.alt as string | undefined}
+                  alt={typeof props.element.alt === 'string' ? props.element.alt : ''}
+                  onError={() => setFailed(true)}
+                  style={{ maxHeight: 'min(70vh, 600px)', objectFit: 'contain' }}
                   setProps={({ src, ...imageProps }) => ({
                     ...imageProps,
                     src: safeMediaUrl(src) ?? '',
                   })}
-                />
+                />}
               </div>
               <ResizeHandle
                 className={mediaResizeHandleVariants({

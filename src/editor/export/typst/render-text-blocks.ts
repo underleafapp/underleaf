@@ -1,11 +1,14 @@
 import type { TElement } from "platejs"
-import { resolveCalloutEmoji } from "@/lib/callout-icons"
+import { documentNodeText as textOf } from '@/editor/document/node-utils'
+import { splitEquationTag } from "./equation-tag"
+import { resolveCalloutEmoji, resolveCalloutId } from "@/lib/callout-icons"
 import { convertLatexMathSafely, serializeInline } from "./serialize-text"
 import { CALLOUT_VARIANTS, normalizeCalloutVariant } from "./contract"
 import { applyBlockStyles, addDiagnostic, captionText, visibleFallback } from "./render-common"
 import { renderListRun } from "./render-lists"
 import type { TypstRenderContext } from "./types"
 import { typstWriter } from "./typst-writer"
+import { renderCalloutIconSvg } from "./callout-icon"
 
 const DIVIDER_STYLES = new Map<string, { thickness: string; dash?: string }>([
   ["line", { thickness: "0.5pt" }],
@@ -60,10 +63,7 @@ export function renderCodeBlock(node: TElement, ctx: TypstRenderContext): string
     for (const child of record.children) {
       const childRecord = child as Record<string, unknown>
       if ((childRecord.type === "code_line" || childRecord.type === "code_syntax") && Array.isArray(childRecord.children)) {
-        lines.push(childRecord.children.map((leaf) => {
-          const text = (leaf as Record<string, unknown>).text
-          return typeof text === "string" ? text : ""
-        }).join(""))
+        lines.push(childRecord.children.map(textOf).join(""))
       } else if (typeof childRecord.text === "string") {
         lines.push(childRecord.text)
       }
@@ -84,14 +84,18 @@ export function renderEquation(node: TElement, ctx: TypstRenderContext): string 
     addDiagnostic(ctx, "Empty equation rendered as a visible placeholder.")
     return `#text(fill: luma(115))[Empty equation]`
   }
-  const converted = convertLatexMathSafely(tex)
+  const tagged = splitEquationTag(tex)
+  const converted = convertLatexMathSafely(tagged.source)
   if (!converted) {
     addDiagnostic(ctx, "Equation syntax could not be converted to Typst math; showing escaped source.")
     return typstWriter.text(tex)
   }
   const caption = captionText(record.caption, ctx)
-  const equation = converted.includes("//") ? `$ ${converted}\n$` : `$ ${converted} $`
-  return caption ? `#figure(\n  ${equation},\n  caption: [${caption}],\n  supplement: [Equation],\n)` : equation
+  const math = converted.includes("//") ? `$ ${converted}\n$` : `$ ${converted} $`
+  const equation = tagged.tag !== undefined
+    ? `#math.equation(block: true, numbering: (..nums) => [${typstWriter.text(tagged.bare ? tagged.tag : `(${tagged.tag})`)}], ${math})`
+    : math
+  return caption ? `#figure(\n  ${equation.startsWith("#") ? equation.slice(1) : equation},\n  caption: [${caption}],\n  supplement: [Equation],\n)` : equation
 }
 
 export function renderCallout(node: TElement, ctx: TypstRenderContext): string {
@@ -103,18 +107,21 @@ export function renderCallout(node: TElement, ctx: TypstRenderContext): string {
   const customBackground = typstWriter.color(record.backgroundColor)
   const fill = customBackground ?? palette.fill
   if (record.backgroundColor && !customBackground) addDiagnostic(ctx, "Invalid callout background color was ignored.")
-  const icon = resolveCalloutEmoji(record.icon)
+  const iconId = resolveCalloutId(record.icon)
+  const iconAlt = `${resolveCalloutEmoji(record.icon)} ${iconId} callout icon`
+  const iconSvg = renderCalloutIconSvg(record.icon, palette.accent)
+  const icon = `#image(bytes("${typstWriter.string(iconSvg)}"), format: "svg", width: 14pt, alt: "${typstWriter.string(iconAlt)}")`
   const inner = ctx.services?.serializeBlockChildren(node, { ...ctx, inContainer: true }) || `#text(fill: luma(115))[Empty callout]`
   return `#block(
   fill: rgb("${fill}"),
-  stroke: (left: 3pt + rgb("${palette.accent}"), rest: 0.5pt + rgb("${palette.fill}")),
+  stroke: (left: 3pt + rgb("${palette.accent}"), rest: 0.5pt + rgb("${fill}")),
   inset: 10pt,
   radius: 6pt,
 )[
   #grid(
     columns: (auto, 1fr),
     gutter: 8pt,
-    [${typstWriter.text(icon)}],
+    [${icon}],
     [${inner.replace(/\n/g, "\n    ")}]
   )
 ]`

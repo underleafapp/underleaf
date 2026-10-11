@@ -30,14 +30,13 @@ export const FileElement = withHOC(
           download={name}
           href={url}
           rel="noopener noreferrer"
-          role="button"
           target="_blank"
         >
           <div className={cn('flex items-center gap-1 p-1')}>
             <UploadFileIcon className="size-5" />
-            <div>{name}</div>
+            <div>{name || 'Download file'}</div>
           </div>
-
+        </a>
           <Caption align="left">
             <CaptionTextarea
               className="text-left"
@@ -45,7 +44,6 @@ export const FileElement = withHOC(
               placeholder="Write a caption..."
             />
           </Caption>
-        </a>
         {props.children}
       </PlateElement>
     );

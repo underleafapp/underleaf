@@ -52,3 +52,13 @@ describe('Editor block transform audit', () => {
     expect(editor.children.map(n => n.id)).toEqual(['c', 'a', 'b'])
   })
 })
+
+it('B08: a block selected before dragging moves using its current stable identity', () => {
+  const editor = editorAt()
+  const selected = editor.children[0]
+  editor.tf.moveNodes({ at: [0], to: [2] })
+  const api = editor.getApi.bind(editor)
+  vi.spyOn(editor, 'getApi').mockImplementation((plugin: any) => plugin === BlockSelectionPlugin ? { blockSelection: { getNodes: () => [[selected, [0]]], set: vi.fn() } } as any : api(plugin))
+  moveSelectedBlocks(editor, 'up')
+  expect(editor.children.map(node => node.id)).toEqual(['b', 'a', 'c'])
+})

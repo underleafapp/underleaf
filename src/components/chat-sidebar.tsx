@@ -31,9 +31,10 @@ export interface ChatSidebarProps {
   sessionId?: string | null
   onSessionIdChange?: (sessionId: string | null) => void
   initialPrompt?: { id: string; blockIds: string[] } | null
+  onClose?: () => void
 }
 
-export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, mobileOpen, onMobileOpenChange, contentOnly = false, className, sessionId: requestedSessionId, onSessionIdChange: onRequestedSessionIdChange, initialPrompt }: ChatSidebarProps) {
+export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, mobileOpen, onMobileOpenChange, contentOnly = false, className, sessionId: requestedSessionId, onSessionIdChange: onRequestedSessionIdChange, initialPrompt, onClose }: ChatSidebarProps) {
   const queryClient = useQueryClient()
   const title = useDocumentStore((state) => state.title)
   const setTitle = useDocumentStore((state) => state.setTitle)
@@ -220,8 +221,8 @@ export function ChatSidebar({ editor, saveNow, saveBarrier, open, onOpenChange, 
             <PlusIcon className="size-3.5" />
             <span>New chat</span>
           </Button>
-          {!contentOnly && (
-            <Button type="button" variant="ghost" size="icon-sm" className="rounded-full bg-muted/80 shadow-sm backdrop-blur-md dark:bg-neutral-800/80" onClick={() => isMobile ? onMobileOpenChange?.(false) : onOpenChange(false)} aria-label="Close AI agent" title="Close AI agent">
+          {(!contentOnly || onClose) && (
+            <Button type="button" variant="ghost" size="icon-sm" className="rounded-full bg-muted/80 shadow-sm backdrop-blur-md dark:bg-neutral-800/80" onClick={() => onClose ? onClose() : isMobile ? onMobileOpenChange?.(false) : onOpenChange(false)} aria-label={onClose ? "Close Ask agent popup" : "Close AI agent"} title={onClose ? "Close popup" : "Close AI agent"}>
               <XIcon className="size-3.5" />
             </Button>
           )}

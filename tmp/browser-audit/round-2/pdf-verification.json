@@ -1,0 +1,107 @@
+{
+  "version": 2,
+  "schemaRevision": 2,
+  "id": "a599d895-042d-46e6-a0bf-ceb4b2cde11f",
+  "title": "Round 2 PDF verification",
+  "content": [
+    {
+      "id": "round2-1",
+      "type": "h1",
+      "children": [
+        {
+          "text": "Second editor audit"
+        }
+      ]
+    },
+    {
+      "id": "round2-17",
+      "type": "barchart",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "title": "Value labels and radius",
+      "labels": [
+        "First",
+        "Second"
+      ],
+      "datasets": [
+        {
+          "label": "Data",
+          "data": [
+            4,
+            -2
+          ]
+        }
+      ],
+      "showValues": true,
+      "barRadius": 14,
+      "caption": "Chart caption"
+    },
+    {
+      "id": "round2-18",
+      "type": "barchart",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "title": "Extreme chart",
+      "labels": [
+        "Max",
+        "Min"
+      ],
+      "datasets": [
+        {
+          "label": "Big",
+          "data": [
+            1.7e+308,
+            -1.7e+308
+          ]
+        }
+      ],
+      "showValues": true
+    },
+    {
+      "id": "round2-code",
+      "type": "code_block",
+      "lang": "js",
+      "children": [
+        {
+          "id": "round2-code-line",
+          "type": "code_line",
+          "children": [
+            {
+              "id": "round2-syntax",
+              "type": "code_syntax",
+              "tokenType": "keyword",
+              "children": [
+                {
+                  "text": "const"
+                }
+              ]
+            },
+            {
+              "text": " sample = 42;"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "round2-24",
+      "type": "p",
+      "children": [
+        {
+          "text": "Final paragraph"
+        }
+      ]
+    }
+  ],
+  "variables": [],
+  "publishing": {},
+  "createdAt": "2026-10-02T16:42:43.182005+00:00",
+  "updatedAt": "2026-10-02T16:42:43.182005+00:00",
+  "mutationId": "0cf86da6-2d27-4b12-82c4-91a3fa0a5cd4"
+}

@@ -8,7 +8,16 @@ vi.mock('platejs/react', () => ({
   PlateElement: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   useEditorRef: () => ({ api: { findPath: () => [0] }, tf: { setNodes: mocks.setNodes } }),
   useReadOnly: () => mocks.readOnly,
+  withHOC: (_provider: unknown, Component: unknown) => Component,
 }))
+vi.mock('./resize-handle', async () => {
+  const React = await import('react')
+  return {
+    mediaResizeHandleVariants: () => '',
+    Resizable: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    ResizeHandle: () => null,
+  }
+})
 vi.mock('@/lib/drawing', () => ({
   DRAWING_BOARD: { w: 800, h: 600 },
   advanceStrokeIdCounter: vi.fn(),

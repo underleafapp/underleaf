@@ -106,15 +106,13 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
         initialSaveRef.current = { id: loaded.id, promise }
         const result = await promise
         if (!isCurrent()) return
-        if (result.filePath) {
-          useDocumentStore.getState().setFilePath(result.filePath)
-          onDraftIdChange?.(result.filePath)
-        } else {
-          onDraftIdChange?.(loaded.id)
-        }
-        useDocumentStore.getState().setCloudVersion(result.version)
-        useDocumentStore.getState().markSaved()
-        useDocumentStore.getState().setSaveStatus("saved")
+        const saved = useDocumentStore.getState()
+        if (result.filePath) saved.setFilePath(result.filePath)
+        saved.setCloudVersion(result.version)
+        saved.markSaved()
+        saved.setSaveStatus("saved")
+        saved.setIsLoaded(true)
+        onDraftIdChange?.(result.filePath ?? loaded.id)
       } catch (error) {
         if (!isCurrent()) return
         if (error instanceof DocumentStorageError && error.status === 409) {
@@ -148,11 +146,12 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
         captureSentryExceptionDeferred(error instanceof Error ? error : new Error(String(error)), { context: "initialDocumentSave" })
       }
     } else {
-      onDraftIdChange?.(loaded.filePath ?? loaded.id)
       // Hydration is not an edit. Metadata setters increment the revision, so
       // acknowledge the resulting revision before Plate reports changes.
       useDocumentStore.getState().markSaved()
       useDocumentStore.getState().setSaveStatus("saved")
+      useDocumentStore.getState().setIsLoaded(true)
+      onDraftIdChange?.(loaded.filePath ?? loaded.id)
     }
     if (isCurrent()) useDocumentStore.getState().setIsLoaded(true)
   }, [initialContentRef, onDraftIdChange, templateId])

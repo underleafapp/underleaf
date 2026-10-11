@@ -22,6 +22,8 @@ export function ToggleElement(props: PlateElementProps) {
         className="-left-0.5 absolute top-0 size-6 cursor-pointer select-none items-center justify-center rounded-md p-px text-muted-foreground transition-colors hover:bg-accent [&_svg]:size-4"
         contentEditable={false}
         {...buttonProps}
+        aria-label={`${open ? 'Collapse' : 'Expand'} ${editorTitle(props)}`}
+        aria-expanded={open}
       >
         <ChevronRight
           className={
@@ -34,4 +36,8 @@ export function ToggleElement(props: PlateElementProps) {
       {props.children}
     </PlateElement>
   );
+}
+
+function editorTitle(props: PlateElementProps): string {
+  return props.editor.api.string(props.editor.api.findPath(props.element) ?? []).trim() || 'toggle';
 }

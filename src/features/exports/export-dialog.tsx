@@ -345,7 +345,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
 
   const handleDownloadHtml = async () => {
     try {
-      const job = await createExportJob({ format: 'html', title, htmlText });
+      const job = await createExportJob({ format: 'html', title, htmlText, value: editor.children as Value, publishing });
       downloadBlob(job.blob, job.filename);
       Analytics.exportHtml();
       toast.success('Downloaded HTML file');

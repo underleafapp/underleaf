@@ -318,17 +318,21 @@ const InlineComboboxInput = ({
 InlineComboboxInput.displayName = 'InlineComboboxInput';
 
 const InlineComboboxContent = ({
+  align = 'center',
   className,
+  sideOffset = 4,
   ...props
-}: React.ComponentProps<typeof Combobox.Popup>) => {
+}: React.ComponentProps<typeof Combobox.Popup> &
+  Pick<React.ComponentProps<typeof Combobox.Positioner>, 'align' | 'sideOffset'>) => {
   const { inputRef } = React.useContext(InlineComboboxContext);
 
   return (
     <Combobox.Portal>
       <Combobox.Positioner
         anchor={inputRef}
+        align={align}
         className="z-500 outline-none"
-        sideOffset={4}
+        sideOffset={sideOffset}
       >
         <Combobox.Popup
           className={cn(
