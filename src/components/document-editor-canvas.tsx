@@ -56,8 +56,11 @@ export function DocumentEditorCanvas({
               onEditorPaste(event);
             }}
           >
-            <Editor variant="default" disabled={isMutationLocked} readOnly={isMutationLocked} placeholder="Start writing, or type '/' for commands…" spellCheck />
+            <Editor aria-label="Document editor" variant="default" disabled={isMutationLocked} readOnly={isMutationLocked} placeholder="Start writing, or type '/' for commands…" spellCheck />
           </EditorContainer>
+          <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {isMutationLocked ? "Document editing is temporarily locked." : "Document editor is ready."}
+          </span>
         </main>
 
         {showBlocksNav && (

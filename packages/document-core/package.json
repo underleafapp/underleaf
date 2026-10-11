@@ -6,7 +6,8 @@
     ".": "./src/index.ts",
     "./schema": "./src/schema.ts",
     "./digest": "./src/digest.ts",
-    "./identity": "./src/identity.ts"
+    "./identity": "./src/identity.ts",
+    "./operations": "./src/operations.ts"
   },
   "dependencies": { "@underleaf/contracts": "workspace:*", "zod": "^4.4.3" }
 }

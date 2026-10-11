@@ -1,4 +1,5 @@
 import { MAX_DOC_NODES, MAX_NODE_DATA, serializedSize } from "../utils/limits"
+import { getAgentSkill, MAX_AGENT_SKILL_ID_LENGTH } from "../../../src/contracts/agent/skills"
 import { CONTROL_TOOL_NAMES } from "./tool-definitions"
 
 const MAX_TOOL_BATCH = 32
@@ -109,6 +110,15 @@ const TOOL_ARG_VALIDATORS: Readonly<Record<string, ArgsValidator>> = {
   selectTemplate: (args) => typeof args.templateId === "string" && !!args.templateId
     ? null
     : "selectTemplate: templateId must be a string",
+  listSkills: (args) => Object.keys(args).length === 0
+    ? null
+    : "listSkills: does not accept arguments",
+  readSkill: (args) => {
+    if (typeof args.skillId !== "string" || !args.skillId) return "readSkill: skillId is required"
+    if (args.skillId.length > MAX_AGENT_SKILL_ID_LENGTH) return "readSkill: skillId is too long"
+    if (Object.keys(args).some((key) => key !== "skillId")) return "readSkill: accepts only skillId"
+    return getAgentSkill(args.skillId) ? null : `Unknown skill: ${args.skillId}`
+  },
   showChanges: () => null,
   compileDocument: () => null,
   askUser: (args) => {
