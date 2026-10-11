@@ -118,7 +118,7 @@ describe("WebMCP document adapter", () => {
     expect(getTopLevelModelContext({ modelContext: {} } as unknown as Document, topWindow)).toBeNull()
   })
 
-  it("soft-disables retained tools and blocks duplicate names when the host cannot unregister", async () => {
+  it("rebinds dormant tools to the next document without duplicate registration", async () => {
     const service = makeService()
     const tools = new Map<string, WebMCPTool>()
     const target: WebMCPModelContext = { registerTool: vi.fn((tool) => { tools.set(tool.name, tool) }) }
@@ -128,12 +128,17 @@ describe("WebMCP document adapter", () => {
 
     await registration.dispose()
     await expect(retained.execute({})).resolves.toMatchObject({ success: false, error: { code: "TOOL_UNAVAILABLE" } })
-    const reconnect = registerWebMCPDocumentTools(service, target)
-    await expect(reconnect.ready).resolves.toEqual({
-      supported: false,
-      error: "This browser requires a page reload before reconnecting document tools.",
-    })
+    const nextService = makeService()
+    const reconnect = registerWebMCPDocumentTools(nextService, target)
+    await expect(reconnect.ready).resolves.toEqual({ supported: true })
+    await expect(retained.execute({})).resolves.toMatchObject({ success: true })
+    expect(nextService.execute).toHaveBeenCalledOnce()
+    expect(service.execute).not.toHaveBeenCalled()
     expect(target.registerTool).toHaveBeenCalledTimes(DOCUMENT_TOOL_DEFINITIONS.length)
+    await registration.dispose()
+    await expect(retained.execute({})).resolves.toMatchObject({ success: true })
+    await reconnect.dispose()
+    await expect(retained.execute({})).resolves.toMatchObject({ error: { code: "TOOL_UNAVAILABLE" } })
   })
 
   it("marks partial registration as requiring reload when the host cannot clean up", async () => {
@@ -146,10 +151,10 @@ describe("WebMCP document adapter", () => {
       }),
     }
     const registration = registerWebMCPDocumentTools(service, target)
-    await expect(registration.ready).resolves.toMatchObject({ supported: false, error: "This browser requires a page reload before reconnecting document tools." })
+    await expect(registration.ready).resolves.toMatchObject({ supported: false, error: "Reload this page to reconnect the document tools." })
     expect(tools.size).toBe(1)
     const reconnect = registerWebMCPDocumentTools(service, target)
-    await expect(reconnect.ready).resolves.toMatchObject({ supported: false, error: "This browser requires a page reload before reconnecting document tools." })
+    await expect(reconnect.ready).resolves.toMatchObject({ supported: false, error: "Reload this page to reconnect the document tools." })
     expect(target.registerTool).toHaveBeenCalledTimes(2)
   })
 
@@ -181,7 +186,7 @@ describe("WebMCP document adapter", () => {
     const reconnect = registerWebMCPDocumentTools(service, target)
     await expect(reconnect.ready).resolves.toMatchObject({
       supported: false,
-      error: "This browser requires a page reload before reconnecting document tools.",
+      error: "Reload this page to reconnect the document tools.",
     })
   })
 })

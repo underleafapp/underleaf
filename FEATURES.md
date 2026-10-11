@@ -48,7 +48,7 @@ Why write alone when you have an expert assistant built right into your workspac
 - **Smart Templating:** The AI can analyze your content and automatically apply the best overarching visual template and PDF settings for your specific assignment type.
 - **Document Settings Management:** Let the AI come up with a catchy title or adjust the metadata for you.
 - **Transparent Action Markers:** Never guess what the AI changed. Every action it takes on your canvas is logged in the chat as a clear, visual marker.
-- **Live Browser Tools:** In compatible browsers, enable an assistant to read and edit your open document through WebMCP. Separate editing controls, revision checks, change review, and guarded undo keep you in control.
+- **Live Browser Tools:** Compatible browsers automatically let external assistants read and edit the open document through WebMCP, with no floating setup panel. Revision checks, save verification, change review, guarded undo, and a Stop command protect ongoing work.
 - **Inline AI on Diagrams:** Inside any Mermaid block, one-click *Simplify*, *Expand*, or *Fix Syntax* presets plus a custom prompt box. Generated diagrams are rendered and validated before you see them — the diff review shows a live preview of the diagram, so you approve an actual picture, not raw source.
 
 ## 📄 Instant, Zero-Server PDF Generation

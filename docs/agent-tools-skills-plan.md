@@ -9,7 +9,7 @@ capabilities and user controls; it has no built-in skill catalog or skill picker
 The existing Underleaf chat remains available with its original document tools.
 
 The release includes shared native document operations, a guarded live-document
-service, a feature-detected WebMCP adapter, accessible activity/review/undo controls,
+service, a feature-detected WebMCP adapter, automatic document registration,
 and regression tests. Remote authenticated MCP and operating other apps require
 separate infrastructure and remain follow-on work.
 
@@ -27,12 +27,14 @@ separate infrastructure and remain follow-on work.
    operation-ID reuse with different arguments and prevent concurrent mutations.
 5. Recheck identity, cancellation, locks, and revision at execution boundaries.
    Read unsaved live content and reject stale compilation results.
-6. Register only in compatible top-level browsers. Revoke retained callbacks on
-   disable, navigation, or unmount; unregister where the host supports removal.
-7. Offer separate read/edit consent, human-readable progress/errors, Stop, Review
-   changes, and Undo. Protect later user edits and leave ordinary unsupported
-   browsers' editor behavior unchanged. Load the optional controls/service in a
-   separate chunk only when top-level WebMCP support is present.
+6. Register only in compatible top-level browsers. Deactivate the current service
+   on navigation/unmount; unregister where the host supports removal and reuse
+   dormant dispatchers where it does not.
+7. Register read and edit tools automatically for the open document. Render no
+   persistent floating panel or access checkboxes. Keep Stop in the existing
+   command palette, normal editor undo, and agent-side review/guarded undo tools.
+   Show a transient error only for registration or applied-but-unsaved edits.
+   Load the optional service separately only when top-level WebMCP is present.
 8. Review lifecycle races, duplicate execution, bounded outputs, native content
    preservation, save failures, history, accessibility, and dependency growth.
 9. Run typecheck, meaningful tests, and production build in order; check architecture,
@@ -47,14 +49,18 @@ separate infrastructure and remain follow-on work.
 - Save failure reports applied-but-unsaved state without allowing duplicate edits.
 - Navigation, cancellation, or later changes cannot operate or verify another state.
 - Whole-batch undo restores content and metadata while protecting newer history.
-- Revoked callbacks cannot access the document, including hosts without unregister.
-- Keyboard and screen-reader users can control access, stop, review, and undo.
+- Tools cannot access a document during navigation/unmount/loading. Hosts without
+  unregister retain dormant dispatchers and automatically rebind to the next loaded
+  document without registering duplicate names. Old mutation arguments cannot
+  change the next document because identity and revision are still required.
+- StrictMode replay, remounting, and document navigation require no toggles or reload.
+- Stop is available in the existing command palette; editor undo remains available.
 
 ## Using external agents
 
-Open a loaded draft in a compatible top-level Codex browser. Expand **Live page AI
-tools**, enable document read access, and separately enable **Allow AI edits** when
-editing is intended. Ask Codex to work on that browser tab. The browser discovers:
+Open a loaded draft in a compatible top-level Codex browser and ask Codex to work
+on that tab. Read and edit tools are registered automatically; no setup checkboxes
+or floating panel are needed. The browser discovers:
 
 | Tool | Purpose |
 | --- | --- |
@@ -62,7 +68,7 @@ editing is intended. Ask Codex to work on that browser tab. The browser discover
 | `readDocument` | Up to 20 native nodes by ID/range, with truncation indicated |
 | `applyDocumentChanges` | Validate/apply an atomic batch and verify the save barrier |
 | `compileDocument` | Compile the captured revision with bounded diagnostics |
-| `showChanges` | Review native content/metadata changes since connection |
+| `showChanges` | Review native content/metadata changes since the editor opened |
 | `undoDocumentChanges` | Undo the latest batch while its applied revision is current |
 
 Read before editing. Retain document ID/revision and use a unique `operationId`.
@@ -77,18 +83,21 @@ fails. Repeat the same operation ID and arguments to retrieve the cached result
 without applying again. The cache belongs to the live editor session and is bounded;
 it is not durable storage. Stop cancels pending work without erasing applied edits.
 
-Disabling tools revokes callbacks immediately. The tested Codex browser lacks a
-removal API: inactive tools can remain listed until a full page reload, and
-reconnecting requires reloading. The panel explains this limitation. Browsers
-without WebMCP do not display the panel.
+Leaving the editor revokes the current service and cancels pending work. Hosts
+without a removal API keep dormant dispatchers that report no document available
+until an editor is loaded again. They automatically dispatch to that current editor;
+mutations still require its identity/revision. In a host that rejects registration
+or fails cleanup, a transient error may ask for a reload. Normal navigation does
+not require one. Browsers without WebMCP continue to use the normal app interface;
+Chromium ancestry alone does not add this API.
 
 ## Verification record
 
 The initial implementation used three GPT-6 Luna agents at maximum reasoning effort,
 followed by parent review and corrections for registration races, bounded metadata,
 stale results, save failure/retry behavior, delayed Plate bookkeeping, and history.
-The service baseline is captured on explicit connection rather than validating a
-full document for disconnected users.
+The service baseline is captured when a compatible browser opens the editor.
+Unsupported browsers do not load or validate the optional document service.
 
 The initial release passed 3,994 tests across 443 files, TypeScript checks,
 architecture/test-tier guards, production build, and bundle budgets without baseline
@@ -124,3 +133,19 @@ Cloudflare deployment or paid model-provider behavior.
 
 [OpenAI site tools (WebMCP)](https://learn.chatgpt.com/docs/webmcp) documents the
 external host contract.
+
+## Default access update
+
+Read/edit access is now automatic in supported browsers. The persistent panel,
+checkboxes, and consent state were removed. Automatic lifecycle tests cover native
+read/edit/save, unsupported hosts, navigation with and without unregister, StrictMode,
+registration errors, unmount cancellation, and an invisible component with Stop in
+the existing command palette. Browser smoke and final checks are recorded below.
+
+The default-access update passed TypeScript, all 59 focused tests across eight
+files, test-tier inventory, production build, and bundle budgets. The editor static
+closure remains 690.3 KiB gzip. The real in-app browser automatically discovered
+all six tools with `writable: true`, showed no floating panel, returned
+`TOOL_UNAVAILABLE` on the home page, and regained read/edit access after returning
+to the editor without toggles, duplicate registration, or a reload. The smoke
+checked access/lifecycle without changing the document's content.
