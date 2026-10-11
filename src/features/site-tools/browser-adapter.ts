@@ -23,8 +23,6 @@ export interface WebMCPRegistration {
   dispose: () => Promise<void>
 }
 
-type DocumentWithModelContext = Document & { modelContext?: Partial<WebMCPModelContext> }
-
 const targetQueues = new WeakMap<WebMCPModelContext, Promise<void>>()
 const targetsRequiringReload = new WeakSet<WebMCPModelContext>()
 
@@ -33,17 +31,6 @@ function enqueueForTarget<T>(target: WebMCPModelContext, operation: () => Promis
   const current = previous.catch(() => undefined).then(operation)
   targetQueues.set(target, current.then(() => undefined, () => undefined))
   return current
-}
-
-/** WebMCP registers page capabilities, so never expose an embedded editor's tools. */
-export function getTopLevelModelContext(
-  pageDocument: DocumentWithModelContext | undefined = typeof document === "undefined" ? undefined : document,
-  pageWindow: Window | undefined = typeof window === "undefined" ? undefined : window,
-): WebMCPModelContext | null {
-  if (!pageDocument || !pageWindow || pageWindow.top !== pageWindow) return null
-  const modelContext = pageDocument.modelContext
-  if (typeof modelContext?.registerTool !== "function") return null
-  return modelContext as WebMCPModelContext
 }
 
 function unavailable(name: DocumentToolName): ToolServiceResult {

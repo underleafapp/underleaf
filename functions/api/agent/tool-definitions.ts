@@ -1,5 +1,3 @@
-import { AGENT_SKILL_IDS } from "../../../src/contracts/agent/skills"
-
 const nodeSchema = {
   type: "object",
   properties: { id: { type: "string" }, type: { type: "string" }, children: { type: "array" } },
@@ -21,8 +19,6 @@ export const TOOL_DEFINITIONS = [
   { name: "setPublishing", description: "Merge document publishing settings used by the Typst PDF export.", parameters: { type: "object", properties: { publishing: { type: "object" } }, required: ["publishing"] } },
   { name: "setVariables", description: "Replace the document's named variables used during PDF compilation. Variable keys must be unique.", parameters: { type: "object", properties: { variables: { type: "array", items: { type: "object", properties: { key: { type: "string" }, value: { type: "string" } }, required: ["key", "value"] } } }, required: ["variables"] } },
   { name: "selectTemplate", description: "Apply a trusted native template to an empty document. Supported templates: blank, welcome, academic-report, technical-doc, simple-essay, lab-report.", parameters: { type: "object", properties: { templateId: { type: "string" } }, required: ["templateId"] } },
-  { name: "listSkills", description: "List the small metadata catalog of trusted built-in document skills. Full instructions are available only through readSkill.", parameters: { type: "object", properties: {}, additionalProperties: false } },
-  { name: "readSkill", description: "Load bounded instructions for one trusted built-in skill by stable ID. Unknown IDs are rejected.", parameters: { type: "object", properties: { skillId: { type: "string", enum: AGENT_SKILL_IDS, maxLength: 64 } }, required: ["skillId"], additionalProperties: false } },
   { name: "compileDocument", description: "Ask the client to compile the live native Plate document and return diagnostics.", parameters: { type: "object", properties: {} } },
   { name: "showChanges", description: "Summarize native Plate changes since this turn started.", parameters: { type: "object", properties: {} } },
   { name: "askUser", description: "Ask the user a clarifying question when the request is genuinely ambiguous.", parameters: { type: "object", properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" } }, allowCustom: { type: "boolean" }, questionId: { type: "string" } }, required: ["question"] } },

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi, type Mock } from "vitest"
 import type { InputAttachment } from "@/components/chat-input"
 import type { AgentRuntimeResult } from "./runtime-types"
@@ -25,13 +25,11 @@ vi.mock("@/components/agent-queue-tray", () => ({ AgentQueueTray: () => null }))
 vi.mock("@/components/sign-in-dialog", () => ({ SignInDialog: () => null }))
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }))
 
-const scopedSkillMessage = [
+const scopedMessage = [
   "Edit only the selected block with stable ID: block-1.",
   "Keep every other document block unchanged.",
   "",
   "User request:",
-  "[Skill: improve-document]",
-  "",
   "Original request",
 ].join("\n")
 
@@ -113,72 +111,31 @@ function renderComposer(startTurn?: Mock<AgentRuntimeResult["startTurn"]>) {
   return { ...runtimeParts, ...queueParts }
 }
 
-function chooseSkill(skillId: string) {
-  fireEvent.change(screen.getByRole("combobox", { name: "Built-in skill" }), {
-    target: { value: skillId },
-  })
-}
-
-describe("AgentChatView skill composer integration", () => {
-  it("prefixes the request sent to the runtime and clears the choice after acceptance", async () => {
+describe("AgentChatView request routing", () => {
+  it("sends the original request without a built-in skill selector", async () => {
     const { startTurn } = renderComposer()
-    chooseSkill("academic-report")
-
+    expect(screen.queryByRole("combobox", { name: "Built-in skill" })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Send request" }))
-
-    await waitFor(() => expect(startTurn).toHaveBeenCalledWith(
-      "[Skill: academic-report]\n\nOriginal request",
-      undefined,
-    ))
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Built-in skill" })).toHaveValue(""))
+    await waitFor(() => expect(startTurn).toHaveBeenCalledWith("Original request"))
   })
 
-  it("scopes queued requests around the skill marker and retains the choice when enqueue rejects", async () => {
+  it("preserves selected-block scope when queueing", async () => {
     const { enqueue } = renderComposer()
-    enqueue.mockResolvedValue({ ok: false, error: "queue unavailable" })
-    chooseSkill("improve-document")
-
     fireEvent.click(screen.getByRole("button", { name: "Queue request" }))
-
-    await waitFor(() => expect(enqueue).toHaveBeenCalledWith(scopedSkillMessage, [], "gpt-5.4-mini", "medium"))
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Built-in skill" })).toHaveValue("improve-document"))
+    await waitFor(() => expect(enqueue).toHaveBeenCalledWith(scopedMessage, [], "gpt-5.4-mini", "medium"))
   })
 
-  it("scopes a steering request with its skill marker and clears after successful steering", async () => {
+  it("preserves selected-block scope when steering", async () => {
     const { steerActiveTurn } = renderComposer()
-    chooseSkill("improve-document")
-
     fireEvent.click(screen.getByRole("button", { name: "Steer request" }))
-
-    await waitFor(() => expect(steerActiveTurn).toHaveBeenCalledWith(scopedSkillMessage, []))
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Built-in skill" })).toHaveValue(""))
+    await waitFor(() => expect(steerActiveTurn).toHaveBeenCalledWith(scopedMessage, []))
   })
 
-  it("queues the same scoped skill request when steering reports a terminal turn", async () => {
+  it("queues the same scoped request if the active turn has finished", async () => {
     const { enqueue, steerActiveTurn } = renderComposer()
     steerActiveTurn.mockResolvedValue({ ok: false, rejectionReason: "TURN_ALREADY_TERMINAL" })
-    chooseSkill("improve-document")
-
     fireEvent.click(screen.getByRole("button", { name: "Steer request" }))
-
-    await waitFor(() => expect(steerActiveTurn).toHaveBeenCalledWith(scopedSkillMessage, []))
-    await waitFor(() => expect(enqueue).toHaveBeenCalledWith(scopedSkillMessage, [], "gpt-5.4-mini", "medium"))
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Built-in skill" })).toHaveValue(""))
-  })
-
-  it("preserves a newer selection made while an accepted request is pending", async () => {
-    let resolveTurn!: (accepted: boolean) => void
-    const pendingTurn = new Promise<boolean>((resolve) => { resolveTurn = resolve })
-    const startTurn = vi.fn<AgentRuntimeResult["startTurn"]>(() => pendingTurn)
-    renderComposer(startTurn)
-    chooseSkill("academic-report")
-
-    fireEvent.click(screen.getByRole("button", { name: "Send request" }))
-    expect(startTurn).toHaveBeenCalledWith("[Skill: academic-report]\n\nOriginal request", undefined)
-    chooseSkill("improve-document")
-
-    await act(async () => { resolveTurn(true); await pendingTurn })
-
-    expect(screen.getByRole("combobox", { name: "Built-in skill" })).toHaveValue("improve-document")
+    await waitFor(() => expect(steerActiveTurn).toHaveBeenCalledWith(scopedMessage, []))
+    await waitFor(() => expect(enqueue).toHaveBeenCalledWith(scopedMessage, [], "gpt-5.4-mini", "medium"))
   })
 })

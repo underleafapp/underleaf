@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useDocumentStore } from "@/editor/document/store"
 import { createDocumentToolService } from "./service"
 import type { DocumentToolService, ToolActivity, ToolDocumentPort, ToolServiceResult } from "./types"
-import { getTopLevelModelContext, registerWebMCPDocumentTools } from "./browser-adapter"
+import { registerWebMCPDocumentTools } from "./browser-adapter"
+import { getTopLevelModelContext } from "./model-context"
 
 export type LiveDocumentToolPortFactory = (canEdit: () => boolean) => ToolDocumentPort
 

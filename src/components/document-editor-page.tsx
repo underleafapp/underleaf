@@ -46,9 +46,8 @@ import { isDesktop } from '@/lib/desktop-env';
 import { createCommandBus, PLATFORM_COMMAND_IDS, type CommandBus } from '@/features/commands/command-bus';
 import { installKeyboardCommandAdapter, type KeyboardCommandBinding } from '@/features/commands/keyboard-adapter';
 import { installMenuCommandAdapter } from '@/features/commands/menu-adapter';
-import { createEditorDocumentToolPort } from '@/features/site-tools/editor-port';
-import { LiveDocumentToolsPanel } from '@/features/site-tools/live-document-tools-panel';
-import { useLiveDocumentTools } from '@/features/site-tools/use-live-document-tools';
+import { getTopLevelModelContext } from '@/features/site-tools/model-context';
+const LiveDocumentTools = lazy(() => import('@/features/site-tools/live-document-tools').then((module) => ({ default: module.LiveDocumentTools })));
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
@@ -144,13 +143,6 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
   const { onValueChange, saveNow, saveBarrier, discardPendingChanges } = useDocumentAutosave(editor);
-  const createLiveToolPort = useCallback((canEdit: () => boolean) => createEditorDocumentToolPort({
-    editor,
-    documentId: document.id,
-    saveBarrier,
-    canEdit,
-  }), [document.id, editor, saveBarrier]);
-  const liveDocumentTools = useLiveDocumentTools(document.id, createLiveToolPort);
   const [exportOpen, setExportOpen] = useState(false);
   const [documentSettingsOpen, setDocumentSettingsOpen] = useState(false);
   const {
@@ -684,7 +676,11 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
           onInsertFigures={insertFigures}
           onDismissResult={dismissRun}
         />
-        <LiveDocumentToolsPanel tools={liveDocumentTools} />
+        {getTopLevelModelContext() && (
+          <Suspense fallback={null}>
+            <LiveDocumentTools editor={editor} documentId={document.id} saveBarrier={saveBarrier} />
+          </Suspense>
+        )}
       </div>
     </TooltipProvider>
     </CodeRunContext.Provider>

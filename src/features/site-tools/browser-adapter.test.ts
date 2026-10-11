@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { DOCUMENT_TOOL_DEFINITIONS } from "./definitions"
-import { getTopLevelModelContext, registerWebMCPDocumentTools, type WebMCPModelContext, type WebMCPTool } from "./browser-adapter"
+import { registerWebMCPDocumentTools, type WebMCPModelContext, type WebMCPTool } from "./browser-adapter"
+import { getTopLevelModelContext } from "./model-context"
 import type { DocumentToolService } from "./types"
 
 function makeService(): DocumentToolService {
