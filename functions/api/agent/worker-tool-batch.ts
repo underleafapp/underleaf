@@ -112,7 +112,10 @@ export async function executeAgentToolBatch(input: ExecuteToolBatchInput): Promi
     if (!result.success) continue
     const requested = controlCall(call)
     requestedControl = requested ?? requestedControl
-    if (!requested) await input.emitActivity("edit", agentToolActivityMessage(call.name))
+    if (!requested) {
+      const isSkillRead = call.name === "listSkills" || call.name === "readSkill"
+      await input.emitActivity(isSkillRead ? "skill" : "edit", agentToolActivityMessage(call.name))
+    }
   }
 
   const validated = validateAgentState(session)

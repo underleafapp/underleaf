@@ -55,6 +55,13 @@ WASM loaded only on demand — never on page load.
   move, and annotate native nodes; asks clarifying questions when unsure.
 - Smart templating: picks visual template + PDF settings from assignment type.
 - Action markers in chat so every canvas change is visible.
+- Built-in skill picker: Academic report, Improve document, and Check PDF layout.
+  The agent discovers versioned metadata and loads bounded instructions on demand.
+- Compatible top-level browsers expose opt-in live document tools through WebMCP.
+  Read access and editing have separate controls. Edits require the current document
+  and revision, apply atomically through Plate history, and use the normal save flow.
+  The user can stop work, review changes, and undo a batch while its revision is current.
+  Compilation verifies the captured revision; it does not prove visual page layout.
 - Model routing: DeepSeek is premium-only; free tier uses OpenAI/Groq keys.
 
 ### 4.3 PDF pipeline
