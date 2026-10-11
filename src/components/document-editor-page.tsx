@@ -332,11 +332,11 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
       setAgentPopupRequest(null);
     };
 
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
+    globalThis.document.addEventListener('pointerdown', handlePointerDown);
+    globalThis.document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
+      globalThis.document.removeEventListener('pointerdown', handlePointerDown);
+      globalThis.document.removeEventListener('keydown', handleKeyDown);
     };
   }, [agentPopupRequest]);
 
@@ -592,7 +592,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
           </Plate>
         </main>
 
-        {agentPopupRequest && typeof document !== 'undefined' && createPortal(
+        {agentPopupRequest && typeof globalThis.document !== 'undefined' && createPortal(
           <div
             ref={agentPopupRef}
             role="dialog"
@@ -624,7 +624,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
               />
             </Suspense>
           </div>,
-          document.body,
+          globalThis.document.body,
         )}
 
         {/* Export Dialog */}
