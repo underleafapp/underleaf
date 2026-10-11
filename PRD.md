@@ -61,6 +61,12 @@ WASM loaded only on demand — never on page load.
   The command palette can stop external agent work; agents can review changes and
   undo a batch while its revision is current. Normal editor undo remains available.
   Compilation verifies the captured revision; it does not prove visual page layout.
+- External assistants also expose application workflows: find/create/open/duplicate
+  documents, save the live revision, preview/commit PDF or Word imports, upload images,
+  and export PDF/native JSON/Markdown/HTML/Typst/Word through existing adapters.
+  A local stdio MCP companion connects to the live browser page, including Helium,
+  after one-time configuration in the assistant. Multiple pages require explicit
+  target selection. Secure hosted pages require a trusted loopback TLS endpoint.
 - Model routing: DeepSeek is premium-only; free tier uses OpenAI/Groq keys.
 
 ### 4.3 PDF pipeline

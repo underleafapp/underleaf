@@ -49,6 +49,7 @@ Why write alone when you have an expert assistant built right into your workspac
 - **Document Settings Management:** Let the AI come up with a catchy title or adjust the metadata for you.
 - **Transparent Action Markers:** Never guess what the AI changed. Every action it takes on your canvas is logged in the chat as a clear, visual marker.
 - **Live Browser Tools:** Compatible browsers automatically let external assistants read and edit the open document through WebMCP, with no floating setup panel. Revision checks, save verification, change review, guarded undo, and a Stop command protect ongoing work.
+- **External Agent Workflows:** Codex and other MCP assistants can connect to an open Underleaf page in Helium through a local companion. Agents can find, create, open, duplicate, edit, save, import PDF/Word, upload images, and export documents through the app's normal workflows. Multiple connected pages require a chosen target; exports return usable files to the assistant.
 - **Inline AI on Diagrams:** Inside any Mermaid block, one-click *Simplify*, *Expand*, or *Fix Syntax* presets plus a custom prompt box. Generated diagrams are rendered and validated before you see them — the diff review shows a live preview of the diagram, so you approve an actual picture, not raw source.
 
 ## 📄 Instant, Zero-Server PDF Generation

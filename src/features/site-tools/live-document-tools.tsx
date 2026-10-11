@@ -1,8 +1,7 @@
-import { useCallback, useMemo } from "react"
+import { useCallback } from "react"
 import type { PlateEditor } from "platejs/react"
 
 import { createEditorDocumentToolPort } from "./editor-port"
-import { useRegisterCommands, type Command } from "@/components/command-menu-context"
 import { useLiveDocumentTools } from "./use-live-document-tools"
 
 interface LiveDocumentToolsProps {
@@ -19,15 +18,6 @@ export function LiveDocumentTools({ editor, documentId, saveBarrier }: LiveDocum
     saveBarrier,
     canEdit,
   }), [documentId, editor, saveBarrier])
-  const tools = useLiveDocumentTools(documentId, createPort)
-  const commands = useMemo<Command[]>(() => [{
-    id: "stop-external-agent-work",
-    label: "Stop external agent work",
-    description: "Cancel pending document operations from the connected assistant",
-    keywords: ["codex", "stop", "cancel", "external", "agent"],
-    disabled: tools.activity?.status !== "running",
-    onSelect: tools.stop,
-  }], [tools.activity?.status, tools.stop])
-  useRegisterCommands("External agents", commands)
+  useLiveDocumentTools(documentId, createPort)
   return null
 }

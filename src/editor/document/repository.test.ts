@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { resetDocumentStore, useDocumentStore } from "./store"
-import { renameDraft } from "./repository"
+import { duplicateDraft, renameDraft } from "./repository"
 import { clearDocumentSwitchFlush, registerDocumentSwitchFlush } from "./document-switch-lifecycle"
 
 const document = {
@@ -93,5 +93,21 @@ describe("renameDraft", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
     const put = fetchMock.mock.calls[1]?.[1] as RequestInit
     expect(JSON.parse(String(put.body))).toMatchObject({ title: "Renamed from Home", clientVersion: 7 })
+  })
+
+  it("does not create a duplicate when cancellation arrives during the current save barrier", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    let finishFlush!: (saved: boolean) => void
+    const flush = vi.fn(() => new Promise<boolean>((resolve) => { finishFlush = resolve }))
+    registerDocumentSwitchFlush(document.id, flush)
+    const controller = new AbortController()
+    const pending = duplicateDraft(document.id, { signal: controller.signal })
+    await vi.waitFor(() => expect(flush).toHaveBeenCalledOnce())
+    controller.abort()
+    finishFlush(true)
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+    expect(fetchMock).not.toHaveBeenCalled()
+    clearDocumentSwitchFlush(document.id)
   })
 })
