@@ -2,7 +2,7 @@ import { logger } from "@/lib/client-logger"
 import { markPerformance, measurePerformance } from "@/lib/performance"
 import { DocumentStorageError, type DocumentRepository, type DraftMeta, type DraftMetaListOptions, type DraftMetadataPatch, type LoadDocumentV2Options, type LoadDocumentV2Result, type SaveDocumentV2Options } from "./document-storage-types"
 import { ApiError } from "@/lib/api-client"
-import { draftApiClient, type DraftApiClient } from "@/lib/draft-api-client"
+import { draftApiClient, waitForDraftRetry, type DraftApiClient } from "@/lib/draft-api-client"
 import { KeyedOperationQueue } from "./operation-queue"
 import { CloudSnapshotRepository, type SnapshotRepository } from "./snapshot-repository"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "./schema"
@@ -45,13 +45,7 @@ export class CloudDocumentRepository implements DocumentRepository {
     let lastError: unknown
     for (let attempt = 0; attempt < 5; attempt += 1) {
       if (options.signal?.aborted) throw new DOMException("Document load aborted", "AbortError")
-      if (attempt > 0) await new Promise((resolve, reject) => {
-        const timer = setTimeout(resolve, 500 * attempt)
-        options.signal?.addEventListener("abort", () => {
-          clearTimeout(timer)
-          reject(new DOMException("Document load aborted", "AbortError"))
-        }, { once: true })
-      })
+      if (attempt > 0) await waitForDraftRetry(500 * attempt, options.signal)
       try {
         const body = await this.api.load(id, { signal: options.signal })
         return parseCloudDocument(body, id)

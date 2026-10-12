@@ -1,3 +1,4 @@
+import { z } from "zod"
 import {
   CONTENT_SCHEMA,
   DOCUMENT_SNAPSHOT_DATA_SCHEMA,
@@ -7,6 +8,20 @@ import {
   type PublishingSettings,
   type VariableDefinition,
 } from "./schema"
+import {
+  applyExtendedNativeOperation,
+  generateExtendedNativeOperation,
+  isExtendedNativeOperation,
+  type ExtendedNativeDocumentOperation,
+} from "./extended-operations"
+import { EXTENDED_OPERATION_ARGUMENT_SCHEMAS } from "./extended-operations"
+import {
+  indexNativeElements,
+  isElementReplacement,
+  isStructuralElementType,
+  removeNestedElements,
+  replaceNestedElement,
+} from "./native-elements"
 
 /** Native content and metadata state accepted by document operation tools. */
 export interface NativeDocumentState {
@@ -17,13 +32,17 @@ export interface NativeDocumentState {
 }
 
 export type NativeDocumentOperation =
+  | { type: "replaceDocumentState"; state: NativeDocumentState }
   | { type: "insertNodes"; nodes: DocumentContent; beforeId?: string; afterId?: string }
   | { type: "replaceNode"; nodeId: string; node: DocumentContent[number] }
+  | { type: "replaceElement"; nodeId: string; node: DocumentContent[number] }
   | { type: "removeNodes"; nodeIds: string[] }
+  | { type: "removeElements"; nodeIds: string[] }
   | { type: "moveNodes"; nodeIds: string[]; beforeId?: string; afterId?: string }
   | { type: "setTitle"; title: string }
   | { type: "setPublishing"; publishing: PublishingSettings }
   | { type: "setVariables"; variables: VariableDefinition[] }
+  | ExtendedNativeDocumentOperation
 
 export type NativeDocumentOperationName = NativeDocumentOperation["type"]
 
@@ -41,14 +60,72 @@ export type NativeBatchResult =
 
 const MEDIA_NODE_TYPES = new Set(["img", "video", "audio", "file", "media_embed", "image"])
 const OPERATION_KEYS: Record<NativeDocumentOperationName, readonly string[]> = {
+  replaceDocumentState: ["state"],
   insertNodes: ["nodes", "beforeId", "afterId"],
   replaceNode: ["nodeId", "node"],
+  replaceElement: ["nodeId", "node"],
   removeNodes: ["nodeIds"],
+  removeElements: ["nodeIds"],
   moveNodes: ["nodeIds", "beforeId", "afterId"],
   setTitle: ["title"],
   setPublishing: ["publishing"],
   setVariables: ["variables"],
+  setText: ["nodeId", "path", "text"],
+  setTextMarks: ["nodeId", "path", "marks"],
+  setElementProperties: ["nodeId", "properties", "unset"],
+  wrapTextInLink: ["nodeId", "path", "start", "end", "linkId", "url", "target"],
+  unwrapLink: ["linkId"],
+  setTableCellContent: ["tableId", "rowIndex", "cellIndex", "content"],
+  insertTableRow: ["tableId", "index", "row"],
+  removeTableRow: ["tableId", "rowId"],
+  insertTableColumn: ["tableId", "index", "cells"],
+  removeTableColumn: ["tableId", "index"],
 }
+
+const NODE_ID_SCHEMA = z.string().trim().min(1).max(256)
+const RECURSIVE_ELEMENT_LIMIT = 100
+const ANCHOR_ARGUMENT_SHAPE = {
+  beforeId: NODE_ID_SCHEMA.optional(),
+  afterId: NODE_ID_SCHEMA.optional(),
+}
+
+function nativeContentArgumentSchema(minimum: number, maximum: number) {
+  return z.array(z.unknown()).min(minimum).max(maximum).superRefine((nodes, context) => {
+    const parsed = CONTENT_SCHEMA.safeParse(nodes)
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) context.addIssue({ code: "custom", path: issue.path, message: issue.message })
+    }
+  })
+}
+
+const BASE_OPERATION_ARGUMENT_SCHEMAS = {
+  replaceDocumentState: z.object({ state: DOCUMENT_SNAPSHOT_DATA_SCHEMA }).strict(),
+  insertNodes: z.object({ nodes: nativeContentArgumentSchema(1, 100), ...ANCHOR_ARGUMENT_SHAPE }).strict(),
+  replaceNode: z.object({ nodeId: NODE_ID_SCHEMA, node: z.unknown() }).strict(),
+  replaceElement: z.object({ nodeId: NODE_ID_SCHEMA, node: z.unknown() }).strict(),
+  removeNodes: z.object({ nodeIds: z.array(NODE_ID_SCHEMA).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "removeNodes contains duplicate node IDs") }).strict(),
+  removeElements: z.object({ nodeIds: z.array(NODE_ID_SCHEMA).min(1).max(RECURSIVE_ELEMENT_LIMIT).refine((ids) => new Set(ids).size === ids.length, "removeElements contains duplicate node IDs") }).strict(),
+  moveNodes: z.object({ nodeIds: z.array(NODE_ID_SCHEMA).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "moveNodes contains duplicate node IDs"), ...ANCHOR_ARGUMENT_SHAPE }).strict(),
+  setTitle: z.object({ title: z.string().max(500) }).strict(),
+  setPublishing: z.object({ publishing: PUBLISHING_SCHEMA }).strict(),
+  setVariables: z.object({
+    variables: z.array(VARIABLE_SCHEMA).max(200).superRefine((variables, context) => {
+      const keys = new Set<string>()
+      for (const [index, variable] of variables.entries()) {
+        if (keys.has(variable.key)) context.addIssue({ code: "custom", path: [index, "key"], message: "Variable keys must be unique" })
+        keys.add(variable.key)
+      }
+    }),
+  }).strict(),
+} as const
+
+/** Shared strict argument validation for the pure native operation interpreter and registry. */
+export const NATIVE_DOCUMENT_OPERATION_ARGUMENT_SCHEMAS = {
+  ...BASE_OPERATION_ARGUMENT_SCHEMAS,
+  ...EXTENDED_OPERATION_ARGUMENT_SCHEMAS,
+} satisfies Record<NativeDocumentOperationName, z.ZodType>
+
+export const NATIVE_DOCUMENT_OPERATION_NAMES = Object.keys(NATIVE_DOCUMENT_OPERATION_ARGUMENT_SCHEMAS) as NativeDocumentOperationName[]
 
 function objectRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -137,12 +214,27 @@ function operationName(name: string): name is NativeDocumentOperationName {
 /** Parse a native content/metadata operation without mutating its source state. */
 export function generateNativeDocumentOperation(
   name: string,
-  args: Record<string, unknown>,
+  rawArgs: Record<string, unknown>,
   state: NativeDocumentState,
 ): NativeOperationResult {
   if (!operationName(name)) return rejected(`Unsupported document operation: ${name}`)
+  if (isExtendedNativeOperation({ type: name })) {
+    const extended = generateExtendedNativeOperation(name, rawArgs, state)
+    return extended ?? rejected(`Unsupported document operation: ${name}`)
+  }
+  const parsedArguments = NATIVE_DOCUMENT_OPERATION_ARGUMENT_SCHEMAS[name].safeParse(rawArgs)
+  if (!parsedArguments.success) {
+    return rejected(parsedArguments.error.issues[0]?.message ?? `Invalid ${name} operation`)
+  }
+  const args = parsedArguments.data as Record<string, unknown>
 
   switch (name) {
+    case "replaceDocumentState": {
+      const validated = validateNativeDocumentState(args.state)
+      return validated.success
+        ? { success: true, operation: { type: "replaceDocumentState", state: validated.state } }
+        : rejected(validated.error)
+    }
     case "insertNodes": {
       if (!Array.isArray(args.nodes) || args.nodes.length === 0) return rejected("insertNodes requires a non-empty nodes array")
       const normalized = args.nodes.map(normalizeNativeNode)
@@ -171,6 +263,18 @@ export function generateNativeDocumentOperation(
       if (!state.content.some((candidate) => candidate.id === nodeId)) return rejected("Replacement node was not found")
       return { success: true, operation: { type: "replaceNode", nodeId, node: node as DocumentContent[number] } }
     }
+    case "replaceElement": {
+      const nodeId = typeof args.nodeId === "string" ? args.nodeId : ""
+      const elements = indexNativeElements(state.content)
+      const existing = elements.get(nodeId)
+      if (!nodeId || !isElementReplacement(args.node, nodeId, existing)) {
+        return rejected("Replacement element must retain its stable ID and native type")
+      }
+      const node = normalizeNativeNode(args.node)
+      const nodeError = contentError([node])
+      if (nodeError) return rejected(nodeError)
+      return { success: true, operation: { type: "replaceElement", nodeId, node: node as DocumentContent[number] } }
+    }
     case "removeNodes": {
       const nodeIds = stringIds(args.nodeIds)
       if (!nodeIds?.length) return rejected("removeNodes requires nodeIds")
@@ -178,6 +282,23 @@ export function generateNativeDocumentOperation(
       const currentIds = topLevelIds(state.content)
       if (nodeIds.some((id) => !currentIds.has(id))) return rejected("A node to remove was not found")
       return { success: true, operation: { type: "removeNodes", nodeIds: [...nodeIds] } }
+    }
+    case "removeElements": {
+      const nodeIds = stringIds(args.nodeIds)
+      if (!nodeIds?.length) return rejected("removeElements requires element IDs")
+      const selected = new Set(nodeIds)
+      const elements = indexNativeElements(state.content)
+      for (const id of nodeIds) {
+        const element = elements.get(id)
+        if (!element) return rejected("An element to remove was not found")
+        if (isStructuralElementType(element.type)) {
+          return rejected(`Structural ${element.type} elements must be edited with their dedicated table or layout operations`)
+        }
+        if (element.ancestors.some((ancestor) => selected.has(ancestor))) {
+          return rejected("removeElements cannot include both an element and one of its descendants")
+        }
+      }
+      return { success: true, operation: { type: "removeElements", nodeIds: [...nodeIds] } }
     }
     case "moveNodes": {
       const nodeIds = stringIds(args.nodeIds)
@@ -202,14 +323,11 @@ export function generateNativeDocumentOperation(
       return { success: true, operation: { type: "setPublishing", publishing: { ...state.publishing, ...parsed.data } } }
     }
     case "setVariables": {
-      const parsed = VARIABLE_SCHEMA.array().safeParse(args.variables)
-      if (!parsed.success) return rejected("variables must be an array of {key, value} objects")
-      const keys = new Set<string>()
-      for (const variable of parsed.data) {
-        if (keys.has(variable.key)) return rejected("Variable keys must be unique")
-        keys.add(variable.key)
-      }
-      return { success: true, operation: { type: "setVariables", variables: parsed.data } }
+      const variables = args.variables as VariableDefinition[]
+      return { success: true, operation: { type: "setVariables", variables } }
+    }
+    default: {
+      return rejected(`Unsupported document operation: ${name}`)
     }
   }
 }
@@ -225,7 +343,7 @@ function insertAt(content: DocumentContent, nodes: DocumentContent, index: numbe
   return [...content.slice(0, index), ...nodes, ...content.slice(index)]
 }
 
-function applyContentOperation(content: DocumentContent, operation: Extract<NativeDocumentOperation, { type: "insertNodes" | "replaceNode" | "removeNodes" | "moveNodes" }>): DocumentContent | null {
+function applyContentOperation(content: DocumentContent, operation: Extract<NativeDocumentOperation, { type: "insertNodes" | "replaceNode" | "replaceElement" | "removeNodes" | "removeElements" | "moveNodes" }>): DocumentContent | null {
   const currentIds = topLevelIds(content)
   switch (operation.type) {
     case "insertNodes": {
@@ -236,10 +354,19 @@ function applyContentOperation(content: DocumentContent, operation: Extract<Nati
       return currentIds.has(operation.nodeId)
         ? content.map((node) => node.id === operation.nodeId ? operation.node : node)
         : null
+    case "replaceElement": {
+      const result = replaceNestedElement(content, operation.nodeId, operation.node)
+      return result.changed ? result.nodes as DocumentContent : null
+    }
     case "removeNodes": {
       if (operation.nodeIds.some((id) => !currentIds.has(id))) return null
       const removed = new Set(operation.nodeIds)
       return content.filter((node) => !removed.has(node.id))
+    }
+    case "removeElements": {
+      const elements = indexNativeElements(content)
+      if (operation.nodeIds.some((id) => !elements.has(id))) return null
+      return removeNestedElements(content, new Set(operation.nodeIds)) as DocumentContent
     }
     case "moveNodes": {
       const movingIds = new Set(operation.nodeIds)
@@ -255,10 +382,12 @@ function applyContentOperation(content: DocumentContent, operation: Extract<Nati
 
 function nextDocumentState(state: NativeDocumentState, operation: NativeDocumentOperation): NativeDocumentState | null {
   switch (operation.type) {
+    case "replaceDocumentState": return operation.state
     case "setTitle": return { ...state, title: operation.title }
     case "setPublishing": return { ...state, publishing: operation.publishing }
     case "setVariables": return { ...state, variables: operation.variables }
     default: {
+      if (isExtendedNativeOperation(operation)) return applyExtendedNativeOperation(state, operation)
       const content = applyContentOperation(state.content, operation)
       return content ? { ...state, content } : null
     }

@@ -1,0 +1,129 @@
+import type { AgentScope } from "@underleaf/contracts/auth/agent"
+import type { CapabilityManifest, OperationCapability } from "@underleaf/contracts/agent/capabilities"
+import type { JobStatusResult } from "@underleaf/contracts/agent/jobs"
+import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
+import type { DocumentLifecycleService } from "../services/lifecycle"
+import type { DocumentOperationService } from "../services/operations"
+import type { BoundedDocumentReader } from "../services/read"
+import type { ImportPreviewRequest, ImportService } from "./import"
+import type { MutationReceipt, OperationActor, RepositoryDocument } from "./documents"
+import type { RenderFormat } from "./render"
+import type {
+  AiServicePort,
+  AccountServicePort,
+  AssetServicePort,
+  HistoryServicePort,
+  RuntimeArtifactResult,
+  SyncServicePort,
+  TemplateServicePort,
+} from "./runtime-workflows"
+import type { RuntimeJsonValue } from "./runtime-workflows"
+import type { OperationContext } from "./render"
+
+export interface RuntimeConnectionProfile {
+  name: string
+  apiUrl: string
+}
+
+export interface RuntimeLoginChallenge {
+  /** Opaque in-memory handle. The underlying device code is never returned to a transport. */
+  loginId: string
+  profile: string
+  userCode: string
+  verificationUri: string
+  verificationUriComplete: string
+  expiresIn: number
+  interval: number
+}
+
+export interface RuntimeAuthStatus {
+  connected: boolean
+  profile: string
+  user?: { id: string; email: string; name: string | null }
+  grant?: { id: string; name: string }
+}
+
+export interface RuntimeProfileSummary extends RuntimeConnectionProfile {
+  connected: boolean
+  isDefault: boolean
+}
+
+export interface AuthRuntimePort {
+  beginLogin(request: { profile: RuntimeConnectionProfile; scopes: readonly AgentScope[]; clientName: string }, signal?: AbortSignal): Promise<RuntimeLoginChallenge>
+  completeLogin(request: { loginId: string }, signal?: AbortSignal): Promise<RuntimeAuthStatus>
+  cancelLogin(request: { loginId: string }): void
+  status(request: { profile: string }): Promise<RuntimeAuthStatus>
+  logout(request: { profile: string }, signal?: AbortSignal): Promise<void>
+  listProfiles(): Promise<readonly RuntimeProfileSummary[]>
+  setDefaultProfile(request: { profile: string }): Promise<void>
+}
+
+export interface RuntimeCatalogItem {
+  id: string
+  label: string
+  description?: string
+  metadata?: Readonly<Record<string, string | number | boolean | null>>
+  schema?: RuntimeJsonValue
+  example?: RuntimeJsonValue
+  editableProperties?: RuntimeJsonValue
+}
+
+export interface RuntimeDiscoveryPort {
+  capabilities(request?: { targetKinds?: readonly DocumentTarget["kind"][] }): CapabilityManifest
+  operation(name: string): OperationCapability | null
+  fonts(): Promise<readonly RuntimeCatalogItem[]>
+  presets(): Promise<readonly RuntimeCatalogItem[]>
+  formats(): Promise<readonly RuntimeCatalogItem[]>
+  nodeSchema(nodeType: string): RuntimeCatalogItem | null
+}
+
+export interface RuntimeRenderRequest {
+  target: DocumentTarget
+  operationId?: string
+  format: RenderFormat
+  options?: Readonly<Record<string, unknown>>
+  pages?: readonly number[]
+  ppi?: number
+}
+
+export interface RuntimeRenderPort {
+  /** Captures one document revision and starts a durable, cancellable rendering job. */
+  start(request: RuntimeRenderRequest, context?: OperationContext): Promise<JobStatusResult>
+}
+
+export interface RuntimeJobPort {
+  wait(request: { jobId: string; timeoutMs?: number }, signal?: AbortSignal): Promise<JobStatusResult>
+  status(request: { jobId: string }, signal?: AbortSignal): Promise<JobStatusResult>
+  cancel(request: { jobId: string }, signal?: AbortSignal): Promise<JobStatusResult>
+  artifact(request: { artifactId: string }, signal?: AbortSignal): Promise<RuntimeArtifactResult>
+  writeArtifact(request: { artifactId: string; destinationPath: string; overwrite?: boolean }, signal?: AbortSignal): Promise<RuntimeArtifactResult>
+}
+
+/**
+ * The single runtime boundary used by CLI and MCP. Its groups are domain services,
+ * never shell commands, so both transports enforce the same targets and revisions.
+ */
+export interface UnderleafAgentRuntime {
+  actor: OperationActor
+  discovery: RuntimeDiscoveryPort
+  auth: AuthRuntimePort
+  documents: DocumentLifecycleService & {
+    read: BoundedDocumentReader["read"]
+    capture(target: DocumentTarget, signal?: AbortSignal): Promise<RepositoryDocument>
+    link(target: DocumentTarget, signal?: AbortSignal): Promise<{ target: DocumentTarget; webUrl?: string; path?: string }>
+  }
+  operations: Pick<DocumentOperationService, "apply"> & {
+    receipt(request: { target: DocumentTarget; operationId: string }, signal?: AbortSignal): Promise<MutationReceipt | null>
+  }
+  render: RuntimeRenderPort
+  imports: ImportService & {
+    start(request: ImportPreviewRequest, context?: OperationContext): Promise<JobStatusResult>
+  }
+  jobs: RuntimeJobPort
+  assets: AssetServicePort
+  templates: TemplateServicePort
+  history: HistoryServicePort
+  sync: SyncServicePort
+  ai: AiServicePort
+  account: AccountServicePort
+}

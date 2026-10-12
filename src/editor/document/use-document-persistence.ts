@@ -25,6 +25,7 @@ import {
   type RemoteConflictSnapshot,
 } from "./document-save-attempt"
 import { useDocumentSnapshots } from "./use-document-snapshots"
+import { useDocumentChangeFeed } from "./use-document-change-feed"
 import { registerDocumentSwitchFlush } from "./document-switch-lifecycle"
 import {
   AUTOSAVE_RETRY_MAX_MS,
@@ -165,7 +166,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
   }, [])
 
   const canUseKeepalive = useCallback((): boolean => {
-    if (isDesktop()) return false
+    if (isDesktop() || useDocumentStore.getState().remoteAvailability !== "available") return false
     let document: UnderleafDocument | null
     try { document = currentDocument() } catch { return false }
     if (!document) return false
@@ -177,9 +178,17 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
     return new Blob([body]).size <= 60_000
   }, [currentDocument])
 
+  useDocumentChangeFeed(editor, { currentDocument, isSaveInFlight: () => inFlightRef.current })
+
   const saveNow = useCallback(async (options: DocumentSaveOptions = {}): Promise<void> => {
     const state = useDocumentStore.getState()
     if (!state.id || state.id !== boundDocumentIdRef.current) return
+
+    if (state.remoteAvailability !== "available") {
+      clearScheduledTimers()
+      state.setSaveStatus("conflict")
+      return
+    }
 
     const machine = syncMachine()
     const revision = state.globalRevision
@@ -282,6 +291,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       } else if (useDocumentStore.getState().globalRevision !== currentRevision) {
         useDocumentStore.getState().setSaveStatus("idle")
       }
+      if (current.remoteAvailability !== "available") { current.setSaveStatus("conflict"); return }
 
       logger.info("[document] save acknowledged", {
         mode: current.filePath ? "local" : "put",
@@ -357,6 +367,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
 
   const scheduleSave = useCallback((options: { keepalive?: boolean; flush?: boolean; immediate?: boolean } = {}) => {
     const state = useDocumentStore.getState()
+    if (state.remoteAvailability !== "available") { clearScheduledTimers(); return }
     if (!state.id || state.id !== boundDocumentIdRef.current || state.globalRevision === state.savedRevision) return
     const next = transition({ type: "schedule", keepalive: options.keepalive, flush: options.flush })
     if (options.immediate) {
@@ -417,6 +428,10 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
     scheduleSaveRef.current?.()
     let previous = useDocumentStore.getState()
     const unsubscribe = useDocumentStore.subscribe((state, prev) => {
+      if (prev.remoteAvailability !== "available" && state.remoteAvailability === "available" && !state.documentConflict) {
+        transition({ type: "edit", revision: state.globalRevision })
+        scheduleSaveRef.current?.()
+      }
       if (state.globalRevision !== prev.globalRevision && (
         state.title !== previous.title
         || state.publishing !== previous.publishing
@@ -446,6 +461,8 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
 
   const flushBeforeSwitch = useCallback(async (): Promise<boolean> => {
     cancelScheduledSave()
+    const state = useDocumentStore.getState()
+    if (state.remoteAvailability !== "available" && state.globalRevision === state.savedRevision) return true
     // If another save was already in flight, saveNow intentionally leaves it
     // running. Wait for that old document to settle before its identity is
     // cleared by the loader.

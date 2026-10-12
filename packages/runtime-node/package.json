@@ -1,0 +1,41 @@
+{
+  "name": "@underleaf/runtime-node",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./errors": "./src/errors.ts",
+    "./files/io": "./src/files/io.ts",
+    "./files/paths": "./src/files/paths.ts",
+    "./auth/service": "./src/auth/service.ts",
+    "./auth/profiles": "./src/auth/profiles.ts",
+    "./auth/credentials": "./src/auth/credentials.ts",
+    "./documents/local-repository": "./src/documents/local-repository.ts",
+    "./cloud/http": "./src/cloud/http.ts",
+    "./*": "./src/*.ts",
+    "./files/lock": "./src/files/lock.ts"
+  },
+  "dependencies": {
+    "@underleaf/contracts": "workspace:*",
+    "@underleaf/document-core": "workspace:*",
+    "@underleaf/application-core": "workspace:*",
+    "@underleaf/document-export": "workspace:*",
+    "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
+    "@napi-rs/canvas": "1.0.11",
+    "@napi-rs/keyring": "2.1.1",
+    "heic-decode": "2.1.0",
+    "libheif-js": "1.23.5",
+    "pdfjs-dist": "5.4.296",
+    "jszip": "^3.10.1",
+    "playwright": "1.64.0",
+    "sharp": "0.35.0",
+    "zod": "^4.4.3",
+    "@tesseract.js-data/eng": "1.0.0",
+    "mammoth": "^1.12.0",
+    "turndown": "^7.2.4",
+    "happy-dom": "^20.13.2",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.1"
+  }
+}

@@ -1,14 +1,19 @@
 import { Link } from "@tanstack/react-router"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ArrowLeftIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { useBreakpoint } from "@/lib/use-media-query"
 import { SectionContent, SectionNav, SettingsSidebar, SECTIONS, type SectionId } from "./settings-navigation"
 
-export function SettingsPage() {
+export function SettingsPage({ initialSection }: { initialSection?: SectionId } = {}) {
   const isMobile = useBreakpoint("mobile")
-  const [activeSection, setActiveSection] = useState<SectionId>("account")
-  const [mobileSection, setMobileSection] = useState<SectionId | null>(null)
+  const [activeSection, setActiveSection] = useState<SectionId>(initialSection ?? "account")
+  const [mobileSection, setMobileSection] = useState<SectionId | null>(initialSection ?? null)
+
+  useEffect(() => {
+    setActiveSection(initialSection ?? "account")
+    setMobileSection(initialSection ?? null)
+  }, [initialSection])
 
   if (isMobile && mobileSection) {
     return (

@@ -14,7 +14,7 @@ vi.mock("../utils/cors", () => ({
 import { getSessionUser } from "../utils/auth"
 
 function chainableDb() {
-  const firstMock = vi.fn().mockResolvedValue(null)
+  const firstMock = vi.fn().mockResolvedValue({ count: 1 })
   const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
   const bindMock = vi.fn().mockReturnValue({ first: firstMock, run: runMock })
   const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
@@ -97,8 +97,7 @@ describe("onRequestPost", () => {
       user: { id: "u1", email: "t@t.com", name: "T", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
       session: { id: "sess_1" },
     } as any)
-    const { db, firstMock, runMock } = chainableDb()
-    firstMock.mockResolvedValue(null)
+    const { db, runMock } = chainableDb()
     const ctx = makeContext({ env: { DB: db } })
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(200)
@@ -113,8 +112,7 @@ describe("onRequestPost", () => {
       user: { id: "u2", email: "p@t.com", name: "P", plan: "premium", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
       session: { id: "sess_2" },
     } as any)
-    const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue(null)
+    const { db } = chainableDb()
     const ctx = makeContext({ env: { DB: db } })
     const response = await onRequestPost(ctx)
     const body = await response.json()

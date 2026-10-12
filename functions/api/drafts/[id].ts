@@ -10,6 +10,7 @@ import { getLogger } from "../types/context"
 import { decodePathSegment } from "../utils/request"
 import { canonicalJson as canonicalStringify } from "../utils/canonical-json"
 import { commitDraftSave, hasDraftTombstone, isReferencedDraftObject } from "../utils/draft-commits"
+import type { AgentActor } from "../auth/agent-service"
 
 type Env = DraftApiEnv
 
@@ -18,7 +19,7 @@ interface SaveReceipt {
   version: number
 }
 
-type SessionUser = { user: User }
+type SessionUser = { user: User; actor?: AgentActor }
 
 function apiError(
   cors: Record<string, string>,
@@ -103,7 +104,7 @@ export async function handleDraftGet(
     }
 
     const ownerId: string | null = draftRow?.user_id ?? null
-    let version = draftRow?.version ?? 1
+    const version = draftRow?.version ?? 1
 
     if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
 
@@ -111,6 +112,22 @@ export async function handleDraftGet(
     // re-indexed for them) — never serve a draft the caller does not own.
     if (ownerId !== userId) {
       return json({ error: "Draft not found" }, 404, cors)
+    }
+
+    const minimumVersionParameter = new URL(request.url).searchParams.get("minimumVersion")
+    if (minimumVersionParameter !== null) {
+      const minimumVersion = Number(minimumVersionParameter)
+      if (!Number.isSafeInteger(minimumVersion) || minimumVersion < 1) {
+        return json({ error: "Invalid minimumVersion", code: "INVALID_REQUEST" }, 400, cors)
+      }
+      if (version < minimumVersion) {
+        return json({
+          error: "The requested document version is not visible yet",
+          code: "VERSION_NOT_YET_VISIBLE",
+          minimumVersion,
+          actualVersion: version,
+        }, 425, { ...cors, "Retry-After": "1" })
+      }
     }
 
     const obj = await env.DATA_BUCKET.get(draftRow?.object_key || r2Key(ownerId, draftId))
@@ -266,7 +283,17 @@ export async function handleDraftPut(
         objectKey,
         draftId, userId, draftId, mutationId,
       )
-    const results = await commitDraftSave(env, commit, { userId, draftId, mutationId, hash, now, objectKey })
+    const nextVersion = indexed ? indexed.version + 1 : 1
+    const results = await commitDraftSave(env, commit, {
+      userId,
+      draftId,
+      mutationId,
+      hash,
+      now,
+      objectKey,
+      serverVersion: nextVersion,
+      actor: sessionUser.actor,
+    })
     const updated = results[0].results?.[0]
 
     if (!updated) {
@@ -312,7 +339,7 @@ export async function handleDraftDelete(
   if (!draftId) return json({ error: "Invalid draft id" }, 400, cors)
 
   try {
-    const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, draftId, userId, userId)
+    const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, draftId, userId, userId, sessionUser.actor)
     if (status === "not-found") return json({ error: "Draft not found" }, 404, cors)
     if (status === "forbidden") return json({ error: "Only the draft owner can delete" }, 403, cors)
     return json({ success: true }, 200, cors)

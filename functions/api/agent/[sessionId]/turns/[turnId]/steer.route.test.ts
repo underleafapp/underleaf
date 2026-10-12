@@ -2,7 +2,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { onRequestPost } from "./steer"
 
-vi.mock("../../../../utils/auth", () => ({ getSessionUser: vi.fn() }))
+const authMocks = vi.hoisted(() => ({ getSessionUser: vi.fn() }))
+vi.mock("../../../../utils/auth", () => ({
+  getSessionUser: authMocks.getSessionUser,
+  getContextSessionUser: authMocks.getSessionUser,
+}))
 vi.mock("../../../../utils/cors", () => ({ getCorsHeaders: vi.fn(() => ({ "Access-Control-Allow-Origin": "*" })) }))
 vi.mock("../../../../utils/rate-limit", () => ({ isRateLimited: vi.fn() }))
 vi.mock("../../../steering", () => ({

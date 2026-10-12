@@ -16,8 +16,10 @@ const APPROVED_BROWSER_TRANSPORT_FILES = new Set([
   "src/lib/ocr-request.ts",
   "src/lib/upload-service.ts",
   "src/features/inline-ai/inline-ai-service.ts",
+  "src/features/agent-access/client.ts",
   // These fetch external assets, rather than application API endpoints.
   "src/editor/export/markdown.ts",
+  "src/editor/export/markdown-assets.ts",
   "src/editor/export/typst/media-fetch.ts",
   "src/lib/typst.ts",
 ])
@@ -112,6 +114,12 @@ const SOURCE_POLICY_RULES = [
 // boundaries without pretending that every src directory is a fully isolated
 // package during the ongoing refactor.
 export const FORBIDDEN_IMPORT_RULES = [
+  { from: "packages/contracts", to: ["src", "functions", "electron", "packages/application-core", "packages/document-core", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
+  { from: "packages/document-core", to: ["src", "functions", "electron", "packages/application-core", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
+  { from: "packages/application-core", to: ["src", "functions", "electron", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
+  { from: "packages/document-export", to: ["src", "functions", "electron", "packages/application-core", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
+  { from: "packages/runtime-node", to: ["src", "functions", "electron", "packages/cli", "packages/mcp-server"] },
+  { from: "src", to: ["packages/runtime-node", "packages/cli", "packages/mcp-server"] },
   // Runtime-neutral contracts may depend on other contracts only; adapters
   // and UI are deliberately kept on the consuming side of this boundary.
   { from: "src/contracts", to: ["src/components", "src/routes", "src/hooks", "src/editor", "src/lib", "src/types", "functions", "electron"] },
@@ -157,7 +165,10 @@ async function walk(directory) {
 }
 
 export async function discoverProductionFiles(root = ROOT) {
-  const files = (await Promise.all(["src", "functions", "electron"].map((dir) => walk(path.join(root, dir))))).flat()
+  const files = (await Promise.all(["src", "functions", "electron", "packages"].map(async (dir) => {
+    try { return await walk(path.join(root, dir)) }
+    catch (error) { if (error.code === "ENOENT") return []; throw error }
+  }))).flat()
   return files.sort()
 }
 
@@ -174,11 +185,28 @@ export function extractImports(source) {
   return imports
 }
 
-function resolveImport(fromFile, specifier, files) {
-  if (!specifier.startsWith(".") && !specifier.startsWith("@/")) return null
-  const candidate = specifier.startsWith("@/")
+function resolveImport(fromFile, specifier, files, workspaces) {
+  let packageTarget
+  const workspace = workspaces.get(packageName(specifier))
+  if (workspace) {
+    const subpath = `.${specifier.slice(workspace.name.length)}`
+    let exported = workspace.exports[subpath]
+    if (!exported) {
+      for (const [key, value] of Object.entries(workspace.exports)) {
+        if (!key.includes("*") || typeof value !== "string") continue
+        const [prefix, suffix] = key.split("*")
+        if (subpath.startsWith(prefix) && subpath.endsWith(suffix)) {
+          exported = value.replace("*", subpath.slice(prefix.length, subpath.length - suffix.length))
+          break
+        }
+      }
+    }
+    if (typeof exported === "string") packageTarget = path.resolve(workspace.directory, exported)
+  }
+  if (!specifier.startsWith(".") && !specifier.startsWith("@/") && !packageTarget) return null
+  const candidate = packageTarget ?? (specifier.startsWith("@/")
     ? path.resolve(ROOT, "src", specifier.slice(2))
-    : path.resolve(path.dirname(fromFile), specifier)
+    : path.resolve(path.dirname(fromFile), specifier))
   const options = [
     candidate,
     ...[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"].map((ext) => `${candidate}${ext}`),
@@ -329,6 +357,16 @@ export function scanSourcePolicyViolations(file, source) {
 
 export async function scanArchitecture() {
   const files = await discoverProductionFiles()
+  const workspaces = new Map()
+  for (const entry of await readdir(path.join(ROOT, "packages"), { withFileTypes: true }).catch(error => {
+    if (error.code === "ENOENT") return []
+    throw error
+  })) {
+    if (!entry.isDirectory()) continue
+    const directory = path.join(ROOT, "packages", entry.name)
+    const manifest = await readJson(path.join(directory, "package.json"))
+    workspaces.set(manifest.name, { ...manifest, directory, exports: manifest.exports ?? {} })
+  }
   const fileSet = new Set(files)
   const graph = new Map()
   const moduleSizes = {}
@@ -346,9 +384,8 @@ export async function scanArchitecture() {
       if (!specifier.startsWith(".") && !specifier.startsWith("@/")) {
         const name = packageName(specifier)
         packageImportCounts.set(name, (packageImportCounts.get(name) ?? 0) + 1)
-        continue
       }
-      const targetFile = resolveImport(file, specifier, fileSet)
+      const targetFile = resolveImport(file, specifier, fileSet, workspaces)
       if (!targetFile) continue
       const target = relativePath(targetFile)
       // Type-only edges do not create runtime initialization cycles. Keep

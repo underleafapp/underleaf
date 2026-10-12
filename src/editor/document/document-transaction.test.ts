@@ -4,7 +4,7 @@ import { applyAgentSnapshot, enableMetadataUndo } from "./apply-agent-snapshot"
 import { resetDocumentStore, useDocumentStore } from "./store"
 import type { UnderleafDocument } from "./schema"
 
-function createTestEditor(initialChildren: any[]): PlateEditor {
+function createTestEditor(initialChildren: PlateEditor["children"]): PlateEditor {
   return createPlateEditor({
     value: initialChildren.length > 0 ? initialChildren : [{ type: "p", children: [{ text: "" }] }],
   })
@@ -42,9 +42,9 @@ describe("document transaction with metadata undo/redo", () => {
     expect(useDocumentStore.getState().cloudVersion).toBe(5)
 
     // History contains single batch with metadata
-    const history = (editor as any).history
+    const history = editor.history
     expect(history.undos).toHaveLength(1)
-    expect(history.undos[0].metadataUndo).toEqual({
+    expect(history.undos[0]).toMatchObject({ metadataUndo: {
       before: {
         title: "Initial Title",
         publishing: { fontSize: "11pt" },
@@ -55,7 +55,7 @@ describe("document transaction with metadata undo/redo", () => {
         publishing: { fontSize: "12pt" },
         variables: [{ name: "author", value: "Bob" }],
       },
-    })
+    } })
   })
 
   it("atomically undoes and redoes both content and metadata in a single step", () => {
@@ -145,5 +145,37 @@ describe("document transaction with metadata undo/redo", () => {
     enableMetadataUndo(editor)
     const wrappedUndo2 = editor.undo
     expect(wrappedUndo2).toBe(wrappedUndo1)
+  })
+
+  it.each(["trashed", "deleted"] as const)("preserves content, metadata and history while the document is %s", (availability) => {
+    const initialContent = [{ id: "n-1", type: "p", children: [{ text: "Initial" }] }]
+    const editor = createTestEditor(initialContent)
+    useDocumentStore.getState().setTitle("Initial title")
+    const snapshot: UnderleafDocument = {
+      title: "Changed title",
+      content: [{ id: "n-2", type: "p", children: [{ text: "Changed" }] }],
+      publishing: {}, variables: [],
+    }
+    applyAgentSnapshot(editor, snapshot)
+    const undoHistory = structuredClone(editor.history)
+    useDocumentStore.getState().setRemoteAvailability(availability)
+    editor.undo()
+    expect(editor.children).toEqual(snapshot.content)
+    expect(useDocumentStore.getState().title).toBe(snapshot.title)
+    expect(editor.history).toEqual(undoHistory)
+
+    useDocumentStore.getState().setRemoteAvailability("available")
+    editor.undo()
+    const redoHistory = structuredClone(editor.history)
+    useDocumentStore.getState().setRemoteAvailability(availability)
+    editor.redo()
+    expect(editor.children).toEqual(initialContent)
+    expect(useDocumentStore.getState().title).toBe("Initial title")
+    expect(editor.history).toEqual(redoHistory)
+
+    useDocumentStore.getState().setRemoteAvailability("available")
+    editor.redo()
+    expect(editor.children).toEqual(snapshot.content)
+    expect(useDocumentStore.getState().title).toBe(snapshot.title)
   })
 })

@@ -39,6 +39,11 @@ export default defineConfig({
         "src/editor/export/typst/serialize-text.ts",
         "src/editor/export/typst/media.ts",
         "src/lib/templates/escape-typst.ts",
+        "packages/document-export/src/markdown.ts",
+        "packages/document-export/src/typst/serialize-document.ts",
+        "packages/document-export/src/typst/serialize-node.ts",
+        "packages/document-export/src/typst/serialize-text.ts",
+        "packages/document-export/src/typst/escape.ts",
       ],
       exclude: ["src/**/*.test.{ts,tsx}", "src/test/**"],
       thresholds: {

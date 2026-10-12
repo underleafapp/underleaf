@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { escapeTypst, escapeTypstString, esc, typstStr, sanitizeLabel, sanitizeTypstText, normalizeColor } from "./escape-typst"
+import { escapeTypst, escapeTypstString, esc, typstStr, sanitizeLabel, sanitizeTypstText, normalizeColor, normalizeTypstUrl } from "./escape-typst"
 
 describe("escapeTypst", () => {
   it("escapes all Typst-special characters", () => {
@@ -297,4 +297,10 @@ describe("normalizeColor — additional edges", () => {
 
 
 it.each([['rgb(255, 0, 128)', '#ff0080'], ['rgba(0, 128, 255, 0.5)', '#0080ff80'], ['rgb(100%, 0%, 0%)', '#ff0000'], ['red', '#ff0000']])('B22: CSS color %s survives PDF export', (input, expected) => expect(normalizeColor(input)).toBe(expected));
-it.each(['rgb(999, 0, 0)', 'rgba(0, 0, 0, 2)', 'rgb(1); #panic("bad")', 'var(--color)'])('B22: unsafe or malformed color %s is rejected', input => expect(normalizeColor(input)).toBeUndefined());
+it.each(['rgb(999, 0, 0)', 'rgb(-1, 0, 0)', 'rgba(0, 0, 0, 2)', 'rgba(0, 0, 0, -0.1)', 'rgb(1); #panic("bad")', 'var(--color)'])('B22: unsafe or malformed color %s is rejected', input => expect(normalizeColor(input)).toBeUndefined());
+
+describe("normalizeTypstUrl", () => {
+  it.each([undefined, null, 42, {}, []])("rejects non-string URL input %#", (value) => {
+    expect(normalizeTypstUrl(value)).toBeUndefined()
+  })
+})

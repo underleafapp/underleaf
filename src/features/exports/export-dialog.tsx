@@ -52,45 +52,7 @@ import { cn } from '@/lib/utils';
 import { PdfViewer } from '@/components/pdf-viewer';
 import { hasUploadingImages, useUploadStore } from '@/lib/upload-store';
 import { AdditionalFormatOption, FormatOption } from '@/features/exports/export-format-options';
-
-type CoverLine = { label: string; value: string };
-type CoverPageForm = {
-  enabled: boolean;
-  title: string;
-  author: string;
-  subject: string;
-  date: string;
-  college: string;
-  registrationNumber: string;
-  lines: CoverLine[];
-  variant: 'centered' | 'minimal' | 'academic';
-  fontFamily?: string;
-};
-
-function readCoverPage(value: unknown): CoverPageForm {
-  const source = value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {};
-  const string = (key: string) => typeof source[key] === 'string' ? source[key] as string : '';
-  const variant: CoverPageForm['variant'] = source.variant === 'minimal' || source.variant === 'academic' ? source.variant : 'centered';
-  const lines = Array.isArray(source.lines) ? source.lines.flatMap((line): CoverLine[] => {
-    if (line === null || typeof line !== 'object' || Array.isArray(line)) return [];
-    const entry = line as Record<string, unknown>;
-    return [{ label: typeof entry.label === 'string' ? entry.label : '', value: typeof entry.value === 'string' ? entry.value : '' }];
-  }) : [];
-  return {
-    enabled: source.enabled === true,
-    title: string('title'),
-    author: string('author'),
-    subject: string('subject'),
-    date: string('date'),
-    college: string('college'),
-    registrationNumber: string('registrationNumber'),
-    lines,
-    variant,
-    fontFamily: typeof source.fontFamily === 'string' ? source.fontFamily : undefined,
-  };
-}
+import { useExportPublishing, type CoverPageForm } from './export-publishing';
 
 export interface ExportDialogProps {
   open: boolean;
@@ -122,8 +84,8 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
   const id = useDocumentStore((s) => s.id);
   const createdAt = useDocumentStore((s) => s.createdAt);
-  const publishing = useDocumentStore((s) => s.publishing);
-  const setPublishing = useDocumentStore((s) => s.setPublishing);
+  const savedPublishing = useDocumentStore((s) => s.publishing);
+  const { publishing, cover, updateCover, updateCoverLines } = useExportPublishing(savedPublishing, id, open, format === 'pdf');
   const variables = useDocumentStore((s) => s.variables);
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
 
@@ -256,22 +218,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     };
   }, [open, format, editor, title, publishing, variables]);
 
-  const cover = readCoverPage(publishing.coverPage);
   const coverEnabled = cover.enabled === true;
-
-  const updateCover = (patch: Partial<CoverPageForm>) => {
-    setPublishing((prev) => ({
-      ...prev,
-      coverPage: { ...prev.coverPage, ...readCoverPage(prev.coverPage), ...patch },
-    }));
-  };
-
-  const updateCoverLines = (change: (lines: CoverLine[]) => CoverLine[]) => {
-    setPublishing((prev) => {
-      const current = readCoverPage(prev.coverPage);
-      return { ...prev, coverPage: { ...prev.coverPage, ...current, lines: change(current.lines) } };
-    });
-  };
 
   const updateCoverLine = (index: number, field: 'label' | 'value', value: string) => {
     updateCoverLines((current) => current.map((line, position) => position === index ? { ...line, [field]: value } : line));

@@ -1,7 +1,7 @@
 import type { PlateEditor } from "platejs/react"
 import type { PublishingSettings, VariableDefinition } from "./schema"
 import type { DocumentSnapshotData } from "./snapshot-repository"
-import { useDocumentStore } from "./store"
+import { isDocumentEditingLocked, useDocumentStore } from "./store"
 import { migrateDocumentContent } from "./migration"
 
 export interface MetadataUndoEntry {
@@ -52,7 +52,7 @@ export function enableMetadataUndo(editor: PlateEditor): void {
   const originalRedo = editor.redo.bind(editor)
 
   editor.undo = () => {
-    if (useDocumentStore.getState().isMutationLocked) return
+    if (isDocumentEditingLocked(useDocumentStore.getState())) return
     const history = editor.history
     const undos = history?.undos
     const nextBatch = undos?.[undos.length - 1]
@@ -67,7 +67,7 @@ export function enableMetadataUndo(editor: PlateEditor): void {
   }
 
   editor.redo = () => {
-    if (useDocumentStore.getState().isMutationLocked) return
+    if (isDocumentEditingLocked(useDocumentStore.getState())) return
     const history = editor.history
     const redos = history?.redos
     const nextBatch = redos?.[redos.length - 1]

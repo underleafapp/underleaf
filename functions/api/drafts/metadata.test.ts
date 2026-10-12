@@ -12,12 +12,19 @@ function makeDb(rows: unknown[] = []) {
   const all = vi.fn().mockResolvedValue({ results: rows })
   const run = vi.fn().mockResolvedValue({ meta: { changes: rows.length } })
   const bind = vi.fn(() => ({ all, run, first: vi.fn() }))
-  return {
-    prepare: vi.fn(() => ({ bind })),
+  const prepare = vi.fn((_query: string) => ({ bind }))
+  const batch = vi.fn(async (statements: unknown[]) => statements.map((_, index) => ({
+    results: [],
+    meta: { changes: index === 0 ? rows.length : 1 },
+  })))
+  const db = {
+    prepare,
+    batch,
     all,
     run,
     bind,
-  } as unknown as D1Database
+  }
+  return db as unknown as typeof db & D1Database
 }
 
 function makeContext(db: D1Database, request: Request) {
@@ -48,7 +55,10 @@ describe("draft metadata endpoint", () => {
     const response = await onRequestPatch(makeContext(db, request))
     expect(response.status).toBe(200)
     expect((await response.json()).updated).toBe(2)
-    expect(db.prepare).toHaveBeenCalledTimes(3)
+    expect(db.batch).toHaveBeenCalledOnce()
+    expect(db.batch.mock.calls[0][0]).toHaveLength(3)
+    expect(db.prepare.mock.calls.filter(([query]) => query.includes("INSERT INTO draft_change_events"))).toHaveLength(2)
+    expect(db.prepare).toHaveBeenCalledTimes(5)
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://app.underleaf.xyz")
   })
 

@@ -4,6 +4,7 @@ import { renderNode, typstNodeRenderers } from "./serialize-node"
 import { applyVariables, convertLatexMathSafely, serializeInline } from "./serialize-text"
 import { CALLOUT_VARIANTS, TYPST_BLOCK_TYPES, normalizeCalloutVariant } from "./contract"
 import { normalizeChartData, chartColor } from "@/lib/chart-model"
+import { normalizeColor } from "@underleaf/document-export/typst/escape"
 
 const ctx = { options: {}, variables: [], diagnostics: [], footnotes: new Map<string, string>(), assets: new Map() }
 
@@ -159,15 +160,19 @@ describe("plateToTypst", () => {
   })
 
   it("ignores malformed cover fields instead of crashing export", () => {
-    expect(() => plateToTypst(testDocumentValue, {
+    const { source } = plateToTypst(testDocumentValue, {
       publishing: {
         coverPage: {
           enabled: true,
-          title: 42,
-          lines: [{ label: "Valid", value: 9 }],
+          title: "Robust cover",
+          lines: [null, { label: "Incomplete" }, { label: "Advisor", value: "Jane Doe" }],
         },
       },
-    })).not.toThrow()
+    } as any)
+    expect(source).toContain("Robust cover")
+    expect(source).toContain("Advisor")
+    expect(source).toContain("Jane Doe")
+    expect(source).not.toContain("Incomplete")
   })
 
   it("covers page setup fallbacks, headers, numbering, and accent settings", () => {
@@ -297,9 +302,29 @@ describe("plateToTypst", () => {
     expect(serializeInline([{ type: "footnote", children: [{ text: "note" }] }], ctx)).toContain("note")
     expect(serializeInline([{ type: "footnote" }], ctx)).toContain("#footnote[Missing footnote]")
     expect(serializeInline([{ type: "footnoteReference", identifier: "1" }], ctx)).toContain("[1]")
+    expect(serializeInline([{ type: "footnoteReference", children: [{ text: "fallback" }] }], ctx)).toContain("Missing footnote")
+    expect(ctx.diagnostics.some((diagnostic: any) => diagnostic.message.includes("without an identifier"))).toBe(true)
     expect(serializeInline([{ type: "unknown", children: [{ text: "nested" }] }], ctx)).toContain("Unsupported inline unknown")
+    expect(serializeInline([{ type: "unknown" }], ctx)).toContain("Unsupported inline unknown")
     expect(serializeInline([{ type: "footnoteInput", children: [{ text: "edit-only" }] }], ctx)).toContain("Footnote input")
     expect(serializeInline([{ text: "`` inside", code: true }], ctx)).toBe("``` `` inside```")
+    expect(serializeInline([{ text: "plain code", code: true }], ctx)).toBe("`plain code`")
+    expect(serializeInline([{ text: "ends with `", code: true }], ctx)).toBe("``ends with ` ``")
+  })
+
+  it("converts pixel and relative text sizes and honors semantic font weight", () => {
+    const { source } = plateToTypst([{
+      id: "text-size-compatibility",
+      type: "p",
+      children: [
+        { text: "Pixels", fontSize: "16px" },
+        { text: " Relative", fontSize: "1.25em" },
+        { text: " Bold", fontWeight: "bold" },
+      ],
+    }] as any)
+    expect(source).toContain("#text(size: 12pt)[Pixels]")
+    expect(source).toContain("#text(size: 1.25em)[ Relative]")
+    expect(source).toContain("#strong[ Bold]")
   })
 
   it("covers canonical layout node renderers", () => {
@@ -329,6 +354,26 @@ describe("plateToTypst", () => {
     expect(convertLatexMathSafely("\\text{unterminated")).toBe("")
     expect(convertLatexMathSafely("x)")).toBe("")
     expect(convertLatexMathSafely("(")).toBe("")
+    expect(convertLatexMathSafely(String.raw`(\}`)).toBe("")
+    expect(convertLatexMathSafely(String.raw`\{x)`)).toBe("")
+    expect(serializeInline([{ type: "inline_equation", texExpression: "x + y % comment" }], ctx)).toBe("$ x + y $")
+    expect(serializeInline([{ text: "Superscript", superscript: true, fontFamily: "Source Serif 4" }], ctx)).toContain("#text(font:")
+    expect(serializeInline([{ text: "Superscript", superscript: true }], ctx)).toContain("#super[")
+    expect(serializeInline([{ children: [{ text: "fallback" }] }] as any, ctx)).toBe("fallback")
+  })
+
+  it("normalizes alpha-bearing CSS colors without discarding transparency", () => {
+    expect(normalizeColor("rgba(100%, 0%, 0%, 50%)")).toBe("#ff000080")
+  })
+
+  it("uses deterministic source-map identities for adjacent list items without IDs", () => {
+    const result = plateToTypst([
+      { type: "p", indent: 1, listStyleType: "disc", children: [{ text: "First" }] },
+      { type: "p", indent: 1, listStyleType: "disc", children: [{ text: "Second" }] },
+      { id: "following", type: "p", children: [{ text: "After list" }] },
+    ] as any)
+    expect(result.sourceMap.some((entry) => entry.blockId === "block-0")).toBe(true)
+    expect(result.sourceMap.some((entry) => entry.blockId === "block-1")).toBe(true)
   })
 
   it("keeps soft returns and leading list-like text literal in Typst markup", () => {
@@ -528,7 +573,7 @@ describe('Browser audit PDF regressions', () => {
   it('B12: image height is constrained to the printable page and preserves aspect ratio', () => {
     const source = plateToTypst([{ id: 'portrait', type: 'img', url: '/portrait.png', width: 600, children: [{ text: '' }] }] as any).source;
     expect(source).toContain('width: 450pt');
-    expect(source).toContain('measure(pic).height > 242mm');
+    expect(source).toContain('measure(pic, width: size.width).height > 242mm');
     expect(source).toContain('height: 242mm, fit: "contain"');
   });
   it('B16: aligned tagged equations use equation numbering instead of an unsupported LaTeX tag', () => {

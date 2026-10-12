@@ -7,7 +7,17 @@
     "./errors": "./src/errors.ts",
     "./config/policy": "./src/config/policy.ts",
     "./document-integrity": "./src/document-integrity.ts",
-    "./identities": "./src/identities.ts"
+    "./identities": "./src/identities.ts",
+    "./auth/agent": "./src/auth/agent.ts",
+    "./agent/targets": "./src/agent/targets.ts",
+    "./agent/operations": "./src/agent/operations.ts",
+    "./agent/results": "./src/agent/results.ts",
+    "./agent/jobs": "./src/agent/jobs.ts",
+    "./agent/capabilities": "./src/agent/capabilities.ts",
+    "./agent/change-feed": "./src/agent/change-feed.ts",
+    "./agent/protocol": "./src/agent/protocol.ts"
   },
-  "dependencies": { "zod": "^4.4.3" }
+  "dependencies": {
+    "zod": "^4.4.3"
+  }
 }

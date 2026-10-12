@@ -4,6 +4,7 @@ import { Analytics } from "@/lib/analytics"
 import { captureSentryException } from "@/lib/sentry"
 import { logger } from "@/lib/client-logger"
 import { listMarketplaceTemplates, toggleUpvote } from "@/lib/marketplace"
+import { TEMPLATES_CHANGED_EVENT } from "@/features/change-feed/use-application-change-feed"
 import type { TemplateDefinition } from "@/types/template"
 import type { MarketplaceCategory, MarketplaceSort } from "./home-template-view"
 
@@ -20,6 +21,16 @@ export function useMarketplaceTemplates(
   const [cursor, setCursor] = useState<string | null>(null)
   const [upvotingIds, setUpvotingIds] = useState<Set<string>>(new Set())
   const requestIdRef = useRef(0)
+  const refreshRef = useRef(fetchTemplatesOnChange)
+  function fetchTemplatesOnChange() { void fetchTemplates(false) }
+  refreshRef.current = fetchTemplatesOnChange
+
+  useEffect(() => {
+    if (!active) return
+    const changed = () => refreshRef.current()
+    window.addEventListener(TEMPLATES_CHANGED_EVENT, changed)
+    return () => window.removeEventListener(TEMPLATES_CHANGED_EVENT, changed)
+  }, [active])
 
   const fetchTemplates = useCallback(async (append = false, overrideSearch?: string) => {
     const requestId = ++requestIdRef.current

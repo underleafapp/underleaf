@@ -1,8 +1,9 @@
 import { Logger } from "../utils/logger"
 import type { User } from "../utils/auth"
+import type { AgentActor } from "../auth/agent-service"
 import type { ApiEnv } from "./environment"
 
-export type ContextSessionUser = { user: User }
+export type ContextSessionUser = { user: User; actor?: AgentActor }
 
 /**
  * Explicit use-case input assembled once by edge middleware. Domain code can

@@ -2,9 +2,10 @@ import { Hono, type Hono as HonoType } from "hono"
 import { methodNotAllowed, problem } from "../utils/response"
 import type { ApiBindings, ApiContext, ApiHonoEnv, ApiHandler, ApiRouter, PagesRouteHandler } from "../types/hono"
 import type { ApiRequestContext } from "../types/context"
-import type { DatabaseEnv } from "../types/environment"
+import type { DatabaseEnv, ObjectStorageEnv } from "../types/environment"
 import type { User } from "../utils/auth"
 import type { Logger } from "../utils/logger"
+import type { AgentActor } from "../auth/agent-service"
 
 type RouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
@@ -20,7 +21,7 @@ export type PageRouteDefinition = Partial<Record<RouteMethod, ApiHandler>>
  */
 export interface RouteRequestContext<Env extends object = ApiBindings> extends ApiRequestContext<Env> {
   readonly user: User | null
-  readonly sessionUser: { user: User } | null
+  readonly sessionUser: { user: User; actor?: AgentActor } | null
   readonly params: Readonly<Record<string, string | string[]>>
   readonly param: (name: string) => string | undefined
 }
@@ -43,12 +44,22 @@ export function withDatabase<Env extends DatabaseEnv>(handler: RouteHandler<Env>
   }
 }
 
+/** Adapt a handler that needs both D1 and document object storage. */
+export function withDatabaseAndStorage<Env extends DatabaseEnv & ObjectStorageEnv>(handler: RouteHandler<Env>): ApiHandler {
+  return async (c) => {
+    if (!c.env.DB) return problem("Database unavailable", 503, "DATABASE_UNAVAILABLE")
+    if (!c.env.DATA_BUCKET) return problem("Document storage unavailable", 503, "STORAGE_UNAVAILABLE")
+    return handler(toRouteContext(c) as RouteRequestContext<Env>)
+  }
+}
+
 /** Build a typed domain context from Hono's request-scoped variables. */
 function toRouteContext<Env extends object = ApiBindings>(c: ApiContext): RouteRequestContext<Env> {
   const base = c.get("requestContext")
   const request = c.req.raw
   const logger = c.get("logger")
   const user = c.get("user")
+  const actor = c.get("agentPrincipal")?.actor
   const params = c.req.param() as Record<string, string | string[]>
   const requestContext: ApiRequestContext<Env> = {
     request,
@@ -63,7 +74,7 @@ function toRouteContext<Env extends object = ApiBindings>(c: ApiContext): RouteR
   return {
     ...requestContext,
     user,
-    sessionUser: user ? { user } : null,
+    sessionUser: user ? { user, ...(actor ? { actor } : {}) } : null,
     params,
     param: (name) => {
       const value = params[name]

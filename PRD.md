@@ -2,7 +2,7 @@
 
 **Status:** Living document (update when features ship or plan changes)
 **Owner:** @electr1fy0
-**Last updated:** 2026-08-16
+**Last updated:** 2026-10-11
 
 ## 1. Overview
 
@@ -68,6 +68,26 @@ WASM loaded only on demand — never on page load.
   after one-time configuration in the assistant. Multiple pages require explicit
   target selection. Secure hosted pages require a trusted loopback TLS endpoint.
 - Model routing: DeepSeek is premium-only; free tier uses OpenAI/Groq keys.
+
+### 4.2.1 External agents, CLI and MCP (internal release)
+- Website, CLI and stdio MCP share the validated native V2 document engine. Local
+  file targets, saved cloud targets and explicit live-page targets remain distinct.
+- Browser-closed workflows include document lifecycle, nested/inline edits,
+  publishing/variables, portable assets, templates, history, staged imports,
+  existing AI turns, and durable render jobs. No installed skill is required.
+- Device sign-in creates a named, scoped, revocable connection. CLI and MCP share
+  OS-stored credentials; account Settings contains setup commands and grant revoke.
+- A durable, authorized cloud change feed refreshes clean Plate editors and document
+  lists. Unsaved or in-flight edits use the existing conflict recovery flow. Remote
+  hydration preserves valid selection, clears obsolete undo history and invalidates PDF.
+- Local rendering ships Typst, fonts, private Chromium and English OCR. PDF, PNG,
+  Typst, HTML and Markdown work offline; DOCX uses the website's online quota policy.
+  Imports are reviewed before committing, and jobs/reviews survive process restarts.
+- Immutable installer versions support update, rollback and removal while preserving
+  user documents and connections. Public releases are gated on each platform's actual
+  artifact checks; signing, public distribution and user pilots are release tasks.
+- Implementation and verification are tracked in `docs/underleaf-cli-plan.md`;
+  installation and workflows are documented in `docs/underleaf-cli.md`.
 
 ### 4.3 PDF pipeline
 - In-browser Typst WASM compile (`typst.ts`), warmed on page load.

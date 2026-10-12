@@ -213,12 +213,15 @@ describe("Server-side Draft & Snapshot Concurrency Adversarial Tests", () => {
 
   it("Test 4: Snapshot upsert with changes === 0 returns 200 replay if ID belongs to same draft", async () => {
     const db = {
-      batch: vi.fn(executeBatch),
+      batch: vi.fn(async (statements: Array<{ first(): Promise<unknown> }>) => {
+        await statements[0]?.first()
+        return [{ meta: { changes: 0 }, results: [] }]
+      }),
       prepare: vi.fn((query: string) => ({
         bind: vi.fn(() => ({
           first: vi.fn(async () => {
-            if (query.includes("SELECT document_version FROM drafts")) {
-              return { document_version: 2 }
+            if (query.includes("FROM drafts WHERE id = ? AND user_id = ?")) {
+              return { document_version: 2, version: 1, object_key: "drafts/user-1/draft-snap-1.json" }
             }
             if (query.includes("SELECT draft_id, data, type")) {
               return { draft_id: "draft-snap-1", data: JSON.stringify(snapshotPayload.data), type: "auto_save", label: null, agent_session_id: null, agent_turn_index: null, parent_snapshot_id: null }

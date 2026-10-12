@@ -3,6 +3,7 @@ import type { PublishingSettings, VariableDefinition } from "./schema"
 import type { DocumentConflict } from "./document-conflict"
 
 export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict"
+export type RemoteDocumentAvailability = "available" | "trashed" | "deleted"
 
 /**
  * Document metadata state for the Plate document surface.
@@ -36,6 +37,15 @@ export interface DocumentState {
   isMutationLocked: boolean
   /** Incremented whenever a new version snapshot is saved so diff observers can refresh. */
   snapshotRevision: number
+  /** Transient activity after an acknowledged clean refresh; never persisted. */
+  externalChange: { actor: string; version: number; operationId?: string } | null
+  /** Keep the open value recoverable when its cloud target becomes unavailable. */
+  remoteAvailability: RemoteDocumentAvailability
+}
+
+/** All UI and live-agent mutation entry points share the same availability lock. */
+export function isDocumentEditingLocked(state: Pick<DocumentState, "isMutationLocked" | "remoteAvailability">): boolean {
+  return state.isMutationLocked || state.remoteAvailability !== "available"
 }
 
 export interface DocumentActions {
@@ -53,6 +63,8 @@ export interface DocumentActions {
   setDocumentConflict: (conflict: DocumentConflict | null) => void
   setMutationLocked: (locked: boolean) => void
   bumpSnapshotRevision: () => void
+  setExternalChange: (change: DocumentState["externalChange"]) => void
+  setRemoteAvailability: (availability: RemoteDocumentAvailability) => void
 }
 
 const initialState: DocumentState = {
@@ -72,6 +84,8 @@ const initialState: DocumentState = {
   isApplyingRemote: false,
   isMutationLocked: false,
   snapshotRevision: 0,
+  externalChange: null,
+  remoteAvailability: "available",
 }
 
 export const useDocumentStore = create<DocumentState & DocumentActions>((set) => ({
@@ -106,6 +120,8 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
   setDocumentConflict: (documentConflict) => set({ documentConflict }),
   setMutationLocked: (isMutationLocked) => set({ isMutationLocked }),
   bumpSnapshotRevision: () => set((s) => ({ snapshotRevision: s.snapshotRevision + 1 })),
+  setExternalChange: (externalChange) => set({ externalChange }),
+  setRemoteAvailability: (remoteAvailability) => set({ remoteAvailability }),
 }))
 
 export type DocumentMetadata = Pick<DocumentState, "id" | "title" | "publishing" | "variables" | "createdAt">

@@ -119,8 +119,9 @@ export async function handleCallback(request: Request, env: Env, logger: Logger)
     // session ID never has to appear in the redirect URL.
     const { cookie } = await new OAuthSessionIssuer(env.DB).issue(dbUserId)
 
-    const redirectUrl = new URL(frontendUrl(env, url))
-    if (isNew) {
+    const redirectBase = new URL(frontendUrl(env, url))
+    const redirectUrl = stored.returnTo ? new URL(stored.returnTo, redirectBase.origin) : redirectBase
+    if (isNew && !stored.returnTo) {
       redirectUrl.searchParams.set("is_new", "true")
     }
 

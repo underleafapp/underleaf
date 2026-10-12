@@ -7,6 +7,7 @@ export async function awaitDocumentSaveBarrier(documentId: string | null, save: 
   while (true) {
     const state = useDocumentStore.getState()
     if (!documentId || state.id !== documentId) return result(false)
+    if (state.remoteAvailability !== "available") return result(false, state.cloudVersion ?? 0)
     if (state.globalRevision === state.savedRevision && state.saveStatus === "saved") return result(true, state.cloudVersion ?? 0)
     if (Date.now() >= deadline) return result(false, state.cloudVersion ?? 0)
     let timer: ReturnType<typeof setTimeout> | undefined

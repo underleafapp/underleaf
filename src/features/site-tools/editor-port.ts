@@ -5,7 +5,7 @@ import { applyAgentSnapshot } from "@/editor/document/apply-agent-snapshot"
 import { toDocumentContent } from "@/editor/document/document-persistence-utils"
 import { stripEditorGeneratedTrailingParagraph } from "@/editor/document/migration"
 import { arePersistedDocumentFieldsEqual } from "@/editor/document/persistence-semantics"
-import { useDocumentStore } from "@/editor/document/store"
+import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/store"
 import { computeDocumentDigest } from "@/lib/document-digest"
 import { CompileError } from "@/lib/compile-errors"
 import type { DocumentContent } from "@/editor/document/schema"
@@ -47,7 +47,7 @@ function mutationAllowed(documentId: string, canEdit: () => boolean): boolean {
     && state.saveStatus !== "conflict"
     && state.documentConflict === null
     && !state.isApplyingRemote
-    && !state.isMutationLocked
+    && !isDocumentEditingLocked(state)
     && canEdit()
 }
 

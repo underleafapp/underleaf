@@ -1,4 +1,4 @@
-import { handleDocxExport } from "../exports/docx"
+import { handleDocxExport, handleDocxPermit } from "../exports/docx"
 import * as fixWithAi from "../fix-with-ai"
 import * as inlineAi from "../inline-ai"
 import * as ocr from "../ocr"
@@ -15,6 +15,9 @@ export const miscRouter = createRouter()
 const docx = withDatabase<Parameters<typeof handleDocxExport>[1]>(
   ({ request, env, sessionUser }) => handleDocxExport(request, env, sessionUser),
 )
+const docxPermit = withDatabase<Parameters<typeof handleDocxPermit>[1]>(
+  ({ request, env, sessionUser, logger }) => handleDocxPermit(request, env, sessionUser, logger),
+)
 
 const uploadPut = withDatabase<Parameters<typeof handleUploadPut>[1]>(
   ({ request, env, param, sessionUser, logger }) => handleUploadPut(request, env, param("key"), sessionUser, logger),
@@ -25,6 +28,7 @@ const uploadGet = withDatabase<Parameters<typeof handleUploadGet>[1]>(
 )
 
 registerRoute(miscRouter, "/exports/docx", { POST: docx })
+registerRoute(miscRouter, "/exports/check-docx", { POST: docxPermit })
 registerRoute(miscRouter, "/fix-with-ai", { POST: honoHandler(fixWithAi.onRequest) })
 registerRoute(miscRouter, "/inline-ai", { POST: honoHandler(inlineAi.onRequest) })
 registerRoute(miscRouter, "/ocr", { POST: honoHandler(ocr.onRequest) })

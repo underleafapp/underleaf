@@ -24,6 +24,9 @@ vi.mock("@/lib/upload-service", () => ({
 import { ensureContentIds } from "@underleaf/document-core"
 import { importMarkdownToPlateValue, markdownPasteToPlateValue, markdownToPlateValue, materializeMarkdownImages, MarkdownAssetError, plateToMarkdown } from "./markdown"
 import { uploadWithRetry } from "@/lib/upload-service"
+import { createMarkdownCodec } from "@underleaf/document-export/markdown"
+import { HEADLESS_STATIC_EDITOR_KIT } from "@underleaf/document-export/headless-editor-kit"
+import { MarkdownPluginConfig } from "@underleaf/document-export/markdown-plugin"
 
 const testDocumentValue = [
   { id: "test-h1", type: "h1", children: [{ text: "Golden document" }] },
@@ -339,6 +342,15 @@ describe("markdownPasteToPlateValue", () => {
     expect(markdownPasteToPlateValue("<script>alert(1)</script>\n\n# Heading", [])).toBeNull()
   })
 
+  it("returns null when an existing-ID iterator fails during fragment preparation", () => {
+    const unavailableIds: Iterable<string> = {
+      [Symbol.iterator]() {
+        throw new Error("document identity index unavailable")
+      },
+    }
+    expect(markdownPasteToPlateValue("# Heading\n\n## Section", unavailableIds, { explicit: true })).toBeNull()
+  })
+
   it("uses the same materializing import path for Markdown files", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
@@ -361,6 +373,41 @@ describe("markdownPasteToPlateValue", () => {
 })
 
 describe("ensureContentIds", () => {
+  it("wraps text returned by an explicit Markdown rule and validates the native result", () => {
+    const codec = createMarkdownCodec({ plugins: [
+      ...HEADLESS_STATIC_EDITOR_KIT,
+      MarkdownPluginConfig.configure({ options: { rules: { p: { deserialize: () => ({ text: "Custom text rule" }) } } } }),
+    ] })
+    const value = codec.markdownToPlateValue("Input paragraph")
+    expect(value).toEqual([{ id: expect.any(String), type: "p", children: [{ text: "Custom text rule" }] }])
+    expect(codec.validate(value).success).toBe(true)
+  })
+
+  it("rejects paste output from a plugin that returns an inactive document family", () => {
+    const codec = createMarkdownCodec({ plugins: [
+      ...HEADLESS_STATIC_EDITOR_KIT,
+      MarkdownPluginConfig.configure({ options: { rules: { p: { deserialize: () => ({ type: "inactive-family", children: [{ text: "Unsupported" }] }) } } } }),
+    ] })
+    expect(codec.markdownPasteToPlateValue("# Heading\n\nParagraph", [], { explicit: true })).toBeNull()
+  })
+
+  it("honors a caller's export filter when it excludes custom-block placeholders", () => {
+    const codec = createMarkdownCodec({ plugins: [
+      ...HEADLESS_STATIC_EDITOR_KIT,
+      MarkdownPluginConfig.configure({ options: { allowedNodes: ["h1"] } }),
+    ] })
+    expect(codec.plateToMarkdown([{ id: "filtered-toggle", type: "toggle", children: [{ text: "Hidden" }] }])).toBe("")
+  })
+
+  it("restores adjacent custom blocks embedded in prose without losing surrounding text", () => {
+    const encoded = btoa(JSON.stringify({ type: "toggle", children: [{ type: "p", children: [{ text: "Details" }] }] }))
+    const tag = `<underleaf-toggle data-underleaf="${encoded}" />`
+    const restored = markdownToPlateValue(`Before ${tag} between ${tag} after`)
+    expect(restored.filter(node => node.type === "toggle")).toHaveLength(2)
+    expect(JSON.stringify(restored)).toContain("Before")
+    expect(JSON.stringify(restored)).toContain("between")
+    expect(JSON.stringify(restored)).toContain("after")
+  })
   it("normalizes empty and malformed values to editable paragraph nodes", () => {
     expect(ensureContentIds([])).toEqual([{ id: expect.any(String), type: "p", children: [{ text: "" }] }])
     expect(ensureContentIds(null as any)).toEqual([{ id: expect.any(String), type: "p", children: [{ text: "" }] }])
@@ -423,6 +470,19 @@ describe("ensureContentIds", () => {
     expect(callout?.children.some((c: any) => c.type === "toggle")).toBe(true)
   })
 
+  it("keeps ordinary paragraphs around a restored custom block", () => {
+    const source = [
+      { id: "before-custom", type: "p", children: [{ text: "Before the diagram." }] },
+      { id: "interleaved-diagram", type: "mermaid", source: "flowchart LR; A-->B", children: [{ text: "" }] },
+      { id: "after-custom", type: "p", children: [{ text: "After the diagram." }] },
+    ]
+
+    const restored = markdownToPlateValue(plateToMarkdown(source as any)) as Array<Record<string, any>>
+    expect(restored.map((node) => node.type)).toContain("mermaid")
+    expect(restored.some((node) => node.children?.some((child: any) => child.text === "Before the diagram."))).toBe(true)
+    expect(restored.some((node) => node.children?.some((child: any) => child.text === "After the diagram."))).toBe(true)
+  })
+
   it("handles corrupted or invalid custom node payloads safely", () => {
     // Corrupted base64
     const mdCorrupted = '<underleaf-mermaid data-underleaf="!not-base64!" />'
@@ -433,7 +493,49 @@ describe("ensureContentIds", () => {
     const mdInvalidSchema = `<underleaf-mermaid data-underleaf="${invalidJson}" />`
     expect(() => markdownToPlateValue(mdInvalidSchema)).not.toThrow()
 
+    // A valid JSON payload with the wrong top-level shape and an invalid
+    // Mermaid payload with the right shape both remain visible as source.
+    const notANode = `<underleaf-mermaid data-underleaf="${btoa("null")}" />`
+    const invalidNode = `<underleaf-mermaid data-underleaf="${btoa(JSON.stringify({ type: "mermaid", source: 12345, children: [{ text: "" }] }))}" />`
+    const flattened = markdownToPlateValue(`${notANode}\n\n${invalidNode}`)
+      .flatMap((node) => (node as any).children ?? [])
+      .map((leaf) => typeof leaf.text === "string" ? leaf.text : "")
+      .join("\n")
+    expect(flattened).toContain(notANode)
+    expect(flattened).toContain(invalidNode)
+
     // Unknown node type error in serialization
     expect(() => plateToMarkdown([{ type: "unknown_custom", children: [{ text: "" }] }] as any)).not.toThrow()
+  })
+
+  it("does not restore escaped tags or confuse generated tokens with user text", () => {
+    const toggle = { type: "toggle", children: [{ type: "p", children: [{ text: "Hidden" }] }] }
+    const encodedToggle = btoa(JSON.stringify(toggle))
+    const escapedTag = `<underleaf-toggle data-underleaf="${encodedToggle}" />`
+    const escaped = markdownToPlateValue(`\\${escapedTag}`)
+    expect(escaped.some((node) => node.type === "toggle")).toBe(false)
+    expect(JSON.stringify(escaped)).toContain("underleaf-toggle")
+
+    const uuid = vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue("collision")
+    try {
+      const tokenText = "UNDERLEAFCUSTOMTOKEN0collision"
+      const restored = markdownToPlateValue(`${tokenText}\n\n${escapedTag}`)
+      expect(JSON.stringify(restored)).toContain(tokenText)
+      expect(restored.some((node) => node.type === "toggle")).toBe(true)
+    } finally {
+      uuid.mockRestore()
+    }
+  })
+
+  it("restores adjacent custom blocks while preserving other child values", () => {
+    const source = [
+      { id: "paragraph-with-unknown-child", type: "p", children: [{ text: "Before" }, null, { text: " after" }] },
+      { id: "toggle-a", type: "toggle", children: [{ type: "p", children: [{ text: "A" }] }] },
+      { id: "toggle-b", type: "toggle", children: [{ type: "p", children: [{ text: "B" }] }] },
+    ]
+    const markdown = plateToMarkdown(source as any)
+    const restored = markdownToPlateValue(markdown)
+    expect(restored.filter((node) => node.type === "toggle")).toHaveLength(2)
+    expect(restored.some((node) => JSON.stringify(node).includes("Before"))).toBe(true)
   })
 })

@@ -4,6 +4,7 @@ import {
   GoogleOAuthProviderError,
   OAuthIdentityService,
   OAuthStateStore,
+  validateOAuthReturnTo,
   issueDesktopAuthorizationCode,
   parseStoredOAuthState,
 } from "./oauth-services"
@@ -28,6 +29,15 @@ describe("OAuth state service", () => {
     expect(kv.put).toHaveBeenCalledWith("auth_state:s1", "value", { expirationTtl: 600 })
     expect(kv.get).toHaveBeenCalledWith("auth_state:s1")
     expect(kv.delete).toHaveBeenCalledWith("auth_state:s1")
+  })
+
+  it("accepts only same-site device approval return paths", () => {
+    expect(validateOAuthReturnTo("/auth/device?code=ABCD-EFGH")).toBe("/auth/device?code=ABCD-EFGH")
+    expect(validateOAuthReturnTo("https://evil.example/auth/device?code=ABCD-EFGH")).toBeNull()
+    expect(validateOAuthReturnTo("//evil.example/auth/device?code=ABCD-EFGH")).toBeNull()
+    expect(validateOAuthReturnTo("/auth/device?code=ABCD-EFGH&redirect=https://evil.example")).toBeNull()
+    expect(validateOAuthReturnTo("/auth/device?code=ABCD-!!!!")).toBeNull()
+    expect(parseStoredOAuthState(JSON.stringify({ browserBinding: "b", returnTo: "//evil.example" }))).toBeNull()
   })
 })
 

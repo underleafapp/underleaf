@@ -8,6 +8,9 @@ import { makeCtx } from './commands-test-harness'
 import { PathAuthorizer } from './command-context'
 import { withFileLock } from './file-lock'
 import { replaceFilePreservingMode } from './atomic-file'
+import { createDocumentOperationService } from '@underleaf/application-core/operations'
+import { UNDERLEAF_DOCUMENT_SCHEMA } from '@underleaf/document-core/schema'
+import { LocalDocumentRepository } from '@underleaf/runtime-node/documents/local-repository'
 
 const directories: string[] = []
 afterEach(async () => { for (const directory of directories.splice(0)) await fs.rm(directory, { recursive: true, force: true }) })
@@ -75,6 +78,61 @@ it('real filesystem locks serialize competing CAS writes and exclusive creation'
   await expect(writeUnderleafFile(ctx, { path: filePath, data: 'replacement', exclusive: true })).rejects.toMatchObject({ code: 'EEXIST' })
   expect(await fs.readFile(filePath, 'utf8')).toBe(current)
   expect((await fs.readdir(directory)).filter(name => name.endsWith('.lock'))).toEqual([])
+})
+
+it('desktop and local runtime saves share one real-file CAS lock', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'underleaf-desktop-runtime-save-'))
+  directories.push(directory)
+  const filePath = path.join(directory, 'shared.underleaf')
+  const target = { kind: 'local' as const, path: 'shared.underleaf' }
+  const original = UNDERLEAF_DOCUMENT_SCHEMA.parse({
+    version: 2,
+    schemaRevision: 2,
+    id: 'shared-document',
+    title: 'Original',
+    content: [{ id: 'paragraph-1', type: 'p', children: [{ text: 'Stable content' }] }],
+    createdAt: '2026-10-11',
+    updatedAt: '2026-10-11',
+  })
+  const originalText = `${JSON.stringify(original, null, 2)}\n`
+  await fs.writeFile(filePath, originalText, 'utf8')
+
+  const ctx = makeCtx({ authorizer: new PathAuthorizer(directory, directory) })
+  ctx.fs.withFileLock = withFileLock
+  ctx.fs.readFileText.mockImplementation(key => fs.readFile(key, 'utf8'))
+  ctx.fs.writeFileText.mockImplementation((key, data) => fs.writeFile(key, data, 'utf8'))
+  ctx.fs.writeFileTextExclusive.mockImplementation((key, data) => fs.writeFile(key, data, { flag: 'wx' }))
+  ctx.fs.replaceFile.mockImplementation((source, destination) => replaceFilePreservingMode(fs, source, destination))
+  ctx.fs.unlink.mockImplementation(key => fs.unlink(key))
+
+  const repository = new LocalDocumentRepository(directory)
+  const initial = await repository.read(target)
+  if (initial.kind !== 'found' || !initial.snapshot.fileDigest) throw new Error('Local runtime did not read the shared fixture.')
+  const service = createDocumentOperationService({ repository })
+  const desktopDocument = { ...original, title: 'Desktop winner' }
+  const [desktop, runtime] = await Promise.allSettled([
+    writeUnderleafFile(ctx, {
+      path: filePath,
+      data: `${JSON.stringify(desktopDocument, null, 2)}\n`,
+      expectedContent: originalText,
+    }),
+    service.apply({
+      apiVersion: 1,
+      operationId: 'runtime-save-race',
+      target,
+      expectedRevision: { fileDigest: initial.snapshot.fileDigest },
+      operations: [{ name: 'setTitle', args: { title: 'Runtime winner' } }],
+    }, { source: 'cli' }),
+  ])
+
+  const desktopWon = desktop.status === 'fulfilled'
+  const runtimeWon = runtime.status === 'fulfilled' && runtime.value.ok
+  expect(Number(desktopWon) + Number(runtimeWon)).toBe(1)
+  const stored = UNDERLEAF_DOCUMENT_SCHEMA.parse(JSON.parse(await fs.readFile(filePath, 'utf8')))
+  expect(stored.title).toBe(desktopWon ? 'Desktop winner' : 'Runtime winner')
+  if (!runtimeWon) {
+    expect(runtime).toMatchObject({ status: 'fulfilled', value: { ok: false, error: { code: 'STALE_REVISION' } } })
+  }
 })
 
 it('history unlink failure restores the original document and removes staged destinations', async () => {

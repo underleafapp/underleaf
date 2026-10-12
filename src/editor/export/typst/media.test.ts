@@ -75,6 +75,22 @@ describe("resolvePlateMedia", () => {
     expect(mocks.compressImage).not.toHaveBeenCalled()
   })
 
+  it("uses a stable traversal path for images without an ID and rejects oversized uploads", async () => {
+    const missingId = await resolvePlateMedia([
+      { type: "img", url: `data:image/png;base64,${PNG_DATA}`, children: [{ text: "" }] },
+    ] as any)
+    expect(missingId.assetManifest.byNodeId.has("0")).toBe(true)
+
+    const oversized = new File([new Uint8Array(25 * 1024 * 1024 + 1)], "oversized.png", { type: "image/png" })
+    const rejected = await resolvePlateMedia([{ id: "oversized", type: "img", file: oversized }] as any)
+    expect(rejected.images).toEqual([])
+    expect(rejected.assetManifest.diagnostics).toContainEqual(expect.objectContaining({
+      severity: "error",
+      blockId: "oversized",
+      message: expect.stringContaining("maximum is 25 MB"),
+    }))
+  })
+
   it("handles invalid data images and aborted work without throwing unrelated errors", async () => {
     const invalid = await resolvePlateMedia([{ id: "bad", type: "img", url: "data:not-a-real-image" }] as any)
     expect(invalid.images).toEqual([])
@@ -162,12 +178,12 @@ describe("resolvePlateMedia", () => {
     mocks.applyImageCrop.mockRejectedValueOnce(new Error("crop failed"))
     mocks.compressImage.mockRejectedValueOnce(new Error("compression failed"))
     const originalKept = await resolvePlateMedia([
-      { id: "kept", type: "img", file: original, crop: { x: 1 }, width: "not-a-width" },
+      { id: "kept", type: "img", file: original, crop: { x: 0, y: 0, width: 0.5, height: 0.5 }, width: "not-a-width" },
     ] as any, { imageCompression: { enabled: true } } as any)
     expect(originalKept.images[0].file).toBe(original)
 
     mocks.applyImageCrop.mockRejectedValueOnce("string crop failure")
-    const dotName = await resolvePlateMedia([{ id: "dot-name", type: "img", file: new File(["dot"], "", { type: "image/png" }), crop: { x: 1 } }] as any)
+    const dotName = await resolvePlateMedia([{ id: "dot-name", type: "img", file: new File(["dot"], "", { type: "image/png" }), crop: { x: 0, y: 0, width: 0.5, height: 0.5 } }] as any)
     expect(dotName.assetManifest.byNodeId.get("dot-name")?.ext).toBe("png")
 
     mocks.compressImage.mockResolvedValueOnce(new File(["larger than original"], "larger.png", { type: "image/png" }))
@@ -257,6 +273,22 @@ describe("resolvePlateMedia", () => {
     expect(result.images).toHaveLength(65)
     const repeat = await resolvePlateMedia([{ ...value[0] }] as any)
     expect(repeat.images).toHaveLength(1)
+  })
+
+  it("enforces the document media-count limit and reports skipped images", async () => {
+    const value = Array.from({ length: 101 }, (_, index) => ({
+      id: `limited-${index}`,
+      type: "img",
+      file: new File([`asset-${index}`], `asset-${index}.png`, { type: "image/png" }),
+    }))
+
+    const result = await resolvePlateMedia(value as any)
+    expect(result.images).toEqual([])
+    expect(result.assetManifest.byNodeId.size).toBe(0)
+    expect(result.assetManifest.diagnostics).toContainEqual(expect.objectContaining({
+      severity: "error",
+      message: "The document contains more than 100 media assets.",
+    }))
   })
 })
 

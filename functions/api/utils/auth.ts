@@ -198,7 +198,8 @@ export function getSessionUser(
 export function getContextSessionUser(
   context: SessionContext,
 ): Promise<{ user: User } | null> {
-  return authService.optionalContext(context)
+  const cached = context.data ? getSessionPromise({ data: context.data }) : undefined
+  return cached ?? authService.optional(context.request, context.env)
 }
 
 export async function createSession(
