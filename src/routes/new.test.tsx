@@ -227,6 +227,19 @@ describe("/new route", () => {
     })
   })
 
+  it("keeps unavailable recovery actions accessible without offering remote overwrite", async () => {
+    renderPage()
+    await screen.findByText("Hello Plate-native /new")
+    act(() => useDocumentStore.setState({ remoteAvailability: "trashed", saveStatus: "conflict" }))
+    expect(await screen.findByRole("button", { name: "Save a copy" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Export a copy" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Leave document" })).toBeInTheDocument()
+    expect(screen.getByText("Hello Plate-native /new")).toBeInTheDocument()
+    expect(screen.queryByRole("dialog", { name: "Document conflict" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Overwrite remote" })).not.toBeInTheDocument()
+    expect(screen.getByText("Document editing is temporarily locked.")).toBeInTheDocument()
+  })
+
   it("shows the terminal unsupported-format notice for legacy documents", async () => {
     loadDocumentV2Mock.mockResolvedValue({ ok: false, reason: "legacy-format" })
     renderPage()
@@ -288,12 +301,12 @@ describe("/new route", () => {
     expect(screen.getByText("Existing content")).toBeInTheDocument()
   })
 
-  it("starts with separate AI Agent in middle and Editor in right panel by default", async () => {
+  it("starts with Editor and PDF Preview visible and AI Agent available as a tab", async () => {
     useEditorUIStore.setState({ workspacePanels: DEFAULT_WORKSPACE_PANELS.map((panel) => ({ ...panel, tabs: [...panel.tabs] })) })
     renderPage()
 
-    expect(await screen.findByRole("region", { name: "AI Agent panel" })).toBeInTheDocument()
-    expect(screen.getByRole("region", { name: "Editor panel" })).toBeInTheDocument()
+    expect(await screen.findByRole("region", { name: "Editor panel" })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "AI Agent" })).toBeInTheDocument()
     expect(screen.getByRole("tab", { name: "PDF Preview" })).toBeInTheDocument()
   })
 })

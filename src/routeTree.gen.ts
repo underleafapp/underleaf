@@ -23,6 +23,7 @@ import { Route as HelpIndexRouteImport } from './routes/help/index'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as HelpTopicRouteImport } from './routes/help.$topic'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
+import { Route as AuthDeviceRouteImport } from './routes/auth.device'
 
 const TrashRoute = TrashRouteImport.update({
   id: '/trash',
@@ -94,6 +95,11 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => BlogRoute,
 } as any)
+const AuthDeviceRoute = AuthDeviceRouteImport.update({
+  id: '/auth/device',
+  path: '/auth/device',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/trash': typeof TrashRoute
+  '/auth/device': typeof AuthDeviceRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/blog/': typeof BlogIndexRoute
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/trash': typeof TrashRoute
+  '/auth/device': typeof AuthDeviceRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/blog': typeof BlogIndexRoute
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/trash': typeof TrashRoute
+  '/auth/device': typeof AuthDeviceRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/blog/': typeof BlogIndexRoute
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/trash'
+    | '/auth/device'
     | '/blog/$slug'
     | '/help/$topic'
     | '/blog/'
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/trash'
+    | '/auth/device'
     | '/blog/$slug'
     | '/help/$topic'
     | '/blog'
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/trash'
+    | '/auth/device'
     | '/blog/$slug'
     | '/help/$topic'
     | '/blog/'
@@ -204,6 +216,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
   TrashRoute: typeof TrashRoute
+  AuthDeviceRoute: typeof AuthDeviceRoute
   HelpTopicRoute: typeof HelpTopicRoute
   HelpIndexRoute: typeof HelpIndexRoute
 }
@@ -308,6 +321,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BlogSlugRouteImport
       parentRoute: typeof BlogRoute
     }
+    '/auth/device': {
+      id: '/auth/device'
+      path: '/auth/device'
+      fullPath: '/auth/device'
+      preLoaderRoute: typeof AuthDeviceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -334,6 +354,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
   TrashRoute: TrashRoute,
+  AuthDeviceRoute: AuthDeviceRoute,
   HelpTopicRoute: HelpTopicRoute,
   HelpIndexRoute: HelpIndexRoute,
 }

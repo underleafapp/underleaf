@@ -4,11 +4,11 @@ import { useBlockAnchor } from '@/editor/use-block-anchor';
 import { CompactDocumentWorkspace, useCompactWorkspace } from '@/components/compact-document-workspace';
 import { reloadRemoteDocument } from '@/editor/document/reload-remote-document';
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { createPortal } from 'react-dom';
 
-import { Plate, useEditorSelector } from 'platejs/react';
+import { Plate } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
 import { SpinnerGapIcon } from '@phosphor-icons/react';
 
@@ -21,20 +21,17 @@ import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { DocumentEditorCanvas } from '@/components/document-editor-canvas';
 import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
-import { BlockSelectionPlugin } from '@platejs/selection/react';
 import {
   useDocument,
   useDocumentAutosave,
   type UseDocumentResult,
 } from '@/editor/document/use-document';
 import { cn } from '@/lib/utils';
-import { useDocumentStore } from '@/editor/document/store';
+import { isDocumentEditingLocked, useDocumentStore } from '@/editor/document/store';
 import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
 import { markPerformance } from '@/lib/performance';
-import { useOptionalCommandMenu, useRegisterCommands, type Command } from '@/components/command-menu-context';
-import { EDITOR_ACTIONS } from '@/editor/action-registry';
+import { useOptionalCommandMenu } from '@/components/command-menu-context';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { moveSelectedBlocks } from '@/components/editor/transforms';
 import { DocumentWorkspace, LeftDocumentWorkspace, WorkspacePanelView } from '@/components/document-workspace';
 import type { WorkspaceView } from '@/lib/editor-ui-store';
 import { DocumentWorkspaceProvider, useDocumentWorkspace } from '@/features/document-workspace/workspace-provider';
@@ -43,13 +40,13 @@ import { parseRunResult, type RunState } from '@/features/terminal/run-result';
 import { LazyTerminalPanel as TerminalPanel } from '@/features/terminal/lazy-terminal-panel';
 import { desktop } from '@/lib/desktop-bridge';
 import { isDesktop } from '@/lib/desktop-env';
-import { createCommandBus, PLATFORM_COMMAND_IDS, type CommandBus } from '@/features/commands/command-bus';
-import { installKeyboardCommandAdapter, type KeyboardCommandBinding } from '@/features/commands/keyboard-adapter';
-import { installMenuCommandAdapter } from '@/features/commands/menu-adapter';
+import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
+import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { canUseLocalAgentConnection, getTopLevelModelContext } from '@/features/site-tools/model-context';
 const LiveDocumentTools = lazy(() => import('@/features/site-tools/live-document-tools').then((module) => ({ default: module.LiveDocumentTools })));
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
+const DocumentAvailabilityNotice = lazy(() => import('@/components/document-availability-notice').then((module) => ({ default: module.DocumentAvailabilityNotice })));
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
 const DocumentDiff = lazy(() => import('@/features/document-diff/document-diff').then((module) => ({ default: module.DocumentDiff })));
 const ChatSidebar = lazy(() => import('@/components/chat-sidebar').then((module) => ({ default: module.ChatSidebar })));
@@ -174,7 +171,8 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
   const [showBlocksNav, setShowBlocksNav] = useState(true);
   const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
   const saveStatus = useDocumentStore((state) => state.saveStatus);
-  const isMutationLocked = useDocumentStore((state) => state.isMutationLocked);
+  const isMutationLocked = useDocumentStore(isDocumentEditingLocked);
+  const remoteAvailability = useDocumentStore((state) => state.remoteAvailability);
   const commandMenu = useOptionalCommandMenu();
   const [terminalVisible, setTerminalVisible] = useState(false);
   const [runState, setRunState] = useState<RunState | null>(null);
@@ -183,7 +181,6 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
   const agentPopupRef = useRef<HTMLDivElement>(null);
   const runStartingRef = useRef(false);
   const earlyResultsRef = useRef(new Map<string, ReturnType<typeof parseRunResult>>());
-  const commandBus = useMemo(() => createCommandBus(), []);
 
   const runCodeBlock = useCallback((request: CodeRunRequest) => {
     if (!isDesktop() || runStartingRef.current || runState?.status === 'running') return;
@@ -335,96 +332,33 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
   useEffect(() => {
     markPerformance('underleaf.editor-ready', { nodeCount: editor.children.length });
   }, [editor]);
-  useEffect(() => {
-    const isLocked = () => useDocumentStore.getState().isMutationLocked;
-    const registrations = [
-      commandBus.register({
-        id: PLATFORM_COMMAND_IDS.save,
-        execute: () => {
-          if (!isLocked()) void saveNow({ manualSnapshot: true });
-          return true;
-        },
-      }),
-      commandBus.register({ id: PLATFORM_COMMAND_IDS.undo, execute: () => { editor.undo(); return true; } }),
-      commandBus.register({ id: PLATFORM_COMMAND_IDS.redo, execute: () => { editor.redo(); return true; } }),
-      commandBus.register({ id: PLATFORM_COMMAND_IDS.exportPdf, execute: () => { setExportOpen(true); return true; } }),
-      commandBus.register({ id: PLATFORM_COMMAND_IDS.togglePreview, execute: () => { showWorkspaceView('preview'); return true; } }),
-      commandBus.register({ id: PLATFORM_COMMAND_IDS.showAgent, execute: () => { showWorkspaceView('agent'); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.focusEditor.id, execute: () => { editor.tf.focus(); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.showEditor.id, execute: () => { showWorkspaceView('editor'); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.showBlocksPanel.id, execute: () => { showWorkspaceView('blocks'); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.toggleBlocksOutline.id, execute: () => { setShowBlocksNav((current) => !current); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.toggleLeftPanel.id, execute: () => { toggleLeftPanel(); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.toggleChatSidebar.id, execute: () => { toggleChatSidebar(); return true; } }),
-      commandBus.register({
-        id: EDITOR_ACTIONS.duplicateBlocks.id,
-        execute: () => {
-          if (isLocked()) return true;
-          const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
-          if (selection.getNodes({ sort: true }).length === 0) return false;
-          editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate();
-          editor.tf.focus();
-          return true;
-        },
-      }),
-      commandBus.register({ id: EDITOR_ACTIONS.moveBlockUp.id, execute: () => { if (!isLocked()) moveSelectedBlocks(editor, 'up'); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.moveBlockDown.id, execute: () => { if (!isLocked()) moveSelectedBlocks(editor, 'down'); return true; } }),
-      commandBus.register({
-        id: 'editor.select-current-block',
-        execute: () => {
-          if (isLocked()) return true;
-          const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
-          if (blockSelection.getNodes({ sort: true }).length > 0 || !editor.selection) return false;
-          const topLevelIndex = editor.selection.anchor.path[0];
-          const activeNode = editor.children[topLevelIndex] as { id?: string } | undefined;
-          if (!activeNode?.id) return false;
-          blockSelection.set(activeNode.id);
-          return true;
-        },
-      }),
-      commandBus.register({
-        id: 'editor.edit-selected-block',
-        execute: () => {
-          if (isLocked()) return true;
-          const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
-          const selectedNodes = blockSelection.getNodes({ sort: true });
-          if (selectedNodes.length === 0) return false;
-          const firstPath = selectedNodes[0][1];
-          blockSelection.unselect();
-          const startPoint = editor.api.start(firstPath);
-          if (startPoint) editor.tf.select(startPoint);
-          editor.tf.focus();
-          return true;
-        },
-      }),
-    ];
-    return () => registrations.forEach((dispose) => dispose());
-  }, [commandBus, editor, saveNow, showWorkspaceView, toggleChatSidebar, toggleLeftPanel]);
-
-  const keyboardBindings = useMemo<KeyboardCommandBinding[]>(() => [
-    { id: PLATFORM_COMMAND_IDS.save, key: 's', mod: true, alt: false, shift: false },
-    { id: EDITOR_ACTIONS.toggleLeftPanel.id, key: '\\', mod: true, alt: false, shift: false },
-    { id: EDITOR_ACTIONS.showEditor.id, key: 'e', mod: true, alt: false, shift: true },
-    { id: PLATFORM_COMMAND_IDS.togglePreview, key: 'p', mod: true, alt: false, shift: true },
-    { id: EDITOR_ACTIONS.showBlocksPanel.id, key: 'b', mod: true, alt: false, shift: true },
-    { id: EDITOR_ACTIONS.duplicateBlocks.id, key: 'd', mod: true, alt: false, shift: false },
-    { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: true, alt: false, shift: true },
-    { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: false, shift: true },
-    { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: false, alt: true, shift: true },
-    { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: false, alt: true, shift: true },
-    { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: true, alt: true, shift: true },
-    { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: true, shift: true },
-    { id: EDITOR_ACTIONS.toggleChatSidebar.id, key: 'j', mod: true, alt: false, shift: false },
-    { id: EDITOR_ACTIONS.toggleChatSidebar.id, key: 'a', mod: true, alt: false, shift: true },
-  ], []);
-
-  useEffect(() => installMenuCommandAdapter(commandBus), [commandBus]);
-  useEffect(() => installKeyboardCommandAdapter({ bus: commandBus, bindings: keyboardBindings }), [commandBus, keyboardBindings]);
+  const commandBus = useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, setExportOpen, setShowBlocksNav, toggleLeftPanel, toggleChatSidebar });
 
   const handleReloadRemote = useCallback((remote: import('@/editor/document/schema').UnderleafDocument, version: number) => {
     discardPendingChanges();
     reloadRemoteDocument(editor, remote, version);
   }, [discardPendingChanges, editor]);
+
+  const handleUnavailableCopySaved = useCallback((draftId: string) => {
+    if (onDraftIdChange) {
+      onDraftIdChange(draftId);
+      return;
+    }
+    void navigate({
+      to: '/new',
+      search: (previous) => ({ ...previous, draft: draftId, isNew: undefined, template: undefined }),
+      replace: true,
+    });
+  }, [navigate, onDraftIdChange]);
+
+  const handleLeaveUnavailableDocument = useCallback(async () => {
+    const { discardUnavailableDocumentAndNavigate } = await import('@/editor/document/recover-unavailable-document');
+    await discardUnavailableDocumentAndNavigate({
+      documentId: document.id,
+      discardPendingChanges,
+      navigateHome: () => navigate({ to: '/home' }),
+    });
+  }, [discardPendingChanges, document.id, navigate]);
 
 
   const handleEditorPaste = useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
@@ -538,6 +472,11 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
                 documentSettingsOpen={documentSettingsOpen && !isMutationLocked}
                 onDocumentSettingsOpenChange={(open) => !isMutationLocked && setDocumentSettingsOpen(open)}
               />
+              {remoteAvailability !== 'available' && <Suspense fallback={<div role="status" className="border-b px-4 py-2 text-sm">Loading recovery options…</div>}><DocumentAvailabilityNotice
+                onExport={() => setExportOpen(true)}
+                onSaveCopy={handleUnavailableCopySaved}
+                onLeave={handleLeaveUnavailableDocument}
+              /></Suspense>}
               <div className="flex flex-1 min-h-0 relative overflow-hidden bg-muted dark:bg-background">
                 {compact ? <CompactDocumentWorkspace
                   panels={workspacePanels} active={compactView} onSelect={showWorkspaceView}
@@ -651,7 +590,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
             </div>
           </SheetContent>
         </Sheet>
-        {saveStatus === 'conflict' && (
+        {saveStatus === 'conflict' && remoteAvailability === 'available' && (
           <Suspense fallback={null}>
             <DocumentConflictDialog
               editor={editor}
@@ -685,111 +624,6 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     </TooltipProvider>
     </CodeRunContext.Provider>
   );
-}
-
-function DocumentEditorCommands({
-  editor,
-  commandBus,
-  showBlocksNav,
-  hasPreview,
-  hasAgent,
-  showLeftPanel,
-  onToggleBlocksNav,
-  onToggleChatSidebar,
-  onOpenPreview,
-  onOpenBlocks,
-  onToggleLeftPanel,
-}: {
-  editor: ReturnType<typeof useUnderleafEditor>;
-  commandBus: CommandBus;
-  showBlocksNav: boolean;
-  hasPreview: boolean;
-  hasAgent: boolean;
-  showLeftPanel?: boolean;
-  onToggleBlocksNav: () => void;
-  onToggleChatSidebar: () => void;
-  onOpenPreview: () => void;
-  onOpenBlocks?: () => void;
-  onToggleLeftPanel?: () => void;
-}) {
-  const selection = useEditorSelector((currentEditor) => currentEditor.selection, []);
-  const selectedBlockIds = useMemo(
-    () => {
-      const blockIds = editor
-        .getApi(BlockSelectionPlugin)
-        .blockSelection
-        .getNodes({ sort: true })
-        .map(([node]) => node.id)
-        .filter((id): id is string => typeof id === 'string');
-      if (blockIds.length > 0) return blockIds;
-
-      const topLevelIndex = editor.selection?.anchor.path[0];
-      const activeNode = typeof topLevelIndex === 'number' ? editor.children[topLevelIndex] : undefined;
-      const activeId = (activeNode as { id?: unknown } | undefined)?.id;
-      return typeof activeId === 'string' ? [activeId] : [];
-    },
-    [editor, selection],
-  );
-
-  const commands = useMemo<Command[]>(() => [
-    {
-      ...EDITOR_ACTIONS.duplicateBlocks,
-      keywords: [...EDITOR_ACTIONS.duplicateBlocks.keywords],
-      disabled: selectedBlockIds.length === 0,
-      onSelect: () => {
-        commandBus.execute(EDITOR_ACTIONS.duplicateBlocks.id);
-      },
-    },
-    {
-      ...EDITOR_ACTIONS.moveBlockUp,
-      keywords: [...EDITOR_ACTIONS.moveBlockUp.keywords],
-      disabled: selectedBlockIds.length === 0,
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.moveBlockUp.id); },
-    },
-    {
-      ...EDITOR_ACTIONS.moveBlockDown,
-      keywords: [...EDITOR_ACTIONS.moveBlockDown.keywords],
-      disabled: selectedBlockIds.length === 0,
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.moveBlockDown.id); },
-    },
-    {
-      ...EDITOR_ACTIONS.focusEditor,
-      keywords: [...EDITOR_ACTIONS.focusEditor.keywords],
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.focusEditor.id); },
-    },
-    {
-      ...EDITOR_ACTIONS.showPdf,
-      keywords: [...EDITOR_ACTIONS.showPdf.keywords],
-      description: hasPreview ? 'Focus the PDF preview panel' : 'Add a PDF preview panel',
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.showPdf.id); },
-    },
-    ...(onOpenBlocks ? [{
-      ...EDITOR_ACTIONS.showBlocksPanel,
-      keywords: [...EDITOR_ACTIONS.showBlocksPanel.keywords],
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.showBlocksPanel.id); },
-    }] : []),
-    {
-      ...EDITOR_ACTIONS.toggleBlocksOutline,
-      keywords: [...EDITOR_ACTIONS.toggleBlocksOutline.keywords],
-      description: `${showBlocksNav ? 'Hide' : 'Show'} document block navigation`,
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleBlocksOutline.id); },
-    },
-    {
-      ...EDITOR_ACTIONS.toggleChatSidebar,
-      keywords: [...EDITOR_ACTIONS.toggleChatSidebar.keywords],
-      description: `${hasAgent ? 'Hide' : 'Show'} the AI agent workspace panel`,
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleChatSidebar.id); },
-    },
-    ...(onToggleLeftPanel ? [{
-      ...EDITOR_ACTIONS.toggleLeftPanel,
-      keywords: [...EDITOR_ACTIONS.toggleLeftPanel.keywords],
-      description: `${showLeftPanel ? 'Hide' : 'Show'} the left workspace panel`,
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleLeftPanel.id); },
-    }] : []),
-  ], [commandBus, editor, hasAgent, hasPreview, onOpenBlocks, onOpenPreview, onToggleLeftPanel, onToggleBlocksNav, onToggleChatSidebar, selectedBlockIds, showLeftPanel, showBlocksNav]);
-
-  useRegisterCommands('Editor', commands);
-  return null;
 }
 
 function WorkspaceLoading({ label }: { label: string }) {

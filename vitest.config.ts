@@ -30,6 +30,13 @@ export default defineConfig({
     projects: [
       {
         resolve: { alias },
+        test: { name: "packages", include: ["packages/**/*.test.{ts,tsx}"], environment: "node", globals: true, testTimeout: 30_000,
+          // The shipped Node bundle resolves this upstream package's extensionless ESM imports.
+          server: { deps: { inline: [/@platejs\/docx-io/, /virtual-dom/, /html-to-vdom/] } },
+        },
+      },
+      {
+        resolve: { alias },
         test: {
           name: "functions",
           include: ["functions/**/*.test.{ts,tsx}"],

@@ -2,7 +2,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { onRequestDelete, onRequestGet, onRequestPost } from "./index"
 
-vi.mock("../../../utils/auth", () => ({ getSessionUser: vi.fn() }))
+const authMocks = vi.hoisted(() => ({ getSessionUser: vi.fn() }))
+vi.mock("../../../utils/auth", () => ({
+  getSessionUser: authMocks.getSessionUser,
+  getContextSessionUser: authMocks.getSessionUser,
+}))
 vi.mock("../../../utils/rate-limit", () => ({ isRateLimited: vi.fn() }))
 
 import { getSessionUser } from "../../../utils/auth"
@@ -40,6 +44,11 @@ describe("V2 snapshot endpoint", () => {
   it("uses validated snapshot data as the source of title and node count", async () => {
     const statements: string[] = []
     const bindings: unknown[][] = []
+    const batch = vi.fn(async (prepared: Array<{ sql?: string }>) => prepared.map((statement, index) => ({
+      results: [],
+      meta: { changes: index === 0 ? 1 : 0 },
+      ...(statement.sql ? { query: statement.sql } : {}),
+    })))
     const db = {
       prepare: vi.fn((sql: string) => {
         statements.push(sql)
@@ -53,6 +62,7 @@ describe("V2 snapshot endpoint", () => {
           },
         }
       }),
+      batch,
     } as unknown as D1Database
     const request = new Request("https://example.test/api/drafts/draft-1/snapshots", {
       method: "POST",
@@ -87,6 +97,8 @@ describe("V2 snapshot endpoint", () => {
     expect(insertBindings).toContain(2)
     expect(insertBindings).not.toContain("untrusted title")
     expect(insertBindings).not.toContain(999)
+    expect(batch).toHaveBeenCalledOnce()
+    expect(batch.mock.calls[0][0]).toHaveLength(3)
   })
 
   it("returns a client error for malformed snapshot-delete bodies before issuing D1 writes", async () => {

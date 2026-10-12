@@ -9,6 +9,7 @@ import { draftIdSchema } from "../utils/request-schemas"
 import { mapDraftMeta } from "../../../src/editor/document/draft-meta"
 import { z } from "zod"
 import type { Logger } from "../utils/logger"
+import type { AgentActor } from "../auth/agent-service"
 
 type Env = DraftApiEnv
 
@@ -28,7 +29,7 @@ interface DraftListRow {
 
 const batchDeleteSchema = z.object({ ids: z.array(draftIdSchema).min(1).max(MAX_BATCH_DELETE) })
 
-type SessionUser = { user: User }
+type SessionUser = { user: User; actor?: AgentActor }
 
 function trashFilter(request: Request): "active" | "all" | "trash" {
   const url = new URL(request.url)
@@ -144,7 +145,7 @@ export async function handleDraftBatchDelete(
     if ((owned.results?.length ?? 0) !== ids.length) {
       return json({ error: "One or more documents were not found" }, 404, cors)
     }
-    const status = await deleteDraftResources(env.DB, env.DATA_BUCKET, ids, userId, userId)
+    const status = await deleteDraftResources(env.DB, env.DATA_BUCKET, ids, userId, userId, sessionUser.actor)
     if (status !== "ok") throw new Error("Failed to delete one or more drafts")
     return json({ success: true, deleted: ids.length }, 200, cors)
   } catch (err) {

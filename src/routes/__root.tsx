@@ -14,6 +14,8 @@ import { CommandMenuContext, useCommandMenu } from "@/components/command-menu-co
 import { queryClient } from "@/lib/query-client"
 import { DeferredApplicationTools } from "@/features/site-tools/deferred-application-tools"
 
+import { useApplicationChangeFeed } from "@/features/change-feed/use-application-change-feed"
+
 const COMMAND_MENU_OPEN_EVENT = "underleaf:command-menu-open"
 
 function DeferredAnalyticsProvider({ children }: { children: ReactNode }) {
@@ -102,6 +104,7 @@ function CommandMenuBridge({ onChange }: { onChange: (value: React.ContextType<t
 }
 
 function CheckoutHandler() {
+  useApplicationChangeFeed()
   const { refreshUser } = useAuth()
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 

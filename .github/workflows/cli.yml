@@ -1,0 +1,53 @@
+name: CLI artifact verification
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'packages/**'
+      - 'scripts/*cli*'
+      - 'scripts/release-*'
+      - 'scripts/node-distribution.mjs'
+      - 'public/fonts/**'
+      - 'bun.lock'
+      - '.github/workflows/cli.yml'
+
+jobs:
+  artifact:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: darwin-arm64
+          - runner: macos-15-intel
+            target: darwin-x64
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: windows-2025
+            target: win32-x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run typecheck
+      - run: bun run test:integration
+      - run: node --test scripts/cli-installation.test.mjs scripts/cli-artifact.test.mjs
+      - run: bun run dist:cli
+      - name: Verify the exact distributed artifact
+        shell: bash
+        run: node scripts/smoke-cli-artifact.mjs release-cli/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: underleaf-cli-${{ matrix.target }}
+          path: |
+            release-cli/*.tar.gz
+            release-cli/*.sha256
+          if-no-files-found: error

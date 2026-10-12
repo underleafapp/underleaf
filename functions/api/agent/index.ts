@@ -1,7 +1,7 @@
 import type { Env } from "./types"
 import { getLogger } from "../types/context"
 import { getCorsHeaders } from "../utils/cors"
-import { getSessionUser } from "../utils/auth"
+import { getContextSessionUser } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import { readJsonBody, MAX_AGENT_BODY } from "../utils/limits"
 import { isSupportedAttachmentContentType } from "./media"
@@ -33,7 +33,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
-  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const sessionUser = await getContextSessionUser(context).catch(() => null)
   if (!sessionUser?.user?.id) {
     return new Response(JSON.stringify({ error: "Authentication required", code: "ACCOUNT_REQUIRED" }), {
       status: 401,

@@ -25,7 +25,6 @@ export interface ResolvePlateMediaResult {
 }
 
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024
-const MAX_MEDIA_COUNT = 100
 
 function isCropRect(value: unknown): value is CropRect {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false
@@ -54,10 +53,8 @@ export async function resolvePlateMedia(
     images.push({ id, file })
   }
 
-  async function processNode(node: unknown, path: string): Promise<unknown> {
+  async function processNode(el: Record<string, unknown>, path: string): Promise<void> {
     throwIfAborted(signal)
-    if (!node || typeof node !== "object") return node
-    const el = node as Record<string, unknown>
     const nodeKey = typeof el.id === "string" && el.id.trim() ? el.id : path
 
     if (el.type === "img") {
@@ -71,12 +68,6 @@ export async function resolvePlateMedia(
       if (file) {
         if (file.size > MAX_MEDIA_BYTES) {
           diagnostics.push({ severity: "error", phase: "assets", blockId: nodeKey, message: `Image block ${nodeKey} is too large (${Math.ceil(file.size / 1024 / 1024)} MB). The maximum is 25 MB.` })
-          file = null
-        }
-      }
-      if (file) {
-        if (images.length >= MAX_MEDIA_COUNT) {
-          diagnostics.push({ severity: "error", phase: "assets", blockId: nodeKey, message: `The document contains more than ${MAX_MEDIA_COUNT} media assets.` })
           file = null
         }
       }
@@ -96,7 +87,7 @@ export async function resolvePlateMedia(
         if (cachedMedia) {
           const id = mediaId("img", nodeKey, await sha256(cacheKey))
           addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
-          return el
+          return
         }
         if (isCropRect(el.crop)) {
           try {
@@ -143,7 +134,7 @@ export async function resolvePlateMedia(
           if (cachedMedia) {
             const id = mediaId("mermaid", nodeKey, await sha256(mermaidKey))
             addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
-              return el
+              return
           }
           const { file, ext } = await renderMermaidAsset(source, el.theme, signal)
           const id = mediaId("mermaid", nodeKey, await sha256(mermaidKey))
@@ -163,7 +154,7 @@ export async function resolvePlateMedia(
           if (cachedMedia) {
             const id = mediaId("drawing", nodeKey, await sha256(drawingKey))
             addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
-              return el
+              return
           }
           const { file, ext } = await renderDrawingAsset(strokes)
           const id = mediaId("drawing", nodeKey, await sha256(drawingKey))
@@ -177,7 +168,6 @@ export async function resolvePlateMedia(
     }
 
 
-    return el
   }
 
   await mapWithConcurrency(mediaNodes.reverse(), ({ node, path }) => processNode(node, path))

@@ -1,4 +1,6 @@
 import type { ApiEnv } from "../types/environment"
+import type { AgentActor } from "../auth/agent-service"
+import { changeEventStatement } from "./change-feed"
 
 export async function hasDraftTombstone(env: ApiEnv, draftId: string): Promise<boolean> {
   return Boolean(await env.DB.prepare("SELECT id FROM draft_tombstones WHERE id = ?").bind(draftId).first())
@@ -6,10 +8,20 @@ export async function hasDraftTombstone(env: ApiEnv, draftId: string): Promise<b
 
 /** Pointer, retry receipt, and recovery evidence are one D1 transaction. */
 export function commitDraftSave(env: ApiEnv, commit: D1PreparedStatement, input: {
-  userId: string; draftId: string; mutationId: string; hash: string; now: number; objectKey: string
+  userId: string
+  draftId: string
+  mutationId: string
+  hash: string
+  now: number
+  objectKey: string
+  serverVersion: number
+  actor?: AgentActor
+  operationReceipt?: { requestHash: string; resultJson: string }
+  lifecycleReceipt?: { resourceId: string; requestHash: string; resultJson: string }
 }) {
-  const { userId, draftId, mutationId, hash, now, objectKey } = input
-  return env.DB.batch<{ version: number }>([
+  const { userId, draftId, mutationId, hash, now, objectKey, serverVersion } = input
+  const actor = input.actor ?? { type: "user" as const, userId }
+  const statements: D1PreparedStatement[] = [
     commit,
     env.DB.prepare(`INSERT OR IGNORE INTO draft_save_receipts
       (user_id, draft_id, mutation_id, request_hash, version, created_at)
@@ -18,7 +30,60 @@ export function commitDraftSave(env: ApiEnv, commit: D1PreparedStatement, input:
     env.DB.prepare(`INSERT OR IGNORE INTO draft_commits (object_key, draft_id, user_id, version, committed_at)
       SELECT object_key, id, user_id, version, ? FROM drafts WHERE id = ? AND user_id = ? AND object_key = ?`)
       .bind(now, draftId, userId, objectKey),
-  ])
+    changeEventStatement(env.DB, {
+      userId,
+      draftId,
+      serverVersion,
+      type: "document.saved",
+      occurredAt: now,
+      actor,
+      payload: {
+        mutationId,
+        ...(input.operationReceipt || input.lifecycleReceipt ? { operationId: mutationId } : {}),
+      },
+      onlyIfPreviousStatementChanged: Boolean(input.lifecycleReceipt),
+      onlyIfDraftPointer: { objectKey, serverVersion },
+    }),
+  ]
+  if (input.operationReceipt) {
+    statements.push(env.DB.prepare(
+      `INSERT OR IGNORE INTO document_operation_receipts
+         (user_id, draft_id, operation_id, request_hash, result_json, created_at)
+       SELECT ?, ?, ?, ?, ?, ? FROM drafts
+       WHERE id = ? AND user_id = ? AND object_key = ? AND version = ?`,
+    ).bind(
+      userId,
+      draftId,
+      mutationId,
+      input.operationReceipt.requestHash,
+      input.operationReceipt.resultJson,
+      now,
+      draftId,
+      userId,
+      objectKey,
+      serverVersion,
+    ))
+  }
+  if (input.lifecycleReceipt) {
+    statements.push(env.DB.prepare(
+      `INSERT OR IGNORE INTO document_lifecycle_receipts
+         (user_id, resource_id, operation_id, request_hash, result_json, created_at)
+       SELECT ?, ?, ?, ?, ?, ? FROM drafts
+       WHERE id = ? AND user_id = ? AND object_key = ? AND version = ?`,
+    ).bind(
+      userId,
+      input.lifecycleReceipt.resourceId,
+      mutationId,
+      input.lifecycleReceipt.requestHash,
+      input.lifecycleReceipt.resultJson,
+      now,
+      draftId,
+      userId,
+      objectKey,
+      serverVersion,
+    ))
+  }
+  return env.DB.batch<{ version: number }>(statements)
 }
 
 export async function isReferencedDraftObject(db: D1Database, draftId: string, objectKey: string): Promise<boolean> {

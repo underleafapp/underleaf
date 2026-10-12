@@ -1,0 +1,374 @@
+import { z } from "zod"
+import {
+  AGENT_API_VERSION,
+  OPERATION_ENVELOPE_SCHEMA,
+  type OperationEnvelope,
+} from "@underleaf/contracts/agent/operations"
+import {
+  OPERATION_RESULT_SCHEMA,
+  type AgentErrorCode,
+  type ChangeSet,
+  type OperationResult,
+} from "@underleaf/contracts/agent/results"
+import type { DocumentTarget, RevisionExpectation } from "@underleaf/contracts/agent/targets"
+import { applyNativeDocumentOperations } from "@underleaf/document-core/operations"
+import { canonicalJson, documentRevision, digest } from "@underleaf/document-core/digest"
+import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
+import type { NativeDocumentState } from "@underleaf/document-core/operations"
+import type {
+  DocumentRepository,
+  OperationActor,
+  OperationSuccessResult,
+  RepositoryDocument,
+} from "../ports/documents"
+import { normalizeAdapterError } from "./errors"
+
+const OPERATION_ACTOR_SCHEMA = z.object({
+  source: z.enum(["website", "cli", "mcp", "internal"]),
+  principalId: z.string().max(256).optional(),
+  grantId: z.string().max(256).optional(),
+}).strict()
+
+export interface DocumentOperationServiceOptions {
+  repository: DocumentRepository
+  now?: () => string
+}
+
+export interface DocumentOperationService {
+  apply(envelope: unknown, actor: OperationActor, signal?: AbortSignal): Promise<OperationResult>
+}
+
+function failure(
+  code: AgentErrorCode,
+  message: string,
+  extras: { operationId?: string; target?: DocumentTarget; retryable?: boolean; recoveryAction?: string; traceId?: string; details?: Record<string, unknown> } = {},
+): OperationResult {
+  return {
+    apiVersion: AGENT_API_VERSION,
+    ok: false,
+    ...(extras.operationId ? { operationId: extras.operationId } : {}),
+    ...(extras.target ? { target: extras.target } : {}),
+    error: {
+      code,
+      message,
+      retryable: extras.retryable ?? false,
+      ...(extras.recoveryAction ? { recoveryAction: extras.recoveryAction } : {}),
+      ...(extras.traceId ? { traceId: extras.traceId } : {}),
+      ...(extras.details ? { details: extras.details } : {}),
+    },
+  }
+}
+
+function sameTarget(left: DocumentTarget, right: DocumentTarget): boolean {
+  return canonicalJson(left) === canonicalJson(right)
+}
+
+function nativeState(document: RepositoryDocument["document"]): NativeDocumentState {
+  return {
+    content: document.content,
+    title: document.title,
+    publishing: document.publishing,
+    variables: document.variables,
+  }
+}
+
+function targetDocumentIdMatches(target: DocumentTarget, documentId: string): boolean {
+  return target.kind === "local" || target.documentId === documentId
+}
+
+function expectedRevisionMatches(target: DocumentTarget, expected: RevisionExpectation, current: RepositoryDocument): boolean {
+  if (current.revision !== expected.revision && expected.revision !== undefined) return false
+  switch (target.kind) {
+    case "cloud": return current.serverVersion === expected.serverVersion && current.revision === expected.revision
+    case "local": return current.fileDigest === expected.fileDigest
+    case "live": return current.revision === expected.revision
+  }
+}
+
+function collectElements(value: unknown, result = new Map<string, string>()): Map<string, string> {
+  const stack = [value]
+  while (stack.length) {
+    const current = stack.pop()
+    if (Array.isArray(current)) {
+      for (let index = current.length - 1; index >= 0; index -= 1) {
+        const child = current[index]
+        if (child !== undefined) stack.push(child)
+      }
+      continue
+    }
+    if (!current || typeof current !== "object") continue
+    const node = current as Record<string, unknown>
+    if (typeof node.id === "string") {
+      const ownState = Object.fromEntries(Object.entries(node).filter(([key]) => key !== "children"))
+      if (Array.isArray(node.children)) {
+        ownState.children = node.children.map((child) => {
+          if (!child || typeof child !== "object" || Array.isArray(child)) return child
+          const childNode = child as Record<string, unknown>
+          return typeof childNode.id === "string"
+            ? { id: childNode.id, ...(typeof childNode.type === "string" ? { type: childNode.type } : {}) }
+            : child
+        })
+      }
+      result.set(node.id, canonicalJson(ownState))
+    }
+    if (Array.isArray(node.children)) {
+      for (let index = node.children.length - 1; index >= 0; index -= 1) {
+        const child = node.children[index]
+        if (child !== undefined) stack.push(child)
+      }
+    }
+  }
+  return result
+}
+
+export function deriveDocumentChanges(before: NativeDocumentState, after: NativeDocumentState): ChangeSet {
+  const oldNodes = collectElements(before.content)
+  const nextNodes = collectElements(after.content)
+  const inserted: string[] = []
+  const updated: string[] = []
+  const removed: string[] = []
+  for (const [id, value] of nextNodes) {
+    const previous = oldNodes.get(id)
+    if (previous === undefined) inserted.push(id)
+    else if (previous !== value) updated.push(id)
+  }
+  for (const id of oldNodes.keys()) if (!nextNodes.has(id)) removed.push(id)
+  const metadata: NonNullable<ChangeSet["metadata"]> = []
+  if (before.title !== after.title) metadata.push("title")
+  if (canonicalJson(before.publishing) !== canonicalJson(after.publishing)) metadata.push("publishing")
+  if (canonicalJson(before.variables) !== canonicalJson(after.variables)) metadata.push("variables")
+  return { inserted, updated, removed, metadata }
+}
+
+function stateChanged(before: NativeDocumentState, after: NativeDocumentState): boolean {
+  return canonicalJson(before) !== canonicalJson(after)
+}
+
+function preparedSuccess(
+  envelope: OperationEnvelope,
+  applied: boolean,
+  revision: string,
+  changes: ChangeSet,
+  serverVersion?: number,
+): OperationSuccessResult {
+  return {
+    apiVersion: AGENT_API_VERSION,
+    ok: true,
+    operationId: envelope.operationId,
+    target: envelope.target,
+    applied,
+    persisted: false,
+    writeKnown: false,
+    revision,
+    ...(serverVersion === undefined ? {} : { serverVersion }),
+    changes,
+    diagnostics: [],
+  }
+}
+
+function parseReceiptResult(
+  result: OperationSuccessResult,
+  envelope: OperationEnvelope,
+  requestHash: string,
+): OperationResult {
+  const parsed = OPERATION_RESULT_SCHEMA.safeParse(result)
+  if (!parsed.success || !parsed.data.ok || parsed.data.operationId !== envelope.operationId || !sameTarget(parsed.data.target, envelope.target)) {
+    return failure("COMMIT_UNKNOWN", "The stored operation receipt is malformed or does not match this request.", {
+      operationId: envelope.operationId,
+      target: envelope.target,
+      retryable: true,
+      recoveryAction: `Look up operation ${envelope.operationId} before retrying.`,
+      details: { requestHash },
+    })
+  }
+  if (!parsed.data.writeKnown) {
+    return failure("COMMIT_UNKNOWN", "The operation may have committed, but its write result is not yet known.", {
+      operationId: envelope.operationId,
+      target: envelope.target,
+      retryable: true,
+      recoveryAction: `Look up operation ${envelope.operationId} to recover the commit result.`,
+    })
+  }
+  return parsed.data
+}
+
+/** Execute native batches against one repository with shared validation and CAS behavior. */
+export function createDocumentOperationService(options: DocumentOperationServiceOptions): DocumentOperationService {
+  const now = options.now ?? (() => new Date().toISOString())
+
+  async function apply(rawEnvelope: unknown, actor: OperationActor, signal?: AbortSignal): Promise<OperationResult> {
+    const parsed = OPERATION_ENVELOPE_SCHEMA.safeParse(rawEnvelope)
+    if (!parsed.success) return failure("INVALID_INPUT", parsed.error.issues[0]?.message ?? "Invalid operation envelope")
+    const envelope = parsed.data
+    const { repository } = options
+    const withRequest = (code: AgentErrorCode, message: string, extra: Parameters<typeof failure>[2] = {}) =>
+      failure(code, message, { operationId: envelope.operationId, target: envelope.target, ...extra })
+
+    const actorResult = OPERATION_ACTOR_SCHEMA.safeParse(actor)
+    if (!actorResult.success) return withRequest("INVALID_INPUT", "The operation actor is invalid.")
+
+    if (signal?.aborted) return withRequest("CANCELLED", "The operation was cancelled before it started.")
+
+    let requestHash: string
+    try {
+      // Hash the frozen caller envelope before adding timestamps or derived state.
+      requestHash = await digest(envelope)
+    } catch {
+      return withRequest("INTERNAL", "A stable operation request hash could not be generated.")
+    }
+
+    let priorReceipt: Awaited<ReturnType<DocumentRepository["findMutationReceipt"]>>
+    try {
+      priorReceipt = await repository.findMutationReceipt(envelope.target, envelope.operationId, signal)
+    } catch (error) {
+      if (signal?.aborted) return withRequest("CANCELLED", "The operation was cancelled while checking its receipt.")
+      const normalized = normalizeAdapterError(error, "The operation receipt could not be checked safely.")
+      return withRequest(normalized.code, normalized.message, {
+        retryable: normalized.retryable,
+        recoveryAction: normalized.recoveryAction,
+        details: normalized.details,
+      })
+    }
+    if (priorReceipt) {
+      if (priorReceipt.requestHash !== requestHash) return withRequest("OPERATION_ID_REUSED", "This operationId is already bound to a different request.")
+      return parseReceiptResult(priorReceipt.result, envelope, requestHash)
+    }
+
+    if (signal?.aborted) return withRequest("CANCELLED", "The operation was cancelled before it could be applied.")
+
+    let read: Awaited<ReturnType<DocumentRepository["read"]>>
+    try {
+      read = await repository.read(
+        envelope.target,
+        envelope.target.kind === "cloud" ? { minimumServerVersion: envelope.expectedRevision.serverVersion } : undefined,
+        signal,
+      )
+    } catch (error) {
+      if (signal?.aborted) return withRequest("CANCELLED", "The operation was cancelled while reading its target.")
+      const normalized = normalizeAdapterError(error, "The document could not be read from its selected target.")
+      return withRequest(normalized.code, normalized.message, {
+        retryable: normalized.retryable,
+        recoveryAction: normalized.recoveryAction,
+        details: normalized.details,
+      })
+    }
+    if (read.kind === "not-found") return withRequest("TARGET_NOT_FOUND", "The selected document target does not exist.")
+    if (read.kind === "version-not-visible") {
+      return withRequest("VERSION_NOT_YET_VISIBLE", "The expected saved version is not visible yet.", {
+        retryable: true,
+        recoveryAction: "Retry the read for the same committed version before applying changes.",
+        details: read.actualVersion === undefined ? undefined : { actualVersion: read.actualVersion },
+      })
+    }
+
+    const current = read.snapshot
+    if (!sameTarget(current.target, envelope.target) || !targetDocumentIdMatches(envelope.target, current.document.id)) {
+      return withRequest("WRONG_TARGET", "The repository returned a different document than the explicitly selected target.")
+    }
+    const validatedDocument = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(current.document)
+    if (!validatedDocument.success) return withRequest("DOCUMENT_INVALID", "The selected target does not contain a valid Underleaf V2 document.")
+    let actualRevision: string
+    try {
+      actualRevision = await documentRevision(validatedDocument.data)
+    } catch {
+      return withRequest("INTERNAL", "The document revision could not be calculated safely.")
+    }
+    if (actualRevision !== current.revision) {
+      return withRequest("DOCUMENT_INVALID", "The repository revision does not match the canonical document contents.", {
+        details: { expectedRepositoryRevision: current.revision, calculatedRevision: actualRevision },
+      })
+    }
+    if (!current.writable) return withRequest("BUSY", "The selected document is currently locked for writing.", { retryable: true })
+    if (!expectedRevisionMatches(envelope.target, envelope.expectedRevision, { ...current, document: validatedDocument.data })) {
+      return withRequest("STALE_REVISION", "The document changed since it was read. Read the latest revision and retry with a new operationId.", {
+        recoveryAction: "Read the current document revision and submit a new operationId.",
+        details: { currentRevision: current.revision, currentServerVersion: current.serverVersion },
+      })
+    }
+    if (signal?.aborted) return withRequest("CANCELLED", "The operation was cancelled before applying changes.")
+
+    const before = nativeState(validatedDocument.data)
+    const staged = applyNativeDocumentOperations(before, envelope.operations)
+    if (!staged.success) {
+      return withRequest("INVALID_INPUT", staged.error, {
+        details: staged.failedIndex === undefined ? undefined : { operationIndex: staged.failedIndex },
+      })
+    }
+    const applied = stateChanged(before, staged.state)
+    const changes = deriveDocumentChanges(before, staged.state)
+    let updatedAt = validatedDocument.data.updatedAt
+    if (applied) {
+      try {
+        updatedAt = now()
+      } catch {
+        return withRequest("INTERNAL", "The document update timestamp could not be generated.")
+      }
+    }
+    const candidate = UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...validatedDocument.data, ...staged.state, updatedAt })
+    if (!candidate.success) return withRequest("DOCUMENT_INVALID", candidate.error.issues[0]?.message ?? "The edited document failed V2 validation.")
+
+    let candidateRevision: string
+    try {
+      candidateRevision = await documentRevision(candidate.data)
+    } catch {
+      return withRequest("INTERNAL", "The updated document revision could not be calculated safely.")
+    }
+    const preparedResult = preparedSuccess(
+      envelope,
+      applied,
+      candidateRevision,
+      changes,
+      envelope.target.kind === "cloud" ? envelope.expectedRevision.serverVersion : undefined,
+    )
+
+    if (signal?.aborted) return withRequest("CANCELLED", "The operation was cancelled before commit.")
+    try {
+      const committed = await repository.commitMutation({
+        target: envelope.target,
+        expectedRevision: envelope.expectedRevision,
+        operationId: envelope.operationId,
+        requestHash,
+        document: candidate.data,
+        actor: actorResult.data,
+        applied,
+        changes,
+        diagnostics: [],
+        preparedResult,
+      }, signal)
+      switch (committed.kind) {
+        case "committed":
+          if (committed.receipt.operationId !== envelope.operationId) {
+            return withRequest("COMMIT_UNKNOWN", "The repository returned a receipt for a different operation.", {
+              retryable: true,
+              recoveryAction: `Look up operation ${envelope.operationId} before retrying.`,
+            })
+          }
+          if (committed.receipt.requestHash !== requestHash) return withRequest("OPERATION_ID_REUSED", "The repository receipt is bound to a different operation request.")
+          return parseReceiptResult(committed.receipt.result, envelope, requestHash)
+        case "conflict":
+          return withRequest("STALE_REVISION", "The selected document changed before the operation committed.", {
+            retryable: true,
+            recoveryAction: "Read the latest document and apply a new operation against its revision.",
+            details: { currentRevision: committed.currentRevision, currentServerVersion: committed.currentServerVersion },
+          })
+        case "operation-id-reused":
+          return withRequest("OPERATION_ID_REUSED", "This operationId is already bound to a different request.")
+        case "unknown":
+          return withRequest("COMMIT_UNKNOWN", "The commit result is unknown. Recover its receipt before retrying.", {
+            retryable: true,
+            recoveryAction: `Look up operation ${envelope.operationId} before retrying.`,
+            traceId: committed.traceId,
+          })
+      }
+    } catch {
+      return withRequest("COMMIT_UNKNOWN", signal?.aborted
+        ? "Cancellation arrived during commit; recover the operation receipt before retrying."
+        : "The commit may have succeeded but its acknowledgement was lost.", {
+        retryable: true,
+        recoveryAction: `Look up operation ${envelope.operationId} before retrying.`,
+      })
+    }
+  }
+
+  return { apply }
+}

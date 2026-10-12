@@ -1,0 +1,97 @@
+# Underleaf from a terminal or Codex
+
+Underleaf's website, CLI and MCP tools use the same native V2 document format. Use cloud targets for saved website documents, file targets for local work, and the browser connection for an open editor's unsaved content. Local work stays on your computer until you explicitly push it or import it into a cloud draft.
+
+## Install the internal build
+
+Build an artifact with `bun run dist:cli`. The first verified target is macOS ARM64; other targets must pass their own artifact checks before distribution. The archive includes its own Node runtime, Typst compiler, fonts, private Chromium for diagrams, and English OCR data. You do not need to install Node or open a browser to render local documents.
+
+Verify the downloaded archive against its published SHA-256 checksum before extracting it. Inside the extracted directory, run:
+
+```sh
+./install.sh
+export PATH="$HOME/.local/share/underleaf/bin:$PATH"
+underleaf doctor --json
+```
+
+Add that PATH setting to your shell configuration once. A custom location supports spaces and Unicode:
+
+```sh
+./install.sh --prefix "/path/to/Underleaf"
+```
+
+An update uses the same installer and prefix. Each release is verified before activation. Existing processes retain their version; new commands use the active version. Restore the previous version with the installed runtime:
+
+```sh
+~/.local/share/underleaf/bootstrap/node ~/.local/share/underleaf/manage.mjs rollback
+```
+
+Use the installed bootstrap runtime to inspect versions or uninstall program files:
+
+```sh
+~/.local/share/underleaf/bootstrap/node ~/.local/share/underleaf/manage.mjs status
+~/.local/share/underleaf/bootstrap/node ~/.local/share/underleaf/manage.mjs uninstall
+```
+
+On Windows, uninstall schedules cleanup after the bootstrap process exits (the runtime executable cannot delete itself while Windows is using it) and prints a temporary JSON status-file path. A `completed` status means the owned program files were removed; a `failed` status includes the cleanup error. Uninstall preserves documents, profiles, credentials and unrelated files. Revoke the connection in website Settings → Agent connections if you also want to stop cloud access. There is no automatic update download or public package-manager release yet.
+
+```powershell
+& "$HOME\.local\share\underleaf\bootstrap\node.exe" "$HOME\.local\share\underleaf\manage.mjs" uninstall
+```
+
+## Connect Codex
+
+```sh
+underleaf connect codex --root "/path/to/documents"
+underleaf connect codex --check --json
+```
+
+The registered MCP server uses the bundled runtime and the selected project root. It provides document editing, publishing settings, assets, templates, history, import reviews, render jobs and synchronization. Other MCP clients can start `underleaf mcp serve --root /path/to/documents` over stdio. MCP stdout contains protocol messages only. No Underleaf skill is required. The agent client controls approval prompts for MCP writes independently of Underleaf. Authorize this server for your intended document work in that client; registration does not weaken the client’s global approval policy. MCP is the preferred connection when the agent’s shell sandbox cannot launch the bundled native rendering helpers. Browser tools are available by default in compatible browsers.
+
+For cloud work, sign in once with `underleaf auth login`. Development deployments can specify `--api-url http://localhost:5173 --profile development`. Follow the displayed verification URL and approve the named connection. Noninteractive calls return a login handle; finish with `underleaf auth complete --login-id HANDLE`. Credentials are shared by CLI and MCP through the OS credential store. Profiles select an account and API origin; do not copy secrets into agent prompts. The standard login request includes a separate `account:read` permission for `underleaf account overview --profile default --json`, which returns the plan, bounded AI usage, and links to settings, usage, billing, and agent connections. Payment authorization remains in the normal website flow.
+
+## Create, inspect and render locally
+
+```sh
+underleaf documents create --root "/path/to/documents" --title "My report" --json
+# Set TARGET to the exact target path returned by create.
+TARGET="file:/path/to/documents/RETURNED_FILENAME.underleaf"
+underleaf document read --root "/path/to/documents" --target "$TARGET" --json
+underleaf schemas get --node-type barchart --json
+underleaf render --root "/path/to/documents" --target "$TARGET" --out "/path/to/documents/report.pdf" --json
+underleaf preview --root "/path/to/documents" --target "$TARGET" --pages 1 --wait --json
+```
+
+Use the exact returned target path; filenames are generated from the title and identity. Blank creation uses `--root`; `--out` is available only with `--from` for a local import. Use `<command> --help --json` to inspect exact flags and revision requirements. Reads are paginated and include a revision. Local editing uses `document apply --target "$TARGET" --root /path/to/documents --operations operations.json --file-digest FILE_DIGEST --operation-id ID`, with the `fileDigest` returned by the last read. Cloud edits instead require both `--expect-revision REVISION` and `--expect-version VERSION`. The operations file is an array of native operations, discoverable through `capabilities` and `schemas get`. Reuse an operation ID only to retry the same request. A stale revision returns a conflict without overwriting newer content. Apply a named publishing preset through the same revision-checked native operation path with `presets apply --target "$TARGET" --root /path/to/documents --preset compact --file-digest FILE_DIGEST --operation-id ID`; `presets list` reports the available IDs and margin settings.
+
+Render without `--wait` or `--out` returns a durable job ID immediately. `jobs status --job-id ID` works after the original command exits or MCP reconnects. `jobs cancel --job-id ID` stops local work. Save a returned artifact with `jobs artifact --artifact-id ID --out /path/to/output.pdf`. Captured document revisions, asset hashes, compiler and fonts are recorded in provenance. Supported exports are PDF, page PNGs, Typst, HTML, Markdown and DOCX; format diagnostics describe any unsupported representation. DOCX requires a signed-in account and an online weekly quota reservation, matching the website. The other local formats work offline.
+
+## Cloud and linked files
+
+```sh
+underleaf documents list --profile default --json
+underleaf document read --target cloud:default/DOCUMENT_ID --json
+underleaf pull --root "/path/to/documents" --cloud-target cloud:default/DOCUMENT_ID --out "/path/to/documents/report.underleaf" --json
+underleaf sync status --root "/path/to/documents" --local-target "file:/path/to/documents/report.underleaf" --json
+underleaf push --root "/path/to/documents" --local-target "file:/path/to/documents/report.underleaf" --cloud-target cloud:default/DOCUMENT_ID --expect-revision REVISION --expect-version VERSION --expected-local-digest SHA256 --json
+```
+
+Use the returned cloud server version for cloud mutations. Pull retains document identity, publishing settings, variables and portable media. Push checks both the linked account and the current cloud revision. Pass the local document's `fileDigest` from `document read` as `--expected-local-digest`; the runtime checks it while holding the local file lock so an edit between review and push is rejected. For conflict resolution, pass the latest local digest as well. `keep-local` also requires the cloud `--expect-revision` and `--expect-version`; `keep-cloud` uses the local digest to ensure the reviewed file did not change while it fetches the cloud version. Concurrent edits return a conflict with explicit resolution commands; they do not silently replace either version. A clean open website document refreshes after a cloud change; unsaved typing uses the existing conflict workflow.
+
+## Import and AI
+
+Start with `import start --root /path/to/documents --source /path/to/input.pdf --create-path /path/to/documents/new.underleaf --json`, then inspect the job's returned review ID using `import read`. Reviews persist across CLI calls and contain source hashes and diagnostics. Commit all or selected review items with `import commit`; selection and operation IDs are validated before creating a document. Supported formats are reported by the runtime rather than inferred from the filename alone. PDF text extraction and packaged English OCR can run locally; AI requests require a signed-in account and network access.
+
+`ai run` uses Underleaf's existing agent service. Follow its typed questions and staged turn results; `ai apply` applies a staged native snapshot against the captured revision. A network failure can have an unknown outcome: recover the same operation/turn before starting another request. Returned resume handles are opaque; one-shot server credentials stay private. Export a portable sanitized transcript page with `sessions export --profile default --session-id ID --limit 50 --max-bytes 250000 --out session.json`; continue with the returned cursor when `pagination.hasMore` is true. MCP also exposes bounded document, import-review, template, artifact-metadata, account, and capabilities resources. Binary asset contents and local artifact paths are omitted.
+
+Use `underleaf --help` for command groups and required flags. Add `--json` for automation. Semantic failures produce a nonzero exit code and retain structured diagnostics. Jobs and operation receipts distinguish completed work, conflicts, cancellation, and unknown acknowledgements.
+
+## Deployment and acceptance checks
+
+The server must apply migrations 048 through 051 before enabling these cloud workflows. Configure a private `AGENT_TOKEN_PEPPER` secret of at least 32 characters, generated separately for each environment. Keep it stable: it derives replayable device-exchange and refresh responses. Without it, device authorization fails explicitly rather than issuing insecure credentials. Existing browser sessions continue using their cookie authentication.
+
+For local development, use the configured Wrangler D1 binding and a gitignored `.dev.vars` secret. Production deployment must apply the same additive migrations to its own D1 database and configure the secret through Cloudflare's secret management. Do not put the secret into client environment variables, a release archive, or a project binding.
+
+`node scripts/smoke-cli-artifact.mjs RELEASE_ARCHIVE.tar.gz` verifies the archive's adjacent `.sha256` checksum, extracts it to a temporary directory, validates the release manifest, and installs that extracted artifact into a disposable location. It runs the bundled runtime with system-only PATH and blocked proxy settings, then checks native editing, persistent jobs/import reviews, local exports, and MCP. On success it prints a compact evidence record with archive bytes and installed prefix size (`du -sk` on macOS/Linux; explicitly unmeasured on Windows). The platform CI matrix passes each target's actual archive.
+
+`node scripts/acceptance-codex-cli.mjs RELEASE_ARCHIVE.tar.gz CODEX_EXECUTABLE` performs the same checksum and extracted-manifest verification before running two real Codex Luna max sessions: one using the CLI, one using MCP. It uses the existing Codex sign-in, temporary projects and invocation-only MCP configuration. It independently checks the saved native document, final edit, PDF signature and PNG signature, retains evidence under the printed temporary directory, and removes the temporary release extraction afterward.

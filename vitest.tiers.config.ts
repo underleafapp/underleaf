@@ -40,11 +40,20 @@ const browser = {
 const node = {
   ...shared,
   environment: "node" as const,
+  server: { deps: { inline: [/@platejs\/docx-io/, /virtual-dom/, /html-to-vdom/] } },
 }
 
 export default defineConfig({
   test: {
     projects: [
+    {
+      resolve: { alias },
+      test: { name: "unit-packages", ...node, include: ["packages/**/*.test.{ts,tsx}"], exclude: ["**/*integration.test.*", "**/integration/**/*.test.*", "**/*.contract.test.*", "**/*.adversarial.test.*", "**/*.fragile.test.*"] },
+    },
+    {
+      resolve: { alias },
+      test: { name: "integration-node", ...node, testTimeout: 30_000, include: ["packages/**/*integration.test.{ts,tsx}", "packages/**/integration/**/*.test.{ts,tsx}", "functions/**/*integration.test.{ts,tsx}", "functions/**/integration/**/*.test.{ts,tsx}"] },
+    },
     {
       resolve: { alias },
       plugins: [react()],
@@ -65,6 +74,7 @@ export default defineConfig({
           "src/lib/templates/markdown.test.ts",
           "src/lib/templates/escape-typst.test.ts",
           "src/contracts/**/*.contract.test.{ts,tsx}",
+          "packages/**/*.contract.test.{ts,tsx}",
         ],
       },
     },
@@ -95,6 +105,7 @@ export default defineConfig({
           "functions/api/[[route]].test.ts",
           "functions/**/*.contract.test.{ts,tsx}",
           "src/contracts/**/*.contract.test.{ts,tsx}",
+          "packages/**/*.contract.test.{ts,tsx}",
         ],
       },
     },
@@ -138,8 +149,6 @@ export default defineConfig({
         include: [
           "src/**/*-integration.test.{ts,tsx}",
           "src/**/integration/**/*.test.{ts,tsx}",
-          "functions/**/*-integration.test.{ts,tsx}",
-          "functions/**/integration/**/*.test.{ts,tsx}",
         ],
       },
     },

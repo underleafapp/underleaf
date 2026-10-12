@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "bundler",
@@ -16,13 +20,38 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true,
     "paths": {
-      "@/*": ["./src/*"],
-      "@underleaf/contracts": ["./packages/contracts/src/index.ts"],
-      "@underleaf/contracts/*": ["./packages/contracts/src/*"],
-      "@underleaf/document-core": ["./packages/document-core/src/index.ts"],
-      "@underleaf/document-core/*": ["./packages/document-core/src/*"]
+      "@/*": [
+        "./src/*"
+      ],
+      "@underleaf/contracts": [
+        "./packages/contracts/src/index.ts"
+      ],
+      "@underleaf/contracts/*": [
+        "./packages/contracts/src/*"
+      ],
+      "@underleaf/document-core": [
+        "./packages/document-core/src/index.ts"
+      ],
+      "@underleaf/document-core/*": [
+        "./packages/document-core/src/*"
+      ],
+      "@underleaf/document-export/*": [
+        "./packages/document-export/src/*"
+      ],
+      "@underleaf/application-core/*": [
+        "./packages/application-core/src/*"
+      ],
+      "@underleaf/runtime-node/*": [
+        "./packages/runtime-node/src/*"
+      ]
     }
   },
-  "include": ["src"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/**/adversarial/*.ts"]
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/adversarial/*.ts"
+  ]
 }

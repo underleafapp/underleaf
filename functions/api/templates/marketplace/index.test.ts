@@ -33,9 +33,14 @@ function chainableDb() {
   const firstMock = vi.fn().mockResolvedValue(null)
   const bindMock = vi.fn().mockReturnValue({ all: allMock, run: runMock, first: firstMock })
   const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
+  const batchMock = vi.fn(async (statements: unknown[]) => statements.map((_, index) => ({
+    results: [],
+    meta: { changes: index === 0 ? 1 : 0 },
+  })))
   return {
-    db: { prepare: prepareMock } as unknown as D1Database,
+    db: { prepare: prepareMock, batch: batchMock } as unknown as D1Database,
     allMock, runMock, firstMock, bindMock, prepareMock,
+    batchMock,
   }
 }
 
@@ -416,10 +421,7 @@ describe("marketplace/index onRequestPost", () => {
       user: { id: "u1", email: "a@b.com", name: "Premium User", plan: "premium", avatar_url: "https://avatars.com/u1" },
     } as any)
 
-    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
-    const bindMock = vi.fn().mockReturnValue({ run: runMock })
-    const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
-    const db = { prepare: prepareMock } as unknown as D1Database
+    const { db, batchMock, prepareMock } = chainableDb()
 
     const ctx = {
       request: new Request("https://example.com/api/templates/marketplace", {
@@ -442,6 +444,9 @@ describe("marketplace/index onRequestPost", () => {
 
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(201)
+    expect(batchMock).toHaveBeenCalledOnce()
+    expect(batchMock.mock.calls[0][0]).toHaveLength(2)
+    expect(prepareMock.mock.calls.some(([query]) => String(query).includes("INSERT INTO marketplace_templates"))).toBe(true)
   })
 
   it("rejects a publish whose content exceeds the size limit", async () => {

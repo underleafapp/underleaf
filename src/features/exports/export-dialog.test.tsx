@@ -1,9 +1,10 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createPlateEditor } from 'platejs/react'
 
 import { ExportDialog } from './export-dialog'
-import { useDocumentStore } from '@/editor/document/store'
+import { resetDocumentStore, useDocumentStore } from '@/editor/document/store'
 
 const { buildDocumentArtifact, compilePlateToPdf, plateToDocxBlob, plateToMarkdown, plateToHtml, downloadBlob } = vi.hoisted(() => ({
   compilePlateToPdf: vi.fn(),
@@ -28,7 +29,7 @@ vi.mock('@/components/pdf-viewer', () => ({
   PdfViewer: () => <div data-testid="pdf-viewer" />,
 }))
 
-const editor = { children: [{ id: 'paragraph-1', type: 'p', children: [{ text: 'Report' }] }] } as any
+const editor = createPlateEditor({ value: [{ id: 'paragraph-1', type: 'p', children: [{ text: 'Report' }] }] })
 
 function renderDialog(onOpenChange = vi.fn(), onOpenDocumentSettings = vi.fn()) {
   return render(
@@ -43,6 +44,7 @@ function renderDialog(onOpenChange = vi.fn(), onOpenDocumentSettings = vi.fn()) 
 
 describe('ExportDialog', () => {
   beforeEach(() => {
+    resetDocumentStore()
     useDocumentStore.setState({
       title: 'Quarterly Report',
       id: 'document-1',
@@ -50,7 +52,7 @@ describe('ExportDialog', () => {
       publishing: { paperSize: 'a4', margin: 'normal', fontFamily: 'Inter', pageNumbers: true },
       variables: [],
     })
-    compilePlateToPdf.mockResolvedValue({ pdf: new Uint8Array([1, 2, 3]) })
+    compilePlateToPdf.mockClear().mockResolvedValue({ pdf: new Uint8Array([1, 2, 3]) })
     plateToDocxBlob.mockResolvedValue(new Blob(['docx']))
     checkDocxExport.mockResolvedValue({ allowed: true, remaining: 49 })
     checkDocxExport.mockClear()
@@ -185,5 +187,23 @@ describe('ExportDialog', () => {
 
     await userEvent.setup().keyboard('{Escape}')
     expect(onOpenChange.mock.calls[0]?.[0]).toBe(false)
+  })
+
+  it.each(['trashed', 'deleted'] as const)('keeps PDF cover options local to the export while the document is %s', async (availability) => {
+    useDocumentStore.getState().setRemoteAvailability(availability)
+    const before = useDocumentStore.getState()
+    const user = userEvent.setup()
+    renderDialog()
+    await user.click(screen.getByRole('button', { name: /Preview/i }))
+    await user.click(screen.getByRole('button', { name: /Cover page.*Not included/i }))
+    await user.click(screen.getByRole('switch', { name: /Include cover page/i }))
+    await user.type(screen.getByPlaceholderText('Author Name'), 'Recovery author')
+    await waitFor(() => expect(compilePlateToPdf).toHaveBeenCalledWith(editor.children,
+      expect.objectContaining({ publishing: expect.objectContaining({ coverPage: expect.objectContaining({ enabled: true, author: 'Recovery author' }) }) }),
+      expect.anything(),
+    ))
+    expect(useDocumentStore.getState().publishing).toBe(before.publishing)
+    expect(useDocumentStore.getState().globalRevision).toBe(before.globalRevision)
+    expect(screen.getByRole('button', { name: /Export PDF/i })).toBeEnabled()
   })
 })

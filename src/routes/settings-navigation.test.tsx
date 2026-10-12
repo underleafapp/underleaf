@@ -13,11 +13,12 @@ describe("SettingsPage navigation", () => {
     expect(screen.queryByTestId("app-sidebar")).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Back to documents" })).toHaveAttribute("href", "/home")
     const navButtons = harness.getSectionNavButtons()
-    expect(navButtons.length).toBe(4)
+    expect(navButtons.length).toBe(5)
     expect(navButtons[0]).toHaveTextContent("Account")
     expect(navButtons[1]).toHaveTextContent("Privacy")
     expect(navButtons[2]).toHaveTextContent("AI & Usage")
     expect(navButtons[3]).toHaveTextContent("Billing")
+    expect(navButtons[4]).toHaveTextContent("Agent connections")
   })
 
   it("switches section when a nav button is clicked", async () => {
@@ -25,6 +26,13 @@ describe("SettingsPage navigation", () => {
     const navButtons = harness.getSectionNavButtons()
     await userEvent.click(navButtons[2])
     expect(screen.getByText("AI Usage")).toBeInTheDocument()
+  })
+
+  it("opens the section selected by a validated settings deep link", () => {
+    harness.setRouteSection("ai-usage")
+    harness.renderPage()
+    expect(screen.getByText("AI Usage")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "AI & Usage" })).toHaveClass("bg-neutral-200/60")
   })
 
   describe("Mobile layout", () => {

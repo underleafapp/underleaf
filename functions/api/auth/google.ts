@@ -1,6 +1,6 @@
 import { isRateLimited } from "../utils/rate-limit"
 import type { ApiEnv, GoogleAuthEnv, SessionStoreEnv } from "../types/environment"
-import { OAuthStateStore } from "./oauth-services"
+import { OAuthStateStore, validateOAuthReturnTo } from "./oauth-services"
 
 type Env = ApiEnv & SessionStoreEnv & GoogleAuthEnv
 
@@ -14,7 +14,6 @@ function serializeStateCookie(value: string, request: Request): string {
 }
 
 export async function handleGoogle(request: Request, env: Env): Promise<Response> {
-
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited } = await isRateLimited(env.DB, ip, 10, 60, "auth")
   if (limited) {
@@ -29,6 +28,11 @@ export async function handleGoogle(request: Request, env: Env): Promise<Response
   const url = new URL(request.url)
   const desktopChallenge = url.searchParams.get("desktop_challenge")
   const desktopState = url.searchParams.get("desktop_state")
+  const rawReturnTo = url.searchParams.get("returnTo")
+  const returnTo = rawReturnTo === null ? null : validateOAuthReturnTo(rawReturnTo)
+  if ((rawReturnTo !== null && returnTo === null) || (returnTo !== null && desktopChallenge !== null)) {
+    return new Response("Invalid return destination", { status: 400 })
+  }
   if ((desktopChallenge === null) !== (desktopState === null)
     || (desktopChallenge !== null && (!PKCE_S256_RE.test(desktopChallenge) || !PKCE_S256_RE.test(desktopState!)))) {
     return new Response("Invalid desktop OAuth parameters", { status: 400 })
@@ -42,7 +46,7 @@ export async function handleGoogle(request: Request, env: Env): Promise<Response
   try {
     await new OAuthStateStore(env.AGENT_SESSIONS).put(
       state,
-      JSON.stringify({ browserBinding, desktopChallenge, desktopState }),
+      JSON.stringify({ browserBinding, desktopChallenge, desktopState, ...(returnTo ? { returnTo } : {}) }),
       600,
     )
   } catch (err) {

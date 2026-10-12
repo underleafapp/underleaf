@@ -164,6 +164,17 @@ describe("onRequestGet", () => {
     expect(kv.delete).toHaveBeenCalledWith("auth_state:xyz789")
   })
 
+  it("returns from Google sign-in to the preserved device approval URL", async () => {
+    kv.get.mockResolvedValueOnce(JSON.stringify({ browserBinding: "browser-binding", returnTo: "/auth/device?code=ABCD-EFGH" }))
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ access_token: "tok_123" }) } as any)
+      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ id: "google_device", email: "device@example.com", name: "Device", picture: "" }) } as any)
+    const db = makeMockDb({ id: "device-user", deleted_at: null })
+    const response = await onRequestGet(makeContext({ env: { ...makeContext().env, DB: db } }))
+    expect(response.status).toBe(302)
+    expect(response.headers.get("Location")).toBe("https://underleaf.xyz/auth/device?code=ABCD-EFGH")
+  })
+
   it("hands desktop OAuth back as a one-time code and never creates a browser session", async () => {
     const challenge = "a".repeat(43)
     const desktopState = "b".repeat(43)

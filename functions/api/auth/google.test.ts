@@ -84,6 +84,32 @@ describe("auth/google onRequestGet", () => {
     expect(JSON.parse(kvPut.mock.calls[0][1])).toMatchObject({ desktopChallenge: challenge, desktopState })
   })
 
+  it("stores a validated device approval return destination in OAuth state", async () => {
+    const kvPut = vi.fn().mockResolvedValue(undefined)
+    const returnTo = encodeURIComponent("/auth/device?code=ABCD-EFGH")
+    const res = await onRequestGet(makeContext({
+      request: new Request(`https://example.com/api/auth/google?returnTo=${returnTo}`),
+      env: { AGENT_SESSIONS: { put: kvPut } as any },
+    }))
+    expect(res.status).toBe(302)
+    expect(JSON.parse(kvPut.mock.calls[0][1])).toMatchObject({ returnTo: "/auth/device?code=ABCD-EFGH" })
+  })
+
+  it.each([
+    "https://evil.example/auth/device?code=ABCD-EFGH",
+    "//evil.example/auth/device?code=ABCD-EFGH",
+    "/\\evil.example/auth/device?code=ABCD-EFGH",
+    "/auth/device?code=ABCD-EFGH&next=https://evil.example",
+  ])("rejects unsafe OAuth returnTo destinations (%s)", async (returnTo) => {
+    const kvPut = vi.fn().mockResolvedValue(undefined)
+    const res = await onRequestGet(makeContext({
+      request: new Request(`https://example.com/api/auth/google?returnTo=${encodeURIComponent(returnTo)}`),
+      env: { AGENT_SESSIONS: { put: kvPut } as any },
+    }))
+    expect(res.status).toBe(400)
+    expect(kvPut).not.toHaveBeenCalled()
+  })
+
   it("rejects incomplete or malformed desktop handoff parameters", async () => {
     const kvPut = vi.fn()
     const res = await onRequestGet(makeContext({

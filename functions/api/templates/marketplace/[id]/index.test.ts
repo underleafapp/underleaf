@@ -22,14 +22,42 @@ function mockLogger() {
   return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
 }
 
+function templateRow(authorId = "u1") {
+  return {
+    id: "tmpl-1",
+    name: "Existing",
+    description: "",
+    category: "custom",
+    icon: null,
+    content: "[]",
+    pdf_defaults: null,
+    variables: "[]",
+    style_defaults: null,
+    preamble: null,
+    tags: "[]",
+    featured: 0,
+    usage_count: 0,
+    upvotes: 0,
+    author_id: authorId,
+    author_name: "A",
+    author_avatar: null,
+    created_at: 1,
+    updated_at: 1,
+  }
+}
+
 function chainableDb() {
   const firstMock = vi.fn().mockResolvedValue(null)
   const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
   const bindMock = vi.fn().mockReturnValue({ first: firstMock, run: runMock })
   const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
+  const batchMock = vi.fn(async (statements: unknown[]) => statements.map((_, index) => ({
+    results: [],
+    meta: { changes: index === 0 ? 1 : 0 },
+  })))
   return {
-    db: { prepare: prepareMock } as unknown as D1Database,
-    firstMock, runMock, prepareMock,
+    db: { prepare: prepareMock, batch: batchMock } as unknown as D1Database,
+    firstMock, runMock, prepareMock, batchMock,
   }
 }
 
@@ -129,7 +157,7 @@ describe("marketplace/[id] onRequestPut", () => {
 
   it("updates own template", async () => {
     const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue({ author_id: "u1" })
+    firstMock.mockResolvedValue(templateRow())
     const res = await onRequestPut(makeContext({ method: "PUT", body: { name: "New", description: "d", category: "report", content: [] } }, db))
     expect(res.status).toBe(200)
     const body = await res.json()
@@ -137,9 +165,9 @@ describe("marketplace/[id] onRequestPut", () => {
   })
 
   it("returns 500 on error", async () => {
-    const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue({ author_id: "u1" })
-    db.prepare().bind().run.mockRejectedValue(new Error("DB error"))
+    const { db, firstMock, batchMock } = chainableDb()
+    firstMock.mockResolvedValue(templateRow())
+    batchMock.mockRejectedValue(new Error("DB error"))
     const res = await onRequestPut(makeContext({ method: "PUT", body: { name: "X", content: [] } }, db))
     expect(res.status).toBe(500)
   })
@@ -174,13 +202,17 @@ describe("marketplace/[id] onRequestDelete", () => {
   })
 
   it("deletes own template and its upvotes", async () => {
-    const { db, firstMock } = chainableDb()
-    firstMock.mockResolvedValue({ author_id: "u1" })
+    const { db, firstMock, batchMock, prepareMock } = chainableDb()
+    firstMock.mockResolvedValue(templateRow())
     const res = await onRequestDelete(makeContext({ method: "DELETE" }, db))
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.success).toBe(true)
-    expect(db.prepare().bind().run).toHaveBeenCalledTimes(2)
+    expect(batchMock).toHaveBeenCalledOnce()
+    expect(batchMock.mock.calls[0][0]).toHaveLength(3)
+    const queries = prepareMock.mock.calls.map(([query]) => String(query))
+    expect(queries.some((query) => query.includes("DELETE FROM marketplace_templates"))).toBe(true)
+    expect(queries.some((query) => query.includes("DELETE FROM marketplace_template_upvotes"))).toBe(true)
   })
 })
 

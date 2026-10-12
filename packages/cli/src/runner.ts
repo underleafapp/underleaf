@@ -1,0 +1,217 @@
+import { AGENT_API_VERSION } from "@underleaf/contracts/agent/operations"
+import { AGENT_ERROR_CODES, type AgentErrorCode } from "@underleaf/contracts/agent/results"
+import { createNodeRuntime } from "@underleaf/runtime-node/runtime"
+import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
+import { actorForCli, type CliCommandHandler, type CliIO } from "./context"
+import { CliInputError, flagBoolean, flagValue, parseArguments, type ParsedArguments } from "./arguments"
+import { documentCommands } from "./commands/documents"
+import { connectCodex } from "./commands/connect"
+import { renderCommands } from "./commands/render"
+import { systemCommands } from "./commands/system"
+import { workflowCommands } from "./commands/workflows"
+import { redactBinary } from "./helpers"
+import { cliHelp, formatCliHelp } from "./help"
+import { ZodError } from "zod"
+
+export interface CliRunnerOptions {
+  argv?: readonly string[]
+  io?: CliIO
+  runtime?: UnderleafAgentRuntime & { close?: () => Promise<void> }
+  createRuntime?: (options: { projectRoot: string; source: "cli" }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
+  signal?: AbortSignal
+}
+
+const COMMANDS: Readonly<Record<string, CliCommandHandler>> = {
+  ...systemCommands,
+  ...documentCommands,
+  ...renderCommands,
+  ...workflowCommands,
+}
+
+const EXIT_STATUS: Readonly<Record<AgentErrorCode, number>> = {
+  INVALID_INPUT: 2,
+  TARGET_REQUIRED: 2,
+  TARGET_NOT_FOUND: 4,
+  WRONG_TARGET: 4,
+  AUTH_REQUIRED: 3,
+  FORBIDDEN: 3,
+  CAPABILITY_UNAVAILABLE: 2,
+  STALE_REVISION: 4,
+  CONFLICT: 4,
+  BUSY: 4,
+  ASSET_MISSING: 4,
+  QUOTA_EXCEEDED: 6,
+  RENDER_FAILED: 6,
+  TIMEOUT: 7,
+  CANCELLED: 8,
+  COMMIT_UNKNOWN: 5,
+  VERSION_NOT_YET_VISIBLE: 5,
+  OPERATION_ID_REUSED: 4,
+  DOCUMENT_INVALID: 4,
+  STORAGE_UNAVAILABLE: 5,
+  INTERNAL: 5,
+}
+
+function defaultIO(): CliIO {
+  return {
+    writeStdout: (text) => process.stdout.write(text),
+    writeStderr: (text) => process.stderr.write(text),
+    isTTY: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+  }
+}
+
+function commandName(parsed: ParsedArguments): string {
+  const command = parsed.command.join(" ")
+  if (command === "pull") return "sync pull"
+  if (command === "push") return "sync push"
+  return command
+}
+
+function errorShape(error: unknown): { code: AgentErrorCode; message: string; retryable: boolean; recoveryAction?: string; details?: Record<string, unknown> } {
+  if (error instanceof CliInputError) return { code: "INVALID_INPUT", message: error.message, retryable: false }
+  if (error instanceof ZodError) {
+    const issues = error.issues.slice(0, 50).map((issue) => ({ path: issue.path.map(String).join("."), message: issue.message }))
+    return { code: "INVALID_INPUT", message: issues.slice(0, 5).map((issue) => `${issue.path || "Input"}: ${issue.message}`).join("; "), retryable: false, details: { issues, truncated: error.issues.length > issues.length } }
+  }
+  if (error && typeof error === "object") {
+    const value = error as { code?: unknown; message?: unknown; retryable?: unknown; recoveryAction?: unknown; details?: unknown }
+    if (typeof value.code === "string" && AGENT_ERROR_CODES.includes(value.code as AgentErrorCode)) {
+      return {
+        code: value.code as AgentErrorCode,
+        message: typeof value.message === "string" ? value.message : value.code,
+        retryable: value.retryable === true,
+        ...(typeof value.recoveryAction === "string" ? { recoveryAction: value.recoveryAction } : {}),
+        ...(value.details && typeof value.details === "object" && !Array.isArray(value.details)
+          ? { details: value.details as Record<string, unknown> }
+          : {}),
+      }
+    }
+    if ("code" in value && value.code === "ENOENT") return { code: "TARGET_NOT_FOUND", message: "The requested file or command was not found.", retryable: false }
+    if ("code" in value && value.code === "EACCES") return { code: "FORBIDDEN", message: "Permission was denied by the operating system.", retryable: false }
+    if ("code" in value && value.code === "ABORT_ERR") return { code: "CANCELLED", message: "The operation was cancelled.", retryable: false }
+  }
+  return { code: "INTERNAL", message: error instanceof Error ? error.message : "The command failed unexpectedly.", retryable: false }
+}
+
+function writeResult(io: CliIO, json: boolean, value: unknown): void {
+  const safe = redactBinary(value)
+  const text = JSON.stringify(safe, null, json ? undefined : 2)
+  io.writeStdout(`${text ?? "null"}\n`)
+}
+
+function writeError(io: CliIO, json: boolean, error: unknown): number {
+  const normalized = errorShape(error)
+  const result = {
+    apiVersion: AGENT_API_VERSION,
+    ok: false,
+    error: {
+      code: normalized.code,
+      message: normalized.message,
+      retryable: normalized.retryable,
+      ...(normalized.recoveryAction ? { recoveryAction: normalized.recoveryAction } : {}),
+      ...(normalized.details ? { details: normalized.details } : {}),
+    },
+  }
+  if (json) io.writeStdout(`${JSON.stringify(result)}\n`)
+  else io.writeStderr(`${normalized.message}\n`)
+  return EXIT_STATUS[normalized.code]
+}
+
+function resultExitStatus(value: unknown): number {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return 0
+  const result = value as Record<string, unknown>
+  if (result.ok === false || result.success === false) {
+    const error = result.error && typeof result.error === "object" && !Array.isArray(result.error)
+      ? result.error as Record<string, unknown>
+      : undefined
+    return typeof error?.code === "string" && isAgentErrorCode(error.code)
+      ? EXIT_STATUS[error.code]
+      : EXIT_STATUS.INTERNAL
+  }
+  if (result.status === "failed") return EXIT_STATUS.RENDER_FAILED
+  return 0
+}
+
+function wantsJson(args: ParsedArguments): boolean {
+  return flagBoolean(args, "json")
+}
+
+async function runMcp(args: ParsedArguments): Promise<void> {
+  const rootPath = flagValue(args, "root") ?? process.cwd()
+  const stateDirectory = flagValue(args, "state-directory")
+  const { runMcpServer } = await import("@underleaf/mcp-server/server")
+  await runMcpServer({ projectRoot: rootPath, ...(stateDirectory ? { stateDirectory } : {}), live: flagBoolean(args, "live") })
+}
+
+/** Run one CLI command without taking ownership of process exit. */
+export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
+  const argv = options.argv ?? process.argv.slice(2)
+  const io = options.io ?? defaultIO()
+  const earlyJson = argv.includes("--json")
+
+  if (argv.length === 0 || argv.includes("--help")) {
+    try {
+      const help = cliHelp(argv)
+      io.writeStdout(`${earlyJson ? JSON.stringify(help) : formatCliHelp(help)}\n`)
+      return 0
+    } catch (error) {
+      return writeError(io, earlyJson, error)
+    }
+  }
+
+  let args: ParsedArguments
+  try {
+    args = parseArguments(argv)
+  } catch (error) {
+    return writeError(io, earlyJson, error)
+  }
+
+  let json: boolean
+  try {
+    json = wantsJson(args)
+  } catch (error) {
+    return writeError(io, earlyJson, error)
+  }
+
+  if (args.command.join(" ") === "mcp serve") {
+    try {
+      await runMcp(args)
+      return 0
+    } catch (error) {
+      return writeError(io, json, error)
+    }
+  }
+
+  if (args.command.join(" ") === "connect codex") {
+    try {
+      writeResult(io, json, await connectCodex(args))
+      return 0
+    } catch (error) {
+      return writeError(io, json, error)
+    }
+  }
+
+  const handler = COMMANDS[commandName(args)]
+  if (!handler) return writeError(io, json, new CliInputError(`Command '${args.command.join(" ")}' is not available in this runtime.`))
+
+  const projectRoot = flagValue(args, "root") ?? process.cwd()
+  let ownedRuntime: (UnderleafAgentRuntime & { close?: () => Promise<void> }) | undefined
+  try {
+    const runtime = options.runtime ?? await (options.createRuntime ?? createNodeRuntime)({ projectRoot, source: "cli" })
+    if (!options.runtime) ownedRuntime = runtime
+    const actor = actorForCli(runtime)
+    const result = await handler({ runtime, actor, io, args, ...(options.signal ? { signal: options.signal } : {}) })
+    writeResult(io, json, result)
+    return resultExitStatus(result)
+  } catch (error) {
+    return writeError(io, json, error)
+  } finally {
+    await ownedRuntime?.close?.().catch((error: unknown) => {
+      io.writeStderr(`The runtime did not close cleanly: ${error instanceof Error ? error.message : "unknown error"}\n`)
+    })
+  }
+}
+
+export function isAgentErrorCode(value: string): value is AgentErrorCode {
+  return AGENT_ERROR_CODES.includes(value as AgentErrorCode)
+}

@@ -30,3 +30,8 @@ build_review1_*.py
 
 # Font acquisition working directory (scripts/fonts/)
 .fonts-work/
+
+# Standalone CLI build and release artifacts
+dist-cli/
+release-cli/
+.cli-runtime-cache/

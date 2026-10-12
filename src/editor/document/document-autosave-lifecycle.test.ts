@@ -136,6 +136,24 @@ describe("document autosave lifecycle", () => {
     addEventListener.mockRestore()
   })
 
+  it.each(["trashed", "deleted"] as const)("protects unsaved %s content on reload until the user discards it", async (availability) => {
+    const { result, unmount } = renderHook(() => useDocumentAutosave(editor()))
+    act(() => {
+      result.current.onValueChange()
+      useDocumentStore.getState().setRemoteAvailability(availability)
+    })
+    const unloading = new Event("beforeunload", { cancelable: true })
+    await act(async () => { window.dispatchEvent(unloading); await Promise.resolve() })
+    expect(unloading.defaultPrevented).toBe(true)
+    expect(saveDocumentV2Mock).not.toHaveBeenCalled()
+    expect(useDocumentStore.getState().globalRevision).toBeGreaterThan(useDocumentStore.getState().savedRevision)
+    await act(async () => { result.current.discardPendingChanges(); await Promise.resolve() })
+    const leavingAfterDiscard = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(leavingAfterDiscard)
+    expect(leavingAfterDiscard.defaultPrevented).toBe(false)
+    unmount()
+  })
+
   it("saves a native document even when the browser reports offline", async () => {
     vi.mocked(isDesktop).mockReturnValue(true)
     Object.defineProperty(window.navigator, "onLine", { configurable: true, value: false })

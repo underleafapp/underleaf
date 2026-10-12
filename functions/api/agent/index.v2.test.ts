@@ -17,7 +17,10 @@ const mocks = vi.hoisted(() => ({
   runAgentTurnWorker: vi.fn(),
 }))
 
-vi.mock("../utils/auth", () => ({ getSessionUser: mocks.getSessionUser }))
+vi.mock("../utils/auth", () => ({
+  getSessionUser: mocks.getSessionUser,
+  getContextSessionUser: mocks.getSessionUser,
+}))
 vi.mock("../utils/rate-limit", () => ({ isRateLimited: mocks.isRateLimited }))
 vi.mock("../utils/budget", () => ({
   reserveBudget: mocks.reserveBudget,

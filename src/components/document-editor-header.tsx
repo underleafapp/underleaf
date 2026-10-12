@@ -24,6 +24,7 @@ import { DocumentSettingsMenu } from '@/components/document-settings-sheet';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { isMacOS } from '@/lib/desktop-env';
+import { ExternalChangeIndicator } from './external-change-indicator';
 
 export interface DocumentEditorHeaderProps {
   showChatSidebar?: boolean;
@@ -94,6 +95,7 @@ export function DocumentEditorHeader({
         {/* Center: Document Title */}
         <span className="absolute left-1/2 -translate-x-1/2 truncate text-xs sm:text-sm font-semibold text-foreground max-w-[200px] sm:max-w-[340px] md:max-w-md pointer-events-none select-none">
           {title}
+          <ExternalChangeIndicator />
         </span>
 
 

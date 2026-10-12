@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChartPreview, readChartData } from './chart-preview'
 import { ChartElement } from './chart-node'
 
@@ -20,13 +20,14 @@ vi.mock('./resize-handle', async () => {
 })
 
 describe('chart editor and preview', () => {
+  beforeEach(() => { mocks.readOnly = false; mocks.setNodes.mockClear() })
   it('honors the editor read-only state for native inputs', () => {
     mocks.readOnly = true
     mocks.setNodes.mockClear()
     render(<ChartElement {...({ element: { id: 'chart', type: 'barchart', labels: ['A'], datasets: [], children: [{ text: '' }] } } as any)} />)
     expect(screen.queryByRole('button', { name: 'Edit Data' })).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Chart title')).toHaveAttribute('readonly')
-    fireEvent.change(screen.getByLabelText('Chart title'), { target: { value: 'Changed' } })
+    expect(screen.getByLabelText('Chart caption')).toHaveAttribute('readonly')
+    fireEvent.change(screen.getByLabelText('Chart caption'), { target: { value: 'Changed' } })
     expect(mocks.setNodes).not.toHaveBeenCalled()
     mocks.readOnly = false
   })

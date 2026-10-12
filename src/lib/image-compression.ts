@@ -1,4 +1,5 @@
 import type imageCompression from "browser-image-compression"
+export { getTargetWidth, qualityFromLevel } from "@underleaf/document-export/image-settings"
 export interface CropRect {
   x: number
   y: number
@@ -15,23 +16,6 @@ export interface CompressOptions {
   keepWhenLarger?: boolean
   /** Throw on decode/compression failure instead of returning the original file. */
   strict?: boolean
-}
-
-export function getTargetWidth(
-  displayWidthPct: number,
-  naturalWidth: number,
-  contentAreaWidthMM: number,
-  dpi = 200,
-): number {
-  const targetPx = Math.round(contentAreaWidthMM * (displayWidthPct / 100) * (dpi / 25.4))
-  return Math.max(100, Math.min(naturalWidth, targetPx))
-}
-
-export function qualityFromLevel(level: number, fileSize: number): number {
-  const baseQuality = 0.1 + (level / 100) * 0.85
-  const mb = fileSize / (1024 * 1024)
-  const sizeFactor = Math.max(0.4, 1 - Math.log2(Math.max(1, mb)) * 0.12)
-  return Math.round(Math.max(0.1, Math.min(0.95, baseQuality * sizeFactor)) * 100) / 100
 }
 
 function loadImage(file: File): Promise<HTMLImageElement> {

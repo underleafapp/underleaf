@@ -25,6 +25,8 @@ function server(initial = true) {
   const sql = new DatabaseSync(":memory:")
   opened.push(sql)
   sql.exec(readFileSync(new URL("../../../schema.sql", import.meta.url), "utf8"))
+  sql.exec(readFileSync(new URL("../../../migrations/048_unified_agent_cloud.sql", import.meta.url), "utf8"))
+  sql.exec(readFileSync(new URL("../../../migrations/049_agent_template_history_guards.sql", import.meta.url), "utf8"))
   sql.prepare("INSERT INTO users (id, email, created_at, updated_at) VALUES ('u', 'u@example.test', 0, 0)").run()
   const objects = new Map<string, string>([[oldKey, JSON.stringify(document())]])
   const beforePut = vi.fn(async () => {})

@@ -1,4 +1,6 @@
 import deepEqual from "fast-deep-equal"
+import { canonicalJson } from "@underleaf/document-core/digest"
+import { computeAgentDocumentDigest } from "@underleaf/contracts/agent/protocol"
 
 import type { PublishingSettings, UnderleafDocument, VariableDefinition } from "./schema"
 
@@ -85,27 +87,11 @@ export function arePersistedDocumentFieldsEqual(
     && deepEqual(left.variables, right.variables)
 }
 
-function canonicalStringify(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value)
-  if (Array.isArray(value)) return `[${value.map(canonicalStringify).join(",")}]`
-  const keys = Object.keys(value as Record<string, unknown>).sort()
-  const entries: string[] = []
-  for (const key of keys) {
-    const child = (value as Record<string, unknown>)[key]
-    if (child !== undefined) entries.push(`${JSON.stringify(key)}:${canonicalStringify(child)}`)
-  }
-  return `{${entries.join(",")}}`
-}
+const canonicalStringify = canonicalJson
 
 /** Stable, lightweight digest for dirty detection and optimistic snapshots. */
 export function computePersistedDocumentDigest(source: PersistedDocumentInput): string {
-  const serialized = canonicalStringify(projectPersistedDocument(source))
-  let hash = 2166136261
-  for (let index = 0; index < serialized.length; index++) {
-    hash ^= serialized.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0")
+  return computeAgentDocumentDigest(source)
 }
 
 /** Exposed for fixtures that need to prove key-order-independent projection. */

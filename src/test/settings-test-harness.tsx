@@ -2,8 +2,10 @@ import { render, screen } from "@testing-library/react"
 import type React from "react"
 import { vi } from "vitest"
 
+const routeSearchState = vi.hoisted(() => ({ section: undefined as string | undefined }))
+
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: any) => ({ options }),
+  createFileRoute: () => (options: any) => ({ options, useSearch: () => ({ section: routeSearchState.section }) }),
   Link: ({ children, to, ...props }: any) => <a href={to} {...props}>{children}</a>,
   lazyRouteComponent: (fn: any) => fn,
 }))
@@ -45,7 +47,8 @@ vi.mock("@/lib/use-media-query", () => ({
   useBreakpoint: vi.fn(),
 }))
 
-vi.mock("@/lib/utils", () => ({
+vi.mock("@/lib/utils", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/utils")>(),
   cn: (...args: any[]) => args.filter(Boolean).join(" "),
 }))
 
@@ -144,6 +147,7 @@ export function createSettingsTestHarness() {
 
   const reset = () => {
     vi.clearAllMocks()
+    routeSearchState.section = undefined
     vi.mocked(useAuth).mockReturnValue({ user: defaultUser, signOut: defaultSignOut } as any)
     vi.mocked(useTheme).mockReturnValue({ theme: "light", setTheme: defaultSetTheme } as any)
     vi.mocked(useAnalyticsConsent).mockReturnValue({ analyticsOptedOut: false, setAnalyticsOptOut: defaultSetAnalyticsOptOut })
@@ -167,6 +171,9 @@ export function createSettingsTestHarness() {
 
   const getSectionNavButtons = () => screen.getByRole("navigation").querySelectorAll("button")
   const useMobile = () => vi.mocked(useBreakpoint).mockReturnValue(true)
+  const setRouteSection = (section?: "account" | "privacy" | "ai-usage" | "billing" | "agents") => {
+    routeSearchState.section = section
+  }
 
   return Object.freeze({
     Analytics,
@@ -182,6 +189,7 @@ export function createSettingsTestHarness() {
     getSectionNavButtons,
     renderPage,
     reset,
+    setRouteSection,
     toast,
     useAuth,
     useSubscription,

@@ -1,0 +1,66 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ChangeFeedManager } from "./manager"
+import type { ChangeFeedPage } from "@underleaf/contracts/agent/change-feed"
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
+const page = (cursor = "1"): ChangeFeedPage => ({ nextCursor: cursor, hasMore: false, resetRequired: false, changes: [] })
+describe("shared account change feed", () => {
+  it("shares one request and cursor between list and editor subscribers", async () => {
+    const read = vi.fn().mockResolvedValue(page())
+    const manager = new ChangeFeedManager({ read, active: () => true, available: () => true, report: vi.fn() }, 100)
+    const list = vi.fn(), editor = vi.fn()
+    const closeList = manager.subscribe("account", list), closeEditor = manager.subscribe("account", editor)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(editor).toHaveBeenCalledTimes(1)
+    closeList()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(read).toHaveBeenLastCalledWith("1", expect.any(AbortSignal))
+    expect(editor).toHaveBeenCalledTimes(2)
+    closeEditor()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+  it("cancels a pending request on account switch and drops its late result", async () => {
+    let finish: (value: ChangeFeedPage) => void = () => { throw new Error("Request not initialized") }
+    const read = vi.fn((_cursor, signal: AbortSignal) => new Promise<ChangeFeedPage>(resolve => { finish = resolve; expect(signal.aborted).toBe(false) }))
+    const listener = vi.fn()
+    const manager = new ChangeFeedManager({ read, active: () => true, available: () => true, report: vi.fn() }, 100)
+    const close = manager.subscribe("old-account", listener)
+    close()
+    expect(read.mock.calls[0][1].aborted).toBe(true)
+    finish(page())
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(listener).not.toHaveBeenCalled()
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+  it("retries with the old cursor after failure, and isolates listener failures", async () => {
+    const read = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(page("2"))
+    const report = vi.fn(), successful = vi.fn()
+    const manager = new ChangeFeedManager({ read, active: () => true, available: () => true, report }, 100)
+    const closeFailed = manager.subscribe("account", () => { throw new Error("View failed") })
+    const closeSuccessful = manager.subscribe("account", successful)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(read.mock.calls[1][0]).toBeUndefined()
+    expect(successful).toHaveBeenCalledTimes(1)
+    expect(report).toHaveBeenCalledTimes(2)
+    closeFailed(); closeSuccessful()
+  })
+  it("pauses hidden/offline polling and resumes without duplicate timers", async () => {
+    let available = false
+    const read = vi.fn().mockResolvedValue(page())
+    const manager = new ChangeFeedManager({ read, active: () => true, available: () => available, report: vi.fn() }, 100)
+    const close = manager.subscribe("account", vi.fn())
+    await vi.advanceTimersByTimeAsync(200)
+    expect(read).not.toHaveBeenCalled()
+    available = true
+    manager.resume(); manager.resume()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(read).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(read).toHaveBeenCalledTimes(2)
+    close()
+  })
+})

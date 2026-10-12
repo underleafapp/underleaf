@@ -6,12 +6,14 @@ import { AccountSection } from "./account-section"
 import { PrivacySection } from "./privacy-section"
 import { AiUsageSection } from "./usage-section"
 import { BillingSection } from "./billing-section"
+import { AgentConnectionsSection } from "./agent-connections-section"
 
 export const SECTIONS = [
   { id: "account", label: "Account", icon: UserCircleIcon },
   { id: "privacy", label: "Privacy", icon: ShieldIcon },
   { id: "ai-usage", label: "AI & Usage", icon: RobotIcon },
   { id: "billing", label: "Billing", icon: CreditCardIcon },
+  { id: "agents", label: "Agent connections", icon: RobotIcon },
 ] as const
 
 export type SectionId = (typeof SECTIONS)[number]["id"]
@@ -84,9 +86,9 @@ export function SectionContent({ activeSection }: { activeSection: SectionId }) 
         {activeSection === "privacy" && <PrivacySection />}
         {activeSection === "ai-usage" && <AiUsageSection />}
         {activeSection === "billing" && <BillingSection />}
+        {activeSection === "agents" && <AgentConnectionsSection />}
       </motion.div>
     </div>
   )
 }
-
 

@@ -19,6 +19,7 @@ import { telemetryRouter } from "./routes/telemetry"
 import { methodNotAllowedHandler } from "./routes/route"
 import { cors } from "./middleware/cors"
 import { optionalUser } from "./middleware/auth"
+import { agentBearerAuth } from "./middleware/agent-bearer"
 import { observability } from "./middleware/observability"
 import { notFound, onError } from "./middleware/errors"
 import type { ApiHonoEnv } from "./types/hono"
@@ -30,6 +31,7 @@ const app = new Hono<ApiHonoEnv>({ strict: false })
 // by the root handlers and retain the request trace lifecycle.
 app.use("*", observability)
 app.use("*", optionalUser)
+app.use("*", agentBearerAuth)
 app.use("*", cors)
 // Hono does not dispatch a 405 when another method's dynamic route matches
 // the same path. Check registration metadata before route dispatch so static

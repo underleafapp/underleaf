@@ -70,7 +70,7 @@ function abortError(): DOMException {
   return new DOMException("Draft request aborted", "AbortError")
 }
 
-function waitForRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
+export function waitForDraftRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.reject(abortError())
   return new Promise((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -98,7 +98,7 @@ async function withSaveRetry<T>(request: () => Promise<T>, keepalive: boolean, s
       if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) throw error
       if (error instanceof ApiError && error.code === "MALFORMED_RESPONSE") throw error
       if (error instanceof ApiError && !error.retryable) throw error
-      if (attempt + 1 < attempts) await waitForRetry(200 * (attempt + 1), signal)
+      if (attempt + 1 < attempts) await waitForDraftRetry(200 * (attempt + 1), signal)
     }
   }
   throw lastError instanceof Error ? lastError : new Error("Draft save failed")

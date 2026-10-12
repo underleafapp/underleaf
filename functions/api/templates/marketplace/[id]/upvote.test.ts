@@ -130,10 +130,11 @@ describe("upvote onRequestPost", () => {
     expect(body.upvotes).toBe(4)
 
     const sqls = prepareMock.mock.calls.map((c: string[]) => c[0])
-    expect(sqls.some((s) => s.includes("INSERT INTO marketplace_template_upvotes"))).toBe(true)
+    expect(sqls.some((s) => s.includes("INSERT OR IGNORE INTO marketplace_template_upvotes"))).toBe(true)
     expect(sqls.some((s) => s.includes("upvotes = upvotes + 1"))).toBe(true)
     expect(batchMock).toHaveBeenCalledTimes(1)
-    expect(batchMock.mock.calls[0][0]).toHaveLength(2)
+    expect(batchMock.mock.calls[0][0]).toHaveLength(3)
+    expect(sqls.some((s) => s.includes("INSERT INTO draft_change_events"))).toBe(true)
   })
 
   it("removes upvote when already upvoted and returns the decremented count", async () => {
@@ -153,7 +154,8 @@ describe("upvote onRequestPost", () => {
     expect(sqls.some((s) => s.includes("DELETE FROM marketplace_template_upvotes"))).toBe(true)
     expect(sqls.some((s) => s.includes("MAX(0, upvotes - 1)"))).toBe(true)
     expect(batchMock).toHaveBeenCalledTimes(1)
-    expect(batchMock.mock.calls[0][0]).toHaveLength(2)
+    expect(batchMock.mock.calls[0][0]).toHaveLength(3)
+    expect(sqls.some((s) => s.includes("INSERT INTO draft_change_events"))).toBe(true)
   })
 
   it("returns 400 when template id is missing", async () => {

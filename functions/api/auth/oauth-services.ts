@@ -7,19 +7,42 @@ export interface StoredOAuthState {
   browserBinding: string
   desktopChallenge?: string | null
   desktopState?: string | null
+  returnTo?: string
+}
+
+/** Allow only the device approval screen, with its opaque user code. */
+export function validateOAuthReturnTo(value: string): string | null {
+  if (value.length > 256 || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return null
+  try {
+    const url = new URL(value, "https://underleaf.invalid")
+    if (url.origin !== "https://underleaf.invalid" || url.pathname !== "/auth/device" || url.hash) return null
+    const entries = [...url.searchParams.entries()]
+    if (entries.length !== 1 || entries[0]?.[0] !== "code") return null
+    const code = entries[0][1].toUpperCase().replaceAll("-", "")
+    if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(code)) return null
+    return `/auth/device?code=${code.slice(0, 4)}-${code.slice(4)}`
+  } catch {
+    return null
+  }
 }
 
 export function parseStoredOAuthState(value: string): StoredOAuthState | null {
   try {
     const parsed: unknown = JSON.parse(value)
     if (!isRecord(parsed)) return null
-    return typeof parsed.browserBinding === "string"
-      ? {
-          browserBinding: parsed.browserBinding,
-          desktopChallenge: typeof parsed.desktopChallenge === "string" ? parsed.desktopChallenge : null,
-          desktopState: typeof parsed.desktopState === "string" ? parsed.desktopState : null,
-        }
-      : null
+    if (typeof parsed.browserBinding !== "string") return null
+    const state: StoredOAuthState = {
+      browserBinding: parsed.browserBinding,
+      desktopChallenge: typeof parsed.desktopChallenge === "string" ? parsed.desktopChallenge : null,
+      desktopState: typeof parsed.desktopState === "string" ? parsed.desktopState : null,
+    }
+    if (parsed.returnTo !== undefined) {
+      if (typeof parsed.returnTo !== "string") return null
+      const returnTo = validateOAuthReturnTo(parsed.returnTo)
+      if (!returnTo) return null
+      state.returnTo = returnTo
+    }
+    return state
   } catch {
     return null
   }

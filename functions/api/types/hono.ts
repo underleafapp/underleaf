@@ -3,6 +3,7 @@ import type { ApiContextData, ApiRequestContext } from "./context"
 import type { CoreEnv, AiEnv, AdminEnv, DatabaseEnv, OptionalObjectStorageEnv, OptionalPaymentsEnv, SessionStoreEnv } from "./environment"
 import type { Logger } from "../utils/logger"
 import type { Span } from "../utils/trace"
+import type { AgentPrincipal } from "../auth/agent-service"
 
 /**
  * The complete set of bindings that can be present at the API edge. Individual
@@ -16,6 +17,7 @@ export type ApiBindings = CoreEnv &
     GOOGLE_REDIRECT_URI?: string
     DODO_USD_MONTHLY_PRODUCT_ID?: string
     DODO_WEBHOOK_SECRET?: string
+    AGENT_TOKEN_PEPPER?: string
     RATE_LIMITER_DRAFTS?: import("../utils/rate-limit").CloudflareRateLimiter
   }
 
@@ -24,6 +26,7 @@ export interface ApiVariables {
   requestContext: ApiRequestContext<ApiBindings>
   logger: Logger
   user: import("../utils/auth").User | null
+  agentPrincipal: AgentPrincipal | null
   requestStart: number
   rootSpan: Span
 }
