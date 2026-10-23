@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parseArguments } from "./arguments"
+import { hasHelpOption, parseArguments, requestsJson } from "./arguments"
 
 describe("CLI command grammar", () => {
   it("rejects misspelled retry and mutation flags before dispatch", () => {
@@ -23,6 +23,22 @@ describe("CLI command grammar", () => {
   it("validates boolean option values at the parsing boundary", () => {
     expect(() => parseArguments(["documents", "list", "--root", "/tmp", "--include-trashed=yes"]))
       .toThrow("Option '--include-trashed' must be true or false.")
+  })
+
+  it("accepts explicit boolean literals as separate arguments", () => {
+    const parsed = parseArguments(["documents", "list", "--include-trashed", "false", "--json", "true", "--root", "/tmp"])
+    expect(parsed.flags.get("include-trashed")).toBe("false")
+    expect(parsed.flags.get("json")).toBe("true")
+  })
+
+  it("recognizes help and JSON mode only as options", () => {
+    expect(hasHelpOption(["documents", "create", "--title", "--help"])).toBe(false)
+    expect(hasHelpOption(["documents", "--", "--help"])).toBe(false)
+    expect(hasHelpOption(["documents", "create", "--title", "Report", "--help"])).toBe(true)
+    expect(requestsJson(["documents", "create", "--json=true"])).toBe(true)
+    expect(requestsJson(["document", "apply", "--help", "--json=true"])).toBe(true)
+    expect(requestsJson(["documents", "--", "--json"])).toBe(false)
+    expect(requestsJson(["documents", "--json", "false"])).toBe(false)
   })
 
   it("accepts documented global and command-specific options and aliases", () => {

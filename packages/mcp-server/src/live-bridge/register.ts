@@ -11,7 +11,7 @@ import {
   type AgentBridgeRelay,
   type BrowserToolDefinition,
 } from "./relay.mjs"
-import { createArtifactResultStore, storeArtifactResult } from "./artifact-store.mjs"
+import { createArtifactResultStore, disposeArtifactResultStore, storeArtifactResult } from "./artifact-store.mjs"
 
 export type LiveBridgeOptions = Omit<AgentBridgeRelayOptions, "onToolsChanged" | "onStatusChanged">
 type LiveRegistration = { signature: string; remove(): void }
@@ -56,15 +56,23 @@ export async function registerLiveBridge(
       async close() {
         if (closed) return
         closed = true
-        await syncQueue
-        await relay.close()
-        for (const registration of registrations.values()) registration.remove()
+        const errors: unknown[] = []
+        try { await syncQueue } catch (error) { errors.push(error) }
+        try { await relay.close() } catch (error) { errors.push(error) }
+        for (const registration of registrations.values()) {
+          try { registration.remove() } catch (error) { errors.push(error) }
+        }
         registrations.clear()
+        try { await disposeArtifactResultStore(artifacts) } catch (error) { errors.push(error) }
+        if (errors.length) throw new AggregateError(errors, "One or more live bridge resources could not be closed.")
       },
     }
   } catch (error) {
     await relay.close().catch(() => undefined)
-    for (const registration of registrations.values()) registration.remove()
+    for (const registration of registrations.values()) {
+      try { registration.remove() } catch { /* Continue removing registrations created during startup. */ }
+    }
+    await disposeArtifactResultStore(artifacts).catch(() => undefined)
     throw error
   }
 

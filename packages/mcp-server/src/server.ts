@@ -64,9 +64,10 @@ export async function runMcpServer(options: RunMcpServerOptions): Promise<void> 
     if (!closing) closing = controller.close().finally(finish)
     return closing
   }
-  const handleSignal = () => { void close() }
-  const handleInputEnd = () => { void close() }
-  const onAbort = () => { void close() }
+  const requestClose = () => { void close().catch(() => undefined) }
+  const handleSignal = requestClose
+  const handleInputEnd = requestClose
+  const onAbort = requestClose
   transport.onclose = finish
   transport.onerror = (error) => process.stderr.write(`Underleaf MCP transport error: ${error.message}\n`)
   process.once("SIGINT", handleSignal)
@@ -76,7 +77,7 @@ export async function runMcpServer(options: RunMcpServerOptions): Promise<void> 
 
   try {
     await server.connect(transport)
-    if (options.signal?.aborted) void close()
+    if (options.signal?.aborted) requestClose()
     await finished
   } finally {
     process.off("SIGINT", handleSignal)

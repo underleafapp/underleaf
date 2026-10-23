@@ -122,6 +122,10 @@ export class SyncService implements SyncServicePort {
     return result.kind === "found" ? result.snapshot : null
   }
 
+  protected captureAssets(...args: Parameters<typeof captureDocumentAssets>) {
+    return captureDocumentAssets(...args)
+  }
+
   async pull(request: Parameters<SyncServicePort["pull"]>[0], signal?: AbortSignal): ReturnType<SyncServicePort["pull"]> {
     const target = requireCloudTarget(request.cloudTarget)
     const destination = await this.localFile({ kind: "local", path: request.destinationPath })
@@ -250,7 +254,7 @@ export class SyncService implements SyncServicePort {
         if (!target || !sameCloudTarget(binding.cloudTarget, target)) throw new RuntimeError("CONFLICT", "This local file is already linked to another cloud document.")
         await this.assertBinding(binding, target, identity)
       }
-      const assets = await captureDocumentAssets(snapshot.document, localTarget.target, { root: this.root, auth: this.auth, signal, ...(target ? { ownedAssetProfile: target.profile } : binding ? { ownedAssetProfile: binding.cloudTarget.profile } : {}) })
+      const assets = await this.captureAssets(snapshot.document, localTarget.target, { root: this.root, auth: this.auth, signal, ...(target ? { ownedAssetProfile: target.profile } : binding ? { ownedAssetProfile: binding.cloudTarget.profile } : {}) })
       const portable = imageContentWithDataUrls(snapshot.document, assets)
       const remoteRevision = await documentRevision(portable)
       const data = localBytes(portable)
@@ -283,9 +287,19 @@ export class SyncService implements SyncServicePort {
     checkAbort(signal)
     let result: { target: CloudTarget; revision: string; serverVersion: number }
     try {
-      result = intent.cloudTarget
-        ? await this.applyExisting(intent, intent.cloudTarget, signal)
-        : await this.createCloud(intent, profile, signal)
+      const currentDigest = await this.fileDigestOrNull(file, signal)
+      if (currentDigest !== intent.beforeFileDigest) {
+        // A previous attempt may have committed remotely before losing its
+        // acknowledgment. Consult the durable receipt before rejecting a
+        // changed local file, so recovery remains safe and idempotent.
+        const receipt = await this.committedPushReceipt(intent, profile, signal)
+        if (!receipt) throw new RuntimeError("STALE_REVISION", "The local source changed before the cloud write began. Read it again before pushing.")
+        result = receipt
+      } else {
+        result = intent.cloudTarget
+          ? await this.applyExisting(intent, intent.cloudTarget, signal)
+          : await this.createCloud(intent, profile, signal)
+      }
     } catch (error) {
       if (error instanceof RuntimeError && ["CANCELLED", "TIMEOUT", "STORAGE_UNAVAILABLE", "COMMIT_UNKNOWN"].includes(error.code)) {
         throw new RuntimeError("COMMIT_UNKNOWN", "The cloud write may have completed. Retry sync with the same operation ID to recover its receipt.", { cause: error, retryable: true, details: { operationId: intent.operationId } })
@@ -298,6 +312,40 @@ export class SyncService implements SyncServicePort {
     const committed = await saveIntent(file, { ...intent, phase: "remote-committed", resultTarget: result.target, documentRevision: result.revision, serverVersion: result.serverVersion })
     await this.finishPush(file, committed)
     return { ...committed, phase: "complete" }
+  }
+
+  private async committedPushReceipt(intent: SyncIntent, profile: string, signal?: AbortSignal): Promise<{ target: CloudTarget; revision: string; serverVersion: number } | null> {
+    const target: CloudTarget = intent.cloudTarget ?? { kind: "cloud", profile, documentId: intent.document.id }
+    const receipt = await this.cloud.findMutationReceipt(target, intent.operationId, signal)
+    if (!receipt) return null
+
+    let expectedHash: string
+    if (intent.cloudTarget) {
+      const expectation = intent.expectedRevision
+      if (!expectation?.revision || !expectation.serverVersion) throw new RuntimeError("STORAGE_UNAVAILABLE", "The push recovery record is missing its cloud revision.")
+      const envelope: OperationEnvelope = OPERATION_ENVELOPE_SCHEMA.parse({
+        apiVersion: 1,
+        operationId: intent.operationId,
+        target: intent.cloudTarget,
+        expectedRevision: { revision: expectation.revision, serverVersion: expectation.serverVersion },
+        operations: [{ name: "replaceDocumentState", args: { state: documentState(intent.document) } }],
+      })
+      expectedHash = await digest({ ...envelope, target: cloudWireTarget(intent.cloudTarget) })
+    } else {
+      expectedHash = await digest({ scope: { kind: "cloud", profile: "personal" }, operationId: intent.operationId, document: intent.document })
+    }
+    if (receipt.operationId !== intent.operationId || receipt.requestHash !== expectedHash) {
+      throw new RuntimeError("OPERATION_ID_REUSED", "The cloud operation ID belongs to a different write.")
+    }
+    const result = receipt.result
+    if (!result.ok || result.target.kind !== "cloud" || !sameCloudTarget(result.target, target)) {
+      throw new RuntimeError("STORAGE_UNAVAILABLE", "The cloud push receipt is incomplete or belongs to another document.")
+    }
+    if (!result.writeKnown) throw new RuntimeError("COMMIT_UNKNOWN", "The cloud receipt does not yet confirm a durable write.", { retryable: true })
+    if (result.serverVersion === undefined) throw new RuntimeError("STORAGE_UNAVAILABLE", "The cloud push receipt is missing its committed version.")
+    const expectedRevision = await documentRevision(intent.document)
+    if (result.revision !== expectedRevision) throw new RuntimeError("STORAGE_UNAVAILABLE", "The cloud push receipt does not match the pushed document.")
+    return { target, revision: result.revision, serverVersion: result.serverVersion }
   }
 
   private async applyExisting(intent: SyncIntent, target: CloudTarget, signal?: AbortSignal): Promise<{ target: CloudTarget; revision: string; serverVersion: number }> {

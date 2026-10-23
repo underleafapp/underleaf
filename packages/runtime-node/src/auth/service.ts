@@ -84,8 +84,26 @@ export class AuthService {
   }
   async logout(profileName: string, signal?: AbortSignal): Promise<void> {
     const credential = await this.credentials.get(profileName)
-    if (credential) await this.request(profileName, `/api/auth/agent-grants/${encodeURIComponent(credential.grant.id)}`, z.object({ revoked: z.literal(true) }), { method: "DELETE", signal })
+    let revokeFailure: unknown
+    if (credential) {
+      try {
+        await this.request(profileName, `/api/auth/agent-grants/${encodeURIComponent(credential.grant.id)}`, z.object({ revoked: z.literal(true) }), { method: "DELETE", signal })
+      } catch (cause) {
+        revokeFailure = cause
+      }
+    }
     await this.credentials.delete(profileName)
+    if (revokeFailure instanceof RuntimeError) {
+      throw new RuntimeError(revokeFailure.code, `The local connection was removed, but Underleaf could not revoke the grant: ${revokeFailure.message}`, {
+        cause: revokeFailure,
+        ...(revokeFailure.status === undefined ? {} : { status: revokeFailure.status }),
+        retryable: revokeFailure.retryable,
+        ...(revokeFailure.details === undefined ? {} : { details: revokeFailure.details }),
+      })
+    }
+    if (revokeFailure !== undefined) {
+      throw new RuntimeError("STORAGE_UNAVAILABLE", "The local connection was removed, but Underleaf could not revoke the grant.", { cause: revokeFailure, retryable: true })
+    }
   }
   async status(profileName: string): Promise<{ connected: boolean; profile: string; user?: StoredCredential["user"]; grant?: StoredCredential["grant"] }> {
     const credential = await this.credentials.get(profileName)

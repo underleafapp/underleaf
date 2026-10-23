@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { spawn } from "node:child_process"
@@ -77,6 +77,7 @@ describe("Underleaf CLI subprocess integration", () => {
     expect(apply.response.options).toContainEqual(expect.objectContaining({ name: "file-digest", type: "value", description: expect.stringContaining("fileDigest") }))
     expect(apply.response.options).toContainEqual(expect.objectContaining({ name: "operations", description: expect.stringContaining("JSON file") }))
     expect(apply.response.notes.join(" ")).toContain("Cloud mutations use --expect-revision and --expect-version")
+    expect((await invoke(["document", "apply", "--help", "--json=true"])).response.command).toBe("document apply")
     const group = await invoke(["documents", "--help", "--json"])
     expect(group.response.commands).toContain("documents create")
     expect(group.response.commands).not.toContain("render")
@@ -303,6 +304,7 @@ describe("Underleaf CLI subprocess integration", () => {
 
   it("exports bounded AI session pages as portable JSON files", async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-session-export-"))
+    const canonicalProjectRoot = await realpath(projectRoot)
     const output = path.join(projectRoot, "session.json")
     const exported = {
       format: "underleaf-ai-session",
@@ -317,17 +319,170 @@ describe("Underleaf CLI subprocess integration", () => {
 
     try {
       const status = await runCli({
-        argv: ["sessions", "export", "--profile", "personal", "--session-id", "session-1", "--out", output, "--json"],
+        argv: ["sessions", "export", "--profile", "personal", "--session-id", "session-1", "--root", projectRoot, "--out", "session.json", "--json"],
         runtime,
         io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
       })
       expect(status).toBe(0)
       expect(exportSession).toHaveBeenCalledWith({ profile: "personal", sessionId: "session-1", cursor: undefined, limit: 50, maxBytes: 250_000 }, undefined)
       expect(JSON.parse(await readFile(output, "utf8"))).toEqual(exported)
-      expect(JSON.parse(stdout)).toMatchObject({ exported: true, path: output, pagination: { totalMessages: 1 } })
+      expect(JSON.parse(stdout)).toMatchObject({ exported: true, path: path.join(canonicalProjectRoot, "session.json"), pagination: { totalMessages: 1 } })
     } finally {
       await rm(projectRoot, { recursive: true, force: true })
     }
+  })
+
+  it("writes asset output relative to the configured project and rejects paths outside it", async () => {
+    const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-asset-output-"))
+    const canonicalProjectRoot = await realpath(projectRoot)
+    const read = vi.fn(async () => ({ asset: { assetId: "asset-1" }, bytes: new Uint8Array([1, 2, 3]) }))
+    const runtime = { actor: { source: "internal" }, assets: { read } } as unknown as UnderleafAgentRuntime
+    let stdout = ""
+    let stderr = ""
+    try {
+      const status = await runCli({
+        argv: ["assets", "read", "--root", projectRoot, "--target", "file:draft.underleaf", "--asset-id", "asset-1", "--out", "asset.bin", "--json"],
+        runtime,
+        io: { writeStdout: (text) => { stdout += text }, writeStderr: (text) => { stderr += text }, isTTY: false },
+      })
+      expect(status).toBe(0)
+      expect(read).toHaveBeenCalledWith({ target: { kind: "local", path: path.join(projectRoot, "draft.underleaf") }, assetId: "asset-1" }, undefined)
+      expect(await readFile(path.join(projectRoot, "asset.bin"))).toEqual(Buffer.from([1, 2, 3]))
+      expect(JSON.parse(stdout)).toMatchObject({ path: path.join(canonicalProjectRoot, "asset.bin"), byteLength: 3 })
+      expect(stderr).toBe("")
+
+      stdout = ""
+      const outside = await runCli({
+        argv: ["assets", "read", "--root", projectRoot, "--target", "file:draft.underleaf", "--asset-id", "asset-1", "--out", path.join(os.tmpdir(), "underleaf-outside-root.bin"), "--json"],
+        runtime,
+        io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
+      })
+      expect(outside).toBe(3)
+      expect(read).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(stdout)).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } })
+    } finally { await rm(projectRoot, { recursive: true, force: true }) }
+  })
+
+  it("resolves sync local targets relative to the configured project root", async () => {
+    const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-sync-root-"))
+    const statusSync = vi.fn(async (request: unknown) => request)
+    const runtime = { actor: { source: "internal" }, sync: { status: statusSync } } as unknown as UnderleafAgentRuntime
+    let stdout = ""
+    try {
+      const status = await runCli({
+        argv: ["sync", "status", "--root", projectRoot, "--local-target", "file:draft.underleaf", "--json"],
+        runtime,
+        io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
+      })
+      expect(status).toBe(0)
+      expect(statusSync).toHaveBeenCalledWith({ localTarget: { kind: "local", path: path.join(projectRoot, "draft.underleaf") } }, undefined)
+      expect(JSON.parse(stdout)).toMatchObject({ localTarget: { path: path.join(projectRoot, "draft.underleaf") } })
+    } finally { await rm(projectRoot, { recursive: true, force: true }) }
+  })
+
+  it("validates a render timeout before starting a durable job", async () => {
+    const start = vi.fn(async () => ({ jobId: "render-job-1", status: "queued" }))
+    const runtime = { actor: { source: "internal" }, render: { start } } as unknown as UnderleafAgentRuntime
+    let stderr = ""
+    const status = await runCli({
+      argv: ["render", "--target", "file:/project/draft.underleaf", "--timeout-ms", "not-a-number"],
+      runtime,
+      io: { writeStdout: () => undefined, writeStderr: (text) => { stderr += text }, isTTY: false },
+    })
+    expect(status).toBe(2)
+    expect(stderr).toContain("--timeout-ms")
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it("returns the cancellation exit status for a cancelled durable job", async () => {
+    const statusJob = vi.fn(async () => ({ jobId: "job-1", status: "cancelled", diagnostics: [], artifacts: [], createdAt: "2026-10-11T00:00:00.000Z", updatedAt: "2026-10-11T00:00:00.000Z", canCancel: false }))
+    const runtime = { actor: { source: "internal" }, jobs: { status: statusJob } } as unknown as UnderleafAgentRuntime
+    let stdout = ""
+    const status = await runCli({
+      argv: ["jobs", "status", "--job-id", "job-1", "--json"],
+      runtime,
+      io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
+    })
+    expect(status).toBe(8)
+    expect(JSON.parse(stdout)).toMatchObject({ status: "cancelled" })
+  })
+
+  it("returns the nested operation failure status when applying an AI turn", async () => {
+    const applyTurn = vi.fn(async () => ({
+      turn: { status: "completed" },
+      operation: { apiVersion: 1, ok: false, error: { code: "STALE_REVISION", message: "Read the document again." } },
+    }))
+    const runtime = { actor: { source: "internal" }, ai: { applyTurn } } as unknown as UnderleafAgentRuntime
+    let stdout = ""
+    const status = await runCli({
+      argv: ["ai", "apply", "--target", "cloud:personal/draft-1", "--session-id", "session-1", "--turn-id", "turn-1", "--expect-revision", "sha256:revision", "--expect-version", "1", "--operation-id", "apply-1", "--json"],
+      runtime,
+      io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
+    })
+    expect(status).toBe(4)
+    expect(JSON.parse(stdout)).toMatchObject({ operation: { ok: false, error: { code: "STALE_REVISION" } } })
+  })
+
+  it("rejects cloud revision preconditions when creating a new sync target", async () => {
+    const push = vi.fn()
+    const runtime = { actor: { source: "internal" }, sync: { push } } as unknown as UnderleafAgentRuntime
+    let stdout = ""
+    const status = await runCli({
+      argv: ["sync", "push", "--local-target", "file:/project/draft.underleaf", "--create", "--profile", "personal", "--expect-revision", "sha256:revision", "--expect-version", "1", "--json"],
+      runtime,
+      io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
+    })
+    expect(status).toBe(2)
+    expect(push).not.toHaveBeenCalled()
+    expect(JSON.parse(stdout)).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", message: expect.stringContaining("newly created cloud target") } })
+  })
+
+  it("passes the cancellation signal through to MCP serve", async () => {
+    const received: { signal?: AbortSignal }[] = []
+    const runMcpServer = vi.fn(async (options: { signal?: AbortSignal }) => { received.push(options) })
+    vi.doMock("@underleaf/mcp-server/server", () => ({ runMcpServer }))
+    const signal = AbortSignal.abort()
+    try {
+      const status = await runCli({
+        argv: ["mcp", "serve", "--root", "/tmp"],
+        signal,
+        io: { writeStdout: () => undefined, writeStderr: () => undefined, isTTY: false },
+      })
+      expect(status).toBe(0)
+      expect(received[0]?.signal).toBe(signal)
+    } finally {
+      vi.doUnmock("@underleaf/mcp-server/server")
+    }
+  })
+
+  it("treats help as an option only before the end-of-options marker", async () => {
+    let stdout = ""
+    let stderr = ""
+    const valueHelp = await runCli({
+      argv: ["documents", "create", "--title", "--help"],
+      io: { writeStdout: (text) => { stdout += text }, writeStderr: (text) => { stderr += text }, isTTY: false },
+    })
+    expect(valueHelp).toBe(2)
+    expect(stdout).toBe("")
+    expect(stderr).toContain("Option '--title' needs a value.")
+
+    stdout = ""
+    stderr = ""
+    const afterTerminator = await runCli({
+      argv: ["documents", "--", "--help"],
+      io: { writeStdout: (text) => { stdout += text }, writeStderr: (text) => { stderr += text }, isTTY: false },
+    })
+    expect(afterTerminator).toBe(2)
+    expect(stdout).toBe("")
+    expect(stderr).toContain("Unknown command")
+
+    stdout = ""
+    const jsonError = await runCli({
+      argv: ["unknown", "--json=true"],
+      io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
+    })
+    expect(jsonError).toBe(2)
+    expect(JSON.parse(stdout)).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } })
   })
 
   it("sends the observed local digest when resolving in favor of the cloud copy", async () => {

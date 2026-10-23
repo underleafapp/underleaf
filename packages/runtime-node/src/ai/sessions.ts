@@ -11,7 +11,16 @@ import { AI_REQUIRED_SCOPES, sessionMessages, sessionSummary } from "./protocol"
 const sessionListSchema = z.array(z.object({ id: z.string().min(1), title: z.string().optional(), updatedAt: z.number().finite(), draftId: z.string().optional() }).passthrough()).max(1000)
 const sessionSchema = agentSessionPayloadSchema.extend({ id: z.string().min(1), updatedAt: z.number().optional() })
 const cancelSchema = z.object({ ok: z.literal(true), turn: z.object({ status: z.string() }).passthrough() }).passthrough()
-const steerSchema = z.object({ ok: z.literal(true), steer: z.object({ id: z.string(), status: z.string() }).passthrough() }).passthrough()
+const steerSchema = z.object({
+  ok: z.literal(true),
+  steer: z.object({
+    id: z.string(),
+    clientMessageId: z.string(),
+    targetTurnId: z.string(),
+    input: z.string(),
+    status: z.string(),
+  }).passthrough(),
+}).passthrough()
 
 function encoded(value: string): string { return encodeURIComponent(value) }
 
@@ -111,10 +120,17 @@ export class AiSessionService implements Pick<AiServicePort, "listSessions" | "r
     if (!request.message.trim() || request.message.length > 100_000) throw new RuntimeError("INVALID_INPUT", "Steering messages must contain between 1 and 100,000 characters.")
     const session = await this.auth.request(request.profile, `/api/sessions/${encoded(request.sessionId)}`, sessionSchema, { signal })
     if (!session.activeTurnId) throw new RuntimeError("BUSY", "This AI session has no active turn to steer.")
+    const message = request.message.trim()
     const clientMessageId = `native-${(await digest({ sessionId: request.sessionId, operationId: request.operationId })).slice(0, 40)}`
-    await this.auth.request(request.profile, `/api/agent/${encoded(request.sessionId)}/turns/${encoded(session.activeTurnId)}/steer`, steerSchema, {
-      method: "POST", body: { clientMessageId, input: request.message }, signal,
+    const accepted = await this.auth.request(request.profile, `/api/agent/${encoded(request.sessionId)}/turns/${encoded(session.activeTurnId)}/steer`, steerSchema, {
+      method: "POST", body: { clientMessageId, input: message }, signal,
     })
+    if (accepted.steer.clientMessageId !== clientMessageId || accepted.steer.targetTurnId !== session.activeTurnId) {
+      throw new RuntimeError("OPERATION_ID_REUSED", "This steering operation ID already belongs to another AI turn.")
+    }
+    if (accepted.steer.input !== message) {
+      throw new RuntimeError("OPERATION_ID_REUSED", "This steering operation ID was already used with a different message.")
+    }
     const updated = await this.auth.request(request.profile, `/api/sessions/${encoded(request.sessionId)}`, sessionSchema, { signal })
     return sessionSummary(updated)
   }

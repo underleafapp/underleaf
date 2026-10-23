@@ -8,17 +8,28 @@ import { AuthService } from "../auth/service"
 import { RuntimeError, checkAbort } from "../errors"
 import { fileDigest } from "../files/io"
 
+const MAX_ASSET_BYTES = 25 * 1024 * 1024
+
+function decodeSvg(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+  } catch (cause) {
+    throw new RuntimeError("INVALID_INPUT", "SVG images must contain valid UTF-8 text.", { cause })
+  }
+}
+
 function validateImage(bytes: Uint8Array, mimeType: string): void {
-  if (!(bytes instanceof Uint8Array) || !bytes.byteLength || bytes.byteLength > 100 * 1024 * 1024) throw new RuntimeError("INVALID_INPUT", "Images must contain between one byte and 100 MiB.")
+  if (!(bytes instanceof Uint8Array) || !bytes.byteLength || bytes.byteLength > MAX_ASSET_BYTES) throw new RuntimeError("INVALID_INPUT", "Images must contain between one byte and 25 MiB.")
   const prefix = Buffer.from(bytes.subarray(0, 20))
+  const svgSource = mimeType === "image/svg+xml" ? decodeSvg(bytes) : undefined
   const valid = mimeType === "image/png" ? prefix.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
     : (mimeType === "image/jpeg" || mimeType === "image/jpg") ? prefix[0] === 255 && prefix[1] === 216 && prefix[2] === 255
     : mimeType === "image/gif" ? /^GIF8[79]a/.test(prefix.toString("ascii"))
     : mimeType === "image/webp" ? prefix.subarray(0, 4).toString("ascii") === "RIFF" && prefix.subarray(8, 12).toString("ascii") === "WEBP"
-  : mimeType === "image/svg+xml" ? /^\s*(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) : false
+  : mimeType === "image/svg+xml" ? /^\s*(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(svgSource ?? "") : false
   if (!valid) throw new RuntimeError("INVALID_INPUT", "The image bytes do not match the declared MIME type.")
-  if (mimeType === "image/svg+xml") {
-    const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+  if (svgSource !== undefined) {
+    const source = svgSource
     if (/<!DOCTYPE|<!ENTITY|<\s*script\b|<\s*foreignObject\b|\son[a-z]+\s*=|@import/i.test(source)) {
       throw new RuntimeError("INVALID_INPUT", "SVG images must not execute code or load external files.")
     }
@@ -41,9 +52,16 @@ async function prepareImage(
   const normalizedMime = mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
   if (canRenderImageDirectly(normalizedMime)) {
     validateImage(bytes, normalizedMime)
+    // A signature check alone accepts truncated PNG/JPEG/GIF/WebP/SVG files.
+    // Decode them in the killable image worker before persisting bytes so an
+    // upload cannot create a document image that every later render rejects.
+    await normalizeImageBytes(bytes, normalizedMime, fileName || "uploaded-image", signal ? { signal } : undefined)
     return { bytes, mimeType: normalizedMime }
   }
   const image = await normalizeImageBytes(bytes, normalizedMime, fileName || "uploaded-image", signal ? { signal } : undefined)
+  if (image.bytes.byteLength > MAX_ASSET_BYTES) {
+    throw new RuntimeError("INVALID_INPUT", "The normalized image exceeds the 25 MiB asset limit.")
+  }
   return { bytes: image.bytes, mimeType: image.mimeType }
 }
 

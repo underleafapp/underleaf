@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from "node:fs/promises"
+import { spawn } from "node:child_process"
 import os from "node:os"
 import path from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
@@ -6,6 +7,34 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { describe, expect, it } from "vitest"
 
 describe("Underleaf MCP stdio subprocess integration", () => {
+  it("handles a rejected shutdown triggered by an already-aborted signal without an unhandled rejection", async () => {
+    const script = [
+      "import { runMcpServer } from './packages/mcp-server/src/server.ts'",
+      "const controller = new AbortController()",
+      "controller.abort()",
+      "const runtime = { actor: { source: 'test' }, close: async () => { throw new Error('intentional close failure') } }",
+      "await runMcpServer({ projectRoot: process.cwd(), runtime, signal: controller.signal })",
+    ].join("; ")
+    const child = spawn("bun", ["-e", script], { cwd: process.cwd(), stdio: ["pipe", "pipe", "pipe"] })
+    let stderr = ""
+    child.stderr.setEncoding("utf8")
+    child.stderr.on("data", (chunk: string) => { stderr += chunk })
+    const exit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
+      child.once("error", reject)
+      child.once("close", (code, signal) => resolve({ code, signal }))
+    })
+    const timeout = setTimeout(() => child.kill("SIGKILL"), 10_000)
+    try {
+      const result = await exit
+      expect(result.code).toBe(0)
+      expect(stderr).toContain("Underleaf MCP server shutdown failed:")
+      expect(stderr).not.toMatch(/unhandled.*rejection/i)
+    } finally {
+      clearTimeout(timeout)
+      child.kill("SIGKILL")
+    }
+  }, 15_000)
+
   it("serves the real CLI MCP process through the official SDK transport", async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-mcp-project-"))
     const stateDirectory = await mkdtemp(path.join(os.tmpdir(), "underleaf-mcp-state-"))

@@ -1,12 +1,11 @@
 import assert from "node:assert/strict"
-import { readFile, unlink, rmdir } from "node:fs/promises"
-import path from "node:path"
+import { access, readFile } from "node:fs/promises"
 import { PassThrough } from "node:stream"
 import test from "node:test"
 import WebSocket from "ws"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
-import { startAgentBridgeMcpServer } from "./agent-bridge.mjs"
+import { resultForTool, startAgentBridgeMcpServer } from "./agent-bridge.mjs"
 import {
   createAgentBridgeRelay,
   DEFAULT_ALLOWED_ORIGINS,
@@ -118,6 +117,26 @@ test("tool definitions reject duplicates, malformed schemas, and oversize invent
   assert.deepEqual(validateToolDefinitions([definition]), [definition])
   assert.throws(() => validateToolDefinitions([definition, definition]), /Duplicate tool name/)
   assert.throws(() => validateToolDefinitions([{ ...definition, inputSchema: [] }]), /malformed/)
+  assert.throws(() => validateToolDefinitions([{
+    ...definition,
+    annotations: { readOnlyHint: true, destructiveHint: "false" },
+  }]), /malformed/)
+})
+
+test("result adapter marks domain failures and serialization failures as MCP errors", () => {
+  const rootContractFailure = resultForTool({ ok: false, error: { code: "STALE_REVISION" } })
+  assert.equal(rootContractFailure.isError, true)
+  const nestedContractFailure = resultForTool({ turn: { status: "completed" }, operation: { ok: false, error: { code: "STALE_REVISION" } } })
+  assert.equal(nestedContractFailure.isError, true)
+
+  const cyclic = {}
+  cyclic.self = cyclic
+  const unserializable = resultForTool(cyclic)
+  assert.equal(unserializable.isError, true)
+  assert.deepEqual(JSON.parse(unserializable.content[0].text), {
+    success: false,
+    error: { code: "INVALID_RESULT", message: "The Underleaf tool returned a value that could not be serialized." },
+  })
 })
 
 test("relay rejects an untrusted Origin and a non-loopback Host", async (t) => {
@@ -140,6 +159,44 @@ test("MCP calls use only the active browser runtime and preserve results", async
   assert.deepEqual(callRequest.args, { offset: 2 })
   browser.send(JSON.stringify({ type: "response", id: callRequest.id, result: { success: true, nodes: [{ id: "n1" }] } }))
   assert.deepEqual(await call, { success: true, nodes: [{ id: "n1" }] })
+})
+
+test("legacy MCP result serialization marks native and contract failures as tool errors", async (t) => {
+  const serverInput = new PassThrough()
+  const serverOutput = new PassThrough()
+  const clientInput = new PassThrough()
+  const clientOutput = new PassThrough()
+  serverOutput.pipe(clientInput)
+  clientOutput.pipe(serverInput)
+  const server = await startAgentBridgeMcpServer({
+    relayOptions: { port: 0, allowedOrigins: [origin] },
+    stdin: serverInput,
+    stdout: serverOutput,
+  })
+  const client = new Client({ name: "underleaf-failure-result-test", version: "1.0.0" })
+  let browser
+  t.after(async () => {
+    browser?.terminate()
+    try { await client.close() } catch {}
+    try { await server.close() } catch {}
+  })
+  await client.connect(new StdioServerTransport(clientInput, clientOutput))
+  browser = await connectBrowser(server.endpoint, "tab-owner-00000001", [definition])
+
+  // The live document service returns this ToolServiceResult shape for stale reads,
+  // invalid arguments, missing editors, and failed operations.
+  const pendingCall = client.callTool({ name: "readDocument", arguments: {} })
+  const listRequest = await browser.nextMessage((message) => message.type === "request" && message.method === "getTools")
+  browser.send(JSON.stringify({ type: "response", id: listRequest.id, result: [definition] }))
+  const callRequest = await browser.nextMessage((message) => message.type === "request" && message.method === "execute")
+  browser.send(JSON.stringify({
+    type: "response",
+    id: callRequest.id,
+    result: { success: false, toolName: "readDocument", error: { code: "STALE_REVISION", message: "Read the latest document revision." } },
+  }))
+  const nativeFailure = await pendingCall
+  assert.equal(nativeFailure.isError, true)
+  assert.match(nativeFailure.content[0].text, /STALE_REVISION/)
 })
 
 test("management tools remain available without a browser", async (t) => {
@@ -277,30 +334,34 @@ test("stdio MCP export replaces base64 with a private artifact path containing e
   const clientOutput = new PassThrough()
   serverOutput.pipe(clientInput)
   clientOutput.pipe(serverInput)
+  const initialSigintListeners = process.listenerCount("SIGINT")
+  const initialSigtermListeners = process.listenerCount("SIGTERM")
   const server = await startAgentBridgeMcpServer({
     relayOptions: { port: 0, allowedOrigins: [origin] },
     stdin: serverInput,
     stdout: serverOutput,
   })
+  const originalRelayClose = server.relay.close.bind(server.relay)
   const client = new Client({ name: "underleaf-bridge-test", version: "1.0.0" })
+  let artifactPath
+  let browser
+  t.after(async () => {
+    browser?.terminate()
+    try { await client.close() } catch {}
+    try { await server.close() } catch {}
+    server.relay.close = originalRelayClose
+    await originalRelayClose().catch(() => {})
+  })
+
   await client.connect(new StdioServerTransport(clientInput, clientOutput))
   const exportTool = {
     ...definition,
     name: "exportDocumentPdf",
     description: "Export the current document as a PDF.",
   }
-  const browser = await connectBrowser(server.endpoint, "tab-owner-00000001", [exportTool])
-  let artifactPath
-  t.after(async () => {
-    browser.terminate()
-    try { await client.close() } catch {}
-    try { await server.close() } catch {}
-    if (artifactPath) {
-      const directory = path.dirname(artifactPath)
-      await unlink(artifactPath).catch(() => {})
-      await rmdir(directory).catch(() => {})
-    }
-  })
+  browser = await connectBrowser(server.endpoint, "tab-owner-00000001", [exportTool])
+  assert.equal(process.listenerCount("SIGINT"), initialSigintListeners + 1)
+  assert.equal(process.listenerCount("SIGTERM"), initialSigtermListeners + 1)
 
   const listPromise = client.listTools()
   const listRequest = await browser.nextMessage((message) => message.type === "request" && message.method === "getTools")
@@ -325,4 +386,21 @@ test("stdio MCP export replaces base64 with a private artifact path containing e
   assert.equal(parsed.mimeType, "application/pdf")
   assert.equal(parsed.bytesBase64, undefined)
   assert.equal(await readFile(artifactPath, "utf8"), "%PDF")
+
+  const errors = []
+  const originalConsoleError = console.error
+  console.error = (...args) => errors.push(args.join(" "))
+  server.relay.close = async () => { throw new Error("intentional relay close failure") }
+  try {
+    // Exercise the event-driven shutdown path. It must observe the rejected stop
+    // promise, remove its signal hooks, and dispose artifacts even if relay.close fails.
+    server.transport.onclose()
+    await assert.rejects(server.close(), /One or more agent bridge resources could not be closed/)
+  } finally {
+    console.error = originalConsoleError
+  }
+  assert.ok(errors.some((message) => message.includes("Shutdown failed")))
+  await assert.rejects(access(artifactPath), { code: "ENOENT" })
+  assert.equal(process.listenerCount("SIGINT"), initialSigintListeners)
+  assert.equal(process.listenerCount("SIGTERM"), initialSigtermListeners)
 })

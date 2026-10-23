@@ -129,7 +129,15 @@ function parsePage(variables: Record<string, string | string[]>, required: reado
 function requiredVariables(variables: Record<string, string | string[]>, required: readonly string[]): Record<string, string | undefined> {
   const value: Record<string, unknown> = {}
   for (const [key, entry] of Object.entries(variables)) {
-    if (typeof entry === "string") value[key] = entry
+    if (typeof entry === "string") {
+      try {
+        // The SDK's URI-template matcher returns the raw matched path segment. Decode
+        // it here so IDs expanded with encodeURIComponent round-trip to the service.
+        value[key] = decodeURIComponent(entry)
+      } catch {
+        throw new ResourceInputError("The resource URI contains invalid path encoding.")
+      }
+    }
   }
   const parsed = PAGE_SCHEMA.safeParse(value)
   if (!parsed.success || required.some((name) => typeof parsed.data[name as keyof typeof parsed.data] !== "string")) {

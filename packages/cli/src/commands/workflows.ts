@@ -6,7 +6,7 @@ import type { ImportPreviewRequest } from "@underleaf/application-core/import"
 import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
 import type { CliCommandHandler } from "../context"
 import { CliInputError, flagBoolean, flagValue, numericFlag, requiredFlag } from "../arguments"
-import { operationId, parseDocumentTarget, parseRevisionExpectation, parseTargetString, readBoundedInputFile, readJsonInput } from "../helpers"
+import { operationId, parseDocumentTarget, parseRevisionExpectation, parseTargetString, readBoundedInputFile, readJsonInput, resolveCliOutputPath } from "../helpers"
 
 const TEMPLATE_DEFINITION_SCHEMA = z.object({
   title: z.string().trim().min(1).max(500),
@@ -32,8 +32,9 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
   }, signal),
   "assets read": async ({ runtime, args, signal }) => {
     const target = parseDocumentTarget(args)
-    const outputPath = flagValue(args, "out")
-    if (!outputPath) throw new CliInputError("Choose '--out' to save the asset bytes to a local file.")
+    const requestedOutputPath = flagValue(args, "out")
+    if (!requestedOutputPath) throw new CliInputError("Choose '--out' to save the asset bytes to a local file.")
+    const outputPath = await resolveCliOutputPath(args, requestedOutputPath)
     const { asset, bytes } = await runtime.assets.read({ target, assetId: requiredFlag(args, "asset-id") }, signal)
     const digest = await writeAtomicFile(outputPath, bytes, { overwrite: flagBoolean(args, "overwrite"), signal })
     return { asset, path: outputPath, sha256: digest, byteLength: bytes.byteLength }
@@ -167,7 +168,7 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
     return runtime.history.restore({ target, snapshotId: requiredFlag(args, "snapshot-id"), expectedRevision: parseRevisionExpectation(args, target), operationId: operationId(args) }, actor, signal)
   },
   "sync status": async ({ runtime, args, signal }) => runtime.sync.status({
-    localTarget: requireLocalTarget(flagValue(args, "local-target")),
+    localTarget: requireLocalTarget(flagValue(args, "local-target"), flagValue(args, "root")),
     ...(flagValue(args, "cloud-target") ? { cloudTarget: requireCloudTarget(flagValue(args, "cloud-target") as string, flagValue(args, "profile")) } : {}),
   }, signal),
   "sync pull": async ({ runtime, args, signal }) => runtime.sync.pull({
@@ -177,11 +178,14 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
     overwrite: flagBoolean(args, "overwrite"),
   }, signal),
   "sync push": async ({ runtime, args, signal }) => {
-    const localTarget = requireLocalTarget(requiredFlag(args, "local-target"))
+    const localTarget = requireLocalTarget(requiredFlag(args, "local-target"), flagValue(args, "root"))
     const cloudValue = flagValue(args, "cloud-target")
     const createProfile = flagValue(args, "profile")
     const create = flagBoolean(args, "create")
     if (cloudValue && create) throw new CliInputError("Choose an existing cloud target or '--create', not both.")
+    if (create && ["expect-revision", "expect-version", "file-digest"].some((name) => args.flags.has(name))) {
+      throw new CliInputError("A newly created cloud target has no revision; remove '--expect-revision', '--expect-version', and '--file-digest'.")
+    }
     if (cloudValue === undefined && (!create || createProfile === undefined)) throw new CliInputError("Choose an explicit '--cloud-target' or both '--create' and '--profile'.")
     if (cloudValue !== undefined && createProfile !== undefined) throw new CliInputError("An existing cloud target already identifies its profile; remove '--profile'.")
     const cloudTarget = cloudValue ? requireCloudTarget(cloudValue, createProfile) : undefined
@@ -194,7 +198,7 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
     }, signal)
   },
   "sync resolve": async ({ runtime, args, signal }) => {
-    const localTarget = requireLocalTarget(requiredFlag(args, "local-target"))
+    const localTarget = requireLocalTarget(requiredFlag(args, "local-target"), flagValue(args, "root"))
     const cloudTarget = requireCloudTarget(requiredFlag(args, "cloud-target"), flagValue(args, "profile"))
     const resolution = requiredFlag(args, "resolution")
     if (resolution !== "keep-local" && resolution !== "keep-cloud") throw new CliInputError("Resolution must be keep-local or keep-cloud.")
@@ -267,6 +271,8 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
   "sessions list": async ({ runtime, args, signal }) => runtime.ai.listSessions({ profile: profileFor(args), cursor: flagValue(args, "cursor"), limit: numericFlag(args, "limit", 20, { min: 1, max: 100 }) }, signal),
   "sessions get": async ({ runtime, args, signal }) => runtime.ai.readSession({ profile: profileFor(args), sessionId: requiredFlag(args, "session-id"), cursor: flagValue(args, "cursor"), limit: numericFlag(args, "limit", 50, { min: 1, max: 100 }) }, signal),
   "sessions export": async ({ runtime, args, signal }) => {
+    const requestedOutputPath = flagValue(args, "out")
+    const outputPath = requestedOutputPath ? await resolveCliOutputPath(args, requestedOutputPath) : undefined
     const exported = await runtime.ai.exportSession({
       profile: profileFor(args),
       sessionId: requiredFlag(args, "session-id"),
@@ -274,7 +280,6 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
       limit: numericFlag(args, "limit", 50, { min: 1, max: 100 }),
       maxBytes: numericFlag(args, "max-bytes", 250_000, { min: 1_024, max: 1_000_000 }),
     }, signal)
-    const outputPath = flagValue(args, "out")
     if (!outputPath) return exported
     const content = `${JSON.stringify(exported, null, 2)}\n`
     const sha256 = await writeAtomicFile(outputPath, new TextEncoder().encode(content), { overwrite: flagBoolean(args, "overwrite"), signal })
@@ -322,9 +327,9 @@ function requireAiCloudTarget(target: DocumentTarget): Extract<DocumentTarget, {
   return target
 }
 
-function requireLocalTarget(value: string | undefined): Extract<DocumentTarget, { kind: "local" }> {
+function requireLocalTarget(value: string | undefined, localRoot?: string): Extract<DocumentTarget, { kind: "local" }> {
   if (!value) throw new CliInputError("Choose a local file with '--local-target file:<path>'.")
-  const target = parseTargetString(value)
+  const target = parseTargetString(value, undefined, localRoot)
   if (target.kind !== "local") throw new CliInputError("The selected target must be a local file.")
   return target
 }

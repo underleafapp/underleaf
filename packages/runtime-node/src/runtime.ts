@@ -9,7 +9,9 @@ import type { AiServicePort } from "@underleaf/application-core/runtime-workflow
 import { createDocumentOperationService } from "@underleaf/application-core/operations"
 import { createDocumentLifecycleService } from "@underleaf/application-core/lifecycle"
 import { createBoundedDocumentReader } from "@underleaf/application-core/read"
+import { IMPORT_DESTINATION_SCHEMA } from "@underleaf/application-core/import"
 import { OPERATION_ENVELOPE_SCHEMA } from "@underleaf/contracts/agent/operations"
+import { DOCUMENT_TARGET_SCHEMA } from "@underleaf/contracts/agent/targets"
 import { digest } from "@underleaf/document-core/digest"
 import { AuthService } from "./auth/service"
 import { ProfileStore, defaultConfigDirectory } from "./auth/profiles"
@@ -57,6 +59,60 @@ const installationSchema = z.object({
   chromium: z.string().trim().min(1).max(4096),
 }).strict()
 
+const renderStartSchema = z.object({
+  target: DOCUMENT_TARGET_SCHEMA,
+  operationId: z.string().trim().min(1).max(128).optional(),
+  format: z.enum(["pdf", "png", "typst", "html", "markdown", "docx"]),
+  options: z.record(z.string(), z.unknown()).optional(),
+  pages: z.array(z.number().int().positive()).max(100).optional(),
+  ppi: z.number().int().min(72).max(600).optional(),
+}).strict().superRefine((request, context) => {
+  if (request.pages && new Set(request.pages).size !== request.pages.length) {
+    context.addIssue({ code: "custom", path: ["pages"], message: "Page numbers must be unique." })
+  }
+  if (request.format === "png" && request.pages?.length === 0) {
+    context.addIssue({ code: "custom", path: ["pages"], message: "PNG rendering requires at least one selected page." })
+  }
+})
+
+const importStartScopeSchema = z.object({
+  target: DOCUMENT_TARGET_SCHEMA.optional(),
+  destination: IMPORT_DESTINATION_SCHEMA.optional(),
+  options: z.record(z.string(), z.unknown()).optional(),
+}).strict().superRefine((scope, context) => {
+  if (scope.target !== undefined && scope.destination !== undefined) {
+    context.addIssue({ code: "custom", path: ["destination"], message: "Choose an existing target or a new destination, not both." })
+  }
+})
+
+const pdfImportOptionsSchema = z.object({ localOcr: z.boolean().default(true) }).strict()
+const noImportOptionsSchema = z.object({}).strict()
+
+function parsedBoundary<S extends z.ZodType>(label: string, schema: S, value: unknown): z.infer<S> {
+  const parsed = schema.safeParse(value)
+  if (!parsed.success) {
+    throw new RuntimeError("INVALID_INPUT", `${label}: ${parsed.error.issues[0]?.message ?? "unknown validation error"}.`, { details: { issues: parsed.error.issues } })
+  }
+  return parsed.data
+}
+
+function parseImportStartOptions(
+  format: ReturnType<typeof validateImportSource>["format"],
+  value: Readonly<Record<string, unknown>> | undefined,
+): Record<string, unknown> {
+  if (format === "pdf") {
+    const parsed = parsedBoundary("Invalid PDF import option", pdfImportOptionsSchema, value ?? {})
+    return parsed
+  }
+  return parsedBoundary(`Invalid ${format} import option`, noImportOptionsSchema, value ?? {})
+}
+
+function fontDirectoryCandidates(configured?: string): string[] {
+  return configured
+    ? [path.resolve(configured)]
+    : [fileURLToPath(new URL("./assets/fonts/", import.meta.url)), fileURLToPath(new URL("../../../public/fonts/", import.meta.url))]
+}
+
 async function chromiumExecutable(configured?: string): Promise<string | undefined> {
   const runtimeDirectory = path.dirname(fileURLToPath(import.meta.url))
   let executable: string
@@ -93,13 +149,33 @@ async function chromiumExecutable(configured?: string): Promise<string | undefin
   return executable
 }
 
-async function fontDirectory(configured?: string): Promise<string> {
-  const candidates = configured ? [path.resolve(configured)] : [fileURLToPath(new URL("./assets/fonts/", import.meta.url)), fileURLToPath(new URL("../../../public/fonts/", import.meta.url))]
+async function fontDirectory(configured?: string, required = true): Promise<string> {
+  const candidates = fontDirectoryCandidates(configured)
+  if (!required) return candidates[0]!
   for (const candidate of candidates) {
     try { if ((await stat(candidate)).isDirectory()) { await access(candidate, constants.R_OK); return candidate } }
     catch { /* Try the next installation layout. */ }
   }
   throw new RuntimeError("CAPABILITY_UNAVAILABLE", "Bundled fonts are missing. Repair the Underleaf installation or set its font directory.")
+}
+
+function mediaRequirements(
+  content: readonly unknown[],
+  assetNodeIds: ReadonlySet<string>,
+): { mermaid: boolean; chart: boolean } {
+  let mermaid = false
+  let chart = false
+  const pending: unknown[] = [...content]
+  while (pending.length > 0 && (!mermaid || !chart)) {
+    const value = pending.pop()
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue
+    const node = value as Record<string, unknown>
+    if (Array.isArray(node.children)) pending.push(...node.children)
+    if (typeof node.id === "string" && assetNodeIds.has(node.id)) continue
+    if (node.type === "mermaid" && typeof node.source === "string" && node.source.trim()) mermaid = true
+    if (node.type === "barchart") chart = true
+  }
+  return { mermaid, chart }
 }
 
 /** CLI and MCP share this composition root; platform details stay behind its typed ports. */
@@ -186,19 +262,26 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     } }, operations,
     render: {
       async start(request, context) {
-        validateRenderOptions(request.format, request.options)
-        const snapshot = await capture(request.target, context?.signal)
-        const assets = await captureAssets(snapshot.document, request.target, context?.signal)
-        const fonts = await fontDirectory(options.fontDirectory)
-        const chromiumExecutablePath = request.format === "markdown" ? undefined : await getChromium()
-        const operationId = request.operationId ?? randomUUID()
-        if (request.format === "docx") {
-          const requestHash = await digest({ target: snapshot.target, documentId: snapshot.document.id, revision: snapshot.revision, format: request.format, options: request.options ?? {}, pages: request.pages, ppi: request.ppi, assets: assets.map(({ nodeId, assetId, mimeType, sha256 }) => ({ nodeId, assetId, mimeType, sha256 })) })
+        const parsed = renderStartSchema.safeParse(request)
+        if (!parsed.success) {
+          throw new RuntimeError("INVALID_INPUT", `Invalid render request: ${parsed.error.issues[0]?.message ?? "unknown validation error"}.`, { details: { issues: parsed.error.issues } })
+        }
+        const input = parsed.data
+        validateRenderOptions(input.format, input.options)
+        const snapshot = await capture(input.target, context?.signal)
+        const assets = await captureAssets(snapshot.document, input.target, context?.signal)
+        const media = mediaRequirements(snapshot.document.content, new Set(assets.map(asset => asset.nodeId)))
+        const needsFonts = input.format === "pdf" || input.format === "png" || input.format === "html" || (input.format !== "markdown" && media.chart)
+        const fonts = await fontDirectory(options.fontDirectory, needsFonts)
+        const chromiumExecutablePath = input.format !== "markdown" && media.mermaid ? await getChromium() : undefined
+        const operationId = input.operationId ?? randomUUID()
+        if (input.format === "docx") {
+          const requestHash = await digest({ target: snapshot.target, documentId: snapshot.document.id, revision: snapshot.revision, format: input.format, options: input.options ?? {}, pages: input.pages, ppi: input.ppi, assets: assets.map(({ nodeId, assetId, mimeType, sha256 }) => ({ nodeId, assetId, mimeType, sha256 })) })
           await reserveDocxExport(auth, snapshot.target, operationId, requestHash, context?.signal)
         }
         return detachedJobs.start({
-          kind: "render", root, directory, target: request.target, format: request.format, options: request.options,
-          pages: request.pages ? [...request.pages] : undefined, ppi: request.ppi,
+          kind: "render", root, directory, target: input.target, format: input.format, options: input.options,
+          pages: input.pages ? [...input.pages] : undefined, ppi: input.ppi,
           fontDirectory: fonts, chromiumExecutablePath,
           document: snapshot.document, revision: snapshot.revision,
           assets: assets.map(asset => ({ ...asset, bytes: Buffer.from(asset.bytes).toString("base64") })),
@@ -207,10 +290,16 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     },
     imports: {
       async start(request, context) {
+        const scope = parsedBoundary("Invalid import target, destination, or options", importStartScopeSchema, {
+          target: request.target,
+          destination: request.destination,
+          options: request.options,
+        })
         const source = validateImportSource(request.source)
-        const owner = await principalId(request, context)
+        const importOptions = parseImportStartOptions(source.format, scope.options)
+        const owner = await principalId({ ...(scope.target ? { target: scope.target } : {}), ...(scope.destination ? { destination: scope.destination } : {}) }, context)
         if (!owner) throw new RuntimeError("FORBIDDEN", "The import owner could not be resolved.")
-        return detachedJobs.start({ kind: "import", root, directory, fileName: source.fileName, mimeType: source.mimeType, bytes: Buffer.from(source.bytes).toString("base64"), target: request.target, destination: request.destination, options: request.options, principalId: owner }, context?.signal)
+        return detachedJobs.start({ kind: "import", root, directory, fileName: source.fileName, mimeType: source.mimeType, bytes: Buffer.from(source.bytes).toString("base64"), target: scope.target, destination: scope.destination, options: importOptions, principalId: owner }, context?.signal)
       },
       preview: async (request, context) => (await importService()).preview(request, context),
       readReview: async (id, paging, context) => (await importService()).readReview(id, paging, context),

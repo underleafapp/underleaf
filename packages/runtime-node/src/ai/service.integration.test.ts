@@ -7,10 +7,12 @@ import type { OperationActor, RepositoryDocument } from "@underleaf/application-
 import { AGENT_PROTOCOL_VERSION, computeAgentDocumentDigest, type AgentTurnRecoveryPayload } from "@underleaf/contracts/agent/protocol"
 import type { OperationResult } from "@underleaf/contracts/agent/results"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
+import { digest } from "@underleaf/document-core/digest"
 import { RuntimeError } from "../errors"
 import type { AuthService } from "../auth/service"
 import type { FetchPort } from "../cloud/http"
 import { NodeAiService } from "./service"
+import { AiTurnStore } from "./store"
 
 let directory: string
 beforeEach(async () => { directory = await mkdtemp(path.join(tmpdir(), "underleaf-ai-test-")) })
@@ -86,6 +88,7 @@ function buildService(options: {
   beforeRecovery?: () => Promise<void>
   fetch?: FetchPort
   scopes?: string
+  activeTurnId?: () => string
   apply?: (envelope: unknown, operationActor: OperationActor) => Promise<OperationResult>
   receipt?: () => Promise<{ operationId: string; requestHash: string; result: Extract<OperationResult, { ok: true }>; recordedAt: string } | null>
   ack?: () => Promise<void>
@@ -95,7 +98,8 @@ function buildService(options: {
     return eventResponse(request, request.type === "start" && options.recovery().status === "waiting_user" ? "waiting_user" : "completed")
   })
   let cancelAccepted = false
-  const authRequest = vi.fn(async <T>(_: string, route: string, schema: z.ZodType<T>, requestOptions: { method?: string } = {}): Promise<T> => {
+  const steers = new Map<string, { id: string; clientMessageId: string; targetTurnId: string; input: string; status: string }>()
+  const authRequest = vi.fn(async <T>(_: string, route: string, schema: z.ZodType<T>, requestOptions: { method?: string; body?: unknown } = {}): Promise<T> => {
     let value: unknown
     if (route.includes("/turns/") && route.includes("includeSnapshot=true")) {
       const identity = /^\/api\/sessions\/([^/]+)\/turns\/([^?]+)/.exec(route)
@@ -109,7 +113,13 @@ function buildService(options: {
       } : recovery
     }
     else if (route.endsWith("/steer") && requestOptions.method === "POST") {
-      value = { ok: true, steer: { id: "steer-1", status: "accepted" } }
+      const body = requestOptions.body as { clientMessageId?: string; input?: string }
+      const turnId = decodeURIComponent(/\/turns\/([^/]+)\/steer$/.exec(route)?.[1] ?? "")
+      const clientMessageId = body.clientMessageId ?? ""
+      const existing = steers.get(clientMessageId)
+      const steer = existing ?? { id: "steer-1", clientMessageId, targetTurnId: turnId, input: body.input ?? "", status: "accepted" }
+      steers.set(clientMessageId, steer)
+      value = { ok: true, steer }
     }
     else if (route.endsWith("/cancel") && requestOptions.method === "POST") {
       cancelAccepted = true
@@ -121,7 +131,7 @@ function buildService(options: {
     } else if (/^\/api\/sessions\/[^/]+$/.test(route)) {
       value = {
         id: "session-1", draftId: target.documentId, conversationTitle: "AI session", messages: [], updatedAt: 1_791_676_800_000,
-        ...(cancelAccepted ? { activeTurnStatus: "cancelled" } : { activeTurnId: "turn-1", activeTurnStatus: "running" }),
+        ...(cancelAccepted ? { activeTurnStatus: "cancelled" } : { activeTurnId: options.activeTurnId?.() ?? "turn-1", activeTurnStatus: "running" }),
       }
     } else throw new Error(`Unexpected API route: ${route}`)
     return schema.parse(value)
@@ -183,6 +193,18 @@ describe("Node AI adapter over agent v3", () => {
     expect(authRequest.mock.calls.map(([, route]) => route)).toContain("/api/agent/session-1/turns/turn-1/cancel")
   })
 
+  it("rejects a reused steer operation ID when its message or active turn changes", async () => {
+    let activeTurnId = "turn-1"
+    const { service } = buildService({ recovery: () => makeRecovery(), activeTurnId: () => activeTurnId })
+    const first = { profile: profile.name, sessionId: "session-1", operationId: "steer-replay", message: "Keep the tone formal." }
+
+    await service.steer(first, actor)
+    await expect(service.steer({ ...first, message: "Use a casual tone." }, actor)).rejects.toMatchObject({ code: "OPERATION_ID_REUSED" })
+
+    activeTurnId = "turn-2"
+    await expect(service.steer(first, actor)).rejects.toMatchObject({ code: "OPERATION_ID_REUSED" })
+  })
+
   it("keeps one-shot resume tokens private and recovers an answer accepted before a lost response", async () => {
     let recovery = makeRecovery({ status: "waiting_user", question: true })
     const fetchPort = vi.fn<typeof fetch>(async (_input, init) => {
@@ -201,6 +223,61 @@ describe("Node AI adapter over agent v3", () => {
     expect(result.status).toBe("running")
     expect(JSON.stringify(result)).not.toContain("server-private-resume-token")
     expect(fetchPort).toHaveBeenCalledTimes(2)
+  })
+
+  it("releases a compile-resume claim when local validation rejects the supplied result", async () => {
+    let recovery: Recovery = {
+      ...makeRecovery({ status: "waiting_compile" }),
+      resumeState: { token: "compile-private-token", kind: "compile_result" },
+    }
+    const { service, fetchPort } = buildService({ recovery: () => recovery })
+    const turn = await service.run({ target, operationId: "request-compile-resume", prompt: "Revise" }, actor)
+    const identity = { profile: profile.name, sessionId: turn.sessionId, turnId: turn.turnId, resumeHandle: turn.resume?.handle ?? "" }
+
+    await expect(service.resume({ ...identity, type: "compile_result", ok: false }, actor)).rejects.toMatchObject({ code: "INVALID_INPUT" })
+    const retried = await service.resume({ ...identity, type: "compile_result", ok: true }, actor)
+
+    expect(retried.status).toBe("waiting_compile")
+    expect(fetchPort).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps a prior pending resume claim when rebuilding the request fails", async () => {
+    let recovery: Recovery = {
+      ...makeRecovery({ status: "waiting_compile" }),
+      resumeState: { token: "compile-private-token", kind: "compile_result" },
+    }
+    const { service } = buildService({ recovery: () => recovery })
+    const turn = await service.run({ target, operationId: "request-pending-compile", prompt: "Revise" }, actor)
+    const resume = {
+      profile: profile.name,
+      sessionId: turn.sessionId,
+      turnId: turn.turnId,
+      resumeHandle: turn.resume?.handle ?? "",
+      type: "compile_result" as const,
+      ok: true,
+    }
+    const requestHash = await digest({
+      type: resume.type,
+      sessionId: resume.sessionId,
+      turnId: resume.turnId,
+      handle: resume.resumeHandle,
+      ok: resume.ok,
+      diagnostics: [],
+    })
+    const store = new AiTurnStore(directory)
+    await store.update(resume.profile, resume.sessionId, resume.turnId, current => ({
+      ...current,
+      pendingResume: { requestHash, resumeHandle: resume.resumeHandle, type: resume.type },
+    }))
+    const staged = recovery.stagedSnapshot!
+    recovery = { ...recovery, stagedSnapshot: { ...staged, digest: staged.digest === "00000000" ? "00000001" : "00000000" } }
+
+    await expect(service.resume(resume, actor)).rejects.toMatchObject({ code: "DOCUMENT_INVALID" })
+    expect((await store.get(resume.profile, resume.sessionId, resume.turnId))?.pendingResume).toEqual({
+      requestHash,
+      resumeHandle: resume.resumeHandle,
+      type: resume.type,
+    })
   })
 
   it("returns one stable handle when concurrent reads observe a rotated server token", async () => {

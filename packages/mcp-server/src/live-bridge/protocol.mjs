@@ -95,7 +95,9 @@ export function validateToolDefinitions(value) {
       || !isRecord(tool.inputSchema)
       || tool.inputSchema.type !== "object"
       || !isRecord(tool.annotations)
-      || typeof tool.annotations.readOnlyHint !== "boolean") {
+      || typeof tool.annotations.readOnlyHint !== "boolean"
+      || ["destructiveHint", "idempotentHint", "openWorldHint"].some((key) =>
+        tool.annotations[key] !== undefined && typeof tool.annotations[key] !== "boolean")) {
       throw new AgentBridgeError("INVALID_TOOLS", "Tool definition " + (index + 1) + " is malformed")
     }
     if (MANAGEMENT_TOOL_NAMES.has(tool.name)) {
