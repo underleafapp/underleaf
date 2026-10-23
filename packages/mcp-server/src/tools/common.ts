@@ -74,20 +74,76 @@ function successResult(value: unknown): CallToolResult {
 }
 
 function errorResult(error: unknown): CallToolResult {
-  const normalized = normalizeAdapterError(error, "The Underleaf tool could not complete the request.")
+  const normalized = normalizeToolError(error)
+  const message = normalized.message.slice(0, 2_000) || "The Underleaf tool could not complete the request."
+  const details = normalized.details ? sanitizeErrorDetails(normalized.details) : undefined
   const result = {
     apiVersion: AGENT_API_VERSION,
     ok: false,
     error: {
       code: normalized.code as AgentErrorCode,
-      message: normalized.message,
+      message,
       retryable: normalized.retryable,
-      ...(normalized.recoveryAction ? { recoveryAction: normalized.recoveryAction } : {}),
-      ...(normalized.details ? { details: sanitize(normalized.details) as Record<string, unknown> } : {}),
+      ...(normalized.recoveryAction ? { recoveryAction: normalized.recoveryAction.slice(0, 1_000) } : {}),
+      ...(details ? { details } : {}),
     },
   }
-  const json = JSON.stringify(result)
+  let json = JSON.stringify(result)
+  if (new TextEncoder().encode(json).byteLength > MAX_STRUCTURED_RESULT_BYTES) {
+    const compact = {
+      apiVersion: AGENT_API_VERSION,
+      ok: false,
+      error: {
+        code: normalized.code as AgentErrorCode,
+        message: "The tool failed, but its error details exceed the 2 MB MCP response limit.",
+        retryable: normalized.retryable,
+      },
+    }
+    json = JSON.stringify(compact)
+    return { content: [{ type: "text" as const, text: json }], structuredContent: compact, isError: true }
+  }
   return { content: [{ type: "text" as const, text: json }], structuredContent: result, isError: true }
+}
+
+function normalizeToolError(error: unknown) {
+  if (isAgentBridgeError(error)) {
+    const bridgeCode = error.code
+    let code: AgentErrorCode
+    switch (bridgeCode) {
+      case "TIMEOUT": code = "TIMEOUT"; break
+      case "CANCELLED":
+      case "BRIDGE_CLOSED": code = "CANCELLED"; break
+      case "INVALID_ARGUMENTS": code = "INVALID_INPUT"; break
+      case "INVALID_MESSAGE":
+      case "INVALID_RESPONSE": code = "INTERNAL"; break
+      case "TOO_MANY_REQUESTS": code = "BUSY"; break
+      case "TAB_SELECTION_CHANGED": code = "CONFLICT"; break
+      default: code = "CAPABILITY_UNAVAILABLE"
+    }
+    return normalizeAdapterError({
+      code,
+      message: error.message,
+      retryable: code === "TIMEOUT" || code === "BUSY" || code === "CAPABILITY_UNAVAILABLE",
+      details: { bridgeCode },
+    })
+  }
+  return normalizeAdapterError(error, "The Underleaf tool could not complete the request.")
+}
+
+function isAgentBridgeError(error: unknown): error is Error & { code: string } {
+  return error !== null
+    && typeof error === "object"
+    && (error as { name?: unknown }).name === "AgentBridgeError"
+    && typeof (error as { code?: unknown }).code === "string"
+}
+
+function sanitizeErrorDetails(details: Record<string, unknown>): Record<string, unknown> | undefined {
+  try {
+    const safe = sanitize(details)
+    return safe && typeof safe === "object" && !Array.isArray(safe) ? safe as Record<string, unknown> : undefined
+  } catch {
+    return undefined
+  }
 }
 
 function sanitize(value: unknown, ancestors = new WeakSet<object>()): unknown {
@@ -125,7 +181,12 @@ function asStructuredContent(value: unknown): Record<string, unknown> {
 }
 
 function isDomainFailure(value: Record<string, unknown>): boolean {
-  return value.ok === false || value.success === false || value.status === "failed"
+  if (value.ok === false || value.success === false || value.status === "failed") return true
+  const operation = value.operation
+  return operation !== null
+    && typeof operation === "object"
+    && !Array.isArray(operation)
+    && (operation as Record<string, unknown>).ok === false
 }
 
 class McpResultTooLargeError extends Error {

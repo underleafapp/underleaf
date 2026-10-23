@@ -2,7 +2,7 @@ import { z } from "zod"
 import type { RenderFormat } from "@underleaf/application-core/render"
 import type { CliCommandHandler } from "../context"
 import { CliInputError, flagBoolean, flagValue, numericFlag, requiredFlag } from "../arguments"
-import { parseDocumentTarget, readJsonInput } from "../helpers"
+import { parseDocumentTarget, readJsonInput, resolveCliOutputPath } from "../helpers"
 
 const RENDER_FORMAT_SCHEMA = z.enum(["pdf", "png", "typst", "html", "markdown", "docx"])
 
@@ -38,6 +38,9 @@ async function startRender(
   const pages = parsePages(flagValue(args, "pages"))
   const ppi = flagValue(args, "ppi") === undefined ? undefined : numericFlag(args, "ppi", 144, { min: 72, max: 600 })
   const renderOperationId = flagValue(args, "operation-id")
+  const requestedOutputPath = flagValue(args, "out")
+  const outputPath = requestedOutputPath ? await resolveCliOutputPath(args, requestedOutputPath) : undefined
+  const timeoutMs = numericFlag(args, "timeout-ms", 30 * 60_000, { min: 1000, max: 24 * 60 * 60_000 })
   const started = await runtime.render.start({
     target,
     ...(renderOperationId === undefined ? {} : { operationId: renderOperationId }),
@@ -49,9 +52,8 @@ async function startRender(
     signal,
     onProgress: (progress) => writeProgress(`${progress.completed}/${progress.total}${progress.message ? ` ${progress.message}` : ""}\n`),
   })
-  const outputPath = flagValue(args, "out")
   if (!flagBoolean(args, "wait") && !outputPath) return started
-  const completed = await runtime.jobs.wait({ jobId: started.jobId, timeoutMs: numericFlag(args, "timeout-ms", 30 * 60_000, { min: 1000, max: 24 * 60 * 60_000 }) }, signal)
+  const completed = await runtime.jobs.wait({ jobId: started.jobId, timeoutMs }, signal)
   if (completed.status !== "succeeded" || !outputPath) return completed
   const artifact = completed.artifacts[0]
   if (!artifact) throw new CliInputError("The completed render job did not produce an artifact.")

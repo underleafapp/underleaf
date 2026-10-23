@@ -82,4 +82,20 @@ describe("device connection runtime", () => {
     await expect(service.completeLogin({ name: "personal", apiUrl: "https://underleaf.test" }, { deviceCode: "device", userCode: "code", verificationUri: "https://underleaf.test/auth/device", verificationUriComplete: "https://underleaf.test/auth/device", expiresIn: 600, interval: 5 })).rejects.toMatchObject({ code: "FORBIDDEN" })
     expect(credentials.value).toBeNull(); expect(await profiles.list()).toEqual([])
   })
+  it("removes the local connection even when remote grant revocation fails", async () => {
+    const credentials = new MemoryCredentials()
+    credentials.value = { ...baseCredential, expiresAt: Date.now() + 10 * 60_000 }
+    const profiles = new ProfileStore(directory)
+    await profiles.save({ name: "personal", apiUrl: "https://underleaf.test" })
+    const fetchPort = vi.fn<typeof fetch>().mockResolvedValue(response({ error: { code: "STORAGE_UNAVAILABLE", message: "Underleaf is offline.", retryable: true } }, 503))
+    const service = new AuthService({ credentials, profiles, fetch: fetchPort })
+
+    await expect(service.logout("personal")).rejects.toMatchObject({
+      code: "STORAGE_UNAVAILABLE",
+      message: expect.stringContaining("local connection was removed"),
+      retryable: true,
+    })
+    expect(credentials.value).toBeNull()
+    expect(fetchPort).toHaveBeenCalledTimes(1)
+  })
 })

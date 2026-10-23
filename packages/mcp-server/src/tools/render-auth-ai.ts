@@ -51,7 +51,7 @@ export function registerRenderAuthAiTools(server: McpServer, runtime: UnderleafA
 
   registerMcpTool(server, context, "underleaf_job_wait", "Wait for a job for a bounded interval and return its current status.", z.object({
     jobId: z.string().trim().min(1).max(256),
-    timeoutMs: z.number().int().min(0).max(10 * 60_000).default(60_000),
+    timeoutMs: z.number().int().min(1).max(10 * 60_000).default(60_000),
   }).strict(), ({ jobId, timeoutMs }, { runtime: service }, signal) => service.jobs.wait({ jobId, timeoutMs }, signal), READ_ONLY)
 
   registerMcpTool(server, context, "underleaf_job_cancel", "Cancel a cancellable render or AI job.", z.object({

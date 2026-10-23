@@ -145,7 +145,13 @@ export function parseArguments(argv: readonly string[], commandPaths = COMMAND_P
         if (!value) throw new CliInputError(`Option '--${name}' needs a value.`)
         flags.set(name, value)
       } else if (BOOLEAN_FLAGS.has(name)) {
-        flags.set(name, true)
+        const value = argv[index + 1]
+        if (value === "true" || value === "false") {
+          flags.set(name, value)
+          index += 1
+        } else {
+          flags.set(name, true)
+        }
       } else {
         const value = argv[index + 1]
         if (value === undefined || value.startsWith("--")) throw new CliInputError(`Option '--${name}' needs a value.`)
@@ -181,6 +187,60 @@ export function parseArguments(argv: readonly string[], commandPaths = COMMAND_P
     }
   }
   return { command, positional, flags }
+}
+
+function helpOptionIndices(argv: readonly string[]): number[] {
+  const indices: number[] = []
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index]
+    if (token === undefined) continue
+    if (token === "--") break
+    if (token === "--help") {
+      indices.push(index)
+      continue
+    }
+    if (token.startsWith("--") && !token.includes("=")) {
+      const name = token.slice(2)
+      if (!BOOLEAN_FLAGS.has(name) && argv[index + 1] !== undefined && argv[index + 1] !== "--") index += 1
+    }
+  }
+  return indices
+}
+
+/** Treat help as an option only before `--` and outside another option's value. */
+export function hasHelpOption(argv: readonly string[]): boolean {
+  return helpOptionIndices(argv).length > 0
+}
+
+export function stripHelpOptions(argv: readonly string[]): readonly string[] {
+  const indices = new Set(helpOptionIndices(argv))
+  return argv.filter((_, index) => !indices.has(index))
+}
+
+/** Preserve requested JSON output even when command parsing fails. */
+export function requestsJson(argv: readonly string[]): boolean {
+  let enabled = false
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index]
+    if (token === undefined) continue
+    if (token === "--") break
+    if (token === "--json") {
+      const next = argv[index + 1]
+      if (next === "true" || next === "false") {
+        enabled = next === "true"
+        index += 1
+      } else {
+        enabled = true
+      }
+    } else if (token.startsWith("--json=")) {
+      enabled = token.slice("--json=".length) === "true"
+    } else if (token.startsWith("--") && !token.includes("=")) {
+      const name = token.slice(2)
+      const next = argv[index + 1]
+      if (name !== "help" && !BOOLEAN_FLAGS.has(name) && next !== undefined && next !== "--") index += 1
+    }
+  }
+  return enabled
 }
 
 export function flagValue(args: ParsedArguments, name: string): string | undefined {

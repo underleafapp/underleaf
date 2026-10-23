@@ -3,7 +3,7 @@ import { AGENT_ERROR_CODES, type AgentErrorCode } from "@underleaf/contracts/age
 import { createNodeRuntime } from "@underleaf/runtime-node/runtime"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { actorForCli, type CliCommandHandler, type CliIO } from "./context"
-import { CliInputError, flagBoolean, flagValue, parseArguments, type ParsedArguments } from "./arguments"
+import { CliInputError, flagBoolean, flagValue, hasHelpOption, parseArguments, requestsJson, type ParsedArguments } from "./arguments"
 import { documentCommands } from "./commands/documents"
 import { connectCodex } from "./commands/connect"
 import { renderCommands } from "./commands/render"
@@ -128,7 +128,11 @@ function resultExitStatus(value: unknown): number {
       ? EXIT_STATUS[error.code]
       : EXIT_STATUS.INTERNAL
   }
+  if (result.operation && typeof result.operation === "object" && !Array.isArray(result.operation)) {
+    return resultExitStatus(result.operation)
+  }
   if (result.status === "failed") return EXIT_STATUS.RENDER_FAILED
+  if (result.status === "cancelled") return EXIT_STATUS.CANCELLED
   return 0
 }
 
@@ -136,20 +140,20 @@ function wantsJson(args: ParsedArguments): boolean {
   return flagBoolean(args, "json")
 }
 
-async function runMcp(args: ParsedArguments): Promise<void> {
+async function runMcp(args: ParsedArguments, signal?: AbortSignal): Promise<void> {
   const rootPath = flagValue(args, "root") ?? process.cwd()
   const stateDirectory = flagValue(args, "state-directory")
   const { runMcpServer } = await import("@underleaf/mcp-server/server")
-  await runMcpServer({ projectRoot: rootPath, ...(stateDirectory ? { stateDirectory } : {}), live: flagBoolean(args, "live") })
+  await runMcpServer({ projectRoot: rootPath, ...(stateDirectory ? { stateDirectory } : {}), live: flagBoolean(args, "live"), ...(signal ? { signal } : {}) })
 }
 
 /** Run one CLI command without taking ownership of process exit. */
 export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
   const argv = options.argv ?? process.argv.slice(2)
   const io = options.io ?? defaultIO()
-  const earlyJson = argv.includes("--json")
+  const earlyJson = requestsJson(argv)
 
-  if (argv.length === 0 || argv.includes("--help")) {
+  if (argv.length === 0 || hasHelpOption(argv)) {
     try {
       const help = cliHelp(argv)
       io.writeStdout(`${earlyJson ? JSON.stringify(help) : formatCliHelp(help)}\n`)
@@ -175,7 +179,7 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
 
   if (args.command.join(" ") === "mcp serve") {
     try {
-      await runMcp(args)
+      await runMcp(args, options.signal)
       return 0
     } catch (error) {
       return writeError(io, json, error)

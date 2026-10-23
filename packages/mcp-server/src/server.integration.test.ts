@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from "vitest"
+import { access } from "node:fs/promises"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import WebSocket from "ws"
 import { AGENT_API_VERSION } from "@underleaf/contracts/agent/operations"
+import { ApplicationServiceError } from "@underleaf/application-core/errors"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { registerUnderleafTools } from "./tools/index"
 import { createUnderleafMcpServer } from "./server"
+import { createArtifactResultStore, disposeArtifactResultStore, storeArtifactResult } from "./live-bridge/artifact-store.mjs"
 
 describe("Underleaf MCP server protocol integration", () => {
   it("registers domain tools and dispatches a validated operation through the official SDK", async () => {
@@ -254,6 +257,173 @@ describe("Underleaf MCP server protocol integration", () => {
     }
   })
 
+  it("marks a failed nested AI apply operation as an MCP tool error", async () => {
+    const server = new McpServer({ name: "underleaf-ai-apply-test", version: "1.0.0" })
+    const client = new Client({ name: "underleaf-ai-apply-client", version: "1.0.0" })
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
+    const applyTurn = vi.fn(async () => ({
+      turn: { sessionId: "session-1", turnId: "turn-1", status: "completed" },
+      operation: {
+        apiVersion: AGENT_API_VERSION,
+        ok: false,
+        error: { code: "STALE_REVISION", message: "The cloud document changed.", retryable: false },
+      },
+    }))
+    const runtime = {
+      actor: { source: "internal" },
+      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], presets: async () => [], formats: async () => [] },
+      ai: { applyTurn },
+    } as unknown as UnderleafAgentRuntime
+    registerUnderleafTools(server, runtime, process.cwd())
+    try {
+      await server.connect(serverTransport)
+      await client.connect(clientTransport)
+      const result = await client.callTool({
+        name: "underleaf_ai_apply_turn",
+        arguments: {
+          target: { kind: "cloud", profile: "personal", documentId: "draft-1" },
+          sessionId: "session-1",
+          turnId: "turn-1",
+          expectedRevision: { revision: "sha256:before", serverVersion: 1 },
+          operationId: "apply-1",
+        },
+      })
+      expect(applyTurn).toHaveBeenCalledTimes(1)
+      expect(result.isError).toBe(true)
+      expect(result.structuredContent).toMatchObject({ operation: { ok: false, error: { code: "STALE_REVISION" } } })
+    } finally {
+      await client.close().catch(() => undefined)
+      await server.close().catch(() => undefined)
+    }
+  })
+
+  it("rejects a zero job wait timeout before dispatching to the runtime", async () => {
+    const server = new McpServer({ name: "underleaf-job-wait-test", version: "1.0.0" })
+    const client = new Client({ name: "underleaf-job-wait-client", version: "1.0.0" })
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
+    const wait = vi.fn()
+    const runtime = {
+      actor: { source: "internal" },
+      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], presets: async () => [], formats: async () => [] },
+      jobs: { wait },
+    } as unknown as UnderleafAgentRuntime
+    registerUnderleafTools(server, runtime, process.cwd())
+    try {
+      await server.connect(serverTransport)
+      await client.connect(clientTransport)
+      const result = await client.callTool({ name: "underleaf_job_wait", arguments: { jobId: "job-1", timeoutMs: 0 } })
+      expect(result.isError).toBe(true)
+      expect(wait).not.toHaveBeenCalled()
+    } finally {
+      await client.close().catch(() => undefined)
+      await server.close().catch(() => undefined)
+    }
+  })
+
+  it("contains cyclic and oversized domain error details within a valid MCP error result", async () => {
+    const server = new McpServer({ name: "underleaf-error-boundary-test", version: "1.0.0" })
+    const client = new Client({ name: "underleaf-error-boundary-client", version: "1.0.0" })
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
+    const cyclic: Record<string, unknown> = {}
+    cyclic.self = cyclic
+    const status = vi.fn()
+      .mockRejectedValueOnce(new ApplicationServiceError("INTERNAL", "A cyclic detail failed.", false, undefined, cyclic))
+      .mockRejectedValueOnce(new ApplicationServiceError("INTERNAL", "An oversized detail failed.", false, undefined, { payload: "x".repeat(2_100_000) }))
+      .mockRejectedValueOnce(Object.assign(new Error("The browser response is malformed."), { name: "AgentBridgeError", code: "INVALID_RESPONSE" }))
+      .mockRejectedValueOnce(Object.assign(new Error("The tool arguments are invalid."), { name: "AgentBridgeError", code: "INVALID_ARGUMENTS" }))
+    const runtime = {
+      actor: { source: "internal" },
+      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], presets: async () => [], formats: async () => [] },
+      jobs: { status },
+    } as unknown as UnderleafAgentRuntime
+    registerUnderleafTools(server, runtime, process.cwd())
+    try {
+      await server.connect(serverTransport)
+      await client.connect(clientTransport)
+      const cyclicResult = await client.callTool({ name: "underleaf_job_status", arguments: { jobId: "job-1" } })
+      expect(cyclicResult.isError).toBe(true)
+      expect(cyclicResult.structuredContent).toMatchObject({ ok: false, error: { code: "INTERNAL", message: "A cyclic detail failed." } })
+      expect(cyclicResult.structuredContent).not.toHaveProperty("error.details")
+
+      const oversizedResult = await client.callTool({ name: "underleaf_job_status", arguments: { jobId: "job-2" } })
+      expect(oversizedResult.isError).toBe(true)
+      const serializedError = JSON.stringify(oversizedResult.structuredContent) ?? ""
+      expect(new TextEncoder().encode(serializedError).byteLength).toBeLessThan(2_000_000)
+      expect(oversizedResult.structuredContent).toMatchObject({ ok: false, error: { code: "INTERNAL", retryable: false } })
+      expect(oversizedResult.structuredContent).not.toHaveProperty("error.details")
+
+      const invalidResponse = await client.callTool({ name: "underleaf_job_status", arguments: { jobId: "job-3" } })
+      expect(invalidResponse.isError).toBe(true)
+      expect(invalidResponse.structuredContent).toMatchObject({ ok: false, error: { code: "INTERNAL", details: { bridgeCode: "INVALID_RESPONSE" } } })
+
+      const invalidArguments = await client.callTool({ name: "underleaf_job_status", arguments: { jobId: "job-4" } })
+      expect(invalidArguments.isError).toBe(true)
+      expect(invalidArguments.structuredContent).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", details: { bridgeCode: "INVALID_ARGUMENTS" } } })
+    } finally {
+      await client.close().catch(() => undefined)
+      await server.close().catch(() => undefined)
+    }
+  })
+
+  it("decodes percent-encoded resource path variables before dispatch", async () => {
+    const server = new McpServer({ name: "underleaf-resource-encoding-test", version: "1.0.0" })
+    const client = new Client({ name: "underleaf-resource-encoding-client", version: "1.0.0" })
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
+    const reviewId = "review/with space%2F"
+    const readReview = vi.fn(async (id: string) => ({
+      reviewId: id,
+      createdAt: "2026-10-11T00:00:00.000Z",
+      converterVersion: "1",
+      sourceDigest: "a".repeat(64),
+      settingsDigest: `sha256:${"c".repeat(64)}`,
+      expiresAt: "2026-10-11T01:00:00.000Z",
+      candidate: { title: "Encoded review", content: [] },
+      assets: [],
+      diagnostics: [],
+    }))
+    const runtime = {
+      actor: { source: "internal" },
+      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], presets: async () => [], formats: async () => [] },
+      imports: { readReview },
+    } as unknown as UnderleafAgentRuntime
+    registerUnderleafTools(server, runtime, process.cwd())
+    try {
+      await server.connect(serverTransport)
+      await client.connect(clientTransport)
+      const uri = `underleaf://reviews/${encodeURIComponent(reviewId)}/0/10`
+      const response = await client.readResource({ uri })
+      expect(readReview).toHaveBeenCalledWith(reviewId, { offset: 0, limit: 10 }, expect.anything())
+      const content = response.contents[0]
+      if (!content || !("text" in content)) throw new Error("Expected a text resource response.")
+      expect(JSON.parse(content.text)).toMatchObject({ reviewId })
+    } finally {
+      await client.close().catch(() => undefined)
+      await server.close().catch(() => undefined)
+    }
+  })
+
+  it("serializes artifact saves, enforces concurrent retention caps, and removes its temp directory on disposal", async () => {
+    const store = createArtifactResultStore()
+    const result = (index: number) => ({ success: true, filename: `export-${index}.pdf`, mimeType: "application/pdf", byteLength: 1, bytesBase64: "AQ==" })
+    try {
+      const outcomes = await Promise.allSettled(Array.from({ length: 51 }, (_, index) => storeArtifactResult(result(index), store)))
+      const saved = outcomes.filter((outcome) => outcome.status === "fulfilled")
+      const rejected = outcomes.filter((outcome) => outcome.status === "rejected")
+      expect(saved).toHaveLength(50)
+      expect(rejected).toHaveLength(1)
+      expect(rejected[0]).toMatchObject({ reason: { code: "ARTIFACT_STORAGE_LIMIT" } })
+      expect(store.count).toBe(50)
+      const directory = store.directory
+      expect(directory).toBeTruthy()
+      await disposeArtifactResultStore(store)
+      expect(store.directory).toBeNull()
+      await expect(access(directory!)).rejects.toThrow()
+      await expect(storeArtifactResult(result(51), store)).rejects.toMatchObject({ code: "ARTIFACT_STORE_CLOSED" })
+    } finally {
+      await disposeArtifactResultStore(store)
+    }
+  })
+
   it("hosts the existing pinned live browser relay inside the unified official SDK server", async () => {
     const relayTools = [{
       name: "legacyEcho",
@@ -283,6 +453,7 @@ describe("Underleaf MCP server protocol integration", () => {
     const second = "tab-two-0002"
     let firstSocket: WebSocket | undefined
     let secondSocket: WebSocket | undefined
+    let malformedSocket: WebSocket | undefined
 
     try {
       await controller.server.connect(serverTransport)
@@ -304,6 +475,9 @@ describe("Underleaf MCP server protocol integration", () => {
       await waitForLiveTabCount(client, 2)
       firstSocket.close()
       await waitForLiveToolRemoval(client, "legacyEcho")
+      const unavailable = await client.callTool({ name: "selectUnderleafTab", arguments: { tabId: first } })
+      expect(unavailable.isError).toBe(true)
+      expect(unavailable.structuredContent).toMatchObject({ ok: false, error: { code: "CAPABILITY_UNAVAILABLE", details: { bridgeCode: "TAB_NOT_CONNECTED" } } })
       const selected = await client.callTool({ name: "listUnderleafTabs", arguments: {} })
       expect(selected.structuredContent).toMatchObject({ selectedTabId: first, connectedTabCount: 1 })
       expect((selected.structuredContent as { tabs: Array<{ tabId: string; selected: boolean }> }).tabs).toContainEqual({
@@ -314,9 +488,13 @@ describe("Underleaf MCP server protocol integration", () => {
         selected: false,
         toolCount: 1,
       })
+      malformedSocket = await connectMalformedLiveBrowser(controller.liveEndpoint!, "tab-malformed-03")
+      const afterMalformed = await client.callTool({ name: "listUnderleafTabs", arguments: {} })
+      expect(afterMalformed.structuredContent).toMatchObject({ connectedTabCount: 1 })
     } finally {
       firstSocket?.terminate()
       secondSocket?.terminate()
+      malformedSocket?.terminate()
       await client.close().catch(() => undefined)
       await controller.close().catch(() => undefined)
     }
@@ -356,6 +534,37 @@ async function connectLiveBrowser(endpoint: string, tabId: string, title: string
         tools,
       }))
     })
+  })
+  return socket
+}
+
+async function connectMalformedLiveBrowser(endpoint: string, tabId: string): Promise<WebSocket> {
+  const socket = new WebSocket(endpoint, { origin: "http://localhost:5173" })
+  await new Promise<void>((resolve, reject) => {
+    let protocolError = false
+    const timeout = setTimeout(() => reject(new Error("The live bridge did not reject malformed browser tools.")), 2_000)
+    socket.once("error", (error) => { clearTimeout(timeout); reject(error) })
+    socket.on("message", (bytes) => {
+      const message = JSON.parse(bytes.toString()) as { type?: string; code?: string }
+      if (message.type === "status" && message.code === "PROTOCOL_ERROR") protocolError = true
+    })
+    socket.once("close", (code) => {
+      clearTimeout(timeout)
+      if (protocolError && code === 1002) resolve()
+      else reject(new Error("The live bridge did not report a protocol error for malformed tool annotations."))
+    })
+    socket.once("open", () => socket.send(JSON.stringify({
+      type: "hello",
+      protocolVersion: 1,
+      tabId,
+      page: { title: "Malformed annotations", url: "https://underleaf.xyz/new" },
+      tools: [{
+        name: "badAnnotation",
+        description: "Tool annotation values must be booleans.",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        annotations: { readOnlyHint: true, destructiveHint: "false" },
+      }],
+    })))
   })
   return socket
 }

@@ -341,8 +341,20 @@ export class NodeAiService extends AiSessionService implements AiServicePort {
           }
         }, signal)
       }
-
-      const body = await buildBody(claimed, summary, recovered.recovery)
+      let body: AgentRequest
+      try {
+        body = await buildBody(claimed, summary, recovered.recovery)
+      } catch (cause) {
+        // Preserve an existing claim for recovery after an uncertain POST.
+        if (!pending) {
+          try {
+            await this.clearPendingResume(identity.profile, identity.sessionId, identity.turnId, request)
+          } catch (cleanupCause) {
+            throw new RuntimeError("STORAGE_UNAVAILABLE", "The rejected AI resume request could not be released for retry.", { cause: cleanupCause })
+          }
+        }
+        throw cause
+      }
       try {
         await postAgentRequest(this.options.auth, this.fetchPort, identity.profile, body, signal)
       } catch (error) {

@@ -1,6 +1,7 @@
 import { open, type FileHandle } from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import { resolve } from "node:path"
+import { resolveProjectPath } from "@underleaf/runtime-node/files/paths"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { validateTargetRevisionPair, type DocumentTarget, type RevisionExpectation } from "@underleaf/contracts/agent/targets"
 import { CliInputError, flagValue, requiredFlag, type ParsedArguments } from "./arguments"
@@ -9,10 +10,10 @@ const DEFAULT_INPUT_LIMIT = DOCUMENT_POLICY.maxRequestBytes
 export type BoundedInputFileHandle = Pick<FileHandle, "read" | "stat">
 
 export function parseDocumentTarget(args: ParsedArguments): DocumentTarget {
-  return parseTargetString(requiredFlag(args, "target"), flagValue(args, "profile"))
+  return parseTargetString(requiredFlag(args, "target"), flagValue(args, "profile"), flagValue(args, "root"))
 }
 
-export function parseTargetString(value: string, profileOverride?: string): DocumentTarget {
+export function parseTargetString(value: string, profileOverride?: string, localRoot?: string): DocumentTarget {
   const separator = value.indexOf(":")
   if (separator < 1) throw new CliInputError("Target must use cloud:<id>, file:<path>, or live:<connection>/<id>.")
   const kind = value.slice(0, separator)
@@ -21,8 +22,12 @@ export function parseTargetString(value: string, profileOverride?: string): Docu
   if (kind === "cloud") {
     const profileFlag = profileOverride
     const split = identity.indexOf("/")
-    const profile = profileFlag ?? (split > 0 ? identity.slice(0, split) : undefined)
-    const documentId = profileFlag ? identity : split > 0 ? identity.slice(split + 1) : identity
+    const embeddedProfile = split > 0 ? identity.slice(0, split) : undefined
+    if (profileFlag && embeddedProfile && profileFlag !== embeddedProfile) {
+      throw new CliInputError(`Cloud target profile '${embeddedProfile}' conflicts with '--profile ${profileFlag}'.`)
+    }
+    const profile = profileFlag ?? embeddedProfile
+    const documentId = embeddedProfile ? identity.slice(split + 1) : identity
     if (!profile) throw new CliInputError("Cloud targets require '--profile' or cloud:<profile>/<document-id>.")
     if (!documentId) throw new CliInputError("A cloud document ID is required.")
     return { kind: "cloud", profile, documentId }
@@ -30,7 +35,7 @@ export function parseTargetString(value: string, profileOverride?: string): Docu
 
   if (kind === "file" || kind === "local") {
     if (!identity) throw new CliInputError("A local document path is required.")
-    return { kind: "local", path: resolve(identity) }
+    return { kind: "local", path: resolve(localRoot ?? process.cwd(), identity) }
   }
 
   if (kind === "live") {
@@ -112,4 +117,9 @@ export function redactBinary(value: unknown): unknown {
     return result
   }
   return value
+}
+
+/** Resolve an output relative to the configured project and enforce its filesystem boundary. */
+export function resolveCliOutputPath(args: ParsedArguments, value: string): Promise<string> {
+  return resolveProjectPath(flagValue(args, "root") ?? process.cwd(), value, true)
 }

@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from "node:crypto"
-import { chmod, mkdtemp, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
@@ -8,31 +8,60 @@ const MAX_ARTIFACT_COUNT = 50
 const MAX_ARTIFACT_TOTAL_BYTES = 64 * 1024 * 1024
 
 export function createArtifactResultStore() {
-  return { directory: null, count: 0, totalBytes: 0 }
+  return { directory: null, count: 0, totalBytes: 0, queue: Promise.resolve(), closed: false }
 }
 
 export async function storeArtifactResult(value, store) {
   const artifact = decodeArtifact(value)
   if (!artifact) return value
-  if (store.count >= MAX_ARTIFACT_COUNT || store.totalBytes + artifact.byteLength > MAX_ARTIFACT_TOTAL_BYTES) {
-    throw Object.assign(new Error("This MCP process has reached its retained artifact limit. Start a new bridge process to save more exports."), { code: "ARTIFACT_STORAGE_LIMIT" })
-  }
-  if (!store.directory) {
-    store.directory = await mkdtemp(path.join(tmpdir(), "underleaf-agent-artifacts-"))
-    await chmod(store.directory, 0o700)
-  }
-  const extension = path.extname(value.filename).toLowerCase()
-  const safeExtension = /^\.[a-z0-9]{1,12}$/.test(extension) ? extension : ""
-  const artifactPath = path.join(store.directory, randomUUID() + safeExtension)
-  await writeFile(artifactPath, artifact.bytes, { flag: "wx", mode: 0o600 })
-  store.count += 1
-  store.totalBytes += artifact.byteLength
-  const { bytesBase64: _bytesBase64, ...metadata } = value
-  return {
-    ...metadata,
-    artifactPath,
-    byteLength: artifact.byteLength,
-    sha256: createHash("sha256").update(artifact.bytes).digest("hex"),
+  const operation = store.queue.then(async () => {
+    if (store.closed) throw Object.assign(new Error("The MCP artifact store is closed."), { code: "ARTIFACT_STORE_CLOSED" })
+    if (store.count >= MAX_ARTIFACT_COUNT || store.totalBytes + artifact.byteLength > MAX_ARTIFACT_TOTAL_BYTES) {
+      throw Object.assign(new Error("This MCP process has reached its retained artifact limit. Start a new bridge process to save more exports."), { code: "ARTIFACT_STORAGE_LIMIT" })
+    }
+    const directory = await getDirectory(store)
+    const extension = path.extname(value.filename).toLowerCase()
+    const safeExtension = /^\.[a-z0-9]{1,12}$/.test(extension) ? extension : ""
+    const artifactPath = path.join(directory, randomUUID() + safeExtension)
+    try {
+      await writeFile(artifactPath, artifact.bytes, { flag: "wx", mode: 0o600 })
+    } catch (error) {
+      await rm(artifactPath, { force: true }).catch(() => undefined)
+      throw error
+    }
+    store.count += 1
+    store.totalBytes += artifact.byteLength
+    const { bytesBase64: _bytesBase64, ...metadata } = value
+    return {
+      ...metadata,
+      artifactPath,
+      byteLength: artifact.byteLength,
+      sha256: createHash("sha256").update(artifact.bytes).digest("hex"),
+    }
+  })
+  store.queue = operation.then(() => undefined, () => undefined)
+  return operation
+}
+
+export async function disposeArtifactResultStore(store) {
+  store.closed = true
+  await store.queue
+  if (store.directory) await rm(store.directory, { recursive: true, force: true })
+  store.directory = null
+  store.count = 0
+  store.totalBytes = 0
+}
+
+async function getDirectory(store) {
+  if (store.directory) return store.directory
+  const directory = await mkdtemp(path.join(tmpdir(), "underleaf-agent-artifacts-"))
+  try {
+    await chmod(directory, 0o700)
+    store.directory = directory
+    return directory
+  } catch (error) {
+    await rm(directory, { recursive: true, force: true }).catch(() => undefined)
+    throw error
   }
 }
 

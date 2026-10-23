@@ -1,9 +1,9 @@
 import { AGENT_API_VERSION } from "@underleaf/contracts/agent/operations"
-import { CliInputError, COMMAND_PATHS, commandOptionGrammar, parseArguments } from "./arguments"
+import { CliInputError, COMMAND_PATHS, commandOptionGrammar, parseArguments, stripHelpOptions } from "./arguments"
 
 const OPTION_DETAILS: Readonly<Record<string, string>> = {
   target: "Explicit file:<path>, cloud:<profile>/<id>, or live:<connection>/<id> target.",
-  root: "Allowed local project directory; also selects the local creation/list scope.",
+  root: "Allowed local project directory; relative file targets and output paths resolve from here. Also selects local creation/list scope.",
   profile: "Named cloud account profile; selects the cloud creation/list scope.",
   json: "Write structured output to stdout; progress stays on stderr.",
   operations: "Path to a JSON file containing a native operation array. Inspect capabilities for operation schemas.",
@@ -25,16 +25,16 @@ const OPTION_DETAILS: Readonly<Record<string, string>> = {
 
 const EXAMPLES: Readonly<Record<string, readonly string[]>> = {
   "documents create": ['underleaf documents create --root ./project --title "Report" --json'],
-  "document read": ['underleaf document read --root ./project --target "file:./project/report.underleaf" --json'],
-  "document apply": ['underleaf document apply --root ./project --target "file:./project/report.underleaf" --operations ./operations.json --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
-  render: ['underleaf render --root ./project --target "file:./project/report.underleaf" --format pdf --out ./project/report.pdf --json'],
+  "document read": ['underleaf document read --root ./project --target "file:report.underleaf" --json'],
+  "document apply": ['underleaf document apply --root ./project --target "file:report.underleaf" --operations ./operations.json --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
+  render: ['underleaf render --root ./project --target "file:report.underleaf" --format pdf --out report.pdf --json'],
   "mcp serve": ['underleaf mcp serve --root ./project'],
 }
 
 /** Resolve complete commands and command groups without constructing a runtime. */
 export function cliHelp(argv: readonly string[]) {
   const paths = [...COMMAND_PATHS, ...COMMAND_PATHS.filter((parts) => parts.length > 1).map((parts) => parts.slice(0, -1)), []]
-  const parsed = parseArguments(argv.filter((word) => word !== "--help"), paths)
+  const parsed = parseArguments(stripHelpOptions(argv), paths)
   if (parsed.positional.length > 0) throw new CliInputError(`Unknown command '${[...parsed.command, ...parsed.positional].join(" ")}'.`)
   const command = parsed.command.join(" ")
   const options = commandOptionGrammar(command).map((option) => ({ ...option, description: OPTION_DETAILS[option.name] ?? `${option.name.replaceAll("-", " ")} option.` }))
