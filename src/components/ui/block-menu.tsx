@@ -21,6 +21,7 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -386,15 +387,16 @@ export function BlockMenu() {
         sideOffset={2}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <DropdownMenuLabel className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.16em]">
-          {selectedIds.length} block{selectedIds.length === 1 ? '' : 's'}
-        </DropdownMenuLabel>
-
-        <div className="rounded-lg bg-muted/35 p-0.5">
-          {primaryActions.map((action) => (
-            <BlockMenuItem key={action.label} action={action} />
-          ))}
-        </div>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.16em]">
+            {selectedIds.length} block{selectedIds.length === 1 ? '' : 's'}
+          </DropdownMenuLabel>
+          <div className="rounded-lg bg-muted/35 p-0.5">
+            {primaryActions.map((action) => (
+              <BlockMenuItem key={action.label} action={action} />
+            ))}
+          </div>
+        </DropdownMenuGroup>
 
         <DropdownMenuSeparator />
 

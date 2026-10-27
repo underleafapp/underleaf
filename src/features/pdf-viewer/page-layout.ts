@@ -18,6 +18,59 @@ export interface PdfWindowLayout {
   bottomOffset: number
 }
 
+export interface PdfScrollAnchor {
+  pageIndex: number
+  /** Position from the page top, expressed as a fraction of its height. */
+  pageOffset: number
+}
+
+function pageHeightAt(index: number, pageWidth: number, pageHeights: readonly number[]) {
+  const measured = pageHeights[index]
+  return measured && measured > 0 ? measured : pageWidth * PDF_PAGE_ASPECT_RATIO
+}
+
+/** Capture the page and within-page position at the top of the scroll viewport. */
+export function capturePdfScrollAnchor(
+  scrollTop: number,
+  numPages: number,
+  pageWidth: number,
+  pageHeights: readonly number[],
+): PdfScrollAnchor | null {
+  if (numPages <= 0 || pageWidth <= 0) return null
+
+  let pageTop = PDF_PAGE_PADDING
+  for (let pageIndex = 0; pageIndex < numPages; pageIndex += 1) {
+    const pageHeight = pageHeightAt(pageIndex, pageWidth, pageHeights)
+    if (scrollTop <= pageTop + pageHeight || pageIndex === numPages - 1) {
+      const pageOffset = Math.max(0, Math.min(1, (scrollTop - pageTop) / pageHeight))
+      return { pageIndex, pageOffset }
+    }
+    pageTop += pageHeight + PDF_PAGE_GAP
+  }
+
+  return null
+}
+
+/** Resolve a saved page anchor into the replacement PDF's scroll coordinates. */
+export function restorePdfScrollAnchor(
+  anchor: PdfScrollAnchor,
+  numPages: number,
+  pageWidth: number,
+  pageHeights: readonly number[],
+): number {
+  if (numPages <= 0 || pageWidth <= 0) return 0
+
+  const pageIndex = Math.max(0, Math.min(numPages - 1, Math.floor(anchor.pageIndex)))
+  let pageTop = PDF_PAGE_PADDING
+  for (let index = 0; index < pageIndex; index += 1) {
+    pageTop += pageHeightAt(index, pageWidth, pageHeights) + PDF_PAGE_GAP
+  }
+
+  const pageHeight = pageHeightAt(pageIndex, pageWidth, pageHeights)
+  const pageOffset = Math.max(0, Math.min(1, anchor.pageOffset))
+  return pageTop + pageHeight * pageOffset
+}
+
 export function computePdfWindowLayout(
   scrollTop: number,
   viewportHeight: number,
@@ -29,11 +82,6 @@ export function computePdfWindowLayout(
     return { start: 0, end: -1, topOffset: 0, bottomOffset: 0 }
   }
 
-  const heightAt = (index: number) => {
-    const measured = pageHeights[index]
-    return measured && measured > 0 ? measured : pageWidth * PDF_PAGE_ASPECT_RATIO
-  }
-
   // top[i] is the top edge of page i within the content column (excluding
   // the container's top padding). The total includes the gap after every
   // page except the last.
@@ -41,7 +89,7 @@ export function computePdfWindowLayout(
   const heights: number[] = new Array(numPages)
   let cursor = 0
   for (let index = 0; index < numPages; index += 1) {
-    heights[index] = heightAt(index)
+    heights[index] = pageHeightAt(index, pageWidth, pageHeights)
     top[index] = cursor
     cursor += heights[index] + (index < numPages - 1 ? PDF_PAGE_GAP : 0)
   }

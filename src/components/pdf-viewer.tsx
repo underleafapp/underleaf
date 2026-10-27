@@ -7,9 +7,12 @@ import { cn } from "@/lib/utils"
 import { logger } from "@/lib/client-logger"
 import { ensurePdfjsWorker } from "@/lib/pdfjs-setup"
 import {
+  capturePdfScrollAnchor,
   computePdfWindowLayout,
   PDF_PAGE_WINDOW_BUFFER,
   PDF_SMALL_DOCUMENT_PAGE_COUNT,
+  restorePdfScrollAnchor,
+  type PdfScrollAnchor,
 } from "@/features/pdf-viewer/page-layout"
 import { scaleFromPinch, scaleFromWheel } from "@/features/pdf-viewer/zoom-controller"
 import "react-pdf/dist/Page/AnnotationLayer.css"
@@ -49,6 +52,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
   const [spacerHeights, setSpacerHeights] = useState<{ top: number; bottom: number }>({ top: 0, bottom: 0 })
   const containerRef = useRef<HTMLDivElement>(null)
   const scrollPositionRef = useRef(0)
+  const scrollAnchorRef = useRef<PdfScrollAnchor | null>(null)
   const preservingScrollRef = useRef(false)
   const pendingScrollRestoreRef = useRef(false)
   const pinchRef = useRef<{ initialDist: number; initialScale: number } | null>(null)
@@ -106,6 +110,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
       const num = numPagesRef.current
       const pw = pageWidthRef.current
       if (!el || !num || !pw) return
+      scrollAnchorRef.current = capturePdfScrollAnchor(el.scrollTop, num, pw, pageHeightsRef.current)
       if (num <= PDF_SMALL_DOCUMENT_PAGE_COUNT) return
       const layout = computePdfWindowLayout(el.scrollTop, el.clientHeight, num, pw, pageHeightsRef.current)
       setWindowRange((prev) =>
@@ -122,8 +127,14 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     // document is still loading. Keep the last position captured from the
     // previous document until the replacement has enough layout to restore it.
     if (preservingScrollRef.current) return
-    if (containerRef.current) {
-      scrollPositionRef.current = containerRef.current.scrollTop
+    const el = containerRef.current
+    if (el) {
+      scrollPositionRef.current = el.scrollTop
+      const count = numPagesRef.current
+      const width = pageWidthRef.current
+      if (count && width && count <= PDF_SMALL_DOCUMENT_PAGE_COUNT) {
+        scrollAnchorRef.current = capturePdfScrollAnchor(el.scrollTop, count, width, pageHeightsRef.current)
+      }
     }
     scheduleLayout()
   }, [scheduleLayout])
@@ -162,19 +173,23 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     docLoadedRef.current = docLoaded
   }, [docLoaded])
 
-  // Restore only after the new document has enough layout to support the old
-  // offset. For virtualized PDFs, first move the rendered window and spacers
-  // around the saved offset; assigning scrollTop against the initial two-page
-  // window would be clamped back near the top by the browser.
+  // Restore only after the new document has enough layout to support the saved
+  // page anchor. For virtualized PDFs, first move the rendered window and
+  // spacers around that page before assigning scrollTop.
   useLayoutEffect(() => {
     if (!docLoaded || !pendingScrollRestoreRef.current || numPages === undefined) return
     const el = containerRef.current
     if (!el) return
 
+    const scrollAnchor = scrollAnchorRef.current
+    const targetScrollTop = scrollAnchor && pageWidth
+      ? restorePdfScrollAnchor(scrollAnchor, numPages, pageWidth, pageHeightsRef.current)
+      : scrollPositionRef.current
+
     if (numPages > PDF_SMALL_DOCUMENT_PAGE_COUNT) {
       if (!pageWidth || pageWidth <= 0) return
       const layout = computePdfWindowLayout(
-        scrollPositionRef.current,
+        targetScrollTop,
         el.clientHeight,
         numPages,
         pageWidth,
@@ -189,10 +204,13 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
       }
     }
 
-    el.scrollTop = scrollPositionRef.current
+    el.scrollTop = targetScrollTop
     // Shorter replacement PDFs can clamp the saved position to their end.
     // Keep the actual restored value for the next compile in that case.
     scrollPositionRef.current = el.scrollTop
+    if (pageWidth && pageWidth > 0) {
+      scrollAnchorRef.current = capturePdfScrollAnchor(el.scrollTop, numPages, pageWidth, pageHeightsRef.current)
+    }
     pendingScrollRestoreRef.current = false
     preservingScrollRef.current = false
     scheduleLayout()
@@ -265,7 +283,8 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     onPageCountChange?.(count)
     setDocLoaded(true)
     setLoadFailed(false)
-    pageHeightsRef.current = []
+    // Keep the previous document's measured page dimensions as layout hints;
+    // measurePage replaces them with fresh measurements as the new pages render.
     pageRefs.current = []
     pendingScrollRestoreRef.current = true
     setSpacerHeights({ top: 0, bottom: 0 })
