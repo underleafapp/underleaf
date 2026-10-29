@@ -13,8 +13,7 @@ export const DESKTOP_MENU_ACTION_CATALOG = [
 
   { id: "undo", label: "Undo", section: "edit", kind: "item" },
   { id: "redo", label: "Redo", section: "edit", kind: "item" },
-  { id: "version-history", label: "Version History", section: "edit", kind: "item", separatorBefore: true, beforeNativeRoles: "clipboard" },
-  { id: "start-selection", label: "Start Block Selection", section: "edit", kind: "item", separatorBefore: true },
+  { id: "start-selection", label: "Start Block Selection", section: "edit", kind: "item", separatorBefore: true, beforeNativeRoles: "clipboard" },
   { id: "select-all", label: "Select All Blocks", section: "edit", kind: "item" },
   { id: "deselect-all", label: "Deselect All Blocks", section: "edit", kind: "item" },
   { id: "delete-selected", label: "Delete Selected Blocks", section: "edit", kind: "item" },

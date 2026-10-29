@@ -47,7 +47,6 @@ const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then(
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
 const DocumentAvailabilityNotice = lazy(() => import('@/components/document-availability-notice').then((module) => ({ default: module.DocumentAvailabilityNotice })));
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
-const DocumentDiff = lazy(() => import('@/features/document-diff/document-diff').then((module) => ({ default: module.DocumentDiff })));
 
 /**
  * The primary Underleaf editing surface: a V2 UnderleafDocument hydrated into
@@ -281,14 +280,6 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
       return (
         <Suspense fallback={<WorkspaceLoading label="Loading PDF preview…" />}>
           <PdfLivePreview editor={editor} active={active} onShowEditor={() => showWorkspaceView('editor')} className="bg-transparent" sidebarSurface={panelId === 'right-sidebar'} />
-        </Suspense>
-      );
-    }
-
-    if (view === 'diff') {
-      return (
-        <Suspense fallback={<WorkspaceLoading label="Loading document diff…" />}>
-          <DocumentDiff editor={editor} documentId={document.id} filePath={document.filePath} active={active} />
         </Suspense>
       );
     }

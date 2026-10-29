@@ -35,7 +35,6 @@ const NATIVE_ACCELERATORS: Partial<Record<MenuAction, string>> = {
   "download-pdf": "CmdOrCtrl+Shift+Return",
   undo: "CmdOrCtrl+Z",
   redo: "CmdOrCtrl+Shift+Z",
-  "version-history": "CmdOrCtrl+Alt+Y",
   "start-selection": "CmdOrCtrl+Shift+A",
   "help-center": "CmdOrCtrl+/",
 }

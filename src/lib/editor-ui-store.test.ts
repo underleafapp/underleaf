@@ -42,15 +42,6 @@ describe("editor workspace state", () => {
     expect(right?.activeTab).toBe("preview")
   })
 
-  it("adds the diff view once to right-sidebar", () => {
-    useEditorUIStore.getState().addWorkspaceTab("right-sidebar", "diff")
-    useEditorUIStore.getState().addWorkspaceTab("right-sidebar", "diff")
-
-    const right = useEditorUIStore.getState().workspacePanels.find((p) => p.id === "right-sidebar")
-    expect(right?.tabs).toEqual(["preview", "diff"])
-    expect(right?.activeTab).toBe("diff")
-  })
-
   it("adds the blocks view to right-sidebar", () => {
     useEditorUIStore.getState().addWorkspaceTab("right-sidebar", "blocks")
 
@@ -106,6 +97,20 @@ describe("editor workspace state", () => {
     }, 13) as { workspacePanels: Array<{ tabs: string[]; activeTab: string }> }
 
     expect(migrated.workspacePanels.flatMap((panel) => panel.tabs)).not.toContain("agent")
+    for (const panel of migrated.workspacePanels) expect(panel.tabs).toContain(panel.activeTab)
+  })
+
+  it("drops the removed diff view from persisted layouts", () => {
+    const migrate = useEditorUIStore.persist.getOptions().migrate!
+    const migrated = migrate({
+      workspacePanels: [
+        { id: "left", tabs: ["blocks"], activeTab: "blocks" },
+        { id: "middle", tabs: ["editor", "diff"], activeTab: "diff" },
+        { id: "right-sidebar", tabs: ["preview"], activeTab: "preview" },
+      ],
+    }, 14) as { workspacePanels: Array<{ tabs: string[]; activeTab: string }> }
+
+    expect(migrated.workspacePanels.flatMap((panel) => panel.tabs)).not.toContain("diff")
     for (const panel of migrated.workspacePanels) expect(panel.tabs).toContain(panel.activeTab)
   })
 })

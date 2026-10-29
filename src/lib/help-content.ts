@@ -130,7 +130,6 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             { key: "Cmd+S", desc: "Save" },
             { key: "Cmd+Enter", desc: "Compile PDF" },
             { key: "Cmd+Shift+Enter", desc: "Compile and download PDF" },
-            { key: "Cmd+Alt+Y", desc: "Open version history" },
           ] },
         ],
       },
