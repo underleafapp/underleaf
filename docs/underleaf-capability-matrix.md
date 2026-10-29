@@ -8,10 +8,10 @@ CLI and the standalone stdio MCP server use `UnderleafAgentRuntime`. Native muta
 
 | Workflow | Website behavior | CLI surface | MCP surface | Target and access boundary |
 | --- | --- | --- | --- | --- |
-| Discover schemas, limits, fonts, formats | Registered native editor/plugin and export capabilities | `capabilities`, `schemas get`, `fonts list`, `presets list`, `formats list` | Discovery tools and capability resource | Offline; reports the adapters actually wired |
+| Discover schemas, limits, fonts, formats | Registered native editor/plugin and export capabilities | `capabilities`, `schemas get`, `fonts list`, `presets list`, `formats list` | `underleaf_read` discovery actions and capability resource | Offline; reports the adapters actually wired |
 | Find, create, rename, duplicate | Home/workspace and native document persistence | `documents list/get/create/rename/duplicate` | Document tools | Local project or explicitly selected cloud profile |
 | Star, trash, restore, delete | Existing metadata and lifecycle actions | `documents star/trash/restore/delete` | Document lifecycle tools | Local metadata journal or owned cloud document; guarded mutations |
-| Read native content | Plate's native V2 value | `document read` | `underleaf_document` (`read`), cloud document resource pages | Bounded content/range/ID reads; local/cloud; live adapter described below |
+| Read native content | Plate's native V2 value | `document read` | `underleaf_read` (`document_read`), cloud document resource pages | Bounded content/range/ID reads; local/cloud; live adapter described below |
 | Insert, replace, remove, reorder | Native Plate operations | `document apply` with atomic typed operations | `underleaf_apply` (`operations`) | Local/cloud; revision and operation ID required |
 | Rich text and links | Text leaves, native marks, link elements | `setText`, `setTextMarks`, `wrapTextInLink`, `unwrapLink` in a batch | Same batch schema | Nested element IDs and validated leaf paths |
 | Tables | Native rows, cells, headings, widths and styles | Cell-content, row/column operations and element properties | Same typed operations | Validated structure; merged-cell column edits rejected explicitly |

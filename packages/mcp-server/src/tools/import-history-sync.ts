@@ -64,10 +64,10 @@ export function registerImportHistorySyncTools(server: McpServer, runtime: Under
   const context = { runtime, actor: actorForMcp(runtime) }
 
   registerActionTool(server, context, "underleaf_import",
-    "Convert a local source file (markdown, docx, html, pdf, typ, images) into a reviewable native document, then commit it.", {
+    "Convert a local source file (markdown, docx, html, pdf, typ, images) into a reviewable native document: start or commit here; preview/read reviews via underleaf_read import_*.", {
       start: action({
         schema: IMPORT_PREVIEW_SCHEMA,
-        note: "durable conversion job; poll with underleaf_job",
+        note: "durable conversion job; poll with underleaf_read job_status",
         run: async ({ sourcePath, mimeType, target, destination }, { runtime: service }, signal) => {
           const request = await importRequest(projectRoot, { sourcePath, mimeType, target, destination }, signal)
           return service.imports.start(request, { signal })
@@ -103,7 +103,7 @@ export function registerImportHistorySyncTools(server: McpServer, runtime: Under
       }),
     })
 
-  registerActionTool(server, context, "underleaf_history", "Document snapshots: list, read, diff, create and restore.", {
+  registerActionTool(server, context, "underleaf_history", "Create or restore document snapshots (list, read, diff: underleaf_read history_*).", {
     list: action({
       schema: z.object({
         target: DOCUMENT_TARGET_SCHEMA,
@@ -151,7 +151,7 @@ export function registerImportHistorySyncTools(server: McpServer, runtime: Under
     }),
   })
 
-  registerActionTool(server, context, "underleaf_sync", "Synchronize a local project document with its cloud counterpart.", {
+  registerActionTool(server, context, "underleaf_sync", "Pull, push or resolve conflicts between a local project document and its cloud counterpart (state: underleaf_read sync_status).", {
     status: action({
       schema: z.object({ localTarget: SYNC_LOCAL_TARGET_SCHEMA, cloudTarget: SYNC_CLOUD_TARGET_SCHEMA.optional() }).strict(),
       readOnly: true,

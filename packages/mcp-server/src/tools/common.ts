@@ -34,11 +34,12 @@ export function registerMcpTool<Schema extends z.ZodType>(
   handler: (input: z.output<Schema>, context: McpToolContext, signal?: AbortSignal) => unknown | Promise<unknown>,
   annotations?: ToolAnnotations,
   advertisedSchema?: z.ZodType,
+  inputHint?: (input: unknown) => string | undefined,
 ): ReturnType<McpServer["registerTool"]> {
   const callback = async (input: unknown, extra: RequestHandlerExtra<ServerRequest, ServerNotification>): Promise<CallToolResult> => {
     try {
       const parsed = inputSchema.safeParse(input)
-      if (!parsed.success) throw new McpToolInputError(parsed.error.issues)
+      if (!parsed.success) throw new McpToolInputError(parsed.error.issues, inputHint?.(input))
       const result = await handler(parsed.data, context, extra.signal)
       return successResult(result)
     } catch (error) {
@@ -204,9 +205,9 @@ class McpResultTooLargeError extends Error {
 class McpToolInputError extends Error {
   readonly code = "INVALID_INPUT" as const
   readonly retryable = false
-  constructor(issues: readonly z.core.$ZodIssue[] = []) {
+  constructor(issues: readonly z.core.$ZodIssue[] = [], hint?: string) {
     const detail = issues.slice(0, 6).map((issue) => `${issue.path.length ? issue.path.join(".") : "(input)"}: ${issue.message}`).join("; ")
-    super(`The tool input does not match its schema${detail ? ` (${detail.slice(0, 800)})` : ""}.`)
+    super(`The tool input does not match its schema${detail ? ` (${detail.slice(0, 800)})` : ""}.${hint ? ` ${hint.slice(0, 600)}` : ""}`)
     this.name = "McpToolInputError"
   }
 }

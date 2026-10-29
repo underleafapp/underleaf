@@ -75,6 +75,13 @@ function toZod(entry: Compact, hint: string | undefined): z.ZodType {
   return hint ? schema.describe(hint) : schema
 }
 
+/** Enum values and literal constants must be discoverable from the description alone. */
+function signatureDetail(entry: Compact): string {
+  if (entry.kind === "enum" && entry.values.length <= 8) return `:${entry.values.join("|")}`
+  if (entry.kind === "const") return `=${JSON.stringify(entry.value)}`
+  return ""
+}
+
 function isOptional(schema: z.ZodType): boolean {
   return schema.safeParse(undefined).success
 }
@@ -85,23 +92,27 @@ interface FieldSummary {
   appearsIn: number
 }
 
-function buildAdvertisement(summary: string, actions: Readonly<Record<string, ActionDefinition>>) {
+export function buildAdvertisement(summary: string, actions: Readonly<Record<string, ActionDefinition>>) {
   const names = Object.keys(actions)
   const fields = new Map<string, FieldSummary>()
   const signatures: string[] = []
+  const bySignature = new Map<string, string>()
   for (const name of names) {
     const definition = actions[name]!
     const parts: string[] = []
     for (const [field, value] of Object.entries(definition.schema.shape as Record<string, z.ZodType>)) {
       const optional = isOptional(value)
-      parts.push(optional ? `${field}?` : field)
+      const summary = compact(value)
+      parts.push(`${field}${optional ? "?" : ""}${signatureDetail(summary)}`)
       const entry = fields.get(field) ?? { compacts: [], requiredIn: 0, appearsIn: 0 }
-      entry.compacts.push(compact(value))
+      entry.compacts.push(summary)
       entry.appearsIn += 1
       if (!optional) entry.requiredIn += 1
       fields.set(field, entry)
     }
-    signatures.push(`${name}{${parts.join(",")}}${definition.note ? ` (${definition.note})` : ""}`)
+    const signature = `${name}{${parts.join(",")}}`
+    bySignature.set(name, signature)
+    signatures.push(`${signature}${definition.note ? ` (${definition.note})` : ""}`)
   }
   const shape: Record<string, z.ZodType> = {
     action: z.enum(names as [string, ...string[]]).describe("Operation to perform; fields per action are listed in the tool description."),
@@ -116,7 +127,31 @@ function buildAdvertisement(summary: string, actions: Readonly<Record<string, Ac
   return {
     schema: z.looseObject(shape),
     description: `${summary} Actions: ${signatures.join(" ")}`,
+    signatures: bySignature,
   }
+}
+
+/** Read-only actions from every noun share one tool so approval prompts only guard mutations. */
+const readBuckets = new WeakMap<McpServer, Record<string, ActionDefinition>>()
+
+export interface ActionToolOptions {
+  /**
+   * Read-only actions are served by the shared read tool as `${readPrefix}_${action}`. Defaults to the
+   * tool name without its `underleaf_` prefix; an empty prefix keeps the bare action name.
+   */
+  readPrefix?: string
+}
+
+export const READ_TOOL_NAME = "underleaf_read"
+
+/** Register the single read-only tool collecting every action registered with `readOnly: true`. */
+export function registerReadTool(server: McpServer, context: McpToolContext): void {
+  const bucket = readBuckets.get(server)
+  if (!bucket || Object.keys(bucket).length === 0) return
+  registerActionTool(server, context, READ_TOOL_NAME,
+    "Read-only: never changes documents, settings or files. Discover capabilities, list and read documents, history, assets, templates, import reviews, jobs, sync and auth status. Mutations live in the other underleaf_* tools and need the revision returned by document_read.",
+    bucket, { split: false })
+  readBuckets.delete(server)
 }
 
 /** Register one tool whose `action` selects among strictly validated operations. */
@@ -125,8 +160,25 @@ export function registerActionTool(
   context: McpToolContext,
   name: string,
   summary: string,
-  actions: Readonly<Record<string, ActionDefinition>>,
+  allActions: Readonly<Record<string, ActionDefinition>>,
+  options: ActionToolOptions & { split?: boolean } = {},
 ): void {
+  let actions = allActions
+  if (options.split !== false) {
+    const prefix = options.readPrefix ?? name.replace(/^underleaf_/, "")
+    const bucket = readBuckets.get(server) ?? {}
+    const mutating: Record<string, ActionDefinition> = {}
+    for (const [key, definition] of Object.entries(allActions)) {
+      if (definition.readOnly === true) {
+        const readKey = prefix ? `${prefix}_${key}` : key
+        if (bucket[readKey]) throw new Error(`Duplicate read action ${readKey}`)
+        bucket[readKey] = definition
+      } else mutating[key] = definition
+    }
+    readBuckets.set(server, bucket)
+    if (Object.keys(mutating).length === 0) return
+    actions = mutating
+  }
   const names = Object.keys(actions)
   const variants = names.map((key) => (actions[key]!.schema as z.ZodObject).safeExtend({ action: z.literal(key) }))
   const union = z.discriminatedUnion("action", variants as unknown as [typeof variants[number], ...typeof variants])
@@ -152,6 +204,13 @@ export function registerActionTool(
     },
     { readOnlyHint: readOnly, destructiveHint: destructive, openWorldHint: false },
     advertisement.schema,
+    (input) => {
+      const selected = input !== null && typeof input === "object" ? (input as { action?: unknown }).action : undefined
+      if (typeof selected === "string" && advertisement.signatures.has(selected)) {
+        return `Fields for action ${selected}: ${advertisement.signatures.get(selected)} (name? = optional).`
+      }
+      return `Valid actions: ${names.join(", ")}.`
+    },
   )
 }
 

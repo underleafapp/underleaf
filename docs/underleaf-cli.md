@@ -50,23 +50,24 @@ The registered MCP server uses the bundled runtime and the selected project root
 
 ### MCP tools
 
-The MCP `tools/list` is kept under 8,000 estimated tokens (enforced by `packages/mcp-server/src/tool-budget.test.ts`). Each tool takes a required `action`; per-action fields are listed in the tool description and every call is validated strictly. Long guidance is served as resources: `underleaf://guide/operations` (workflow, targets, revisions, operation catalog) and `underleaf://guide/academic` (generated academic authoring profile).
+The MCP `tools/list` is kept under 8,000 estimated tokens (enforced by `packages/mcp-server/src/tool-budget.test.ts`). Each tool takes a required `action` (except `underleaf_render`); per-action fields (with enum values and literal constants) are listed in the tool description, every call is validated strictly, and a rejected call names the fields its action expects. Long guidance is served as resources: `underleaf://guide/operations` (workflow, targets, revisions, operation catalog) and `underleaf://guide/academic` (generated academic authoring profile).
 
-| Tool | Actions |
-|---|---|
-| `underleaf_describe` | `capabilities`, `operation`, `node_schema`, `fonts`, `formats`, `presets` |
-| `underleaf_document` | `list`, `create`, `read`, `link`, `publishing`, `variables`, `rename`, `duplicate`, `star`, `trash`, `restore`, `delete` |
-| `underleaf_apply` | `operations`, `set_publishing`, `set_variables`, `apply_preset`, `receipt` |
-| `underleaf_render` | start a render/export job (no action) |
-| `underleaf_job` | `status`, `wait`, `cancel` |
-| `underleaf_artifact` | `read`, `export` |
-| `underleaf_asset` | `list`, `read`, `add`, `replace`, `remove` |
-| `underleaf_history` | `list`, `read`, `diff`, `snapshot`, `restore` |
-| `underleaf_template` | `list`, `read`, `save`, `apply`, `publish`, `delete`, `upvote` |
-| `underleaf_import` | `start`, `preview`, `read`, `commit` |
-| `underleaf_sync` | `status`, `pull`, `push`, `resolve` |
-| `underleaf_auth` | `profiles`, `status`, `begin`, `complete`, `cancel`, `logout`, `set_default_profile` |
-| `underleaf_account` | `overview` |
+| Tool | Kind | Actions |
+|---|---|---|
+| `underleaf_read` | read-only (`readOnlyHint`) | `capabilities`, `operation`, `node_schema`, `fonts`, `formats`, `presets`, `account_overview`, `document_list`, `document_read`, `document_link`, `document_publishing`, `document_variables`, `receipt`, `asset_list`, `history_list`, `history_read`, `history_diff`, `template_list`, `template_read`, `import_preview`, `import_read`, `job_status`, `job_wait`, `artifact_read`, `sync_status`, `auth_profiles`, `auth_status` |
+| `underleaf_document` | mutating | `create`, `rename`, `duplicate`, `star`, `trash`, `restore`, `delete` |
+| `underleaf_apply` | mutating | `operations`, `set_publishing`, `set_variables`, `apply_preset` |
+| `underleaf_render` | mutating (starts a job) | start a render/export job (no action) |
+| `underleaf_job` | mutating | `cancel` |
+| `underleaf_artifact` | mutating (writes a file) | `export` |
+| `underleaf_asset` | mutating | `read` (saves bytes to a file), `add`, `replace`, `remove` |
+| `underleaf_history` | mutating | `snapshot`, `restore` |
+| `underleaf_template` | mutating | `save`, `apply`, `publish`, `delete`, `upvote` |
+| `underleaf_import` | mutating | `start`, `commit` |
+| `underleaf_sync` | mutating | `pull`, `push`, `resolve` |
+| `underleaf_auth` | mutating | `begin`, `complete`, `cancel`, `logout`, `set_default_profile` |
+
+Every read-only action lives in `underleaf_read`, so clients that prompt on mutating tools never prompt for reads. Mutating tools are marked `destructiveHint` when any of their actions deletes, overwrites or revokes.
 
 With the live browser bridge enabled, `listUnderleafTabs`, `selectUnderleafTab` and the editor's own live tools are added on top.
 

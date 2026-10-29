@@ -23,7 +23,7 @@ export function registerAssetTools(server: McpServer, runtime: UnderleafAgentRun
   const context = { runtime, actor: actorForMcp(runtime) }
 
   registerActionTool(server, context, "underleaf_asset",
-    "Manage a document's image, drawing and media assets; file paths must stay inside the project root.", {
+    "Save, add, replace and remove a document's image, drawing and media assets; file paths stay inside the project root (list: underleaf_read asset_list).", {
       list: action({
         schema: z.object({
           ...TARGET,

@@ -27,7 +27,7 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
   const context = { runtime, actor: actorForMcp(runtime) }
 
   registerActionTool(server, context, "underleaf_document",
-    "Find, read and manage whole documents (cloud profile or local file). Mutations need expectedRevision from a prior read; guide: underleaf://guide/operations.", {
+    "Create, rename, duplicate, star, trash, restore and delete whole documents (cloud profile or local file). Mutations need expectedRevision from underleaf_read document_read; guide: underleaf://guide/operations.", {
       list: action({
         schema: z.object({
           scope: COLLECTION_TARGET_SCHEMA,
@@ -126,7 +126,7 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
 
   const operationShape = OPERATION_ENVELOPE_SCHEMA
   registerActionTool(server, context, "underleaf_apply",
-    "Atomically change document content and settings with revision-checked native operations (catalog: underleaf://guide/operations, underleaf://guide/academic).", {
+    "Atomically change document content and settings with revision-checked native operations (catalog: underleaf://guide/operations, underleaf://guide/academic). Retry check: underleaf_read receipt.", {
       operations: action({
         schema: operationShape,
         destructive: true,
@@ -164,5 +164,5 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
         note: "look up a mutation result before retrying an uncertain operationId",
         run: ({ target, operationId }, { runtime: service }, signal) => service.operations.receipt({ target, operationId }, signal),
       }),
-    })
+    }, { readPrefix: "" })
 }
