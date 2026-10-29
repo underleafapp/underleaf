@@ -17,6 +17,7 @@ import { BaseTableKit } from "@/components/editor/plugins/table-base-kit"
 import { BaseTocKit } from "@/components/editor/plugins/toc-base-kit"
 import { BaseToggleKit } from "@/components/editor/plugins/toggle-base-kit"
 import { BasePageBreakKit } from "@/components/editor/plugins/page-break-base-kit"
+import { BaseReferencesKit } from "@/editor/features/references/static"
 
 import { STATIC_CUSTOM_NODE_REGISTRY } from "./document/static-node-registry"
 import {
@@ -50,6 +51,7 @@ const staticFeatureBindings: SurfaceFeaturePluginBindings = {
   "line-height": BaseLineHeightKit,
   markdown: MarkdownKit,
   footnote: BaseFootnoteKit,
+  references: BaseReferencesKit,
 }
 
 /** Static feature registrations in descriptor-defined order. */

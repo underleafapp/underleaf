@@ -4,16 +4,18 @@ import type { ImageNode } from "./node-types"
 import type { TypstRenderContext } from "./types"
 import { typstWriter } from "./typst-writer"
 import { getContentArea } from "./settings"
+import { referenceLabel } from "./render-references"
 
-function renderFigureImage(path: string, width: string, caption: string, align: unknown, ctx: TypstRenderContext): string {
+function renderFigureImage(path: string, width: string, caption: string, align: unknown, ctx: TypstRenderContext, label = ""): string {
   const publishing = ctx.options.publishing
   const area = getContentArea({ ...publishing, paperSize: publishing?.paperSize?.toLowerCase() })
   const maximum = Math.max(1, area.height - (caption ? 20 : 5))
   // Relative image widths must be measured inside the actual layout width.
   // Measuring in Typst's default infinite space misses oversized SVGs.
   const image = `#context layout(size => { let pic = image("${typstWriter.mediaPath(path)}", width: ${width}); if measure(pic, width: size.width).height > ${maximum}mm { image("${typstWriter.mediaPath(path)}", width: ${width}, height: ${maximum}mm, fit: "contain") } else { pic } })`
-  const body = caption
-    ? `#figure(\n  ${image.slice(1)},\n  caption: [${caption}],\n  supplement: [Figure],\n)`
+  // A referenced image must be a numbered figure even without a caption.
+  const body = caption || label
+    ? `#figure(\n  ${image.slice(1)},\n${caption ? `  caption: [${caption}],\n` : ""}  supplement: [Figure],\n)${label}`
     : image
   return alignContent(body, align)
 }
@@ -28,7 +30,7 @@ export function renderImage(node: TElement, ctx: TypstRenderContext): string {
   const path = asset ? `/images/${asset.id}.${asset.ext}` : safeUrl
   if (!path) return visibleFallback(node, ctx, "Image unavailable")
   if (hasConfiguredValue(record.width) && typstWriter.length(record.width) === "100%") addDiagnostic(ctx, "Invalid image width was ignored.")
-  return renderFigureImage(path, typstWriter.length(typeof record.width === 'number' ? `${record.width * 0.75}pt` : record.width), captionText(record.caption, ctx), record.align, ctx)
+  return renderFigureImage(path, typstWriter.length(typeof record.width === 'number' ? `${record.width * 0.75}pt` : record.width), captionText(record.caption, ctx), record.align, ctx, referenceLabel(node, ctx))
 }
 
 export function renderPreparedImage(node: TElement, ctx: TypstRenderContext, kind: string): string {
@@ -37,7 +39,7 @@ export function renderPreparedImage(node: TElement, ctx: TypstRenderContext, kin
   const asset = nodeId ? ctx.assets?.get(nodeId) : undefined
   if (asset) {
     if (hasConfiguredValue(record.width) && typstWriter.length(record.width) === "100%") addDiagnostic(ctx, `Invalid ${kind.toLowerCase()} width was ignored.`)
-    return renderFigureImage(`/images/${asset.id}.${asset.ext}`, typstWriter.length(typeof record.width === 'number' ? `${record.width * 0.75}pt` : record.width), captionText(record.caption, ctx), record.align, ctx)
+    return renderFigureImage(`/images/${asset.id}.${asset.ext}`, typstWriter.length(typeof record.width === 'number' ? `${record.width * 0.75}pt` : record.width), captionText(record.caption, ctx), record.align, ctx, referenceLabel(node, ctx))
   }
   const source = typeof record.source === "string" ? record.source.trim() : ""
   if (kind === "Mermaid" && source) {

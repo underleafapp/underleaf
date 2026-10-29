@@ -32,7 +32,6 @@ export const EDITOR_FEATURE_DESCRIPTORS = Object.freeze([
   { id: "custom:mermaid" },
   { id: "custom:drawing" },
   { id: "custom:barchart" },
-  { id: "custom:invoice_lines" },
   { id: "basic-marks" },
   { id: "font" },
   { id: "list" },
@@ -48,6 +47,7 @@ export const EDITOR_FEATURE_DESCRIPTORS = Object.freeze([
   // Markdown parser on the interactive surface duplicates that ownership.
   { id: "markdown", staticOnly: true },
   { id: "footnote" },
+  { id: "references" },
   { id: "floating-toolbar", interactiveOnly: true },
 ] as const satisfies readonly EditorFeatureDescriptor[])
 

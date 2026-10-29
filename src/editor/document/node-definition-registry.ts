@@ -88,7 +88,6 @@ const NODE_PLUGIN_BINDINGS: NodePluginMap = {
   mermaid: { feature: "custom:mermaid", interactive: "MermaidPlugin", static: "BaseMermaidPlugin" },
   drawing: { feature: "custom:drawing", interactive: "DrawingPlugin", static: "BaseDrawingPlugin" },
   barchart: { feature: "custom:barchart", interactive: "ChartPlugin", static: "BaseChartPlugin" },
-  invoice_lines: { feature: "custom:invoice_lines", interactive: "InvoiceLinesPlugin", static: "BaseInvoiceLinesPlugin" },
   toggle: { feature: "toggle", interactive: "TogglePlugin", static: "BaseTogglePlugin" },
   column_group: { feature: "column", interactive: "ColumnPlugin", static: "BaseColumnPlugin" },
   column: { feature: "column", interactive: "ColumnItemPlugin", static: "BaseColumnItemPlugin" },
@@ -100,6 +99,9 @@ const NODE_PLUGIN_BINDINGS: NodePluginMap = {
   lic: { feature: "list", interactive: "ListPlugin", static: "BaseListPlugin" },
   a: { feature: "link", interactive: "LinkPlugin", static: "BaseLinkPlugin" },
   date: { feature: "date", interactive: "DatePlugin", static: "BaseDatePlugin" },
+  ref: { feature: "references", interactive: "RefPlugin", static: "BaseRefPlugin" },
+  cite: { feature: "references", interactive: "CitePlugin", static: "BaseCitePlugin" },
+  bibliography: { feature: "references", interactive: "BibliographyPlugin", static: "BaseBibliographyPlugin" },
 }
 
 const TYPST_NODE_TYPES = new Set<string>([

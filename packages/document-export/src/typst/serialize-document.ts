@@ -5,6 +5,9 @@ import { renderCover } from "./cover-styles"
 import { applyBlockFont } from "./settings"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "../variables"
 import type { VariableDefinition } from "@underleaf/document-core/schema"
+import { buildReferenceIndex, referenceIssues } from "@underleaf/document-core/references"
+import { LAYOUT_PROBE_PREAMBLE } from "./layout-probes"
+import { EQUATION_REF_PREAMBLE } from "./render-references"
 
 type CoverPageConfig = {
   title?: string
@@ -112,6 +115,11 @@ function renderPageSetup(title: string, options: TypstSerializeOptions): string 
   settings.push(`#set par(leading: ${lineSpacing}em)`)
   if (pub.justify === true) settings.push(`#set par(justify: true)`)
   settings.push(`#set heading(numbering: ${headingNumberingValue(pub.headingNumbering as TypstHeadingNumbering | undefined)})`)
+  if (pub.equationNumbering !== false) settings.push(`#set math.equation(numbering: "(1)")`)
+  // Academic convention: table captions sit above the table, figure captions below.
+  settings.push(`#show figure.where(kind: table): set figure.caption(position: top)`)
+  settings.push(EQUATION_REF_PREAMBLE)
+  settings.push(LAYOUT_PROBE_PREAMBLE)
 
   if (accentColor && accentColor !== "#000000") {
     settings.push(`#show heading: set text(fill: rgb("${accentColor}"))`)
@@ -189,6 +197,10 @@ export function plateToTypst(
     assets: options.assets ?? new Map(),
     variableContext: context,
     services: typstRenderServices,
+    references: buildReferenceIndex(value),
+  }
+  for (const issue of referenceIssues(value)) {
+    renderContext.diagnostics.push({ severity: issue.severity, phase: "validation", message: issue.message, ...(issue.blockId ? { blockId: issue.blockId } : {}) })
   }
 
   const definitions = collectFootnoteNodes(value)

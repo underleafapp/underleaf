@@ -24,7 +24,7 @@ export const TYPST_BLOCK_CONTRACT = {
   media: ["img", "video", "audio", "file", "media_embed", "placeholder"],
   diagrams: ["mermaid", "drawing"],
   chart: ["barchart"],
-  invoice: ["invoice_lines"],
+  references: ["bibliography", "ref", "cite"],
   toggle: ["toggle"],
   columns: ["column_group", "column"],
   footnotes: ["footnoteDefinition", "footnoteReference", "footnoteInput", "footnote"],
@@ -40,6 +40,7 @@ export const TYPST_INLINE_CONTRACT = {
   date: ["date"],
   math: ["inline_equation"],
   footnotes: ["footnote", "footnoteReference", "footnoteInput"],
+  references: ["ref", "cite"],
 } as const
 
 export const TYPST_INLINE_TYPES = Object.values(TYPST_INLINE_CONTRACT).flat()

@@ -10,7 +10,8 @@ import { typstWriter } from "./typst-writer"
  *   on one page; different pages mean it split
  *
  * Query them with `<underleaf-layout-probe>` and pass the values to
- * `layoutProbeDiagnostics`.
+ * `layoutProbeDiagnostics`. Probes are emitted from the content a block
+ * renders, so labels and numbering on that content are unaffected.
  */
 export const LAYOUT_PROBE_LABEL = "underleaf-layout-probe"
 export const LAYOUT_PROBE_SELECTOR = `<${LAYOUT_PROBE_LABEL}>`
@@ -22,17 +23,19 @@ export interface LayoutProbe {
 }
 
 /**
- * Block-scoped Typst helpers: `ul-probe(marker)` emits a marker, `ul-fit`
- * reports content wider than its cell, and `ul-min-width` reports a region
- * narrower than `minWidth`.
+ * Document-level Typst helpers, defined once in the preamble:
+ * `ul-probe(block, marker)` emits a marker, and `ul-check-width` reports
+ * content wider than the space it gets (minus `reserve`, e.g. for an
+ * equation number). Both render nothing visible.
  */
-export function layoutProbeHelpers(blockId: string | undefined, minWidth: string): string[] {
-  const id = typstWriter.string(blockId ?? "")
-  return [
-    `  #let ul-probe(marker) = context [#metadata((block: "${id}", marker: marker, page: here().page())) ${LAYOUT_PROBE_SELECTOR}]`,
-    `  #let ul-fit(part, body) = layout(size => { if measure(body).width > size.width + 0.5pt { ul-probe("overflow:" + part) }; body })`,
-    `  #let ul-min-width(part, body) = layout(size => { if size.width < ${minWidth} { ul-probe("overflow:" + part) }; body })`,
-  ]
+export const LAYOUT_PROBE_PREAMBLE = [
+  `#let ul-probe(block, marker) = context [#metadata((block: block, marker: marker, page: here().page())) ${LAYOUT_PROBE_SELECTOR}]`,
+  `#let ul-check-width(block, part, body, reserve: 0pt) = layout(size => if measure(body).width > size.width - reserve.to-absolute() + 0.5pt { ul-probe(block, "overflow:" + part) })`,
+].join("\n")
+
+/** Emit a width check for `body` (Typst content) owned by `blockId`. */
+export function widthCheck(blockId: string, part: string, body: string, reserve?: string): string {
+  return `#ul-check-width("${typstWriter.string(blockId)}", "${typstWriter.string(part)}", ${body}${reserve ? `, reserve: ${reserve}` : ""})`
 }
 
 export function isLayoutProbe(value: unknown): value is LayoutProbe {

@@ -100,6 +100,10 @@ const insertBlockMap: Record<
     editor.getTransforms(TablePlugin).insert.table({}, { select: true }),
   [KEYS.toc]: (editor) => insertToc(editor, { select: true }),
   [KEYS.video]: (editor) => insertVideoPlaceholder(editor, { select: true }),
+  bibliography: (editor) => {
+    const node = { type: 'bibliography', style: 'ieee', entries: [], children: [{ text: '' }] };
+    insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
+  },
   pagebreak: (editor) => {
     const node = { type: 'pagebreak', children: [{ text: '' }] };
     insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
@@ -112,9 +116,6 @@ const insertBlockMap: Record<
   },
   barchart: (editor) => {
     insertCustomNode(editor, 'barchart');
-  },
-  invoice_lines: (editor) => {
-    insertCustomNode(editor, 'invoice_lines');
   },
 };
 

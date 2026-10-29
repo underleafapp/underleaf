@@ -4,6 +4,7 @@ import { serializeInline } from "./serialize-text"
 import type { TableNode } from "./node-types"
 import type { TypstRenderContext } from "./types"
 import { typstWriter } from "./typst-writer"
+import { referenceLabel } from "./render-references"
 
 function tableCellContent(cell: TElement, ctx: TypstRenderContext): string {
   return ctx.services ? ctx.services.serializeBlockChildren(cell, ctx) : serializeInline(cell.children, ctx)
@@ -107,5 +108,8 @@ export function renderTable(node: TElement, ctx: TypstRenderContext): string {
   ${cellStrings.join(",\n  ")}
 )`
   const caption = captionText(record.caption, ctx)
-  return caption ? `#figure(\n  ${table.slice(1).replace(/\n/g, "\n  ")},\n  caption: [${caption}],\n  supplement: [Table],\n)` : table
+  // A referenced table must be a numbered figure even without a caption.
+  const label = referenceLabel(node, ctx)
+  if (!caption && !label) return table
+  return `#figure(\n  ${table.slice(1).replace(/\n/g, "\n  ")},\n${caption ? `  caption: [${caption}],\n` : ""}  supplement: [Table],\n)${label}`
 }

@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
-import { INVOICE_LINES_EXAMPLE, INVOICE_LINES_NODE_DATA_SCHEMA } from "./invoice-lines"
+import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITE_NODE_DATA_SCHEMA, REF_NODE_DATA_SCHEMA } from "./references"
 
 /** Runtime-neutral native V2 document schema and validation helpers. */
 export const CURRENT_DOCUMENT_VERSION = 2 as const
@@ -25,6 +25,8 @@ export const PUBLISHING_SCHEMA = z.object({
   lineSpacing: z.number().positive().optional(),
   justify: z.boolean().optional(),
   headingNumbering: z.enum(["1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"]).optional(),
+  /** Display equations are numbered (1), (2), … unless this is false. */
+  equationNumbering: z.boolean().optional(),
   coverPage: z.record(z.string(), z.unknown()).optional(),
 }).passthrough()
 export type PublishingSettings = z.infer<typeof PUBLISHING_SCHEMA>
@@ -34,8 +36,9 @@ export const CANONICAL_ELEMENT_TYPES = [
   "code_block", "code_line", "code_syntax", "table", "tr", "td", "th",
   "table_row", "table_cell", "table_header_cell", "equation", "inline_equation",
   "callout", "toc", "img", "video", "audio", "file", "media_embed", "placeholder",
-  "mermaid", "drawing", "barchart", "invoice_lines", "toggle", "column_group", "column",
+  "mermaid", "drawing", "barchart", "toggle", "column_group", "column",
   "footnoteDefinition", "footnoteReference", "footnoteInput", "footnote", "li", "lic", "a", "date",
+  "ref", "cite", "bibliography",
 ] as const
 export const ELEMENT_TYPE_SCHEMA = z.enum(CANONICAL_ELEMENT_TYPES)
 
@@ -79,13 +82,15 @@ export const CUSTOM_NODE_DATA_SCHEMAS: Record<string, z.ZodType<unknown>> = {
   drawing: DRAWING_NODE_DATA_SCHEMA,
   mermaid: MERMAID_NODE_DATA_SCHEMA,
   barchart: BARCHART_NODE_DATA_SCHEMA,
-  invoice_lines: INVOICE_LINES_NODE_DATA_SCHEMA,
 }
 
 export const NODE_SPECIFIC_SCHEMAS: Record<string, z.ZodType<unknown>> = {
   ...CUSTOM_NODE_DATA_SCHEMAS,
   equation: EQUATION_NODE_DATA_SCHEMA,
   inline_equation: EQUATION_NODE_DATA_SCHEMA,
+  ref: REF_NODE_DATA_SCHEMA,
+  cite: CITE_NODE_DATA_SCHEMA,
+  bibliography: BIBLIOGRAPHY_NODE_DATA_SCHEMA,
 }
 
 interface PathNode {
@@ -235,12 +240,14 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
   mermaid: { source: PROPERTY_SHORT_STRING_SCHEMA, theme: z.enum(["default", "neutral", "forest", "dark"]), caption: PROPERTY_CAPTION_SCHEMA },
   drawing: { strokes: DRAWING_NODE_DATA_SCHEMA.shape.strokes, caption: PROPERTY_CAPTION_SCHEMA },
   barchart: { title: PROPERTY_SHORT_STRING_SCHEMA, labels: BARCHART_NODE_DATA_SCHEMA.shape.labels, datasets: BARCHART_NODE_DATA_SCHEMA.shape.datasets, caption: PROPERTY_CAPTION_SCHEMA },
-  invoice_lines: { title: INVOICE_LINES_NODE_DATA_SCHEMA.shape.title.unwrap(), currency: INVOICE_LINES_NODE_DATA_SCHEMA.shape.currency, items: INVOICE_LINES_NODE_DATA_SCHEMA.shape.items, taxRate: INVOICE_LINES_NODE_DATA_SCHEMA.shape.taxRate.unwrap(), taxLabel: INVOICE_LINES_NODE_DATA_SCHEMA.shape.taxLabel.unwrap(), discount: INVOICE_LINES_NODE_DATA_SCHEMA.shape.discount.unwrap() },
   column: { width: PROPERTY_WIDTH_SCHEMA },
   footnoteDefinition: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
   footnoteReference: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
   footnoteInput: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
   footnote: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
+  ref: { target: REF_NODE_DATA_SCHEMA.shape.target, form: REF_NODE_DATA_SCHEMA.shape.form.unwrap() },
+  cite: { keys: CITE_NODE_DATA_SCHEMA.shape.keys, locator: CITE_NODE_DATA_SCHEMA.shape.locator.unwrap(), form: CITE_NODE_DATA_SCHEMA.shape.form.unwrap() },
+  bibliography: { entries: BIBLIOGRAPHY_NODE_DATA_SCHEMA.shape.entries, style: BIBLIOGRAPHY_NODE_DATA_SCHEMA.shape.style.unwrap(), title: BIBLIOGRAPHY_NODE_DATA_SCHEMA.shape.title.unwrap() },
 })
 
 export interface NativeElementSchemaDescription {
@@ -268,7 +275,13 @@ export function nativeElementSchemaDescription(type: string): NativeElementSchem
   if (type === "mermaid") example.source = "graph TD\n  A --> B"
   if (type === "drawing") example.strokes = []
   if (type === "barchart") { example.labels = []; example.datasets = [] }
-  if (type === "invoice_lines") { example.currency = INVOICE_LINES_EXAMPLE.currency; example.items = INVOICE_LINES_EXAMPLE.items.map((item) => ({ ...item })) }
+  if (type === "ref") { example.target = "figure-node-id"; example.children = [{ text: "" }] }
+  if (type === "cite") { example.keys = ["smith2020"]; example.children = [{ text: "" }] }
+  if (type === "bibliography") {
+    example.entries = [{ key: "smith2020", type: "article", title: "A study of things", authors: ["Smith, Jane", "Doe, John"], year: 2020, venue: "Journal of Things", volume: "3", pages: "1-10", doi: "10.1000/xyz123" }]
+    example.style = "ieee"
+    example.children = [{ text: "" }]
+  }
   const optionalProperties = Object.fromEntries(Object.entries(properties).map(([key, schema]) => [key, schema.optional()]))
   return {
     schema: z.toJSONSchema(nodeSchema),

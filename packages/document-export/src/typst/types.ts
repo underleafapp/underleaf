@@ -1,4 +1,5 @@
 import type { TElement, TText, Value } from "platejs"
+import type { ReferenceIndex } from "@underleaf/document-core/references"
 import type { VariableContext } from "../variables"
 
 export type { TElement, TText, Value }
@@ -30,6 +31,8 @@ export interface TypstSerializeOptions {
     justify?: boolean
     /** Omitted means headings are unnumbered; set a style to opt in. */
     headingNumbering?: TypstHeadingNumbering
+    /** Display equations are numbered unless this is false. */
+    equationNumbering?: boolean
     [key: string]: unknown
   }
   /** {{key}} substitutions applied to text leaves before escaping. */
@@ -67,6 +70,8 @@ export interface TypstRenderContext {
   variableContext?: VariableContext
   inContainer?: boolean
   inColumns?: boolean
+  /** Resolved refs and citations; absent when serializing a fragment. */
+  references?: ReferenceIndex
   /** Recursive services are injected by the central renderer dispatcher. */
   services?: TypstRenderServices
 }

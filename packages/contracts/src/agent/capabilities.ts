@@ -32,6 +32,13 @@ export const CAPABILITY_MANIFEST_SCHEMA = z.object({
     maxReadBytes: z.number().int().positive(),
     maxReadItems: z.number().int().positive(),
   }).strict(),
+  /** Recommended block set for a kind of document, e.g. academic papers. */
+  authoring: z.object({
+    profile: z.literal("academic"),
+    blocks: z.array(z.object({ type: z.string().min(1).max(64), use: z.string().min(1).max(500) }).strict()).max(100),
+    avoid: z.array(z.string().min(1).max(64)).max(100),
+    guidance: z.array(z.string().min(1).max(500)).max(50),
+  }).strict().optional(),
 }).strict()
 
 export type CapabilityManifest = z.infer<typeof CAPABILITY_MANIFEST_SCHEMA>
