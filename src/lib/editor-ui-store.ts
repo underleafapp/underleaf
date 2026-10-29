@@ -2,7 +2,7 @@ import { create } from "zustand"
 import { persist } from "zustand/middleware"
 
 /** A view is content that can appear in exactly one workspace panel. */
-export type WorkspaceView = "editor" | "preview" | "diff" | "agent" | "blocks"
+export type WorkspaceView = "editor" | "preview" | "diff" | "blocks"
 
 export interface WorkspacePanel {
   id: string
@@ -12,7 +12,7 @@ export interface WorkspacePanel {
 
 export const DEFAULT_WORKSPACE_PANELS: readonly WorkspacePanel[] = [
   { id: "left", tabs: ["blocks"], activeTab: "blocks" },
-  { id: "middle", tabs: ["editor", "agent"], activeTab: "editor" },
+  { id: "middle", tabs: ["editor"], activeTab: "editor" },
   { id: "right-sidebar", tabs: ["preview"], activeTab: "preview" },
 ]
 
@@ -33,7 +33,7 @@ export interface EditorUIState {
 }
 
 function isWorkspaceView(value: unknown): value is WorkspaceView {
-  return value === "editor" || value === "preview" || value === "diff" || value === "agent" || value === "blocks"
+  return value === "editor" || value === "preview" || value === "diff" || value === "blocks"
 }
 
 function copyDefaultWorkspace(): WorkspacePanel[] {
@@ -63,7 +63,7 @@ function normalizeWorkspacePanels(value: unknown): WorkspacePanel[] | null {
     rawPanels.push({
       id: panelId,
       tabs,
-      activeTab: isWorkspaceView(panel.activeTab) && tabs.includes(panel.activeTab) ? panel.activeTab : (tabs[0] ?? ("agent" as WorkspaceView)),
+      activeTab: isWorkspaceView(panel.activeTab) && tabs.includes(panel.activeTab) ? panel.activeTab : (tabs[0] ?? ("editor" as WorkspaceView)),
     })
   }
 
@@ -85,7 +85,7 @@ function normalizeWorkspacePanels(value: unknown): WorkspacePanel[] | null {
   }
 
   if (!middlePanel) {
-    const defaultMiddleTabs: WorkspaceView[] = (["editor", "agent"] as WorkspaceView[]).filter((t) => !usedViews.has(t) && !leftPanel!.tabs.includes(t))
+    const defaultMiddleTabs: WorkspaceView[] = (["editor"] as WorkspaceView[]).filter((t) => !usedViews.has(t) && !leftPanel!.tabs.includes(t))
     middlePanel = {
       id: "middle",
       tabs: defaultMiddleTabs,
@@ -95,9 +95,6 @@ function normalizeWorkspacePanels(value: unknown): WorkspacePanel[] | null {
   if (middlePanel.tabs.length === 0 && !leftPanel?.tabs.includes("editor") && !rightPanel?.tabs.includes("editor")) {
     middlePanel.tabs = ["editor"]
     middlePanel.activeTab = "editor"
-  }
-  if (!leftPanel.tabs.includes("agent") && !middlePanel.tabs.includes("agent") && !rightPanel?.tabs.includes("agent")) {
-    middlePanel.tabs = [...middlePanel.tabs, "agent"]
   }
 
   if (!rightPanel) {
@@ -208,7 +205,7 @@ export const useEditorUIStore = create<EditorUIState>()(
     }),
     {
       name: "editor-ui",
-      version: 13,
+      version: 14,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<EditorUIState>
         const panels = normalizeWorkspacePanels(state.workspacePanels)

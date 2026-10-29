@@ -5,7 +5,6 @@ import { access, lstat, readFile, stat } from "node:fs/promises"
 import { constants } from "node:fs"
 import { z } from "zod"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
-import type { AiServicePort } from "@underleaf/application-core/runtime-workflows"
 import { createDocumentOperationService } from "@underleaf/application-core/operations"
 import { createDocumentLifecycleService } from "@underleaf/application-core/lifecycle"
 import { createBoundedDocumentReader } from "@underleaf/application-core/read"
@@ -26,7 +25,6 @@ import { captureDocumentAssets } from "./assets/capture"
 import { TemplateService } from "./templates/service"
 import { HistoryService } from "./history/service"
 import { SyncService } from "./sync/service"
-import { createNodeAiService } from "./ai/service"
 import { FileImportReviewStore } from "./import/review-store"
 import { createImportCommit } from "./import/commit"
 import { FileJobStore, JobManager } from "./jobs/store"
@@ -48,7 +46,6 @@ export interface NodeRuntimeOptions {
   fontDirectory?: string
   chromiumExecutablePath?: string
   auth?: AuthService
-  ai?: AiServicePort
 }
 export interface NodeRuntime extends UnderleafAgentRuntime { close(): Promise<void> }
 
@@ -212,9 +209,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     if (read.kind !== "found") throw new RuntimeError("TARGET_NOT_FOUND", "The selected document does not exist.")
     return read.snapshot
   }
-  let renderer: Promise<import("./render/service").NodeRenderService> | undefined
   let importer: Promise<import("./import/service").NodeImportService> | undefined
-  const renderService = () => renderer ??= (async () => (await import("./render/service")).createNodeRenderService({ fontDirectory: await fontDirectory(options.fontDirectory), chromiumExecutablePath: await getChromium() }))()
   const principalId: NonNullable<import("./import/service").NodeImportServiceOptions["principalId"]> = async scope => {
     const profile = scope.target?.kind === "cloud" ? scope.target.profile : scope.destination?.kind === "cloud" ? scope.destination.profile : undefined
     if (!profile) return `local:${root}`
@@ -240,15 +235,6 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
   const importService = () => importer ??= (async () => (await import("./import/service")).createNodeImportService({
     reviews: new FileImportReviewStore(directory), commit: createImportCommit(operations, lifecycle, localLifecycle, actor), principalId,
   }))()
-  const ai = options.ai ?? createNodeAiService({
-    auth,
-    cloud,
-    operations,
-    capture,
-    captureAssets,
-    render: renderService,
-    stateDirectory: directory,
-  })
   return {
     actor, discovery: createDiscovery(), auth: createAuthRuntime(auth),
     documents: { ...lifecycle, read: reader.read, capture, async link(target, signal) {
@@ -321,7 +307,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     assets: new AssetService(root, repository, operations, auth),
     templates: new TemplateService(auth, operations),
     history: new HistoryService(root, repository, operations, auth),
-    sync: new SyncService(root, cloud), ai, account: new AccountService(auth),
-    async close() { await jobs.close(); if (importer) await (await importer).close(); if (renderer) await (await renderer).close() },
+    sync: new SyncService(root, cloud), account: new AccountService(auth),
+    async close() { await jobs.close(); if (importer) await (await importer).close(); },
   }
 }

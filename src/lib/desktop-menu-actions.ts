@@ -25,7 +25,6 @@ export const DESKTOP_MENU_ACTION_CATALOG = [
   { id: "show-blocks-toolbar", label: "Show Blocks Toolbar", section: "view", kind: "checkbox", separatorBefore: true },
   { id: "toggle-preview", label: "Show PDF Preview", section: "view", kind: "checkbox" },
   { id: "show-source-tab", label: "Show Source Tab", section: "view", kind: "checkbox" },
-  { id: "show-agent-tab", label: "Show Agent Tab", section: "view", kind: "checkbox" },
 
   { id: "page-numbers", label: "Page Numbers", section: "document", kind: "checkbox" },
   { id: "header", label: "Header", section: "document", kind: "checkbox" },

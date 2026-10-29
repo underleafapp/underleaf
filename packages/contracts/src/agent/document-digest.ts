@@ -41,7 +41,7 @@ function canonicalPersistedJson(value: unknown, inArray = false, ancestors = new
   }
 }
 
-/** Compatibility digest used by the browser agent wire protocol's baseDigest field. */
+/** Stable digest of a document's persisted state, used to detect divergence between copies. */
 export function computeAgentDocumentDigest(document: AgentDocumentDigestInput): string {
   const publishing = Object.fromEntries(Object.entries(document.publishing ?? {}).filter(([, value]) => value !== undefined))
   const serialized = canonicalPersistedJson({

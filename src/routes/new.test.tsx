@@ -174,7 +174,7 @@ function renderPage(strictMode = false) {
 }
 
 describe("/new route", () => {
-  it("blocks departure after failed saving while allowing session-only search changes", async () => {
+  it("blocks departure after failed saving while allowing same-draft search changes", async () => {
     renderPage()
     await screen.findByText("Hello Plate-native /new")
     const flush = vi.fn(async () => false)
@@ -184,7 +184,7 @@ describe("/new route", () => {
     expect(enableBeforeUnload).toBe(false)
     const current = { pathname: "/new", search: { draft: "test-1" } }
     await expect(shouldBlockFn({ current, next: { pathname: "/", search: {} } })).resolves.toBe(true)
-    await expect(shouldBlockFn({ current, next: { pathname: "/new", search: { draft: "test-1", session: "chat" } } })).resolves.toBe(false)
+    await expect(shouldBlockFn({ current, next: { pathname: "/new", search: { draft: "test-1", isNew: true } } })).resolves.toBe(false)
     expect(flush).toHaveBeenCalledOnce()
     release()
     act(() => useDocumentStore.getState().markSaved())
@@ -301,12 +301,12 @@ describe("/new route", () => {
     expect(screen.getByText("Existing content")).toBeInTheDocument()
   })
 
-  it("starts with Editor and PDF Preview visible and AI Agent available as a tab", async () => {
+  it("starts with Editor and PDF Preview visible and no AI Agent tab", async () => {
     useEditorUIStore.setState({ workspacePanels: DEFAULT_WORKSPACE_PANELS.map((panel) => ({ ...panel, tabs: [...panel.tabs] })) })
     renderPage()
 
     expect(await screen.findByRole("region", { name: "Editor panel" })).toBeInTheDocument()
-    expect(screen.getByRole("tab", { name: "AI Agent" })).toBeInTheDocument()
+    expect(screen.queryByRole("tab", { name: "AI Agent" })).not.toBeInTheDocument()
     expect(screen.getByRole("tab", { name: "PDF Preview" })).toBeInTheDocument()
   })
 })

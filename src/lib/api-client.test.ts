@@ -42,7 +42,7 @@ describe("api client transport", () => {
     const cause = new TypeError("offline")
     const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(cause)
 
-    await expect(apiRequest("/api/sessions", { fetchImpl })).rejects.toMatchObject({
+    await expect(apiRequest("/api/usage/history", { fetchImpl })).rejects.toMatchObject({
       name: "ApiError",
       code: "NETWORK_ERROR",
       status: 0,

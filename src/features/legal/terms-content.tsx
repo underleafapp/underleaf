@@ -18,7 +18,7 @@ function TermsOfServiceContent() {
           <li><strong>In-browser compilation.</strong> PDFs are compiled locally in your browser using WebAssembly. No document content is sent to a server for compilation.</li>
           <li><strong>Exports.</strong> You can download PDFs and export Word (DOCX) documents. Export limits apply per plan.</li>
           <li><strong>Desktop app.</strong> A desktop application is available in which documents are stored as files on your own device and can be used offline. Desktop documents live locally and are not synced to the cloud.</li>
-          <li><strong>Accounts are optional for editing.</strong> You can use the editor and compile documents without signing up. Some features, including the AI Agent and DOCX export, require a signed-in account.</li>
+          <li><strong>Accounts are optional for editing.</strong> You can use the editor and compile documents without signing up. Some features, including AI features and DOCX export, require a signed-in account.</li>
           <li><strong>Plans and limits.</strong> The Service offers free and paid plans with different feature and usage limits, described on the pricing page.</li>
         </ul>
       </LegalSection>
@@ -37,7 +37,7 @@ function TermsOfServiceContent() {
           <strong>Anonymous use.</strong> If you do not sign in, the Service generates a random identifier stored in your browser's local storage. This identifier associates your documents and usage limits with your browser. Anonymous documents are tied to the browser where they were created, and anonymous users are subject to lower usage limits than signed-in accounts.
         </p>
         <p>
-          <strong>Signing in later.</strong> When you sign in, some data created anonymously (such as chat sessions and uploads) may be linked to your account. Anonymous documents remain associated with your browser.
+          <strong>Signing in later.</strong> When you sign in, some data created anonymously (such as uploads) may be linked to your account. Anonymous documents remain associated with your browser.
         </p>
         <p>
           <strong>Deleting your account.</strong> You can deactivate your account at any time, which signs you out and prevents further access. Your data is retained so your account can be restored if you sign in again. To remove your documents, delete them individually. If you have a paid subscription, cancel it before deactivating your account.
@@ -82,10 +82,10 @@ function TermsOfServiceContent() {
 
       <LegalSection id="ai" title="7. AI Features">
         <p>
-          Underleaf includes optional AI features, including the AI Agent chat assistant, inline rewrites, automatic document titles, text extraction from images and PDFs, and AI-assisted resolution of compilation errors. These features are powered by third-party AI providers (currently OpenAI, Google, and Groq). They are entirely optional, and all core features of the Service work without them.
+          Underleaf includes optional AI features, including inline rewrites, automatic document titles, text extraction from images and PDFs, and AI-assisted resolution of compilation errors. These features are powered by third-party AI providers (currently OpenAI, Google, and Groq). They are entirely optional, and all core features of the Service work without them.
         </p>
         <p>
-          The AI Agent requires a signed-in account. When you use an AI feature, your message, relevant bounded document context, and attachments you explicitly add are sent to a Cloudflare Pages Function, which forwards them to a compatible selected AI provider solely to generate a response.
+          AI features require a signed-in account. When you use an AI feature, the relevant bounded document context is sent to a Cloudflare Pages Function, which forwards them to a compatible selected AI provider solely to generate a response.
         </p>
         <p>
           By using AI features, you acknowledge and agree that:
@@ -98,7 +98,7 @@ function TermsOfServiceContent() {
           <li>Daily token budgets and other usage limits apply to AI features and vary by plan</li>
         </ul>
         <p>
-          AI chat sessions are stored in the cloud so you can resume them. Sessions are retained up to per-plan limits, and the oldest sessions are pruned automatically.
+          Chat sessions created before the in-app AI chat was removed remain stored in the cloud. They can no longer be opened in the app.
         </p>
       </LegalSection>
 

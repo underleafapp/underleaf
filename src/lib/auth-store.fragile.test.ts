@@ -41,7 +41,6 @@ beforeEach(() => {
 describe("effectiveUserId synchronization", () => {
   it("uses the fetched account id after initAuth", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string | URL | Request) => {
-      if (url === "/api/sessions/migrate") return response({})
       return response({ user: USER })
     }))
 

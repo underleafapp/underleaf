@@ -48,13 +48,12 @@ callouts, quotes, dividers, and page breaks. Markdown is used only at import/exp
 Per-node PNG/SVG export for most node types, rendered by a separate lazy Typst renderer
 WASM loaded only on demand — never on page load.
 
-### 4.2 AI co-pilot
-- Requires a signed-in account; every session and durable turn is owner-scoped.
-- Side-by-side chat, persisted per draft (`chat_sessions`).
-- SSE agent (`POST /api/agent`) with direct Plate operations — can insert, replace, remove,
-  move, and annotate native nodes; asks clarifying questions when unsure.
-- Smart templating: picks visual template + PDF settings from assignment type.
-- Action markers in chat so every canvas change is visible.
+### 4.2 AI and agents
+- There is no in-app chat agent. Agents (Claude Code, Codex) edit documents through the CLI
+  and MCP server, using the same native blocks as the editor.
+- Inline AI (`POST /api/inline-ai`) rewrites, summarizes, fixes grammar, and drafts math,
+  tables, charts and Mermaid diagrams for the selected node. Every proposal is shown as a
+  diff to accept or reject. Requires a signed-in account.
 - Compatible top-level browsers automatically expose live document tools through WebMCP.
   No access toggles or persistent floating panel are required. Edits require the current document
   and revision, apply atomically through Plate history, and use the normal save flow.

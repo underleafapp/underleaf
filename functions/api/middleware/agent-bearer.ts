@@ -6,7 +6,6 @@ import { problem, unauthorized } from "../utils/response"
 import { databaseBinding } from "../utils/bindings"
 
 type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
-const AI_TURN_SCOPES: AgentScope[] = ["documents:read", "documents:write", "ai:execute"]
 
 function exactPath(path: string, pattern: RegExp, method: ApiMethod, currentMethod: string): boolean {
   return currentMethod === method && pattern.test(path)
@@ -65,10 +64,6 @@ async function requiredScopes(c: Parameters<MiddlewareHandler<ApiHonoEnv>>[0]): 
   if (exactPath(path, /^\/api\/templates\/marketplace\/[^/]+$/, "PUT", method)) return ["templates:publish"]
   if (exactPath(path, /^\/api\/templates\/marketplace\/[^/]+$/, "DELETE", method)) return ["templates:publish"]
 
-  if (exactPath(path, /^\/api\/agent$/, "POST", method)) return AI_TURN_SCOPES
-  if (exactPath(path, /^\/api\/agent\/[^/]+\/turns\/[^/]+\/(?:cancel|steer)$/, "POST", method)) return AI_TURN_SCOPES
-  if (/^\/api\/sessions(?:\/.*)?$/.test(path)
-    && ["GET", "POST", "PUT", "PATCH", "DELETE"].includes(method)) return AI_TURN_SCOPES
   if (exactPath(path, /^\/api\/(?:inline-ai|fix-with-ai|ocr|title)$/, "POST", method)) return ["ai:execute"]
   if (exactPath(path, /^\/api\/exports\/docx$/, "POST", method)) return ["documents:read"]
   if (exactPath(path, /^\/api\/exports\/check-docx$/, "POST", method)) return ["documents:read"]

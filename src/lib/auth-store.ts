@@ -54,7 +54,6 @@ function clearIdentityBoundQueries(): void {
   queryClient.removeQueries({ queryKey: ["draft-metas"] })
   queryClient.removeQueries({ queryKey: ["usage-history"] })
   queryClient.removeQueries({ queryKey: ["subscription"] })
-  queryClient.removeQueries({ queryKey: ["chat-sessions"] })
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({

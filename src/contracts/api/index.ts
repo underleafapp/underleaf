@@ -40,14 +40,6 @@ export const subscriptionResponseSchema = z.object({
   }).nullable(),
 }).passthrough()
 
-export const sessionListItemSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  updatedAt: z.number(),
-  draftId: z.string().optional(),
-}).passthrough()
-export const sessionListResponseSchema = z.array(sessionListItemSchema)
-
 export const usageHistoryResponseSchema = z.object({
   history: z.array(z.object({
     date: z.string(),
@@ -102,7 +94,6 @@ export type CheckoutResponse = z.infer<typeof checkoutResponseSchema>
 export type PortalResponse = z.infer<typeof portalResponseSchema>
 export type DocxExportResponse = z.infer<typeof docxExportResponseSchema>
 export type SubscriptionResponse = z.infer<typeof subscriptionResponseSchema>
-export type SessionListItem = z.infer<typeof sessionListItemSchema>
 export type UsageHistoryResponse = z.infer<typeof usageHistoryResponseSchema>
 export type MarketplaceTemplateRow = z.infer<typeof marketplaceTemplateRowSchema>
 export type MarketplaceListResponse = z.infer<typeof marketplaceListResponseSchema>

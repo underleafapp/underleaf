@@ -13,32 +13,24 @@ function PrivacyPolicyContent() {
         </p>
       </LegalSection>
 
-      <LegalSection id="ai-agent" title="AI Agent">
+      <LegalSection id="ai-features" title="AI Features">
         <p>
-          Underleaf includes optional AI features, including the AI Agent chat assistant, inline rewrites, automatic document titles, text extraction from images and PDFs, and AI-assisted resolution of compilation errors. The AI Agent requires a signed-in account. When you send a message to the AI Agent, the following is transmitted to our server:
-        </p>
-        <ul>
-          <li>Your chat message, a compact document manifest, any bounded document ranges the agent reads, and relevant title or publishing settings</li>
-          <li>Attachments you explicitly add to the active chat turn, after type and file-signature validation</li>
-          <li>Your signed-in account identifier</li>
-        </ul>
-        <p>
-          This data is received by a Cloudflare Pages Function, which forwards the request to the selected AI provider (<strong>OpenAI</strong> or <strong>Google</strong>) solely to generate a response. Only providers that support an attachment's media type are eligible for that turn.
+          Underleaf includes optional AI features, including inline rewrites, automatic document titles, text extraction from images and PDFs, and AI-assisted resolution of compilation errors. These features require a signed-in account. When you use one, the relevant excerpt of your document and your signed-in account identifier are transmitted to our server.
         </p>
         <p>
-          Some lightweight AI features (automatic document titles, inline rewrites, and compile-error fixes) are powered by Groq, Google, and OpenAI and transmit only the relevant excerpts of your document.
+          This data is received by a Cloudflare Pages Function, which forwards the request to the selected AI provider (<strong>OpenAI</strong>, <strong>Google</strong>, or <strong>Groq</strong>) solely to generate a response.
+        </p>
+        <p>
+          Underleaf does not include a built-in AI chat assistant. You can connect an external coding agent of your choice through the Underleaf command line or MCP server. Those agents run on your computer under your own account with the AI provider you choose, and the documents and operations they access are governed by the scopes you approve when you connect them.
         </p>
         <p>
           AI features are entirely optional. You can use all core features of Underleaf (creating documents, compiling PDFs, exporting Word files) without ever using them. No document content is sent anywhere unless you use one of these features.
         </p>
       </LegalSection>
 
-      <LegalSection id="chat-sessions" title="Chat Session Storage">
+      <LegalSection id="chat-sessions" title="Previous Chat Sessions">
         <p>
-          When you use the AI Agent, your chat session is stored in the cloud (a Cloudflare D1 database). Each session stores your messages, the document state (Plate content, title, and publishing settings) at the time of the conversation, and is linked to your signed-in user ID. Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
-        </p>
-        <p>
-          You can start a new chat at any time from the AI Agent panel. Sessions are retained up to the limits of your signed-in plan, and the oldest sessions are pruned automatically.
+          Underleaf previously offered an in-app AI chat. Chat sessions created before that feature was removed remain stored in the cloud (a Cloudflare D1 database), are linked to your signed-in user ID, and include the messages and the document state at the time of the conversation. They can no longer be opened in the app. We do not access, analyze, or share these stored sessions.
         </p>
       </LegalSection>
 
@@ -56,7 +48,7 @@ function PrivacyPolicyContent() {
           <li><strong>__session</strong>: Authentication cookie (essential, 30 days, HttpOnly, SameSite=Lax)</li>
         </ul>
         <p>
-          No third-party cookies, advertising cookies, or social media pixels are used. Local storage is used solely for user preferences (theme, panel layout, privacy settings) and an anonymous user ID for AI agent sessions. You can clear all local data at any time through your browser settings.
+          No third-party cookies, advertising cookies, or social media pixels are used. Local storage is used solely for user preferences (theme, panel layout, privacy settings) and an anonymous user ID. You can clear all local data at any time through your browser settings.
         </p>
       </LegalSection>
 
@@ -77,7 +69,7 @@ function PrivacyPolicyContent() {
           Underleaf uses <strong>PostHog</strong> (posthog.com), a product analytics platform, to understand how the application is used and to guide product improvements. The following data is collected:
         </p>
         <ul>
-          <li>Page views and feature usage (which block types are used, compilation events, exports, AI agent interactions)</li>
+          <li>Page views and feature usage (which block types are used, compilation events, exports, AI feature interactions)</li>
           <li>Session recordings of UI interactions (text content and inputs are masked, so document text is never recorded)</li>
           <li>Anonymous user ID (a random UUID stored in your browser, with no personal identifiers)</li>
           <li>Browser version, device type, and approximate location (country-level only, from IP)</li>
@@ -98,7 +90,7 @@ function PrivacyPolicyContent() {
 
       <LegalSection id="rate-limiting" title="Rate Limiting">
         <p>
-          The AI Agent API endpoint is rate-limited by IP address to prevent abuse. This is a temporary check and no IP data is stored beyond the rate limit window.
+          The AI API endpoints are rate-limited by IP address to prevent abuse. This is a temporary check and no IP data is stored beyond the rate limit window.
         </p>
       </LegalSection>
 
@@ -107,13 +99,13 @@ function PrivacyPolicyContent() {
           <strong>Complete control.</strong> Your documents are stored securely in the cloud, and you own them. Delete documents individually from the dashboard at any time. Deleting your account deactivates it and signs you out; your data is retained so your account can be restored if you sign in again.
         </p>
         <p>
-          <strong>Accounts are optional for core editing.</strong> You can write and compile without signing up. The AI Agent requires sign-in so sessions, ownership, recovery, and usage limits can be enforced safely.
+          <strong>Accounts are optional for core editing.</strong> You can write and compile without signing up. AI features require sign-in so ownership and usage limits can be enforced safely.
         </p>
         <p>
           <strong>Export anytime.</strong> Export documents as PDF or Word (.docx) files. These are your documents.
         </p>
         <p>
-          <strong>Opt out of AI.</strong> You can use the full editor, compile PDFs, and manage documents without ever using the AI Agent. No document data is sent anywhere unless you explicitly open and use the AI chat.
+          <strong>Opt out of AI.</strong> You can use the full editor, compile PDFs, and manage documents without ever using AI features. No document data is sent anywhere unless you explicitly use one of them.
         </p>
         <p>
           <strong>Opt out of analytics.</strong> Usage analytics help us improve the product. You can disable them anytime in <strong>Settings → Privacy</strong>; no data will be collected after opting out.
@@ -131,8 +123,8 @@ function PrivacyPolicyContent() {
 
 const PRIVACY_ITEMS = [
   { title: "Document Storage", href: "#document-storage" },
-  { title: "AI Agent", href: "#ai-agent" },
-  { title: "Chat Session Storage", href: "#chat-sessions" },
+  { title: "AI Features", href: "#ai-features" },
+  { title: "Previous Chat Sessions", href: "#chat-sessions" },
   { title: "Network & App Loading", href: "#network-loading" },
   { title: "Cookies & Local Storage", href: "#cookies" },
   { title: "Error Monitoring & Performance", href: "#error-monitoring" },

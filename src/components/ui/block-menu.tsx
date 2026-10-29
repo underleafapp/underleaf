@@ -14,7 +14,6 @@ import {
   MoreHorizontalIcon,
   PilcrowIcon,
   QuoteIcon,
-  SparklesIcon,
   Trash2Icon,
   TypeIcon,
 } from "@/components/ui/icons"
@@ -93,16 +92,6 @@ function emitBlockAction(action: string, ids: string[]) {
   window.dispatchEvent(
     new CustomEvent('underleaf:block-action', {
       detail: { action, ids },
-    }),
-  )
-}
-
-function emitAskAgent(ids: string[], anchor?: { left: number; top: number; right: number; bottom: number }) {
-  if (typeof window === 'undefined') return
-
-  window.dispatchEvent(
-    new CustomEvent('underleaf:ask-agent', {
-      detail: { blockIds: ids, anchor },
     }),
   )
 }
@@ -261,21 +250,6 @@ export function BlockMenu() {
   }
 
   const primaryActions: MenuAction[] = [
-    {
-      label: 'Ask agent',
-      icon: SparklesIcon,
-      onSelect: () => {
-        emitBlockAction('ask-agent', selectedIds)
-        const menuRect = menuRef.current?.getBoundingClientRect()
-        emitAskAgent(selectedIds, menuRect && {
-          left: menuRect.left,
-          top: menuRect.top,
-          right: menuRect.right,
-          bottom: menuRect.bottom,
-        })
-        close()
-      },
-    },
     {
       label: EDITOR_ACTIONS.duplicateBlocks.label,
       icon: CopyIcon,

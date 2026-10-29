@@ -51,13 +51,6 @@ export const EDITOR_ACTIONS = {
     description: 'Switch to the PDF preview workspace tab',
     keywords: ['view', 'pdf', 'preview'],
   },
-  toggleChatSidebar: {
-    id: 'editor.toggle-chat-sidebar',
-    label: 'Toggle AI Agent',
-    description: 'Show or hide the AI agent workspace tab',
-    shortcut: '⌘J',
-    keywords: ['ai', 'agent', 'chat', 'assistant', 'panel', 'copilot'],
-  },
   toggleLeftPanel: {
     id: 'editor.toggle-left-panel',
     label: 'Toggle left panel',

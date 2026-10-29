@@ -3,7 +3,6 @@
 import * as React from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  CursorIcon,
   DotsThreeIcon,
   ExportIcon,
   HouseSimpleIcon,
@@ -27,9 +26,8 @@ import { isMacOS } from '@/lib/desktop-env';
 import { ExternalChangeIndicator } from './external-change-indicator';
 
 export interface DocumentEditorHeaderProps {
-  showChatSidebar?: boolean;
-  onToggleChatSidebar?: () => void;
-  onOpenMobileChatSidebar?: () => void;
+  showRightPanel?: boolean;
+  onToggleRightPanel?: () => void;
   onOpenMobileBlocksNav?: () => void;
   showLeftPanel?: boolean;
   onToggleLeftPanel?: () => void;
@@ -40,9 +38,8 @@ export interface DocumentEditorHeaderProps {
 }
 
 export function DocumentEditorHeader({
-  showChatSidebar,
-  onToggleChatSidebar,
-  onOpenMobileChatSidebar,
+  showRightPanel,
+  onToggleRightPanel,
   onOpenMobileBlocksNav,
   showLeftPanel,
   onToggleLeftPanel,
@@ -114,19 +111,6 @@ export function DocumentEditorHeader({
             </Button>
           )}
 
-          {onOpenMobileChatSidebar && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onOpenMobileChatSidebar}
-              title="Open workspace tools"
-              aria-label="Open workspace tools"
-              className="md:hidden inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
-            >
-              <CursorIcon weight="fill" className="size-4 text-primary" />
-            </Button>
-          )}
-
           <Button
             variant="ghost"
             size="icon-sm"
@@ -195,16 +179,16 @@ export function DocumentEditorHeader({
             </Button>
           </DocumentSettingsMenu>
 
-          {onToggleChatSidebar && !showChatSidebar && (
+          {onToggleRightPanel && !showRightPanel && (
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={onToggleChatSidebar}
-              title={showChatSidebar ? "Hide workspace tools" : "Show workspace tools"}
+              onClick={onToggleRightPanel}
+              title={showRightPanel ? "Hide workspace tools" : "Show workspace tools"}
               aria-label="Toggle workspace sidebar"
               className={cn(
                 "hidden md:inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors",
-                showChatSidebar && "bg-accent/70 text-foreground",
+                showRightPanel && "bg-accent/70 text-foreground",
               )}
             >
               <SidebarSimpleIcon className="size-4 -scale-x-100" />

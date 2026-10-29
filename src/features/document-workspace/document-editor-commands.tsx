@@ -11,10 +11,8 @@ export function DocumentEditorCommands({
   commandBus,
   showBlocksNav,
   hasPreview,
-  hasAgent,
   showLeftPanel,
   onToggleBlocksNav,
-  onToggleChatSidebar,
   onOpenPreview,
   onOpenBlocks,
   onToggleLeftPanel,
@@ -23,10 +21,8 @@ export function DocumentEditorCommands({
   commandBus: CommandBus;
   showBlocksNav: boolean;
   hasPreview: boolean;
-  hasAgent: boolean;
   showLeftPanel?: boolean;
   onToggleBlocksNav: () => void;
-  onToggleChatSidebar: () => void;
   onOpenPreview: () => void;
   onOpenBlocks?: () => void;
   onToggleLeftPanel?: () => void;
@@ -93,19 +89,13 @@ export function DocumentEditorCommands({
       description: `${showBlocksNav ? 'Hide' : 'Show'} document block navigation`,
       onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleBlocksOutline.id); },
     },
-    {
-      ...EDITOR_ACTIONS.toggleChatSidebar,
-      keywords: [...EDITOR_ACTIONS.toggleChatSidebar.keywords],
-      description: `${hasAgent ? 'Hide' : 'Show'} the AI agent workspace panel`,
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleChatSidebar.id); },
-    },
     ...(onToggleLeftPanel ? [{
       ...EDITOR_ACTIONS.toggleLeftPanel,
       keywords: [...EDITOR_ACTIONS.toggleLeftPanel.keywords],
       description: `${showLeftPanel ? 'Hide' : 'Show'} the left workspace panel`,
       onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleLeftPanel.id); },
     }] : []),
-  ], [commandBus, editor, hasAgent, hasPreview, onOpenBlocks, onOpenPreview, onToggleLeftPanel, onToggleBlocksNav, onToggleChatSidebar, selectedBlockIds, showLeftPanel, showBlocksNav]);
+  ], [commandBus, editor, hasPreview, onOpenBlocks, onOpenPreview, onToggleLeftPanel, onToggleBlocksNav, selectedBlockIds, showLeftPanel, showBlocksNav]);
 
   useRegisterCommands('Editor', commands);
   return null;

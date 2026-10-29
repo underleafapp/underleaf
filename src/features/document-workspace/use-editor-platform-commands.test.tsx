@@ -23,7 +23,7 @@ describe("platform commands on unavailable documents", () => {
     const saveNow = vi.fn().mockResolvedValue(true)
     const setExportOpen = vi.fn()
     const { result, unmount } = renderHook(() => useEditorPlatformCommands({
-      editor, saveNow, setExportOpen, showWorkspaceView: vi.fn(), setShowBlocksNav: vi.fn(), toggleLeftPanel: vi.fn(), toggleChatSidebar: vi.fn(),
+      editor, saveNow, setExportOpen, showWorkspaceView: vi.fn(), setShowBlocksNav: vi.fn(), toggleLeftPanel: vi.fn(),
     }))
     act(() => useDocumentStore.getState().setRemoteAvailability(availability))
     act(() => {

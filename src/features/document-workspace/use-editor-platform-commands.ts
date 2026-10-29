@@ -17,11 +17,10 @@ interface EditorPlatformCommandsOptions {
   setExportOpen: Dispatch<SetStateAction<boolean>>
   setShowBlocksNav: Dispatch<SetStateAction<boolean>>
   toggleLeftPanel(): void
-  toggleChatSidebar(): void
 }
 
 /** Register the same editing actions for keyboard shortcuts and desktop menus. */
-export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, setExportOpen, setShowBlocksNav, toggleLeftPanel, toggleChatSidebar }: EditorPlatformCommandsOptions) {
+export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, setExportOpen, setShowBlocksNav, toggleLeftPanel }: EditorPlatformCommandsOptions) {
   const commandBus = useMemo(() => createCommandBus(), [])
   useEffect(() => {
     const isLocked = () => isDocumentEditingLocked(useDocumentStore.getState());
@@ -37,13 +36,11 @@ export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, 
       commandBus.register({ id: PLATFORM_COMMAND_IDS.redo, execute: () => { if (!isLocked()) editor.redo(); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.exportPdf, execute: () => { setExportOpen(true); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.togglePreview, execute: () => { showWorkspaceView('preview'); return true; } }),
-      commandBus.register({ id: PLATFORM_COMMAND_IDS.showAgent, execute: () => { showWorkspaceView('agent'); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.focusEditor.id, execute: () => { editor.tf.focus(); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.showEditor.id, execute: () => { showWorkspaceView('editor'); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.showBlocksPanel.id, execute: () => { showWorkspaceView('blocks'); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.toggleBlocksOutline.id, execute: () => { setShowBlocksNav((current) => !current); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.toggleLeftPanel.id, execute: () => { toggleLeftPanel(); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.toggleChatSidebar.id, execute: () => { toggleChatSidebar(); return true; } }),
       commandBus.register({
         id: EDITOR_ACTIONS.duplicateBlocks.id,
         execute: () => {
@@ -87,7 +84,7 @@ export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, 
       }),
     ];
     return () => registrations.forEach((dispose) => dispose());
-  }, [commandBus, editor, saveNow, showWorkspaceView, setExportOpen, setShowBlocksNav, toggleChatSidebar, toggleLeftPanel]);
+  }, [commandBus, editor, saveNow, showWorkspaceView, setExportOpen, setShowBlocksNav, toggleLeftPanel]);
 
   const keyboardBindings = useMemo<KeyboardCommandBinding[]>(() => [
     { id: PLATFORM_COMMAND_IDS.save, key: 's', mod: true, alt: false, shift: false },
@@ -102,8 +99,6 @@ export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, 
     { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: false, alt: true, shift: true },
     { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: true, alt: true, shift: true },
     { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: true, shift: true },
-    { id: EDITOR_ACTIONS.toggleChatSidebar.id, key: 'j', mod: true, alt: false, shift: false },
-    { id: EDITOR_ACTIONS.toggleChatSidebar.id, key: 'a', mod: true, alt: false, shift: true },
   ], []);
 
   useEffect(() => installMenuCommandAdapter(commandBus), [commandBus]);

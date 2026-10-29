@@ -110,7 +110,7 @@ export function AiUsageSection() {
         ) : (
           <div className="flex flex-col items-center justify-center py-6 text-center">
             <p className="text-sm text-muted-foreground">No usage data yet.</p>
-            <p className="text-xs text-muted-foreground/50 mt-1">Start using the AI agent to see usage.</p>
+            <p className="text-xs text-muted-foreground/50 mt-1">Use an AI feature to see usage.</p>
           </div>
         )}
       </CardGroup>

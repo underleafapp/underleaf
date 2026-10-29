@@ -74,7 +74,7 @@ describe("source glue policies", () => {
   it("allows approved browser adapters and excludes agent and generated migration sources", () => {
     const browserSource = "const value = fetch(getApiUrl('/api'))"
     assert.deepEqual(scanSourcePolicyViolations("src/lib/api-client.ts", browserSource), [])
-    assert.deepEqual(scanSourcePolicyViolations("src/features/agent-runtime/agent-client.ts", browserSource), [])
+    assert.deepEqual(scanSourcePolicyViolations("functions/api/agent/cloud-repository.ts", "const value = context.env.DB"), [])
     assert.deepEqual(scanSourcePolicyViolations("functions/api/admin/migrate-v2-content.ts", "const value = context.env.DB"), [])
     assert.deepEqual(scanSourcePolicyViolations("src/routeTree.gen.ts", browserSource), [])
     assert.deepEqual(scanSourcePolicyViolations("src/test/settings-test-harness.tsx", browserSource), [])

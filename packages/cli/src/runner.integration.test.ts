@@ -302,36 +302,6 @@ describe("Underleaf CLI subprocess integration", () => {
     expect(JSON.parse(stdout)).toMatchObject({ profile: "personal", user: { plan: "free" } })
   })
 
-  it("exports bounded AI session pages as portable JSON files", async () => {
-    const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-session-export-"))
-    const canonicalProjectRoot = await realpath(projectRoot)
-    const output = path.join(projectRoot, "session.json")
-    const exported = {
-      format: "underleaf-ai-session",
-      schemaVersion: 1,
-      session: { sessionId: "session-1", title: "Notes", updatedAt: "2026-10-11T00:00:00.000Z", status: "completed" },
-      messages: [{ id: "message-1", turnId: "turn-1", sequence: 1, role: "user", displayKind: "text", content: "Hello", createdAt: "2026-10-11T00:00:00.000Z" }],
-      pagination: { offset: 0, limit: 50, totalMessages: 1, hasMore: false },
-    }
-    const exportSession = vi.fn(async () => exported)
-    const runtime = { actor: { source: "internal" }, ai: { exportSession } } as unknown as UnderleafAgentRuntime
-    let stdout = ""
-
-    try {
-      const status = await runCli({
-        argv: ["sessions", "export", "--profile", "personal", "--session-id", "session-1", "--root", projectRoot, "--out", "session.json", "--json"],
-        runtime,
-        io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
-      })
-      expect(status).toBe(0)
-      expect(exportSession).toHaveBeenCalledWith({ profile: "personal", sessionId: "session-1", cursor: undefined, limit: 50, maxBytes: 250_000 }, undefined)
-      expect(JSON.parse(await readFile(output, "utf8"))).toEqual(exported)
-      expect(JSON.parse(stdout)).toMatchObject({ exported: true, path: path.join(canonicalProjectRoot, "session.json"), pagination: { totalMessages: 1 } })
-    } finally {
-      await rm(projectRoot, { recursive: true, force: true })
-    }
-  })
-
   it("writes asset output relative to the configured project and rejects paths outside it", async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-asset-output-"))
     const canonicalProjectRoot = await realpath(projectRoot)
@@ -407,20 +377,17 @@ describe("Underleaf CLI subprocess integration", () => {
     expect(JSON.parse(stdout)).toMatchObject({ status: "cancelled" })
   })
 
-  it("returns the nested operation failure status when applying an AI turn", async () => {
-    const applyTurn = vi.fn(async () => ({
-      turn: { status: "completed" },
-      operation: { apiVersion: 1, ok: false, error: { code: "STALE_REVISION", message: "Read the document again." } },
-    }))
-    const runtime = { actor: { source: "internal" }, ai: { applyTurn } } as unknown as UnderleafAgentRuntime
-    let stdout = ""
-    const status = await runCli({
-      argv: ["ai", "apply", "--target", "cloud:personal/draft-1", "--session-id", "session-1", "--turn-id", "turn-1", "--expect-revision", "sha256:revision", "--expect-version", "1", "--operation-id", "apply-1", "--json"],
-      runtime,
-      io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
-    })
-    expect(status).toBe(4)
-    expect(JSON.parse(stdout)).toMatchObject({ operation: { ok: false, error: { code: "STALE_REVISION" } } })
+  it("no longer accepts the removed AI commands", async () => {
+    for (const argv of [["ai", "run"], ["ai", "apply"], ["sessions", "list"]]) {
+      let stderr = ""
+      const status = await runCli({
+        argv: [...argv, "--json"],
+        runtime: { actor: { source: "internal" } } as unknown as UnderleafAgentRuntime,
+        io: { writeStdout: () => undefined, writeStderr: (text) => { stderr += text }, isTTY: false },
+      })
+      expect(status, argv.join(" ")).toBe(2)
+      expect(stderr + "").not.toContain("session")
+    }
   })
 
   it("rejects cloud revision preconditions when creating a new sync target", async () => {

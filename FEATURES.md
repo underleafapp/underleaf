@@ -1,7 +1,7 @@
 # Introducing Underleaf ✨
 **Turn messy notes and rough ideas into beautifully typeset academic PDFs—instantly, right in your browser.**
 
-Underleaf is a next-generation document editor that combines an intuitive visual canvas, smart building blocks, and an autonomous AI co-pilot to make writing assignments, reports, and papers completely effortless.
+Underleaf is a next-generation document editor that combines an intuitive visual canvas, smart building blocks, and inline AI to make writing assignments, reports, and papers completely effortless.
 
 Here is an exhaustive list of everything you can do with Underleaf:
 
@@ -38,19 +38,12 @@ Every element in Underleaf is a specialized block with unique abilities and visu
 
 Resume blocks, bibliography entries, cross-reference fields, and standalone shape primitives are not active Plate block types and are intentionally not advertised as supported editor features.
 
-## 🤖 Meet Your AI Co-Pilot
-Why write alone when you have an expert assistant built right into your workspace?
-- **Conversational Interface:** Chat with the AI side-by-side with your document. Your conversations are saved automatically across sessions.
-- **Total Context Awareness:** The AI reads and understands your entire document structure, allowing it to provide hyper-specific suggestions and edits.
-- **Autonomous Canvas Control:** The AI doesn't just give you text to copy-paste. It can autonomously add new blocks, update existing ones, delete sections, or completely reorder your document for better flow.
-- **Mass-Editing Power:** Ask the AI to rewrite your entire assignment or change the formatting of multiple blocks simultaneously.
-- **Intelligent Prompting:** If the AI is unsure about a design decision or requirement, it will actively ask *you* clarifying questions before proceeding.
-- **Smart Templating:** The AI can analyze your content and automatically apply the best overarching visual template and PDF settings for your specific assignment type.
-- **Document Settings Management:** Let the AI come up with a catchy title or adjust the metadata for you.
-- **Transparent Action Markers:** Never guess what the AI changed. Every action it takes on your canvas is logged in the chat as a clear, visual marker.
+## 🤖 AI and Your Own Agents
+Bring the assistant you already use. Underleaf has no built-in chat; it gives external agents the same blocks you write with.
+- **Inline AI:** Select text and rewrite, summarize, fix grammar, or make it more formal. Every suggestion appears as a diff you accept or reject.
 - **Live Browser Tools:** Compatible browsers automatically let external assistants read and edit the open document through WebMCP, with no floating setup panel. Revision checks, save verification, change review, guarded undo, and a Stop command protect ongoing work.
 - **External Agent Workflows:** Codex and other MCP assistants can connect to an open Underleaf page in Helium through a local companion. Agents can find, create, open, duplicate, edit, save, import PDF/Word, upload images, and export documents through the app's normal workflows. Multiple connected pages require a chosen target; exports return usable files to the assistant.
-- **CLI and MCP Internal Release:** Agents can also work with native local files or saved cloud documents while the website is closed. The same document engine supports editing, publishing, assets, templates, history, reviewed imports, AI turns and durable exports. Local PDF/PNG/Typst/HTML/Markdown rendering includes its own compiler, fonts and diagram renderer; DOCX retains the website's online quota policy. Clean website documents refresh after external saves, and unsaved edits use conflict recovery. One sign-in is shared by CLI and MCP, with revocable connections in Settings. Platform releases require installed-artifact verification before public distribution. See `docs/underleaf-cli.md`.
+- **CLI and MCP Internal Release:** Agents can also work with native local files or saved cloud documents while the website is closed. The same document engine supports editing, publishing, assets, templates, history, reviewed imports and durable exports. Local PDF/PNG/Typst/HTML/Markdown rendering includes its own compiler, fonts and diagram renderer; DOCX retains the website's online quota policy. Clean website documents refresh after external saves, and unsaved edits use conflict recovery. One sign-in is shared by CLI and MCP, with revocable connections in Settings. Platform releases require installed-artifact verification before public distribution. See `docs/underleaf-cli.md`.
 - **Inline AI on Diagrams:** Inside any Mermaid block, one-click *Simplify*, *Expand*, or *Fix Syntax* presets plus a custom prompt box. Generated diagrams are rendered and validated before you see them — the diff review shows a live preview of the diagram, so you approve an actual picture, not raw source.
 
 ## 📄 Instant, Zero-Server PDF Generation

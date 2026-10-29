@@ -6,7 +6,6 @@ const NEW_SIGNUP_PENDING_KEY = "underleaf:new-signup-pending"
 
 export const TOUR_BLOCK_ADDED_EVENT = "underleaf:onboarding:block-added"
 export const TOUR_COMPILE_EVENT = "underleaf:onboarding:compiled"
-export const TOUR_CHAT_SENT_EVENT = "underleaf:onboarding:chat-sent"
 
 function localPreferences(storage?: StoragePort): StoragePort {
   return storage ?? createStoragePort()

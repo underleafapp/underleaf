@@ -2,18 +2,6 @@
   "version": 2,
   "defaultMaxLines": 500,
   "moduleSizeExceptions": {
-    "functions/api/agent/turns.ts": {
-      "maxLines": 731
-    },
-    "src/components/agent-controller.ts": {
-      "maxLines": 533
-    },
-    "src/components/chat-input.tsx": {
-      "maxLines": 630
-    },
-    "src/components/document-editor-page.tsx": {
-      "maxLines": 687
-    },
     "src/components/ui/block-draggable.tsx": {
       "maxLines": 592
     },
@@ -25,9 +13,6 @@
     },
     "src/features/exports/export-dialog.tsx": {
       "maxLines": 871
-    },
-    "src/hooks/use-agent-queue.ts": {
-      "maxLines": 698
     },
     "src/lib/import-model.ts": {
       "maxLines": 572
@@ -138,24 +123,6 @@
     },
     "functions/api/payments/webhook.ts": {
       "server-direct-storage-binding": 1
-    },
-    "functions/api/sessions/[id].ts": {
-      "server-direct-storage-binding": 9
-    },
-    "functions/api/sessions/[id]/queue/[submissionId].ts": {
-      "server-direct-storage-binding": 6
-    },
-    "functions/api/sessions/[id]/queue/index.ts": {
-      "server-direct-storage-binding": 4
-    },
-    "functions/api/sessions/[id]/queue/reorder.ts": {
-      "server-direct-storage-binding": 2
-    },
-    "functions/api/sessions/[id]/turns/[turnId].ts": {
-      "server-direct-storage-binding": 9
-    },
-    "functions/api/sessions/index.ts": {
-      "server-direct-storage-binding": 2
     },
     "functions/api/telemetry/handlers.ts": {
       "server-direct-storage-binding": 6

@@ -30,23 +30,17 @@ describe("Hono API catch-all", () => {
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://app.underleaf.xyz")
   })
 
-  it("mounts session queue, turns, and agent cancellation routes", async () => {
-    const queueRes = await app.request("https://example.com/api/sessions/test-session/queue", {}, {
-      DB: { prepare: () => ({ bind: () => ({ first: async () => null, run: async () => ({}) }) }) },
-    } as never)
-    expect(queueRes.status).toBe(401)
-
-    const turnRes = await app.request("https://example.com/api/sessions/test-session/turns/turn-123", {}, {
-      DB: { prepare: () => ({ bind: () => ({ first: async () => null, run: async () => ({}) }) }) },
-    } as never)
-    expect(turnRes.status).toBe(401)
-
-    const cancelRes = await app.request("https://example.com/api/agent/test-session/turns/turn-123/cancel", {
-      method: "POST",
-    }, {
-      DB: { prepare: () => ({ bind: () => ({ first: async () => null, run: async () => ({}) }) }) },
-    } as never)
-    expect(cancelRes.status).toBe(401)
+  it("no longer mounts the removed chat agent and session routes", async () => {
+    const env = { DB: { prepare: () => ({ bind: () => ({ first: async () => null, run: async () => ({}) }) }) } } as never
+    for (const [path, method] of [
+      ["/api/sessions", "GET"],
+      ["/api/sessions/test-session/queue", "GET"],
+      ["/api/agent", "POST"],
+      ["/api/agent/test-session/turns/turn-123/cancel", "POST"],
+    ]) {
+      const response = await app.request(`https://example.com${path}`, { method }, env)
+      expect(response.status, `${method} ${path}`).toBe(404)
+    }
   })
 
   it("returns 404 for an unmounted API path while retaining observability headers", async () => {
