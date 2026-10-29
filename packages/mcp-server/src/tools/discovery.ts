@@ -31,7 +31,7 @@ export function registerDiscoveryTools(server: McpServer, runtime: UnderleafAgen
       fonts: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.fonts() }),
       formats: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.formats() }),
       presets: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.presets() }),
-    })
+    }, { readPrefix: "" })
 
   registerActionTool(server, context, "underleaf_account",
     "Read a signed-in profile's plan and bounded usage (needs the account:read grant).", {

@@ -23,7 +23,7 @@ export function registerRenderAuthTools(server: McpServer, runtime: UnderleafAge
   const PROFILE = z.string().trim().min(1).max(64)
 
   registerSimpleTool(server, context, "underleaf_render",
-    "Render or export a document revision (pdf, png, typst, html, markdown, docx) as an asynchronous job; then use underleaf_job and underleaf_artifact.", action({
+    "Render or export a document revision (pdf, png, typst, html, markdown, docx) as an asynchronous job; then use underleaf_read job_status/job_wait and artifact_read.", action({
       schema: z.object({
         target: DOCUMENT_TARGET_SCHEMA,
         operationId: z.string().trim().min(1).max(128).optional(),
@@ -44,7 +44,7 @@ export function registerRenderAuthTools(server: McpServer, runtime: UnderleafAge
       }, { signal }),
     }))
 
-  registerActionTool(server, context, "underleaf_job", "Track or cancel an asynchronous render job.", {
+  registerActionTool(server, context, "underleaf_job", "Cancel an asynchronous render job (status and wait: underleaf_read job_status, job_wait).", {
     status: action({
       schema: z.object({ jobId: JOB_ID }).strict(),
       readOnly: true,
@@ -63,7 +63,7 @@ export function registerRenderAuthTools(server: McpServer, runtime: UnderleafAge
     }),
   })
 
-  registerActionTool(server, context, "underleaf_artifact", "Inspect or save render artifacts produced by jobs.", {
+  registerActionTool(server, context, "underleaf_artifact", "Save a render artifact produced by a job into the project (metadata: underleaf_read artifact_read).", {
     read: action({
       schema: z.object({ artifactId: ARTIFACT_ID }).strict(),
       readOnly: true,

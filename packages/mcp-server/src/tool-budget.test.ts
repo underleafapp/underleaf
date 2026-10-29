@@ -50,7 +50,7 @@ describe("MCP tools/list token budget", () => {
       const operations = await client.readResource({ uri: "underleaf://guide/operations" })
       expect(operations.contents[0]).toMatchObject({ text: expect.stringContaining("`setTitle`") })
 
-      const unknownField = await client.callTool({ name: "underleaf_document", arguments: { action: "link", target: { kind: "local", path: "/p/a.underleaf" }, extra: true } })
+      const unknownField = await client.callTool({ name: "underleaf_read", arguments: { action: "document_link", target: { kind: "local", path: "/p/a.underleaf" }, extra: true } })
       expect(unknownField.isError).toBe(true)
       expect(JSON.stringify(unknownField.structuredContent)).toContain("extra")
       const missing = await client.callTool({ name: "underleaf_document", arguments: { action: "delete", target: { kind: "local", path: "/p/a.underleaf" } } })

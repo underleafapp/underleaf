@@ -22,7 +22,7 @@ export function registerTemplateTools(server: McpServer, runtime: UnderleafAgent
   const context = { runtime, actor: actorForMcp(runtime) }
 
   registerActionTool(server, context, "underleaf_template",
-    "Search, read, apply and publish a cloud profile's personal and marketplace templates.", {
+    "Save, apply, publish, delete and upvote cloud templates (list/read: underleaf_read template_*).", {
       list: action({
         schema: z.object({
           profile: PROFILE,

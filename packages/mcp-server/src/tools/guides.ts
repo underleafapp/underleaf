@@ -17,22 +17,28 @@ export function academicGuide(): string {
     "## Rules",
     ...guidance.map((line) => `- ${line}`),
     "",
-    "Inspect one node's exact properties with `underleaf_describe` action `node_schema`.",
+    "Inspect one node's exact properties with `underleaf_read` action `node_schema`.",
   ].join("\n")
 }
 
 /** Operation guidance. The operation list is read from the live capability manifest. */
 export function operationsGuide(runtime: UnderleafAgentRuntime): string {
-  const manifest = runtime.discovery.capabilities()
-  const operations = manifest.operations ?? []
+  // The manifest is local and needs no sign-in, but a guide must never fail because discovery did.
+  let operations: ReadonlyArray<{ id: string; description: string; destructive?: boolean }> = []
+  let catalogNote = ""
+  try {
+    operations = runtime.discovery.capabilities().operations ?? []
+  } catch {
+    catalogNote = "The operation catalog is unavailable; use `underleaf_read` action `capabilities`."
+  }
   return [
     "# Operations guide",
     "",
     "## Workflow",
-    "1. `underleaf_describe` action `capabilities`, then `operation` or `node_schema` for exact shapes and examples.",
-    "2. `underleaf_document` action `read` returns content plus `revision`; paginate with offset/limit.",
+    "1. `underleaf_read` action `capabilities`, then `operation` or `node_schema` for exact shapes and examples.",
+    "2. `underleaf_read` action `document_read` returns content plus `revision`; paginate with offset/limit.",
     "3. `underleaf_apply` action `operations` sends `{apiVersion:1, operationId, target, expectedRevision, operations:[{name,args}]}` atomically (all or nothing).",
-    "4. Check `diagnostics` in the result, then `underleaf_render` and `underleaf_job` to verify layout.",
+    "4. Check `diagnostics` in the result, then `underleaf_render` and `underleaf_read` actions `job_status`/`job_wait` to verify layout.",
     "",
     "## Targets",
     "- cloud: `{kind:'cloud',profile,documentId}`",
@@ -46,12 +52,13 @@ export function operationsGuide(runtime: UnderleafAgentRuntime): string {
     "A conflict error means the document changed; read again and rebuild the batch.",
     "",
     "## Retries",
-    "`operationId` makes a mutation idempotent. After an uncertain acknowledgement, call `underleaf_apply` action `receipt` with the same id instead of re-sending.",
+    "`operationId` makes a mutation idempotent. After an uncertain acknowledgement, call `underleaf_read` action `receipt` with the same id instead of re-sending.",
     "",
     "## Settings shortcuts",
-    "`underleaf_apply` actions `set_publishing`, `set_variables` and `apply_preset` wrap the setPublishing, setVariables and preset operations. Read current values with `underleaf_document` actions `publishing` and `variables`.",
+    "`underleaf_apply` actions `set_publishing`, `set_variables` and `apply_preset` wrap the setPublishing, setVariables and preset operations. Read current values with `underleaf_read` actions `document_publishing` and `document_variables`.",
     "",
     `## Operation catalog (${operations.length})`,
+    ...(catalogNote ? [catalogNote] : []),
     ...operations.map((operation) => `- \`${operation.id}\`${operation.destructive ? " (destructive)" : ""}: ${operation.description}`),
   ].join("\n")
 }
