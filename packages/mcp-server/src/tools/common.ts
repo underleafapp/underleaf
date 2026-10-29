@@ -33,11 +33,12 @@ export function registerMcpTool<Schema extends z.ZodType>(
   inputSchema: Schema,
   handler: (input: z.output<Schema>, context: McpToolContext, signal?: AbortSignal) => unknown | Promise<unknown>,
   annotations?: ToolAnnotations,
+  advertisedSchema?: z.ZodType,
 ): ReturnType<McpServer["registerTool"]> {
   const callback = async (input: unknown, extra: RequestHandlerExtra<ServerRequest, ServerNotification>): Promise<CallToolResult> => {
     try {
       const parsed = inputSchema.safeParse(input)
-      if (!parsed.success) throw new McpToolInputError()
+      if (!parsed.success) throw new McpToolInputError(parsed.error.issues)
       const result = await handler(parsed.data, context, extra.signal)
       return successResult(result)
     } catch (error) {
@@ -46,8 +47,10 @@ export function registerMcpTool<Schema extends z.ZodType>(
   }
   // MCP's callback conditional types cannot reduce a generic Zod 4 schema. This cast stays at
   // the transport boundary, after the exact runtime schema has parsed and narrowed the input.
+  // `advertisedSchema` is a compact, permissive description that keeps tools/list small. The exact
+  // `inputSchema` above always runs again in the callback, so validation stays strict.
   const registered = server.registerTool<Schema, Schema>(name, {
-    description, inputSchema,
+    description, inputSchema: (advertisedSchema ?? inputSchema) as Schema,
     annotations: { readOnlyHint: false, destructiveHint: annotations?.readOnlyHint !== true, openWorldHint: false, ...annotations },
   }, callback as unknown as ToolCallback<Schema>)
   let names = registeredToolNames.get(server)
@@ -201,8 +204,9 @@ class McpResultTooLargeError extends Error {
 class McpToolInputError extends Error {
   readonly code = "INVALID_INPUT" as const
   readonly retryable = false
-  constructor() {
-    super("The tool input does not match its declared schema.")
+  constructor(issues: readonly z.core.$ZodIssue[] = []) {
+    const detail = issues.slice(0, 6).map((issue) => `${issue.path.length ? issue.path.join(".") : "(input)"}: ${issue.message}`).join("; ")
+    super(`The tool input does not match its schema${detail ? ` (${detail.slice(0, 800)})` : ""}.`)
     this.name = "McpToolInputError"
   }
 }

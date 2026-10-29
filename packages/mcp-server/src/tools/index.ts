@@ -3,6 +3,7 @@ import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { registerAssetTools } from "./assets"
 import { registerDiscoveryTools } from "./discovery"
 import { registerDocumentTools } from "./documents"
+import { registerGuideResources } from "./guides"
 import { registerImportHistorySyncTools } from "./import-history-sync"
 import { registerRenderAuthTools } from "./render-auth"
 import { registerUnderleafResources } from "./resources"
@@ -16,4 +17,5 @@ export function registerUnderleafTools(server: McpServer, runtime: UnderleafAgen
   registerImportHistorySyncTools(server, runtime, projectRoot)
   registerRenderAuthTools(server, runtime, projectRoot)
   registerUnderleafResources(server, runtime)
+  registerGuideResources(server, runtime)
 }

@@ -8,10 +8,9 @@ import { resolveProjectPath } from "@underleaf/runtime-node/files/paths"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import type { ImportDestination, ImportPreviewRequest } from "@underleaf/application-core/import"
 import { z } from "zod"
-import { actorForMcp, registerMcpTool } from "./common"
+import { action, registerActionTool } from "./action-tool"
+import { actorForMcp } from "./common"
 
-const MUTATION = { readOnlyHint: false, openWorldHint: false } as const
-const TARGET_READ = { readOnlyHint: true, openWorldHint: false } as const
 const PAGE = {
   offset: z.number().int().nonnegative().max(1_000_000).default(0),
   limit: z.number().int().min(1).max(100).default(20),
@@ -64,114 +63,156 @@ const SNAPSHOT_SCHEMA = z.object({
 export function registerImportHistorySyncTools(server: McpServer, runtime: UnderleafAgentRuntime, projectRoot: string): void {
   const context = { runtime, actor: actorForMcp(runtime) }
 
-  registerMcpTool(server, context, "underleaf_import_start", "Start a durable import conversion job from a bounded local source file.", IMPORT_PREVIEW_SCHEMA, async ({ sourcePath, mimeType, target, destination }, { runtime: service }, signal) => {
-    const request = await importRequest(projectRoot, { sourcePath, mimeType, target, destination }, signal)
-    return service.imports.start(request, { signal })
-  }, MUTATION)
+  registerActionTool(server, context, "underleaf_import",
+    "Convert a local source file (markdown, docx, html, pdf, typ, images) into a reviewable native document, then commit it.", {
+      start: action({
+        schema: IMPORT_PREVIEW_SCHEMA,
+        note: "durable conversion job; poll with underleaf_job",
+        run: async ({ sourcePath, mimeType, target, destination }, { runtime: service }, signal) => {
+          const request = await importRequest(projectRoot, { sourcePath, mimeType, target, destination }, signal)
+          return service.imports.start(request, { signal })
+        },
+      }),
+      preview: action({
+        schema: IMPORT_PREVIEW_SCHEMA,
+        readOnly: true,
+        note: "synchronous first page of the review",
+        run: async ({ sourcePath, mimeType, target, destination, pageLimit }, { runtime: service }, signal) => {
+          const request = await importRequest(projectRoot, { sourcePath, mimeType, target, destination }, signal)
+          const review = await service.imports.preview(request, { signal })
+          return service.imports.readReview(review.reviewId, { offset: 0, limit: pageLimit }, { signal })
+        },
+      }),
+      read: action({
+        schema: z.object({ reviewId: z.string().trim().min(1).max(256), ...BOUNDED_PAGE }).strict(),
+        readOnly: true,
+        run: ({ reviewId, offset, limit }, { runtime: service }, signal) => service.imports.readReview(reviewId, { offset, limit }, { signal }),
+      }),
+      commit: action({
+        schema: IMPORT_COMMIT_SCHEMA,
+        destructive: true,
+        note: "replacing an existing target needs expectedRevision",
+        run: ({ reviewId, sourceDigest, operationId, target, destination, expectedRevision, selectedItemIds }, { runtime: service }, signal) => service.imports.commit({
+          reviewId,
+          sourceDigest,
+          operationId: operationId ?? randomUUID(),
+          ...(target ? { target, expectedRevision } : {}),
+          ...(destination ? { destination } : {}),
+          ...(selectedItemIds ? { selectedItemIds } : {}),
+        }, { signal }),
+      }),
+    })
 
-  registerMcpTool(server, context, "underleaf_import_preview", "Convert a bounded local source file into a paginated native V2 review without committing it.", IMPORT_PREVIEW_SCHEMA, async ({ sourcePath, mimeType, target, destination, pageLimit }, { runtime: service }, signal) => {
-    const request = await importRequest(projectRoot, { sourcePath, mimeType, target, destination }, signal)
-    const review = await service.imports.preview(request, { signal })
-    return service.imports.readReview(review.reviewId, { offset: 0, limit: pageLimit }, { signal })
-  }, { readOnlyHint: true, openWorldHint: false })
+  registerActionTool(server, context, "underleaf_history", "Document snapshots: list, read, diff, create and restore.", {
+    list: action({
+      schema: z.object({
+        target: DOCUMENT_TARGET_SCHEMA,
+        cursor: z.string().max(1024).optional(),
+        limit: z.number().int().min(1).max(100).default(20),
+      }).strict(),
+      readOnly: true,
+      run: ({ target, cursor, limit }, { runtime: service }, signal) => service.history.list({ target, ...(cursor ? { cursor } : {}), limit }, signal),
+    }),
+    read: action({
+      schema: z.object({ ...SNAPSHOT_SCHEMA.shape, offset: BOUNDED_PAGE.offset, limit: BOUNDED_PAGE.limit, maxBytes: BOUNDED_PAGE.maxBytes }).strict(),
+      readOnly: true,
+      run: ({ target, snapshotId, offset, limit, maxBytes }, { runtime: service }, signal) => service.history.read({ target, snapshotId, offset, limit, maxBytes }, signal),
+    }),
+    diff: action({
+      schema: z.object({
+        target: DOCUMENT_TARGET_SCHEMA,
+        fromSnapshotId: z.string().trim().min(1).max(256),
+        toSnapshotId: z.string().trim().min(1).max(256).optional(),
+      }).strict(),
+      readOnly: true,
+      note: "omit toSnapshotId to compare with the current document",
+      run: ({ target, fromSnapshotId, toSnapshotId }, { runtime: service }, signal) => service.history.diff({ target, fromSnapshotId, ...(toSnapshotId ? { toSnapshotId } : {}) }, signal),
+    }),
+    snapshot: action({
+      schema: z.object({
+        target: DOCUMENT_TARGET_SCHEMA,
+        expectedRevision: REVISION_EXPECTATION_SCHEMA,
+        operationId: z.string().trim().min(1).max(128).optional(),
+        reason: z.string().trim().max(500).optional(),
+      }).strict(),
+      run: ({ target, expectedRevision, operationId, reason }, { runtime: service, actor }, signal) =>
+        service.history.create({ target, expectedRevision, operationId: operationId ?? randomUUID(), ...(reason ? { reason } : {}) }, actor, signal),
+    }),
+    restore: action({
+      schema: z.object({
+        target: DOCUMENT_TARGET_SCHEMA,
+        snapshotId: z.string().trim().min(1).max(256),
+        expectedRevision: REVISION_EXPECTATION_SCHEMA,
+        operationId: z.string().trim().min(1).max(128).optional(),
+      }).strict(),
+      destructive: true,
+      run: ({ target, snapshotId, expectedRevision, operationId }, { runtime: service, actor }, signal) =>
+        service.history.restore({ target, snapshotId, expectedRevision, operationId: operationId ?? randomUUID() }, actor, signal),
+    }),
+  })
 
-  registerMcpTool(server, context, "underleaf_import_read", "Read one bounded page from a persisted import review before deciding whether to commit it.", z.object({
-    reviewId: z.string().trim().min(1).max(256),
-    ...BOUNDED_PAGE,
-  }).strict(), ({ reviewId, offset, limit }, { runtime: service }, signal) => service.imports.readReview(reviewId, { offset, limit }, { signal }), TARGET_READ)
-
-  registerMcpTool(server, context, "underleaf_import_commit", "Commit a reviewed native import with the original source digest, explicit destination, and CAS expectation for replacements.", IMPORT_COMMIT_SCHEMA, ({ reviewId, sourceDigest, operationId, target, destination, expectedRevision, selectedItemIds }, { runtime: service }, signal) => service.imports.commit({
-    reviewId,
-    sourceDigest,
-    operationId: operationId ?? randomUUID(),
-    ...(target ? { target, expectedRevision } : {}),
-    ...(destination ? { destination } : {}),
-    ...(selectedItemIds ? { selectedItemIds } : {}),
-  }, { signal }), MUTATION)
-
-  registerMcpTool(server, context, "underleaf_history_list", "List recent document snapshots with pagination.", z.object({
-    target: DOCUMENT_TARGET_SCHEMA,
-    cursor: z.string().max(1024).optional(),
-    limit: z.number().int().min(1).max(100).default(20),
-  }).strict(), ({ target, cursor, limit }, { runtime: service }, signal) => service.history.list({ target, ...(cursor ? { cursor } : {}), limit }, signal), TARGET_READ)
-
-  registerMcpTool(server, context, "underleaf_history_read", "Read a bounded native V2 snapshot page and its document settings.", z.object({
-    ...SNAPSHOT_SCHEMA.shape,
-    offset: BOUNDED_PAGE.offset,
-    limit: BOUNDED_PAGE.limit,
-    maxBytes: BOUNDED_PAGE.maxBytes,
-  }).strict(), ({ target, snapshotId, offset, limit, maxBytes }, { runtime: service }, signal) => service.history.read({ target, snapshotId, offset, limit, maxBytes }, signal), TARGET_READ)
-
-  registerMcpTool(server, context, "underleaf_history_snapshot", "Save an explicit recovery snapshot for the current document revision.", z.object({
-    target: DOCUMENT_TARGET_SCHEMA,
-    expectedRevision: REVISION_EXPECTATION_SCHEMA,
-    operationId: z.string().trim().min(1).max(128).optional(),
-    reason: z.string().trim().max(500).optional(),
-  }).strict(), ({ target, expectedRevision, operationId, reason }, { runtime: service, actor }, signal) => service.history.create({ target, expectedRevision, operationId: operationId ?? randomUUID(), ...(reason ? { reason } : {}) }, actor, signal), MUTATION)
-
-  registerMcpTool(server, context, "underleaf_history_diff", "Compare two stored snapshots or compare one snapshot with the current document state.", z.object({
-    target: DOCUMENT_TARGET_SCHEMA,
-    fromSnapshotId: z.string().trim().min(1).max(256),
-    toSnapshotId: z.string().trim().min(1).max(256).optional(),
-  }).strict(), ({ target, fromSnapshotId, toSnapshotId }, { runtime: service }, signal) => service.history.diff({ target, fromSnapshotId, ...(toSnapshotId ? { toSnapshotId } : {}) }, signal), TARGET_READ)
-
-  registerMcpTool(server, context, "underleaf_history_restore", "Restore a stored native snapshot atomically after verifying the observed document revision.", z.object({
-    target: DOCUMENT_TARGET_SCHEMA,
-    snapshotId: z.string().trim().min(1).max(256),
-    expectedRevision: REVISION_EXPECTATION_SCHEMA,
-    operationId: z.string().trim().min(1).max(128).optional(),
-  }).strict(), ({ target, snapshotId, expectedRevision, operationId }, { runtime: service, actor }, signal) => service.history.restore({ target, snapshotId, expectedRevision, operationId: operationId ?? randomUUID() }, actor, signal), { ...MUTATION, destructiveHint: true })
-
-  registerMcpTool(server, context, "underleaf_sync_status", "Compare a selected local document with an optional cloud counterpart.", z.object({
-    localTarget: SYNC_LOCAL_TARGET_SCHEMA,
-    cloudTarget: SYNC_CLOUD_TARGET_SCHEMA.optional(),
-  }).strict(), ({ localTarget, cloudTarget }, { runtime: service }, signal) => service.sync.status({ localTarget, ...(cloudTarget ? { cloudTarget } : {}) }, signal), TARGET_READ)
-
-  registerMcpTool(server, context, "underleaf_sync_pull", "Pull a cloud document into a local project path using an atomic, conflict-aware write.", z.object({
-    cloudTarget: SYNC_CLOUD_TARGET_SCHEMA,
-    destinationPath: z.string().trim().min(1).max(4096),
-    operationId: z.string().trim().min(1).max(128).optional(),
-    overwrite: z.boolean().default(false),
-  }).strict(), async ({ cloudTarget, destinationPath, operationId, overwrite }, { runtime: service }, signal) => {
-    const destination = await resolveProjectPath(projectRoot, destinationPath, true)
-    return service.sync.pull({ cloudTarget, destinationPath: destination, operationId: operationId ?? randomUUID(), overwrite }, signal)
-  }, MUTATION)
-
-  registerMcpTool(server, context, "underleaf_sync_push", "Push a selected local document to an existing cloud document or explicitly create one under a chosen profile.", z.object({
-    localTarget: SYNC_LOCAL_TARGET_SCHEMA,
-    cloudTarget: SYNC_CLOUD_TARGET_SCHEMA.optional(),
-    createAt: z.object({ profile: z.string().trim().min(1).max(64) }).strict().optional(),
-    expectedRevision: REVISION_EXPECTATION_SCHEMA.optional(),
-    expectedLocalDigest: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
-    operationId: z.string().trim().min(1).max(128).optional(),
-  }).strict().superRefine((input, issue) => {
-    if ((input.cloudTarget === undefined) === (input.createAt === undefined)) issue.addIssue({ code: "custom", path: ["cloudTarget"], message: "Choose exactly one existing cloud target or create profile." })
-    if (input.cloudTarget && input.expectedRevision === undefined) issue.addIssue({ code: "custom", path: ["expectedRevision"], message: "Pushing to an existing document requires its observed revision." })
-    if (input.createAt && input.expectedRevision !== undefined) issue.addIssue({ code: "custom", path: ["expectedRevision"], message: "A newly created document has no prior revision." })
-  }), ({ localTarget, cloudTarget, createAt, expectedRevision, expectedLocalDigest, operationId }, { runtime: service }, signal) => service.sync.push({
-    localTarget,
-    ...(cloudTarget ? { cloudTarget, expectedRevision } : { createAt }),
-    ...(expectedLocalDigest ? { expectedLocalDigest } : {}),
-    operationId: operationId ?? randomUUID(),
-  }, signal), MUTATION)
-
-  registerMcpTool(server, context, "underleaf_sync_resolve", "Resolve a local and cloud divergence by selecting which observed side to keep.", z.object({
-    localTarget: SYNC_LOCAL_TARGET_SCHEMA,
-    cloudTarget: SYNC_CLOUD_TARGET_SCHEMA,
-    resolution: z.enum(["keep-local", "keep-cloud"]),
-    expectedRevision: REVISION_EXPECTATION_SCHEMA.optional(),
-    expectedLocalDigest: z.string().regex(/^[a-f0-9]{64}$/i),
-    operationId: z.string().trim().min(1).max(128).optional(),
-  }).strict().superRefine((input, issue) => {
-    if (input.resolution === "keep-local" && (input.expectedRevision?.revision === undefined || input.expectedRevision.serverVersion === undefined || input.expectedRevision.fileDigest !== undefined)) {
-      issue.addIssue({ code: "custom", path: ["expectedRevision"], message: "Keeping local requires the observed cloud revision and server version." })
-    }
-    if (input.resolution === "keep-cloud" && input.expectedRevision !== undefined) {
-      issue.addIssue({ code: "custom", path: ["expectedRevision"], message: "Keeping cloud uses the cloud's current revision; omit expectedRevision." })
-    }
-  }), ({ localTarget, cloudTarget, resolution, expectedRevision, expectedLocalDigest, operationId }, { runtime: service }, signal) => service.sync.resolve({
-    localTarget, cloudTarget, resolution, ...(expectedRevision ? { expectedRevision } : {}), expectedLocalDigest, operationId: operationId ?? randomUUID(),
-  }, signal), { ...MUTATION, destructiveHint: true })
+  registerActionTool(server, context, "underleaf_sync", "Synchronize a local project document with its cloud counterpart.", {
+    status: action({
+      schema: z.object({ localTarget: SYNC_LOCAL_TARGET_SCHEMA, cloudTarget: SYNC_CLOUD_TARGET_SCHEMA.optional() }).strict(),
+      readOnly: true,
+      run: ({ localTarget, cloudTarget }, { runtime: service }, signal) => service.sync.status({ localTarget, ...(cloudTarget ? { cloudTarget } : {}) }, signal),
+    }),
+    pull: action({
+      schema: z.object({
+        cloudTarget: SYNC_CLOUD_TARGET_SCHEMA,
+        destinationPath: z.string().trim().min(1).max(4096),
+        operationId: z.string().trim().min(1).max(128).optional(),
+        overwrite: z.boolean().default(false),
+      }).strict(),
+      run: async ({ cloudTarget, destinationPath, operationId, overwrite }, { runtime: service }, signal) => {
+        const destination = await resolveProjectPath(projectRoot, destinationPath, true)
+        return service.sync.pull({ cloudTarget, destinationPath: destination, operationId: operationId ?? randomUUID(), overwrite }, signal)
+      },
+    }),
+    push: action({
+      schema: z.object({
+        localTarget: SYNC_LOCAL_TARGET_SCHEMA,
+        cloudTarget: SYNC_CLOUD_TARGET_SCHEMA.optional(),
+        createAt: z.object({ profile: z.string().trim().min(1).max(64) }).strict().optional(),
+        expectedRevision: REVISION_EXPECTATION_SCHEMA.optional(),
+        expectedLocalDigest: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
+        operationId: z.string().trim().min(1).max(128).optional(),
+      }).strict().superRefine((input, issue) => {
+        if ((input.cloudTarget === undefined) === (input.createAt === undefined)) issue.addIssue({ code: "custom", path: ["cloudTarget"], message: "Choose exactly one existing cloud target or create profile." })
+        if (input.cloudTarget && input.expectedRevision === undefined) issue.addIssue({ code: "custom", path: ["expectedRevision"], message: "Pushing to an existing document requires its observed revision." })
+        if (input.createAt && input.expectedRevision !== undefined) issue.addIssue({ code: "custom", path: ["expectedRevision"], message: "A newly created document has no prior revision." })
+      }),
+      note: "exactly one of cloudTarget (+expectedRevision) or createAt",
+      run: ({ localTarget, cloudTarget, createAt, expectedRevision, expectedLocalDigest, operationId }, { runtime: service }, signal) => service.sync.push({
+        localTarget,
+        ...(cloudTarget ? { cloudTarget, expectedRevision } : { createAt }),
+        ...(expectedLocalDigest ? { expectedLocalDigest } : {}),
+        operationId: operationId ?? randomUUID(),
+      }, signal),
+    }),
+    resolve: action({
+      schema: z.object({
+        localTarget: SYNC_LOCAL_TARGET_SCHEMA,
+        cloudTarget: SYNC_CLOUD_TARGET_SCHEMA,
+        resolution: z.enum(["keep-local", "keep-cloud"]),
+        expectedRevision: REVISION_EXPECTATION_SCHEMA.optional(),
+        expectedLocalDigest: z.string().regex(/^[a-f0-9]{64}$/i),
+        operationId: z.string().trim().min(1).max(128).optional(),
+      }).strict().superRefine((input, issue) => {
+        if (input.resolution === "keep-local" && (input.expectedRevision?.revision === undefined || input.expectedRevision.serverVersion === undefined || input.expectedRevision.fileDigest !== undefined)) {
+          issue.addIssue({ code: "custom", path: ["expectedRevision"], message: "Keeping local requires the observed cloud revision and server version." })
+        }
+        if (input.resolution === "keep-cloud" && input.expectedRevision !== undefined) {
+          issue.addIssue({ code: "custom", path: ["expectedRevision"], message: "Keeping cloud uses the cloud's current revision; omit expectedRevision." })
+        }
+      }),
+      destructive: true,
+      note: "resolution=keep-local|keep-cloud",
+      run: ({ localTarget, cloudTarget, resolution, expectedRevision, expectedLocalDigest, operationId }, { runtime: service }, signal) => service.sync.resolve({
+        localTarget, cloudTarget, resolution, ...(expectedRevision ? { expectedRevision } : {}), expectedLocalDigest, operationId: operationId ?? randomUUID(),
+      }, signal),
+    }),
+  })
 }
 
 async function importRequest(

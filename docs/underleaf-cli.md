@@ -48,6 +48,28 @@ underleaf connect codex --check --json
 
 The registered MCP server uses the bundled runtime and the selected project root. It provides document editing, publishing settings, assets, templates, history, import reviews, render jobs and synchronization. Other MCP clients can start `underleaf mcp serve --root /path/to/documents` over stdio. MCP stdout contains protocol messages only. No Underleaf skill is required. The agent client controls approval prompts for MCP writes independently of Underleaf. Authorize this server for your intended document work in that client; registration does not weaken the client’s global approval policy. MCP is the preferred connection when the agent’s shell sandbox cannot launch the bundled native rendering helpers. Browser tools are available by default in compatible browsers.
 
+### MCP tools
+
+The MCP `tools/list` is kept under 8,000 estimated tokens (enforced by `packages/mcp-server/src/tool-budget.test.ts`). Each tool takes a required `action`; per-action fields are listed in the tool description and every call is validated strictly. Long guidance is served as resources: `underleaf://guide/operations` (workflow, targets, revisions, operation catalog) and `underleaf://guide/academic` (generated academic authoring profile).
+
+| Tool | Actions |
+|---|---|
+| `underleaf_describe` | `capabilities`, `operation`, `node_schema`, `fonts`, `formats`, `presets` |
+| `underleaf_document` | `list`, `create`, `read`, `link`, `publishing`, `variables`, `rename`, `duplicate`, `star`, `trash`, `restore`, `delete` |
+| `underleaf_apply` | `operations`, `set_publishing`, `set_variables`, `apply_preset`, `receipt` |
+| `underleaf_render` | start a render/export job (no action) |
+| `underleaf_job` | `status`, `wait`, `cancel` |
+| `underleaf_artifact` | `read`, `export` |
+| `underleaf_asset` | `list`, `read`, `add`, `replace`, `remove` |
+| `underleaf_history` | `list`, `read`, `diff`, `snapshot`, `restore` |
+| `underleaf_template` | `list`, `read`, `save`, `apply`, `publish`, `delete`, `upvote` |
+| `underleaf_import` | `start`, `preview`, `read`, `commit` |
+| `underleaf_sync` | `status`, `pull`, `push`, `resolve` |
+| `underleaf_auth` | `profiles`, `status`, `begin`, `complete`, `cancel`, `logout`, `set_default_profile` |
+| `underleaf_account` | `overview` |
+
+With the live browser bridge enabled, `listUnderleafTabs`, `selectUnderleafTab` and the editor's own live tools are added on top.
+
 For cloud work, sign in once with `underleaf auth login`. Development deployments can specify `--api-url http://localhost:5173 --profile development`. Follow the displayed verification URL and approve the named connection. Noninteractive calls return a login handle; finish with `underleaf auth complete --login-id HANDLE`. Credentials are shared by CLI and MCP through the OS credential store. Profiles select an account and API origin; do not copy secrets into agent prompts. The standard login request includes a separate `account:read` permission for `underleaf account overview --profile default --json`, which returns the plan, bounded AI usage, and links to settings, usage, billing, and agent connections. Payment authorization remains in the normal website flow.
 
 ## Create, inspect and render locally
