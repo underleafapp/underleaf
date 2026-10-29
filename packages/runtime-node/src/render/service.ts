@@ -17,6 +17,7 @@ import { plateToMarkdown } from "@underleaf/document-export/headless-markdown"
 import { createHtmlCodec } from "@underleaf/document-export/html"
 import { HEADLESS_STATIC_DOCX_EDITOR_KIT, HEADLESS_STATIC_EDITOR_KIT } from "@underleaf/document-export/headless-editor-kit"
 import { plateToTypst, type TypstDiagnostic } from "@underleaf/document-export/typst"
+import { LAYOUT_PROBE_SELECTOR, layoutProbeDiagnostics } from "@underleaf/document-export/typst/layout-probes"
 import { RuntimeError, checkAbort } from "../errors"
 import { normalizeDocumentAssets } from "../assets/normalize"
 import { compileTypstInWorker, type NativeCompilerDiagnostic } from "./compiler"
@@ -264,6 +265,7 @@ async function compileDocumentPdf(
       source: serialized.source,
       assets: compilerAssets(assets, workspace),
       ...options,
+      probeSelector: LAYOUT_PROBE_SELECTOR,
     }, context, timeoutMs)
     return {
       bytes: result.bytes,
@@ -271,6 +273,8 @@ async function compileDocumentPdf(
       diagnostics: [
         ...serializerDiagnostics(serialized.diagnostics),
         ...result.diagnostics.map(mapCompilerDiagnostic),
+        // Layout probes turn "inspect the PNG" into structured, block-scoped warnings.
+        ...serializerDiagnostics(layoutProbeDiagnostics(result.probes ?? [])),
       ],
     }
   } finally {

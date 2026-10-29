@@ -23,7 +23,7 @@ export function addHtmlNodeMetadata(html: string, value: Value): string {
   })
 }
 
-const VOID_TYPES = new Set(['img', 'video', 'audio', 'file', 'media_embed', 'date', 'equation', 'inline_equation', 'barchart', 'drawing', 'mermaid', 'hr', 'pagebreak', 'placeholder', 'toc', 'footnoteReference'])
+const VOID_TYPES = new Set(['img', 'video', 'audio', 'file', 'media_embed', 'date', 'equation', 'inline_equation', 'barchart', 'invoice_lines', 'drawing', 'mermaid', 'hr', 'pagebreak', 'placeholder', 'toc', 'footnoteReference'])
 const INLINE_CONTAINERS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'toggle', 'code_line'])
 
 /** Restore properties around selected HTML, then validate the untrusted V2 tree. */

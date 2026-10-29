@@ -14,6 +14,7 @@ import { resolveCalloutEmoji } from "./callout-icons"
 import { normalizeChartData } from "./chart-model"
 import { mediaCaptionText } from "./media-caption"
 import { dividerStyle } from "./divider-style"
+import { InvoiceLinesTable } from "./invoice-lines-table"
 
 const HeadlessEquationBasePlugin = createSlatePlugin({
   key: KEYS.equation,
@@ -132,6 +133,15 @@ export function ChartElementStatic(props: SlateElementProps) {
         {caption ? <figcaption style={{ marginTop: 8, fontStyle: "italic" }}>{caption}</figcaption> : null}
       </figure>
       {source ? <details><summary>Chart data</summary>{table}</details> : null}
+      {props.children}
+    </SlateElement>
+  )
+}
+
+export function InvoiceLinesElementStatic(props: SlateElementProps) {
+  return (
+    <SlateElement {...props}>
+      <div style={{ margin: "1rem 0" }}><InvoiceLinesTable element={props.element as Record<string, unknown>} /></div>
       {props.children}
     </SlateElement>
   )

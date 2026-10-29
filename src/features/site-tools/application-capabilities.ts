@@ -38,6 +38,7 @@ const REQUIRED_NODE_FIELDS: Record<string, string[]> = {
   mermaid: ["source"],
   drawing: ["strokes"],
   barchart: ["labels", "datasets"],
+  invoice_lines: ["currency", "items"],
 }
 
 /** Build schema guidance from the canonical node registry so it stays complete. */
@@ -133,6 +134,13 @@ export function buildUnderleafCapabilities(): UnderleafCapabilities {
           title: "Quarterly totals",
           labels: ["Q1", "Q2"],
           datasets: [{ label: "Revenue", data: [12, 18] }],
+          children: [{ text: "" }],
+        },
+        invoice: {
+          type: "invoice_lines",
+          currency: "USD",
+          items: [{ description: "Design work", quantity: 10, unitPrice: 120 }],
+          taxRate: 8.5,
           children: [{ text: "" }],
         },
       },

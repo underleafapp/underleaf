@@ -84,6 +84,8 @@ function outlinePresentation(record: DocumentNodeRecord): OutlinePresentation | 
     case "chart":
     case "barchart":
       return { title: prefixedLabel("Chart", firstNodeString(record, ["title", "caption"]), "Chart"), depth: 3 }
+    case "invoice_lines":
+      return { title: prefixedLabel("Invoice", firstNodeString(record, ["title"]), "Invoice"), depth: 3 }
     case "drawing":
       return { title: prefixedLabel("Drawing", firstNodeString(record, ["caption"]), "Drawing"), depth: 3 }
     case "blockquote":

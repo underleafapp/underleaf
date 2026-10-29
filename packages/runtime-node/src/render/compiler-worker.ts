@@ -13,6 +13,8 @@ interface WorkerRequest {
   assets: readonly WorkerAsset[]
   pdfTags?: boolean
   creationTimestamp?: number
+  /** Typst selector for layout probes to return with the PDF. */
+  probeSelector?: string
 }
 
 interface TypstDiagnostic {
@@ -24,7 +26,7 @@ interface TypstDiagnostic {
 }
 
 type WorkerResponse =
-  | { ok: true; pageCount: number; diagnostics: TypstDiagnostic[]; bytes: Uint8Array }
+  | { ok: true; pageCount: number; diagnostics: TypstDiagnostic[]; bytes: Uint8Array; probes?: unknown[] }
   | { ok: false; diagnostics: TypstDiagnostic[]; error?: string }
 type WorkerMessage = WorkerResponse | { type: "compile-started" }
 
@@ -34,12 +36,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isRequest(value: unknown): value is WorkerRequest {
   if (!isRecord(value)) return false
-  if (!Object.keys(value).every((key) => ["workspace", "mainFilePath", "fontDirectory", "source", "assets", "pdfTags", "creationTimestamp"].includes(key))) return false
+  if (!Object.keys(value).every((key) => ["workspace", "mainFilePath", "fontDirectory", "source", "assets", "pdfTags", "creationTimestamp", "probeSelector"].includes(key))) return false
   if (!["workspace", "mainFilePath", "fontDirectory", "source"].every((key) => typeof value[key] === "string")) return false
   if (!Array.isArray(value.assets) || !value.assets.every((asset) => isRecord(asset)
     && typeof asset.path === "string"
     && asset.bytes instanceof Uint8Array)) return false
   if (value.pdfTags !== undefined && typeof value.pdfTags !== "boolean") return false
+  if (value.probeSelector !== undefined && (typeof value.probeSelector !== "string" || !/^<[a-z0-9-]{1,64}>$/.test(value.probeSelector))) return false
   if (value.creationTimestamp !== undefined && (!Number.isSafeInteger(value.creationTimestamp) || (value.creationTimestamp as number) < 0)) return false
   return true
 }
@@ -66,6 +69,18 @@ function diagnosticsFor(compiler: ReturnType<typeof NodeCompiler.create>, error:
   return error ? compiler.fetchDiagnostics(error).map(normalizeDiagnostic) : []
 }
 
+const MAX_PROBES = 10_000
+
+/** Probe values are plain records; drop anything that does not serialize cleanly. */
+function queryProbes(compiler: ReturnType<typeof NodeCompiler.create>, document: NonNullable<ReturnType<ReturnType<typeof NodeCompiler.create>["compile"]>["result"]>, selector: string): unknown[] {
+  try {
+    const values: unknown = compiler.query(document, { selector, field: "value" })
+    return Array.isArray(values) ? values.slice(0, MAX_PROBES).filter(isRecord) : []
+  } catch {
+    return []
+  }
+}
+
 async function compile(request: WorkerRequest, onCompileStart: () => void): Promise<WorkerResponse> {
   const compiler = NodeCompiler.create({
     workspace: request.workspace,
@@ -84,11 +99,13 @@ async function compile(request: WorkerRequest, onCompileStart: () => void): Prom
       ...(request.pdfTags === undefined ? {} : { pdfTags: request.pdfTags }),
       ...(request.creationTimestamp === undefined ? {} : { creationTimestamp: request.creationTimestamp }),
     })
+    const probes = request.probeSelector ? queryProbes(compiler, result.result, request.probeSelector) : undefined
     return {
       ok: true,
       pageCount: result.result.numOfPages,
       diagnostics,
       bytes: Uint8Array.from(pdf),
+      ...(probes ? { probes } : {}),
     }
   } finally {
     compiler.evictCache(0)
