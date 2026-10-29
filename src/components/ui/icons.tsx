@@ -19,6 +19,7 @@ export {
   ArrowsHorizontalIcon,
   ArrowsVerticalIcon,
   ChartBarIcon as BarChart3,
+  ReceiptIcon as Receipt,
   BracketsCurlyIcon,
   BracketsCurlyIcon as BracesIcon,
   TextBolderIcon as BoldIcon,

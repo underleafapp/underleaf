@@ -24,6 +24,7 @@
     "./editor-codec-context": "./src/editor-codec-context.ts",
     "./headless-editor-kit": "./src/headless-editor-kit.ts",
     "./headless-static-elements": "./src/headless-static-elements.tsx",
+    "./invoice-lines-table": "./src/invoice-lines-table.tsx",
     "./markdown-plugin": "./src/markdown-plugin.ts",
     "./custom-node-definitions": "./src/custom-node-definitions.ts",
     "./node-utils": "./src/node-utils.ts",

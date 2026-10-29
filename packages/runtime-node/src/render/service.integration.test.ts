@@ -78,6 +78,25 @@ describe("headless Node render service", () => {
     expect(blue).toBeGreaterThan(100)
   }, 60_000)
 
+  it("reports layout overflow as block-scoped diagnostics instead of requiring visual inspection", async () => {
+    const invoice = (id: string) => ({ id, type: "invoice_lines", currency: "USD", items: [{ description: "Design work", quantity: 10, unitPrice: 120 }], children: [{ text: "" }] })
+    const service = createNodeRenderService({ fontDirectory: FONT_DIRECTORY })
+    services.push(service)
+
+    const clean = await service.render(await requestFor(makeDocument([invoice("roomy")]), "pdf"))
+    expect(clean.diagnostics.filter(({ code }) => code === "typst-layout")).toEqual([])
+
+    // A fifth of the page cannot hold the line table; the render must say so.
+    const squeezed = makeDocument([{ id: "columns", type: "column_group", children: [
+      { id: "narrow", type: "column", width: "20%", children: [invoice("squeezed")] },
+      { id: "wide", type: "column", width: "80%", children: [{ id: "filler", type: "p", children: [{ text: "" }] }] },
+    ] }])
+    const result = await service.render(await requestFor(squeezed, "pdf"))
+    expect(result.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "typst-layout", severity: "warning", path: ["squeezed"], message: expect.stringContaining("description") }),
+    ]))
+  }, 60_000)
+
   it("strictly validates render options before render work is queued", () => {
     expect(() => validateRenderOptions("docx", { orientation: "sideways" })).toThrow(/Invalid docx render option/)
     expect(() => validateRenderOptions("docx", { unexpected: true })).toThrow(/Invalid docx render option/)

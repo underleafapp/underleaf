@@ -24,6 +24,7 @@ export const TYPST_BLOCK_CONTRACT = {
   media: ["img", "video", "audio", "file", "media_embed", "placeholder"],
   diagrams: ["mermaid", "drawing"],
   chart: ["barchart"],
+  invoice: ["invoice_lines"],
   toggle: ["toggle"],
   columns: ["column_group", "column"],
   footnotes: ["footnoteDefinition", "footnoteReference", "footnoteInput", "footnote"],

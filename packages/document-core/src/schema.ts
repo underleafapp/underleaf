@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
+import { INVOICE_LINES_EXAMPLE, INVOICE_LINES_NODE_DATA_SCHEMA } from "./invoice-lines"
 
 /** Runtime-neutral native V2 document schema and validation helpers. */
 export const CURRENT_DOCUMENT_VERSION = 2 as const
@@ -33,7 +34,7 @@ export const CANONICAL_ELEMENT_TYPES = [
   "code_block", "code_line", "code_syntax", "table", "tr", "td", "th",
   "table_row", "table_cell", "table_header_cell", "equation", "inline_equation",
   "callout", "toc", "img", "video", "audio", "file", "media_embed", "placeholder",
-  "mermaid", "drawing", "barchart", "toggle", "column_group", "column",
+  "mermaid", "drawing", "barchart", "invoice_lines", "toggle", "column_group", "column",
   "footnoteDefinition", "footnoteReference", "footnoteInput", "footnote", "li", "lic", "a", "date",
 ] as const
 export const ELEMENT_TYPE_SCHEMA = z.enum(CANONICAL_ELEMENT_TYPES)
@@ -78,6 +79,7 @@ export const CUSTOM_NODE_DATA_SCHEMAS: Record<string, z.ZodType<unknown>> = {
   drawing: DRAWING_NODE_DATA_SCHEMA,
   mermaid: MERMAID_NODE_DATA_SCHEMA,
   barchart: BARCHART_NODE_DATA_SCHEMA,
+  invoice_lines: INVOICE_LINES_NODE_DATA_SCHEMA,
 }
 
 export const NODE_SPECIFIC_SCHEMAS: Record<string, z.ZodType<unknown>> = {
@@ -233,6 +235,7 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
   mermaid: { source: PROPERTY_SHORT_STRING_SCHEMA, theme: z.enum(["default", "neutral", "forest", "dark"]), caption: PROPERTY_CAPTION_SCHEMA },
   drawing: { strokes: DRAWING_NODE_DATA_SCHEMA.shape.strokes, caption: PROPERTY_CAPTION_SCHEMA },
   barchart: { title: PROPERTY_SHORT_STRING_SCHEMA, labels: BARCHART_NODE_DATA_SCHEMA.shape.labels, datasets: BARCHART_NODE_DATA_SCHEMA.shape.datasets, caption: PROPERTY_CAPTION_SCHEMA },
+  invoice_lines: { title: INVOICE_LINES_NODE_DATA_SCHEMA.shape.title.unwrap(), currency: INVOICE_LINES_NODE_DATA_SCHEMA.shape.currency, items: INVOICE_LINES_NODE_DATA_SCHEMA.shape.items, taxRate: INVOICE_LINES_NODE_DATA_SCHEMA.shape.taxRate.unwrap(), taxLabel: INVOICE_LINES_NODE_DATA_SCHEMA.shape.taxLabel.unwrap(), discount: INVOICE_LINES_NODE_DATA_SCHEMA.shape.discount.unwrap() },
   column: { width: PROPERTY_WIDTH_SCHEMA },
   footnoteDefinition: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
   footnoteReference: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
@@ -265,6 +268,7 @@ export function nativeElementSchemaDescription(type: string): NativeElementSchem
   if (type === "mermaid") example.source = "graph TD\n  A --> B"
   if (type === "drawing") example.strokes = []
   if (type === "barchart") { example.labels = []; example.datasets = [] }
+  if (type === "invoice_lines") { example.currency = INVOICE_LINES_EXAMPLE.currency; example.items = INVOICE_LINES_EXAMPLE.items.map((item) => ({ ...item })) }
   const optionalProperties = Object.fromEntries(Object.entries(properties).map(([key, schema]) => [key, schema.optional()]))
   return {
     schema: z.toJSONSchema(nodeSchema),

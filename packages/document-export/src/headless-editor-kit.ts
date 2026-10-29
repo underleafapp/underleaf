@@ -54,6 +54,7 @@ import {
   CalloutElementStatic,
   CalloutElementDocx,
   ChartElementStatic,
+  InvoiceLinesElementStatic,
   CodeBlockElementStatic,
   CodeLineElementStatic,
   CodeSyntaxLeafStatic,
@@ -100,6 +101,7 @@ const pageBreakPlugin = createSlatePlugin({
 const mermaidPlugin = createSlatePlugin({ key: "mermaid", node: { isElement: true, isVoid: true } }).withComponent(MermaidElementStatic)
 const drawingPlugin = createSlatePlugin({ key: "drawing", node: { isElement: true, isVoid: true } }).withComponent(DrawingElementStatic)
 const chartPlugin = createSlatePlugin({ key: "barchart", node: { isElement: true, isVoid: true } }).withComponent(ChartElementStatic)
+const invoiceLinesPlugin = createSlatePlugin({ key: "invoice_lines", node: { isElement: true, isVoid: true } }).withComponent(InvoiceLinesElementStatic)
 
 export const HEADLESS_STATIC_EDITOR_KIT: readonly AnyPluginConfig[] = [
   BaseParagraphPlugin,
@@ -137,6 +139,7 @@ export const HEADLESS_STATIC_EDITOR_KIT: readonly AnyPluginConfig[] = [
   mermaidPlugin,
   drawingPlugin,
   chartPlugin,
+  invoiceLinesPlugin,
   BaseCalloutPlugin.withComponent(CalloutElementStatic),
   BaseBoldPlugin,
   BaseItalicPlugin,

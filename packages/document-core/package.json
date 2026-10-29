@@ -9,7 +9,8 @@
     "./create": "./src/create.ts",
     "./identity": "./src/identity.ts",
     "./operations": "./src/operations.ts",
-    "./templates": "./src/templates.ts"
+    "./templates": "./src/templates.ts",
+    "./invoice-lines": "./src/invoice-lines.ts"
   },
   "dependencies": {
     "@underleaf/contracts": "workspace:*",

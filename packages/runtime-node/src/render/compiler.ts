@@ -15,6 +15,8 @@ export interface NativeCompilerResult {
   bytes: Uint8Array
   pageCount: number
   diagnostics: readonly NativeCompilerDiagnostic[]
+  /** Raw layout probe values; present only when `probeSelector` was requested. */
+  probes?: readonly unknown[]
 }
 
 export interface NativeCompilerAsset {
@@ -30,10 +32,13 @@ export interface NativeCompileRequest {
   assets: readonly NativeCompilerAsset[]
   pdfTags?: boolean
   creationTimestamp?: number
+  probeSelector?: string
 }
 
+const MAX_PROBES = 10_000
+
 type CompilerResponse =
-  | { ok: true; bytes: Uint8Array; pageCount: number; diagnostics: NativeCompilerDiagnostic[] }
+  | { ok: true; bytes: Uint8Array; pageCount: number; diagnostics: NativeCompilerDiagnostic[]; probes?: unknown[] }
   | { ok: false; diagnostics: NativeCompilerDiagnostic[]; error?: string }
 
 const DEFAULT_TIMEOUT_MS = 120_000
@@ -57,10 +62,17 @@ export function parseCompilerResponse(value: unknown): CompilerResponse | undefi
   if (!value.diagnostics.every(isDiagnostic)) return undefined
   const diagnostics = value.diagnostics
   if (value.ok) {
-    if (!Object.keys(value).every((key) => ["ok", "bytes", "pageCount", "diagnostics"].includes(key))) return undefined
+    if (!Object.keys(value).every((key) => ["ok", "bytes", "pageCount", "diagnostics", "probes"].includes(key))) return undefined
     if (!(value.bytes instanceof Uint8Array) || value.bytes.byteLength === 0) return undefined
     if (!Number.isSafeInteger(value.pageCount) || (value.pageCount as number) < 1) return undefined
-    return { ok: true, bytes: value.bytes, pageCount: value.pageCount as number, diagnostics }
+    if (value.probes !== undefined && (!Array.isArray(value.probes) || value.probes.length > MAX_PROBES || !value.probes.every(isRecord))) return undefined
+    return {
+      ok: true,
+      bytes: value.bytes,
+      pageCount: value.pageCount as number,
+      diagnostics,
+      ...(Array.isArray(value.probes) ? { probes: value.probes } : {}),
+    }
   }
   if (!Object.keys(value).every((key) => ["ok", "diagnostics", "error"].includes(key))) return undefined
   if (value.error !== undefined && typeof value.error !== "string") return undefined
@@ -215,6 +227,7 @@ export async function compileTypstInWorker(
         bytes: Uint8Array.from(response.bytes),
         pageCount: response.pageCount,
         diagnostics: response.diagnostics,
+        ...(response.probes ? { probes: response.probes } : {}),
       }))
       child.disconnect()
     }

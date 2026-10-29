@@ -27,7 +27,7 @@ import {
   KEYS,
   PathApi,
 } from 'platejs';
-import { createCustomDocumentNode } from '@/editor/document/custom-node-definitions';
+import { createCustomDocumentNode, type CustomDocumentNodeType } from '@/editor/document/custom-node-definitions';
 import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 
 const ACTION_THREE_COLUMNS = 'action_three_columns';
@@ -48,7 +48,7 @@ export function insertionAfterCurrentTopLevelBlock(editor: Pick<PlateEditor, "ap
   return typeof id === 'string' && id.length > 0 ? { afterId: id } : {}
 }
 
-const insertCustomNode = (editor: PlateEditor, type: 'mermaid' | 'drawing' | 'barchart') => {
+const insertCustomNode = (editor: PlateEditor, type: CustomDocumentNodeType) => {
   const node = createCustomDocumentNode(type);
   insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
 };
@@ -112,6 +112,9 @@ const insertBlockMap: Record<
   },
   barchart: (editor) => {
     insertCustomNode(editor, 'barchart');
+  },
+  invoice_lines: (editor) => {
+    insertCustomNode(editor, 'invoice_lines');
   },
 };
 

@@ -6,7 +6,7 @@ export type { TElement, TText, Value }
 export interface TypstDiagnostic {
   severity: "error" | "warning" | "info"
   message: string
-  phase?: "validation" | "assets" | "serialization" | "compile"
+  phase?: "validation" | "assets" | "serialization" | "compile" | "layout"
   blockId?: string
   range?: string
   package?: string

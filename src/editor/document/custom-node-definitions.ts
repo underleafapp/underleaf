@@ -3,10 +3,11 @@ import type { ZodType } from 'zod'
 import {
   BARCHART_NODE_DATA_SCHEMA,
   DRAWING_NODE_DATA_SCHEMA,
+  INVOICE_LINES_NODE_DATA_SCHEMA,
   MERMAID_NODE_DATA_SCHEMA,
 } from './node-schemas'
 
-export const CUSTOM_DOCUMENT_NODE_TYPES = ['mermaid', 'drawing', 'barchart'] as const
+export const CUSTOM_DOCUMENT_NODE_TYPES = ['mermaid', 'drawing', 'barchart', 'invoice_lines'] as const
 export type CustomDocumentNodeType = (typeof CUSTOM_DOCUMENT_NODE_TYPES)[number]
 
 export interface CustomNodeDefinition {
@@ -54,6 +55,19 @@ export const CUSTOM_DOCUMENT_NODE_DEFINITIONS: readonly CustomNodeDefinition[] =
       labels: ['Q1', 'Q2', 'Q3', 'Q4'],
       datasets: [{ label: 'Performance', data: [15, 28, 42, 60] }],
       caption: '',
+      children: [{ text: '' }],
+    }),
+  },
+  {
+    type: 'invoice_lines',
+    dataSchema: INVOICE_LINES_NODE_DATA_SCHEMA,
+    toolbar: { label: 'Invoice line items', slashKeywords: ['invoice', 'billing', 'line items', 'quote'] },
+    markdownTag: 'underleaf-invoice-lines',
+    typstRenderer: 'invoice_lines',
+    create: () => ({
+      type: 'invoice_lines',
+      currency: 'USD',
+      items: [{ description: 'Item', quantity: 1, unitPrice: 100 }],
       children: [{ text: '' }],
     }),
   },
