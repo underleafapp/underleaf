@@ -51,15 +51,15 @@ describe("Underleaf MCP stdio subprocess integration", () => {
       await client.connect(transport)
       const { tools } = await client.listTools()
       const names = new Set(tools.map((tool) => tool.name))
-      expect(names).toContain("underleaf_capabilities")
-      expect(names).toContain("underleaf_document_apply")
-      expect(names).toContain("underleaf_render_start")
+      expect(names).toContain("underleaf_describe")
+      expect(names).toContain("underleaf_apply")
+      expect(names).toContain("underleaf_render")
+      expect(names).toContain("underleaf_import")
       expect([...names].filter((name) => name.startsWith("underleaf_ai_"))).toEqual([])
-      expect(names).toContain("underleaf_import_start")
 
       const result = await client.callTool({
-        name: "underleaf_documents_list",
-        arguments: { scope: { kind: "local", rootPath: projectRoot }, limit: 20 },
+        name: "underleaf_document",
+        arguments: { action: "list", scope: { kind: "local", rootPath: projectRoot }, limit: 20 },
       })
       expect(result.isError).not.toBe(true)
       expect(result.structuredContent).toMatchObject({ documents: [], truncated: false })

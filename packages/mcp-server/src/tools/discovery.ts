@@ -2,47 +2,45 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { DOCUMENT_TARGET_KIND_SCHEMA } from "@underleaf/contracts/agent/targets"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { z } from "zod"
-import { randomUUID } from "node:crypto"
-import { applyPublishingPreset } from "@underleaf/application-core/presets"
-import { DOCUMENT_TARGET_SCHEMA, REVISION_EXPECTATION_SCHEMA } from "@underleaf/contracts/agent/targets"
-import { actorForMcp, registerMcpTool, type McpToolContext } from "./common"
+import { action, registerActionTool } from "./action-tool"
+import { actorForMcp } from "./common"
+import { PROFILE } from "./shared"
+
+const NONE = z.object({}).strict()
 
 export function registerDiscoveryTools(server: McpServer, runtime: UnderleafAgentRuntime): void {
   const context = { runtime, actor: actorForMcp(runtime) }
-  registerMcpTool(server, context, "underleaf_capabilities", "List the active Underleaf capabilities, target modes, limits, and operation examples.", z.object({
-    targetKind: DOCUMENT_TARGET_KIND_SCHEMA.optional(),
-  }).strict(), ({ targetKind }, { runtime: service }) => service.discovery.capabilities(
-    targetKind ? { targetKinds: [targetKind] } : undefined,
-  ), { readOnlyHint: true, openWorldHint: false })
+  registerActionTool(server, context, "underleaf_describe",
+    "Discover what Underleaf supports: capabilities, operation and node schemas, fonts, formats, publishing presets. Start here; guides: underleaf://guide/operations, underleaf://guide/academic.", {
+      capabilities: action({
+        schema: z.object({ targetKind: DOCUMENT_TARGET_KIND_SCHEMA.optional() }).strict(),
+        readOnly: true,
+        run: ({ targetKind }, { runtime: service }) => service.discovery.capabilities(targetKind ? { targetKinds: [targetKind] } : undefined),
+      }),
+      operation: action({
+        schema: z.object({ operationId: z.string().trim().min(1).max(128) }).strict(),
+        readOnly: true,
+        note: "one native operation's metadata and example",
+        run: ({ operationId }, { runtime: service }) => service.discovery.operation(operationId) ?? { available: false, operationId },
+      }),
+      node_schema: action({
+        schema: z.object({ nodeType: z.string().trim().min(1).max(128) }).strict(),
+        readOnly: true,
+        run: ({ nodeType }, { runtime: service }) => service.discovery.nodeSchema(nodeType) ?? { available: false, nodeType },
+      }),
+      fonts: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.fonts() }),
+      formats: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.formats() }),
+      presets: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.presets() }),
+    })
 
-  registerMcpTool(server, context, "underleaf_operation", "Inspect one registered native document operation and its validated input schema metadata.", z.object({
-    operationId: z.string().trim().min(1).max(128),
-  }).strict(), ({ operationId }, { runtime: service }) => {
-    const operation = service.discovery.operation(operationId)
-    return operation ?? { available: false, operationId }
-  }, { readOnlyHint: true, openWorldHint: false })
-
-  registerMcpTool(server, context, "underleaf_node_schema", "Inspect a currently supported Plate node type and its native properties.", z.object({
-    nodeType: z.string().trim().min(1).max(128),
-  }).strict(), ({ nodeType }, { runtime: service }) => {
-    const schema = service.discovery.nodeSchema(nodeType)
-    return schema ?? { available: false, nodeType }
-  }, { readOnlyHint: true, openWorldHint: false })
-
-  registerCatalog(server, context, "underleaf_fonts", "List the font families currently available to Underleaf documents.", (service) => service.discovery.fonts())
-  registerCatalog(server, context, "underleaf_presets", "List available publishing presets.", (service) => service.discovery.presets())
-  registerMcpTool(server, context, "underleaf_preset_apply", "Apply a shared publishing preset as a native revision-checked document operation.", z.object({
-    target: DOCUMENT_TARGET_SCHEMA,
-    presetId: z.enum(["compact", "normal", "wide"]),
-    expectedRevision: REVISION_EXPECTATION_SCHEMA,
-    operationId: z.string().trim().min(1).max(128).optional(),
-  }).strict(), ({ target, presetId, expectedRevision, operationId }, { runtime: service, actor }, signal) => applyPublishingPreset(service.operations, {
-    target, presetId, expectedRevision, operationId: operationId ?? randomUUID(),
-  }, actor, signal), { readOnlyHint: false, openWorldHint: false })
-  registerMcpTool(server, context, "underleaf_account_overview", "Read the signed-in profile's plan, bounded AI usage, and settings links using the account:read grant scope.", z.object({
-    profile: z.string().trim().min(1).max(64),
-  }).strict(), ({ profile }, { runtime: service }, signal) => service.account.overview({ profile }, signal), { readOnlyHint: true, openWorldHint: false })
-  registerCatalog(server, context, "underleaf_formats", "List supported import and export formats.", (service) => service.discovery.formats())
+  registerActionTool(server, context, "underleaf_account",
+    "Read a signed-in profile's plan and bounded usage (needs the account:read grant).", {
+      overview: action({
+        schema: z.object({ profile: PROFILE }).strict(),
+        readOnly: true,
+        run: ({ profile }, { runtime: service }, signal) => service.account.overview({ profile }, signal),
+      }),
+    })
 
   server.registerResource("underleaf-capabilities", "underleaf://capabilities", {
     description: "Bounded manifest of the active Underleaf document capabilities and limits.",
@@ -54,17 +52,4 @@ export function registerDiscoveryTools(server: McpServer, runtime: UnderleafAgen
       text: JSON.stringify(runtime.discovery.capabilities()),
     }],
   }))
-}
-
-function registerCatalog(
-  server: McpServer,
-  context: McpToolContext,
-  name: string,
-  description: string,
-  read: (runtime: UnderleafAgentRuntime) => Promise<unknown>,
-): void {
-  registerMcpTool(server, context, name, description, z.object({}).strict(), (_input, { runtime: service }) => read(service), {
-    readOnlyHint: true,
-    openWorldHint: false,
-  })
 }

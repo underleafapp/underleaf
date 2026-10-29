@@ -54,23 +54,22 @@ describe("Underleaf MCP server protocol integration", () => {
       await client.connect(clientTransport)
       const tools = await client.listTools()
       const toolNames = new Set(tools.tools.map((tool) => tool.name))
-      expect(toolNames).toContain("underleaf_capabilities")
-      expect(toolNames).toContain("underleaf_document_apply")
-      expect(toolNames).toContain("underleaf_render_start")
-      expect([...toolNames].filter((name) => name.startsWith("underleaf_ai_"))).toEqual([])
-      expect(toolNames).toContain("underleaf_import_commit")
-      expect(toolNames).toContain("underleaf_import_start")
+      expect([...toolNames].sort()).toEqual([
+        "underleaf_account", "underleaf_apply", "underleaf_artifact", "underleaf_asset", "underleaf_auth", "underleaf_describe",
+        "underleaf_document", "underleaf_history", "underleaf_import", "underleaf_job", "underleaf_render", "underleaf_sync", "underleaf_template",
+      ])
       for (const tool of tools.tools) {
         expect(tool.annotations).toMatchObject({ readOnlyHint: expect.any(Boolean), destructiveHint: expect.any(Boolean), openWorldHint: expect.any(Boolean) })
         if (tool.annotations?.readOnlyHint) expect(tool.annotations.destructiveHint).toBe(false)
       }
-      expect(tools.tools.find(tool => tool.name === "underleaf_documents_create")?.annotations?.destructiveHint).toBe(false)
-      expect(tools.tools.find(tool => tool.name === "underleaf_document_apply")?.annotations?.destructiveHint).toBe(true)
-      expect(tools.tools.find(tool => tool.name === "underleaf_document_delete")?.annotations?.destructiveHint).toBe(true)
+      expect(tools.tools.find(tool => tool.name === "underleaf_describe")?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false })
+      expect(tools.tools.find(tool => tool.name === "underleaf_apply")?.annotations?.destructiveHint).toBe(true)
+      expect(tools.tools.find(tool => tool.name === "underleaf_document")?.annotations?.destructiveHint).toBe(true)
 
       const result = await client.callTool({
-        name: "underleaf_document_apply",
+        name: "underleaf_apply",
         arguments: {
+          action: "operations",
           apiVersion: AGENT_API_VERSION,
           operationId: "mcp-operation-1",
           target: { kind: "local", path: "/project/doc.underleaf" },
@@ -86,7 +85,7 @@ describe("Underleaf MCP server protocol integration", () => {
       expect(JSON.stringify(structured)).not.toContain("accessToken")
 
       await client.callTool({
-        name: "underleaf_render_start",
+        name: "underleaf_render",
         arguments: { target: { kind: "local", path: "/project/draft.underleaf" }, operationId: "render-operation-1", format: "pdf" },
       })
       expect(startRender.mock.calls[0]?.[0]).toMatchObject({ operationId: "render-operation-1", format: "pdf" })
@@ -111,8 +110,8 @@ describe("Underleaf MCP server protocol integration", () => {
       await server.connect(serverTransport)
       await client.connect(clientTransport)
       const result = await client.callTool({
-        name: "underleaf_document_apply",
-        arguments: { target: { kind: "local", path: "/project/doc.underleaf" }, operations: [] },
+        name: "underleaf_apply",
+        arguments: { action: "operations", target: { kind: "local", path: "/project/doc.underleaf" }, operations: [] },
       })
       expect(result.isError).toBe(true)
       expect(apply).not.toHaveBeenCalled()
@@ -249,7 +248,7 @@ describe("Underleaf MCP server protocol integration", () => {
     try {
       await server.connect(serverTransport)
       await client.connect(clientTransport)
-      const result = await client.callTool({ name: "underleaf_job_status", arguments: { jobId: "job-1" } })
+      const result = await client.callTool({ name: "underleaf_job", arguments: { action: "status", jobId: "job-1" } })
       expect(result.isError).toBe(true)
       expect(result.structuredContent).toMatchObject({ jobId: "job-1", status: "failed" })
     } finally {
@@ -272,7 +271,7 @@ describe("Underleaf MCP server protocol integration", () => {
     try {
       await server.connect(serverTransport)
       await client.connect(clientTransport)
-      const result = await client.callTool({ name: "underleaf_job_wait", arguments: { jobId: "job-1", timeoutMs: 0 } })
+      const result = await client.callTool({ name: "underleaf_job", arguments: { action: "wait", jobId: "job-1", timeoutMs: 0 } })
       expect(result.isError).toBe(true)
       expect(wait).not.toHaveBeenCalled()
     } finally {
@@ -301,23 +300,23 @@ describe("Underleaf MCP server protocol integration", () => {
     try {
       await server.connect(serverTransport)
       await client.connect(clientTransport)
-      const cyclicResult = await client.callTool({ name: "underleaf_job_status", arguments: { jobId: "job-1" } })
+      const cyclicResult = await client.callTool({ name: "underleaf_job", arguments: { action: "status", jobId: "job-1" } })
       expect(cyclicResult.isError).toBe(true)
       expect(cyclicResult.structuredContent).toMatchObject({ ok: false, error: { code: "INTERNAL", message: "A cyclic detail failed." } })
       expect(cyclicResult.structuredContent).not.toHaveProperty("error.details")
 
-      const oversizedResult = await client.callTool({ name: "underleaf_job_status", arguments: { jobId: "job-2" } })
+      const oversizedResult = await client.callTool({ name: "underleaf_job", arguments: { action: "status", jobId: "job-2" } })
       expect(oversizedResult.isError).toBe(true)
       const serializedError = JSON.stringify(oversizedResult.structuredContent) ?? ""
       expect(new TextEncoder().encode(serializedError).byteLength).toBeLessThan(2_000_000)
       expect(oversizedResult.structuredContent).toMatchObject({ ok: false, error: { code: "INTERNAL", retryable: false } })
       expect(oversizedResult.structuredContent).not.toHaveProperty("error.details")
 
-      const invalidResponse = await client.callTool({ name: "underleaf_job_status", arguments: { jobId: "job-3" } })
+      const invalidResponse = await client.callTool({ name: "underleaf_job", arguments: { action: "status", jobId: "job-3" } })
       expect(invalidResponse.isError).toBe(true)
       expect(invalidResponse.structuredContent).toMatchObject({ ok: false, error: { code: "INTERNAL", details: { bridgeCode: "INVALID_RESPONSE" } } })
 
-      const invalidArguments = await client.callTool({ name: "underleaf_job_status", arguments: { jobId: "job-4" } })
+      const invalidArguments = await client.callTool({ name: "underleaf_job", arguments: { action: "status", jobId: "job-4" } })
       expect(invalidArguments.isError).toBe(true)
       expect(invalidArguments.structuredContent).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", details: { bridgeCode: "INVALID_ARGUMENTS" } } })
     } finally {
@@ -419,7 +418,7 @@ describe("Underleaf MCP server protocol integration", () => {
     try {
       await controller.server.connect(serverTransport)
       await client.connect(clientTransport)
-      expect((await client.listTools()).tools.map((tool) => tool.name)).toContain("underleaf_document_apply")
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toContain("underleaf_apply")
 
       firstSocket = await connectLiveBrowser(controller.liveEndpoint!, first, "First draft", relayTools)
       const firstTools = await waitForLiveTool(client, "legacyEcho")
