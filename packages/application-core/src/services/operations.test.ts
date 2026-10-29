@@ -182,6 +182,21 @@ describe("document application services", () => {
     expect(repository.commits).toBe(1)
   })
 
+  it("reports broken references and citations in the write result, before any render", async () => {
+    const repository = await MemoryDocumentRepository.create()
+    const service = createDocumentOperationService({ repository, now: () => "2026-01-01T00:00:02.000Z" })
+    const result = await service.apply(cloudEnvelope("op-refs", [
+      { name: "insertNodes", args: { nodes: [
+        { id: "see", type: "p", children: [{ text: "See " }, { type: "ref", target: "no-such-figure", children: [{ text: "" }] }, { type: "cite", keys: ["smith2020"], children: [{ text: "" }] }] },
+      ] } },
+    ], repository.revision, repository.serverVersion), ACTOR)
+    expect(result).toMatchObject({ ok: true, applied: true })
+    expect(result.ok && result.diagnostics).toEqual([
+      expect.objectContaining({ code: "reference-unresolved", severity: "error", path: ["see"] }),
+      expect.objectContaining({ code: "citation-without-bibliography", severity: "error", path: ["see"] }),
+    ])
+  })
+
   it("rejects a stale revision and an invalid later operation without persisting partial state", async () => {
     const repository = await MemoryDocumentRepository.create()
     const service = createDocumentOperationService({ repository })

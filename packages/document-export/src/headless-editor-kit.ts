@@ -50,11 +50,11 @@ import { HEADLESS_MARKDOWN_KIT } from "./markdown-plugin"
 import { htmlCellProperties, htmlRowProperties, htmlTableProperties } from "./html-node-properties"
 import { TableCellElementStatic, TableCellHeaderElementStatic, TableElementStatic, TableRowElementStatic } from "./table-elements-static"
 import { ImageElementStatic } from "./media-element-static"
+import { BibliographyElementStatic, CiteElementStatic, RefElementStatic } from "./reference-elements-static"
 import {
   CalloutElementStatic,
   CalloutElementDocx,
   ChartElementStatic,
-  InvoiceLinesElementStatic,
   CodeBlockElementStatic,
   CodeLineElementStatic,
   CodeSyntaxLeafStatic,
@@ -101,7 +101,9 @@ const pageBreakPlugin = createSlatePlugin({
 const mermaidPlugin = createSlatePlugin({ key: "mermaid", node: { isElement: true, isVoid: true } }).withComponent(MermaidElementStatic)
 const drawingPlugin = createSlatePlugin({ key: "drawing", node: { isElement: true, isVoid: true } }).withComponent(DrawingElementStatic)
 const chartPlugin = createSlatePlugin({ key: "barchart", node: { isElement: true, isVoid: true } }).withComponent(ChartElementStatic)
-const invoiceLinesPlugin = createSlatePlugin({ key: "invoice_lines", node: { isElement: true, isVoid: true } }).withComponent(InvoiceLinesElementStatic)
+const refPlugin = createSlatePlugin({ key: "ref", node: { isElement: true, isInline: true, isVoid: true } }).withComponent(RefElementStatic)
+const citePlugin = createSlatePlugin({ key: "cite", node: { isElement: true, isInline: true, isVoid: true } }).withComponent(CiteElementStatic)
+const bibliographyPlugin = createSlatePlugin({ key: "bibliography", node: { isElement: true, isVoid: true } }).withComponent(BibliographyElementStatic)
 
 export const HEADLESS_STATIC_EDITOR_KIT: readonly AnyPluginConfig[] = [
   BaseParagraphPlugin,
@@ -139,7 +141,9 @@ export const HEADLESS_STATIC_EDITOR_KIT: readonly AnyPluginConfig[] = [
   mermaidPlugin,
   drawingPlugin,
   chartPlugin,
-  invoiceLinesPlugin,
+  refPlugin,
+  citePlugin,
+  bibliographyPlugin,
   BaseCalloutPlugin.withComponent(CalloutElementStatic),
   BaseBoldPlugin,
   BaseItalicPlugin,

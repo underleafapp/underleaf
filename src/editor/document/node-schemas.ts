@@ -10,4 +10,3 @@ export {
   findNodeSchemaIssues,
   type NodeSchemaIssue,
 } from "../../contracts/document/schema"
-export { INVOICE_LINES_NODE_DATA_SCHEMA } from "@underleaf/document-core/invoice-lines"

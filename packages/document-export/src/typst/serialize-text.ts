@@ -2,6 +2,8 @@ import { resolveFontFamily } from "../fonts"
 import { resolveVariables } from "../variables"
 import type { TText, TypstRenderContext } from "./types"
 import { typstWriter } from "./typst-writer"
+import { renderCite, renderRef } from "./render-references"
+import { unknownMathIdentifiers } from "./math-identifiers"
 
 const VARIABLE_RE = /\{\{([a-zA-Z0-9_.-]+)\}\}/g
 
@@ -158,6 +160,12 @@ export function serializeInline(children: unknown[] | undefined, ctx: TypstRende
         }
         break
       }
+      case "ref":
+        out += renderRef(node, ctx)
+        break
+      case "cite":
+        out += renderCite(node, ctx)
+        break
       case "date": {
         const dateStr = typeof node.date === "string" ? node.date : typeof node.rawDate === "string" ? node.rawDate : ""
         out += dateStr ? typstWriter.text(dateStr) : serializeInline((node.children ?? []) as unknown[], ctx)
@@ -208,13 +216,32 @@ function typstLabel(label: string): string {
 
 // Re-exported here so every renderer shares one conversion entry point.
 import { convertLatexToTypstMath } from "./markdown-math"
+/**
+ * Rewrite common commands the converter does not know into equivalents it
+ * does, so they render instead of falling back to raw source.
+ */
+const LATEX_REWRITES: ReadonlyArray<[RegExp, string]> = [
+  [/\\[lr]Vert\b/g, "\\|"],
+  [/\\[lr]vert\b/g, "|"],
+  [/\\stackrel\b/g, "\\overset"],
+  [/\\xrightarrow\s*\{([^{}]*)\}/g, "\\overset{$1}{\\longrightarrow}"],
+  [/\\xleftarrow\s*\{([^{}]*)\}/g, "\\overset{$1}{\\longleftarrow}"],
+]
+
+function normalizeLatexForConversion(tex: string): string {
+  let out = tex
+  for (const [pattern, replacement] of LATEX_REWRITES) out = out.replace(pattern, replacement)
+  return out
+}
+
 export function convertLatexMathSafely(tex: string): string {
-  const converted = convertLatexToTypstMath(tex).trim()
+  const converted = convertLatexToTypstMath(normalizeLatexForConversion(tex)).trim()
   if (!converted || /[`\uFFFD]/.test(converted) || /#(?!(?:none|center|box)\b)/.test(converted)) return ""
 
   const stack: string[] = []
   const pairs: Record<string, string> = { ")": "(", "]": "[", "}": "{" }
-  for (const char of converted) {
+  // Brackets inside strings, e.g. mat(delim: "[", …), are not structure.
+  for (const char of converted.replace(/"(?:[^"\\]|\\.)*"/g, '""')) {
     if (char === "(" || char === "[" || char === "{") stack.push(char)
     if (char in pairs) {
       const popped = stack.pop()
@@ -226,5 +253,7 @@ export function convertLatexMathSafely(tex: string): string {
   }
   if (stack.length > 0) return ""
   if (/(?<!\^)[+*/=^:]\s*$/.test(converted)) return ""
+  // An unknown name such as `lVert` would fail the whole document's compile.
+  if (unknownMathIdentifiers(converted).length > 0) return ""
   return converted
 }

@@ -1,5 +1,9 @@
 # Contract blocks spike: `invoice_lines`
 
+> **Superseded.** The invoice block was removed once the product focus moved
+> to academic documents; see [academic-references.md](academic-references.md).
+> The layout probes and the contract-test approach from this spike remain.
+
 Goal: build one "contract block" end to end — a block whose props are data
 only, whose layout the renderer owns, and whose limits are proven by tests —
 and record every file it touched. That list is the spec for a generic

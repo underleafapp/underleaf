@@ -11,7 +11,6 @@ import {
   NetworkIcon,
   PencilSimpleLineIcon,
   QuotesIcon,
-  ReceiptIcon,
   TableIcon,
   TextAlignLeftIcon,
   TextHFiveIcon,
@@ -152,11 +151,6 @@ const CARD_BUILDERS: Readonly<Record<string, CardBuilder>> = {
   },
   chart: chartCard,
   barchart: chartCard,
-  invoice_lines: (node) => {
-    const title = firstNodeString(node, ["title"])
-    const count = Array.isArray(node.items) ? node.items.length : 0
-    return card(title ? `Invoice: ${title}` : "Invoice Line Items", "INVOICE", ReceiptIcon, `${count} line item${count === 1 ? "" : "s"}`, "orange")
-  },
   drawing: (node) => {
     const caption = firstNodeString(node, ["caption"])
     return card(caption ? `Drawing: ${caption}` : "Drawing", "DRAWING", PencilSimpleLineIcon, caption || "Freehand sketch", "purple")

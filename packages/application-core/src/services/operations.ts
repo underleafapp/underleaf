@@ -8,12 +8,14 @@ import {
   OPERATION_RESULT_SCHEMA,
   type AgentErrorCode,
   type ChangeSet,
+  type Diagnostic,
   type OperationResult,
 } from "@underleaf/contracts/agent/results"
 import type { DocumentTarget, RevisionExpectation } from "@underleaf/contracts/agent/targets"
 import { applyNativeDocumentOperations } from "@underleaf/document-core/operations"
 import { canonicalJson, documentRevision, digest } from "@underleaf/document-core/digest"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
+import { referenceIssues } from "@underleaf/document-core/references"
 import type { NativeDocumentState } from "@underleaf/document-core/operations"
 import type {
   DocumentRepository,
@@ -144,12 +146,26 @@ function stateChanged(before: NativeDocumentState, after: NativeDocumentState): 
   return canonicalJson(before) !== canonicalJson(after)
 }
 
+/**
+ * Broken refs and citations are reported with every write, so an agent
+ * learns about them from the edit itself instead of from a render.
+ */
+function documentDiagnostics(content: unknown): Diagnostic[] {
+  return referenceIssues(content).slice(0, 200).map((issue) => ({
+    code: issue.code,
+    severity: issue.severity,
+    message: issue.message,
+    ...(issue.blockId ? { path: [issue.blockId] } : {}),
+  }))
+}
+
 function preparedSuccess(
   envelope: OperationEnvelope,
   applied: boolean,
   revision: string,
   changes: ChangeSet,
   serverVersion?: number,
+  diagnostics: Diagnostic[] = [],
 ): OperationSuccessResult {
   return {
     apiVersion: AGENT_API_VERSION,
@@ -162,7 +178,7 @@ function preparedSuccess(
     revision,
     ...(serverVersion === undefined ? {} : { serverVersion }),
     changes,
-    diagnostics: [],
+    diagnostics,
   }
 }
 
@@ -306,6 +322,7 @@ export function createDocumentOperationService(options: DocumentOperationService
     }
     const candidate = UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...validatedDocument.data, ...staged.state, updatedAt })
     if (!candidate.success) return withRequest("DOCUMENT_INVALID", candidate.error.issues[0]?.message ?? "The edited document failed V2 validation.")
+    const diagnostics = documentDiagnostics(candidate.data.content)
 
     let candidateRevision: string
     try {
@@ -319,6 +336,7 @@ export function createDocumentOperationService(options: DocumentOperationService
       candidateRevision,
       changes,
       envelope.target.kind === "cloud" ? envelope.expectedRevision.serverVersion : undefined,
+      diagnostics,
     )
 
     if (signal?.aborted) return withRequest("CANCELLED", "The operation was cancelled before commit.")
@@ -332,7 +350,7 @@ export function createDocumentOperationService(options: DocumentOperationService
         actor: actorResult.data,
         applied,
         changes,
-        diagnostics: [],
+        diagnostics,
         preparedResult,
       }, signal)
       switch (committed.kind) {

@@ -286,7 +286,8 @@ describe("plateToTypst", () => {
     expect(renderNode({ type: "barchart", title: "Chart", labels: ["A"], datasets: [{ label: "S", data: [1] }] } as any, ctx)).toContain("Chart")
     expect(renderNode({ type: "barchart", labels: ["A", "B"], datasets: [{ label: "S1", data: [1, 2] }, { label: "S2", data: [2, 1] }, {}, { data: ["not-number", 0] }] } as any, ctx)).toContain("S2")
     expect(renderNode({ type: "equation", texExpression: "x +" } as any, ctx)).toContain("x +")
-    expect(renderNode({ type: "equation", texExpression: "\\frac{a}{b}", caption: "Eq" } as any, ctx)).toContain("supplement: [Equation]")
+    // A captioned equation keeps its own number; the caption is set below it.
+    expect(renderNode({ type: "equation", texExpression: "\\frac{a}{b}", caption: "Eq" } as any, ctx)).toContain("#align(center)[#text(size: 0.9em)[Eq]]")
     expect(renderNode({ type: "equation", texExpression: 42 } as any, ctx)).toContain("Empty equation")
   })
 
@@ -342,6 +343,12 @@ describe("plateToTypst", () => {
     expect(renderNode({ type: "column_group" } as any, ctx)).toContain("Empty column group")
   })
 
+  it("reports reference problems even on blocks without IDs", () => {
+    const { diagnostics } = plateToTypst([{ type: "p", children: [{ type: "ref", target: "missing", children: [{ text: "" }] }] }] as any)
+    expect(diagnostics).toEqual([expect.objectContaining({ severity: "error", phase: "validation" })])
+    expect(diagnostics[0]).not.toHaveProperty("blockId")
+  })
+
   it("covers variable and safe-math fallbacks", () => {
     expect(applyVariables("plain", [])).toBe("plain")
     expect(applyVariables("Hello {{name}} {{missing}}", [{ key: "name", value: "Ada" }])).toBe("Hello Ada {{missing}}")
@@ -355,6 +362,9 @@ describe("plateToTypst", () => {
     expect(convertLatexMathSafely("x)")).toBe("")
     expect(convertLatexMathSafely("(")).toBe("")
     expect(convertLatexMathSafely(String.raw`(\}`)).toBe("")
+    // Unknown commands would abort the whole compile, so they never pass through.
+    expect(convertLatexMathSafely(String.raw`\foobar{x}`)).toBe("")
+    expect(convertLatexMathSafely(String.raw`\lVert x \rVert`)).not.toBe("")
     expect(convertLatexMathSafely(String.raw`\{x)`)).toBe("")
     expect(serializeInline([{ type: "inline_equation", texExpression: "x + y % comment" }], ctx)).toBe("$ x + y $")
     expect(serializeInline([{ text: "Superscript", superscript: true, fontFamily: "Source Serif 4" }], ctx)).toContain("#text(font:")

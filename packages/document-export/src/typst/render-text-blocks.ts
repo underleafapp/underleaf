@@ -9,6 +9,10 @@ import { renderListRun } from "./render-lists"
 import type { TypstRenderContext } from "./types"
 import { typstWriter } from "./typst-writer"
 import { renderCalloutIconSvg } from "./callout-icon"
+import { widthCheck } from "./layout-probes"
+import { isReferenced, referenceLabel } from "./render-references"
+import { unknownMathIdentifiers } from "./math-identifiers"
+import { convertLatexToTypstMath } from "./markdown-math"
 
 const DIVIDER_STYLES = new Map<string, { thickness: string; dash?: string }>([
   ["line", { thickness: "0.5pt" }],
@@ -29,7 +33,7 @@ export function renderHeading(node: TElement, ctx: TypstRenderContext): string {
   const inline = serializeInline(Array.isArray(record.children) ? record.children : [], ctx)
   const match = typeof record.type === "string" ? /^h([1-6])$/.exec(record.type) : null
   const level = match ? Number(match[1]) : 6
-  return `${"=".repeat(level)} ${inline}`
+  return `${"=".repeat(level)} ${inline}${referenceLabel(node, ctx)}`
 }
 
 export function renderBlockquote(node: TElement, ctx: TypstRenderContext): string {
@@ -86,16 +90,34 @@ export function renderEquation(node: TElement, ctx: TypstRenderContext): string 
   }
   const tagged = splitEquationTag(tex)
   const converted = convertLatexMathSafely(tagged.source)
+  const blockId = typeof record.id === "string" ? record.id : undefined
   if (!converted) {
-    addDiagnostic(ctx, "Equation syntax could not be converted to Typst math; showing escaped source.")
+    const unknown = unknownMathIdentifiers(convertLatexToTypstMath(tagged.source))
+    const detail = unknown.length ? ` Unsupported commands: ${unknown.slice(0, 5).map((name) => `\\${name}`).join(", ")}.` : ""
+    ctx.diagnostics.push({ severity: "error", phase: "validation", ...(blockId ? { blockId } : {}), message: `Equation LaTeX could not be converted to Typst math, so the PDF shows the raw source.${detail} Rewrite the expression with supported commands.` })
     return typstWriter.text(tex)
   }
   const caption = captionText(record.caption, ctx)
   const math = converted.includes("//") ? `$ ${converted}\n$` : `$ ${converted} $`
-  const equation = tagged.tag !== undefined
-    ? `#math.equation(block: true, numbering: (..nums) => [${typstWriter.text(tagged.bare ? tagged.tag : `(${tagged.tag})`)}], ${math})`
-    : math
-  return caption ? `#figure(\n  ${equation.startsWith("#") ? equation.slice(1) : equation},\n  caption: [${caption}],\n  supplement: [Equation],\n)` : equation
+  const numberedByDefault = ctx.options.publishing?.equationNumbering !== false
+  const label = referenceLabel(node, ctx)
+  let equation: string
+  if (tagged.tag !== undefined) {
+    // \tag replaces the number and, as in LaTeX, does not advance the counter.
+    equation = `#math.equation(block: true, numbering: (..nums) => [${typstWriter.text(tagged.bare ? tagged.tag : `(${tagged.tag})`)}], ${math})${label}`
+    if (numberedByDefault) equation += `\n#counter(math.equation).update(n => n - 1)`
+  } else if (!numberedByDefault && isReferenced(node, ctx)) {
+    // Referencing needs a number even when numbering is off document-wide.
+    equation = `#math.equation(block: true, numbering: "(1)", ${math})${label}`
+  } else {
+    equation = `${math}${label}`
+  }
+  const numbered = tagged.tag !== undefined || numberedByDefault || label !== ""
+  // Display math wider than the column is LaTeX's overfull hbox; report it.
+  const check = blockId ? `${widthCheck(blockId, "equation", math, numbered ? "3em" : undefined)}\n` : ""
+  return caption
+    ? `${check}${equation}\n#align(center)[#text(size: 0.9em)[${caption}]]`
+    : `${check}${equation}`
 }
 
 export function renderCallout(node: TElement, ctx: TypstRenderContext): string {

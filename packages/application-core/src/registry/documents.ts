@@ -17,6 +17,7 @@ import {
   NATIVE_DOCUMENT_OPERATION_NAMES,
   type NativeDocumentOperationName,
 } from "@underleaf/document-core/operations"
+import { ACADEMIC_AUTHORING_PROFILE } from "@underleaf/document-core/authoring"
 
 const MAX_OPERATION_PAYLOAD_BYTES = DOCUMENT_POLICY.maxRequestBytes
 const DEFAULT_TARGETS = DOCUMENT_TARGET_KINDS satisfies readonly DocumentTarget["kind"][]
@@ -118,5 +119,6 @@ export function createCapabilityManifest(options: CapabilityManifestOptions = {}
       maxReadBytes: MAX_DOCUMENT_READ_BYTES,
       maxReadItems: MAX_DOCUMENT_READ_ITEMS,
     },
+    authoring: ACADEMIC_AUTHORING_PROFILE,
   })
 }

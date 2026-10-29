@@ -14,6 +14,7 @@ import { ExitBreakKit } from "@/components/editor/plugins/exit-break-kit"
 import { FloatingToolbarKit } from "@/components/editor/plugins/floating-toolbar-kit"
 import { FontKit } from "@/components/editor/plugins/font-kit"
 import { FootnoteKit } from "@/components/editor/plugins/footnote-kit"
+import { ReferencesKit } from "@/editor/features/references/interactive"
 import { IndentKit } from "@/components/editor/plugins/indent-kit"
 import { LineHeightKit } from "@/components/editor/plugins/line-height-kit"
 import { LinkKit } from "@/components/editor/plugins/link-kit"
@@ -65,6 +66,7 @@ const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   "exit-break": ExitBreakKit,
   "trailing-block": [TrailingBlockPlugin],
   footnote: FootnoteKit,
+  references: ReferencesKit,
   "floating-toolbar": FloatingToolbarKit,
 }
 
