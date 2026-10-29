@@ -168,36 +168,8 @@ export const Analytics = {
     trackEvent("export_html")
   },
 
-  chatMessageSent(charCount: number, mode?: "plan" | "build"): void {
-    trackEvent("chat_message_sent", { char_count: charCount, ...(mode ? { mode } : {}) })
-  },
-
-  agentModeChanged(mode: "plan" | "build"): void {
-    trackEvent("agent_mode_changed", { mode })
-  },
-
-  agentTabOpened(): void {
-    trackEvent("agent_tab_opened")
-  },
-
-  agentTabClosed(): void {
-    trackEvent("agent_tab_closed")
-  },
-
-  agentChangesAccepted(nodeCount: number): void {
-    trackEvent("agent_changes_accepted", { node_count: nodeCount })
-  },
-
-  agentChangesRejected(nodeCount: number): void {
-    trackEvent("agent_changes_rejected", { node_count: nodeCount })
-  },
-
   inlineAiAction(action: string): void {
     trackEvent("inline_ai_action", { action })
-  },
-
-  agentToolUsed(toolName: string): void {
-    trackEvent("agent_tool_used", { tool_name: toolName })
   },
 
   templateSelected(templateId: string): void {

@@ -133,7 +133,7 @@ export function BillingSection() {
                 <ul className="text-xs text-muted-foreground space-y-1">
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Everything in Free</li>
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Advanced reasoning model</li>
-                  <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Higher AI Agent limits</li>
+                  <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Higher AI limits</li>
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Unlimited images & blocks</li>
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Higher DOCX limits</li>
                 </ul>

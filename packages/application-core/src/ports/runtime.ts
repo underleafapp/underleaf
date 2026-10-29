@@ -9,7 +9,6 @@ import type { ImportPreviewRequest, ImportService } from "./import"
 import type { MutationReceipt, OperationActor, RepositoryDocument } from "./documents"
 import type { RenderFormat } from "./render"
 import type {
-  AiServicePort,
   AccountServicePort,
   AssetServicePort,
   HistoryServicePort,
@@ -124,6 +123,5 @@ export interface UnderleafAgentRuntime {
   templates: TemplateServicePort
   history: HistoryServicePort
   sync: SyncServicePort
-  ai: AiServicePort
   account: AccountServicePort
 }

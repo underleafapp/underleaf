@@ -11,7 +11,6 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
-import { useChatSessions } from "@/hooks/use-chat-sessions"
 import {
   renameDraft,
   duplicateDraft,
@@ -28,7 +27,6 @@ import {
   getTrashedDrafts,
   moveToTrash as moveToTrashStorage,
 } from "@/lib/sidebar-storage"
-import type { SessionListItem } from "@/types/session"
 import type { ReactNode } from "react"
 import { lazy, Suspense, useMemo, useState, useRef, useEffect } from "react"
 import { SidebarShell } from "@/components/sidebar/sidebar-shell"
@@ -46,7 +44,6 @@ export interface AppSidebarProps {
   children?: ReactNode
   onClose?: () => void
   activeDraftId?: string | null
-  activeChatId?: string | null
   onToggleCollapse?: () => void
   contentOnly?: boolean
   className?: string
@@ -58,7 +55,6 @@ export function AppSidebar({
   children,
   onClose,
   activeDraftId,
-  activeChatId = null,
   onToggleCollapse,
   contentOnly = false,
   className,
@@ -93,21 +89,10 @@ export function AppSidebar({
   }, [desktop])
 
   const { data: draftMetas = [] } = useDraftMetas()
-  const { data: chatSessions = [] } = useChatSessions()
   const activeDrafts = useMemo(
     () => selectDrafts(draftMetas.filter((d) => !desktopTrashedIds.includes(d.id))),
     [desktopTrashedIds, draftMetas]
   )
-  const chatSessionsByDraftId = useMemo(() => {
-    const map = new Map<string, SessionListItem[]>()
-    for (const session of chatSessions) {
-      if (!session.draftId) continue
-      const sessions = map.get(session.draftId) ?? []
-      sessions.push(session)
-      map.set(session.draftId, sessions)
-    }
-    return map
-  }, [chatSessions])
   const pinnedDrafts = useMemo(
     () => desktop
       ? activeDrafts.filter((draft) => desktopPinnedIds.includes(draft.id))
@@ -133,14 +118,6 @@ export function AppSidebar({
   // The editor route owns typed draft selection and passes it down explicitly.
   // Home/sidebar instances without an editor simply have no selected draft.
   const currentDraftId = activeDraftId ?? null
-  const [expandedDocumentIds, setExpandedDocumentIds] = useState<Set<string>>(() => new Set())
-
-  useEffect(() => {
-    if (currentDraftId) {
-      setExpandedDocumentIds((previous) => previous.has(currentDraftId) ? previous : new Set(previous).add(currentDraftId))
-    }
-  }, [currentDraftId])
-
   const isActive = (to: string) => {
     if (to === "/help") return location.pathname.startsWith("/help")
     return location.pathname === to
@@ -210,15 +187,9 @@ export function AppSidebar({
     recentDrafts,
     pinnedIdSet,
     currentDraftId,
-    activeChatId,
-    chatSessionsByDraftId,
-    expandedDocumentIds,
   }), [
-    activeChatId,
-    chatSessionsByDraftId,
     contentOnly,
     currentDraftId,
-    expandedDocumentIds,
     matchingDrafts,
     matchingGuides,
     pinnedDrafts,
@@ -241,27 +212,6 @@ export function AppSidebar({
     setSearchQuery("")
     onClose?.()
     navigate({ to: "/new", search: { draft: id } })
-  }
-
-  const handleToggleDocumentExpanded = (id: string) => {
-    setExpandedDocumentIds((previous) => {
-      const next = new Set(previous)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  const handleOpenChat = (draftId: string, sessionId: string) => {
-    setSearchQuery("")
-    onClose?.()
-    navigate({ to: "/new", search: { draft: draftId, session: sessionId } })
-  }
-
-  const handleNewChat = (draftId: string) => {
-    setSearchQuery("")
-    onClose?.()
-    navigate({ to: "/new", search: { draft: draftId, session: undefined } })
   }
 
   const handleTogglePin = (id: string, e: React.MouseEvent) => {
@@ -358,9 +308,6 @@ export function AppSidebar({
     onRename: (draft) => { setRenameTarget(draft); setRenameTitle(draft.title || "") },
     onDuplicate: (draft) => { void handleDuplicate(draft) },
     onDelete: handleMoveToTrash,
-    onToggleExpanded: handleToggleDocumentExpanded,
-    onOpenChat: handleOpenChat,
-    onNewChat: handleNewChat,
     onOpenTemplates: () => setTemplatePickerOpen(true),
   }
 

@@ -1,6 +1,3 @@
-import * as agent from "../agent/index"
-import * as cancel from "../agent/[sessionId]/turns/[turnId]/cancel"
-import * as steer from "../agent/[sessionId]/turns/[turnId]/steer"
 import {
   handleAgentCapabilities,
   handleAgentDocumentList,
@@ -15,7 +12,7 @@ import {
 } from "../agent/cloud-lifecycle-routes"
 import type { CloudDocumentLifecycleEnv } from "../agent/cloud-lifecycle"
 import { handleChangeFeed } from "../agent/change-feed"
-import { createRouter, honoHandler, registerRoute, withDatabaseAndStorage } from "./route"
+import { createRouter, registerRoute, withDatabaseAndStorage } from "./route"
 import type { ApiEnv } from "../types/environment"
 import type { CloudDocumentEnv } from "../agent/cloud-repository"
 import { withDatabase } from "./route"
@@ -58,7 +55,3 @@ registerRoute(agentRouter, "/agent/documents/:id", { GET: documentRead, DELETE: 
 registerRoute(agentRouter, "/agent/documents/:id/operations", { POST: documentOperations })
 registerRoute(agentRouter, "/agent/operations/:operationId", { GET: operationReceipt })
 registerRoute(agentRouter, "/changes", { GET: changes })
-
-registerRoute(agentRouter, "/agent/:sessionId/turns/:turnId/cancel", { POST: honoHandler(cancel.onRequestPost) })
-registerRoute(agentRouter, "/agent/:sessionId/turns/:turnId/steer", { POST: honoHandler(steer.onRequestPost) })
-registerRoute(agentRouter, "/agent", { POST: honoHandler(agent.onRequestPost) })

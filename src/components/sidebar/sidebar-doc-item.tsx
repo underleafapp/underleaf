@@ -1,6 +1,5 @@
 import {
   FileTextIcon,
-  PlusIcon,
   PushPinIcon,
   DotsThreeIcon,
   PencilSimpleIcon,
@@ -15,7 +14,6 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import type { DraftMeta } from "@/editor/document/repository"
-import type { SessionListItem } from "@/types/session"
 import { cn } from "@/lib/utils"
 
 export const DOC_ICON_COLORS = [
@@ -52,12 +50,6 @@ export interface SidebarDocItemProps {
   onRename: () => void
   onDuplicate: () => void
   onDelete: () => void
-  chats?: SessionListItem[]
-  activeChatId?: string | null
-  isExpanded?: boolean
-  onToggleExpand?: () => void
-  onSelectChat?: (chatId: string) => void
-  onNewChat?: () => void
 }
 
 export function SidebarDocItem({
@@ -70,36 +62,21 @@ export function SidebarDocItem({
   onRename,
   onDuplicate,
   onDelete,
-  chats,
-  activeChatId,
-  isExpanded = false,
-  onToggleExpand,
-  onSelectChat,
-  onNewChat,
 }: SidebarDocItemProps) {
-  const hasChatTree = chats !== undefined
-  const documentIsSelected = Boolean(isSelected && !activeChatId)
+  const documentIsSelected = Boolean(isSelected)
   const docColorClass = getDocIconColor(colorIndex, doc.id)
-
-  const handleDocumentActivate = () => {
-    if (hasChatTree && documentIsSelected) {
-      onToggleExpand?.()
-      return
-    }
-    onSelect()
-  }
 
   return (
     <div className="select-none">
       <div
         role="button"
         tabIndex={0}
-        onClick={handleDocumentActivate}
+        onClick={onSelect}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault()
-            handleDocumentActivate()
+            onSelect()
           }
         }}
         className={cn(
@@ -120,18 +97,6 @@ export function SidebarDocItem({
         <span className="truncate flex-1 min-w-0" title={doc.title || "Untitled"}>
           {doc.title || "Untitled"}
         </span>
-
-        {hasChatTree && onNewChat && (
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); onNewChat() }}
-            title="New chat for this document"
-            aria-label={`New chat for ${doc.title || "document"}`}
-            className="hidden size-5 items-center justify-center rounded-md text-muted-foreground hover:bg-neutral-300/60 hover:text-foreground group-hover:flex dark:hover:bg-neutral-700/60 cursor-pointer"
-          >
-            <PlusIcon className="size-3.5" weight="bold" />
-          </button>
-        )}
 
         {/* Overflow action: ellipsis dropdown containing Pin, Rename, Duplicate, Delete */}
         <div
@@ -174,29 +139,6 @@ export function SidebarDocItem({
           </DropdownMenu>
         </div>
       </div>
-
-      {hasChatTree && isExpanded && (
-        <div className="ml-6 space-y-0.5 pt-0.5">
-          {chats.length > 0 ? chats.map((chat) => (
-            <button
-              type="button"
-              key={chat.id}
-              onClick={() => onSelectChat?.(chat.id)}
-              className={cn(
-                "group/chat flex w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors cursor-pointer",
-                activeChatId === chat.id
-                  ? "bg-neutral-200/70 text-foreground dark:bg-neutral-800/80 dark:text-white font-medium"
-                  : "hover:bg-neutral-200/50 hover:text-foreground dark:hover:bg-neutral-800/60 text-foreground/85 dark:text-foreground/90"
-              )}
-              title={chat.title}
-            >
-              <span className="min-w-0 flex-1 truncate">{chat.title || "Untitled chat"}</span>
-            </button>
-          )) : (
-            <p className="px-2.5 py-1 text-[13px] italic text-muted-foreground/60">No chats yet</p>
-          )}
-        </div>
-      )}
     </div>
   )
 }

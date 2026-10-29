@@ -12,11 +12,9 @@ export interface RateLimitPolicy {
 
 /** Named policies are the single source of truth for edge throttling. */
 export const rateLimitPolicies = {
-  agent: { limit: 60, periodSeconds: 60, type: "agent" },
   draftRead: { limit: 60, periodSeconds: 60, type: "draft-list", binding: "RATE_LIMITER_DRAFTS" },
   draftWrite: { limit: 30, periodSeconds: 60, type: "draft-write" },
   auth: { limit: 10, periodSeconds: 60, type: "auth" },
-  sessions: { limit: 30, periodSeconds: 60, type: "api" },
   templates: { limit: 60, periodSeconds: 60, type: "templates" },
   telemetry: { limit: 60, periodSeconds: 60, type: "log" },
 } satisfies Record<string, RateLimitPolicy>

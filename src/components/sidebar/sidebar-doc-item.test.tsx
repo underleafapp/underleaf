@@ -156,30 +156,4 @@ describe("SidebarDocItem", () => {
     fireEvent.click(unpinMenuItem)
     expect(onTogglePin).toHaveBeenCalledTimes(2)
   })
-
-  it("renders chats without vertical border lines, using 13px font size and unfaded text", () => {
-    const onSelectChat = vi.fn()
-    const { container } = render(
-      <SidebarDocItem
-        doc={baseDoc}
-        chats={[{ id: "c1", title: "Research Chat", createdAt: Date.now(), updatedAt: Date.now() }]}
-        isExpanded={true}
-        onSelectChat={onSelectChat}
-        onSelect={vi.fn()}
-        onTogglePin={vi.fn()}
-        onRename={vi.fn()}
-        onDuplicate={vi.fn()}
-        onDelete={vi.fn()}
-      />
-    )
-
-    // Verify chat container has no vertical border
-    const chatContainer = container.querySelector(".ml-6")
-    expect(chatContainer?.className).not.toContain("border-l")
-
-    // Verify chat button has text-[13px] and is not faded with text-muted-foreground
-    const chatBtn = screen.getByRole("button", { name: "Research Chat" })
-    expect(chatBtn.className).toContain("text-[13px]")
-    expect(chatBtn.className).not.toContain("text-muted-foreground")
-  })
 })

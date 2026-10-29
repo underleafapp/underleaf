@@ -12,7 +12,6 @@ import {
   marketplaceTemplateResponseSchema,
   marketplaceUpvoteResponseSchema,
   portalResponseSchema,
-  sessionListResponseSchema,
   subscriptionResponseSchema,
   usageHistoryResponseSchema,
 } from "@/contracts/api"
@@ -25,7 +24,6 @@ import type {
   MarketplaceTemplateResponse,
   MarketplaceUpvoteResponse,
   PortalResponse,
-  SessionListItem as ApiSessionListItem,
   UsageHistoryResponse,
 } from "@/contracts/api"
 
@@ -278,14 +276,6 @@ export const apiClient = {
   },
   usage: {
     history: () => apiRequestParsed<UsageHistoryResponse>("/api/usage/history", usageHistoryResponseSchema, { wrapNetworkErrors: false }),
-  },
-  sessions: {
-    list: (draftId?: string, signal?: AbortSignal) => {
-      const params = new URLSearchParams()
-      if (draftId) params.set("draftId", draftId)
-      params.set("limit", "500")
-      return apiRequestParsed<ApiSessionListItem[]>(`/api/sessions?${params.toString()}`, sessionListResponseSchema, signal ? { signal } : {})
-    },
   },
   templates: {
     marketplace: {

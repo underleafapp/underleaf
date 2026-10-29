@@ -56,7 +56,8 @@ describe("Underleaf MCP server protocol integration", () => {
       const toolNames = new Set(tools.tools.map((tool) => tool.name))
       expect(toolNames).toContain("underleaf_capabilities")
       expect(toolNames).toContain("underleaf_document_apply")
-      expect(toolNames).toContain("underleaf_ai_answer")
+      expect(toolNames).toContain("underleaf_render_start")
+      expect([...toolNames].filter((name) => name.startsWith("underleaf_ai_"))).toEqual([])
       expect(toolNames).toContain("underleaf_import_commit")
       expect(toolNames).toContain("underleaf_import_start")
       for (const tool of tools.tools) {
@@ -251,46 +252,6 @@ describe("Underleaf MCP server protocol integration", () => {
       const result = await client.callTool({ name: "underleaf_job_status", arguments: { jobId: "job-1" } })
       expect(result.isError).toBe(true)
       expect(result.structuredContent).toMatchObject({ jobId: "job-1", status: "failed" })
-    } finally {
-      await client.close().catch(() => undefined)
-      await server.close().catch(() => undefined)
-    }
-  })
-
-  it("marks a failed nested AI apply operation as an MCP tool error", async () => {
-    const server = new McpServer({ name: "underleaf-ai-apply-test", version: "1.0.0" })
-    const client = new Client({ name: "underleaf-ai-apply-client", version: "1.0.0" })
-    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
-    const applyTurn = vi.fn(async () => ({
-      turn: { sessionId: "session-1", turnId: "turn-1", status: "completed" },
-      operation: {
-        apiVersion: AGENT_API_VERSION,
-        ok: false,
-        error: { code: "STALE_REVISION", message: "The cloud document changed.", retryable: false },
-      },
-    }))
-    const runtime = {
-      actor: { source: "internal" },
-      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], presets: async () => [], formats: async () => [] },
-      ai: { applyTurn },
-    } as unknown as UnderleafAgentRuntime
-    registerUnderleafTools(server, runtime, process.cwd())
-    try {
-      await server.connect(serverTransport)
-      await client.connect(clientTransport)
-      const result = await client.callTool({
-        name: "underleaf_ai_apply_turn",
-        arguments: {
-          target: { kind: "cloud", profile: "personal", documentId: "draft-1" },
-          sessionId: "session-1",
-          turnId: "turn-1",
-          expectedRevision: { revision: "sha256:before", serverVersion: 1 },
-          operationId: "apply-1",
-        },
-      })
-      expect(applyTurn).toHaveBeenCalledTimes(1)
-      expect(result.isError).toBe(true)
-      expect(result.structuredContent).toMatchObject({ operation: { ok: false, error: { code: "STALE_REVISION" } } })
     } finally {
       await client.close().catch(() => undefined)
       await server.close().catch(() => undefined)

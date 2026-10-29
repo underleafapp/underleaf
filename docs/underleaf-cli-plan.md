@@ -283,7 +283,6 @@ Command names below are proposed. Global options include `--json`, `--profile`, 
 | Import/export | `import preview/read/commit`, `export`, `render`, `preview`, `jobs status/cancel` |
 | History | `history list/get/snapshot/diff/restore` |
 | Synchronization | `pull`, `push`, `sync status/resolve`, optional `watch` |
-| Existing AI | `ai run/status/steer/cancel`, `sessions list/get/export`, supported inline operations |
 | MCP | `mcp serve` for stdio; hosted HTTP is a separate deployment option |
 
 Use explicit cloud/file/live references. A project default may reduce typing after the user selects a binding, but every JSON result repeats the resolved target.

@@ -33,8 +33,6 @@ const APPROVED_SERVER_STORAGE_ADAPTERS = (file) => (
 
 function isAgentSource(file) {
   return file.startsWith("functions/api/agent/")
-    || file.startsWith("src/features/agent-runtime/")
-    || file === "src/hooks/use-agent-queue.ts"
 }
 
 function isMigrationSource(file) {

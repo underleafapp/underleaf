@@ -1,7 +1,6 @@
 import { writeAtomicFile } from "@underleaf/runtime-node/files/io"
 import { z } from "zod"
 import { DOCUMENT_SNAPSHOT_DATA_SCHEMA } from "@underleaf/document-core/schema"
-import type { RuntimeJsonValue } from "@underleaf/application-core/runtime-workflows"
 import type { ImportPreviewRequest } from "@underleaf/application-core/import"
 import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
 import type { CliCommandHandler } from "../context"
@@ -13,16 +12,6 @@ const TEMPLATE_DEFINITION_SCHEMA = z.object({
   description: z.string().max(2000).optional(),
   state: DOCUMENT_SNAPSHOT_DATA_SCHEMA,
 }).strict()
-
-const RUNTIME_JSON_VALUE_SCHEMA: z.ZodType<RuntimeJsonValue> = z.lazy(() => z.union([
-  z.null(),
-  z.boolean(),
-  z.number().finite(),
-  z.string(),
-  z.array(RUNTIME_JSON_VALUE_SCHEMA),
-  z.record(z.string(), RUNTIME_JSON_VALUE_SCHEMA),
-]))
-const RUNTIME_JSON_RECORD_SCHEMA = z.record(z.string(), RUNTIME_JSON_VALUE_SCHEMA)
 
 export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
   "assets list": async ({ runtime, args, signal }) => runtime.assets.list({
@@ -216,94 +205,6 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
       operationId: operationId(args),
     }, signal)
   },
-  "ai run": async ({ runtime, actor, args, signal }) => runtime.ai.run({
-    target: requireAiCloudTarget(parseDocumentTarget(args)),
-    operationId: operationId(args),
-    prompt: requiredFlag(args, "prompt"),
-    sessionId: flagValue(args, "session-id"),
-    ...(flagValue(args, "options") ? { options: parseRuntimeJsonRecord(await readJsonInput(flagValue(args, "options") as string)) } : {}),
-  }, actor, signal),
-  "ai get-turn": async ({ runtime, args, signal }) => runtime.ai.readTurn({
-    profile: profileFor(args),
-    sessionId: requiredFlag(args, "session-id"),
-    turnId: requiredFlag(args, "turn-id"),
-    cursor: flagValue(args, "cursor"),
-    limit: numericFlag(args, "limit", 50, { min: 1, max: 100 }),
-  }, signal),
-  "ai answer": async ({ runtime, actor, args, signal }) => runtime.ai.answer({
-    profile: profileFor(args),
-    sessionId: requiredFlag(args, "session-id"),
-    turnId: requiredFlag(args, "turn-id"),
-    resumeHandle: requiredFlag(args, "resume-handle"),
-    questionId: requiredFlag(args, "question-id"),
-    answer: requiredFlag(args, "answer"),
-  }, actor, signal),
-  "ai resume": async ({ runtime, actor, args, signal }) => {
-    const type = requiredFlag(args, "resume-type")
-    const identity = {
-      profile: profileFor(args),
-      sessionId: requiredFlag(args, "session-id"),
-      turnId: requiredFlag(args, "turn-id"),
-      resumeHandle: requiredFlag(args, "resume-handle"),
-    }
-    if (type === "continue") return runtime.ai.resume({ ...identity, type }, actor, signal)
-    if (type !== "compile_result") throw new CliInputError("Resume type must be compile_result or continue.")
-    if (!args.flags.has("ok")) throw new CliInputError("Compile-result resume requires '--ok true' or '--ok false'.")
-    const diagnosticsPath = flagValue(args, "diagnostics")
-    const parsedDiagnostics = diagnosticsPath ? parseCompileDiagnostics(await readJsonInput(diagnosticsPath)) : undefined
-    const diagnostics = parsedDiagnostics ? [...parsedDiagnostics] : undefined
-    return runtime.ai.resume({ ...identity, type, ok: flagBoolean(args, "ok"), ...(diagnostics ? { diagnostics } : {}) }, actor, signal)
-  },
-  "ai apply": async ({ runtime, actor, args, signal }) => {
-    const target = requireAiCloudTarget(parseDocumentTarget(args))
-    return runtime.ai.applyTurn({
-      profile: target.profile,
-      sessionId: requiredFlag(args, "session-id"),
-      turnId: requiredFlag(args, "turn-id"),
-      target,
-      expectedRevision: parseRevisionExpectation(args, target),
-      operationId: operationId(args),
-    }, actor, signal)
-  },
-  "ai status": async ({ runtime, args, signal }) => runtime.ai.readSession({ profile: profileFor(args), sessionId: requiredFlag(args, "session-id"), cursor: flagValue(args, "cursor"), limit: numericFlag(args, "limit", 50, { min: 1, max: 100 }) }, signal),
-  "ai steer": async ({ runtime, actor, args, signal }) => runtime.ai.steer({ profile: profileFor(args), sessionId: requiredFlag(args, "session-id"), message: requiredFlag(args, "message"), operationId: operationId(args) }, actor, signal),
-  "ai cancel": async ({ runtime, args, signal }) => runtime.ai.cancel({ profile: profileFor(args), sessionId: requiredFlag(args, "session-id") }, signal),
-  "sessions list": async ({ runtime, args, signal }) => runtime.ai.listSessions({ profile: profileFor(args), cursor: flagValue(args, "cursor"), limit: numericFlag(args, "limit", 20, { min: 1, max: 100 }) }, signal),
-  "sessions get": async ({ runtime, args, signal }) => runtime.ai.readSession({ profile: profileFor(args), sessionId: requiredFlag(args, "session-id"), cursor: flagValue(args, "cursor"), limit: numericFlag(args, "limit", 50, { min: 1, max: 100 }) }, signal),
-  "sessions export": async ({ runtime, args, signal }) => {
-    const requestedOutputPath = flagValue(args, "out")
-    const outputPath = requestedOutputPath ? await resolveCliOutputPath(args, requestedOutputPath) : undefined
-    const exported = await runtime.ai.exportSession({
-      profile: profileFor(args),
-      sessionId: requiredFlag(args, "session-id"),
-      cursor: flagValue(args, "cursor"),
-      limit: numericFlag(args, "limit", 50, { min: 1, max: 100 }),
-      maxBytes: numericFlag(args, "max-bytes", 250_000, { min: 1_024, max: 1_000_000 }),
-    }, signal)
-    if (!outputPath) return exported
-    const content = `${JSON.stringify(exported, null, 2)}\n`
-    const sha256 = await writeAtomicFile(outputPath, new TextEncoder().encode(content), { overwrite: flagBoolean(args, "overwrite"), signal })
-    return {
-      exported: true,
-      path: outputPath,
-      sha256,
-      byteLength: new TextEncoder().encode(content).byteLength,
-      session: exported.session,
-      pagination: exported.pagination,
-    }
-  },
-}
-
-function parseRuntimeJsonRecord(value: unknown): Readonly<Record<string, RuntimeJsonValue>> {
-  const parsed = RUNTIME_JSON_RECORD_SCHEMA.safeParse(value)
-  if (!parsed.success) throw new CliInputError("AI options must contain a JSON object with finite JSON values.")
-  return parsed.data
-}
-
-function parseCompileDiagnostics(value: unknown): readonly string[] {
-  const parsed = z.array(z.string().max(10_000)).max(100).safeParse(value)
-  if (!parsed.success) throw new CliInputError("Compile diagnostics must be a JSON array of at most 100 strings.")
-  return parsed.data
 }
 
 function optionalSha256Flag(args: Parameters<CliCommandHandler>[0]["args"], name: string): string | undefined {
@@ -320,11 +221,6 @@ function requiredSha256Flag(args: Parameters<CliCommandHandler>[0]["args"], name
 
 function profileFor(args: Parameters<CliCommandHandler>[0]["args"]): string {
   return requiredFlag(args, "profile")
-}
-
-function requireAiCloudTarget(target: DocumentTarget): Extract<DocumentTarget, { kind: "cloud" }> {
-  if (target.kind !== "cloud") throw new CliInputError("Underleaf AI requires an explicitly selected cloud document.")
-  return target
 }
 
 function requireLocalTarget(value: string | undefined, localRoot?: string): Extract<DocumentTarget, { kind: "local" }> {

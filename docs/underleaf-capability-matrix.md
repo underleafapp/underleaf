@@ -4,7 +4,7 @@ This inventory is frozen against the native V2 schemas, active Plate editor kits
 
 ## Interface contract
 
-CLI and the standalone stdio MCP server use `UnderleafAgentRuntime`. Native mutations use `DocumentOperationService` and the same strict operation schemas used by the authoritative cloud API. Local writes compare file digests under an owned lock; cloud writes compare native revisions and server versions. Successful responses include committed identity and receipt information. Reading an import review, starting an AI turn, and starting a render job are explicitly different from committing a document.
+CLI and the standalone stdio MCP server use `UnderleafAgentRuntime`. Native mutations use `DocumentOperationService` and the same strict operation schemas used by the authoritative cloud API. Local writes compare file digests under an owned lock; cloud writes compare native revisions and server versions. Successful responses include committed identity and receipt information. Reading an import review and starting a render job are explicitly different from committing a document.
 
 | Workflow | Website behavior | CLI surface | MCP surface | Target and access boundary |
 | --- | --- | --- | --- | --- |
@@ -26,10 +26,9 @@ CLI and the standalone stdio MCP server use `UnderleafAgentRuntime`. Native muta
 | Images and text/native import | App-supported image/text/Markdown/native inputs | Same review workflow | Same service | PNG/JPEG/GIF/WebP/SVG/AVIF/TIFF/HEIC/HEIF/BMP normalized as required; native V2 remains persistence format |
 | PDF and page previews | Typst WASM and PDF viewer | `render --format pdf/png` | Render jobs and bounded preview/artifact tools | Same serializer/font catalog; immutable capture and provenance; offline local compiler |
 | Native and other exports | Existing native, Markdown, HTML, Typst, DOCX export | Native files plus `render --format markdown/html/typst/docx` | Render/artifact tools | DOCX keeps account entitlement/quota policy; reduced-format fidelity reported |
-| Durable work | Website operation/AI status | `render --wait`, `jobs status/cancel/artifact` | Matching job tools, explicit wait, and artifact metadata resource | Process restart/reconnect support; cancellation and known commit outcome |
+| Durable work | Website operation status | `render --wait`, `jobs status/cancel/artifact` | Matching job tools, explicit wait, and artifact metadata resource | Process restart/reconnect support; cancellation and known commit outcome |
 | History and guarded undo | Snapshots and conflict-aware recovery | `history list/get/snapshot/diff/restore`, `document diff/undo`, `operation receipt` | History, diff, undo and receipt tools | Restoration creates a new committed version; guard against later edits |
 | Local/cloud handoff | Canonical website document identity | `open`, `sync status/pull/push/resolve` | Link and sync tools | Explicit linking/upload; local source digest and cloud revision are separate preconditions |
-| Underleaf AI | Existing server chat/inline workflows | `ai run/get-turn/answer/resume/apply/status/steer/cancel`, `sessions list/get/export` | Matching AI/session tools | Explicit opt-in model calls; cloud scope and current entitlement; changes require a separate guarded apply |
 | Account information | Existing plan and usage settings | `account overview` | Account tool/resource | `account:read`; sanitized plan/usage and management URLs; no payment/account administration |
 | Authentication/connections | Normal account login plus device approval and revocable connection list | `auth login/complete/cancel/status/logout`, `profiles list/use`, `connect codex`, `doctor` | Auth/status tools; same profile runtime | OS credential store; rotating grants; one-time setup for cloud/Codex |
 
@@ -48,7 +47,7 @@ Browser page tools are enabled by default. No recurring permission panel or buil
 | Cloud transactions/auth/receipts | `functions/api/integration/*`; real SQLite D1 adapter, R2 test port, actual Hono routing and additive migrations |
 | Website reconciliation | Real Plate `remote-refresh.integration.test.ts`; feed/hook/save-barrier/concurrency tests; browser acceptance fixture |
 | Rendering and imports | Actual native compiler/Chromium/PDF.js/codecs in runtime render/import integration tests; moved serializer pipeline coverage |
-| Sync and AI restart/races | Real local HTTP/file sync fixtures; AI protocol/journal integration including lost responses and concurrent resumes |
+| Sync restart/races | Real local HTTP/file sync fixtures |
 | CLI and MCP | Real CLI subprocess tests; official MCP SDK in-memory and stdio tests; installed artifact smoke; actual Codex acceptance harness |
 | Installation | Release checksum/file inventory; installer update/rollback/uninstall tests; installed Unicode/spaces prefix smoke |
 

@@ -11,10 +11,10 @@ describe("editor workspace state", () => {
     useEditorUIStore.setState({ workspacePanels: defaultPanels() })
   })
 
-  it("defaults to blocks on the left, editor and agent in the middle, and preview on the right", () => {
+  it("defaults to blocks on the left, editor in the middle, and preview on the right", () => {
     expect(useEditorUIStore.getState().workspacePanels).toEqual([
       { id: "left", tabs: ["blocks"], activeTab: "blocks" },
-      { id: "middle", tabs: ["editor", "agent"], activeTab: "editor" },
+      { id: "middle", tabs: ["editor"], activeTab: "editor" },
       { id: "right-sidebar", tabs: ["preview"], activeTab: "preview" },
     ])
     expect(useEditorUIStore.getState().leftPanelOpen).toBe(true)
@@ -22,16 +22,16 @@ describe("editor workspace state", () => {
   })
 
   it("adds a new view exclusively by removing it from the other panel", () => {
-    // Agent is in the middle panel. If we add it to right-sidebar, it moves there.
-    useEditorUIStore.getState().addWorkspaceTab("right-sidebar", "agent")
+    // Blocks is in the left panel. If we add it to right-sidebar, it moves there.
+    useEditorUIStore.getState().addWorkspaceTab("right-sidebar", "blocks")
 
     const panels = useEditorUIStore.getState().workspacePanels
-    const middle = panels.find((p) => p.id === "middle")
+    const left = panels.find((p) => p.id === "left")
     const right = panels.find((p) => p.id === "right-sidebar")
 
-    expect(middle?.tabs).not.toContain("agent")
-    expect(right?.tabs).toContain("agent")
-    expect(right?.activeTab).toBe("agent")
+    expect(left?.tabs).not.toContain("blocks")
+    expect(right?.tabs).toContain("blocks")
+    expect(right?.activeTab).toBe("blocks")
   })
 
   it("activates an existing view without duplicating it", () => {
@@ -61,7 +61,6 @@ describe("editor workspace state", () => {
 
   it("removes tab and keeps empty panel in store for empty state", () => {
     useEditorUIStore.getState().removeWorkspaceTab("middle", "editor")
-    useEditorUIStore.getState().removeWorkspaceTab("middle", "agent")
 
     const middle = useEditorUIStore.getState().workspacePanels.find((p) => p.id === "middle")
     expect(middle).toBeDefined()
@@ -94,5 +93,19 @@ describe("editor workspace state", () => {
     expect(left?.tabs).toContain("editor")
     expect(left?.activeTab).toBe("editor")
     expect(middle?.tabs).not.toContain("editor")
+  })
+
+  it("drops the removed agent view from persisted layouts", () => {
+    const migrate = useEditorUIStore.persist.getOptions().migrate!
+    const migrated = migrate({
+      workspacePanels: [
+        { id: "left", tabs: ["blocks", "agent"], activeTab: "agent" },
+        { id: "middle", tabs: ["editor"], activeTab: "editor" },
+        { id: "right-sidebar", tabs: ["preview", "agent"], activeTab: "preview" },
+      ],
+    }, 13) as { workspacePanels: Array<{ tabs: string[]; activeTab: string }> }
+
+    expect(migrated.workspacePanels.flatMap((panel) => panel.tabs)).not.toContain("agent")
+    for (const panel of migrated.workspacePanels) expect(panel.tabs).toContain(panel.activeTab)
   })
 })

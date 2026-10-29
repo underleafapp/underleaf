@@ -27,10 +27,9 @@ describe("native Hono API routing", () => {
     ["/api/drafts", "PATCH", "GET, DELETE"],
     ["/api/drafts/metadata", "GET", "PATCH"],
     ["/api/drafts/draft-1", "POST", "GET, PUT, DELETE"],
-    ["/api/sessions/session-1/queue", "DELETE", "GET, POST"],
-    ["/api/sessions/session-1/queue/submission-1", "GET", "PATCH, DELETE, POST"],
     ["/api/templates", "DELETE", "GET, POST"],
-    ["/api/agent", "GET", "POST"],
+    ["/api/agent/documents", "PATCH", "GET, POST"],
+    ["/api/changes", "POST", "GET"],
   ])("returns one 405 with the registered Allow set for %s", async (path, method, allow) => {
     const api = createApiTestApp()
     const response = await api.request(`https://example.com${path}`, { method })

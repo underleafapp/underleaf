@@ -15,7 +15,7 @@
     "./agent/jobs": "./src/agent/jobs.ts",
     "./agent/capabilities": "./src/agent/capabilities.ts",
     "./agent/change-feed": "./src/agent/change-feed.ts",
-    "./agent/protocol": "./src/agent/protocol.ts"
+    "./agent/document-digest": "./src/agent/document-digest.ts"
   },
   "dependencies": {
     "zod": "^4.4.3"

@@ -4,9 +4,8 @@ import { useBlockAnchor } from '@/editor/use-block-anchor';
 import { CompactDocumentWorkspace, useCompactWorkspace } from '@/components/compact-document-workspace';
 import { reloadRemoteDocument } from '@/editor/document/reload-remote-document';
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { createPortal } from 'react-dom';
 
 import { Plate } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
@@ -49,7 +48,6 @@ const DocumentConflictDialog = lazy(() => import('@/components/document-conflict
 const DocumentAvailabilityNotice = lazy(() => import('@/components/document-availability-notice').then((module) => ({ default: module.DocumentAvailabilityNotice })));
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
 const DocumentDiff = lazy(() => import('@/features/document-diff/document-diff').then((module) => ({ default: module.DocumentDiff })));
-const ChatSidebar = lazy(() => import('@/components/chat-sidebar').then((module) => ({ default: module.ChatSidebar })));
 
 /**
  * The primary Underleaf editing surface: a V2 UnderleafDocument hydrated into
@@ -65,14 +63,9 @@ export interface DocumentEditorPageProps {
   templateId?: string;
   /** One-shot creation hint used by desktop's temporary draft ids. */
   isNew?: boolean;
-  /** Conversation to restore beneath this document. */
-  sessionId?: string | null;
   /** Called when persistence resolves a temporary/native draft id. */
   onDraftIdChange?: (draftId: string) => void;
 }
-
-type AgentPopupAnchor = { left: number; top: number; right: number; bottom: number };
-type AgentPopupRequest = { id: string; blockIds: string[]; anchor?: AgentPopupAnchor };
 
 export function DocumentEditorPage(props: DocumentEditorPageProps = {}) {
   const document = useDocument(props);
@@ -121,20 +114,20 @@ export function DocumentEditorPage(props: DocumentEditorPageProps = {}) {
 
   return (
     <PlateDndProvider>
-      <DocumentEditor key={document.id} document={document} sessionId={props.sessionId} onDraftIdChange={props.onDraftIdChange} />
+      <DocumentEditor key={document.id} document={document} onDraftIdChange={props.onDraftIdChange} />
     </PlateDndProvider>
   );
 }
 
-function DocumentEditor({ document, sessionId, onDraftIdChange }: { document: UseDocumentResult; sessionId?: string | null; onDraftIdChange?: (draftId: string) => void }) {
+function DocumentEditor({ document, onDraftIdChange }: { document: UseDocumentResult; onDraftIdChange?: (draftId: string) => void }) {
   return (
     <DocumentWorkspaceProvider>
-      <DocumentEditorSurface document={document} sessionId={sessionId} onDraftIdChange={onDraftIdChange} />
+      <DocumentEditorSurface document={document} onDraftIdChange={onDraftIdChange} />
     </DocumentWorkspaceProvider>
   );
 }
 
-function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { document: UseDocumentResult; sessionId?: string | null; onDraftIdChange?: (draftId: string) => void }) {
+function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDocumentResult; onDraftIdChange?: (draftId: string) => void }) {
   const navigate = useNavigate();
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
@@ -176,9 +169,6 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
   const commandMenu = useOptionalCommandMenu();
   const [terminalVisible, setTerminalVisible] = useState(false);
   const [runState, setRunState] = useState<RunState | null>(null);
-  const [agentPopupRequest, setAgentPopupRequest] = useState<AgentPopupRequest | null>(null);
-  const [agentPopupPosition, setAgentPopupPosition] = useState<{ left: number; top: number } | null>(null);
-  const agentPopupRef = useRef<HTMLDivElement>(null);
   const runStartingRef = useRef(false);
   const earlyResultsRef = useRef(new Map<string, ReturnType<typeof parseRunResult>>());
 
@@ -237,102 +227,10 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     if (node) editor.setOption(DndPlugin, 'scrollerProps', { containerRef: scrollContainerRef });
   }, [editor]);
 
-  const toggleChatSidebar = useCallback(() => {
-    toggleRightPanel();
-  }, [toggleRightPanel]);
-
-  const openMobileChatSidebar = useCallback(() => {
-    setRightPanelOpen(true);
-  }, [setRightPanelOpen]);
-
-  useEffect(() => {
-    const handleAskAgent = (event: Event) => {
-      const detail = (event as CustomEvent<{ blockIds?: unknown; anchor?: unknown }>).detail;
-      const blockIds = Array.isArray(detail?.blockIds)
-        ? detail.blockIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
-        : [];
-      if (blockIds.length === 0) return;
-
-      const rawAnchor = detail?.anchor;
-      const candidate = typeof rawAnchor === 'object' && rawAnchor !== null
-        ? rawAnchor as Partial<AgentPopupAnchor>
-        : undefined;
-      const anchor = candidate && [candidate.left, candidate.top, candidate.right, candidate.bottom]
-        .every((value) => typeof value === 'number' && Number.isFinite(value))
-        ? {
-            left: candidate.left as number,
-            top: candidate.top as number,
-            right: candidate.right as number,
-            bottom: candidate.bottom as number,
-          }
-        : undefined;
-
-      setAgentPopupPosition(null);
-      setAgentPopupRequest({
-        id: crypto.randomUUID(),
-        blockIds: [...new Set(blockIds)],
-        anchor,
-      });
-    };
-
-    window.addEventListener('underleaf:ask-agent', handleAskAgent);
-    return () => window.removeEventListener('underleaf:ask-agent', handleAskAgent);
-  }, []);
-
-  const updateAgentPopupPosition = useCallback(() => {
-    const popup = agentPopupRef.current;
-    if (!popup || !agentPopupRequest) return;
-
-    const rect = popup.getBoundingClientRect();
-    const margin = 12;
-    const anchor = agentPopupRequest.anchor;
-    const leftOfAnchor = anchor ? anchor.left - rect.width - margin : window.innerWidth - rect.width - margin;
-    const rightOfAnchor = anchor ? anchor.right + margin : leftOfAnchor;
-    const preferredLeft = rightOfAnchor + rect.width <= window.innerWidth - margin
-      ? rightOfAnchor
-      : leftOfAnchor;
-    const left = Math.max(margin, Math.min(preferredLeft, window.innerWidth - rect.width - margin));
-    const preferredTop = anchor?.top ?? window.innerHeight - rect.height - margin;
-    const top = Math.max(margin, Math.min(preferredTop, window.innerHeight - rect.height - margin));
-
-    setAgentPopupPosition((current) => current?.left === left && current.top === top ? current : { left, top });
-  }, [agentPopupRequest]);
-
-  useLayoutEffect(() => {
-    if (!agentPopupRequest) {
-      setAgentPopupPosition(null);
-      return;
-    }
-
-    updateAgentPopupPosition();
-    window.addEventListener('resize', updateAgentPopupPosition);
-    return () => window.removeEventListener('resize', updateAgentPopupPosition);
-  }, [agentPopupRequest, updateAgentPopupPosition]);
-
-  useEffect(() => {
-    if (!agentPopupRequest) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!agentPopupRef.current?.contains(event.target as Node)) setAgentPopupRequest(null);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      setAgentPopupRequest(null);
-    };
-
-    globalThis.document.addEventListener('pointerdown', handlePointerDown);
-    globalThis.document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      globalThis.document.removeEventListener('pointerdown', handlePointerDown);
-      globalThis.document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [agentPopupRequest]);
-
   useEffect(() => {
     markPerformance('underleaf.editor-ready', { nodeCount: editor.children.length });
   }, [editor]);
-  const commandBus = useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, setExportOpen, setShowBlocksNav, toggleLeftPanel, toggleChatSidebar });
+  const commandBus = useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, setExportOpen, setShowBlocksNav, toggleLeftPanel });
 
   const handleReloadRemote = useCallback((remote: import('@/editor/document/schema').UnderleafDocument, version: number) => {
     discardPendingChanges();
@@ -366,34 +264,6 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
   }, [document.id, editor]);
 
   const renderWorkspaceView = useCallback((view: WorkspaceView, { active, panelId }: { panelId: string; active: boolean }) => {
-    if (view === 'agent') {
-      if (agentPopupRequest) {
-        return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Ask agent is open in a floating popup.</div>;
-      }
-
-      return (
-        <Suspense fallback={<WorkspaceLoading label="Loading AI Agent…" />}>
-          <ChatSidebar
-            editor={editor}
-            saveNow={saveNow}
-            saveBarrier={saveBarrier}
-            open={active}
-            contentOnly
-            className="min-w-0 flex-1"
-            onOpenChange={() => undefined}
-            sessionId={sessionId}
-            onSessionIdChange={(nextSessionId) => {
-              void navigate({
-                to: '/new',
-                search: (previous) => ({ ...previous, session: nextSessionId ?? undefined }),
-                replace: true,
-              });
-            }}
-          />
-        </Suspense>
-      );
-    }
-
     if (view === 'editor') {
       return (
         <DocumentEditorCanvas
@@ -434,7 +304,7 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
     }
 
     return null;
-  }, [agentPopupRequest, document.filePath, document.id, editor, handleEditorPaste, isMutationLocked, navigate, saveBarrier, saveNow, sessionId, showBlocksNav]);
+  }, [document.filePath, document.id, editor, handleEditorPaste, isMutationLocked, showBlocksNav]);
 
   return (
     <CodeRunContext.Provider value={runCodeBlock}>
@@ -452,18 +322,15 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
                 commandBus={commandBus}
                 showBlocksNav={showBlocksNav}
                 hasPreview={Boolean(panelForView('preview'))}
-                hasAgent={Boolean(panelForView('agent'))}
                 showLeftPanel={leftPanelOpen}
                 onToggleBlocksNav={() => setShowBlocksNav((current) => !current)}
-                onToggleChatSidebar={toggleChatSidebar}
                 onOpenPreview={() => showWorkspaceView('preview')}
                 onOpenBlocks={() => showWorkspaceView('blocks')}
                 onToggleLeftPanel={toggleLeftPanel}
               />
               <DocumentEditorHeader
-                showChatSidebar={rightPanelOpen}
-                onToggleChatSidebar={toggleChatSidebar}
-                onOpenMobileChatSidebar={openMobileChatSidebar}
+                showRightPanel={rightPanelOpen}
+                onToggleRightPanel={toggleRightPanel}
                 onOpenMobileBlocksNav={() => setMobileBlocksNavOpen(true)}
                 showLeftPanel={leftPanelOpen}
                 onToggleLeftPanel={toggleLeftPanel}
@@ -522,41 +389,6 @@ function DocumentEditorSurface({ document, sessionId, onDraftIdChange }: { docum
               </div>
           </Plate>
         </main>
-
-        {agentPopupRequest && typeof globalThis.document !== 'undefined' && createPortal(
-          <div
-            ref={agentPopupRef}
-            role="dialog"
-            aria-label={`Ask agent about ${agentPopupRequest.blockIds.length === 1 ? 'selected block' : 'selected blocks'}`}
-            data-testid="ask-agent-popup"
-            className="fixed z-[70] flex h-[min(36rem,calc(100dvh-1.5rem))] w-[min(26rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-border/80 bg-background shadow-2xl shadow-black/15 animate-in fade-in-0 zoom-in-95 motion-reduce:animate-none"
-            style={{ left: agentPopupPosition?.left ?? 12, top: agentPopupPosition?.top ?? 12 }}
-          >
-            <span className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 text-xs font-medium text-muted-foreground">Ask agent</span>
-            <Suspense fallback={<WorkspaceLoading label="Loading AI Agent…" />}>
-              <ChatSidebar
-                editor={editor}
-                saveNow={saveNow}
-                saveBarrier={saveBarrier}
-                open
-                contentOnly
-                className="h-full min-h-0 min-w-0 flex-1"
-                onOpenChange={() => undefined}
-                sessionId={sessionId}
-                onSessionIdChange={(nextSessionId) => {
-                  void navigate({
-                    to: '/new',
-                    search: (previous) => ({ ...previous, session: nextSessionId ?? undefined }),
-                    replace: true,
-                  });
-                }}
-                initialPrompt={agentPopupRequest}
-                onClose={() => setAgentPopupRequest(null)}
-              />
-            </Suspense>
-          </div>,
-          globalThis.document.body,
-        )}
 
         {/* Export Dialog */}
         {exportOpen && (

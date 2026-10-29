@@ -33,7 +33,7 @@ export const TIERS: Tier[] = [
       "Unlimited PDF downloads",
       "50 DOCX exports / week",
       "Access to basic AI models",
-      "Daily AI allowance for the AI Agent",
+      "Daily AI allowance for AI features",
     ],
   },
   {
@@ -45,7 +45,7 @@ export const TIERS: Tier[] = [
     features: [
       "Everything in Free",
       "Unlimited blocks & images",
-      "Advanced reasoning AI Agent",
+      "Advanced reasoning AI models",
       "Higher AI limits and priority capacity during peak times",
       "50 saved documents",
       "200 DOCX exports / week",

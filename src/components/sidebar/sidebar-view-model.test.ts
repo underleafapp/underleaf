@@ -11,9 +11,6 @@ function createInput(overrides: Partial<SidebarViewModelInput> = {}): SidebarVie
     recentDrafts: [],
     pinnedIdSet: new Set(),
     currentDraftId: null,
-    activeChatId: null,
-    chatSessionsByDraftId: new Map(),
-    expandedDocumentIds: new Set(),
     ...overrides,
   }
 }
@@ -26,10 +23,6 @@ describe("createSidebarViewModel", () => {
 
   it("keeps selected collections and identity state together", () => {
     const pinnedIdSet = new Set(["draft-1"])
-    const chatSessionsByDraftId = new Map([[
-      "draft-1",
-      [{ id: "session-1", draftId: "draft-1", title: "Planning" }],
-    ]])
     const matchingDrafts = [{ id: "draft-1", title: "Planning", updatedAt: 1, nodeCount: 2 }]
     const matchingGuides = [{ slug: "start", title: "Getting started", description: "Basics" }]
 
@@ -38,17 +31,13 @@ describe("createSidebarViewModel", () => {
       matchingDrafts,
       matchingGuides,
       pinnedIdSet,
-      chatSessionsByDraftId,
       currentDraftId: "draft-1",
-      activeChatId: "session-1",
     }))
 
     expect(viewModel.matchingDrafts).toBe(matchingDrafts)
     expect(viewModel.matchingGuides).toBe(matchingGuides)
     expect(viewModel.pinnedIdSet).toBe(pinnedIdSet)
-    expect(viewModel.chatSessionsByDraftId).toBe(chatSessionsByDraftId)
     expect(viewModel.currentDraftId).toBe("draft-1")
-    expect(viewModel.activeChatId).toBe("session-1")
   })
 
   it("exposes a compact render boundary", () => {

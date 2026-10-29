@@ -14,7 +14,6 @@ export const MENU_COMMAND_IDS: Readonly<Record<string, string>> = {
   redo: "editor.redo",
   "export-pdf": "editor.export-pdf",
   "toggle-preview": "editor.view-pdf",
-  "show-agent-tab": "editor.view-agent",
 }
 
 export function resolveMenuCommandId(action: string): string {

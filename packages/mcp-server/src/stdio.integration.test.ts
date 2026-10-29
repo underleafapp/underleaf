@@ -53,7 +53,8 @@ describe("Underleaf MCP stdio subprocess integration", () => {
       const names = new Set(tools.map((tool) => tool.name))
       expect(names).toContain("underleaf_capabilities")
       expect(names).toContain("underleaf_document_apply")
-      expect(names).toContain("underleaf_ai_apply_turn")
+      expect(names).toContain("underleaf_render_start")
+      expect([...names].filter((name) => name.startsWith("underleaf_ai_"))).toEqual([])
       expect(names).toContain("underleaf_import_start")
 
       const result = await client.callTool({

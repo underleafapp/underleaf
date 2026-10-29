@@ -15,11 +15,10 @@ export const Route = createFileRoute("/new")({
     if (!user) throw redirect({ to: "/" })
   },
   validateSearch: (search: Record<string, unknown>) => {
-    const result: { draft?: string; template?: string; upgrade?: string; session?: string; isNew?: boolean } = {}
+    const result: { draft?: string; template?: string; upgrade?: string; isNew?: boolean } = {}
     if (typeof search.draft === "string") result.draft = search.draft
     if (typeof search.template === "string") result.template = search.template
     if (typeof search.upgrade === "string") result.upgrade = search.upgrade
-    if (typeof search.session === "string") result.session = search.session
     if (search.isNew === true || search.isNew === "true" || search.isNew === 1 || search.isNew === "1") result.isNew = true
     return result
   },
@@ -66,7 +65,6 @@ function NewAssignment() {
     <DocumentEditorPage
       selectedDraftId={search.draft}
       templateId={search.template}
-      sessionId={search.session ?? null}
       isNew={search.isNew}
       onDraftIdChange={handleDraftIdChange}
     />

@@ -82,18 +82,12 @@ export function SidebarShell({
         recentDrafts={viewModel.recentDrafts}
         pinnedIdSet={viewModel.pinnedIdSet}
         currentDraftId={viewModel.currentDraftId}
-        activeChatId={viewModel.activeChatId}
-        chatSessionsByDraftId={viewModel.chatSessionsByDraftId}
-        expandedDocumentIds={viewModel.expandedDocumentIds}
         onOpenDraft={actions.onOpenDraft}
         onOpenGuide={actions.onOpenGuide}
         onTogglePin={actions.onTogglePin}
         onRename={actions.onRename}
         onDuplicate={actions.onDuplicate}
         onDelete={actions.onDelete}
-        onToggleExpanded={actions.onToggleExpanded}
-        onOpenChat={actions.onOpenChat}
-        onNewChat={actions.onNewChat}
         onCreateNewDraft={actions.onCreateNewDraft}
       >
         {children}

@@ -13,7 +13,6 @@ import { authRouter } from "./routes/auth"
 import { draftsRouter } from "./routes/drafts"
 import { miscRouter } from "./routes/misc"
 import { paymentsRouter } from "./routes/payments"
-import { sessionsRouter } from "./routes/sessions"
 import { templatesRouter } from "./routes/templates"
 import { telemetryRouter } from "./routes/telemetry"
 import { methodNotAllowedHandler } from "./routes/route"
@@ -42,7 +41,6 @@ app.notFound(notFound)
 
 app.route("/api", authRouter)
 app.route("/api", draftsRouter)
-app.route("/api", sessionsRouter)
 app.route("/api", agentRouter)
 app.route("/api", templatesRouter)
 app.route("/api", paymentsRouter)

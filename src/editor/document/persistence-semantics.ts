@@ -1,6 +1,6 @@
 import deepEqual from "fast-deep-equal"
 import { canonicalJson } from "@underleaf/document-core/digest"
-import { computeAgentDocumentDigest } from "@underleaf/contracts/agent/protocol"
+import { computeAgentDocumentDigest } from "@underleaf/contracts/agent/document-digest"
 
 import type { PublishingSettings, UnderleafDocument, VariableDefinition } from "./schema"
 

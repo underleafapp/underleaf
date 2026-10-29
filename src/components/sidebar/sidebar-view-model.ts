@@ -1,5 +1,4 @@
 import type { DraftMeta } from "@/editor/document/repository"
-import type { SessionListItem } from "@/types/session"
 import type { MouseEvent } from "react"
 
 export interface SidebarGuide {
@@ -11,7 +10,7 @@ export interface SidebarGuide {
 /**
  * The complete render input for the sidebar shell.
  *
- * Draft/session data is selected before it crosses this boundary so the shell
+ * Draft data is selected before it crosses this boundary so the shell
  * and its presentational children do not know about query keys or storage.
  */
 export interface SidebarViewModel {
@@ -24,9 +23,6 @@ export interface SidebarViewModel {
   recentDrafts: DraftMeta[]
   pinnedIdSet: ReadonlySet<string>
   currentDraftId: string | null
-  activeChatId: string | null
-  chatSessionsByDraftId: ReadonlyMap<string, SessionListItem[]>
-  expandedDocumentIds: ReadonlySet<string>
 }
 
 export interface SidebarShellActions {
@@ -44,9 +40,6 @@ export interface SidebarShellActions {
   onRename: (draft: DraftMeta) => void
   onDuplicate: (draft: DraftMeta) => void
   onDelete: (draft: DraftMeta) => void
-  onToggleExpanded: (id: string) => void
-  onOpenChat: (draftId: string, sessionId: string) => void
-  onNewChat: (draftId: string) => void
   onOpenTemplates: () => void
 }
 

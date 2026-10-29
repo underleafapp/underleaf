@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { ArrowsLeftRightIcon, CursorIcon, FilePdfIcon, PencilSimpleIcon, PlusIcon, SidebarSimpleIcon, SquaresFourIcon, XIcon } from "@phosphor-icons/react"
+import { ArrowsLeftRightIcon, FilePdfIcon, PencilSimpleIcon, PlusIcon, SidebarSimpleIcon, SquaresFourIcon, XIcon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
 import { SidebarResizer } from "@/components/sidebar/sidebar-resizer"
@@ -10,7 +10,6 @@ import type { WorkspacePanel, WorkspaceView } from "@/lib/editor-ui-store"
 import { cn } from "@/lib/utils"
 
 export const WORKSPACE_VIEWS = [
-  { view: "agent", label: "AI Agent", icon: CursorIcon, shortcut: "⌘J" },
   { view: "editor", label: "Editor", icon: PencilSimpleIcon, shortcut: "⌘⇧E" },
   { view: "preview", label: "PDF Preview", icon: FilePdfIcon, shortcut: "⌘⇧P" },
   { view: "diff", label: "Diff", icon: ArrowsLeftRightIcon, shortcut: undefined },
@@ -60,14 +59,10 @@ function getLauncherViewsForPanel(
   currentPanelId: string,
   allPanels: WorkspacePanel[],
 ): readonly (typeof WORKSPACE_VIEWS)[number][] {
-  const otherPanels = allPanels.filter((p) => p.id !== currentPanelId)
   const currentPanel = allPanels.find((p) => p.id === currentPanelId)
   const currentTabs = new Set(currentPanel?.tabs ?? [])
-  const otherHasAgent = otherPanels.some((p) => p.tabs.includes("agent"))
 
-  return WORKSPACE_VIEWS.filter((item) => (
-    !currentTabs.has(item.view) && !(item.view === "agent" && otherHasAgent)
-  ))
+  return WORKSPACE_VIEWS.filter((item) => !currentTabs.has(item.view))
 }
 
 export interface WorkspacePanelViewProps {

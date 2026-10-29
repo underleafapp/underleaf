@@ -21,8 +21,6 @@ export const COMMAND_PATHS: readonly (readonly string[])[] = [
   ["jobs", "status"], ["jobs", "cancel"], ["jobs", "artifact"],
   ["history", "list"], ["history", "get"], ["history", "snapshot"], ["history", "diff"], ["history", "restore"],
   ["sync", "status"], ["sync", "pull"], ["sync", "push"], ["sync", "resolve"], ["pull"], ["push"],
-  ["ai", "run"], ["ai", "status"], ["ai", "steer"], ["ai", "cancel"], ["sessions", "list"], ["sessions", "get"], ["sessions", "export"],
-  ["ai", "get-turn"], ["ai", "answer"], ["ai", "resume"], ["ai", "apply"],
   ["mcp", "serve"],
 ]
 
@@ -98,17 +96,6 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
     "sync resolve": ["local-target", "cloud-target", "profile", "resolution", "operation-id", "expect-revision", "expect-version", "file-digest", "expected-local-digest"],
     pull: ["cloud-target", "profile", "out", "operation-id", "overwrite"],
     push: ["local-target", "cloud-target", "profile", "create", "operation-id", "expect-revision", "expect-version", "file-digest", "expected-local-digest"],
-    "ai run": ["target", "profile", "operation-id", "prompt", "session-id", "options"],
-    "ai get-turn": ["profile", "session-id", "turn-id", "cursor", "limit"],
-    "ai answer": ["profile", "session-id", "turn-id", "resume-handle", "question-id", "answer"],
-    "ai resume": ["profile", "session-id", "turn-id", "resume-handle", "resume-type", "ok", "diagnostics"],
-    "ai apply": ["target", "profile", "session-id", "turn-id", "operation-id", "expect-revision", "expect-version", "file-digest"],
-    "ai status": ["profile", "session-id", "cursor", "limit"],
-    "ai steer": ["profile", "session-id", "message", "operation-id"],
-    "ai cancel": ["profile", "session-id"],
-    "sessions list": ["profile", "cursor", "limit"],
-    "sessions get": ["profile", "session-id", "cursor", "limit"],
-    "sessions export": ["profile", "session-id", "cursor", "limit", "max-bytes", "out", "overwrite"],
     "mcp serve": ["state-directory", "live"],
   }).map(([command, specific]) => [command, [...GLOBAL_FLAGS, ...specific]]),
 )

@@ -341,20 +341,14 @@ describe("unified cloud API against real SQLite transactions", () => {
       method: "POST", headers: { Authorization: `Bearer ${credential.accessToken}` },
     }, env)
     expect(bearerAccountDelete.status).toBe(403)
-    const readOnlyAiStart = await app.request("/api/agent", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${credential.accessToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-    }, env)
-    expect(readOnlyAiStart.status).toBe(403)
     const aiOnlyToken = await addAgentGrant(sqlite, "user-1", ["ai:execute"], "ai-only")
-    const aiOnlyStart = await app.request("/api/agent", {
+    const aiOnlyWrite = await app.request("/api/agent/documents", {
       method: "POST",
       headers: { Authorization: `Bearer ${aiOnlyToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ protocolVersion: 3, type: "start", sessionId: "scope-check", turnId: "scope-check", draftId: "doc-1", message: "hello" }),
+      body: JSON.stringify({}),
     }, env)
-    expect(aiOnlyStart.status).toBe(403)
-    expect(await aiOnlyStart.json()).toMatchObject({ code: "AGENT_SCOPE_DENIED" })
+    expect(aiOnlyWrite.status).toBe(403)
+    expect(await aiOnlyWrite.json()).toMatchObject({ code: "AGENT_SCOPE_DENIED" })
     const bearerRevokesOtherGrant = await app.request("/api/auth/agent-grants/grant-unrelated", {
       method: "DELETE", headers: { Authorization: `Bearer ${credential.accessToken}` },
     }, env)

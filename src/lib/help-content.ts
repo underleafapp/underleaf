@@ -74,10 +74,10 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         ],
       },
       {
-        heading: "The AI Agent",
+        heading: "Inline AI and External Agents",
         content: [
-          { type: "p", text: "The optional AI Agent makes direct edits to the current Plate document. It can insert, replace, remove, and move nodes, update the title or publishing settings, compile, and explain changes. It does not use a separate plan/build mode." },
-          { type: "callout", variant: "info", text: "Review the changes shown in the editor before continuing the conversation or exporting." },
+          { type: "p", text: "Select text and use inline AI to rewrite, fix grammar, summarize, or make it more formal. Each suggestion is shown as a diff you accept or reject. To work with a coding agent such as Claude Code or Codex, connect it through the Underleaf CLI or MCP server from Settings." },
+          { type: "callout", variant: "info", text: "Review the changes in the editor before exporting." },
         ],
       },
     ],
@@ -102,7 +102,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Stable Node IDs",
         content: [
-          { type: "p", text: "Every top-level node has a stable ID. The AI Agent uses these IDs when addressing content, which keeps edits targeted even when neighboring content changes. New nodes receive fresh IDs and duplicate IDs are rejected." },
+          { type: "p", text: "Every top-level node has a stable ID. External agents use these IDs when addressing content, which keeps edits targeted even when neighboring content changes. New nodes receive fresh IDs and duplicate IDs are rejected." },
           { type: "callout", variant: "tip", text: "When sharing a document with an agent, refer to content by its visible heading or a short description; the editor handles the stable IDs." },
         ],
       },
@@ -153,7 +153,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Compile with Confidence",
         content: [
-          { type: "p", text: "Compilation happens in the browser. If a publishing option or node causes an error, read the diagnostic beside the preview, correct the relevant content, and compile again. The AI Agent can help repair a compile error while preserving unrelated nodes." },
+          { type: "p", text: "Compilation happens in the browser. If a publishing option or node causes an error, read the diagnostic beside the preview, correct the relevant content, and compile again. Inline AI or a connected agent can help repair a compile error while preserving unrelated nodes." },
         ],
       },
       {
@@ -177,7 +177,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Privacy",
         content: [
-          { type: "p", text: "Documents are stored securely when cloud save is enabled. AI features are optional; when used, the current Plate content and chat message are sent to the selected provider to produce the requested edit." },
+          { type: "p", text: "Documents are stored securely when cloud save is enabled. AI features are optional; when used, the relevant excerpt of the document is sent to the selected provider to produce the requested edit." },
         ],
       },
       {

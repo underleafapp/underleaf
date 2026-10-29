@@ -203,7 +203,7 @@ export function buildReport({ stats, packageJson = {}, globalCssBytes = 0, budge
   const editorRoots = stats.assets.filter(
     (asset) => asset.name === "document-editor-page" || asset.name === "new" || hasModule(asset, /\/src\/routes\/new\.tsx/),
   )
-  const editorFeatureNames = /^(markdown|export-dialog|pdf|typst|compile|pdf-viewer|chat-sidebar|document-conflict-dialog|document-import|docx|ocr|drawing)$/i
+  const editorFeatureNames = /^(markdown|export-dialog|pdf|typst|compile|pdf-viewer|document-conflict-dialog|document-import|docx|ocr|drawing)$/i
   const shellFiles = new Map(shellEntries.flatMap((entry) => closure(stats, entry)).map((asset) => [asset.fileName, asset]))
   const editorFiles = new Map(
     editorRoots

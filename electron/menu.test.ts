@@ -61,7 +61,6 @@ describe("menu template", () => {
       "show-blocks-toolbar",
       "toggle-preview",
       "show-source-tab",
-      "show-agent-tab",
       "page-numbers",
       "header",
       "footer",

@@ -85,8 +85,5 @@ export interface WebhookEnv {
 /** Common environment for a database-backed, authenticated API endpoint. */
 export type ApiEnv = CoreEnv & DatabaseEnv
 
-/** Environment used by the V2 sessions and agent persistence routes. */
-export type SessionApiEnv = ApiEnv & SessionStoreEnv & OptionalObjectStorageEnv
-
 /** Environment used by routes that persist canonical objects in R2. */
 export type DraftApiEnv = ApiEnv & SessionStoreEnv & ObjectStorageEnv & DraftRateLimitEnv

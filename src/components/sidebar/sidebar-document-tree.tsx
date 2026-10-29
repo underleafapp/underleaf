@@ -3,7 +3,6 @@ import { SidebarSection } from "./sidebar-section"
 import { SidebarDocItem, getDocIconColor } from "./sidebar-doc-item"
 import { cn } from "@/lib/utils"
 import type { DraftMeta } from "@/editor/document/repository"
-import type { SessionListItem } from "@/types/session"
 import type { ReactNode } from "react"
 
 export interface SidebarDocumentTreeProps {
@@ -14,9 +13,6 @@ export interface SidebarDocumentTreeProps {
   recentDrafts: DraftMeta[]
   pinnedIdSet: ReadonlySet<string>
   currentDraftId: string | null
-  activeChatId: string | null
-  chatSessionsByDraftId: ReadonlyMap<string, SessionListItem[]>
-  expandedDocumentIds: ReadonlySet<string>
   children?: ReactNode
   onOpenDraft: (id: string) => void
   onOpenGuide: (slug: string) => void
@@ -24,9 +20,6 @@ export interface SidebarDocumentTreeProps {
   onRename: (draft: DraftMeta) => void
   onDuplicate: (draft: DraftMeta) => void
   onDelete: (draft: DraftMeta) => void
-  onToggleExpanded: (id: string) => void
-  onOpenChat: (draftId: string, sessionId: string) => void
-  onNewChat: (draftId: string) => void
   onCreateNewDraft: () => void
 }
 
@@ -38,9 +31,6 @@ export function SidebarDocumentTree({
   recentDrafts,
   pinnedIdSet,
   currentDraftId,
-  activeChatId,
-  chatSessionsByDraftId,
-  expandedDocumentIds,
   children,
   onOpenDraft,
   onOpenGuide,
@@ -48,9 +38,6 @@ export function SidebarDocumentTree({
   onRename,
   onDuplicate,
   onDelete,
-  onToggleExpanded,
-  onOpenChat,
-  onNewChat,
   onCreateNewDraft,
 }: SidebarDocumentTreeProps) {
   const renderDocument = (draft: DraftMeta, index: number, pinned: boolean) => (
@@ -65,12 +52,6 @@ export function SidebarDocumentTree({
       onRename={() => onRename(draft)}
       onDuplicate={() => onDuplicate(draft)}
       onDelete={() => onDelete(draft)}
-      chats={chatSessionsByDraftId.get(draft.id) ?? []}
-      activeChatId={activeChatId}
-      isExpanded={expandedDocumentIds.has(draft.id)}
-      onToggleExpand={() => onToggleExpanded(draft.id)}
-      onSelectChat={(chatId) => onOpenChat(draft.id, chatId)}
-      onNewChat={() => onNewChat(draft.id)}
     />
   )
 
