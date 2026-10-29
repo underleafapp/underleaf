@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { ArrowsLeftRightIcon, FilePdfIcon, PencilSimpleIcon, PlusIcon, SidebarSimpleIcon, SquaresFourIcon, XIcon } from "@phosphor-icons/react"
+import { FilePdfIcon, PencilSimpleIcon, PlusIcon, SidebarSimpleIcon, SquaresFourIcon, XIcon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
 import { SidebarResizer } from "@/components/sidebar/sidebar-resizer"
@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils"
 export const WORKSPACE_VIEWS = [
   { view: "editor", label: "Editor", icon: PencilSimpleIcon, shortcut: "⌘⇧E" },
   { view: "preview", label: "PDF Preview", icon: FilePdfIcon, shortcut: "⌘⇧P" },
-  { view: "diff", label: "Diff", icon: ArrowsLeftRightIcon, shortcut: undefined },
   { view: "blocks", label: "Blocks", icon: SquaresFourIcon, shortcut: "⌘⇧B" },
 ] as const
 

@@ -2,7 +2,7 @@ import { create } from "zustand"
 import { persist } from "zustand/middleware"
 
 /** A view is content that can appear in exactly one workspace panel. */
-export type WorkspaceView = "editor" | "preview" | "diff" | "blocks"
+export type WorkspaceView = "editor" | "preview" | "blocks"
 
 export interface WorkspacePanel {
   id: string
@@ -33,7 +33,7 @@ export interface EditorUIState {
 }
 
 function isWorkspaceView(value: unknown): value is WorkspaceView {
-  return value === "editor" || value === "preview" || value === "diff" || value === "blocks"
+  return value === "editor" || value === "preview" || value === "blocks"
 }
 
 function copyDefaultWorkspace(): WorkspacePanel[] {
@@ -205,7 +205,7 @@ export const useEditorUIStore = create<EditorUIState>()(
     }),
     {
       name: "editor-ui",
-      version: 14,
+      version: 15,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<EditorUIState>
         const panels = normalizeWorkspacePanels(state.workspacePanels)

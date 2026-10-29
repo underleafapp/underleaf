@@ -254,10 +254,6 @@ export const Analytics = {
     trackEvent("draft_switched")
   },
 
-  versionHistoryOpened(): void {
-    trackEvent("version_history_opened")
-  },
-
   versionRestored(versionCount: number): void {
     trackEvent("version_restored", { version_count: versionCount })
   },

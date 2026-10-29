@@ -9,7 +9,7 @@ describe("DocumentWorkspace", () => {
     render(
       <DocumentWorkspace
         panels={[
-          { id: "right-sidebar", tabs: ["editor", "preview", "diff"], activeTab: "editor" },
+          { id: "right-sidebar", tabs: ["editor", "preview"], activeTab: "editor" },
         ]}
         onAddPanel={onAddPanel}
         onAddTab={vi.fn()}
@@ -24,7 +24,6 @@ describe("DocumentWorkspace", () => {
     expect(screen.getByRole("complementary", { name: "Workspace sidebar" })).toBeInTheDocument()
     expect(screen.getByRole("region", { name: "Editor panel" })).toHaveTextContent("editor")
     expect(screen.getByRole("tab", { name: "PDF Preview" })).toBeInTheDocument()
-    expect(screen.getByRole("tab", { name: "Diff" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("tab", { name: "PDF Preview" }))
   })
 
@@ -46,7 +45,6 @@ describe("DocumentWorkspace", () => {
 
     expect(screen.getByRole("button", { name: "Editor" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "PDF Preview" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Diff" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Blocks" })).not.toBeInTheDocument()
   })
 
@@ -67,7 +65,6 @@ describe("DocumentWorkspace", () => {
     )
 
     expect(screen.getByRole("button", { name: "PDF Preview" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Diff" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Blocks" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Editor" })).not.toBeInTheDocument()
   })
@@ -76,7 +73,7 @@ describe("DocumentWorkspace", () => {
     render(
       <DocumentWorkspace
         panels={[
-          { id: "right-sidebar", tabs: ["editor", "preview", "diff", "blocks"], activeTab: "editor" },
+          { id: "right-sidebar", tabs: ["editor", "preview", "blocks"], activeTab: "editor" },
         ]}
         onAddTab={vi.fn()}
         onRemoveTab={vi.fn()}
@@ -94,7 +91,7 @@ describe("DocumentWorkspace", () => {
     render(
       <DocumentWorkspace
         panels={[
-          { id: "middle", tabs: ["editor", "preview", "diff", "blocks"], activeTab: "editor" },
+          { id: "middle", tabs: ["editor", "preview", "blocks"], activeTab: "editor" },
           { id: "right-sidebar", tabs: [], activeTab: "" as any },
         ]}
         onAddTab={vi.fn()}
@@ -220,7 +217,6 @@ describe("DocumentWorkspace", () => {
     // Existing panel launchers can move views from another panel.
     expect(screen.getByRole("button", { name: "Editor" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "PDF Preview" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Diff" })).toBeInTheDocument()
     // Blocks is already in this panel, so not offered
     expect(screen.queryByRole("button", { name: "Blocks" })).not.toBeInTheDocument()
 
@@ -236,10 +232,10 @@ describe("DocumentWorkspace", () => {
         { id: "right-sidebar", tabs: ["editor" as const, "preview" as const], activeTab: "editor" as const },
       ]
       const availableForMiddle = getAvailableViewsForPanel("middle", panels).map((v) => v.view)
-      expect(availableForMiddle).toEqual(["diff"])
+      expect(availableForMiddle).toEqual([])
 
       const availableForRight = getAvailableViewsForPanel("right-sidebar", panels).map((v) => v.view)
-      expect(availableForRight).toEqual(["diff"])
+      expect(availableForRight).toEqual([])
     })
 
     it("does not offer blocks to right panel when blocks is in middle panel", () => {
@@ -249,7 +245,7 @@ describe("DocumentWorkspace", () => {
       ]
       const available = getAvailableViewsForPanel("right-sidebar", panels).map((v) => v.view)
       expect(available).not.toContain("blocks")
-      expect(available).toEqual(["editor", "preview", "diff"])
+      expect(available).toEqual(["editor", "preview"])
     })
 
     it("offers blocks when blocks is not in any panel", () => {
@@ -271,7 +267,7 @@ describe("DocumentWorkspace", () => {
 
       const available = getAvailableViewsForPanel("right-sidebar", panels).map((v) => v.view)
 
-      expect(available).toEqual(["preview", "diff", "blocks"])
+      expect(available).toEqual(["preview", "blocks"])
       expect(available).not.toContain("editor")
     })
   })

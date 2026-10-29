@@ -124,10 +124,6 @@ function HelpPage() {
                         <span>Download PDF</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Alt+Y")}</kbd>
-                        <span>Version history</span>
-                      </div>
-                      <div className="flex items-center gap-2">
                         <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Z")}</kbd>
                         <span>Undo / Redo</span>
                       </div>
