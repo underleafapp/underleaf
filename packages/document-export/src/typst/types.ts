@@ -5,6 +5,8 @@ import type { VariableContext } from "../variables"
 export type { TElement, TText, Value }
 
 export interface TypstDiagnostic {
+  /** Stable code for validation issues; other diagnostics derive one from their phase. */
+  code?: string
   severity: "error" | "warning" | "info"
   message: string
   phase?: "validation" | "assets" | "serialization" | "compile" | "layout"

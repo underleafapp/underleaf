@@ -36,6 +36,7 @@ const EXAMPLES: Readonly<Record<string, readonly string[]>> = {
   "document write": ['underleaf document write --root ./project --target "file:report.underleaf" --markdown section.md --after <node-id> --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
   "document apply": ['underleaf document apply --root ./project --target "file:report.underleaf" --operations ./operations.json --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
   "bibliography import": ['underleaf bibliography import --root ./project --target "file:report.underleaf" --bibtex refs.bib --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
+  check: ['underleaf check --root ./project --target "file:report.underleaf" --json'],
   render: ['underleaf render --root ./project --target "file:report.underleaf" --format pdf --out report.pdf --json'],
   "mcp serve": ['underleaf mcp serve --root ./project'],
 }

@@ -66,6 +66,12 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
           offset, limit, maxBytes, format,
         }, signal),
       }),
+      check: action({
+        schema: z.object(TARGET).strict(),
+        readOnly: true,
+        note: "compile-free diagnostics: schema, refs, citations, equations, academic profile",
+        run: ({ target }, { runtime: service }, signal) => service.documents.check(target, signal),
+      }),
       link: action({
         schema: z.object(TARGET).strict(),
         readOnly: true,

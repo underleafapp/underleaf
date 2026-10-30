@@ -7,6 +7,7 @@
     "./render": "./src/ports/render.ts",
     "./import": "./src/ports/import.ts",
     "./markdown": "./src/ports/markdown.ts",
+    "./check": "./src/ports/check.ts",
     "./runtime": "./src/ports/runtime.ts",
     "./runtime-workflows": "./src/ports/runtime-workflows.ts",
     "./operations": "./src/services/operations.ts",

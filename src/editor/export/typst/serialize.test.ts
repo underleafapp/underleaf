@@ -406,7 +406,8 @@ describe("plateToTypst", () => {
       expect(result.source).toContain(`rgb("${palette.accent}")`)
       expect(result.source).toContain("#strong[Bold]")
       expect(result.source).toContain("\\*\\*literal\\*\\*")
-      expect(result.diagnostics).toEqual([])
+      // Callouts render cleanly; the only note is the academic-profile hint.
+      expect(result.diagnostics).toEqual([expect.objectContaining({ code: "academic-avoid", severity: "info", blockId: `callout-${variant}` })])
     }
     const danger = plateToTypst([{ id: "danger", type: "callout", variant: "danger", children: [{ type: "p", children: [{ text: "Danger" }] }] }] as any)
     expect(danger.source).toContain(`rgb("${CALLOUT_VARIANTS.error.accent}")`)

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { OPERATION_RESULT_SCHEMA } from "@underleaf/contracts/agent/results"
 import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { documentRevision } from "@underleaf/document-core/digest"
@@ -199,6 +199,19 @@ describe("document application services", () => {
       expect.objectContaining({ code: "reference-unresolved", severity: "error", path: ["see"] }),
       expect.objectContaining({ code: "citation-without-bibliography", severity: "error", path: ["see"] }),
     ])
+  })
+
+  it("returns an injected document check in place of the reference-only diagnostics, capped at 500", async () => {
+    const repository = await MemoryDocumentRepository.create()
+    const checkDocument = vi.fn(async () => Array.from({ length: 800 }, (_, index) => ({ code: "equation-unconvertible", severity: "error" as const, message: `Problem ${index}`, path: [`b${index}`] })))
+    const service = createDocumentOperationService({ repository, checkDocument, now: () => "2026-01-01T00:00:02.000Z" })
+    const result = await service.apply(cloudEnvelope("op-check", [
+      { name: "insertNodes", args: { nodes: [{ id: "see", type: "p", children: [{ type: "ref", target: "missing", children: [{ text: "" }] }] }] } },
+    ], repository.revision, repository.serverVersion), ACTOR)
+    expect(result).toMatchObject({ ok: true, applied: true })
+    expect(checkDocument).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: "see" })]), expect.anything())
+    expect(result.ok && result.diagnostics).toHaveLength(500)
+    expect(result.ok && result.diagnostics[0]).toMatchObject({ code: "equation-unconvertible", path: ["b0"] })
   })
 
   describe("importBibtex", () => {

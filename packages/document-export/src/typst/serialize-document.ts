@@ -5,8 +5,9 @@ import { renderCover } from "./cover-styles"
 import { applyBlockFont } from "./settings"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "../variables"
 import type { VariableDefinition } from "@underleaf/document-core/schema"
-import { buildReferenceIndex, referenceIssues } from "@underleaf/document-core/references"
+import { buildReferenceIndex } from "@underleaf/document-core/references"
 import { LAYOUT_PROBE_PREAMBLE } from "./layout-probes"
+import { validationIssues } from "./validation"
 import { EQUATION_REF_PREAMBLE } from "./render-references"
 
 type CoverPageConfig = {
@@ -199,8 +200,8 @@ export function plateToTypst(
     services: typstRenderServices,
     references: buildReferenceIndex(value),
   }
-  for (const issue of referenceIssues(value)) {
-    renderContext.diagnostics.push({ severity: issue.severity, phase: "validation", message: issue.message, ...(issue.blockId ? { blockId: issue.blockId } : {}) })
+  for (const issue of validationIssues(value)) {
+    renderContext.diagnostics.push({ code: issue.code, severity: issue.severity, phase: "validation", message: issue.message, ...(issue.blockId ? { blockId: issue.blockId } : {}) })
   }
 
   const definitions = collectFootnoteNodes(value)

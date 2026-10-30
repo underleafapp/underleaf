@@ -214,12 +214,40 @@ gain more.
 
 ## Where agents see problems
 
-- **Every write:** `document_apply` results carry `diagnostics` with `code`
-  (`reference-unresolved`, `citation-unknown-key`, …) and `path: [blockId]`.
+- **One check, everywhere:** `checkDocument(content, publishing)` in
+  `packages/document-export/src/document-check.ts` is pure, compile-free and
+  takes milliseconds (about 20 ms warm and 40 ms cold for 1,000 blocks with inline and display math). It
+  returns the agent `Diagnostic` shape (`code`, `severity`, `message`,
+  `path: [blockId]`), at most 500, in a fixed order: schema, references and
+  citations, equations, academic profile. Codes:
+
+  | Code | Severity | Meaning |
+  |---|---|---|
+  | `schema-invalid` | error | The content fails the V2 schema (path is the top-level block when it has an ID) |
+  | `reference-unresolved`, `reference-unsupported-target`, `citation-unknown-key`, `citation-without-bibliography`, `bibliography-duplicate` | error | Broken refs and citations |
+  | `bibliography-unused-entries` | info | Entries never cited |
+  | `equation-unconvertible` | error | An `equation` or `inline_equation` would fall back to raw text; the message names unsupported commands such as `\foobar` |
+  | `academic-avoid` | info | A block type the academic profile says to avoid (callout, toggle, barchart, columns, drawing, media). It renders fine, so it is guidance, not a defect |
+
+- **Every write:** `document_apply` / `document write` results carry the
+  check's `diagnostics` (plus operation diagnostics such as BibTeX import
+  problems, first). Local and cloud writes go through the same operation
+  service, which receives the checker as an injected port.
   No render is needed.
-- **Every render:** the same issues come back as `typst-validation`
-  diagnostics. Layout problems come back as `typst-layout`, and
-  unconvertible equations as errors on their block.
+- **Without writing:** `underleaf check --target …` (CLI, `--json` for
+  JSON) and MCP `underleaf_read` action `document_check` return
+  `{ target, revision, diagnostics }` for local files and cloud documents.
+- **Every render:** the serializer reports exactly the check's diagnostics
+  (same code, message and block) as validation diagnostics, so `render` and
+  `check` never disagree; `code` is the check's code instead of
+  `typst-validation`. Layout problems exist only after a render and come back
+  as `typst-layout`.
+- **Web preview:** the editor's PDF panel lists the same validation
+  problems and layout warnings, each with a "Show block" button that selects
+  and scrolls to its block. The browser compile queries the layout probes
+  (the web compiler supports `query`, but only on a world that has compiled,
+  so it uses `runWithWorld` and compiles again from Typst's cache). Academic
+  profile notes are hidden in the panel; they are guidance for agents.
 - **Capabilities:** the capability manifest (CLI/MCP) and the cloud agent
   prompt include an `academic` authoring profile. It lists the blocks to use,
   the blocks to avoid (callout, toggle, barchart, columns, media embeds), and
