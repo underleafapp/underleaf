@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
+import { FRONT_MATTER_SCHEMA } from "./front-matter"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITE_NODE_DATA_SCHEMA, REF_NODE_DATA_SCHEMA } from "./references"
 
 /** Runtime-neutral native V2 document schema and validation helpers. */
@@ -28,6 +29,8 @@ export const PUBLISHING_SCHEMA = z.object({
   /** Display equations are numbered (1), (2), … unless this is false. */
   equationNumbering: z.boolean().optional(),
   coverPage: z.record(z.string(), z.unknown()).optional(),
+  /** Title block, authors, abstract and keywords printed at the start of the body. */
+  frontMatter: FRONT_MATTER_SCHEMA.optional(),
 }).passthrough()
 export type PublishingSettings = z.infer<typeof PUBLISHING_SCHEMA>
 

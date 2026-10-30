@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactElement, ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactElement, type ReactNode } from 'react';
 import {
   BookOpenIcon,
   PaletteIcon,
@@ -8,6 +8,7 @@ import {
   TextAaIcon,
   TextTIcon,
   RulerIcon,
+  UserListIcon,
 } from '@phosphor-icons/react';
 
 import {
@@ -22,11 +23,14 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuCheckboxItem,
+  DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { FONT_CATALOG, resolveFontFamily, fontIdForStoredValue, DEFAULT_FONT_FAMILY } from '@/lib/fonts';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
+
+const FrontMatterDialog = lazy(() => import('@/features/front-matter/front-matter-dialog').then((module) => ({ default: module.FrontMatterDialog })));
 
 export interface DocumentSettingsMenuProps {
   open?: boolean;
@@ -68,6 +72,8 @@ export function DocumentSettingsMenu({
 }: DocumentSettingsMenuProps) {
   const publishing = useDocumentStore((s) => s.publishing);
   const setPublishing = useDocumentStore((s) => s.setPublishing);
+  const [frontMatterOpen, setFrontMatterOpen] = useState(false);
+  const hasFrontMatter = Boolean(publishing.frontMatter);
 
   const currentFont = resolveFontFamily(publishing.fontFamily) ?? DEFAULT_FONT_FAMILY;
   const currentFontId = fontIdForStoredValue(currentFont) ?? "default";
@@ -85,6 +91,7 @@ export function DocumentSettingsMenu({
   const currentAccentObj = ACCENT_COLORS.find((c) => c.id === currentAccent);
 
   return (
+    <>
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       {children ? (
         <DropdownMenuTrigger render={children} />
@@ -113,6 +120,15 @@ export function DocumentSettingsMenu({
         <DropdownMenuSeparator />
         {extraItems}
         {extraItems && <DropdownMenuSeparator />}
+        <DropdownMenuGroup>
+          <DropdownMenuItem className="gap-2 text-xs" onClick={() => setFrontMatterOpen(true)}>
+            <UserListIcon className="size-3.5 text-muted-foreground shrink-0" />
+            <span>Front matter…</span>
+            <span className="ml-auto text-[11px] text-muted-foreground font-normal">{hasFrontMatter ? 'Set' : 'None'}</span>
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+
+        <DropdownMenuSeparator />
         {/* Typography Submenus */}
         <DropdownMenuGroup>
           <DropdownMenuSub>
@@ -315,5 +331,11 @@ export function DocumentSettingsMenu({
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+    {frontMatterOpen && (
+      <Suspense fallback={null}>
+        <FrontMatterDialog open={frontMatterOpen} onOpenChange={setFrontMatterOpen} />
+      </Suspense>
+    )}
+    </>
   );
 }

@@ -269,6 +269,53 @@ the PDF but is assumed to have one in the editor; citations inside footnote
 definitions are numbered where the definition is written, the PDF numbers them
 at the footnote mark.
 
+## Front matter
+
+Title, authors, abstract and keywords are document settings, not blocks:
+`publishing.frontMatter`, set with the existing `setPublishing` operation
+(`underleaf publishing set`, MCP `set_publishing`) or the web editor's
+"Front matter…" dialog in the document settings menu. Setting it replaces the
+whole object (publishing merges shallowly).
+
+```json
+{ "frontMatter": {
+  "title": "On Compact Things", "subtitle": "…", "date": "October 2026",
+  "authors": [
+    { "name": "Ada Lovelace", "affiliations": [0, 1], "email": "ada@example.org", "orcid": "0000-0002-1825-0097", "corresponding": true },
+    { "name": "Alan Turing", "affiliations": [1] }
+  ],
+  "affiliations": ["University of Analytical Engines", "Institute of Computing"],
+  "abstract": "Plain text; a blank line starts a new paragraph.",
+  "keywords": ["compact", "things"]
+} }
+```
+
+The schema is strict (`FRONT_MATTER_SCHEMA`,
+`packages/document-core/src/front-matter.ts`) and every field is optional, so
+old documents stay valid. Author `affiliations` are **zero-based** indexes into
+`frontMatter.affiliations`; the PDF shows them as superscripts 1, 2, ….
+
+Rendering (`typst/front-matter.ts`, all values through `typstWriter`):
+centered title and subtitle, authors with superscript affiliation marks
+(`*` for the corresponding author), the numbered affiliation list, one contact
+line per author with an e-mail or ORCID, the date, then an indented
+"Abstract." block and a "Keywords:" line. It prints at the start of the body.
+
+**Front matter versus the cover page.** There is one title system with two
+placements. The cover page (`publishing.coverPage`) stays a separate full page
+(institution-style cover); front matter prints inline where the body starts.
+When both are set, the cover uses front matter as its defaults: an empty cover
+title, author, subject or date falls back to the front matter's title, author
+names ("A, B and C"), subtitle and date. Explicit cover values always win.
+
+Checks (`checkDocument` and every render, no block path):
+- `front-matter-affiliation-range` (error): an author points past the
+  affiliation list.
+- `front-matter-abstract-empty` (info): keywords without an abstract.
+- `front-matter-invalid` (error): the object does not match the schema (only
+  reachable through hand-edited files, writes are validated); it is not
+  rendered.
+
 ## Where agents see problems
 
 - **One check, everywhere:** `checkDocument(content, publishing)` in
@@ -395,8 +442,8 @@ document. Today `\newcommand` is the only pinned fallback.
 - **Browser compile path.** It doesn't read layout probes yet.
 - **Validation at write time.** Equation conversion is checked at render,
   not at write. `application-core` does not depend on the converter.
-- **Missing academic blocks:** theorem, lemma and proof blocks, a title
-  block with authors and abstract, and two-column templates.
+- **Missing academic blocks:** theorem, lemma and proof blocks and two-column
+  templates.
 
 ## Citation keys
 

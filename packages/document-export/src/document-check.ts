@@ -31,13 +31,12 @@ function schemaDiagnostics(content: unknown): Diagnostic[] {
  * One fast, deterministic, compile-free check of a document, in a fixed order:
  * schema problems, broken refs and citations, equations that fall back to raw
  * text, then blocks the academic profile says to avoid. Every diagnostic is
- * scoped to its top-level block ID. `publishing` is accepted so callers pass
- * what they hold and future checks can depend on it; none does today.
+ * scoped to its top-level block ID, except publishing-level problems (front
+ * matter), which have no block.
  */
 export function checkDocument(content: unknown, publishing?: unknown): Diagnostic[] {
-  void publishing
   const diagnostics = schemaDiagnostics(content)
-  for (const issue of validationIssues(content)) {
+  for (const issue of validationIssues(content, isRecord(publishing) ? publishing : undefined)) {
     diagnostics.push({
       code: issue.code,
       severity: issue.severity,

@@ -11,6 +11,7 @@
     "./operations": "./src/operations.ts",
     "./templates": "./src/templates.ts",
     "./references": "./src/references.ts",
+    "./front-matter": "./src/front-matter.ts",
     "./authoring": "./src/authoring.ts",
     "./bibtex": "./src/bibtex.ts",
     "./bibtex-writer": "./src/bibtex-writer.ts",

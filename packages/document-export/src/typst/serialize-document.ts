@@ -2,6 +2,8 @@ import type { Value, TElement } from "platejs"
 import { isNodeRecord } from "../node-utils"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "../fonts"
 import { renderCover } from "./cover-styles"
+import { parseFrontMatter } from "@underleaf/document-core/front-matter"
+import { renderFrontMatter, withFrontMatterDefaults } from "./front-matter"
 import { applyBlockFont } from "./settings"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "../variables"
 import type { VariableDefinition } from "@underleaf/document-core/schema"
@@ -175,7 +177,8 @@ export function plateToTypst(
 ): SerializeDocumentResult {
   const variables: VariableDefinition[] = options.variables ?? []
   const publishing = options.publishing
-  const coverConfig = normalizeCoverPageConfig(publishing?.coverPage)
+  const frontMatter = parseFrontMatter(publishing?.frontMatter)
+  const coverConfig = withFrontMatterDefaults(normalizeCoverPageConfig(publishing?.coverPage), frontMatter)
   const context = buildVariableContext(coverConfig ?? null, variables)
 
   const rawTitle = options.title || "Untitled document"
@@ -200,7 +203,7 @@ export function plateToTypst(
     services: typstRenderServices,
     references: buildReferenceIndex(value),
   }
-  for (const issue of validationIssues(value)) {
+  for (const issue of validationIssues(value, publishing)) {
     renderContext.diagnostics.push({ code: issue.code, severity: issue.severity, phase: "validation", message: issue.message, ...(issue.blockId ? { blockId: issue.blockId } : {}) })
   }
 
@@ -255,6 +258,12 @@ function renderCoverPageSetup(pub: NonNullable<TypstSerializeOptions["publishing
 
   parts.push(renderPageSetup(resolvedTitle, options))
   partBlockIds.push([])
+
+  const frontMatterSource = renderFrontMatter(frontMatter, publishing)
+  if (frontMatterSource) {
+    parts.push(frontMatterSource)
+    partBlockIds.push([])
+  }
 
   // Top-level Plate nodes
   for (let index = 0; index < value.length;) {
