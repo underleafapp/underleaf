@@ -23,6 +23,7 @@ import type {
   OperationSuccessResult,
   RepositoryDocument,
 } from "../ports/documents"
+import type { DocumentChecker } from "../ports/check"
 import type { OperationExpander } from "../ports/markdown"
 import { MARKDOWN_OPERATION_NAMES } from "../ports/markdown"
 import { normalizeAdapterError } from "./errors"
@@ -40,6 +41,11 @@ export interface DocumentOperationServiceOptions {
    * The receipt and idempotency hash are always of the original request.
    */
   expandOperations?: OperationExpander
+  /**
+   * Compile-free document check whose diagnostics ride along with every write.
+   * Without it, writes report only reference and citation problems.
+   */
+  checkDocument?: DocumentChecker
   now?: () => string
 }
 
@@ -157,13 +163,19 @@ function stateChanged(before: NativeDocumentState, after: NativeDocumentState): 
  * Operation diagnostics (such as BibTeX import problems) and broken refs and citations are reported with every write, so an agent
  * learns about them from the edit itself instead of from a render.
  */
-function documentDiagnostics(content: unknown, operationDiagnostics: readonly NativeOperationDiagnostic[] = []): Diagnostic[] {
+async function documentDiagnostics(
+  content: unknown,
+  publishing: unknown,
+  checkDocument: DocumentChecker | undefined,
+  operationDiagnostics: readonly NativeOperationDiagnostic[] = [],
+): Promise<Diagnostic[]> {
   const fromOperations: Diagnostic[] = operationDiagnostics.slice(0, 500).map((diagnostic) => ({
     code: diagnostic.code,
     severity: diagnostic.severity,
     message: diagnostic.message.slice(0, 2000),
     ...(diagnostic.path ? { path: diagnostic.path } : {}),
   }))
+  if (checkDocument) return [...fromOperations, ...(await checkDocument(content, publishing)).slice(0, 500)]
   return [...fromOperations, ...referenceIssues(content).slice(0, 200).map((issue) => ({
     code: issue.code,
     severity: issue.severity,
@@ -351,7 +363,7 @@ export function createDocumentOperationService(options: DocumentOperationService
     }
     const candidate = UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...validatedDocument.data, ...staged.state, updatedAt })
     if (!candidate.success) return withRequest("DOCUMENT_INVALID", candidate.error.issues[0]?.message ?? "The edited document failed V2 validation.")
-    const diagnostics = documentDiagnostics(candidate.data.content, [...expansionDiagnostics, ...staged.diagnostics])
+    const diagnostics = await documentDiagnostics(candidate.data.content, candidate.data.publishing, options.checkDocument, [...expansionDiagnostics, ...staged.diagnostics])
 
     let candidateRevision: string
     try {

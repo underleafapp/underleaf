@@ -173,6 +173,7 @@ export const documentCommands: Readonly<Record<string, CliCommandHandler>> = {
     target: parseDocumentTarget(args),
     operationId: requiredFlag(args, "operation-id"),
   }, signal),
+  check: async ({ runtime, args, signal }) => runtime.documents.check(parseDocumentTarget(args), signal),
   "publishing get": async ({ runtime, args, signal }) => {
     const document = await runtime.documents.capture(parseDocumentTarget(args), signal)
     return { target: document.target, revision: document.revision, publishing: document.document.publishing }

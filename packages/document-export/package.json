@@ -5,6 +5,7 @@
   "exports": {
     "./fonts": "./src/fonts.ts",
     "./typst": "./src/typst.ts",
+    "./document-check": "./src/document-check.ts",
     "./markdown": "./src/markdown.ts",
     "./headless-markdown": "./src/headless-markdown.ts",
     "./underleaf-markdown": "./src/underleaf-markdown.ts",

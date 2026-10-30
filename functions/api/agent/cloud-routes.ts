@@ -1,4 +1,5 @@
 import { createDocumentOperationService } from "@underleaf/application-core/operations"
+import { documentChecker } from "./document-checker"
 import { markdownOperationExpander } from "./markdown-expander"
 import type { OperationActor } from "@underleaf/application-core/documents"
 import { createDocumentLifecycleService } from "@underleaf/application-core/lifecycle"
@@ -200,7 +201,7 @@ export async function handleAgentDocumentOperations(
 
   try {
     const repository = createCloudDocumentRepository(env, sessionUser.user.id, sessionUser.actor)
-    const result = await createDocumentOperationService({ repository, expandOperations: markdownOperationExpander }).apply(parsedBody.data, actorFor(sessionUser))
+    const result = await createDocumentOperationService({ repository, expandOperations: markdownOperationExpander, checkDocument: documentChecker }).apply(parsedBody.data, actorFor(sessionUser))
     return noStore(json(OPERATION_RESULT_SCHEMA.parse(result), 200, getCorsHeaders(request.headers.get("Origin"))))
   } catch (error) {
     logger.error("Agent document operation failed", { userId: sessionUser.user.id, documentId: documentId.data, error })

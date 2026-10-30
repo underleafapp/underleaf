@@ -197,6 +197,43 @@ describe("Underleaf CLI subprocess integration", () => {
     }
   }, 90_000)
 
+  it("checks a local document without writing, and a write returns the same diagnostics", async () => {
+    const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-check-"))
+    try {
+      const documentPath = path.join(projectRoot, "draft.underleaf")
+      const content = [
+        { id: "intro", type: "p", children: [{ text: "See " }, { type: "ref", target: "missing", children: [{ text: "" }] }] },
+        { id: "bad-eq", type: "equation", texExpression: "\\foobar{x} + 1", children: [{ text: "" }] },
+        { id: "note", type: "callout", children: [{ id: "note-p", type: "p", children: [{ text: "Aside" }] }] },
+      ]
+      await writeFile(documentPath, JSON.stringify({
+        version: 2, schemaRevision: 2, id: "document-1", title: "Check", content, publishing: {}, variables: [],
+        createdAt: "2026-10-11T00:00:00.000Z", updatedAt: "2026-10-11T00:00:00.000Z",
+      }), "utf8")
+      const invoke = (args: readonly string[]) => runCliProcess([...args, "--root", projectRoot, "--json"], projectRoot, { UNDERLEAF_CONFIG_DIR: path.join(projectRoot, "private-state") })
+      const target = `file:${documentPath}`
+      const before = await readFile(documentPath, "utf8")
+
+      const checked = await invoke(["check", "--target", target])
+      expect(checked.status, checked.stdout + checked.stderr).toBe(0)
+      const report = JSON.parse(checked.stdout) as { diagnostics: Array<{ code: string; path?: string[] }>; revision: string }
+      expect(report.diagnostics.map((diagnostic) => [diagnostic.code, diagnostic.path])).toEqual([
+        ["reference-unresolved", ["intro"]],
+        ["equation-unconvertible", ["bad-eq"]],
+        ["academic-avoid", ["note"]],
+      ])
+      expect(await readFile(documentPath, "utf8")).toBe(before)
+
+      const digest = (JSON.parse((await invoke(["document", "read", "--target", target])).stdout) as { fileDigest: string }).fileDigest
+      await writeFile(path.join(projectRoot, "operations.json"), JSON.stringify([{ name: "setTitle", args: { title: "Renamed" } }]), "utf8")
+      const written = await invoke(["document", "apply", "--target", target, "--operations", "operations.json", "--file-digest", digest, "--operation-id", "check-parity-1"])
+      expect(written.status, written.stdout + written.stderr).toBe(0)
+      expect(JSON.parse(written.stdout).diagnostics).toEqual(report.diagnostics)
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true })
+    }
+  }, 60_000)
+
   it("starts a durable import job through the shared CLI runtime port", async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-import-"))
     const sourcePath = path.join(projectRoot, "source.md")

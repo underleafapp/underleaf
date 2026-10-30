@@ -11,8 +11,6 @@ import { typstWriter } from "./typst-writer"
 import { renderCalloutIconSvg } from "./callout-icon"
 import { widthCheck } from "./layout-probes"
 import { isReferenced, referenceLabel } from "./render-references"
-import { unknownMathIdentifiers } from "./math-identifiers"
-import { convertLatexToTypstMath } from "./markdown-math"
 
 const DIVIDER_STYLES = new Map<string, { thickness: string; dash?: string }>([
   ["line", { thickness: "0.5pt" }],
@@ -91,12 +89,8 @@ export function renderEquation(node: TElement, ctx: TypstRenderContext): string 
   const tagged = splitEquationTag(tex)
   const converted = convertLatexMathSafely(tagged.source)
   const blockId = typeof record.id === "string" ? record.id : undefined
-  if (!converted) {
-    const unknown = unknownMathIdentifiers(convertLatexToTypstMath(tagged.source))
-    const detail = unknown.length ? ` Unsupported commands: ${unknown.slice(0, 5).map((name) => `\\${name}`).join(", ")}.` : ""
-    ctx.diagnostics.push({ severity: "error", phase: "validation", ...(blockId ? { blockId } : {}), message: `Equation LaTeX could not be converted to Typst math, so the PDF shows the raw source.${detail} Rewrite the expression with supported commands.` })
-    return typstWriter.text(tex)
-  }
+  // The failure is reported once by the shared validation pass (validation.ts).
+  if (!converted) return typstWriter.text(tex)
   const caption = captionText(record.caption, ctx)
   const math = converted.includes("//") ? `$ ${converted}\n$` : `$ ${converted} $`
   const numberedByDefault = ctx.options.publishing?.equationNumbering !== false

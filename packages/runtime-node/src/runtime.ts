@@ -8,6 +8,7 @@ import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { createDocumentOperationService } from "@underleaf/application-core/operations"
 import { createDocumentLifecycleService } from "@underleaf/application-core/lifecycle"
 import { createBoundedDocumentReader } from "@underleaf/application-core/read"
+import { documentChecker } from "./check/document-checker"
 import { compactReadRenderer, markdownOperationExpander } from "./markdown/codec"
 import { IMPORT_DESTINATION_SCHEMA } from "@underleaf/application-core/import"
 import { OPERATION_ENVELOPE_SCHEMA } from "@underleaf/contracts/agent/operations"
@@ -186,7 +187,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
   const auth = options.auth ?? new AuthService({ profiles: new ProfileStore(directory) })
   const cloud = new CloudDocuments(auth), local = new LocalDocumentRepository(root), localLifecycle = new LocalLifecycle(root)
   const repository = createRoutingRepository(local, cloud)
-  const localOperations = createDocumentOperationService({ repository, expandOperations: markdownOperationExpander })
+  const localOperations = createDocumentOperationService({ repository, expandOperations: markdownOperationExpander, checkDocument: documentChecker })
   const operations: UnderleafAgentRuntime["operations"] = {
     async apply(raw, operationActor, signal) {
       const parsed = OPERATION_ENVELOPE_SCHEMA.safeParse(raw)
@@ -238,7 +239,10 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
   }))()
   return {
     actor, discovery: createDiscovery(), auth: createAuthRuntime(auth),
-    documents: { ...lifecycle, read: reader.read, capture, async link(target, signal) {
+    documents: { ...lifecycle, read: reader.read, capture, async check(target, signal) {
+      const snapshot = await capture(target, signal)
+      return { target: snapshot.target, revision: snapshot.revision, diagnostics: (await documentChecker(snapshot.document.content, snapshot.document.publishing)).slice(0, 500) }
+    }, async link(target, signal) {
       await capture(target, signal)
       if (target.kind === "local") return { target, path: await resolveProjectPath(root, target.path) }
       if (target.kind !== "cloud") throw new RuntimeError("CAPABILITY_UNAVAILABLE", "Choose a cloud document or local file.")

@@ -101,7 +101,7 @@ function digestBytes(bytes: Uint8Array): string {
 function mapTypstDiagnostic(diagnostic: TypstDiagnostic): RenderResult["diagnostics"][number] {
   const phase = diagnostic.phase ?? "serialization"
   return {
-    code: `typst-${phase}`,
+    code: diagnostic.code ?? `typst-${phase}`,
     severity: diagnostic.severity,
     message: diagnostic.message,
     ...(diagnostic.blockId ? { path: [diagnostic.blockId] } : {}),

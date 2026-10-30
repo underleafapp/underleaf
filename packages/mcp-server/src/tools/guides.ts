@@ -54,7 +54,7 @@ export function operationsGuide(runtime: UnderleafAgentRuntime): string {
     "2. `underleaf_read` action `document_read` returns content plus `revision`; paginate with offset/limit. `format: \"compact\"` returns Underleaf Markdown with `{#id}` on every block (about 3x smaller than JSON).",
     "3. `underleaf_apply` action `operations` sends `{apiVersion:1, operationId, target, expectedRevision, operations:[{name,args}]}` atomically (all or nothing).",
     "   Prefer `insertMarkdown` / `replaceWithMarkdown` for prose, math, figures, tables and citations; grammar in `underleaf://guide/academic`.",
-    "4. Check `diagnostics` in the result, then `underleaf_render` and `underleaf_read` actions `job_status`/`job_wait` to verify layout.",
+    "4. Check `diagnostics` in the result (or run `underleaf_read` action `document_check` any time, no render needed), then `underleaf_render` and `underleaf_read` actions `job_status`/`job_wait` to verify layout.",
     "",
     "## Targets",
     "- cloud: `{kind:'cloud',profile,documentId}`",

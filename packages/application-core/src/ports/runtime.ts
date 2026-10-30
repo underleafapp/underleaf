@@ -1,5 +1,6 @@
 import type { AgentScope } from "@underleaf/contracts/auth/agent"
 import type { CapabilityManifest, OperationCapability } from "@underleaf/contracts/agent/capabilities"
+import type { Diagnostic } from "@underleaf/contracts/agent/results"
 import type { JobStatusResult } from "@underleaf/contracts/agent/jobs"
 import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
 import type { DocumentLifecycleService } from "../services/lifecycle"
@@ -109,6 +110,8 @@ export interface UnderleafAgentRuntime {
   documents: DocumentLifecycleService & {
     read: BoundedDocumentReader["read"]
     capture(target: DocumentTarget, signal?: AbortSignal): Promise<RepositoryDocument>
+    /** The compile-free document check; the same diagnostics a write returns. Never changes the document. */
+    check(target: DocumentTarget, signal?: AbortSignal): Promise<{ target: DocumentTarget; revision: string; diagnostics: Diagnostic[] }>
     link(target: DocumentTarget, signal?: AbortSignal): Promise<{ target: DocumentTarget; webUrl?: string; path?: string }>
   }
   operations: Pick<DocumentOperationService, "apply"> & {

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
-import { access } from "node:fs/promises"
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
@@ -7,6 +9,7 @@ import WebSocket from "ws"
 import { AGENT_API_VERSION } from "@underleaf/contracts/agent/operations"
 import { ApplicationServiceError } from "@underleaf/application-core/errors"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
+import { createNodeRuntime } from "@underleaf/runtime-node/runtime"
 import { registerUnderleafTools } from "./tools/index"
 import { createUnderleafMcpServer } from "./server"
 import { createArtifactResultStore, disposeArtifactResultStore, storeArtifactResult } from "./live-bridge/artifact-store.mjs"
@@ -42,6 +45,45 @@ describe("Underleaf MCP server protocol integration", () => {
       await server.close()
     }
   })
+
+  it("document_check returns block-scoped diagnostics from a real local document without writing", async () => {
+    const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-mcp-check-"))
+    const server = new McpServer({ name: "underleaf-check", version: "1.0.0" })
+    const client = new Client({ name: "underleaf-check-client", version: "1.0.0" })
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
+    const runtime = await createNodeRuntime({ projectRoot, stateDirectory: path.join(projectRoot, "state"), source: "mcp" })
+    registerUnderleafTools(server, runtime, projectRoot)
+    try {
+      const file = path.join(projectRoot, "paper.underleaf")
+      const raw = JSON.stringify({
+        version: 2, schemaRevision: 2, id: "document-1", title: "Check",
+        content: [
+          { id: "intro", type: "p", children: [{ text: "See " }, { type: "ref", target: "missing", children: [{ text: "" }] }] },
+          { id: "bad-eq", type: "equation", texExpression: "\\foobar{x}", children: [{ text: "" }] },
+          { id: "note", type: "callout", children: [{ id: "note-p", type: "p", children: [{ text: "Aside" }] }] },
+        ],
+        publishing: {}, variables: [], createdAt: "2026-10-11T00:00:00.000Z", updatedAt: "2026-10-11T00:00:00.000Z",
+      })
+      await writeFile(file, raw, "utf8")
+      await server.connect(serverTransport)
+      await client.connect(clientTransport)
+      const result = await client.callTool({ name: "underleaf_read", arguments: { action: "document_check", target: { kind: "local", path: file } } })
+      expect(result.isError).not.toBe(true)
+      const { diagnostics } = result.structuredContent as { diagnostics: Array<{ code: string; path?: string[] }> }
+      expect(diagnostics.map((diagnostic) => [diagnostic.code, diagnostic.path])).toEqual([
+        ["reference-unresolved", ["intro"]],
+        ["equation-unconvertible", ["bad-eq"]],
+        ["academic-avoid", ["note"]],
+      ])
+      const { readFile } = await import("node:fs/promises")
+      expect(await readFile(file, "utf8")).toBe(raw)
+    } finally {
+      await client.close()
+      await server.close()
+      await runtime.close()
+      await rm(projectRoot, { recursive: true, force: true })
+    }
+  }, 30_000)
 
   it("registers domain tools and dispatches a validated operation through the official SDK", async () => {
     const server = new McpServer({ name: "underleaf-test", version: "1.0.0" })

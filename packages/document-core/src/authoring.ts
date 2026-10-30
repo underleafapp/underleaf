@@ -26,7 +26,7 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
     "Write sections as Underleaf Markdown with insertMarkdown / replaceWithMarkdown (read them back with document_read format compact); the grammar is in underleaf://guide/academic.",
     "Never write numbers for figures, tables, equations, sections or citations by hand; use ref and cite so numbering stays correct.",
     "Ref targets are node IDs. Only headings, equations, figures (img, mermaid, drawing) and tables can be referenced.",
-    "Every operation result lists broken refs and unknown citation keys in diagnostics; fix those before rendering.",
+    "Every operation result lists broken refs, unknown citation keys, equations that will not convert and avoided blocks in diagnostics; `document_check` (MCP) / `underleaf check` (CLI) returns the same list without writing. Fix those before rendering.",
     "After rendering, diagnostics with code typst-layout or severity error identify the block to fix; an empty list means the layout is sound.",
   ],
 })
