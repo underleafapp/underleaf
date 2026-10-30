@@ -2,6 +2,8 @@ import type { SourceMapEntry } from "@/editor/export/typst/types"
 import { ExportDomainError, type ExportErrorCode } from "@/contracts/errors"
 
 export interface TypstDiagnostic {
+  /** Stable code for validation diagnostics (for example `reference-unresolved`). */
+  code?: string
   severity: "error" | "warning" | "info"
   message: string
   /** Pipeline stage that produced this diagnostic. */
@@ -53,4 +55,13 @@ export class CompileError extends ExportDomainError {
     this.initWaitMs = opts?.initWaitMs
     this.engineWasReady = opts?.engineWasReady
   }
+}
+
+/** One line per Typst error: `[package] message (range)`. */
+export function describeTypstErrors(errors: readonly TypstDiagnostic[]): string {
+  return errors.map((d) => {
+    const loc = d.range ? ` (${d.range})` : ""
+    const pkg = d.package && d.package !== "none" ? `[${d.package}] ` : ""
+    return `${pkg}${d.message}${loc}`
+  }).join("\n")
 }

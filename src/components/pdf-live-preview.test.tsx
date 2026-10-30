@@ -25,6 +25,7 @@ vi.mock("@/lib/upload-store", () => ({
 vi.mock("@phosphor-icons/react", () => ({
   SpinnerGapIcon: () => <svg data-testid="spinner" />,
   WarningCircleIcon: () => <svg data-testid="warning" />,
+  WarningIcon: () => <svg data-testid="warning-small" />,
 }))
 
 import { PdfLivePreview } from "./pdf-live-preview"
@@ -90,6 +91,38 @@ it('B11: reports the actual compiler cause and focuses its affected block', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Show affected block' }))
   expect(select).toHaveBeenCalledWith({ path: [2, 0], offset: 0 })
   expect(showEditor).toHaveBeenCalled()
+  expect(block.scrollIntoView).toHaveBeenCalled()
+  block.remove()
+  vi.useRealTimers()
+})
+
+it('lists block-scoped validation and layout problems from a successful compile and focuses the block', async () => {
+  vi.useFakeTimers()
+  compileMocks.buildDocumentArtifact.mockResolvedValue({ source: '= Test', images: [], diagnostics: [], assetManifest: {} })
+  compileMocks.compilePreparedPlateToPdf.mockResolvedValueOnce({
+    pdf: new Uint8Array([37, 80, 68, 70]),
+    diagnostics: [
+      { code: 'equation-unconvertible', severity: 'error', phase: 'validation', blockId: 'bad-eq', message: 'Equation LaTeX could not be converted to Typst math. Unsupported commands: \\foobar.' },
+      { severity: 'warning', phase: 'layout', blockId: 'wide-eq', message: 'Content in "equation" is wider than the space available on page 1; text may overlap.' },
+      { code: 'academic-avoid', severity: 'info', phase: 'validation', blockId: 'note', message: 'callout blocks are outside the academic authoring profile.' },
+      { severity: 'warning', message: 'A compiler warning with no block.' },
+    ],
+    elapsedMs: 3, initWaitMs: 0, engineWasReady: true,
+  })
+  const select = vi.fn()
+  const block = document.createElement('div')
+  block.dataset.blockId = 'wide-eq'
+  block.scrollIntoView = vi.fn()
+  document.body.append(block)
+  render(<PdfLivePreview editor={{ children: [], api: { node: () => [{ id: 'wide-eq' }, [1]], start: () => ({ path: [1, 0], offset: 0 }) }, tf: { select } } as never} />)
+  await act(async () => { await vi.runOnlyPendingTimersAsync() })
+  const list = screen.getByRole('list', { name: 'Document problems' })
+  expect(list.querySelectorAll('li')).toHaveLength(2)
+  expect(list).toHaveTextContent('Unsupported commands: \\foobar')
+  expect(list).not.toHaveTextContent('academic authoring profile')
+  expect(list).not.toHaveTextContent('no block')
+  fireEvent.click(screen.getAllByRole('button', { name: /Show block/ })[1]!)
+  expect(select).toHaveBeenCalledWith({ path: [1, 0], offset: 0 })
   expect(block.scrollIntoView).toHaveBeenCalled()
   block.remove()
   vi.useRealTimers()

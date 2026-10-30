@@ -287,4 +287,38 @@ describe("compileToPdf edge cases", () => {
     const result = await compileToPdf("#test")
     expect(result.pdf).toEqual(new Uint8Array([1]))
   })
+
+  describe("layout probes", () => {
+    const world = { compile: vi.fn(), query: vi.fn() }
+    const useQuery = (query: ReturnType<typeof vi.fn>) => {
+      world.compile.mockClear()
+      world.query = query
+      Object.assign(mockCompiler, { runWithWorld: vi.fn(async (_options: unknown, callback: (world: unknown) => Promise<unknown>) => callback(world)) })
+    }
+    const PROBES = [{ block: "wide", marker: "overflow:equation", page: 2 }, { block: "fig", marker: "caption:start", page: 1 }, { block: "fig", marker: "caption:end", page: 2 }, "junk"]
+
+    it("queries probes after a successful compile and maps them to block-scoped layout diagnostics", async () => {
+      useQuery(vi.fn().mockResolvedValue(PROBES))
+      const result = await compileToPdf('#ul-check-width("wide", "equation", $x$)')
+      expect(world.compile).toHaveBeenCalled()
+      expect(world.query).toHaveBeenCalledWith({ selector: "<underleaf-layout-probe>", field: "value" })
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({ severity: "warning", phase: "layout", blockId: "wide", message: expect.stringContaining("page 2") }),
+        expect.objectContaining({ phase: "layout", blockId: "fig", message: expect.stringContaining("split across pages 1–2") }),
+      ])
+    })
+
+    it("skips the query when the source has no probe calls", async () => {
+      useQuery(vi.fn())
+      await compileToPdf("= plain")
+      expect(world.query).not.toHaveBeenCalled()
+    })
+
+    it("never fails the compile when the query throws or returns junk", async () => {
+      useQuery(vi.fn().mockRejectedValue(new Error("query unsupported")))
+      await expect(compileToPdf('#ul-check-width("a", "b", [x])')).resolves.toMatchObject({ diagnostics: [] })
+      useQuery(vi.fn().mockResolvedValue({ not: "an array" }))
+      await expect(compileToPdf('#ul-check-width("a", "b", [x])')).resolves.toMatchObject({ diagnostics: [] })
+    })
+  })
 })
