@@ -322,3 +322,8 @@ Each part goes to one implementer (Sonnet, medium effort), who commits it.
 A separate reviewer (Sonnet, medium effort) then reviews that commit, fixes
 confirmed problems in a follow-up commit, and reports what it left alone.
 Only one writer works in the checkout at a time.
+
+## Results
+
+Measured numbers live in [agent-budget.md](agent-budget.md); regenerate them
+with `bun scripts/agent-budget/measure.ts --write`.
