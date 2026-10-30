@@ -109,7 +109,10 @@ reverse direction (`document read` compact).
   `` `code` ``, links, bulleted, numbered and task lists (four spaces per
   nesting level), code fences, GFM tables (column alignment kept), quotes,
   `---`, footnotes `[^n]` / `[^n]: text`.
-- **Math:** `$x^2$` is an inline equation. `$$` … `$$` is a display equation
+- **Math:** `$x^2$` is an inline equation. As in pandoc, an opening `$` must be
+  followed by a non-space and a closing `$` must follow a non-space and not
+  precede a digit, so prices such as `$5 and $10` stay text (`$2x + 1$` is still
+  math). `$$` … `$$` is a display equation
   and may span lines (`\tag{}` is kept in the LaTeX). `$$x$$` on one line is
   accepted too.
 - **Figures:** `![caption](url)`. **Tables:** a pandoc-style caption line
@@ -120,7 +123,10 @@ reverse direction (`document read` compact).
   (or alone on the next line); for images after the image or alone on the
   next line; for a rule on the next line. Blocks without one get generated IDs.
   Only top-level node IDs are addressable; nested ones (table cells, code
-  lines, quote paragraphs) are regenerated on every parse.
+  lines, quote paragraphs) are regenerated on every parse, except inside an
+  `underleaf` fence, which keeps the IDs written there (they must not collide
+  with IDs already in the document). IDs are at most 256 characters; a longer
+  `{#id}` stays text and a fence with a longer ID is kept as a code block.
 - **Citations:** `[@key]`, `[@key, p. 4]` (locator), `[@a; @b]` (several keys),
   `@{weird;key}` for keys that are not plain `[A-Za-z0-9_:.-]` tokens (it
   works inside brackets too), `[@a; @b]{.prose}` for prose form with a locator
@@ -152,7 +158,10 @@ reverse direction (`document read` compact).
 `serialize` is self-verifying: every block is written as Markdown, the whole
 page is parsed back, and any block that does not come back identical (apart
 from nested IDs, implied list numbering and unchecked task state) is written
-as an `underleaf` fence instead. So `V2 → compact → V2` preserves every
+as an `underleaf` fence instead. A block whose `ref` points at an ID that does not
+exist is such a case (Markdown would read `@id` back as a prose citation), so
+it is kept as a fence rather than silently becoming a citation. So
+`V2 → compact → V2` preserves every
 block, every top-level ID and every nested node by value, and the output is
 deterministic. Pasting is more conservative than agent writes about one
 thing: in the editor a bare `@alice` stays text unless `alice` is a known
@@ -173,7 +182,10 @@ request.
 - A `{#id}` already used elsewhere in the document is an `INVALID_INPUT`
   error that names the ID. `replaceWithMarkdown` may reuse the IDs of the
   nodes it replaces (that keeps references to them valid). `nodeIds` must be
-  a contiguous run of top-level nodes.
+  a contiguous run of top-level nodes (an unknown or nested ID is an
+  `INVALID_INPUT` error naming it). A write is limited to 1,000,000
+  characters and 12,000 lines, because Markdown parsing is super-linear in the
+  number of lines.
 - Conversion problems return as diagnostics on the new block IDs: unknown
   citation keys, `@ids` that are not nodes and not in the bibliography
   (`citation-unknown-key`), malformed `underleaf` fences

@@ -39,9 +39,9 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
  */
 export const UNDERLEAF_MARKDOWN_GRAMMAR = Object.freeze([
   "GFM: headings, emphasis, links, bulleted/numbered/task lists, tables, quotes, `---`, code fences, footnotes `[^n]`.",
-  "Math: inline `$x^2$`; display `$$` … `$$ {#eq-id}` (LaTeX, `\\tag{}` allowed).",
+  "Math: inline `$x^2$` (prices like `$5 and $10` stay text); display `$$` … `$$ {#eq-id}` (LaTeX, `\\tag{}` allowed).",
   "Figure: `![caption](url) {#fig-id}`. Table: a `Table: caption {#tab-id}` line, then the GFM table.",
-  "Block IDs: a trailing `{#id}` names a heading, paragraph, list item, image, equation, table or code block (on the `$$` closing line, or alone on the line after an image). `document_read` compact output carries one on every block. Reusing a replaced block's `{#id}` keeps references to it valid; an ID already used elsewhere in the document is rejected.",
+  "Block IDs: a trailing `{#id}` names a heading, paragraph, list item, image, equation, table or code block (on the `$$` closing line, or alone on the line after an image). `document_read` compact output carries one on every block. IDs are at most 256 characters. Reusing a replaced block's `{#id}` keeps references to it valid; an ID already used elsewhere in the document is rejected. Nested blocks (table cells, quote paragraphs) get fresh IDs; only an `underleaf` fence keeps the IDs it carries.",
   "Citations: `[@key]`, `[@key, p. 4]`, `[@a; @b]`, `@{odd;key}` for keys that are not plain `[A-Za-z0-9_:.-]` tokens; `[@a]{.prose}` for prose form. A bare `@id` is a cross-reference when `id` is a node ID (including one defined in the same Markdown), otherwise a prose citation. `-@id` renders the number only.",
   "Bibliography: a ```bibtex fence creates or merges into the single bibliography (existing keys win); problems come back as diagnostics.",
   "Everything else (callout, mermaid, drawing, toggle, columns, toc, pagebreak, charts, styled text): a ```underleaf fence holding one JSON node, exactly as `document_read` prints it.",

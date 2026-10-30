@@ -94,4 +94,60 @@ describe("Underleaf Markdown parity", () => {
     expect(result).toMatchObject({ ok: false, operationIndex: 0, error: expect.stringContaining("{#taken}") })
     expect(expandMarkdownOperations(state, [{ name: "insertMarkdown", args: { markdown: "x", afterId: "missing" } }], "anchor")).toMatchObject({ ok: false })
   })
+  it("gives different operation IDs different generated IDs without ever colliding with the document", () => {
+    const run = (operationId: string, state: NativeDocumentState) => expandMarkdownOperations(state, [{ name: "insertMarkdown", args: { markdown: "One\n\nTwo" } }], operationId)
+    let state = stateOf([{ id: "start", type: "p", children: [{ text: "Existing" }] }])
+    const seen = new Set<string>(["start"])
+    for (const operationId of ["a", "b", "c", "a-retry"]) {
+      const expanded = run(operationId, state)
+      expect(expanded.ok).toBe(true)
+      if (!expanded.ok) return
+      const applied = applyNativeDocumentOperations(state, expanded.operations)
+      expect(applied.success).toBe(true)
+      if (!applied.success) return
+      const ids = applied.state.content.map((node) => node.id as string)
+      expect(new Set(ids).size).toBe(ids.length)
+      for (const id of ids.filter((value) => !seen.has(value))) seen.add(id)
+      state = applied.state
+    }
+    // A pre-existing node that already uses the next generated ID is skipped over, deterministically.
+    const first = run("x", stateOf([]))
+    const taken = first.ok ? (JSON.stringify(first.operations).match(/md-[0-9a-f]{8}-1/) ?? [])[0]! : ""
+    const occupied = stateOf([{ id: taken, type: "p", children: [{ text: "squatter" }] }])
+    const again = run("x", occupied)
+    expect(again.ok && applyNativeDocumentOperations(occupied, again.operations)).toMatchObject({ success: true })
+    expect(JSON.stringify(again)).toEqual(JSON.stringify(run("x", occupied)))
+  })
+
+  it("rejects replaceWithMarkdown targets that are missing, nested or duplicated with a clear error", () => {
+    const state = stateOf([
+      { id: "a", type: "p", children: [{ text: "A" }] },
+      { id: "quote", type: "blockquote", children: [{ id: "inner", type: "p", children: [{ text: "B" }] }] },
+    ])
+    const replace = (nodeIds: string[]) => expandMarkdownOperations(state, [{ name: "replaceWithMarkdown", args: { nodeIds, markdown: "x" } }], "replace")
+    expect(replace(["nope"])).toMatchObject({ ok: false, operationIndex: 0, error: expect.stringContaining('"nope" was not found') })
+    expect(replace(["inner"])).toMatchObject({ ok: false, operationIndex: 0, error: expect.stringContaining('"inner" was not found') })
+    expect(replace(["a", "a"])).toMatchObject({ ok: false, error: expect.stringContaining("duplicate") })
+    expect(replace([])).toMatchObject({ ok: false })
+  })
+
+  it("refuses an underleaf fence whose nested IDs are already in the document", () => {
+    const state = stateOf([{ id: "taken", type: "p", children: [{ text: "Existing" }] }])
+    const fence = "```underleaf\n" + JSON.stringify({ type: "blockquote", children: [{ id: "taken", type: "p", children: [{ text: "x" }] }] }) + "\n```"
+    expect(expandMarkdownOperations(state, [{ name: "insertMarkdown", args: { markdown: fence } }], "nested")).toMatchObject({ ok: false, error: expect.stringContaining("{#taken}") })
+    const pasted = PlateMarkdownCodec.pasteMarkdown(fence, ["taken"], { explicit: true })
+    expect(JSON.stringify(pasted?.nodes)).not.toContain('"id":"taken"')
+  })
+
+  it("bounds the cost of a hostile Markdown write before and during parsing", () => {
+    const state = stateOf([{ id: "start", type: "p", children: [{ text: "x" }] }])
+    const many = expandMarkdownOperations(state, [{ name: "insertMarkdown", args: { markdown: "- a\n".repeat(12_001) } }], "many")
+    expect(many).toMatchObject({ ok: false, operationIndex: 0, error: expect.stringContaining("12000 lines") })
+    const deep = expandMarkdownOperations(state, [{ name: "insertMarkdown", args: { markdown: "> ".repeat(20_000) + "x" } }], "deep")
+    expect(deep).toMatchObject({ ok: false, operationIndex: 0 })
+    const started = performance.now()
+    const dollars = expandMarkdownOperations(state, [{ name: "insertMarkdown", args: { markdown: "$5 and $10 ".repeat(5_000) } }], "dollars")
+    expect(dollars.ok).toBe(true)
+    expect(performance.now() - started).toBeLessThan(10_000)
+  })
 })

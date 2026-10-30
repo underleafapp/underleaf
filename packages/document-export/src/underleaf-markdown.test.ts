@@ -237,4 +237,52 @@ describe("Underleaf Markdown round trip", () => {
     mutated[1]!.id = "different-top-level"
     expect(codec.serialize(mutated)).not.toBe(codec.serialize(content))
   })
+  describe("ordinary prose pasted into the editor", () => {
+    const paste = (markdown: string) => codec.pasteMarkdown(markdown, ["a"], {})!.nodes as unknown as Node[]
+    const flat = (value: unknown): string => JSON.stringify(value)
+
+    it("keeps prices, handles and e-mail addresses as text", () => {
+      const nodes = paste("# Notes\n\nIt costs $5 and $10 in total, or $5 and later $10.50 each.\n\nPing @bob, @alice_smith or mail me@example.com, see @jack.")
+      const body = flat(nodes)
+      expect(body).not.toContain("inline_equation")
+      expect(body).not.toContain('"type":"cite"')
+      expect(body).not.toContain('"type":"ref"')
+      expect(body).toContain("It costs $5 and $10 in total, or $5 and later $10.50 each.")
+      expect(body).toContain("@bob")
+      expect(body).toContain("mailto:me@example.com")
+    })
+
+    it("still reads real inline math, including math that starts with a digit", () => {
+      const nodes = paste("# Math\n\nWe have $x^2$ and $2x + 1$ and `$5 and $10` in code and \\$5 and \\$10 escaped.")
+      expect(flat(nodes).match(/inline_equation/g)).toHaveLength(2)
+      expect(flat(nodes)).toContain('"code":true')
+    })
+
+    it("treats {#...} that is not a trailing ID, or not a valid ID, as literal text", () => {
+      const nodes = paste("# Style\n\nUse the {#main} selector here.\n\nA line {#bad id}\n\nEscaped \\{#nope}")
+      expect(nodes.map((node) => typeof node.id)).toEqual(["string", "string", "string", "string"])
+      expect(flat(nodes)).toContain("Use the {#main} selector here.")
+      expect(flat(nodes)).toContain("{#bad id}")
+      expect(flat(nodes)).toContain("{#nope}")
+      expect(nodes.map((node) => node.id)).not.toContain("main")
+    })
+
+    it("never takes IDs, citations or refs from text that merely looks like them in code", () => {
+      const nodes = paste("# Code\n\n```\n$5 and $10 {#id} @user [@key]\n```")
+      expect(flat(nodes)).not.toContain('"type":"cite"')
+      expect(flat(nodes)).toContain("$5 and $10 {#id} @user [@key]")
+    })
+  })
+
+  it("serializes in roughly linear time", () => {
+    const build = (count: number) => Array.from({ length: count }, (_value, index) => ({
+      id: `n-${index}`, type: "p", children: [text("Some "), text("bold", { bold: true }), text(" prose with "), { type: "cite", keys: ["key"], children: [text("")] }, text(` number ${index}.`)],
+    }))
+    const time = (count: number) => { const started = performance.now(); codec.serializeBlocks(build(count)); return performance.now() - started }
+    time(50)
+    const small = time(200)
+    const large = time(1_000)
+    expect(large).toBeLessThan(15_000)
+    expect(large / Math.max(small, 1)).toBeLessThan(5 * 4)
+  })
 })

@@ -7,6 +7,7 @@ import {
   FENCE_OPEN,
   ID_CLOSE,
   ID_OPEN,
+  MAX_ID_LENGTH,
   SENTINEL_PATTERN,
   isRecord,
 } from "./underleaf-md-shared"
@@ -31,7 +32,7 @@ export interface Preprocessed {
   declaredIds: Set<string>
 }
 
-const ID = "[^\\s{}\\\\]+"
+const ID = `[^\\s{}\\\\]{1,${MAX_ID_LENGTH}}`
 const STANDALONE_ID = new RegExp(`^ {0,3}\\{#(${ID})\\}[ \\t]*$`)
 const MATH_FENCE = new RegExp(`^ {0,3}\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
 const MATH_ONE_LINE = new RegExp(`^ {0,3}\\$\\$([^$]+)\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
@@ -39,7 +40,7 @@ const SOLE_IMAGE = /^ {0,3}!\[.*\]\(.*\)$/
 const FENCE_OPENER = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/
 const CAPTURED_LANGUAGE = /^(underleaf|bibtex)(?=\s|$|\{)\s*(.*)$/i
 
-const PLAIN_ID = /^[^\s{}\\]+$/
+const PLAIN_ID = new RegExp(`^[^\\s{}\\\\]{1,${MAX_ID_LENGTH}}$`)
 
 /** `rest {#id}` at the end of a line (linear time: no backtracking over long lines). */
 function trailingId(line: string): { rest: string; id: string } | null {
@@ -49,6 +50,47 @@ function trailingId(line: string): { rest: string; id: string } | null {
   if (open < 0 || trimmed[open - 1] === "\\") return null
   const id = trimmed.slice(open + 2, -1)
   return PLAIN_ID.test(id) ? { rest: trimmed.slice(0, open).trimEnd(), id } : null
+}
+
+/**
+ * Pandoc's rule for single-dollar math: `$` opens math only before a non-space
+ * and closes it only after a non-space and not before a digit. Pairs that
+ * break it ("$5 and $10") are prices, so their opener is escaped before the
+ * Markdown parser can turn them into an equation.
+ */
+const LIST_ITEM_LINE = /^\s*(?:[-*+]|\d+[.)])\s/
+
+function protectCurrency(line: string): string {
+  if (!line.includes("$")) return line
+  if (line.startsWith("\t") || (line.startsWith("    ") && !LIST_ITEM_LINE.test(line))) return line
+  let out = ""
+  let index = 0
+  while (index < line.length) {
+    const char = line[index]!
+    if (char === "\\") { out += line.slice(index, index + 2); index += 2; continue }
+    if (char === "`") {
+      let run = 1
+      while (line[index + run] === "`") run += 1
+      const close = line.indexOf("`".repeat(run), index + run)
+      const end = close < 0 ? index + run : close + run
+      out += line.slice(index, end)
+      index = end
+      continue
+    }
+    if (char === "$" && line[index + 1] === "$") { out += "$$"; index += 2; continue }
+    if (char === "$") {
+      let close = index + 1
+      while (close < line.length && line[close] !== "$") close += line[close] === "\\" ? 2 : 1
+      if (close >= line.length || line[close + 1] === "$") { out += char; index += 1; continue }
+      const opens = !/\s/.test(line[index + 1] ?? " ")
+      const closes = !/\s/.test(line[close - 1] ?? " ") && !/\d/.test(line[close + 1] ?? "")
+      if (opens && closes) { out += line.slice(index, close + 1); index = close + 1 } else { out += "\\$"; index += 1 }
+      continue
+    }
+    out += char
+    index += 1
+  }
+  return out
 }
 
 function idLine(id: string): string[] {
@@ -128,10 +170,10 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       const rest = trailing.rest
       if (!rest.trim()) out.push(...idLine(id))
       else if (SOLE_IMAGE.test(rest)) out.push(rest, ...idLine(id))
-      else out.push(`${rest} ${ID_OPEN}${id}${ID_CLOSE}`)
+      else out.push(`${protectCurrency(rest)} ${ID_OPEN}${id}${ID_CLOSE}`)
       continue
     }
-    out.push(line)
+    out.push(protectCurrency(line))
   }
   return out.join("\n")
 }
@@ -232,7 +274,7 @@ export function preprocessMarkdown(markdown: string): Preprocessed {
   result += scanCitations(scanned.slice(cursor), citations)
   for (const fence of fences) {
     if (fence.kind === "bibtex") {
-      const id = /\{#([^\s{}\\]+)\}/.exec(fence.info)?.[1]
+      const id = /\{#([^\s{}\\]{1,256})\}/.exec(fence.info)?.[1]
       if (id) declaredIds.add(id)
       continue
     }

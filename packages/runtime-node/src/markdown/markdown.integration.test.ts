@@ -107,4 +107,25 @@ describe("compact reads and Markdown writes through the Node runtime", () => {
     }, runtime!.actor)
     expect(result).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", message: expect.stringContaining("{#intro}"), details: { operationIndex: 0 } } })
   })
+  it("pages a 3,000-block document in compact form without splitting a block, in bounded time", async () => {
+    // The V2 limit is 10,000 nodes in all, so 3,000 top-level blocks are mostly headings and short paragraphs.
+    const content: unknown[] = Array.from({ length: 3_000 }, (_unused, index) => index % 3 === 0
+      ? { id: `h-${index}`, type: "h2", children: [{ text: `Section ${index}` }] }
+      : index % 3 === 1
+        ? { id: `p-${index}`, type: "p", children: [{ text: `Plain prose in block ${index}, with $x$-free text.` }] }
+        : { id: `c-${index}`, type: "p", children: [{ text: "As shown by " }, { type: "cite", keys: ["key"], children: [{ text: "" }] }, { text: "." }] })
+    await writeDocument(content)
+    const started = performance.now()
+    const first = await runtime!.documents.read({ target, offset: 0, limit: 100, maxBytes: 2_000_000, format: "compact" }) as BoundedDocumentReadResult
+    const pageMs = performance.now() - started
+    const middle = await runtime!.documents.read({ target, offset: 1_500, limit: 100, maxBytes: 2_000_000, format: "compact", expectedRevision: first.revision }) as BoundedDocumentReadResult
+    expect(first).toMatchObject({ returned: 100, total: 3_000, truncated: true, nextOffset: 100 })
+    expect(middle).toMatchObject({ offset: 1_500, returned: 100, revision: first.revision, fileDigest: first.fileDigest })
+    // Every block of a page carries its own top-level ID exactly once, so no block is split across pages.
+    const idsOf = (page: BoundedDocumentReadResult) => [...(page.markdown ?? "").matchAll(/\{#([^\s{}]+)\}/g)].map((match) => match[1]!)
+    const blockIds = content.slice(1_500, 1_600).map((node) => (node as { id: string }).id)
+    expect(idsOf(middle).filter((id) => blockIds.includes(id))).toEqual(blockIds)
+    console.log(`compact page of 100 blocks from a 3,000-block document: ${pageMs.toFixed(0)} ms`)
+    expect(pageMs).toBeLessThan(5_000)
+  })
 })
