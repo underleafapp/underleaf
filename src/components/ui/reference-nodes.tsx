@@ -3,6 +3,7 @@
 import * as React from 'react';
 import type { PlateElementProps } from 'platejs/react';
 import { PlateElement, useEditorRef, useReadOnly } from 'platejs/react';
+import { mergeBibliographyEntries, parseBibtex } from '@underleaf/document-core/bibtex';
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, REFERENCE_TARGET_KINDS } from '@underleaf/document-core/references';
 import { formatBibliographyEntry } from '@underleaf/document-export/reference-elements-static';
 import { BracesIcon } from '@/components/ui/icons';
@@ -92,8 +93,26 @@ export function BibliographyElement(props: PlateElementProps) {
   const element = props.element as NodeRecord;
   const [draft, setDraft] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [bibtex, setBibtex] = React.useState<string | null>(null);
+  const [replaceExisting, setReplaceExisting] = React.useState(false);
+  const [report, setReport] = React.useState<{ summary: string; lines: string[] } | null>(null);
   const parsed = BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(element);
   const title = parsed.success ? parsed.data.title ?? 'References' : 'References';
+
+  const importBibtex = () => {
+    const result = parseBibtex(bibtex ?? '');
+    const lines = result.diagnostics.map((diagnostic) => `${diagnostic.severity === 'error' ? 'Error' : 'Warning'}${diagnostic.key ? ` (${diagnostic.key})` : ''}: ${diagnostic.message}`);
+    const merge = mergeBibliographyEntries(parsed.success ? parsed.data.entries : [], result.entries, replaceExisting ? 'replace' : 'skip');
+    lines.push(...merge.skipped.map((key) => `Warning (${key}): kept the existing entry; tick "Replace existing" to overwrite.`));
+    const path = editor.api.findPath(props.element);
+    if (!path || result.entries.length === 0 || !BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse({ entries: merge.entries }).success) {
+      setReport({ summary: result.entries.length === 0 ? 'No importable entries found.' : 'The merged bibliography is invalid or too large.', lines });
+      return;
+    }
+    editor.tf.setNodes({ entries: merge.entries }, { at: path });
+    setReport({ summary: `Imported ${merge.added.length} new and ${merge.replaced.length} replaced; ${merge.skipped.length} kept as-is.`, lines });
+    setBibtex('');
+  };
 
   const open = () => {
     setDraft(JSON.stringify(Object.fromEntries(DATA_KEYS.flatMap((key) => element[key] === undefined ? [] : [[key, element[key]]])), null, 2));
@@ -127,6 +146,20 @@ export function BibliographyElement(props: PlateElementProps) {
           <Button
             type="button"
             variant="ghost"
+            size="sm"
+            data-underleaf-ui
+            data-plate-prevent-deselect
+            data-plate-prevent-unselect
+            onClick={() => { setBibtex(bibtex === null ? '' : null); setReport(null); }}
+            className="absolute right-11 top-2 z-10 h-7 rounded-md bg-background/85 px-2 text-xs text-muted-foreground opacity-0 backdrop-blur-sm group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
+          >
+            {bibtex === null ? 'Import BibTeX' : 'Close import'}
+          </Button>
+        )}
+        {!readOnly && (
+          <Button
+            type="button"
+            variant="ghost"
             size="icon"
             aria-label={draft === null ? 'Edit bibliography data' : 'Close bibliography data'}
             title={draft === null ? 'Edit bibliography data' : 'Close bibliography data'}
@@ -152,6 +185,36 @@ export function BibliographyElement(props: PlateElementProps) {
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>Cancel</Button>
               <Button type="button" size="sm" onClick={apply}>Apply</Button>
+            </div>
+          </div>
+        )}
+        {bibtex !== null && !readOnly && (
+          <div className="mb-3 space-y-2">
+            <textarea
+              value={bibtex}
+              onChange={(event) => setBibtex(event.target.value)}
+              aria-label="BibTeX to import"
+              placeholder="Paste BibTeX entries (@article{…}) to merge into this bibliography"
+              spellCheck={false}
+              className="h-40 w-full resize-y rounded-md border border-border bg-background p-2 font-mono text-xs outline-none focus:ring-1 focus:ring-ring"
+            />
+            {report && (
+              <div role="status" className="space-y-1 text-xs">
+                <p className="font-medium">{report.summary}</p>
+                {report.lines.length > 0 && (
+                  <ul className="max-h-32 space-y-0.5 overflow-auto text-muted-foreground">
+                    {report.lines.slice(0, 50).map((line, index) => <li key={index}>{line}</li>)}
+                    {report.lines.length > 50 && <li>…and {report.lines.length - 50} more.</li>}
+                  </ul>
+                )}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <input type="checkbox" checked={replaceExisting} onChange={(event) => setReplaceExisting(event.target.checked)} />
+                Replace existing keys
+              </label>
+              <Button type="button" size="sm" disabled={!bibtex.trim()} onClick={importBibtex}>Import</Button>
             </div>
           </div>
         )}

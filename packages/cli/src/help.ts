@@ -7,6 +7,9 @@ const OPTION_DETAILS: Readonly<Record<string, string>> = {
   profile: "Named cloud account profile; selects the cloud creation/list scope.",
   json: "Write structured output to stdout; progress stays on stderr.",
   operations: "Path to a JSON file containing a native operation array. Inspect capabilities for operation schemas.",
+  bibtex: "Path to a UTF-8 .bib file to import into the document's bibliography.",
+  "bibliography-id": "Merge into this bibliography block instead of the document's only one.",
+  "on-conflict": "skip (default) keeps existing entries with the same key; replace overwrites them.",
   "file-digest": "For local mutations: the fileDigest returned by document read. Do not pass revision/version flags.",
   "expect-revision": "For cloud/live mutations: the revision returned by document read.",
   "expect-version": "For cloud mutations: the serverVersion returned by document read; required with --expect-revision.",
@@ -27,6 +30,7 @@ const EXAMPLES: Readonly<Record<string, readonly string[]>> = {
   "documents create": ['underleaf documents create --root ./project --title "Report" --json'],
   "document read": ['underleaf document read --root ./project --target "file:report.underleaf" --json'],
   "document apply": ['underleaf document apply --root ./project --target "file:report.underleaf" --operations ./operations.json --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
+  "bibliography import": ['underleaf bibliography import --root ./project --target "file:report.underleaf" --bibtex refs.bib --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
   render: ['underleaf render --root ./project --target "file:report.underleaf" --format pdf --out report.pdf --json'],
   "mcp serve": ['underleaf mcp serve --root ./project'],
 }

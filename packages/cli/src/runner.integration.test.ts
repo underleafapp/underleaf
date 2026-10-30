@@ -129,6 +129,38 @@ describe("Underleaf CLI subprocess integration", () => {
     }
   }, 30_000)
 
+  it("imports a .bib file into a local document through the real CLI and Node runtime", async () => {
+    const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-bibtex-"))
+    try {
+      const documentPath = path.join(projectRoot, "draft.underleaf")
+      await writeFile(documentPath, JSON.stringify({
+        version: 2, schemaRevision: 2, id: "document-1", title: "Bibliography",
+        content: [{ id: "paragraph-1", type: "p", children: [{ text: "Body" }] }],
+        publishing: {}, variables: [],
+        createdAt: "2026-10-11T00:00:00.000Z", updatedAt: "2026-10-11T00:00:00.000Z",
+      }), "utf8")
+      await writeFile(path.join(projectRoot, "refs.bib"), "@article{smith2020, author = {Jane Smith}, title = {A study of {M}\\\"uller}, journal = {Things}, year = 2020, address = {Paris}}", "utf8")
+      const invoke = (args: readonly string[]) => runCliProcess([...args, "--root", projectRoot, "--json"], projectRoot, { UNDERLEAF_CONFIG_DIR: path.join(projectRoot, "private-state") })
+      const target = `file:${documentPath}`
+      const digest = (JSON.parse((await invoke(["document", "read", "--target", target])).stdout) as { fileDigest: string }).fileDigest
+
+      const bad = await invoke(["bibliography", "import", "--target", target, "--bibtex", "refs.bib", "--on-conflict", "merge", "--file-digest", digest])
+      expect(bad.status).toBe(2)
+      expect(JSON.parse(bad.stdout).error.message).toContain("--on-conflict")
+
+      const imported = await invoke(["bibliography", "import", "--target", target, "--bibtex", "refs.bib", "--file-digest", digest, "--operation-id", "bib-import-1"])
+      expect(imported.status, imported.stdout + imported.stderr).toBe(0)
+      expect(JSON.parse(imported.stdout)).toMatchObject({
+        ok: true, applied: true,
+        diagnostics: expect.arrayContaining([expect.objectContaining({ code: "bibtex-unmapped-field", message: expect.stringContaining("address") })]),
+      })
+      const read = JSON.parse((await invoke(["document", "read", "--target", target])).stdout) as { content: Array<Record<string, unknown>> }
+      expect(read.content.at(-1)).toMatchObject({ type: "bibliography", style: "ieee", entries: [{ key: "smith2020", authors: ["Smith, Jane"], title: "A study of Müller" }] })
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true })
+    }
+  }, 60_000)
+
   it("starts a durable import job through the shared CLI runtime port", async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-import-"))
     const sourcePath = path.join(projectRoot, "source.md")

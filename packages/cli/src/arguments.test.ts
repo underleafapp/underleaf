@@ -10,6 +10,13 @@ describe("CLI command grammar", () => {
     ])).toThrow("Option '--operationid' is not supported by 'document apply'.")
   })
 
+  it("accepts the bibliography import grammar with revision requirements", () => {
+    const parsed = parseArguments(["bibliography", "import", "--target", "file:/tmp/draft.underleaf", "--bibtex", "refs.bib", "--on-conflict", "replace", "--file-digest", "a".repeat(64), "--operation-id", "op-1"])
+    expect(parsed.command).toEqual(["bibliography", "import"])
+    expect(parsed.flags.get("on-conflict")).toBe("replace")
+    expect(() => parseArguments(["bibliography", "import", "--variables", "x.json"])).toThrow("Option '--variables' is not supported by 'bibliography import'.")
+  })
+
   it("rejects options that belong to a different command", () => {
     expect(() => parseArguments(["documents", "list", "--profile", "default", "--no-launch"]))
       .toThrow("Option '--no-launch' is not supported by 'documents list'.")

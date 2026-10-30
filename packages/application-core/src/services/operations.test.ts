@@ -197,6 +197,63 @@ describe("document application services", () => {
     ])
   })
 
+  describe("importBibtex", () => {
+    const SMITH = "@article{smith2020, author = {Smith, Jane and Doe, John}, title = {A study of {M}\\\"uller}, journal = {Journal of Things}, year = 2020, address = {Paris}}"
+    const BIBLIOGRAPHY = { id: "bib", type: "bibliography", style: "apa", entries: [{ key: "smith2020", type: "book", title: "Kept title", year: 1999 }], children: [{ text: "" }] }
+
+    async function run(operationId: string, args: Record<string, unknown>, document = makeDocument()) {
+      const repository = await MemoryDocumentRepository.create(document)
+      const service = createDocumentOperationService({ repository, now: () => "2026-01-01T00:00:02.000Z" })
+      const result = await service.apply(cloudEnvelope(operationId, [{ name: "importBibtex", args }], repository.revision, repository.serverVersion), ACTOR)
+      return { repository, result }
+    }
+
+    it("appends a bibliography with a deterministic ID and surfaces parser diagnostics", async () => {
+      const first = await run("import-1", { bibtex: SMITH })
+      const second = await run("import-2", { bibtex: SMITH })
+      expect(first.result).toMatchObject({ ok: true, applied: true, persisted: true })
+      const added = first.repository.document.content.at(-1)
+      expect(added).toMatchObject({ type: "bibliography", style: "ieee", entries: [{ key: "smith2020", type: "article", title: "A study of Müller", authors: ["Smith, Jane", "Doe, John"], year: 2020, venue: "Journal of Things" }] })
+      expect(added?.id).toMatch(/^bibliography-[0-9a-f]{8}$/)
+      expect(second.repository.document.content.at(-1)?.id).toBe(added?.id)
+      expect(first.result.ok && first.result.changes.inserted).toEqual([added?.id])
+      expect(first.result.ok && first.result.diagnostics).toEqual(expect.arrayContaining([
+        expect.objectContaining({ code: "bibtex-unmapped-field", severity: "warning", path: [added?.id], message: expect.stringContaining("address") }),
+      ]))
+    })
+
+    it("keeps existing entries on a key conflict by default and reports it", async () => {
+      const { repository, result } = await run("import-skip", { bibtex: `${SMITH}\n@book{lee2019, author = {Lee, Kim}, title = {Big Book}, year = 2019}` }, makeDocument([BIBLIOGRAPHY] as UnderleafDocument["content"]))
+      expect(result.ok && result.diagnostics).toEqual(expect.arrayContaining([
+        expect.objectContaining({ code: "bibtex-key-conflict", severity: "warning", message: expect.stringContaining("smith2020") }),
+      ]))
+      expect(repository.document.content).toHaveLength(1)
+      expect(repository.document.content[0]).toMatchObject({ id: "bib", style: "apa" })
+      expect((repository.document.content[0] as { entries: Array<{ key: string; title: string }> }).entries.map((entry) => [entry.key, entry.title])).toEqual([["smith2020", "Kept title"], ["lee2019", "Big Book"]])
+    })
+
+    it("replaces conflicting entries in place when asked", async () => {
+      const { repository, result } = await run("import-replace", { bibtex: SMITH, onConflict: "replace", bibliographyId: "bib" }, makeDocument([BIBLIOGRAPHY] as UnderleafDocument["content"]))
+      expect(result.ok && result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ code: "bibtex-key-conflict", severity: "info" })]))
+      expect((repository.document.content[0] as { entries: Array<{ key: string; title: string }> }).entries).toEqual([expect.objectContaining({ key: "smith2020", type: "article", title: "A study of Müller" })])
+    })
+
+    it("is a no-write success when every entry is skipped, and replays by operation ID", async () => {
+      const document = makeDocument([BIBLIOGRAPHY] as UnderleafDocument["content"])
+      const { repository, result } = await run("import-noop", { bibtex: "@book{smith2020, title = {Other}}" }, document)
+      expect(result).toMatchObject({ ok: true, applied: false })
+      expect(repository.document.content).toEqual(document.content)
+    })
+
+    it("rejects BibTeX with nothing importable and unknown bibliography IDs", async () => {
+      const empty = await run("import-empty", { bibtex: "@article{bad key, title = {x}}" })
+      expect(empty.result).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", message: expect.stringContaining("invalid") } })
+      const missing = await run("import-missing", { bibtex: SMITH, bibliographyId: "nope" })
+      expect(missing.result).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } })
+      expect(empty.repository.commits).toBe(0)
+    })
+  })
+
   it("rejects a stale revision and an invalid later operation without persisting partial state", async () => {
     const repository = await MemoryDocumentRepository.create()
     const service = createDocumentOperationService({ repository })
