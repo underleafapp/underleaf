@@ -35,8 +35,9 @@ Every element in Underleaf is a specialized block with unique abilities and visu
 13. **Footnotes:** Add numbered footnotes with rich definitions; unresolved or editor-only footnote nodes remain visible and produce export diagnostics.
 14. **Drawings:** Add persisted freehand drawings that render as figures when their SVG/PNG export is available, with a visible fallback while unavailable.
 15. **Mermaid Diagrams:** Paste Mermaid DSL and get an instant live preview. Pick a theme, caption the diagram, and it renders crisply in the PDF — labels become native SVG text, and diagram types that rely on HTML labels (e.g. venn) are automatically rasterized to keep them intact in the PDF.
+16. **References and Citations:** Cross-reference figures, tables, equations, and sections, and cite sources from a bibliography, without writing any JSON. Type `/` and choose *Reference* or *Cite*, or type `[@`, and pick from a searchable list that shows the numbers the PDF will use. Chips in the text show those numbers live ("Figure 2", "Equation (3)", "[3]", "[2, p. 4]"). The bibliography block is an entry-by-entry editor with BibTeX import, ten citation styles, and a hint for entries you never cited.
 
-Resume blocks, bibliography entries, cross-reference fields, and standalone shape primitives are not active Plate block types and are intentionally not advertised as supported editor features.
+Resume blocks and standalone shape primitives are not active Plate block types and are intentionally not advertised as supported editor features.
 
 ## 🤖 AI and Your Own Agents
 Bring the assistant you already use. Underleaf has no built-in chat; it gives external agents the same blocks you write with.

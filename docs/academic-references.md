@@ -212,6 +212,61 @@ because prose, BibTeX and one UUID per block cost the same in both formats;
 documents with more structure and less prose (lists, tables, inline nodes)
 gain more.
 
+## Web editor
+
+People produce the same refs and citations as agents, without touching JSON,
+and see the numbers the PDF will show.
+
+- **Shared numbering.** `computeReferenceNumbering`
+  (`packages/document-core/src/numbering.ts`, with citation formats in
+  `citation-format.ts`) assigns every referenceable node its label by the
+  renderer's rules, and `referenceNumbering` (`document-export/typst`) plugs in
+  the renderer's own equation-conversion check, so the core package imports
+  nothing from export.
+
+  | Node | Rule |
+  |---|---|
+  | Figure (`img`, `mermaid`, `drawing`) | Numbered when captioned or referenced; one counter. An image without a source has no figure. |
+  | Table | Same rule, own counter. An empty table has no figure. |
+  | Display equation | `(1)`, `(2)`, … by default; with `equationNumbering: false` only referenced ones. `\tag{X}` shows `(X)` (`\tag*{X}` shows `X`) and, with numbering on, does not advance the counter. With numbering off a tag still advances it, as in Typst. An equation that falls back to raw LaTeX has no number and refs to it show `??`. |
+  | Heading | `headingNumbering` patterns `1`, `1.1`, `1.1.1`, `I`, `I.1`, `a`, `a.1`, with Typst's zero padding for skipped levels (`2.0.1`; pattern `1` gives `201`). Without numbering a ref reads `Section “Title”` (number form: the title). |
+  | Citation | Numeric styles (ieee, vancouver, nature, american-physics-society, springer-basic) number by first citation; ACM numbers its alphabetical list. Group members sort by number, runs of three or more collapse (`1–3`), and the locator goes on the last-written key (`[2, p. 4]`; ACM `[3:p. 4]`; styles that drop it in the PDF drop it here). Author-date styles show `(Smith & Doe, 2020)`-style marks, approximating CSL: APA sorts by author, Harvard by year, Chicago and MLA keep key order. Unknown keys and missing bibliographies show `[?]`. |
+
+  `numbering.contract.test.ts` compiles real documents with the Node Typst
+  compiler and compares every ref and cite with the PDF text, across all
+  heading patterns and both equation modes, tags, uncaptioned referenced
+  figures and tables, callouts, columns, mermaid, an unconvertible equation,
+  and every citation style.
+- **Chips.** `ref` and `cite` nodes show their label ("Figure 2", "Equation
+  (3)", "Section 2.1", "[3]", "[2, p. 4]", `??`/`[?]` in red) and update as
+  the document changes. Numbering is computed once per change and shared by all
+  chips (about 1.5 ms for 1,000 blocks and 1,700 chips, 12 ms the first time
+  equations convert), and a document without refs or citations never computes
+  it.
+- **Pickers.** `/` Reference lists every referenceable block with its number
+  and caption or title; the number shown is the one the block gets once
+  referenced. Enter or a click inserts a ref; Shift+Enter or the "Number only"
+  checkbox inserts the number-only form. `/` Cite and typing `[@` open a
+  search over bibliography entries (key, authors, year, title) with a locator
+  field and an "Author in text" (prose) toggle; click or Shift+Enter adds more
+  sources, Enter inserts. Escape restores the typed `[@…` text.
+- **Bibliography editor.** The block lists entries with the citation number
+  each will get (`–` when never cited), a title field, a style select, and an
+  "N entries never cited" hint. Add and edit open a form with the schema's
+  fields (more fields behind a toggle), validated by
+  `BIBLIOGRAPHY_ENTRY_SCHEMA` with inline errors and a unique-key check; new
+  entries suggest a key from the first author and year. Delete, Import BibTeX
+  and the JSON editor are still there.
+- **Typed math.** `$…$` and `$$` already turn into inline and display
+  equations through the math plugin's input rules.
+
+Known differences from the PDF: author-date marks are approximate; adjacent
+`cite` nodes separated only by spaces merge and sort in the PDF but show as
+separate chips; a `mermaid` or `drawing` that fails to render has no figure in
+the PDF but is assumed to have one in the editor; citations inside footnote
+definitions are numbered where the definition is written, the PDF numbers them
+at the footnote mark.
+
 ## Where agents see problems
 
 - **One check, everywhere:** `checkDocument(content, publishing)` in
@@ -310,6 +365,8 @@ document. Today `\newcommand` is the only pinned fallback.
   numbering, citations, styles, the broken-link fallbacks, caption
   placement, injection through bibliography fields, and punctuation after
   refs.
+- `packages/document-export/src/typst/numbering.contract.test.ts`: editor
+  labels versus PDF text for every ref and cite (see Web editor).
 - `packages/document-export/src/typst/equations.contract.test.ts`: the
   corpus, scope drift, and the validator.
 - `packages/application-core/src/services/operations.test.ts`: reference
@@ -333,10 +390,6 @@ document. Today `\newcommand` is the only pinned fallback.
 
 ## Not done
 
-- **Editor insertion UX.** Ref and cite chips render, and a bibliography can
-  be inserted from the slash menu and edited as JSON or filled from pasted
-  BibTeX. There is no picker for
-  inserting a ref or cite yet; agents insert them through operations.
 - **Browser compile path.** It doesn't read layout probes yet.
 - **Validation at write time.** Equation conversion is checked at render,
   not at write. `application-core` does not depend on the converter.
