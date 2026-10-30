@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { motion } from "motion/react"
-import { CursorIcon, EyeIcon, QuotesIcon } from "@phosphor-icons/react"
+import { CheckCircleIcon, PlugsConnectedIcon, QuotesIcon } from "@phosphor-icons/react"
 import { landingFeatureCardVariants } from "@/components/landing/landing-card"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { MultiStepLoader } from "@/components/ui/multi-step-loader"
@@ -8,14 +8,14 @@ import { motionTokens, useReducedMotion } from "@/lib/motion"
 
 const AGENT_POINTS = [
   {
-    icon: CursorIcon,
-    title: "Describe in English",
-    description: "\u201cMake this a two-column layout\u201d or \u201cAdd a definition\u201d. The AI understands.",
+    icon: PlugsConnectedIcon,
+    title: "Works with your agent",
+    description: "Connect Claude Code or Codex with one command. They write in the same blocks you edit, over the Underleaf CLI or MCP.",
   },
   {
-    icon: EyeIcon,
-    title: "Review Before Applying",
-    description: "Review changes and accept or reject each edit.",
+    icon: CheckCircleIcon,
+    title: "Checked before it renders",
+    description: "Broken references, unknown citations and math that won\u2019t typeset come back on the exact block, so agents fix them without squinting at PDFs.",
   },
   {
     icon: QuotesIcon,
@@ -53,8 +53,8 @@ export function AiAgent() {
   return (
     <section id="ai" className="w-full max-w-5xl mx-auto">
       <SectionHeading
-        title="An AI co-pilot for the whole document"
-        description="Describe what should change in plain English. Underleaf can work across your canvas, not just suggest a sentence."
+        title="Built for the agent you already use"
+        description="Underleaf gives coding agents a fixed set of academic blocks instead of raw LaTeX, so papers come out right the first time."
       />
 
       <div ref={agentRef} className="flex flex-col items-center text-center max-w-2xl mx-auto mt-10 mb-12">
@@ -71,11 +71,11 @@ export function AiAgent() {
           >
             <MultiStepLoader
               loadingStates={[
-                { text: "Reading your document..." },
-                { text: "Planning the changes..." },
-                { text: "Updating the canvas..." },
-                { text: "Checking the structure..." },
-                { text: "Ready for your review" },
+                { text: "Reading the paper as Markdown..." },
+                { text: "Writing the methods section..." },
+                { text: "Citing three papers..." },
+                { text: "Checking references and math..." },
+                { text: "PDF ready" },
               ]}
               loading={agentLoading}
               duration={1800}

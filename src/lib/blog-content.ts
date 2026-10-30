@@ -49,7 +49,7 @@ export const blogPosts: BlogPost[] = [
     title: "How Underleaf Works: Architecture, Design, and the Philosophy Behind It",
     date: "July 26, 2026",
     excerpt:
-      "A deep dive into Underleaf's block-based document model, Typst-powered compilation pipeline, local-first architecture, AI agent, and the design principles that guide every decision.",
+      "A deep dive into Underleaf's block-based document model, Typst-powered compilation pipeline, local-first architecture, agent workflow, and the design principles that guide every decision.",
     blocks: [
       {
         type: "md",
@@ -134,22 +134,17 @@ Documents are automatically backed up to the cloud and available on any device. 
       },
       {
         type: "md",
-        content: `## AI Agent
+        content: `## Agents, From Outside the App
 
-Underleaf includes an optional AI assistant that can modify documents on your behalf. The agent communicates via streaming and uses **tool calling** to make precise, reversible edits to your document.
+Underleaf has no built-in chat agent. Instead, coding agents such as Claude Code and Codex drive it through the **Underleaf CLI** or its **MCP server**, using scoped tokens you approve once.
 
-Unlike autocomplete plugins or chat-based assistants, Underleaf's agent operates directly on the Plate value:
+Agents work on the same blocks you edit, not on raw markup:
 
-- **insertNodes**: Adds complete Plate nodes at a stable-ID anchor
-- **replaceNode**: Replaces one top-level node while preserving its ID
-- **removeNodes** / **moveNodes**: Changes document structure by stable IDs
-- **setTitle** / **setPublishing**: Modifies document metadata and publishing settings
+- **Read** a document as compact Markdown, with a stable \`{#id}\` on every block
+- **Write** sections with \`insertMarkdown\` / \`replaceWithMarkdown\`: GFM, \`$$\` math, \`[@key]\` citations, \`@id\` cross-references, and BibTeX for the bibliography
+- **Check** a document instantly: broken references, unknown citation keys and equations that won't typeset come back as diagnostics on the exact block, before any render
 
-Every edit is validated as native Plate JSON, so marks, links, nested nodes, and plugin fields remain intact.
-
-### Session Architecture
-
-When you start a chat, the agent loads the current Plate document state into its context. Each subsequent message includes the latest content and tool results. Sessions are saved for continuity, while the editor applies streamed native operations to the live value.`,
+Every edit is validated as native Plate JSON, so marks, links, nested nodes, and plugin fields remain intact.`,
       },
       {
         type: "md",
@@ -173,10 +168,10 @@ The local-first storage model means:
 
 - Documents never leave your device unless you explicitly export
 - No background telemetry, analytics, or usage tracking
-- The AI agent only sees what you send it. No passive data collection
+- AI features only see what you send them. No passive data collection
 - Version history is fully local and under your control
 
-The AI agent is the only feature that communicates with a server, and it's entirely opt-in. When you send a message, only the message and a snapshot of your document's block data are transmitted and nothing more.
+Inline AI is opt-in: it sends only the text you ask it to rewrite. External agents act only through tokens you approve, and only on the documents you point them at.
 
 ### Progressive Complexity
 
@@ -184,7 +179,7 @@ A new user can create a document in seconds: add a title, type some text, press 
 
 1. **Blocks**: New block types add structure (code blocks, math, charts)
 2. **Templates**: Custom templates via Typst source editing
-3. **AI Agent**: Natural language document manipulation
+3. **Agents**: Claude Code or Codex writing through the CLI or MCP
 4. **Source View**: Raw Typst access for power users
 
 Each layer is optional.`,

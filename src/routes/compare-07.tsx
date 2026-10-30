@@ -32,7 +32,7 @@ const comparisonData = {
     },
     {
       name: "Built-in AI",
-      column1: "AI agent included that writes, edits, and rearranges for you",
+      column1: "Inline AI writing, plus a CLI and MCP server for Claude Code and Codex",
       column2: "No AI features available",
     },
     {
