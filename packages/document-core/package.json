@@ -15,7 +15,9 @@
     "./bibtex": "./src/bibtex.ts",
     "./bibtex-writer": "./src/bibtex-writer.ts",
     "./markdown-operations": "./src/markdown-operations.ts",
-    "./bibliography-operations": "./src/bibliography-operations.ts"
+    "./bibliography-operations": "./src/bibliography-operations.ts",
+    "./numbering": "./src/numbering.ts",
+    "./citation-format": "./src/citation-format.ts"
   },
   "dependencies": {
     "@underleaf/contracts": "workspace:*",

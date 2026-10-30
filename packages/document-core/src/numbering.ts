@@ -1,0 +1,295 @@
+import {
+  BIBLIOGRAPHY_NODE_DATA_SCHEMA,
+  CITE_NODE_DATA_SCHEMA,
+  REF_NODE_DATA_SCHEMA,
+  REFERENCE_TARGET_KINDS,
+  buildReferenceIndex,
+  type BibliographyEntry,
+  type CitationStyle,
+  type ReferenceIndex,
+  type ReferenceTargetKind,
+} from "./references"
+import { formatAuthorDateCitation, formatNumericCitation, formatProseCitation, isNumericCitationStyle } from "./citation-format"
+
+/**
+ * Display labels for every referenceable node and citation, computed by the
+ * rules the Typst renderer applies (packages/document-export/src/typst), so
+ * the editor shows the numbers the PDF will. `numbering.contract.test.ts`
+ * compiles real documents and compares every label with the PDF text.
+ *
+ * Rules mirrored from the renderer:
+ * - Images, diagrams and drawings are figures (one shared counter) when they
+ *   have a caption or are referenced; tables are figures with their own
+ *   counter under the same rule.
+ * - Display equations are numbered (1), (2), … unless `equationNumbering` is
+ *   false, in which case only referenced ones are. `\tag{X}` shows X and,
+ *   with numbering on, does not advance the counter. Equations that fall
+ *   back to raw LaTeX have no number.
+ * - Headings follow Typst's `numbering` patterns, including zero padding for
+ *   skipped levels (`2.0.1`). Without heading numbering a ref names the
+ *   heading: Section “Title”.
+ * - Numeric citation styles number sources by order of first citation (ACM
+ *   numbers its alphabetical reference list instead).
+ */
+
+export interface NumberingOptions {
+  headingNumbering?: string
+  equationNumbering?: boolean
+  /**
+   * Whether display or inline LaTeX converts to Typst math. The converter
+   * lives in the export package, so callers pass it in; omitted means every
+   * equation converts.
+   */
+  isEquationConvertible?: (tex: string, display: boolean) => boolean
+}
+
+export interface ReferenceTarget {
+  id: string
+  /** Node type, e.g. `h2` or `img`. */
+  type: string
+  kind: ReferenceTargetKind
+  /** `Figure 2`, `Equation (3)`, `Section 2.1` or `Section “Methods”`; undefined when the node cannot be referenced (an equation that falls back). */
+  label?: string
+  /** The number alone, as the `number` ref form renders it. */
+  numberLabel?: string
+  /** Caption, heading title or LaTeX, for pickers. */
+  detail: string
+  /** True when the number only appears once something references the node (an uncaptioned figure). */
+  provisional: boolean
+}
+
+export interface ReferenceNumbering {
+  /** Referenceable nodes in document order. */
+  targets: readonly ReferenceTarget[]
+  byId: ReadonlyMap<string, ReferenceTarget>
+  index: ReferenceIndex
+  citationStyle: CitationStyle
+  /** Bibliography entries by key (empty without a valid bibliography). */
+  entries: ReadonlyMap<string, BibliographyEntry>
+  /** Cited keys in citation-number order. */
+  citationOrder: readonly string[]
+  /** Text of a `ref` node as the PDF shows it (`??` when broken). */
+  refLabel(node: Record<string, unknown>): string
+  /** Text of a `cite` node as the PDF shows it (`[?]` when broken). */
+  citeLabel(node: Record<string, unknown>): string
+}
+
+type Rec = Record<string, unknown>
+
+function isRecord(value: unknown): value is Rec {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function plainText(node: unknown): string {
+  if (typeof node === "string") return node
+  if (Array.isArray(node)) return node.map(plainText).join("")
+  if (!isRecord(node)) return ""
+  if (typeof node.text === "string") return node.text
+  return Array.isArray(node.children) ? node.children.map(plainText).join("") : ""
+}
+
+/** Whether a caption renders to anything (text, or an inline node such as math). */
+function hasCaption(value: unknown): boolean {
+  if (typeof value === "string") return value.trim() !== ""
+  if (Array.isArray(value)) return value.some((item) => isRecord(item) && (typeof item.text === "string" ? item.text.trim() !== "" : hasCaption(item.children) || typeof item.type === "string"))
+  if (isRecord(value)) return hasCaption(value.children)
+  return false
+}
+
+const ROMAN: ReadonlyArray<readonly [number, string]> = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]
+
+function formatCounter(kind: "1" | "I" | "a", value: number): string {
+  if (kind === "1") return String(value)
+  if (kind === "I") {
+    if (value === 0) return "N"
+    let rest = value
+    let out = ""
+    for (const [size, glyph] of ROMAN) while (rest >= size) { out += glyph; rest -= size }
+    return out
+  }
+  if (value === 0) return "-"
+  return String.fromCharCode(97 + ((value - 1) % 26)).repeat(Math.floor((value - 1) / 26) + 1)
+}
+
+/**
+ * Typst `numbering(pattern, ..counters)` for the heading patterns Underleaf
+ * allows: numbers beyond the pattern's symbols repeat the last symbol with the
+ * last separator (`1.1` → `2.0.1`; `1` → `201`).
+ */
+export function formatHeadingNumber(pattern: string, counters: readonly number[]): string {
+  const symbols = pattern.split(".").map((symbol) => (symbol === "I" || symbol === "a" ? symbol : "1") as "1" | "I" | "a")
+  const separator = symbols.length > 1 ? "." : ""
+  return counters.map((value, position) => `${position === 0 ? "" : separator}${formatCounter(symbols[Math.min(position, symbols.length - 1)], value)}`).join("")
+}
+
+const HEADING_PATTERNS = new Set(["1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"])
+const SKIPPED_TYPES = new Set(["footnoteDefinition"])
+
+interface Counters { image: number; table: number; equation: number }
+
+function imageRenders(node: Rec): boolean {
+  const url = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : ""
+  return url.trim() !== "" && !/^\s*(?:javascript|vbscript):/i.test(url)
+}
+
+function tableRenders(node: Rec): boolean {
+  return Array.isArray(node.children) && node.children.some((row) => isRecord(row) && (row.type === "tr" || row.type === "table_row") && Array.isArray(row.children) && row.children.some(isRecord))
+}
+
+function splitTag(source: string): { tag?: string; bare?: boolean } {
+  const match = /\\tag(\*)?\s*\{/.exec(source)
+  if (!match) return {}
+  const start = match.index + match[0].length
+  let depth = 1
+  let end = start
+  for (; end < source.length && depth; end += 1) {
+    if (source[end] === "\\") { end += 1; continue }
+    if (source[end] === "{") depth += 1
+    if (source[end] === "}") depth -= 1
+  }
+  return depth ? {} : { tag: source.slice(start, end - 1), bare: Boolean(match[1]) }
+}
+
+export function computeReferenceNumbering(content: unknown, options: NumberingOptions = {}): ReferenceNumbering {
+  const index = buildReferenceIndex(content)
+  const headingPattern = options.headingNumbering && HEADING_PATTERNS.has(options.headingNumbering) ? options.headingNumbering : undefined
+  const equationsNumbered = options.equationNumbering !== false
+  const targets: ReferenceTarget[] = []
+  const byId = new Map<string, ReferenceTarget>()
+  const counters: Counters = { image: 0, table: 0, equation: 0 }
+  const headingCounter: number[] = []
+  const citationOrder: string[] = []
+  const citationNumber = new Map<string, number>()
+  let bibliography: Rec | undefined
+
+  const add = (target: ReferenceTarget) => {
+    targets.push(target)
+    byId.set(target.id, target)
+  }
+
+  // Depth-first, document order, with an explicit stack: nesting is untrusted.
+  const stack: unknown[] = []
+  const pushChildren = (node: Rec) => {
+    const caption = node.caption
+    const captionNodes = Array.isArray(caption) ? caption : isRecord(caption) && Array.isArray(caption.children) ? caption.children : []
+    // Table captions render above the table, figure captions below.
+    const ordered: unknown[] = node.type === "table" ? [...captionNodes, ...(Array.isArray(node.children) ? node.children : [])] : [...(Array.isArray(node.children) ? node.children : []), ...captionNodes]
+    for (let at = ordered.length - 1; at >= 0; at -= 1) stack.push(ordered[at])
+  }
+  if (Array.isArray(content)) for (let at = content.length - 1; at >= 0; at -= 1) stack.push(content[at])
+
+  while (stack.length > 0) {
+    const node = stack.pop()
+    if (!isRecord(node) || typeof node.type !== "string") continue
+    if (SKIPPED_TYPES.has(node.type)) continue
+    const type = node.type
+    const id = typeof node.id === "string" ? node.id : undefined
+    const kind = REFERENCE_TARGET_KINDS[type]
+    const referenced = id !== undefined && index.referenced.has(id)
+
+    if (kind === "heading") {
+      const level = Number(type.slice(1))
+      headingCounter.length = Math.min(headingCounter.length, level)
+      while (headingCounter.length < level - 1) headingCounter.push(0)
+      headingCounter[level - 1] = (headingCounter[level - 1] ?? 0) + 1
+      if (id) {
+        const title = plainText(node).trim()
+        const number = headingPattern ? formatHeadingNumber(headingPattern, headingCounter) : undefined
+        add({
+          id, type, kind, detail: title, provisional: false,
+          label: number !== undefined ? `Section ${number}` : `Section “${title || "section"}”`,
+          numberLabel: number ?? (title || "section"),
+        })
+      }
+    } else if (kind === "figure") {
+      const renders = type === "img" ? imageRenders(node) : true
+      if (renders && id) {
+        const numbered = hasCaption(node.caption) || referenced
+        if (numbered) counters.image += 1
+        const number = numbered ? counters.image : counters.image + 1
+        add({ id, type, kind, detail: plainText(node.caption).trim(), provisional: !numbered, label: `Figure ${number}`, numberLabel: String(number) })
+      } else if (renders && (hasCaption(node.caption) || referenced)) {
+        counters.image += 1
+      }
+    } else if (kind === "table") {
+      if (tableRenders(node)) {
+        const numbered = hasCaption(node.caption) || referenced
+        if (numbered) counters.table += 1
+        const number = numbered ? counters.table : counters.table + 1
+        if (id) add({ id, type, kind, detail: plainText(node.caption).trim(), provisional: !numbered, label: `Table ${number}`, numberLabel: String(number) })
+      }
+    } else if (kind === "equation") {
+      const tex = typeof node.texExpression === "string" ? node.texExpression : ""
+      const { tag, bare } = splitTag(tex)
+      const renders = tex.trim() !== "" && (options.isEquationConvertible?.(tex, true) ?? true)
+      if (renders) {
+        let value: string | undefined
+        let provisional = false
+        if (tag !== undefined) {
+          value = bare ? tag : `(${tag})`
+          // \tag replaces the number; with numbering on it also gives the step back.
+          if (!equationsNumbered) counters.equation += 1
+        } else if (equationsNumbered || referenced) {
+          counters.equation += 1
+          value = `(${counters.equation})`
+        } else {
+          value = `(${counters.equation + 1})`
+          provisional = true
+        }
+        if (id) add({ id, type, kind, detail: tex.replace(/\s+/g, " ").trim().slice(0, 80), provisional, label: `Equation ${value}`, numberLabel: value })
+      } else if (id) {
+        add({ id, type, kind, detail: tex.replace(/\s+/g, " ").trim().slice(0, 80), provisional: false })
+      }
+    } else if (type === "bibliography" && !bibliography) {
+      bibliography = node
+    } else if (type === "cite" && index.bibliographyId !== undefined) {
+      const parsed = CITE_NODE_DATA_SCHEMA.safeParse(node)
+      if (parsed.success && parsed.data.keys.every((key) => index.citationKeys.has(key))) {
+        for (const key of parsed.data.keys) {
+          if (!citationNumber.has(key)) {
+            citationOrder.push(key)
+            citationNumber.set(key, citationOrder.length)
+          }
+        }
+      }
+    }
+    pushChildren(node)
+  }
+
+  const parsedBibliography = bibliography ? BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(bibliography) : undefined
+  const entries = new Map<string, BibliographyEntry>(parsedBibliography?.success ? parsedBibliography.data.entries.map((entry) => [entry.key, entry]) : [])
+  const citationStyle: CitationStyle = parsedBibliography?.success ? parsedBibliography.data.style ?? "ieee" : "ieee"
+  const numeric = isNumericCitationStyle(citationStyle)
+  if (citationStyle === "association-for-computing-machinery") {
+    // ACM numbers its alphabetically sorted reference list, not citation order.
+    const sortKey = (key: string) => {
+      const entry = entries.get(key)!
+      return `${(entry.authors ?? entry.editors ?? [entry.title]).map((name) => name.toLowerCase()).join(";")}\u0000${entry.year ?? ""}\u0000${entry.title.toLowerCase()}`
+    }
+    citationOrder.sort((a, b) => sortKey(a) < sortKey(b) ? -1 : sortKey(a) > sortKey(b) ? 1 : 0)
+    citationOrder.forEach((key, position) => citationNumber.set(key, position + 1))
+  }
+
+  return {
+    targets, byId, index, citationStyle, entries, citationOrder,
+    refLabel(node) {
+      const parsed = REF_NODE_DATA_SCHEMA.safeParse(node)
+      if (!parsed.success || !index.referenced.has(parsed.data.target)) return "??"
+      const target = byId.get(parsed.data.target)
+      // A target that lost its label (an equation that falls back) renders ??.
+      const text = parsed.data.form === "number" ? target?.numberLabel : target?.label
+      return text ?? "??"
+    },
+    citeLabel(node) {
+      const parsed = CITE_NODE_DATA_SCHEMA.safeParse(node)
+      if (!parsed.success || index.bibliographyId === undefined || !parsed.data.keys.every((key) => entries.has(key))) return "[?]"
+      const { keys, locator, form } = parsed.data
+      const lastKey = keys[keys.length - 1]
+      const parts = keys.map((key) => ({ entry: entries.get(key)!, number: citationNumber.get(key), ...(locator && key === lastKey ? { locator } : {}) }))
+      if (form === "prose") return formatProseCitation(citationStyle, numeric ? parts : parts.map((part) => ({ entry: part.entry, ...(part.locator ? { locator: part.locator } : {}) })))
+      return numeric
+        ? formatNumericCitation(citationStyle, parts.map((part) => ({ number: part.number ?? 0, ...(part.locator ? { locator: part.locator } : {}) })))
+        : formatAuthorDateCitation(citationStyle, parts.map((part) => ({ entry: part.entry, ...(part.locator ? { locator: part.locator } : {}) })))
+    },
+  }
+}
