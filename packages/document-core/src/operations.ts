@@ -16,6 +16,13 @@ import {
 } from "./extended-operations"
 import { EXTENDED_OPERATION_ARGUMENT_SCHEMAS } from "./extended-operations"
 import {
+  IMPORT_BIBTEX_ARGUMENT_SCHEMA,
+  applyImportBibtex,
+  generateImportBibtex,
+  type ImportBibtexOperation,
+  type NativeOperationDiagnostic,
+} from "./bibliography-operations"
+import {
   indexNativeElements,
   isElementReplacement,
   isStructuralElementType,
@@ -42,12 +49,15 @@ export type NativeDocumentOperation =
   | { type: "setTitle"; title: string }
   | { type: "setPublishing"; publishing: PublishingSettings }
   | { type: "setVariables"; variables: VariableDefinition[] }
+  | ImportBibtexOperation
   | ExtendedNativeDocumentOperation
+
+export type { NativeOperationDiagnostic }
 
 export type NativeDocumentOperationName = NativeDocumentOperation["type"]
 
 export type NativeOperationResult =
-  | { success: true; operation: NativeDocumentOperation }
+  | { success: true; operation: NativeDocumentOperation; diagnostics?: NativeOperationDiagnostic[] }
   | { success: false; error: string }
 
 export type NativeApplyResult =
@@ -55,7 +65,7 @@ export type NativeApplyResult =
   | { success: false; error: string }
 
 export type NativeBatchResult =
-  | { success: true; state: NativeDocumentState; operations: NativeDocumentOperation[] }
+  | { success: true; state: NativeDocumentState; operations: NativeDocumentOperation[]; diagnostics: NativeOperationDiagnostic[] }
   | { success: false; error: string; failedIndex?: number }
 
 const MEDIA_NODE_TYPES = new Set(["img", "video", "audio", "file", "media_embed", "image"])
@@ -70,6 +80,7 @@ const OPERATION_KEYS: Record<NativeDocumentOperationName, readonly string[]> = {
   setTitle: ["title"],
   setPublishing: ["publishing"],
   setVariables: ["variables"],
+  importBibtex: ["bibtex", "bibliographyId", "onConflict"],
   setText: ["nodeId", "path", "text"],
   setTextMarks: ["nodeId", "path", "marks"],
   setElementProperties: ["nodeId", "properties", "unset"],
@@ -117,6 +128,7 @@ const BASE_OPERATION_ARGUMENT_SCHEMAS = {
       }
     }),
   }).strict(),
+  importBibtex: IMPORT_BIBTEX_ARGUMENT_SCHEMA,
 } as const
 
 /** Shared strict argument validation for the pure native operation interpreter and registry. */
@@ -222,6 +234,7 @@ export function generateNativeDocumentOperation(
     const extended = generateExtendedNativeOperation(name, rawArgs, state)
     return extended ?? rejected(`Unsupported document operation: ${name}`)
   }
+  if (name === "importBibtex") return generateImportBibtex(rawArgs, state)
   const parsedArguments = NATIVE_DOCUMENT_OPERATION_ARGUMENT_SCHEMAS[name].safeParse(rawArgs)
   if (!parsedArguments.success) {
     return rejected(parsedArguments.error.issues[0]?.message ?? `Invalid ${name} operation`)
@@ -386,6 +399,7 @@ function nextDocumentState(state: NativeDocumentState, operation: NativeDocument
     case "setTitle": return { ...state, title: operation.title }
     case "setPublishing": return { ...state, publishing: operation.publishing }
     case "setVariables": return { ...state, variables: operation.variables }
+    case "importBibtex": return applyImportBibtex(state, operation)
     default: {
       if (isExtendedNativeOperation(operation)) return applyExtendedNativeOperation(state, operation)
       const content = applyContentOperation(state.content, operation)
@@ -417,6 +431,7 @@ export function applyNativeDocumentOperations(
   if (!initial.success) return { success: false, error: initial.error }
   let working = initial.state
   const parsedOperations: NativeDocumentOperation[] = []
+  const diagnostics: NativeOperationDiagnostic[] = []
   for (let index = 0; index < operations.length; index += 1) {
     const input = operations[index]
     const generated = generateNativeDocumentOperation(input.name, input.args, working)
@@ -425,8 +440,9 @@ export function applyNativeDocumentOperations(
     if (!applied.success) return { success: false, error: applied.error, failedIndex: index }
     working = applied.state
     parsedOperations.push(generated.operation)
+    if (generated.diagnostics) diagnostics.push(...generated.diagnostics)
   }
-  return { success: true, state: working, operations: parsedOperations }
+  return { success: true, state: working, operations: parsedOperations, diagnostics }
 }
 
 export function isNativeDocumentEmpty(content: DocumentContent): boolean {

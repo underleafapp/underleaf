@@ -42,6 +42,51 @@ instead:
 - a second bibliography
 - uncited entries (info)
 
+## Importing BibTeX
+
+Researchers and agents already have `.bib` files, so the bibliography can be
+filled from BibTeX directly instead of from hand-written JSON.
+
+`parseBibtex(source)` (`@underleaf/document-core/bibtex`) is a deterministic,
+dependency-free parser that returns `{ entries, diagnostics }` and never
+throws. The `importBibtex { bibtex, bibliographyId?, onConflict? }` operation,
+`underleaf bibliography import --bibtex refs.bib`, and the bibliography
+block's "Import BibTeX" panel in the editor all use it.
+
+Supported:
+- Types: `@article`, `@inproceedings`/`@conference`, `@book`,
+  `@incollection`/`@inbook` (chapter), `@phdthesis`/`@mastersthesis`
+  (thesis), `@techreport` (report), `@misc`, `@unpublished` (misc), and
+  `@online`/`@electronic`/`@www` (web). Other types import as `misc` with a
+  warning.
+- `@string` macros, `#` concatenation, `@comment` and `@preamble` (ignored),
+  brace and quote delimiters (nested braces), `{}` or `()` entries, bare
+  numbers, and the `jan`…`dec` month macros.
+- Names split on `and` into "Family, Given": "Given Family", "Family, Given",
+  "von Family, Given", suffixes, and `{Corporate Name}` kept whole. `others` is
+  skipped with a warning.
+- LaTeX accents (`\"o`, `\'e`, `\c{c}`, `\v{s}`, `\'\i`, …), `\ss`, `\o`,
+  `\aa`, `\l`, `\&`, `\%`, `\$`, `\_`, `--`, `---`, `\TeX`, `\emph{}`/`\url{}`
+  wrappers, and outer protective braces. Inline `$math$` passes through.
+- Field mapping: `journal`/`booktitle` → `venue`; `school`/`institution`/
+  `organization` → `institution`; `number` → `issue`; `pages` `12--19` →
+  `12-19`; DOIs lose `https://doi.org/` and `doi:`; `url` must be http(s);
+  `urldate` → `accessed`; arXiv `eprint` → `url` when none is given.
+
+Never silent: fields with no mapping come back as one
+`bibtex-unmapped-field` warning per entry, LaTeX the importer cannot convert
+as `bibtex-latex-command`, and values that fail validation (for example ACM
+`58:1--58:38` pages or an `ftp://` URL) as `bibtex-invalid-field`; the entry is
+still imported without that field. Entries that cannot be valid (an invalid
+citation key such as an ACM `10.1145/…` key, or no title) are
+`bibtex-invalid-entry` errors and are skipped, and a syntax error stops
+parsing after the entries before it.
+
+The operation merges into the document's bibliography, or appends one (style
+`ieee`) whose ID is derived from the BibTeX text, so a retried import is
+idempotent. Existing keys are kept unless `onConflict: "replace"`; each
+conflict is a `bibtex-key-conflict` diagnostic on the write result.
+
 ## Where agents see problems
 
 - **Every write:** `document_apply` results carry `diagnostics` with `code`
@@ -115,7 +160,13 @@ document. Today `\newcommand` is the only pinned fallback.
 - `packages/document-export/src/typst/equations.contract.test.ts`: the
   corpus, scope drift, and the validator.
 - `packages/application-core/src/services/operations.test.ts`: reference
-  diagnostics on writes.
+  diagnostics on writes and `importBibtex` create, merge, conflict and
+  diagnostic behavior.
+- `packages/document-core/src/bibtex.test.ts`: a 30-entry corpus of real
+  export shapes (`bibtex-corpus.test-data.ts`) with exact mappings, key
+  round-trips and malformed-input cases.
+- `packages/document-export/src/typst/bibtex.contract.test.ts`: the corpus is
+  cited and compiled with `ieee` and `apa`, and every entry reaches the PDF.
 - `packages/runtime-node/src/render/service.integration.test.ts`: a wide
   equation produces a `typst-layout` warning through the real render
   subprocess.
@@ -123,7 +174,8 @@ document. Today `\newcommand` is the only pinned fallback.
 ## Not done
 
 - **Editor insertion UX.** Ref and cite chips render, and a bibliography can
-  be inserted from the slash menu and edited as JSON. There is no picker for
+  be inserted from the slash menu and edited as JSON or filled from pasted
+  BibTeX. There is no picker for
   inserting a ref or cite yet; agents insert them through operations.
 - **Browser compile path.** It doesn't read layout probes yet.
 - **Validation at write time.** Equation conversion is checked at render,

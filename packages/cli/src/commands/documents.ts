@@ -96,6 +96,28 @@ export const documentCommands: Readonly<Record<string, CliCommandHandler>> = {
     })
     return runtime.operations.apply(envelope, actor, signal)
   },
+  "bibliography import": async ({ runtime, actor, args, signal }) => {
+    const target = parseDocumentTarget(args)
+    const onConflict = flagValue(args, "on-conflict")
+    if (onConflict !== undefined && onConflict !== "skip" && onConflict !== "replace") throw new CliInputError("Option '--on-conflict' must be 'skip' or 'replace'.")
+    const bibtexPath = requiredFlag(args, "bibtex")
+    let bibtex: string
+    try {
+      bibtex = new TextDecoder("utf-8", { fatal: true }).decode(await readBoundedInputFile(bibtexPath, DOCUMENT_POLICY.maxRequestBytes))
+    } catch (error) {
+      if (error instanceof CliInputError) throw error
+      throw new CliInputError(`Input file '${bibtexPath}' must be readable UTF-8 BibTeX.`)
+    }
+    const bibliographyId = flagValue(args, "bibliography-id")
+    const envelope = OPERATION_ENVELOPE_SCHEMA.parse({
+      apiVersion: AGENT_API_VERSION,
+      operationId: operationId(args),
+      target,
+      expectedRevision: parseRevisionExpectation(args, target),
+      operations: [{ name: "importBibtex", args: { bibtex, ...(bibliographyId ? { bibliographyId } : {}), ...(onConflict ? { onConflict } : {}) } }],
+    })
+    return runtime.operations.apply(envelope, actor, signal)
+  },
   "document diff": async ({ runtime, args, signal }) => {
     const target = parseDocumentTarget(args)
     return runtime.history.diff({

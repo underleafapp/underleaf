@@ -16,7 +16,7 @@ import { applyNativeDocumentOperations } from "@underleaf/document-core/operatio
 import { canonicalJson, documentRevision, digest } from "@underleaf/document-core/digest"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import { referenceIssues } from "@underleaf/document-core/references"
-import type { NativeDocumentState } from "@underleaf/document-core/operations"
+import type { NativeDocumentState, NativeOperationDiagnostic } from "@underleaf/document-core/operations"
 import type {
   DocumentRepository,
   OperationActor,
@@ -147,16 +147,22 @@ function stateChanged(before: NativeDocumentState, after: NativeDocumentState): 
 }
 
 /**
- * Broken refs and citations are reported with every write, so an agent
+ * Operation diagnostics (such as BibTeX import problems) and broken refs and citations are reported with every write, so an agent
  * learns about them from the edit itself instead of from a render.
  */
-function documentDiagnostics(content: unknown): Diagnostic[] {
-  return referenceIssues(content).slice(0, 200).map((issue) => ({
+function documentDiagnostics(content: unknown, operationDiagnostics: readonly NativeOperationDiagnostic[] = []): Diagnostic[] {
+  const fromOperations: Diagnostic[] = operationDiagnostics.slice(0, 500).map((diagnostic) => ({
+    code: diagnostic.code,
+    severity: diagnostic.severity,
+    message: diagnostic.message.slice(0, 2000),
+    ...(diagnostic.path ? { path: diagnostic.path } : {}),
+  }))
+  return [...fromOperations, ...referenceIssues(content).slice(0, 200).map((issue) => ({
     code: issue.code,
     severity: issue.severity,
     message: issue.message,
     ...(issue.blockId ? { path: [issue.blockId] } : {}),
-  }))
+  }))]
 }
 
 function preparedSuccess(
@@ -322,7 +328,7 @@ export function createDocumentOperationService(options: DocumentOperationService
     }
     const candidate = UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...validatedDocument.data, ...staged.state, updatedAt })
     if (!candidate.success) return withRequest("DOCUMENT_INVALID", candidate.error.issues[0]?.message ?? "The edited document failed V2 validation.")
-    const diagnostics = documentDiagnostics(candidate.data.content)
+    const diagnostics = documentDiagnostics(candidate.data.content, staged.diagnostics)
 
     let candidateRevision: string
     try {
