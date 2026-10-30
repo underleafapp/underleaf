@@ -5,6 +5,7 @@ import path from "node:path"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import type { BoundedDocumentReadResult } from "@underleaf/contracts/agent/results"
 import { samplePaper } from "@underleaf/document-export/underleaf-md-sample.test-data"
+import { canonicalBlock } from "@underleaf/document-export/underleaf-md-compare"
 import { createNodeRuntime, type NodeRuntime } from "../runtime"
 
 let root: string
@@ -26,7 +27,7 @@ async function readAll(format: "json" | "compact", limit = 100) {
   return await runtime!.documents.read({ target, offset: 0, limit, maxBytes: 2_000_000, format }) as BoundedDocumentReadResult
 }
 
-describe("compact reads through the Node runtime", () => {
+describe("compact reads and Markdown writes through the Node runtime", () => {
   it("measures the sample paper: compact reads are at least 3x smaller than the JSON read the CLI prints", async () => {
     await writeDocument(samplePaper())
     const json = await readAll("json")
@@ -53,5 +54,57 @@ describe("compact reads through the Node runtime", () => {
     expect(second).toMatchObject({ offset: 5, returned: 5, revision: first.revision, fileDigest: first.fileDigest })
     expect(first.markdown).toContain("{#title}")
     expect(first.markdown).not.toBe(second.markdown)
+  })
+
+  it("round-trips the whole paper through a compact read and replaceWithMarkdown", async () => {
+    const original = samplePaper() as Array<{ id: string }>
+    await writeDocument(original)
+    const compact = await readAll("compact")
+    const result = await runtime!.operations.apply({
+      apiVersion: 1, operationId: "rewrite-all", target,
+      expectedRevision: { fileDigest: compact.fileDigest! },
+      operations: [{ name: "replaceWithMarkdown", args: { nodeIds: original.map((node) => node.id), markdown: compact.markdown! } }],
+    }, runtime!.actor)
+    expect(result).toMatchObject({ ok: true })
+    const after = await readAll("json")
+    expect(after.content).toHaveLength(original.length)
+    after.content.forEach((node, index) => {
+      expect((node as { id: string }).id).toBe(original[index]!.id)
+      expect(canonicalBlock(node)).toBe(canonicalBlock(original[index]))
+    })
+  })
+
+  it("inserts Markdown idempotently and reports codec and reference diagnostics on the new blocks", async () => {
+    await writeDocument([{ id: "intro", type: "p", children: [{ text: "Intro" }] }])
+    const read = await readAll("json")
+    const request = {
+      apiVersion: 1 as const, operationId: "insert-md-1", target,
+      expectedRevision: { fileDigest: read.fileDigest! },
+      operations: [{ name: "insertMarkdown", args: { afterId: "intro", markdown: "## Findings {#sec-find}\n\nSee @missing-node and [@nobody] and @sec-find.\n\n```underleaf\n{oops\n```" } }],
+    }
+    const first = await runtime!.operations.apply(request, runtime!.actor)
+    expect(first).toMatchObject({ ok: true, applied: true, changes: { inserted: expect.arrayContaining(["sec-find"]) } })
+    const codes = (first as { diagnostics: Array<{ code: string; path?: string[] }> }).diagnostics
+    expect(codes.map((item) => item.code)).toEqual(expect.arrayContaining(["markdown-fence-invalid", "citation-without-bibliography"]))
+    expect(codes.every((item) => item.path?.length === 1)).toBe(true)
+
+    const generated = (await readAll("json")).content.map((node) => (node as { id: string }).id)
+    expect(generated.slice(0, 2)).toEqual(["intro", "sec-find"])
+    expect(generated.slice(2).every((id) => /^md-[0-9a-f]{8}-\d+$/.test(id))).toBe(true)
+
+    expect(await runtime!.operations.apply(request, runtime!.actor)).toEqual(first)
+    expect((await readAll("json")).content).toHaveLength(generated.length)
+    const reused = await runtime!.operations.apply({ ...request, operations: [{ name: "insertMarkdown", args: { markdown: "Different" } }] }, runtime!.actor)
+    expect(reused).toMatchObject({ ok: false, error: { code: "OPERATION_ID_REUSED" } })
+  })
+
+  it("rejects an {#id} that collides with an existing node", async () => {
+    await writeDocument([{ id: "intro", type: "p", children: [{ text: "Intro" }] }])
+    const read = await readAll("json")
+    const result = await runtime!.operations.apply({
+      apiVersion: 1, operationId: "collide", target, expectedRevision: { fileDigest: read.fileDigest! },
+      operations: [{ name: "insertMarkdown", args: { markdown: "Again {#intro}" } }],
+    }, runtime!.actor)
+    expect(result).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", message: expect.stringContaining("{#intro}"), details: { operationIndex: 0 } } })
   })
 })

@@ -23,6 +23,12 @@ import {
   type NativeOperationDiagnostic,
 } from "./bibliography-operations"
 import {
+  MARKDOWN_OPERATION_ARGUMENT_SCHEMAS,
+  MARKDOWN_OPERATION_KEYS,
+  isMarkdownOperationName,
+  type MarkdownOperationName,
+} from "./markdown-operations"
+import {
   indexNativeElements,
   isElementReplacement,
   isStructuralElementType,
@@ -54,7 +60,7 @@ export type NativeDocumentOperation =
 
 export type { NativeOperationDiagnostic }
 
-export type NativeDocumentOperationName = NativeDocumentOperation["type"]
+export type NativeDocumentOperationName = NativeDocumentOperation["type"] | MarkdownOperationName
 
 export type NativeOperationResult =
   | { success: true; operation: NativeDocumentOperation; diagnostics?: NativeOperationDiagnostic[] }
@@ -70,6 +76,7 @@ export type NativeBatchResult =
 
 const MEDIA_NODE_TYPES = new Set(["img", "video", "audio", "file", "media_embed", "image"])
 const OPERATION_KEYS: Record<NativeDocumentOperationName, readonly string[]> = {
+  ...MARKDOWN_OPERATION_KEYS,
   replaceDocumentState: ["state"],
   insertNodes: ["nodes", "beforeId", "afterId"],
   replaceNode: ["nodeId", "node"],
@@ -135,6 +142,7 @@ const BASE_OPERATION_ARGUMENT_SCHEMAS = {
 export const NATIVE_DOCUMENT_OPERATION_ARGUMENT_SCHEMAS = {
   ...BASE_OPERATION_ARGUMENT_SCHEMAS,
   ...EXTENDED_OPERATION_ARGUMENT_SCHEMAS,
+  ...MARKDOWN_OPERATION_ARGUMENT_SCHEMAS,
 } satisfies Record<NativeDocumentOperationName, z.ZodType>
 
 export const NATIVE_DOCUMENT_OPERATION_NAMES = Object.keys(NATIVE_DOCUMENT_OPERATION_ARGUMENT_SCHEMAS) as NativeDocumentOperationName[]
@@ -230,6 +238,9 @@ export function generateNativeDocumentOperation(
   state: NativeDocumentState,
 ): NativeOperationResult {
   if (!operationName(name)) return rejected(`Unsupported document operation: ${name}`)
+  if (isMarkdownOperationName(name)) {
+    return rejected(`${name} is expanded into native operations before it is applied; this runtime has no Markdown codec`)
+  }
   if (isExtendedNativeOperation({ type: name })) {
     const extended = generateExtendedNativeOperation(name, rawArgs, state)
     return extended ?? rejected(`Unsupported document operation: ${name}`)

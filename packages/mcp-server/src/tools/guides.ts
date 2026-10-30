@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
-import { ACADEMIC_AUTHORING_PROFILE } from "@underleaf/document-core/authoring"
+import { ACADEMIC_AUTHORING_PROFILE, UNDERLEAF_MARKDOWN_GRAMMAR } from "@underleaf/document-core/authoring"
 
 /** Render the academic authoring profile as Markdown. Generated, so it can never drift from the code. */
 export function academicGuide(): string {
@@ -8,7 +8,22 @@ export function academicGuide(): string {
   return [
     "# Academic authoring guide",
     "",
-    "Use these blocks for papers. Each has fixed rendering and static checks.",
+    "## Write Markdown first",
+    "Read with `underleaf_read` action `document_read` and `format: \"compact\"`; write with `underleaf_apply` operations `insertMarkdown {markdown, afterId?}` and `replaceWithMarkdown {nodeIds, markdown}`. Example:",
+    "",
+    "```markdown",
+    "## Results {#sec-results}",
+    "Accuracy rose (see @tab-main and [@smith2020, p. 4]), following the linear model.",
+    "",
+    "$$",
+    "\\hat{y} = Wx + b",
+    "$$ {#eq-linear}",
+    "```",
+    "",
+    ...UNDERLEAF_MARKDOWN_GRAMMAR.map((line) => `- ${line}`),
+    "",
+    "## Blocks",
+    "Use these blocks for papers. Each has fixed rendering and static checks. Hand-built JSON (`insertNodes`) is for anything the Markdown cannot say.",
     "",
     ...blocks.map((block) => `- \`${block.type}\`: ${block.use}`),
     "",
@@ -36,8 +51,9 @@ export function operationsGuide(runtime: UnderleafAgentRuntime): string {
     "",
     "## Workflow",
     "1. `underleaf_read` action `capabilities`, then `operation` or `node_schema` for exact shapes and examples.",
-    "2. `underleaf_read` action `document_read` returns content plus `revision`; paginate with offset/limit.",
+    "2. `underleaf_read` action `document_read` returns content plus `revision`; paginate with offset/limit. `format: \"compact\"` returns Underleaf Markdown with `{#id}` on every block (about 3x smaller than JSON).",
     "3. `underleaf_apply` action `operations` sends `{apiVersion:1, operationId, target, expectedRevision, operations:[{name,args}]}` atomically (all or nothing).",
+    "   Prefer `insertMarkdown` / `replaceWithMarkdown` for prose, math, figures, tables and citations; grammar in `underleaf://guide/academic`.",
     "4. Check `diagnostics` in the result, then `underleaf_render` and `underleaf_read` actions `job_status`/`job_wait` to verify layout.",
     "",
     "## Targets",

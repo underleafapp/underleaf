@@ -11,6 +11,9 @@ import type {
   RepositoryReadOutcome,
 } from "../ports/documents"
 import type { NativeDocumentState } from "@underleaf/document-core/operations"
+import { OPERATION_ENVELOPE_SCHEMA } from "@underleaf/contracts/agent/operations"
+import { digest } from "@underleaf/document-core/digest"
+import type { OperationExpander } from "../ports/markdown"
 import { createBoundedDocumentReader } from "./read"
 import { createDocumentOperationService, deriveDocumentChanges } from "./operations"
 
@@ -365,6 +368,70 @@ describe("document application services", () => {
     const result = await createBoundedDocumentReader(repository).read({ target: localTarget, limit: 1 })
 
     expect(result).toMatchObject({ target: localTarget, revision, fileDigest: `sha256:${"b".repeat(64)}` })
+  })
+
+  describe("Markdown operations", () => {
+    const expandOperations: OperationExpander = (_state, operations, operationId) => {
+      let expansions = 0
+      const expanded: Array<{ name: string; args: Record<string, unknown> }> = []
+      const sourceIndexes: number[] = []
+      operations.forEach((operation, index) => {
+        if (operation.name === "insertMarkdown") {
+          expansions += 1
+          expanded.push({ name: "insertNodes", args: { nodes: [{ id: `md-${operationId}-1`, type: "p", children: [{ text: String(operation.args.markdown) }] }], ...(operation.args.afterId ? { afterId: operation.args.afterId } : {}) } })
+          sourceIndexes.push(index)
+        } else { expanded.push(operation); sourceIndexes.push(index) }
+      })
+      return operations.some((operation) => operation.args.markdown === "fail")
+        ? { ok: false, error: "The Markdown contains no blocks to write.", operationIndex: operations.findIndex((operation) => operation.args.markdown === "fail") }
+        : { ok: true, operations: expanded, diagnostics: expansions ? [{ code: "markdown-test", severity: "info", message: "expanded", path: [`md-${operationId}-1`] }] : [], sourceIndexes }
+    }
+
+    it("expands before the engine runs, reports codec diagnostics, and keeps receipts keyed on the original request", async () => {
+      const repository = await MemoryDocumentRepository.create()
+      const service = createDocumentOperationService({ repository, expandOperations })
+      const envelope = cloudEnvelope("md-op", [{ name: "insertMarkdown", args: { markdown: "Inserted", afterId: "paragraph-1" } }], repository.revision, repository.serverVersion)
+      const result = await service.apply(envelope, ACTOR)
+
+      expect(result).toMatchObject({ ok: true, applied: true, changes: { inserted: ["md-md-op-1"] }, diagnostics: [{ code: "markdown-test", path: ["md-md-op-1"] }] })
+      expect(repository.document.content.map((node) => node.id)).toEqual(["paragraph-1", "md-md-op-1"])
+      expect(repository.receipts.get("md-op")?.requestHash).toBe(await digest(OPERATION_ENVELOPE_SCHEMA.parse(envelope)))
+
+      const retry = await service.apply(envelope, ACTOR)
+      expect(retry).toEqual(result)
+      expect(repository.commits).toBe(1)
+      const reused = await service.apply({ ...envelope, operations: [{ name: "insertMarkdown", args: { markdown: "Different" } }] }, ACTOR)
+      expect(reused).toMatchObject({ ok: false, error: { code: "OPERATION_ID_REUSED" } })
+    })
+
+    it("reports conversion errors with the failing operation index and never commits", async () => {
+      const repository = await MemoryDocumentRepository.create()
+      const service = createDocumentOperationService({ repository, expandOperations })
+      const result = await service.apply(cloudEnvelope("md-fail", [
+        { name: "setTitle", args: { title: "T" } },
+        { name: "insertMarkdown", args: { markdown: "fail" } },
+      ], repository.revision, repository.serverVersion), ACTOR)
+
+      expect(result).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", details: { operationIndex: 1 } } })
+      expect(repository.commits).toBe(0)
+    })
+
+    it("maps native failures after expansion back to the original operation index", async () => {
+      const repository = await MemoryDocumentRepository.create()
+      const service = createDocumentOperationService({ repository, expandOperations })
+      const result = await service.apply(cloudEnvelope("md-index", [
+        { name: "insertMarkdown", args: { markdown: "A" } },
+        { name: "removeNodes", args: { nodeIds: ["missing"] } },
+      ], repository.revision, repository.serverVersion), ACTOR)
+
+      expect(result).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", details: { operationIndex: 1 } } })
+    })
+
+    it("declines Markdown operations when the runtime has no codec", async () => {
+      const repository = await MemoryDocumentRepository.create()
+      const result = await createDocumentOperationService({ repository }).apply(cloudEnvelope("md-none", [{ name: "insertMarkdown", args: { markdown: "x" } }], repository.revision, repository.serverVersion), ACTOR)
+      expect(result).toMatchObject({ ok: false, error: { code: "CAPABILITY_UNAVAILABLE" } })
+    })
   })
 
   describe("compact reads", () => {

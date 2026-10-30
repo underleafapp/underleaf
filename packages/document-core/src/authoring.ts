@@ -23,9 +23,27 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
   ],
   avoid: ["callout", "toggle", "barchart", "column_group", "drawing", "video", "audio", "media_embed", "file", "date"],
   guidance: [
+    "Write sections as Underleaf Markdown with insertMarkdown / replaceWithMarkdown (read them back with document_read format compact); the grammar is in underleaf://guide/academic.",
     "Never write numbers for figures, tables, equations, sections or citations by hand; use ref and cite so numbering stays correct.",
     "Ref targets are node IDs. Only headings, equations, figures (img, mermaid, drawing) and tables can be referenced.",
     "Every operation result lists broken refs and unknown citation keys in diagnostics; fix those before rendering.",
     "After rendering, diagnostics with code typst-layout or severity error identify the block to fix; an empty list means the layout is sound.",
   ],
 })
+
+/**
+ * The Underleaf Markdown dialect in one place, rendered into the MCP guides
+ * and the docs. Agents read it with `document_read` `format: "compact"` and
+ * write it with `insertMarkdown` / `replaceWithMarkdown`; the web editor
+ * accepts the same grammar on paste.
+ */
+export const UNDERLEAF_MARKDOWN_GRAMMAR = Object.freeze([
+  "GFM: headings, emphasis, links, bulleted/numbered/task lists, tables, quotes, `---`, code fences, footnotes `[^n]`.",
+  "Math: inline `$x^2$`; display `$$` … `$$ {#eq-id}` (LaTeX, `\\tag{}` allowed).",
+  "Figure: `![caption](url) {#fig-id}`. Table: a `Table: caption {#tab-id}` line, then the GFM table.",
+  "Block IDs: a trailing `{#id}` names a heading, paragraph, list item, image, equation, table or code block (on the `$$` closing line, or alone on the line after an image). `document_read` compact output carries one on every block. Reusing a replaced block's `{#id}` keeps references to it valid; an ID already used elsewhere in the document is rejected.",
+  "Citations: `[@key]`, `[@key, p. 4]`, `[@a; @b]`, `@{odd;key}` for keys that are not plain `[A-Za-z0-9_:.-]` tokens; `[@a]{.prose}` for prose form. A bare `@id` is a cross-reference when `id` is a node ID (including one defined in the same Markdown), otherwise a prose citation. `-@id` renders the number only.",
+  "Bibliography: a ```bibtex fence creates or merges into the single bibliography (existing keys win); problems come back as diagnostics.",
+  "Everything else (callout, mermaid, drawing, toggle, columns, toc, pagebreak, charts, styled text): a ```underleaf fence holding one JSON node, exactly as `document_read` prints it.",
+  "Missing IDs are generated from the operationId, so retries are idempotent. Unknown citation keys, refs to missing IDs, malformed fences and BibTeX problems return as diagnostics on the new blocks.",
+] as const)

@@ -481,6 +481,45 @@ describe("unified cloud API against real SQLite transactions", () => {
     expect(await visibleRead.json()).toMatchObject({ _version: 2 })
   })
 
+  it("expands Markdown operations on the cloud route with deterministic IDs, idempotent replay and ID collision errors", async () => {
+    const { sqlite, db } = createD1()
+    addUser(sqlite)
+    const { bucket, objects } = makeBucket()
+    const env = makeEnv(db, bucket)
+    const document = makeDocument()
+    const objectKey = "drafts/user-1/doc-1/draft.json"
+    objects.set(objectKey, JSON.stringify(document))
+    sqlite.prepare(`INSERT INTO drafts (id,user_id,title,updated_at,created_at,version,node_count,document_version,object_key)
+      VALUES ('doc-1','user-1',?,1,1,1,1,2,?)`).run(document.title, objectKey)
+    const token = await addAgentGrant(sqlite, "user-1", ["documents:read", "documents:write"], "markdown")
+    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
+    const target = { kind: "cloud", profile: "personal", documentId: "doc-1" }
+    const revision = await documentRevision(document)
+    const post = (body: unknown) => app.request("/api/agent/documents/doc-1/operations", { method: "POST", headers, body: JSON.stringify(body) }, env)
+
+    const envelope = {
+      apiVersion: 1, operationId: "markdown-insert-1", target, expectedRevision: { revision, serverVersion: 1 },
+      operations: [{ name: "insertMarkdown", args: { afterId: "paragraph-1", markdown: "## Findings {#sec-findings}\n\nSee [@nobody] and @sec-findings.\n\n$$\nx^2\n$$ {#eq-square}" } }],
+    }
+    const first = await (await post(envelope)).json() as { ok: boolean; revision: string; changes: { inserted: string[] }; diagnostics: Array<{ code: string; path?: string[] }> }
+    expect(first).toMatchObject({ ok: true, serverVersion: 2, changes: { inserted: expect.arrayContaining(["sec-findings", "eq-square"]) } })
+    expect(first.diagnostics.map((item) => item.code)).toContain("citation-without-bibliography")
+    const stored = JSON.parse(objects.get(sqlite.prepare("SELECT object_key FROM drafts WHERE id='doc-1'").get()!.object_key as string)!) as { content: Array<{ id: string }> }
+    expect(stored.content.map((node) => node.id).slice(0, 2)).toEqual(["paragraph-1", "sec-findings"])
+    expect(stored.content.slice(2).every((node) => /^md-[0-9a-f]{8}-\d+$/.test(node.id) || node.id === "eq-square")).toBe(true)
+
+    expect(await (await post(envelope)).json()).toEqual(first)
+    expect(sqlite.prepare("SELECT COUNT(*) AS count FROM document_operation_receipts").get()).toMatchObject({ count: 1 })
+    const reused = await (await post({ ...envelope, operations: [{ name: "insertMarkdown", args: { markdown: "Other" } }] })).json()
+    expect(reused).toMatchObject({ ok: false, error: { code: "OPERATION_ID_REUSED" } })
+
+    const collision = await (await post({
+      ...envelope, operationId: "markdown-insert-2", expectedRevision: { revision: first.revision, serverVersion: 2 },
+      operations: [{ name: "insertMarkdown", args: { markdown: "Again {#sec-findings}" } }],
+    })).json()
+    expect(collision).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", message: expect.stringContaining("{#sec-findings}") } })
+  })
+
   it("keeps local connection names separate from the server collection through authenticated adapters", async () => {
     const { sqlite, db } = createD1()
     addUser(sqlite)

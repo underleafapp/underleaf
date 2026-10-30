@@ -92,6 +92,34 @@ export const documentCommands: Readonly<Record<string, CliCommandHandler>> = {
     limit: numericFlag(args, "limit", 20, { min: 1, max: 100 }),
     maxBytes: numericFlag(args, "max-bytes", 250_000, { min: 1024, max: 2_000_000 }),
   }, signal),
+  "document write": async ({ runtime, actor, args, signal }) => {
+    const target = parseDocumentTarget(args)
+    const markdownPath = requiredFlag(args, "markdown")
+    let markdown: string
+    try {
+      markdown = new TextDecoder("utf-8", { fatal: true }).decode(await readBoundedInputFile(markdownPath, DOCUMENT_POLICY.maxRequestBytes))
+    } catch (error) {
+      if (error instanceof CliInputError) throw error
+      throw new CliInputError(`Input file '${markdownPath}' must be readable UTF-8 Markdown.`)
+    }
+    const after = flagValue(args, "after")
+    const before = flagValue(args, "before")
+    const replace = flagValue(args, "replace")
+    if ([after, before, replace].filter((value) => value !== undefined).length > 1) throw new CliInputError("Choose at most one of '--after', '--before' and '--replace'.")
+    const nodeIds = replace === undefined ? [] : replace.split(",").map((id) => id.trim()).filter(Boolean)
+    if (replace !== undefined && !nodeIds.length) throw new CliInputError("Option '--replace' needs a comma-separated list of node IDs.")
+    const operation = replace !== undefined
+      ? { name: "replaceWithMarkdown", args: { nodeIds, markdown } }
+      : { name: "insertMarkdown", args: { markdown, ...(after ? { afterId: after } : {}), ...(before ? { beforeId: before } : {}) } }
+    const envelope = OPERATION_ENVELOPE_SCHEMA.parse({
+      apiVersion: AGENT_API_VERSION,
+      operationId: operationId(args),
+      target,
+      expectedRevision: parseRevisionExpectation(args, target),
+      operations: [operation],
+    })
+    return runtime.operations.apply(envelope, actor, signal)
+  },
   "document apply": async ({ runtime, actor, args, signal }) => {
     const target = parseDocumentTarget(args)
     const operations = await readJsonInput(requiredFlag(args, "operations"), DOCUMENT_POLICY.maxRequestBytes)

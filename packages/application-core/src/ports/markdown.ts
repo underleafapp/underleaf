@@ -1,3 +1,6 @@
+import type { NativeDocumentState, NativeOperationDiagnostic } from "@underleaf/document-core/operations"
+import type { NativeOperationRequest } from "@underleaf/contracts/agent/operations"
+
 type MaybePromise<T> = T | Promise<T>
 
 /** One top-level block of Underleaf Markdown. */
@@ -11,3 +14,20 @@ export interface CompactBlock {
 export interface CompactReadRenderer {
   render(nodes: readonly unknown[], context: { documentIds: ReadonlySet<string> }): MaybePromise<readonly CompactBlock[]>
 }
+
+export type ExpandedOperations =
+  | { ok: true; operations: NativeOperationRequest[]; diagnostics: NativeOperationDiagnostic[]; sourceIndexes: number[] }
+  | { ok: false; error: string; operationIndex: number }
+
+/**
+ * Expands operations that need the Markdown codec (`insertMarkdown`,
+ * `replaceWithMarkdown`) into native operations before the pure engine runs.
+ * Generated IDs must derive from `operationId` so retries are idempotent.
+ */
+export type OperationExpander = (
+  state: NativeDocumentState,
+  operations: readonly NativeOperationRequest[],
+  operationId: string,
+) => MaybePromise<ExpandedOperations>
+
+export const MARKDOWN_OPERATION_NAMES: ReadonlySet<string> = new Set(["insertMarkdown", "replaceWithMarkdown"])

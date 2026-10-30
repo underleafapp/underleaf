@@ -87,6 +87,119 @@ The operation merges into the document's bibliography, or appends one (style
 idempotent. Existing keys are kept unless `onConflict: "replace"`; each
 conflict is a `bibtex-key-conflict` diagnostic on the write result.
 
+## Underleaf Markdown
+
+Agents write and read academic documents in a compact Markdown dialect
+instead of Plate JSON. Storage is unchanged: the persisted format stays V2
+JSON, and Markdown is only an I/O codec at the edges. One parser
+(`packages/document-export/src/underleaf-md-*.ts`, entry
+`underleaf-markdown.ts`) serves three callers: the `insertMarkdown` and
+`replaceWithMarkdown` operations, the web editor's paste handler, and the
+reverse direction (`document read` compact).
+
+| Surface | How |
+|---|---|
+| Read | MCP `underleaf_read` `document_read` with `format: "compact"`, CLI `underleaf document read --format compact`. Same pagination (by blocks), `revision`, `serverVersion` and `fileDigest` as the JSON read; the Markdown comes back beside that metadata, with `{#id}` on every block. |
+| Write | Operations `insertMarkdown { markdown, afterId?, beforeId? }` and `replaceWithMarkdown { nodeIds, markdown }`; CLI `underleaf document write --target … --markdown file.md [--after ID \| --before ID \| --replace ID,ID…]`. |
+| Web | Pasting the same Markdown into the editor yields the same blocks. A pasted ```` ```bibtex ```` fence merges into the document's existing bibliography. |
+
+### Grammar
+
+- **GFM:** headings, paragraphs, `**strong**`, `*emphasis*`, `~~strike~~`,
+  `` `code` ``, links, bulleted, numbered and task lists (four spaces per
+  nesting level), code fences, GFM tables (column alignment kept), quotes,
+  `---`, footnotes `[^n]` / `[^n]: text`.
+- **Math:** `$x^2$` is an inline equation. `$$` … `$$` is a display equation
+  and may span lines (`\tag{}` is kept in the LaTeX). `$$x$$` on one line is
+  accepted too.
+- **Figures:** `![caption](url)`. **Tables:** a pandoc-style caption line
+  `Table: caption {#tab-id}` directly before the table.
+- **Block IDs:** a trailing `{#id}` sets the node's stable ID on a heading,
+  paragraph, list item, quote, footnote definition, code fence (`` ```ts {#id} ``)
+  and table caption line. For equations it goes on the closing `$$ {#id}` line
+  (or alone on the next line); for images after the image or alone on the
+  next line; for a rule on the next line. Blocks without one get generated IDs.
+  Only top-level node IDs are addressable; nested ones (table cells, code
+  lines, quote paragraphs) are regenerated on every parse.
+- **Citations:** `[@key]`, `[@key, p. 4]` (locator), `[@a; @b]` (several keys),
+  `@{weird;key}` for keys that are not plain `[A-Za-z0-9_:.-]` tokens (it
+  works inside brackets too), `[@a; @b]{.prose}` for prose form with a locator
+  or several keys. A **bare `@key`** outside brackets is a cross-reference
+  (`ref`) when `key` is a node ID in the resulting document, including an ID
+  defined in the same Markdown; otherwise it is a prose citation (`cite` with
+  form `prose`). `-@id` is a reference that renders the number only. `@` inside
+  code, math, URLs, e-mail addresses or after a backslash is never touched.
+- **Bibliography:** a ```` ```bibtex ```` fence creates the single bibliography
+  or merges into it with `parseBibtex` + `mergeBibliographyEntries` semantics
+  (existing keys win). The info string may carry `{#id}`, `style=apa` and
+  `title="References"`. Problems come back as `bibtex-*` diagnostics.
+- **Everything else** (callout, mermaid, drawing, toggle, columns, toc, page
+  break, charts, styled marks such as colour or font, media with extra
+  settings, a table without a header row, anything with extra properties):
+  a fence holding one JSON node, written exactly as `document_read` prints it:
+
+  ````
+  ```underleaf
+  {"id":"note-1","type":"callout","children":[{"type":"p","children":[{"text":"Careful"}]}]}
+  ```
+  ````
+
+  The existing `<underleaf-* data-underleaf="…">` tags are still accepted on
+  paste.
+
+### Round-trip guarantee
+
+`serialize` is self-verifying: every block is written as Markdown, the whole
+page is parsed back, and any block that does not come back identical (apart
+from nested IDs, implied list numbering and unchecked task state) is written
+as an `underleaf` fence instead. So `V2 → compact → V2` preserves every
+block, every top-level ID and every nested node by value, and the output is
+deterministic. Pasting is more conservative than agent writes about one
+thing: in the editor a bare `@alice` stays text unless `alice` is a known
+bibliography key or node ID, so pasted prose with @-mentions is not turned
+into citations.
+
+### Writing with operations
+
+`insertMarkdown` and `replaceWithMarkdown` are expanded into the native
+`insertNodes`, `removeNodes` and `importBibtex` operations before the pure
+operation engine runs (the application layer has an injected
+`expandOperations` port; `runtime-node` and the Cloudflare operations route
+wire it). The receipt and the idempotency hash are those of the original
+request.
+
+- Generated IDs are `md-<fingerprint of operationId>-<n>`, so a retried
+  operation writes byte-identical nodes.
+- A `{#id}` already used elsewhere in the document is an `INVALID_INPUT`
+  error that names the ID. `replaceWithMarkdown` may reuse the IDs of the
+  nodes it replaces (that keeps references to them valid). `nodeIds` must be
+  a contiguous run of top-level nodes.
+- Conversion problems return as diagnostics on the new block IDs: unknown
+  citation keys, `@ids` that are not nodes and not in the bibliography
+  (`citation-unknown-key`), malformed `underleaf` fences
+  (`markdown-fence-invalid`, the fence is kept as a code block),
+  `markdown-duplicate-id`, `markdown-orphan-id`, and every BibTeX diagnostic.
+
+### Measured size
+
+The sample paper in the tests (`underleaf-md-sample.test-data.ts`): 28 blocks
+including 5 headings, 9 paragraphs with marks and inline math, 5 list items,
+3 display equations (one with `\tag`), a figure, a captioned table, a code
+block, a quote, a footnote, 7 citations, 8 cross-references and a 5-entry
+bibliography, with web-editor style UUID IDs. `packages/runtime-node/src/markdown/markdown.integration.test.ts`
+reads it through the real runtime:
+
+| Read | JSON | Compact | Ratio |
+|---|---|---|---|
+| CLI default output (indented JSON) | 21,360 chars | 4,565 chars | 4.7x |
+| MCP text content (minified JSON) | 10,846 chars | 4,486 chars | 2.4x |
+
+The compact figure includes the same revision, digest and settings metadata
+as the JSON read. The ratio against minified JSON is smaller than 3x here
+because prose, BibTeX and one UUID per block cost the same in both formats;
+documents with more structure and less prose (lists, tables, inline nodes)
+gain more.
+
 ## Where agents see problems
 
 - **Every write:** `document_apply` results carry `diagnostics` with `code`
@@ -167,6 +280,13 @@ document. Today `\newcommand` is the only pinned fallback.
   round-trips and malformed-input cases.
 - `packages/document-export/src/typst/bibtex.contract.test.ts`: the corpus is
   cited and compiled with `ieee` and `apa`, and every entry reaches the PDF.
+- `packages/document-export/src/underleaf-markdown.test.ts`,
+  `underleaf-markdown.adversarial.test.ts`: grammar, escapes, fences, the
+  sample paper round trip, and hostile input.
+- `src/editor/export/underleaf-markdown-parity.test.ts`: the same Markdown
+  through web paste and through `insertMarkdown` yields identical content.
+- `packages/runtime-node/src/markdown/markdown.integration.test.ts`: compact
+  reads, writes, idempotent retries, ID collisions and the size measurement.
 - `packages/runtime-node/src/render/service.integration.test.ts`: a wide
   equation produces a `typst-layout` warning through the real render
   subprocess.

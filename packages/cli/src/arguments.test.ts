@@ -10,8 +10,11 @@ describe("CLI command grammar", () => {
     ])).toThrow("Option '--operationid' is not supported by 'document apply'.")
   })
 
-  it("accepts the compact read grammar", () => {
+  it("accepts the document write and compact read grammar", () => {
+    const write = parseArguments(["document", "write", "--target", "file:/tmp/draft.underleaf", "--markdown", "s.md", "--after", "a", "--file-digest", "a".repeat(64), "--operation-id", "op-1"])
+    expect(write.command).toEqual(["document", "write"])
     expect(parseArguments(["document", "read", "--target", "file:/tmp/draft.underleaf", "--format", "compact"]).flags.get("format")).toBe("compact")
+    expect(() => parseArguments(["document", "write", "--operations", "x.json"])).toThrow("Option '--operations' is not supported by 'document write'.")
   })
 
   it("accepts the bibliography import grammar with revision requirements", () => {
