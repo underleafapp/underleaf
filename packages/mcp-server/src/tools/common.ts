@@ -63,8 +63,23 @@ export function registerMcpTool<Schema extends z.ZodType>(
   return registered
 }
 
+/** A compact read returns its metadata as JSON and the Markdown as a second, unescaped text block. */
+function compactReadResult(safe: unknown): CallToolResult | null {
+  if (!safe || typeof safe !== "object" || Array.isArray(safe)) return null
+  const { markdown, content: _content, ...metadata } = safe as Record<string, unknown>
+  if ((safe as { format?: unknown }).format !== "compact" || typeof markdown !== "string") return null
+  const json = JSON.stringify(metadata)
+  if (new TextEncoder().encode(json).byteLength + new TextEncoder().encode(markdown).byteLength > MAX_STRUCTURED_RESULT_BYTES) return errorResult(new McpResultTooLargeError())
+  return {
+    content: [{ type: "text" as const, text: json }, { type: "text" as const, text: markdown }],
+    structuredContent: asStructuredContent(metadata),
+  }
+}
+
 function successResult(value: unknown): CallToolResult {
   const safe = sanitize(value)
+  const compact = compactReadResult(safe)
+  if (compact) return compact
   const json = JSON.stringify(safe)
   if (new TextEncoder().encode(json).byteLength > MAX_STRUCTURED_RESULT_BYTES) {
     return errorResult(new McpResultTooLargeError())

@@ -33,6 +33,8 @@ export const DOCUMENT_READ_REQUEST_SCHEMA = z.object({
   offset: z.number().int().min(0).max(1_000_000).default(0),
   limit: z.number().int().min(1).max(MAX_DOCUMENT_READ_ITEMS).default(20),
   maxBytes: z.number().int().min(1_024).max(MAX_DOCUMENT_READ_BYTES).default(250_000),
+  /** "compact" returns Underleaf Markdown (with `{#id}` on every block) instead of Plate JSON. */
+  format: z.enum(["json", "compact"]).default("json"),
 }).strict()
 
 export type DocumentReadRequest = z.input<typeof DOCUMENT_READ_REQUEST_SCHEMA>

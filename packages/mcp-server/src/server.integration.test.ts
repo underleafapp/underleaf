@@ -12,6 +12,37 @@ import { createUnderleafMcpServer } from "./server"
 import { createArtifactResultStore, disposeArtifactResultStore, storeArtifactResult } from "./live-bridge/artifact-store.mjs"
 
 describe("Underleaf MCP server protocol integration", () => {
+  it("returns compact reads as metadata JSON plus an unescaped Markdown block", async () => {
+    const server = new McpServer({ name: "underleaf-compact", version: "1.0.0" })
+    const client = new Client({ name: "underleaf-compact-client", version: "1.0.0" })
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
+    const read = vi.fn(async (request: unknown) => ({
+      apiVersion: AGENT_API_VERSION, target: { kind: "local", path: "/p/a.underleaf" }, documentId: "d", revision: "sha256:r", fileDigest: "digest",
+      title: "T", publishing: {}, variables: [], content: [], format: (request as { format: string }).format, markdown: "# Title {#t}\n\nA \\frac{1}{2} \"quote\" {#p}",
+      offset: 0, returned: 2, total: 2, truncated: false,
+    }))
+    const runtime = { actor: { source: "internal" }, documents: { read } } as unknown as UnderleafAgentRuntime
+    registerUnderleafTools(server, runtime, process.cwd())
+    try {
+      await server.connect(serverTransport)
+      await client.connect(clientTransport)
+      const result = await client.callTool({ name: "underleaf_read", arguments: { action: "document_read", target: { kind: "local", path: "/p/a.underleaf" }, format: "compact" } })
+      expect(read).toHaveBeenCalledWith(expect.objectContaining({ format: "compact" }), expect.anything())
+      const blocks = result.content as Array<{ type: string; text: string }>
+      expect(blocks).toHaveLength(2)
+      expect(JSON.parse(blocks[0]!.text)).toMatchObject({ format: "compact", revision: "sha256:r", fileDigest: "digest", returned: 2 })
+      expect(JSON.parse(blocks[0]!.text)).not.toHaveProperty("markdown")
+      expect(blocks[1]!.text).toBe('# Title {#t}\n\nA \\frac{1}{2} "quote" {#p}')
+      expect(result.structuredContent).toMatchObject({ format: "compact", revision: "sha256:r" })
+      expect(result.structuredContent).not.toHaveProperty("markdown")
+      await client.callTool({ name: "underleaf_read", arguments: { action: "document_read", target: { kind: "local", path: "/p/a.underleaf" } } })
+      expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ format: "json" }), expect.anything())
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+
   it("registers domain tools and dispatches a validated operation through the official SDK", async () => {
     const server = new McpServer({ name: "underleaf-test", version: "1.0.0" })
     const client = new Client({ name: "underleaf-test-client", version: "1.0.0" })

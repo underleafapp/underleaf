@@ -1,0 +1,57 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
+import type { BoundedDocumentReadResult } from "@underleaf/contracts/agent/results"
+import { samplePaper } from "@underleaf/document-export/underleaf-md-sample.test-data"
+import { createNodeRuntime, type NodeRuntime } from "../runtime"
+
+let root: string
+let runtime: NodeRuntime | undefined
+const target = { kind: "local" as const, path: "paper.underleaf" }
+
+async function writeDocument(content: unknown[]) {
+  const document = UNDERLEAF_DOCUMENT_SCHEMA.parse({ version: 2, schemaRevision: 2, id: "paper", title: "Scaling Residual Attention Networks", content, publishing: { margin: "normal" }, variables: [], createdAt: "2026-10-11", updatedAt: "2026-10-11" })
+  await writeFile(path.join(root, "paper.underleaf"), JSON.stringify(document))
+}
+
+beforeEach(async () => {
+  root = await mkdtemp(path.join(tmpdir(), "underleaf-markdown-"))
+  runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state") })
+})
+afterEach(async () => { await runtime?.close(); runtime = undefined; await rm(root, { recursive: true, force: true }) })
+
+async function readAll(format: "json" | "compact", limit = 100) {
+  return await runtime!.documents.read({ target, offset: 0, limit, maxBytes: 2_000_000, format }) as BoundedDocumentReadResult
+}
+
+describe("compact reads through the Node runtime", () => {
+  it("measures the sample paper: compact reads are at least 3x smaller than the JSON read the CLI prints", async () => {
+    await writeDocument(samplePaper())
+    const json = await readAll("json")
+    const compact = await readAll("compact")
+    expect(compact).toMatchObject({ format: "compact", content: [], returned: json.returned, total: json.total, revision: json.revision, fileDigest: json.fileDigest, truncated: false })
+
+    const { markdown, content: _content, ...metadata } = compact
+    const mcpJson = JSON.stringify(json).length
+    const mcpCompact = JSON.stringify(metadata).length + (markdown ?? "").length
+    const cliJson = JSON.stringify(json, null, 2).length
+    const cliCompact = JSON.stringify(metadata, null, 2).length + 2 + (markdown ?? "").length
+    console.log(`sample paper (${json.total} blocks): JSON read ${mcpJson} chars (${cliJson} pretty) vs compact ${mcpCompact} chars (${cliCompact} with pretty metadata) => ${(mcpJson / mcpCompact).toFixed(2)}x MCP, ${(cliJson / cliCompact).toFixed(2)}x CLI`)
+    // `underleaf document read` prints indented JSON by default; MCP returns it minified. Prose and
+    // BibTeX are as long in Markdown as in JSON, so the minified ratio is lower than the indented one.
+    expect(cliJson / cliCompact).toBeGreaterThanOrEqual(3)
+    expect(mcpJson / mcpCompact).toBeGreaterThanOrEqual(2.3)
+  })
+
+  it("paginates compact reads by blocks with the same revision and digest semantics", async () => {
+    await writeDocument(samplePaper())
+    const first = await runtime!.documents.read({ target, offset: 0, limit: 5, format: "compact" }) as BoundedDocumentReadResult
+    expect(first).toMatchObject({ returned: 5, truncated: true, nextOffset: 5 })
+    const second = await runtime!.documents.read({ target, offset: 5, limit: 5, format: "compact", expectedRevision: first.revision }) as BoundedDocumentReadResult
+    expect(second).toMatchObject({ offset: 5, returned: 5, revision: first.revision, fileDigest: first.fileDigest })
+    expect(first.markdown).toContain("{#title}")
+    expect(first.markdown).not.toBe(second.markdown)
+  })
+})

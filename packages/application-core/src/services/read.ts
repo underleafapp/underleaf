@@ -9,7 +9,26 @@ import { AGENT_API_VERSION } from "@underleaf/contracts/agent/operations"
 import { canonicalJson, documentRevision } from "@underleaf/document-core/digest"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import type { DocumentRepository } from "../ports/documents"
+import type { CompactReadRenderer } from "../ports/markdown"
 import { ApplicationServiceError, normalizeAdapterError } from "./errors"
+
+export interface BoundedDocumentReaderOptions {
+  /** Enables `format: "compact"` reads. */
+  compact?: CompactReadRenderer
+}
+
+function collectIds(nodes: readonly unknown[]): Set<string> {
+  const ids = new Set<string>()
+  const pending: unknown[] = [...nodes]
+  while (pending.length) {
+    const node = pending.pop()
+    if (!node || typeof node !== "object") continue
+    const record = node as { id?: unknown; children?: unknown }
+    if (typeof record.id === "string") ids.add(record.id)
+    if (Array.isArray(record.children)) pending.push(...record.children)
+  }
+  return ids
+}
 
 export interface BoundedDocumentReader {
   read(request: unknown, signal?: AbortSignal): Promise<BoundedDocumentReadResult>
@@ -24,7 +43,7 @@ function targetMatches(request: DocumentReadRequest["target"], actual: DocumentR
 }
 
 /** A bounded, revision-checked view over the canonical V2 document. */
-export function createBoundedDocumentReader(repository: DocumentRepository): BoundedDocumentReader {
+export function createBoundedDocumentReader(repository: DocumentRepository, options: BoundedDocumentReaderOptions = {}): BoundedDocumentReader {
   return {
     async read(rawRequest, signal) {
       const parsed = DOCUMENT_READ_REQUEST_SCHEMA.safeParse(rawRequest)
@@ -68,10 +87,17 @@ export function createBoundedDocumentReader(repository: DocumentRepository): Bou
       const total = document.data.content.length
       const start = request.offset
       const stop = Math.min(total, start + request.limit)
+      const compact = request.format === "compact"
+      if (compact && !options.compact) {
+        throw new ApplicationServiceError("CAPABILITY_UNAVAILABLE", "This runtime has no Markdown codec; read with format json.")
+      }
       const content: unknown[] = []
-      let itemTooLarge = false
-      const makeResult = (items: unknown[], tooLarge: boolean): BoundedDocumentReadResult => {
-        const nextOffset = start + items.length
+      const blocks = compact
+        ? await options.compact!.render(document.data.content.slice(start, stop), { documentIds: collectIds(document.data.content) })
+        : []
+      const markdownOf = (count: number) => blocks.slice(0, count).map((block, index) => (index === 0 ? "" : block.joinPrevious) + block.markdown).join("")
+      const makeResult = (items: unknown[], count: number, tooLarge: boolean): BoundedDocumentReadResult => {
+        const nextOffset = start + count
         const truncated = nextOffset < total
         return {
           apiVersion: AGENT_API_VERSION,
@@ -84,8 +110,9 @@ export function createBoundedDocumentReader(repository: DocumentRepository): Bou
           publishing: document.data.publishing,
           variables: document.data.variables,
           content: items,
+          ...(compact ? { format: "compact" as const, markdown: markdownOf(count) } : {}),
           offset: start,
-          returned: items.length,
+          returned: count,
           total,
           truncated,
           ...(truncated ? { nextOffset } : {}),
@@ -93,21 +120,29 @@ export function createBoundedDocumentReader(repository: DocumentRepository): Bou
         }
       }
 
-      for (let index = start; index < stop; index += 1) {
-        const node = document.data.content[index]
-        if (!node) break
-        const detachedNode = JSON.parse(canonicalJson(node)) as unknown
-        const candidate = makeResult([...content, detachedNode], false)
+      let itemTooLarge = false
+      let count = 0
+      const available = compact ? blocks.length : stop - start
+      for (let index = 0; index < available; index += 1) {
+        let detachedNode: unknown = undefined
+        if (!compact) {
+          const node = document.data.content[start + index]
+          if (!node) break
+          detachedNode = JSON.parse(canonicalJson(node)) as unknown
+        }
+        const candidate = makeResult(compact ? [] : [...content, detachedNode], index + 1, false)
         if (byteLength(JSON.stringify(candidate)) > request.maxBytes) {
           itemTooLarge = true
           break
         }
-        content.push(detachedNode)
+        if (!compact) content.push(detachedNode)
+        count = index + 1
       }
-      let result = makeResult(content, itemTooLarge)
-      while (content.length > 0 && byteLength(JSON.stringify(result)) > request.maxBytes) {
+      let result = makeResult(content, count, itemTooLarge)
+      while (count > 0 && byteLength(JSON.stringify(result)) > request.maxBytes) {
+        count -= 1
         content.pop()
-        result = makeResult(content, true)
+        result = makeResult(content, count, true)
       }
       if (byteLength(JSON.stringify(result)) > request.maxBytes) {
         throw new ApplicationServiceError("INVALID_INPUT", "maxBytes is too small for the selected target metadata; increase the read budget.")

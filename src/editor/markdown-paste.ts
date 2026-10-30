@@ -7,6 +7,8 @@ import { collectNodeIds, nodeType, uniqueNodeId } from "./document/node-utils"
 import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "./markdown-paste-heuristics"
 
 import { captureEditorTarget } from "./selection-target"
+import { preprocessMarkdown } from "@underleaf/document-export/underleaf-md-preprocess"
+import { citationKeysOf, hasBibliography, mergeBibtexIntoEditor } from "./markdown-paste-bibtex"
 
 const SOURCE_NODE_PATTERN = /(?:code|equation|math|mermaid|drawing|source)/i
 
@@ -308,8 +310,11 @@ export async function handleMarkdownPaste(
     insertLiteral(editor, text, preferredSelection)
     return true
   }
-  const isStructuredMarkdown = !!explicitMarkdown || claimPlainText || isClearlyStructuredMarkdown(markdown)
-  const hasUnsafeSyntax = hasUnsafeMarkdownPasteSyntax(markdown)
+  // Underleaf-only syntax ({#id}, @{key}, ```bibtex) is rewritten into plain
+  // Markdown first, so the safety heuristics judge what the parser will see.
+  const prepared = preprocessMarkdown(markdown)
+  const isStructuredMarkdown = !!explicitMarkdown || claimPlainText || prepared.fences.length > 0 || isClearlyStructuredMarkdown(prepared.source)
+  const hasUnsafeSyntax = hasUnsafeMarkdownPasteSyntax(prepared.source)
   if (!isStructuredMarkdown || hasUnsafeSyntax) {
     // Plate's native Markdown/MDX recovery can truncate malformed JSX-like
     // source (for example C headers) and can reinterpret raw HTML. Once rich
@@ -332,9 +337,16 @@ export async function handleMarkdownPaste(
   const tracked = options.target ?? captureEditorTarget(editor)
   try {
     let nodes: Value | null = null
+    let bibtexImports: string[] = []
     try {
       const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
-      nodes = PlateMarkdownCodec.deserializeFragment(markdown, collectNodeIds(editor.children), { explicit: !!explicitMarkdown || claimPlainText })
+      const pasted = PlateMarkdownCodec.pasteMarkdown(markdown, collectNodeIds(editor.children), {
+        explicit: !!explicitMarkdown || claimPlainText,
+        citationKeys: citationKeysOf(editor.children),
+        hasBibliography: hasBibliography(editor.children),
+      })
+      nodes = pasted?.nodes ?? null
+      bibtexImports = pasted?.bibtexImports ?? []
       if (nodes && draftId) {
         // Use the same asset materializer as .md imports. Failure is non-fatal:
         // the parsed document is still inserted with its original image URL so
@@ -346,7 +358,7 @@ export async function handleMarkdownPaste(
       insertLiteral(editor, text, tracked.resolve())
       return true
     }
-    if (!nodes || nodes.length === 0) {
+    if (!nodes || (nodes.length === 0 && bibtexImports.length === 0)) {
       if (tracked.hadSelection && !tracked.resolve()) return true
       insertLiteral(editor, text, tracked.resolve())
       return true
@@ -357,7 +369,8 @@ export async function handleMarkdownPaste(
       // materialization can take long enough for the caret to move; using the
       // later selection would insert the original paste into an unrelated block.
       if (tracked.hadSelection && !tracked.resolve()) return true
-      insertNodesAtSelection(editor, nodes, tracked.resolve())
+      if (nodes.length > 0) insertNodesAtSelection(editor, nodes, tracked.resolve())
+      mergeBibtexIntoEditor(editor, bibtexImports)
       return true
     } catch {
       // The clipboard has already been intercepted, so preserve the original

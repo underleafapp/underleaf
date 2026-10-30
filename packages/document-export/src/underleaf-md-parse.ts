@@ -1,0 +1,363 @@
+import type { AnyPluginConfig, Value } from "platejs"
+import { mergeBibliographyEntries, parseBibtex } from "@underleaf/document-core/bibtex"
+import {
+  CITATION_STYLES,
+  CITE_NODE_DATA_SCHEMA,
+  type BibliographyEntry,
+} from "@underleaf/document-core/references"
+import { CONTENT_SCHEMA, findTreeBoundsIssue } from "@underleaf/document-core/schema"
+import { deserializeMarkdown } from "./markdown"
+import { preprocessMarkdown, type CapturedFence, type CitationToken, type Preprocessed } from "./underleaf-md-preprocess"
+import {
+  CITE_CLOSE,
+  CITE_OPEN,
+  FENCE_CLOSE,
+  FENCE_OPEN,
+  ID_CLOSE,
+  ID_OPEN,
+  UUID_V4,
+  collectElementIds,
+  isRecord,
+  type Json,
+  type MarkdownDiagnostic,
+} from "./underleaf-md-shared"
+
+export interface UnderleafParseContext {
+  /** Every element ID already in the destination document. */
+  existingIds?: Iterable<string>
+  /** Bibliography keys of the destination document. */
+  citationKeys?: Iterable<string>
+  /** Whether the destination document already has a bibliography block. */
+  hasBibliography?: boolean
+  /** Source of generated IDs; defaults to random UUIDs. */
+  idFactory?: () => string
+  /** A bare `@key` becomes a citation only when the key is known (used for paste). */
+  knownBareCitationsOnly?: boolean
+  /** What to do with `{#id}`s already used in the document. */
+  onIdConflict?: "report" | "regenerate"
+}
+
+export interface UnderleafParseResult {
+  content: Value
+  diagnostics: MarkdownDiagnostic[]
+  /** BibTeX texts that must merge into the destination's existing bibliography. */
+  bibtexImports: string[]
+  /** Explicit IDs that collide with existingIds (only with onIdConflict "report"). */
+  idConflicts: string[]
+}
+
+interface Entry {
+  node: Json
+  /** Explicit `{#id}`, when the Markdown declared one. */
+  id?: string
+  diagnostics: MarkdownDiagnostic[]
+}
+
+const TOKEN_PATTERN = new RegExp(`${CITE_OPEN}(\\d+)${CITE_CLOSE}|[ \\t]*${ID_OPEN}([^${ID_CLOSE}]*)${ID_CLOSE}`, "g")
+const ONLY_ID = new RegExp(`^\\s*${ID_OPEN}([^${ID_CLOSE}]*)${ID_CLOSE}\\s*$`)
+const ONLY_FENCE = new RegExp(`^\\s*${FENCE_OPEN}(\\d+)${FENCE_CLOSE}\\s*$`)
+const marksKey = (leaf: Json) => JSON.stringify(Object.entries(leaf).filter(([key]) => key !== "text").sort())
+
+function textLeaf(text: string, like?: Json): Json {
+  if (!like) return { text }
+  const { text: _text, ...marks } = like
+  return { ...marks, text }
+}
+
+interface Resolver {
+  ids: string[]
+  knownIds: ReadonlySet<string>
+  citationKeys: ReadonlySet<string>
+  knownOnly: boolean
+  tokens: readonly CitationToken[]
+  diagnostics: MarkdownDiagnostic[]
+}
+
+function citationNode(token: CitationToken, resolver: Resolver): Json | string {
+  if (token.kind === "bare") {
+    if (resolver.knownIds.has(token.key)) return { type: "ref", target: token.key, ...(token.number ? { form: "number" } : {}), children: [{ text: "" }] }
+    if (resolver.knownOnly && !resolver.citationKeys.has(token.key)) return `${token.number ? "-" : ""}@${token.key}`
+    return { type: "cite", keys: [token.key], form: token.number ? "normal" : "prose", children: [{ text: "" }] }
+  }
+  const candidate = { type: "cite", keys: token.keys, ...(token.locator === undefined ? {} : { locator: token.locator }), ...(token.prose ? { form: "prose" } : {}), children: [{ text: "" }] }
+  if (CITE_NODE_DATA_SCHEMA.safeParse(candidate).success) return candidate
+  resolver.diagnostics.push({ code: "markdown-citation-invalid", severity: "warning", message: `The citation [${token.keys.map((key) => `@${key}`).join("; ")}] has an invalid key or locator and was kept as text.` })
+  return `[${token.keys.map((key) => `@${key}`).join("; ")}${token.locator ? `, ${token.locator}` : ""}]`
+}
+
+/** Merge adjacent text leaves with identical marks (Plate splits at breaks and expressions). */
+function mergeLeaves(children: unknown[]): unknown[] {
+  const result: unknown[] = []
+  for (const child of children) {
+    const last = result[result.length - 1]
+    if (isRecord(child) && typeof child.text === "string" && isRecord(last) && typeof last.text === "string" && marksKey(child) === marksKey(last)) {
+      result[result.length - 1] = { ...last, text: last.text + child.text }
+    } else result.push(child)
+  }
+  return result
+}
+
+const OPAQUE_TYPES = new Set(["code_block", "code_line", "inline_equation", "equation"])
+
+function resolveChildren(children: unknown[], resolver: Resolver): unknown[] {
+  const merged = mergeLeaves(children)
+  const result: unknown[] = []
+  for (const child of merged) {
+    if (!isRecord(child)) { result.push(child); continue }
+    if (typeof child.text === "string") {
+      if (child.code === true || !/[]/.test(child.text)) { result.push(child); continue }
+      let cursor = 0
+      TOKEN_PATTERN.lastIndex = 0
+      for (let match = TOKEN_PATTERN.exec(child.text); match; match = TOKEN_PATTERN.exec(child.text)) {
+        if (match.index > cursor) result.push(textLeaf(child.text.slice(cursor, match.index), child))
+        cursor = match.index + match[0].length
+        if (match[1] !== undefined) {
+          const token = resolver.tokens[Number(match[1])]
+          const node = token ? citationNode(token, resolver) : ""
+          result.push(typeof node === "string" ? textLeaf(node, child) : node)
+        } else resolver.ids.push(match[2]!)
+      }
+      if (cursor < child.text.length) result.push(textLeaf(child.text.slice(cursor), child))
+      continue
+    }
+    if (typeof child.type === "string" && !OPAQUE_TYPES.has(child.type) && Array.isArray(child.children)) {
+      result.push({ ...child, children: resolveChildren(child.children, resolver) })
+    } else result.push(child)
+  }
+  // Plate keeps a text leaf on both sides of every inline element.
+  const padded: unknown[] = []
+  for (const [index, child] of result.entries()) {
+    const inline = isRecord(child) && typeof child.type === "string" && child.text === undefined && (child.type === "cite" || child.type === "ref")
+    const previous = result[index - 1]
+    if (inline && (index === 0 || !isRecord(previous) || previous.text === undefined)) padded.push({ text: "" })
+    padded.push(child)
+    if (inline && index === result.length - 1) padded.push({ text: "" })
+  }
+  return padded.length ? padded : [{ text: "" }]
+}
+
+function stripGeneratedIds(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripGeneratedIds)
+  if (!isRecord(value)) return value
+  const { id, ...rest } = value
+  const next: Json = typeof id === "string" && !UUID_V4.test(id) ? { ...rest, id } : rest
+  if (Array.isArray(rest.children)) next.children = rest.children.map(stripGeneratedIds)
+  return next
+}
+
+function plainText(value: unknown): string {
+  if (Array.isArray(value)) return value.map(plainText).join("")
+  if (!isRecord(value)) return ""
+  if (typeof value.text === "string") return value.text
+  return Array.isArray(value.children) ? plainText(value.children) : ""
+}
+
+function underleafFence(fence: CapturedFence, diagnostics: MarkdownDiagnostic[]): Json[] {
+  const reject = (message: string): Json[] => {
+    diagnostics.push({ code: "markdown-fence-invalid", severity: "error", message })
+    return [{ type: "code_block", lang: "json", children: fence.body.split("\n").map((line) => ({ type: "code_line", children: [{ text: line }] })) }]
+  }
+  let parsed: unknown
+  try { parsed = JSON.parse(fence.body) } catch (error) {
+    return reject(`The underleaf fence is not valid JSON (${error instanceof Error ? error.message : "parse error"}); it was kept as a code block.`)
+  }
+  const nodes = Array.isArray(parsed) ? parsed : [parsed]
+  if (!nodes.length || !nodes.every((node) => isRecord(node) && typeof node.type === "string" && Array.isArray(node.children))) {
+    return reject("The underleaf fence must contain a node object with a type and children (or an array of them); it was kept as a code block.")
+  }
+  const bounds = findTreeBoundsIssue(nodes)
+  if (bounds) return reject(`The underleaf fence is too large: ${bounds.message}.`)
+  return nodes as Json[]
+}
+
+interface BibliographyState { entry?: Entry; entries: BibliographyEntry[] }
+
+function bibtexFence(fence: CapturedFence, context: UnderleafParseContext, state: BibliographyState, imports: string[]): Entry | null {
+  if (context.hasBibliography) { imports.push(fence.body); return null }
+  const parsed = parseBibtex(fence.body)
+  const diagnostics: MarkdownDiagnostic[] = parsed.diagnostics.map((item) => ({
+    code: item.code, severity: item.severity, message: `${item.key ? `${item.key}: ` : ""}${item.message}`,
+  }))
+  const merge = mergeBibliographyEntries(state.entries, parsed.entries, "skip")
+  for (const key of merge.skipped) diagnostics.push({ code: "bibtex-key-conflict", severity: "warning", message: `${key}: kept the earlier bibliography entry and skipped the later one.` })
+  const incoming = parsed.entries.filter((entry) => !merge.skipped.includes(entry.key))
+  if (state.entry) {
+    state.entries.push(...incoming)
+    state.entry.node.entries = state.entries
+    state.entry.diagnostics.push(...diagnostics)
+    return null
+  }
+  if (!incoming.length) {
+    const first = parsed.diagnostics.find((item) => item.severity === "error")
+    return { node: { type: "code_block", lang: "bibtex", children: fence.body.split("\n").map((line) => ({ type: "code_line", children: [{ text: line }] })) }, diagnostics: [...diagnostics, { code: "bibtex-no-entries", severity: "error", message: `The bibtex fence contains no importable entries${first ? `: ${first.message}` : "."}` }] }
+  }
+  state.entries.push(...incoming)
+  const id = /\{#([^\s{}\\]+)\}/.exec(fence.info)?.[1]
+  const style = /\bstyle=([a-z-]+)/.exec(fence.info)?.[1]
+  let title: string | undefined
+  const titleMatch = /\btitle=("(?:[^"\\]|\\.)*")/.exec(fence.info)
+  if (titleMatch) { try { const decoded: unknown = JSON.parse(titleMatch[1]!); if (typeof decoded === "string") title = decoded } catch { /* ignored title */ } }
+  const node: Json = {
+    type: "bibliography",
+    style: (CITATION_STYLES as readonly string[]).includes(style ?? "") ? style : "ieee",
+    ...(title === undefined ? {} : { title }),
+    entries: state.entries,
+    children: [{ text: "" }],
+  }
+  const entry: Entry = { node, ...(id ? { id } : {}), diagnostics }
+  state.entry = entry
+  return entry
+}
+
+function idFromMeta(node: Json): string | undefined {
+  if (node.type !== "code_block" || typeof node.meta !== "string") return undefined
+  const match = /(?:^|\s)\{#([^\s{}\\]+)\}\s*$/.exec(node.meta)
+  if (!match) return undefined
+  const rest = node.meta.slice(0, match.index).trim()
+  if (rest) node.meta = rest
+  else delete node.meta
+  return match[1]
+}
+
+function classify(raw: Json[], pre: Preprocessed, resolver: Resolver, context: UnderleafParseContext, imports: string[]): Entry[] {
+  const entries: Entry[] = []
+  const bibliography: BibliographyState = { entries: [] }
+  for (const original of raw) {
+    const children = Array.isArray(original.children) ? original.children : []
+    const sole = original.type === "p" && children.length === 1 && isRecord(children[0]) && typeof children[0].text === "string" ? children[0].text : undefined
+    const fenceMatch = sole === undefined ? null : ONLY_FENCE.exec(sole)
+    if (fenceMatch) {
+      const fence = pre.fences[Number(fenceMatch[1])]!
+      if (fence.kind === "bibtex") {
+        const entry = bibtexFence(fence, context, bibliography, imports)
+        if (entry) entries.push(entry)
+      } else {
+        const diagnostics: MarkdownDiagnostic[] = []
+        const nodes = underleafFence(fence, diagnostics)
+        nodes.forEach((node, index) => entries.push({ node, ...(typeof node.id === "string" ? { id: node.id } : {}), diagnostics: index === 0 ? diagnostics : [] }))
+      }
+      continue
+    }
+    const idOnly = sole === undefined ? null : ONLY_ID.exec(sole)
+    if (idOnly) {
+      const previous = entries[entries.length - 1]
+      if (previous) previous.id = idOnly[1]
+      else entries.push({ node: { type: "p", children: [{ text: "" }] }, diagnostics: [{ code: "markdown-orphan-id", severity: "warning", message: `{#${idOnly[1]}} has no block before it to name.` }] })
+      continue
+    }
+    resolver.ids = []
+    const node: Json = { ...original, children: resolveChildren(children, resolver) }
+    const metaId = idFromMeta(node)
+    if (metaId) resolver.ids.push(metaId)
+    if (node.type === "img" && node.preview === node.url) delete node.preview
+    entries.push({ node, ...(resolver.ids.length ? { id: resolver.ids[resolver.ids.length - 1] } : {}), diagnostics: [] })
+  }
+  return entries
+}
+
+/** `Table: caption {#id}` before a table names and captions it. */
+function mergeTableCaptions(entries: Entry[]): Entry[] {
+  const result: Entry[] = []
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index]!
+    const next = entries[index + 1]
+    const text = entry.node.type === "p" && entry.node.listStyleType === undefined ? plainText(entry.node.children) : ""
+    if (next?.node.type === "table" && /^Table:/.test(text)) {
+      const caption = text.replace(/^Table:\s*/, "").trim()
+      const table: Entry = { ...next, node: { ...next.node } }
+      if (caption) table.node.caption = [{ text: caption }]
+      else delete table.node.caption
+      if (entry.id && !next.id) table.id = entry.id
+      table.diagnostics = [...entry.diagnostics, ...next.diagnostics]
+      result.push(table)
+      index += 1
+      continue
+    }
+    result.push(entry)
+  }
+  return result
+}
+
+/** Keep claimed explicit IDs, give every other element a fresh one, in document order. */
+function assignIds(node: unknown, used: Set<string>, claimed: Set<string>, factory: () => string): unknown {
+  if (Array.isArray(node)) return node.map((child) => assignIds(child, used, claimed, factory))
+  if (!isRecord(node) || typeof node.type !== "string" || !Array.isArray(node.children)) return node
+  let id = typeof node.id === "string" && node.id ? node.id : undefined
+  if (id && claimed.has(id)) claimed.delete(id)
+  else {
+    // A factory may repeat itself (or be mocked), so disambiguate instead of looping.
+    const base = factory()
+    id = base
+    for (let suffix = 1; used.has(id); suffix += 1) id = `${base}-${suffix}`
+  }
+  used.add(id!)
+  return { ...node, id, children: node.children.map((child) => assignIds(child, used, claimed, factory)) }
+}
+
+/**
+ * Underleaf Markdown → V2 content. The one parser shared by web paste and the
+ * agent `insertMarkdown` / `replaceWithMarkdown` operations.
+ */
+export function parseUnderleafMarkdown(markdown: string, plugins: readonly AnyPluginConfig[], context: UnderleafParseContext = {}): UnderleafParseResult {
+  const pre = preprocessMarkdown(markdown)
+  const diagnostics: MarkdownDiagnostic[] = []
+  const bibtexImports: string[] = []
+  if (!pre.source.trim()) return { content: [] as unknown as Value, diagnostics, bibtexImports, idConflicts: [] }
+
+  const existing = new Set(context.existingIds ?? [])
+  const keys = new Set(context.citationKeys ?? [])
+  for (const fence of pre.fences) if (fence.kind === "bibtex") for (const entry of parseBibtex(fence.body).entries) keys.add(entry.key)
+  const resolver: Resolver = {
+    ids: [], knownIds: new Set([...existing, ...pre.declaredIds]), citationKeys: keys,
+    knownOnly: context.knownBareCitationsOnly === true, tokens: pre.citations, diagnostics,
+  }
+
+  const raw = stripGeneratedIds(deserializeMarkdown(pre.source, plugins)) as Json[]
+  const entries = mergeTableCaptions(classify(raw, pre, resolver, context, bibtexImports))
+
+  const used = new Set(existing)
+  const conflicts: string[] = []
+  const seen = new Set<string>()
+  const regenerate = context.onIdConflict === "regenerate"
+  const factory = context.idFactory ?? (() => crypto.randomUUID())
+  for (const entry of entries) {
+    const explicit = entry.id ?? (typeof entry.node.id === "string" ? entry.node.id : undefined)
+    delete entry.node.id
+    if (!explicit) continue
+    const nested = [...collectElementIds(entry.node)]
+    const taken = [explicit, ...nested].find((id) => existing.has(id))
+    if (taken !== undefined) {
+      if (!regenerate) conflicts.push(taken)
+      else { entry.node = stripGeneratedIdsDeep(entry.node) as Json; continue }
+    }
+    if (seen.has(explicit)) {
+      entry.diagnostics.push({ code: "markdown-duplicate-id", severity: "error", message: `{#${explicit}} is used by more than one block; later blocks were given new IDs.` })
+      continue
+    }
+    seen.add(explicit)
+    entry.node.id = explicit
+  }
+  const claimed = new Set<string>()
+  for (const entry of entries) for (const id of collectElementIds(entry.node)) claimed.add(id)
+  for (const id of claimed) used.add(id)
+  const content: Json[] = []
+  for (const entry of entries) {
+    const node = assignIds(entry.node, used, claimed, factory) as Json
+    content.push(node)
+    const path = typeof node.id === "string" ? [node.id] : undefined
+    for (const item of entry.diagnostics) diagnostics.push(path ? { ...item, path } : item)
+  }
+  const validated = CONTENT_SCHEMA.safeParse(content)
+  if (!validated.success && !conflicts.length) {
+    diagnostics.push({ code: "markdown-invalid-content", severity: "error", message: validated.error.issues[0]?.message ?? "The converted Markdown is not valid document content." })
+  }
+  return { content: content as unknown as Value, diagnostics, bibtexImports, idConflicts: [...new Set(conflicts)] }
+}
+
+function stripGeneratedIdsDeep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripGeneratedIdsDeep)
+  if (!isRecord(value)) return value
+  const { id: _id, ...rest } = value
+  return Array.isArray(rest.children) ? { ...rest, children: rest.children.map(stripGeneratedIdsDeep) } : rest
+}
+

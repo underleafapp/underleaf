@@ -93,7 +93,20 @@ function errorShape(error: unknown): { code: AgentErrorCode; message: string; re
   return { code: "INTERNAL", message: error instanceof Error ? error.message : "The command failed unexpectedly.", retryable: false }
 }
 
+/** Compact reads print their metadata as JSON, then the Markdown as plain text. */
+function compactReadText(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const { markdown, content: _content, ...metadata } = value as Record<string, unknown>
+  if ((value as { format?: unknown }).format !== "compact" || typeof markdown !== "string") return null
+  return `${JSON.stringify(metadata, null, 2)}\n\n${markdown}`
+}
+
 function writeResult(io: CliIO, json: boolean, value: unknown): void {
+  const compact = json ? null : compactReadText(value)
+  if (compact !== null) {
+    io.writeStdout(`${compact}\n`)
+    return
+  }
   const safe = redactBinary(value)
   const text = JSON.stringify(safe, null, json ? undefined : 2)
   io.writeStdout(`${text ?? "null"}\n`)

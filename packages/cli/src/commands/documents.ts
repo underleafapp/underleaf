@@ -5,6 +5,12 @@ import type { CliCommandHandler } from "../context"
 import { CliInputError, flagBoolean, flagValue, numericFlag, requiredFlag } from "../arguments"
 import { operationId, parseDocumentTarget, parseRevisionExpectation, readBoundedInputFile, readJsonInput } from "../helpers"
 
+function readFormat(args: Parameters<CliCommandHandler>[0]["args"]): "json" | "compact" {
+  const format = flagValue(args, "format")
+  if (format === undefined || format === "json" || format === "compact") return format ?? "json"
+  throw new CliInputError("Option '--format' for reads must be 'json' or 'compact'.")
+}
+
 export const documentCommands: Readonly<Record<string, CliCommandHandler>> = {
   "documents list": async ({ runtime, actor, args, signal }) => {
     const profile = flagValue(args, "profile")
@@ -20,6 +26,7 @@ export const documentCommands: Readonly<Record<string, CliCommandHandler>> = {
   },
   "documents get": async ({ runtime, args, signal }) => runtime.documents.read({
     target: parseDocumentTarget(args),
+    format: readFormat(args),
     offset: numericFlag(args, "offset", 0, { min: 0, max: 1_000_000 }),
     limit: numericFlag(args, "limit", 20, { min: 1, max: 100 }),
     maxBytes: numericFlag(args, "max-bytes", 250_000, { min: 1024, max: 2_000_000 }),
@@ -80,6 +87,7 @@ export const documentCommands: Readonly<Record<string, CliCommandHandler>> = {
   },
   "document read": async ({ runtime, args, signal }) => runtime.documents.read({
     target: parseDocumentTarget(args),
+    format: readFormat(args),
     offset: numericFlag(args, "offset", 0, { min: 0, max: 1_000_000 }),
     limit: numericFlag(args, "limit", 20, { min: 1, max: 100 }),
     maxBytes: numericFlag(args, "max-bytes", 250_000, { min: 1024, max: 2_000_000 }),

@@ -57,13 +57,13 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
           service.documents.create({ scope, operationId: operationId ?? randomUUID(), ...(document ? { document } : { title }) }, actor, signal),
       }),
       read: action({
-        schema: z.object({ ...TARGET, expectedRevision: z.string().max(1000).optional(), ...PAGE }).strict(),
+        schema: z.object({ ...TARGET, expectedRevision: z.string().max(1000).optional(), ...PAGE, format: z.enum(["json", "compact"]).default("json") }).strict(),
         readOnly: true,
-        note: "paged content, publishing and variables",
-        run: ({ target, expectedRevision, offset, limit, maxBytes }, { runtime: service }, signal) => service.documents.read({
+        note: "paged blocks as Plate JSON or format=compact Underleaf Markdown with {#id} per block",
+        run: ({ target, expectedRevision, offset, limit, maxBytes, format }, { runtime: service }, signal) => service.documents.read({
           target,
           ...(expectedRevision === undefined ? {} : { expectedRevision }),
-          offset, limit, maxBytes,
+          offset, limit, maxBytes, format,
         }, signal),
       }),
       link: action({

@@ -1,0 +1,240 @@
+import { describe, expect, it } from "vitest"
+import { canonicalBlock } from "./underleaf-md-compare"
+import { SAMPLE_BIBLIOGRAPHY, samplePaper } from "./underleaf-md-sample.test-data"
+import { underleafMarkdown as codec } from "./headless-underleaf-markdown"
+import { collectElementIds } from "./underleaf-md-shared"
+
+type Node = Record<string, unknown>
+const parse = (markdown: string, context = {}) => codec.parse(markdown, context)
+const nodes = (markdown: string, context = {}) => parse(markdown, context).content as unknown as Node[]
+const text = (value: string, marks: Record<string, unknown> = {}) => ({ text: value, ...marks })
+const para = (id: string, ...children: unknown[]) => ({ id, type: "p", children })
+const counterFactory = () => { let n = 0; return () => `gen-${++n}` }
+
+function expectRoundTrip(content: unknown[], expectFenced = 0) {
+  const blocks = codec.serializeBlocks(content)
+  expect(blocks.filter((block) => block.fenced)).toHaveLength(expectFenced)
+  const markdown = codec.serialize(content)
+  const back = codec.parse(markdown).content as unknown[]
+  expect(back).toHaveLength(content.length)
+  content.forEach((node, index) => {
+    expect(canonicalBlock(back[index])).toBe(canonicalBlock(node))
+    expect((back[index] as Node).id).toBe((node as Node).id)
+  })
+  expect(codec.serialize(content)).toBe(markdown)
+  return markdown
+}
+
+describe("Underleaf Markdown grammar", () => {
+  it("assigns stable IDs from {#id} on headings, math, images, tables, code and hr", () => {
+    const content = nodes([
+      "# Title {#title}",
+      "Intro paragraph {#p1}",
+      "$$\nE = mc^2 \\tag{1}\n$$ {#eq-1}",
+      "$$\na+b\n$$\n{#eq-2}",
+      "$$c+d$$ {#eq-3}",
+      "![A caption](https://x.test/a.png) {#fig-1}",
+      "![Next](https://x.test/b.png)\n{#fig-2}",
+      "Table: Results {#tab-1}\n\n| a | b |\n|---|:-:|\n| 1 | 2 |",
+      "```ts {#code-1}\nlet x = 1\n```",
+      "---\n{#rule}",
+      "- one {#li-1}\n- two {#li-2}\n    - deep {#li-3}",
+      "1. first {#n1}\n2. second {#n2}",
+      "- [x] done {#t1}\n- [ ] open {#t2}",
+      "> quoted {#q}",
+      "Note[^a].\n\n[^a]: The note. {#fn}",
+    ].join("\n\n"))
+    expect(content.map((node) => node.id)).toEqual([
+      "title", "p1", "eq-1", "eq-2", "eq-3", "fig-1", "fig-2", "tab-1", "code-1", "rule",
+      "li-1", "li-2", "li-3", "n1", "n2", "t1", "t2", "q", expect.any(String), "fn",
+    ])
+    expect(content[2]).toMatchObject({ type: "equation", texExpression: "E = mc^2 \\tag{1}" })
+    expect(content[4]).toMatchObject({ type: "equation", texExpression: "c+d" })
+    expect(content[5]).toMatchObject({ type: "img", url: "https://x.test/a.png", caption: [{ text: "A caption" }] })
+    expect(content[5]).not.toHaveProperty("preview")
+    expect(content[7]).toMatchObject({ type: "table", caption: [{ text: "Results" }] })
+    expect(content[8]).toMatchObject({ type: "code_block", lang: "ts" })
+    expect(content[8]).not.toHaveProperty("meta")
+    expect(content[12]).toMatchObject({ listStyleType: "disc", indent: 2 })
+    expect(content[15]).toMatchObject({ listStyleType: "todo", checked: true })
+    expect(collectElementIds(content).size).toBeGreaterThan(content.length)
+  })
+
+  it("parses citations, locators, multi-key, braced keys and cross references", () => {
+    const [paragraph] = nodes("See [@a], [@b, p. 4], [@c; @d], [@{x;y/z}], @e and @sec-intro, -@sec-intro plus [@f]{.prose}.\n\n## Intro {#sec-intro}")
+    const kinds = (paragraph!.children as Node[]).filter((child) => child.type)
+    expect(kinds.map((child) => {
+      const { id: _id, children: _children, ...rest } = child
+      return rest
+    })).toEqual([
+      { type: "cite", keys: ["a"] },
+      { type: "cite", keys: ["b"], locator: "p. 4" },
+      { type: "cite", keys: ["c", "d"] },
+      { type: "cite", keys: ["x;y/z"] },
+      { type: "cite", keys: ["e"], form: "prose" },
+      { type: "ref", target: "sec-intro" },
+      { type: "ref", target: "sec-intro", form: "number" },
+      { type: "cite", keys: ["f"], form: "prose" },
+    ])
+  })
+
+  it("resolves bare @key against IDs of the destination document too", () => {
+    const [paragraph] = nodes("Compare @fig-old and @fig-new.\n\n![n](http://x/y.png) {#fig-new}", { existingIds: ["fig-old"] })
+    expect((paragraph!.children as Node[]).filter((child) => child.type).map((child) => child.type)).toEqual(["ref", "ref"])
+  })
+
+  it("leaves @ inside code, URLs, emails and escapes alone", () => {
+    const [paragraph] = nodes("Mail me@example.com, see https://x.test/@user, `@code`, \\@literal and ![alt @x](http://y/z.png)")
+    const value = JSON.stringify(paragraph)
+    expect(value).not.toContain('"type":"cite"')
+    expect(value).toContain("me@example.com")
+    expect(value).toContain("@user")
+    expect(value).toContain("@literal")
+  })
+
+  it("only treats unknown bare @key as a citation when pasting with known keys", () => {
+    const text = (markdown: string) => JSON.stringify(nodes(markdown, { knownBareCitationsOnly: true, citationKeys: ["known"] }))
+    expect(text("Thanks @alice and @known.")).toContain('"keys":["known"]')
+    expect(text("Thanks @alice and @known.")).toContain("@alice")
+  })
+
+  it("turns bibtex fences into the bibliography and merges into an existing one", () => {
+    const markdown = "Intro.\n\n```bibtex {#refs} style=apa\n@article{a2020, author={Doe, Jane}, title={One}, journal={J}, year={2020}}\n```\n\n```bibtex\n@article{a2020, title={Dup}}\n@book{b2021, title={Two}, author={Roe, Rich}, year={2021}}\n```"
+    const result = parse(markdown)
+    const bibliography = result.content.find((node) => (node as Node).type === "bibliography") as Node
+    expect(bibliography).toMatchObject({ id: "refs", style: "apa" })
+    expect((bibliography.entries as Node[]).map((entry) => entry.key)).toEqual(["a2020", "b2021"])
+    expect(result.diagnostics.some((item) => item.code === "bibtex-key-conflict")).toBe(true)
+    const merged = parse("```bibtex\n@article{z, title={Z}}\n```", { hasBibliography: true })
+    expect(merged.content).toHaveLength(0)
+    expect(merged.bibtexImports).toHaveLength(1)
+  })
+
+  it("accepts underleaf fences and reports malformed ones", () => {
+    const callout = { id: "call-1", type: "callout", icon: "💡", children: [{ id: "c-p", type: "p", children: [text("Careful")] }] }
+    const ok = parse(`\`\`\`underleaf\n${JSON.stringify(callout)}\n\`\`\``)
+    expect(ok.content).toEqual([callout])
+    const bad = parse("```underleaf\n{not json\n```")
+    expect(bad.diagnostics[0]).toMatchObject({ code: "markdown-fence-invalid", severity: "error", path: [expect.any(String)] })
+    expect((bad.content[0] as Node).type).toBe("code_block")
+    const noType = parse("```underleaf\n{\"hello\":1}\n```")
+    expect(noType.diagnostics[0]!.code).toBe("markdown-fence-invalid")
+  })
+
+  it("still accepts the legacy underleaf-* tags", () => {
+    const encoded = btoa(JSON.stringify({ type: "pagebreak", id: "legacy-break", children: [{ text: "" }] }))
+    const content = nodes(`Before\n\n<underleaf-pagebreak data-underleaf="${encoded}" />\n\nAfter`)
+    expect(content.map((node) => node.type)).toEqual(["p", "pagebreak", "p"])
+    expect(content[1]!.id).toBe("legacy-break")
+  })
+
+  it("generates deterministic IDs from the supplied factory and reports collisions", () => {
+    const markdown = "# A {#a}\n\nText with [@k]\n\n| x | y |\n|---|---|\n| 1 | 2 |"
+    const first = parse(markdown, { idFactory: counterFactory() })
+    const second = parse(markdown, { idFactory: counterFactory() })
+    expect(first.content).toEqual(second.content)
+    expect(JSON.stringify(first.content)).toContain("gen-1")
+    const conflict = parse(markdown, { existingIds: ["a"] })
+    expect(conflict.idConflicts).toEqual(["a"])
+    const regenerated = parse(markdown, { existingIds: ["a"], onIdConflict: "regenerate" })
+    expect(regenerated.idConflicts).toEqual([])
+    expect((regenerated.content[0] as Node).id).not.toBe("a")
+    const duplicate = parse("One {#x}\n\nTwo {#x}")
+    expect(duplicate.diagnostics.some((item) => item.code === "markdown-duplicate-id")).toBe(true)
+    expect(new Set(duplicate.content.map((node) => (node as Node).id)).size).toBe(2)
+  })
+
+  it("returns an empty fragment for blank Markdown and reports an orphan id", () => {
+    expect(parse("  \n").content).toEqual([])
+    expect(parse("{#only}").diagnostics[0]!.code).toBe("markdown-orphan-id")
+  })
+})
+
+describe("Underleaf Markdown round trip", () => {
+  it("preserves the sample paper block for block, with every node ID", () => {
+    const content = samplePaper()
+    const markdown = expectRoundTrip(content)
+    expect(markdown).toContain("```bibtex")
+    expect(markdown).toContain("$$\n\\mathcal{L}")
+    expect(markdown).toContain("Table: Accuracy and drift by depth. {#tab-results}")
+    const back = codec.parse(markdown).content as unknown[]
+    const original = (content.find((node) => (node as Node).type === "bibliography") as Node).entries
+    expect((back.find((node) => (node as Node).type === "bibliography") as Node).entries).toEqual(original)
+    expect((original as unknown[]).length).toBe(SAMPLE_BIBLIOGRAPHY.length)
+  })
+
+  it("escapes characters that would otherwise become syntax", () => {
+    const tricky = [
+      "Costs $5 and $10 *not* emphasis_here_ [brackets] <tags> {#fake} @mention a_b_c ~strike~ `tick` \\ back",
+      "# not a heading", "- not a list", "1. not ordered", "> not a quote", "Table: not a caption", "&amp; entity",
+    ]
+    expectRoundTrip(tricky.map((value, index) => para(`t${index}`, text(value))))
+  })
+
+  it("keeps adjacent differently-marked text intact", () => {
+    expectRoundTrip([
+      para("m1", text("a "), text("bold", { bold: true }), text(" b "), text("both", { bold: true, italic: true }), text(" c "), text("it", { italic: true }), text("x", { italic: true, strikethrough: true })),
+      para("m2", text("pre "), text("bold", { bold: true }), text(" "), text("code", { code: true }), text(" post")),
+      para("m3", text("link "), { id: "lnk", type: "a", url: "https://x.test/a b", title: "T", children: [text("click "), text("here", { bold: true })] }, text(" end")),
+    ])
+    // Whitespace inside a mark cannot be written in Markdown, so the codec keeps that block exact as a fence.
+    expectRoundTrip([para("sp", text("pre "), text("bold ", { bold: true }), text("code", { code: true }))], 1)
+  })
+
+  it("uses braces around a bare @key only when the following text would extend it", () => {
+    const ref = (target: string) => ({ id: `r-${target}`, type: "ref", target, children: [text("")] })
+    const heading = (id: string) => ({ id, type: "h2", children: [text(id)] })
+    const markdown = expectRoundTrip([
+      heading("fig-x"), heading("tab-y"), heading("eq-z"),
+      para("p1", text("see "), ref("fig-x"), text(". Then "), ref("tab-y"), text("s and "), ref("eq-z"), text("-like")),
+    ])
+    expect(markdown).toContain("see @fig-x. Then @{tab-y}s and @{eq-z}-like")
+  })
+
+  it("keeps blocks without a Markdown spelling as readable underleaf fences", () => {
+    const unsupported = [
+      { id: "co", type: "callout", icon: "💡", children: [{ id: "co-p", type: "p", children: [text("Note")] }] },
+      { id: "mm", type: "mermaid", source: "graph TD; A-->B", children: [text("")] },
+      { id: "dr", type: "drawing", strokes: [], children: [text("")] },
+      { id: "tg", type: "toggle", children: [{ id: "tg-p", type: "p", children: [text("Hidden")] }] },
+      { id: "pb", type: "pagebreak", children: [text("")] },
+      { id: "toc", type: "toc", children: [text("")] },
+      { id: "bc", type: "barchart", labels: ["a"], datasets: [{ data: [1] }], children: [text("")] },
+      { id: "cg", type: "column_group", children: [{ id: "c1", type: "column", width: "50%", children: [{ id: "c1p", type: "p", children: [text("L")] }] }] },
+      para("styled", text("red", { color: "#f00" })),
+      { id: "empty", type: "p", children: [text("")] },
+      { id: "aligned", type: "p", align: "center", children: [text("centered")] },
+      { id: "sized", type: "img", url: "https://x.test/i.png", width: 300, children: [text("")] },
+    ]
+    const markdown = expectRoundTrip(unsupported, unsupported.length)
+    expect(markdown).toContain('```underleaf\n{"id":"co","type":"callout"')
+  })
+
+  it("falls back to a fence when a table, list or bibliography is not exactly representable", () => {
+    const cell = (kind: string, value: string, extra = {}) => ({ id: `${kind}-${value}`, type: kind, ...extra, children: [{ id: `p-${value}`, type: "p", children: [text(value)] }] })
+    const headerless = { id: "t-body", type: "table", children: [{ id: "r1", type: "tr", children: [cell("td", "a"), cell("td", "b")] }] }
+    const spanning = { id: "t-span", type: "table", children: [{ id: "r2", type: "tr", children: [cell("th", "a", { colSpan: 2 })] }] }
+    const jump = { id: "jump", type: "p", listStyleType: "disc", indent: 3, children: [text("skipped levels")] }
+    const dotted = { id: "bib", type: "bibliography", style: "ieee", entries: [{ key: "k", type: "misc", title: "Back\\slash -- dash" }], children: [text("")] }
+    expectRoundTrip([headerless, spanning, jump, dotted], 4)
+  })
+
+  it("round-trips lists of every kind", () => {
+    expectRoundTrip([
+      { id: "l1", type: "p", listStyleType: "disc", indent: 1, children: [text("a")] },
+      { id: "l2", type: "p", listStyleType: "decimal", indent: 2, listStart: 1, children: [text("b")] },
+      { id: "l3", type: "p", listStyleType: "decimal", indent: 2, listStart: 2, children: [text("c")] },
+      { id: "l4", type: "p", listStyleType: "todo", indent: 1, checked: true, children: [text("d")] },
+      { id: "l5", type: "p", listStyleType: "todo", indent: 1, children: [text("e")] },
+      para("after", text("tail")),
+    ])
+  })
+
+  it("is deterministic and ignores nested IDs only", () => {
+    const content = samplePaper()
+    expect(codec.serialize(content)).toBe(codec.serialize(structuredClone(content)))
+    const mutated = structuredClone(content) as Node[]
+    mutated[1]!.id = "different-top-level"
+    expect(codec.serialize(mutated)).not.toBe(codec.serialize(content))
+  })
+})
