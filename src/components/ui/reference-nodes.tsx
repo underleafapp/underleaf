@@ -100,13 +100,18 @@ export function BibliographyElement(props: PlateElementProps) {
   const title = parsed.success ? parsed.data.title ?? 'References' : 'References';
 
   const importBibtex = () => {
+    // Merging into unreadable data would replace the existing entries with only the imported ones.
+    if (!parsed.success) {
+      setReport({ summary: 'The existing bibliography data is invalid. Fix it in the data editor before importing.', lines: [] });
+      return;
+    }
     const result = parseBibtex(bibtex ?? '');
     const lines = result.diagnostics.map((diagnostic) => `${diagnostic.severity === 'error' ? 'Error' : 'Warning'}${diagnostic.key ? ` (${diagnostic.key})` : ''}: ${diagnostic.message}`);
-    const merge = mergeBibliographyEntries(parsed.success ? parsed.data.entries : [], result.entries, replaceExisting ? 'replace' : 'skip');
+    const merge = mergeBibliographyEntries(parsed.data.entries, result.entries, replaceExisting ? 'replace' : 'skip');
     lines.push(...merge.skipped.map((key) => `Warning (${key}): kept the existing entry; tick "Replace existing" to overwrite.`));
     const path = editor.api.findPath(props.element);
-    if (!path || result.entries.length === 0 || !BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse({ entries: merge.entries }).success) {
-      setReport({ summary: result.entries.length === 0 ? 'No importable entries found.' : 'The merged bibliography is invalid or too large.', lines });
+    if (!path || result.entries.length === 0 || merge.added.length + merge.replaced.length === 0 || !BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse({ entries: merge.entries }).success) {
+      setReport({ summary: result.entries.length === 0 ? 'No importable entries found.' : merge.added.length + merge.replaced.length === 0 ? 'Every imported key already exists; nothing changed.' : 'The merged bibliography is invalid or too large.', lines });
       return;
     }
     editor.tf.setNodes({ entries: merge.entries }, { at: path });

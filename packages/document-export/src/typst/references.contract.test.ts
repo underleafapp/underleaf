@@ -108,7 +108,7 @@ describe("static reference checks", () => {
   it("rejects malformed reference data at the schema boundary", () => {
     for (const bad of [
       [p("a", { type: "cite", keys: [], children: [text("")] })],
-      [p("a", { type: "cite", keys: ["1bad"], children: [text("")] })],
+      [p("a", { type: "cite", keys: ["bad key"], children: [text("")] })],
       [p("a", { type: "ref", children: [text("")] })],
       [bibliography("bib", { entries: [ENTRIES[0], ENTRIES[0]] })],
       [bibliography("bib", { style: "made-up" })],

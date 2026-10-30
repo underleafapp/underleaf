@@ -77,8 +77,8 @@ Never silent: fields with no mapping come back as one
 `bibtex-unmapped-field` warning per entry, LaTeX the importer cannot convert
 as `bibtex-latex-command`, and values that fail validation (for example ACM
 `58:1--58:38` pages or an `ftp://` URL) as `bibtex-invalid-field`; the entry is
-still imported without that field. Entries that cannot be valid (an invalid
-citation key such as an ACM `10.1145/…` key, or no title) are
+still imported without that field. Entries that cannot be valid (a citation key
+with a space, comma, brace, quote, `#`, `%`, `~` or backslash, or no title) are
 `bibtex-invalid-entry` errors and are skipped, and a syntax error stops
 parsing after the entries before it.
 
@@ -182,3 +182,12 @@ document. Today `\newcommand` is the only pinned fallback.
   not at write. `application-core` does not depend on the converter.
 - **Missing academic blocks:** theorem, lemma and proof blocks, a title
   block with authors and abstract, and two-column templates.
+
+## Citation keys
+
+A key is 1-128 printable ASCII characters and may not contain whitespace or any
+of `, { } " # % ~ \`. Leading digits, `/`, `+`, `'`, `:` and `.` are allowed, so
+ACM keys such as `10.1145/3290605.3300233` import unchanged. This is the set
+verified to resolve end to end (`#cite(label("…"))` against the Hayagriva
+bibliography) with the real Typst compiler; the contract test in
+`packages/document-export/src/typst/bibtex.contract.test.ts` pins it.

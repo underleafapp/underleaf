@@ -12,8 +12,7 @@
     "./templates": "./src/templates.ts",
     "./references": "./src/references.ts",
     "./authoring": "./src/authoring.ts",
-    "./bibtex": "./src/bibtex.ts",
-    "./testing/bibtex-corpus": "./src/bibtex-corpus.test-data.ts"
+    "./bibtex": "./src/bibtex.ts"
   },
   "dependencies": {
     "@underleaf/contracts": "workspace:*",
