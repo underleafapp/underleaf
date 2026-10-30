@@ -15,7 +15,8 @@ import { typstWriter } from "./typst-writer"
  * text.
  */
 
-const BROKEN = `#text(fill: rgb("#b91c1c"))[??];`
+const BROKEN_CONTENT = `text(fill: rgb("#b91c1c"))[??]`
+const BROKEN = `#${BROKEN_CONTENT};`
 
 function hash(value: string): string {
   let h = 0x811c9dc5
@@ -64,11 +65,13 @@ export function renderRef(node: Record<string, unknown>, ctx: TypstRenderContext
   const label = `label("${typstWriter.string(nodeLabelName(target))}")`
   const kind = REFERENCE_TARGET_KINDS[index.types.get(target) ?? ""]
   // Typst cannot reference an unnumbered heading; name it instead.
-  if (kind === "heading" && !ctx.options.publishing?.headingNumbering) {
-    const title = index.headingText.get(target) || "section"
-    return `#link(${label})[${form === "number" ? typstWriter.text(title) : `Section “${typstWriter.text(title)}”`}];`
-  }
-  return form === "number" ? `#ref(${label}, supplement: none);` : `#ref(${label});`
+  const reference = kind === "heading" && !ctx.options.publishing?.headingNumbering
+    ? `link(${label})[${form === "number" ? typstWriter.text(index.headingText.get(target) || "section") : `Section “${typstWriter.text(index.headingText.get(target) || "section")}”`}]`
+    : form === "number" ? `ref(${label}, supplement: none)` : `ref(${label})`
+  // The target can still fail to render its label (an equation that falls back
+  // to raw LaTeX, an image that cannot load). A missing label aborts the whole
+  // compile, so resolve it in Typst and degrade to the broken marker instead.
+  return `#context if query(${label}).len() > 0 { ${reference} } else { ${BROKEN_CONTENT} };`
 }
 
 export function renderCite(node: Record<string, unknown>, ctx: TypstRenderContext): string {
