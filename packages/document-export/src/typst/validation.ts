@@ -18,6 +18,9 @@ export interface ValidationIssue {
   blockId?: string
 }
 
+/** Renders put these in job results, which hold at most 1,000 diagnostics. */
+export const MAX_VALIDATION_ISSUES = 500
+
 const AVOIDED_TYPES: ReadonlySet<string> = new Set(ACADEMIC_AUTHORING_PROFILE.avoid)
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -70,19 +73,28 @@ export function validationIssues(content: unknown): ValidationIssue[] {
     ...(issue.blockId ? { blockId: issue.blockId } : {}),
   }))
   const nodes = nodesOf(content)
+  // One issue per block and message: forty inline equations with the same
+  // unsupported command in a paragraph are one problem to fix, not forty.
+  const seen = new Set<string>()
+  const addOnce = (issue: ValidationIssue) => {
+    const key = `${issue.code}\u0000${issue.blockId ?? ""}\u0000${issue.message}`
+    if (seen.has(key)) return
+    seen.add(key)
+    issues.push(issue)
+  }
   for (const { node, topId } of nodes) {
     if ((node.type !== "equation" && node.type !== "inline_equation") || typeof node.texExpression !== "string") continue
     const message = equationConversionProblem(node.texExpression, node.type === "equation")
-    if (message) issues.push({ code: "equation-unconvertible", severity: "error", message, ...(topId ? { blockId: topId } : {}) })
+    if (message) addOnce({ code: "equation-unconvertible", severity: "error", message, ...(topId ? { blockId: topId } : {}) })
   }
   for (const { node, topId } of nodes) {
     if (typeof node.type !== "string" || !AVOIDED_TYPES.has(node.type)) continue
-    issues.push({
+    addOnce({
       code: "academic-avoid",
       severity: "info",
       message: `${node.type} blocks are outside the academic authoring profile; they render, but papers rarely use them. Prefer paragraphs, lists, figures and tables.`,
       ...(topId ? { blockId: topId } : {}),
     })
   }
-  return issues
+  return issues.slice(0, MAX_VALIDATION_ISSUES)
 }

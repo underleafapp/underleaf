@@ -44,3 +44,16 @@ it("reports media preparation failures through the compile store", async () => {
   await expect(promise).rejects.toThrow("Image unavailable")
   expect(useCompileStore.getState()).toMatchObject({ isCompiling: false, error: "Compilation failed. Please try again.", compileDiagnostics: [] })
 })
+
+it("keeps agent-only academic-profile notes out of the web editor's diagnostics", async () => {
+  mocks.media.mockResolvedValue(mediaResult())
+  mocks.prepare.mockResolvedValue({
+    ...serialized,
+    diagnostics: [
+      { code: "academic-avoid", severity: "info", phase: "validation", blockId: "note", message: "callout blocks are outside the academic authoring profile" },
+      { code: "equation-unconvertible", severity: "error", phase: "validation", blockId: "eq", message: "Equation LaTeX could not be converted" },
+    ],
+  })
+  const artifact = await buildDocumentArtifact([{ id: "p", type: "p", children: [{ text: "text" }] }])
+  expect(artifact.diagnostics.map((item) => item.code)).toEqual(["equation-unconvertible"])
+})

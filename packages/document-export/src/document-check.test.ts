@@ -47,6 +47,14 @@ describe("checkDocument", () => {
     ])
   })
 
+  it("reports one diagnostic per block and message, not one per inline equation", () => {
+    const bad = String.raw`\bazqux y`
+    const content = [p("many", inlineEquation(bad), text(" "), inlineEquation(bad), text(" "), inlineEquation(String.raw`\other z`)), p("again", inlineEquation(bad))]
+    const diagnostics = checkDocument(content, {})
+    expect(diagnostics.map((diagnostic) => [diagnostic.path, diagnostic.message.includes("\\bazqux")])).toEqual([[["many"], true], [["many"], false], [["again"], true]])
+    expect(plateToTypst(content as Value, {}).diagnostics.filter((diagnostic) => diagnostic.phase === "validation")).toHaveLength(3)
+  })
+
   it("reports an equation nested in a container on the top-level block", () => {
     const content = [{ id: "box", type: "callout", children: [equation("inner", String.raw`\foobar{x}`)] }]
     const codes = checkDocument(content, {})
@@ -72,6 +80,11 @@ describe("checkDocument", () => {
   it("caps the result", () => {
     const content = Array.from({ length: MAX_CHECK_DIAGNOSTICS + 50 }, (_, index) => callout(`c${index}`))
     expect(checkDocument(content, {})).toHaveLength(MAX_CHECK_DIAGNOSTICS)
+  })
+
+  it("caps the validation diagnostics a render reports too", () => {
+    const content = Array.from({ length: 1200 }, (_, index) => callout(`c${index}`))
+    expect(plateToTypst(content as Value, {}).diagnostics.filter((diagnostic) => diagnostic.phase === "validation")).toHaveLength(MAX_CHECK_DIAGNOSTICS)
   })
 
   it("checks a 1,000-block document in milliseconds", () => {

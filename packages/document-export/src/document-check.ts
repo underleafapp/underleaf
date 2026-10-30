@@ -22,7 +22,7 @@ function schemaDiagnostics(content: unknown): Diagnostic[] {
     const key = `${blockId ?? ""}\u0000${message}${where}`
     if (seen.has(key)) continue
     seen.add(key)
-    diagnostics.push({ code: "schema-invalid", severity: "error", message: `${message}${where}`, ...(blockId ? { path: [blockId] } : {}) })
+    diagnostics.push({ code: "schema-invalid", severity: "error", message: `${message}${where}`.slice(0, 2000), ...(blockId ? { path: [blockId] } : {}) })
   }
   return diagnostics
 }
