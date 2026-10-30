@@ -1,4 +1,5 @@
 import type { TElement, TText, Value } from "platejs"
+import type { FrontMatter } from "@underleaf/document-core/front-matter"
 import type { ReferenceIndex } from "@underleaf/document-core/references"
 import type { VariableContext } from "../variables"
 
@@ -35,6 +36,8 @@ export interface TypstSerializeOptions {
     headingNumbering?: TypstHeadingNumbering
     /** Display equations are numbered unless this is false. */
     equationNumbering?: boolean
+    /** Title block printed at the start of the body (see document-core front-matter). */
+    frontMatter?: FrontMatter
     [key: string]: unknown
   }
   /** {{key}} substitutions applied to text leaves before escaping. */

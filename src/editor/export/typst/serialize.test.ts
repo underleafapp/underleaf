@@ -618,3 +618,16 @@ it('B74: nested code syntax elements retain their text in PDF source', () => {
   const { source } = plateToTypst([{ id: 'code', type: 'code_block', lang: 'js', children: [{ type: 'code_line', children: [{ type: 'code_syntax', children: [{ text: 'const' }] }, { text: ' sample = 42;' }] }] }] as any)
   expect(source).toContain('const sample = 42;')
 })
+
+it('front matter prints after the page setup and fills an empty cover from its values', () => {
+  const body = [{ id: 'body', type: 'p', children: [{ text: 'Body text' }] }] as any
+  const frontMatter = { title: 'Front Title', authors: [{ name: 'Ada Lovelace' }], abstract: 'Short abstract.' }
+  const withFrontMatter = plateToTypst(body, { publishing: { frontMatter } as any })
+  expect(withFrontMatter.source).toContain('Front Title')
+  expect(withFrontMatter.source.indexOf('#set page(')).toBeLessThan(withFrontMatter.source.indexOf('Front Title'))
+  expect(withFrontMatter.source.indexOf('Front Title')).toBeLessThan(withFrontMatter.source.indexOf('Body text'))
+  expect(plateToTypst(body, { publishing: { frontMatter: { title: '  ' } } as any }).source).not.toContain('#align(center)')
+  const covered = plateToTypst(body, { publishing: { frontMatter, coverPage: { enabled: true } } as any })
+  expect(covered.source.match(/Front Title/g)).toHaveLength(2)
+  expect(withFrontMatter.diagnostics).toEqual([])
+})

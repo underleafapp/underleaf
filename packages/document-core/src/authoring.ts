@@ -23,6 +23,8 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
   ],
   avoid: ["callout", "toggle", "barchart", "column_group", "drawing", "video", "audio", "media_embed", "file", "date"],
   guidance: [
+    "Title, authors, abstract and keywords are not blocks: set `publishing.frontMatter` with setPublishing: `{ title, subtitle?, authors: [{ name, affiliations?: [0, 1], email?, orcid?, corresponding? }], affiliations: [\"…\"], abstract, keywords, date? }`. Author `affiliations` are ZERO-BASED indexes into `frontMatter.affiliations`; the PDF shows superscripts 1, 2, …. Do not also write the title as a heading.",
+    "Front matter prints at the start of the body. A cover page (`publishing.coverPage`) is a separate full page that falls back to the front matter for any field it leaves empty. Checks report an affiliation index out of range (error) and keywords without an abstract (info).",
     "Write sections as Underleaf Markdown with insertMarkdown / replaceWithMarkdown (read them back with document_read format compact); the grammar is in underleaf://guide/academic.",
     "Never write numbers for figures, tables, equations, sections or citations by hand; use ref and cite so numbering stays correct.",
     "Ref targets are node IDs. Only headings, equations, figures (img, mermaid, drawing) and tables can be referenced.",

@@ -1,3 +1,4 @@
+import { frontMatterIssues } from "@underleaf/document-core/front-matter"
 import { referenceIssues } from "@underleaf/document-core/references"
 import { ACADEMIC_AUTHORING_PROFILE } from "@underleaf/document-core/authoring"
 import { splitEquationTag } from "./equation-tag"
@@ -62,10 +63,11 @@ function nodesOf(content: unknown): Array<{ node: Record<string, unknown>; topId
 }
 
 /**
- * Reference, equation and academic-profile problems, in a fixed order:
- * references, then equations, then avoided blocks, each in document order.
+ * Reference, equation, academic-profile and front matter problems, in a fixed
+ * order: references, then equations, then avoided blocks (each in document
+ * order), then `publishing.frontMatter`.
  */
-export function validationIssues(content: unknown): ValidationIssue[] {
+export function validationIssues(content: unknown, publishing?: { frontMatter?: unknown }): ValidationIssue[] {
   const issues: ValidationIssue[] = referenceIssues(content).map((issue) => ({
     code: issue.code,
     severity: issue.severity,
@@ -96,5 +98,6 @@ export function validationIssues(content: unknown): ValidationIssue[] {
       ...(topId ? { blockId: topId } : {}),
     })
   }
+  for (const issue of frontMatterIssues(publishing?.frontMatter)) issues.push(issue)
   return issues.slice(0, MAX_VALIDATION_ISSUES)
 }

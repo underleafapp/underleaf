@@ -21,6 +21,7 @@ Here is an exhaustive list of everything you can do with Underleaf:
 ## 🧱 Active Smart Building Blocks & Customizations
 Every element in Underleaf is a specialized block with unique abilities and visual variants. The list below reflects the active Plate editor and export implementation:
 1. **Professional Cover Pages:** Add titles, authors, dates, university details, registration numbers, and custom lines. Instantly switch between *Centered*, *Minimal*, or *Academic* layouts.
+   - **Front Matter:** Title, subtitle, authors with affiliation marks, e-mails and ORCID iDs, abstract and keywords from one "Front matter" dialog (or `publishing.frontMatter` for agents); prints at the start of the body, and fills an empty cover page with the same values.
 2. **Rich Sections:** Standard text blocks with H1-H6 heading controls, left/center/right alignment, and *Plain* or *Decorative* styling.
 3. **Beautiful Code Snippets:** Paste your code and get instant syntax highlighting and optional line numbers.
 4. **Media & Images:** Effortlessly upload images from your device. Adjust widths, align them, crop with aspect-ratio presets, and add captions.
