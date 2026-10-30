@@ -11,7 +11,7 @@ const FAQ_ITEMS = [
     value: "what-is",
     question: "What is Underleaf?",
     answer:
-      "Underleaf is a visual document workspace for academic writing. Start from a template or import existing work, compose with structured blocks, ask the AI co-pilot to help, and publish a polished PDF, DOCX, Markdown, or HTML file.",
+      "Underleaf is a visual document workspace for academic writing. Start from a template or import existing work, compose with structured blocks, let your coding agent or inline AI help, and publish a polished PDF, DOCX, Markdown, or HTML file.",
   },
   {
     value: "how-pdf",
