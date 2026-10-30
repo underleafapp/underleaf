@@ -122,7 +122,7 @@ All of this happens on your machine, in under a second.`,
         type: "md",
         content: `## Cloud-First Architecture
 
-Underleaf stores your documents securely in the **cloud**, on Cloudflare's global network (R2 object storage and D1 database). Drafts are automatically saved to the cloud as you edit, so they're always backed up and accessible across devices. PDF compilation still runs in your browser via WebAssembly. Your document content only leaves your machine when you save or use the AI agent.`,
+Underleaf stores your documents securely in the **cloud**, on Cloudflare's global network (R2 object storage and D1 database). Drafts are automatically saved to the cloud as you edit, so they're always backed up and accessible across devices. PDF compilation still runs in your browser via WebAssembly. Your document content only leaves your machine when you save, use inline AI, or connect an agent.`,
       },
       {
         type: "md",

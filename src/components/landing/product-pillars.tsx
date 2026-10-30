@@ -16,8 +16,8 @@ const PILLARS = [
   {
     icon: SparkleIcon,
     eyebrow: "Improve",
-    title: "An AI co-pilot in the room",
-    description: "Ask for a rewrite, a new section, a better structure, or a formatting pass. Review every change before it lands.",
+    title: "Bring your own agent",
+    description: "Let Claude Code or Codex draft sections, cite papers and fix references through the CLI or MCP, or rewrite a passage with inline AI.",
   },
   {
     icon: RulerIcon,
