@@ -6,7 +6,8 @@ import type { SourceMapEntry } from "@/editor/export/typst/types"
 import { catalogFontUrlsForFamilies, FONT_CATALOG } from "@/lib/fonts"
 import { Analytics } from "@/lib/analytics"
 import { useCompileStore, type EngineStatus } from "@/lib/compile-store"
-import { CompileError, type TypstDiagnostic } from "./compile-errors"
+import { CompileError, describeTypstErrors, type TypstDiagnostic } from "./compile-errors"
+import { queryLayoutDiagnostics } from "./typst-layout-probes"
 export { CompileError } from "./compile-errors"
 export type { CompileErrorKind, TypstDiagnostic } from "./compile-errors"
 
@@ -533,13 +534,8 @@ async function compileCore(
       const errors = rawDiagnostics.filter((d) => d.severity === "error")
 
       if (errors.length > 0) {
-        const errorDetails = errors.map((d) => {
-          const loc = d.range ? ` (${d.range})` : ""
-          const pkg = d.package && d.package !== "none" ? `[${d.package}] ` : ""
-          return `${pkg}${d.message}${loc}`
-        }).join("\n")
         throw new CompileError("Typst compilation failed", {
-          details: errorDetails,
+          details: describeTypstErrors(errors),
           diagnostics: rawDiagnostics,
           elapsedMs,
           sourceMap,
@@ -566,9 +562,10 @@ async function compileCore(
         })
       }
 
+      const layout = await queryLayoutDiagnostics(compiler, destFile, typstSource, [timeoutPromise, abortPromise])
       return {
         pdf: result.result as Uint8Array<ArrayBuffer>,
-        diagnostics: rawDiagnostics,
+        diagnostics: [...rawDiagnostics, ...layout],
         elapsedMs,
         sourceMap,
         initWaitMs,

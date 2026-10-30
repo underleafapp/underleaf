@@ -7,7 +7,8 @@ import { SpinnerGapIcon, WarningCircleIcon } from "@phosphor-icons/react"
 import { PdfViewer } from "@/components/pdf-viewer"
 import { buildDocumentArtifact, compilePreparedPlateToPdf } from "@/editor/export/typst/compile"
 import { useDocumentStore } from "@/editor/document/store"
-import { CompileError } from "@/lib/compile-errors"
+import { CompileError, type TypstDiagnostic } from "@/lib/compile-errors"
+import { PreviewDiagnostics, showEditorBlock } from "@/components/preview-diagnostics"
 import {
   clearPreviewPerformance,
   createPreviewPerformance,
@@ -42,6 +43,7 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
   const [pdfUrl, setPdfUrl] = React.useState<string | null>(null)
   const [errorBlockId, setErrorBlockId] = React.useState<string | undefined>();
   const [errorText, setErrorText] = React.useState<string | null>(null)
+  const [diagnostics, setDiagnostics] = React.useState<TypstDiagnostic[]>([])
   const [scale, setScale] = React.useState(0.9)
   const firstCompileRef = React.useRef(true)
   const requestSequenceRef = React.useRef(0)
@@ -92,6 +94,7 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
           markPreviewArtifactReady(trace)
           const result = await compilePreparedPlateToPdf(prepared, controller.signal)
           if (!mounted || controller.signal.aborted || requestSequence !== requestSequenceRef.current) return
+          setDiagnostics(result.diagnostics)
           const nextPdfUrl = makePdfUrl(result.pdf)
           trace.pdfUrl = nextPdfUrl
           markPreviewPdfReady(trace)
@@ -108,6 +111,7 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
           const diagnostic = error instanceof CompileError ? error.diagnostics.find(item => item.severity === 'error') : undefined
           setErrorText(diagnostic?.message || (error instanceof CompileError ? error.details || error.message : 'The PDF could not be generated. Please try again.'))
           setErrorBlockId(diagnostic?.blockId)
+          setDiagnostics(error instanceof CompileError ? error.diagnostics : [])
         }
       })()
     }, delay)
@@ -128,14 +132,8 @@ export function PdfLivePreview({ editor, className, sidebarSurface = false, acti
 
   return (
     <div className={cn("flex h-full flex-col bg-muted/40", sidebarSurface && "bg-transparent", className)}>
-      {errorText && <div className="flex items-start gap-2 bg-destructive/10 px-3 py-2 text-xs text-destructive"><WarningCircleIcon className="mt-0.5 size-4 shrink-0" /><div className="min-w-0 flex-1"><p className="font-semibold">Typst compilation failed</p><p className="break-words font-mono text-[11px] opacity-90">{errorText}</p>{errorBlockId && <button type="button" className="mt-1 underline" onClick={() => {
-        onShowEditor?.();
-        const entry = editor.api.node({ at: [], match: node => node.id === errorBlockId });
-        if (entry) editor.tf.select(editor.api.start(entry[1]));
-        const scroll = () => Array.from(document.querySelectorAll<HTMLElement>('[data-block-id]')).find(node => node.dataset.blockId === errorBlockId)?.scrollIntoView({ block: 'center' });
-        scroll();
-        if (onShowEditor) requestAnimationFrame(scroll);
-      }}>Show affected block</button>}</div></div>}
+      {errorText && <div className="flex items-start gap-2 bg-destructive/10 px-3 py-2 text-xs text-destructive"><WarningCircleIcon className="mt-0.5 size-4 shrink-0" /><div className="min-w-0 flex-1"><p className="font-semibold">Typst compilation failed</p><p className="break-words font-mono text-[11px] opacity-90">{errorText}</p>{errorBlockId && <button type="button" className="mt-1 underline" onClick={() => showEditorBlock(editor, errorBlockId, onShowEditor)}>Show affected block</button>}</div></div>}
+      <PreviewDiagnostics editor={editor} diagnostics={errorText ? diagnostics.filter(item => !(item.blockId === errorBlockId && item.message === errorText)) : diagnostics} onShowEditor={onShowEditor} />
       <div className="min-h-0 flex-1 overflow-auto p-4">
         {pdfUrl ? (
           <PdfViewer pdfUrl={pdfUrl} scale={scale} onScaleChange={setScale} onDocumentReady={handleDocumentReady} renderTextLayer={false} renderAnnotationLayer={false} />
