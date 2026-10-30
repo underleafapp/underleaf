@@ -12,6 +12,8 @@ export const FENCE_OPEN = ""
 export const FENCE_CLOSE = ""
 export const SENTINEL_PATTERN = /[\u0000-]/g
 
+/** Longest node ID the dialect reads or writes. */
+export const MAX_ID_LENGTH = 256
 /** An ID that can be written as `{#id}`. */
 export const WRITABLE_ID = /^[^\s{}\\-]{1,256}$/
 /** A citation key or node ID written without braces: `@key`. */

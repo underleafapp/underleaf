@@ -11,16 +11,25 @@ export type MarkdownOperationName = (typeof MARKDOWN_OPERATION_NAMES)[number]
 
 const NODE_ID = z.string().trim().min(1).max(256)
 export const MAX_MARKDOWN_OPERATION_CHARACTERS = 1_000_000
+/**
+ * Markdown parsing is super-linear in the number of lines (about 4 s for
+ * 10,000 one-word list items), so bound it. A document holds at most 10,000
+ * nodes, so a longer write cannot fit anyway.
+ */
+export const MAX_MARKDOWN_OPERATION_LINES = 12_000
+
+const MARKDOWN_TEXT = z.string().min(1).max(MAX_MARKDOWN_OPERATION_CHARACTERS)
+  .refine((text) => (text.match(/\n/g)?.length ?? 0) < MAX_MARKDOWN_OPERATION_LINES, `Markdown writes are limited to ${MAX_MARKDOWN_OPERATION_LINES} lines; split the write into several operations`)
 
 export const MARKDOWN_OPERATION_ARGUMENT_SCHEMAS = {
   insertMarkdown: z.object({
-    markdown: z.string().min(1).max(MAX_MARKDOWN_OPERATION_CHARACTERS),
+    markdown: MARKDOWN_TEXT,
     beforeId: NODE_ID.optional(),
     afterId: NODE_ID.optional(),
   }).strict().refine((args) => !(args.beforeId && args.afterId), "Choose one beforeId or afterId"),
   replaceWithMarkdown: z.object({
     nodeIds: z.array(NODE_ID).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "replaceWithMarkdown contains duplicate node IDs"),
-    markdown: z.string().min(1).max(MAX_MARKDOWN_OPERATION_CHARACTERS),
+    markdown: MARKDOWN_TEXT,
   }).strict(),
 } as const
 

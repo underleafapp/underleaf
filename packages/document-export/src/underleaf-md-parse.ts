@@ -15,6 +15,7 @@ import {
   FENCE_OPEN,
   ID_CLOSE,
   ID_OPEN,
+  MAX_ID_LENGTH,
   UUID_V4,
   collectElementIds,
   isRecord,
@@ -167,6 +168,9 @@ function underleafFence(fence: CapturedFence, diagnostics: MarkdownDiagnostic[])
   }
   const bounds = findTreeBoundsIssue(nodes)
   if (bounds) return reject(`The underleaf fence is too large: ${bounds.message}.`)
+  for (const id of collectElementIds(nodes)) {
+    if (id.length > MAX_ID_LENGTH) return reject(`The underleaf fence has a node ID longer than ${MAX_ID_LENGTH} characters; it was kept as a code block.`)
+  }
   return nodes as Json[]
 }
 
@@ -192,7 +196,7 @@ function bibtexFence(fence: CapturedFence, context: UnderleafParseContext, state
     return { node: { type: "code_block", lang: "bibtex", children: fence.body.split("\n").map((line) => ({ type: "code_line", children: [{ text: line }] })) }, diagnostics: [...diagnostics, { code: "bibtex-no-entries", severity: "error", message: `The bibtex fence contains no importable entries${first ? `: ${first.message}` : "."}` }] }
   }
   state.entries.push(...incoming)
-  const id = /\{#([^\s{}\\]+)\}/.exec(fence.info)?.[1]
+  const id = /\{#([^\s{}\\]{1,256})\}/.exec(fence.info)?.[1]
   const style = /\bstyle=([a-z-]+)/.exec(fence.info)?.[1]
   let title: string | undefined
   const titleMatch = /\btitle=("(?:[^"\\]|\\.)*")/.exec(fence.info)
@@ -211,7 +215,7 @@ function bibtexFence(fence: CapturedFence, context: UnderleafParseContext, state
 
 function idFromMeta(node: Json): string | undefined {
   if (node.type !== "code_block" || typeof node.meta !== "string") return undefined
-  const match = /(?:^|\s)\{#([^\s{}\\]+)\}\s*$/.exec(node.meta)
+  const match = /(?:^|\s)\{#([^\s{}\\]{1,256})\}\s*$/.exec(node.meta)
   if (!match) return undefined
   const rest = node.meta.slice(0, match.index).trim()
   if (rest) node.meta = rest
@@ -323,13 +327,14 @@ export function parseUnderleafMarkdown(markdown: string, plugins: readonly AnyPl
   for (const entry of entries) {
     const explicit = entry.id ?? (typeof entry.node.id === "string" ? entry.node.id : undefined)
     delete entry.node.id
-    if (!explicit) continue
+    // Nested IDs (inside an `underleaf` fence) must not collide with the destination either.
     const nested = [...collectElementIds(entry.node)]
-    const taken = [explicit, ...nested].find((id) => existing.has(id))
+    const taken = [...(explicit ? [explicit] : []), ...nested].find((id) => existing.has(id))
     if (taken !== undefined) {
       if (!regenerate) conflicts.push(taken)
       else { entry.node = stripGeneratedIdsDeep(entry.node) as Json; continue }
     }
+    if (!explicit) continue
     if (seen.has(explicit)) {
       entry.diagnostics.push({ code: "markdown-duplicate-id", severity: "error", message: `{#${explicit}} is used by more than one block; later blocks were given new IDs.` })
       continue

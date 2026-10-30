@@ -63,13 +63,18 @@ function nativeFor(
   }
 
   const existingIds = [...collectElementIds(content)].filter((id) => !excluded.has(id))
-  const parsed = parser.parse((args.data as { markdown: string }).markdown, {
-    existingIds,
-    citationKeys: bibliographyKeys(remaining),
-    hasBibliography: remaining.some((node) => isRecord(node) && node.type === "bibliography"),
-    idFactory: next,
-    onIdConflict: "report",
-  })
+  let parsed: UnderleafParseResult
+  try {
+    parsed = parser.parse((args.data as { markdown: string }).markdown, {
+      existingIds,
+      citationKeys: bibliographyKeys(remaining),
+      hasBibliography: remaining.some((node) => isRecord(node) && node.type === "bibliography"),
+      idFactory: next,
+      onIdConflict: "report",
+    })
+  } catch {
+    return { ok: false, error: "The Markdown could not be converted (it may be nested too deeply). Simplify it or split the write." }
+  }
   if (parsed.idConflicts.length) {
     return { ok: false, error: `The Markdown {#${parsed.idConflicts[0]}} collides with an existing node ID in this document. Use a different ID, omit it, or replace that node with replaceWithMarkdown.` }
   }
