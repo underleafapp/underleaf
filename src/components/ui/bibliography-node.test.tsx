@@ -8,7 +8,7 @@ import { BibliographyElement } from './bibliography-node'
 const mocks = vi.hoisted(() => ({ children: [] as unknown[], readOnly: false, setNodes: vi.fn() }))
 vi.mock('platejs/react', () => ({
   PlateElement: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  useEditorRef: () => ({ api: { findPath: () => [1] }, tf: { setNodes: mocks.setNodes }, children: mocks.children }),
+  useEditorRef: () => ({ api: { findPath: () => [1] }, tf: { setNodes: mocks.setNodes, withoutNormalizing: (run: () => void) => run() }, children: mocks.children }),
   useEditorSelector: (selector: (editor: { children: unknown[] }) => unknown) => selector({ children: mocks.children }),
   useReadOnly: () => mocks.readOnly,
 }))
@@ -91,6 +91,19 @@ describe('BibliographyElement', () => {
     await user.clear(within(form).getByLabelText('DOI'))
     await user.click(within(form).getByRole('button', { name: 'Save' }))
     expect(mocks.setNodes).toHaveBeenCalledWith({ entries: [entries[0], { ...entries[1], key: 'lee2019b' }, entries[2]] }, { at: [1] })
+    // The citation of the renamed entry follows it.
+    expect(mocks.setNodes).toHaveBeenCalledWith({ keys: ['lee2019b'] }, { at: [0, 1] })
+  })
+
+  it('asks before deleting an entry that is cited', async () => {
+    const user = userEvent.setup()
+    renderBibliography()
+    await user.click(screen.getByRole('button', { name: 'Edit smith2020' }))
+    await user.click(screen.getByRole('button', { name: 'Delete smith2020' }))
+    expect(mocks.setNodes).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('smith2020 is cited once')
+    await user.click(screen.getByRole('button', { name: 'Delete smith2020' }))
+    expect(mocks.setNodes).toHaveBeenCalledWith({ entries: [entries[1], entries[2]] }, { at: [1] })
   })
 
   it('deletes an entry', async () => {

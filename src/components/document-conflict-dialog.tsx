@@ -22,6 +22,7 @@ import {
   resolveDraftConflict,
 } from '@/editor/document/repository'
 import { copyText } from '@/lib/clipboard'
+import { toDocumentContent } from '@/editor/document/document-persistence-utils'
 
 interface DocumentConflictDialogProps {
   editor: PlateEditor
@@ -43,7 +44,7 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
       schemaRevision: CURRENT_DOCUMENT_SCHEMA_REVISION,
       id: documentId,
       title: state.title,
-      content: editor.children as UnderleafDocument['content'],
+      content: toDocumentContent(editor.children),
       variables: state.variables,
       publishing: state.publishing,
       createdAt: state.createdAt ?? toIsoTimestamp(),
@@ -70,7 +71,7 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
   }
 
   const copyLocal = async () => {
-    const ok = await copyText(plateToMarkdown(editor.children as Value))
+    const ok = await copyText(plateToMarkdown(toDocumentContent(editor.children) as unknown as Value))
     if (ok) {
       toast.success('Copied local Markdown to clipboard')
     } else {
@@ -79,7 +80,7 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
   }
 
   const downloadLocal = () => {
-    const blob = new Blob([plateToMarkdown(editor.children as Value)], { type: 'text/markdown;charset=utf-8' })
+    const blob = new Blob([plateToMarkdown(toDocumentContent(editor.children) as unknown as Value)], { type: 'text/markdown;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url

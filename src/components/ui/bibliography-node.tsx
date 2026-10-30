@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/plate/button';
 import { useDocumentStore } from '@/editor/document/store';
 import { entryToDraft, summarizeEntry } from '@/editor/features/references/bibliography-fields';
+import { findCitesOf, renameCiteKey } from '@/components/editor/reference-transforms';
 import { numberingFor } from '@/editor/features/references/numbering';
 
 type NodeRecord = Record<string, unknown>;
@@ -48,6 +49,7 @@ export function BibliographyElement(props: PlateElementProps) {
   const style = parsed.success ? parsed.data.style ?? 'ieee' : 'ieee';
   const savedTitle = parsed.success ? parsed.data.title ?? 'References' : 'References';
   const [title, setTitle] = React.useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
 
   const rawKeys = React.useMemo(() => (Array.isArray(element.entries) ? element.entries.flatMap((entry) => (typeof entry?.key === 'string' ? [entry.key as string] : [])) : []), [element.entries]);
   // Primitives only, so typing elsewhere does not re-render the bibliography.
@@ -65,11 +67,22 @@ export function BibliographyElement(props: PlateElementProps) {
   };
   const saveEntry = (key: string | 'new', entry: BibliographyEntry) => {
     if (!entries) return;
-    commit({ entries: key === 'new' ? [...entries, entry] : entries.map((existing) => (existing.key === key ? entry : existing)) });
+    const next = key === 'new' ? [...entries, entry] : entries.map((existing) => (existing.key === key ? entry : existing));
+    // A renamed key takes its citations with it; otherwise they would render as [?].
+    if (key !== 'new' && key !== entry.key) renameCiteKey(editor, key, entry.key, () => commit({ entries: next }));
+    else commit({ entries: next });
     setEditing(null);
   };
   const removeEntry = (key: string) => {
-    if (entries) commit({ entries: entries.filter((entry) => entry.key !== key) });
+    if (!entries) return;
+    // Deleting a cited entry leaves [?] in the text and an error in the PDF, so confirm first.
+    const cites = findCitesOf(editor.children, key).length;
+    if (cites > 0 && confirmDelete !== key) {
+      setConfirmDelete(key);
+      return;
+    }
+    commit({ entries: entries.filter((entry) => entry.key !== key) });
+    setConfirmDelete(null);
     setEditing(null);
   };
   const openJson = () => {
@@ -159,8 +172,9 @@ export function BibliographyElement(props: PlateElementProps) {
                         otherKeys={new Set([...keys].filter((key) => key !== entry.key))}
                         isNew={false}
                         onSave={(next) => saveEntry(entry.key, next)}
-                        onCancel={() => setEditing(null)}
+                        onCancel={() => { setEditing(null); setConfirmDelete(null); }}
                         onDelete={() => removeEntry(entry.key)}
+                        deleteWarning={confirmDelete === entry.key ? `${entry.key} is cited ${findCitesOf(editor.children, entry.key).length === 1 ? 'once' : `${findCitesOf(editor.children, entry.key).length} times`}. Deleting it turns those citations into [?]. Press Delete again to confirm.` : undefined}
                       />
                     ) : (
                       <div className="group flex items-baseline gap-2 rounded-md px-1.5 py-1 hover:bg-muted/60">
