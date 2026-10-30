@@ -249,14 +249,16 @@ and see the numbers the PDF will show.
   checkbox inserts the number-only form. `/` Cite and typing `[@` open a
   search over bibliography entries (key, authors, year, title) with a locator
   field and an "Author in text" (prose) toggle; click or Shift+Enter adds more
-  sources, Enter inserts. Escape restores the typed `[@…` text.
+  sources, Enter inserts. Escape restores the typed `[@…` text. `[@` does not open in code (block or inline) or links. One undo removes an inserted ref or cite.
 - **Bibliography editor.** The block lists entries with the citation number
   each will get (`–` when never cited), a title field, a style select, and an
   "N entries never cited" hint. Add and edit open a form with the schema's
   fields (more fields behind a toggle), validated by
   `BIBLIOGRAPHY_ENTRY_SCHEMA` with inline errors and a unique-key check; new
-  entries suggest a key from the first author and year. Delete, Import BibTeX
-  and the JSON editor are still there.
+  entries suggest a key from the first author and year. Renaming a key rewrites
+  every citation of it in the same undo step; deleting a cited entry asks for
+  a second click and says how many citations become `[?]`. Import BibTeX and
+  the JSON editor are still there (the JSON editor does not rewrite citations).
 - **Typed math.** `$…$` and `$$` already turn into inline and display
   equations through the math plugin's input rules.
 

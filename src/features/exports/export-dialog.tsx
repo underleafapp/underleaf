@@ -21,6 +21,7 @@ import {
   XIcon,
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { stripTransientEditorNodes } from '@/editor/document/document-persistence-utils';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -121,7 +122,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     });
 
     const timer = window.setTimeout(() => {
-      const editorValue = editor.children as Value;
+      const editorValue = stripTransientEditorNodes(editor.children) as Value;
       compilePlateToPdf(
         editorValue,
         {
@@ -175,7 +176,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     setSourceState('loading');
     if (format === 'typst') {
       setTypstText('');
-      void buildDocumentArtifact(editor.children as Value, {
+      void buildDocumentArtifact(stripTransientEditorNodes(editor.children) as Value, {
           title,
           publishing,
           variables,
@@ -192,7 +193,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     } else if (format === 'markdown') {
       setMarkdownText('');
       try {
-        const md = plateToMarkdown(editor.children as Value, { variables });
+        const md = plateToMarkdown(stripTransientEditorNodes(editor.children) as Value, { variables });
         setMarkdownText(md);
         setSourceState('ready');
       } catch {
@@ -202,7 +203,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       setHtmlText('');
       void (async () => {
         try {
-          const html = await plateToHtml(editor.children as Value, { variables });
+          const html = await plateToHtml(stripTransientEditorNodes(editor.children) as Value, { variables });
           if (!cancelled) {
             setHtmlText(html);
             setSourceState('ready');
@@ -254,7 +255,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
         toast.error('Your weekly DOCX export limit has been reached, or DOCX export requires an account.');
         return;
       }
-      const job = await createExportJob({ format: 'docx', title, value: editor.children as Value, publishing, variables, docxOrientation });
+      const job = await createExportJob({ format: 'docx', title, value: stripTransientEditorNodes(editor.children) as Value, publishing, variables, docxOrientation });
       downloadBlob(job.blob, job.filename);
       Analytics.exportDocx();
       toast.success('Downloaded Word document');
@@ -292,7 +293,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
 
   const handleDownloadHtml = async () => {
     try {
-      const job = await createExportJob({ format: 'html', title, htmlText, value: editor.children as Value, publishing });
+      const job = await createExportJob({ format: 'html', title, htmlText, value: stripTransientEditorNodes(editor.children) as Value, publishing });
       downloadBlob(job.blob, job.filename);
       Analytics.exportHtml();
       toast.success('Downloaded HTML file');
@@ -304,7 +305,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
 
   const handleDownloadUnderleaf = async () => {
     try {
-      const job = await createExportJob({ format: 'underleaf', title, value: editor.children as Value, id: id || undefined, createdAt: createdAt || undefined, variables, publishing });
+      const job = await createExportJob({ format: 'underleaf', title, value: stripTransientEditorNodes(editor.children) as Value, id: id || undefined, createdAt: createdAt || undefined, variables, publishing });
       downloadBlob(job.blob, job.filename);
       trackEvent('export_underleaf');
       toast.success('Downloaded Underleaf document');

@@ -43,7 +43,14 @@ export const CiteTriggerPlugin = toPlatePlugin(createTSlatePlugin({
   options: {
     trigger: '@',
     triggerPreviousCharPattern: /\[$/,
-    triggerQuery: (editor: SlateEditor) => !editor.api.some({ match: { type: editor.getType(KEYS.codeBlock) } }),
+    // Not in code (block or inline) or links, where `[@` is literal text.
+    triggerQuery: (editor: SlateEditor) => !editor.api.some({
+      match: (node) => (
+        (node as { type?: string }).type === editor.getType(KEYS.codeBlock)
+        || (node as { type?: string }).type === editor.getType(KEYS.link)
+        || (node as Record<string, unknown>)[KEYS.code] === true
+      ),
+    }),
     createComboboxInput: () => ({ type: REFERENCE_INPUT, mode: 'cite', trigger: '@', children: [{ text: '' }] }) as TElement,
   },
 }).overrideEditor(withTriggerCombobox))

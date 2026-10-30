@@ -55,13 +55,14 @@ function FieldRow({ spec, draft, error, onChange, onBlur }: {
 }
 
 /** Edits one entry, validated by the schema agents write through. */
-export function BibliographyEntryForm({ initial, otherKeys, isNew, onSave, onCancel, onDelete }: {
+export function BibliographyEntryForm({ initial, otherKeys, isNew, onSave, onCancel, onDelete, deleteWarning }: {
   initial: EntryDraft;
   otherKeys: ReadonlySet<string>;
   isNew: boolean;
   onSave: (entry: BibliographyEntry) => void;
   onCancel: () => void;
   onDelete?: () => void;
+  deleteWarning?: string;
 }) {
   const [draft, setDraft] = React.useState(initial);
   const [touched, setTouched] = React.useState<ReadonlySet<string>>(new Set());
@@ -107,6 +108,7 @@ export function BibliographyEntryForm({ initial, otherKeys, isNew, onSave, onCan
         {PRIMARY_FIELDS.map((spec) => <FieldRow key={spec.name} spec={spec} draft={draft} error={visibleError(spec.name)} onChange={change} onBlur={blur} />)}
         {more && DETAIL_FIELDS.map((spec) => <FieldRow key={spec.name} spec={spec} draft={draft} error={visibleError(spec.name)} onChange={change} onBlur={blur} />)}
       </div>
+      {deleteWarning && <p role="alert" className="text-xs text-destructive">{deleteWarning}</p>}
       <div className="flex items-center justify-between gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={() => setMore(!more)}>{more ? 'Fewer fields' : 'More fields'}</Button>
         <div className="flex items-center gap-2">
