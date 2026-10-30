@@ -27,7 +27,7 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
     "Never write numbers for figures, tables, equations, sections or citations by hand; use ref and cite so numbering stays correct.",
     "Ref targets are node IDs. Only headings, equations, figures (img, mermaid, drawing) and tables can be referenced.",
     "Every operation result lists broken refs, unknown citation keys, equations that will not convert and avoided blocks in diagnostics; `document_check` (MCP) / `underleaf check` (CLI) returns the same list without writing. Fix those before rendering.",
-    "After rendering, diagnostics with code typst-layout or severity error identify the block to fix; an empty list means the layout is sound.",
+    "After rendering, diagnostics with code typst-layout or severity error identify the block to fix; info diagnostics (such as academic-avoid) are guidance, and a list with no errors or warnings means the layout is sound.",
   ],
 })
 

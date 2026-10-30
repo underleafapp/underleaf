@@ -214,6 +214,18 @@ describe("document application services", () => {
     expect(result.ok && result.diagnostics[0]).toMatchObject({ code: "equation-unconvertible", path: ["b0"] })
   })
 
+  it("falls back to reference diagnostics and still commits when the injected check throws", async () => {
+    const repository = await MemoryDocumentRepository.create()
+    const checkDocument = vi.fn(async () => { throw new Error("loader failed") })
+    const service = createDocumentOperationService({ repository, checkDocument, now: () => "2026-01-01T00:00:02.000Z" })
+    const result = await service.apply(cloudEnvelope("op-check-throws", [
+      { name: "insertNodes", args: { nodes: [{ id: "see", type: "p", children: [{ type: "ref", target: "missing", children: [{ text: "" }] }] }] } },
+    ], repository.revision, repository.serverVersion), ACTOR)
+    expect(checkDocument).toHaveBeenCalled()
+    expect(result).toMatchObject({ ok: true, applied: true })
+    expect(result.ok && result.diagnostics.map((item) => item.code)).toEqual(["reference-unresolved"])
+  })
+
   describe("importBibtex", () => {
     const SMITH = "@article{smith2020, author = {Smith, Jane and Doe, John}, title = {A study of {M}\\\"uller}, journal = {Journal of Things}, year = 2020, address = {Paris}}"
     const BIBLIOGRAPHY = { id: "bib", type: "bibliography", style: "apa", entries: [{ key: "smith2020", type: "book", title: "Kept title", year: 1999 }], children: [{ text: "" }] }

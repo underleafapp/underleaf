@@ -175,7 +175,15 @@ async function documentDiagnostics(
     message: diagnostic.message.slice(0, 2000),
     ...(diagnostic.path ? { path: diagnostic.path } : {}),
   }))
-  if (checkDocument) return [...fromOperations, ...(await checkDocument(content, publishing)).slice(0, 500)]
+  if (checkDocument) {
+    // The check is advisory: a loader or checker failure must not fail the write.
+    try {
+      const checked = await checkDocument(content, publishing)
+      if (Array.isArray(checked)) return [...fromOperations, ...checked.slice(0, 500)]
+    } catch {
+      // Fall back to the reference-only diagnostics below.
+    }
+  }
   return [...fromOperations, ...referenceIssues(content).slice(0, 200).map((issue) => ({
     code: issue.code,
     severity: issue.severity,

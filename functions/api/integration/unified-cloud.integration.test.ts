@@ -520,6 +520,66 @@ describe("unified cloud API against real SQLite transactions", () => {
     expect(collision).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", message: expect.stringContaining("{#sec-findings}") } })
   })
 
+  describe("cloud writes run the shared document check", () => {
+    const setup = async (suffix: string) => {
+      const { sqlite, db } = createD1()
+      addUser(sqlite)
+      const { bucket, objects } = makeBucket()
+      const env = makeEnv(db, bucket)
+      const document = makeDocument()
+      const objectKey = "drafts/user-1/doc-1/draft.json"
+      objects.set(objectKey, JSON.stringify(document))
+      sqlite.prepare(`INSERT INTO drafts (id,user_id,title,updated_at,created_at,version,node_count,document_version,object_key)
+        VALUES ('doc-1','user-1',?,1,1,1,1,2,?)`).run(document.title, objectKey)
+      const token = await addAgentGrant(sqlite, "user-1", ["documents:read", "documents:write"], suffix)
+      const revision = await documentRevision(document)
+      const post = (operationId: string, nodes: unknown[]) => app.request("/api/agent/documents/doc-1/operations", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apiVersion: 1, operationId, target: { kind: "cloud", profile: "personal", documentId: "doc-1" },
+          expectedRevision: { revision, serverVersion: 1 }, operations: [{ name: "insertNodes", args: { nodes } }],
+        }),
+      }, env)
+      return { post, objects, sqlite }
+    }
+    const NODES = [
+      { id: "bad-eq", type: "equation", texExpression: "\\foobar{x} + 1", children: [{ text: "" }] },
+      { id: "inline", type: "p", children: [{ type: "ref", target: "missing", children: [{ text: "" }] }, { type: "inline_equation", texExpression: "\\bazqux y", children: [{ text: "" }] }, { type: "inline_equation", texExpression: "\\bazqux y", children: [{ text: "" }] }] },
+      { id: "note", type: "callout", children: [{ id: "note-p", type: "p", children: [{ text: "Aside" }] }] },
+    ]
+
+    it("returns reference, equation and academic diagnostics, once per block, in a fixed order", async () => {
+      const { post } = await setup("check-ok")
+      const result = await (await post("check-write-1", NODES)).json() as { ok: boolean; diagnostics: Array<{ code: string; severity: string; path?: string[] }> }
+      expect(result.ok).toBe(true)
+      expect(result.diagnostics.map((item) => [item.code, item.severity, item.path])).toEqual([
+        ["reference-unresolved", "error", ["inline"]],
+        ["equation-unconvertible", "error", ["bad-eq"]],
+        ["equation-unconvertible", "error", ["inline"]],
+        ["academic-avoid", "info", ["note"]],
+      ])
+    })
+
+    it("still commits the write with reference-only diagnostics when the lazily loaded checker throws", async () => {
+      vi.doMock("@underleaf/document-export/document-check", () => ({
+        checkDocument: () => { throw new Error("checker exploded") },
+      }))
+      try {
+        const { post, objects, sqlite } = await setup("check-throws")
+        const response = await post("check-write-2", NODES)
+        expect(response.status).toBe(200)
+        const result = await response.json() as { ok: boolean; applied: boolean; diagnostics: Array<{ code: string }> }
+        expect(result).toMatchObject({ ok: true, applied: true })
+        expect(result.diagnostics.map((item) => item.code)).toEqual(["reference-unresolved"])
+        const stored = JSON.parse(objects.get(sqlite.prepare("SELECT object_key FROM drafts WHERE id='doc-1'").get()!.object_key as string)!) as { content: Array<{ id: string }> }
+        expect(stored.content.map((node) => node.id)).toEqual(expect.arrayContaining(["bad-eq", "inline", "note"]))
+      } finally {
+        vi.doUnmock("@underleaf/document-export/document-check")
+      }
+    })
+  })
+
   it("keeps local connection names separate from the server collection through authenticated adapters", async () => {
     const { sqlite, db } = createD1()
     addUser(sqlite)

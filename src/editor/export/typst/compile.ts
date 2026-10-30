@@ -99,7 +99,9 @@ export async function buildDocumentArtifact(
     }
     serialized = plateToTypst(canonical.data as Value, { ...options, assets: assetManifest.byNodeId })
   }
-  return { ...serialized, diagnostics: [...assetManifest.diagnostics, ...serialized.diagnostics], images, assetManifest }
+  // Academic-profile notes are guidance for agents; the web editor supports every block type.
+  const serializerDiagnostics = serialized.diagnostics.filter((diagnostic) => diagnostic.code !== "academic-avoid")
+  return { ...serialized, diagnostics: [...assetManifest.diagnostics, ...serializerDiagnostics], images, assetManifest }
 }
 
 /** @deprecated Use buildDocumentArtifact. */
