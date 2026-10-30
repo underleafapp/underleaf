@@ -1,7 +1,6 @@
 import {
   BIBLIOGRAPHY_NODE_DATA_SCHEMA,
   CITE_NODE_DATA_SCHEMA,
-  REF_NODE_DATA_SCHEMA,
   REFERENCE_TARGET_KINDS,
   buildReferenceIndex,
   type BibliographyEntry,
@@ -123,7 +122,6 @@ export function formatHeadingNumber(pattern: string, counters: readonly number[]
 }
 
 const HEADING_PATTERNS = new Set(["1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"])
-const SKIPPED_TYPES = new Set(["footnoteDefinition"])
 
 interface Counters { image: number; table: number; equation: number }
 
@@ -181,7 +179,6 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
   while (stack.length > 0) {
     const node = stack.pop()
     if (!isRecord(node) || typeof node.type !== "string") continue
-    if (SKIPPED_TYPES.has(node.type)) continue
     const type = node.type
     const id = typeof node.id === "string" ? node.id : undefined
     const kind = REFERENCE_TARGET_KINDS[type]
@@ -273,20 +270,20 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
   return {
     targets, byId, index, citationStyle, entries, citationOrder,
     refLabel(node) {
-      const parsed = REF_NODE_DATA_SCHEMA.safeParse(node)
-      if (!parsed.success || !index.referenced.has(parsed.data.target)) return "??"
-      const target = byId.get(parsed.data.target)
+      // Hot path in the editor (one call per chip per change): no schema parsing.
+      const target = typeof node.target === "string" ? node.target : ""
+      if (!target || target.length > 256 || !index.referenced.has(target)) return "??"
+      const resolved = byId.get(target)
       // A target that lost its label (an equation that falls back) renders ??.
-      const text = parsed.data.form === "number" ? target?.numberLabel : target?.label
-      return text ?? "??"
+      return (node.form === "number" ? resolved?.numberLabel : resolved?.label) ?? "??"
     },
     citeLabel(node) {
-      const parsed = CITE_NODE_DATA_SCHEMA.safeParse(node)
-      if (!parsed.success || index.bibliographyId === undefined || !parsed.data.keys.every((key) => entries.has(key))) return "[?]"
-      const { keys, locator, form } = parsed.data
+      const keys = Array.isArray(node.keys) && node.keys.length > 0 && node.keys.length <= 20 ? node.keys : undefined
+      const locator = typeof node.locator === "string" && node.locator.trim() ? node.locator.trim().slice(0, 80) : undefined
+      if (!keys || index.bibliographyId === undefined || !keys.every((key): key is string => typeof key === "string" && entries.has(key))) return "[?]"
       const lastKey = keys[keys.length - 1]
       const parts = keys.map((key) => ({ entry: entries.get(key)!, number: citationNumber.get(key), ...(locator && key === lastKey ? { locator } : {}) }))
-      if (form === "prose") return formatProseCitation(citationStyle, numeric ? parts : parts.map((part) => ({ entry: part.entry, ...(part.locator ? { locator: part.locator } : {}) })))
+      if (node.form === "prose") return formatProseCitation(citationStyle, numeric ? parts : parts.map((part) => ({ entry: part.entry, ...(part.locator ? { locator: part.locator } : {}) })))
       return numeric
         ? formatNumericCitation(citationStyle, parts.map((part) => ({ number: part.number ?? 0, ...(part.locator ? { locator: part.locator } : {}) })))
         : formatAuthorDateCitation(citationStyle, parts.map((part) => ({ entry: part.entry, ...(part.locator ? { locator: part.locator } : {}) })))

@@ -4,6 +4,7 @@ import * as React from 'react';
 import type { PlateEditor, PlateElementProps } from 'platejs/react';
 import {
   BarChart3,
+  BookBookmarkIcon,
   BracesIcon,
   CalendarIcon,
   CheckSquare,
@@ -17,6 +18,7 @@ import {
   ImageIcon,
   LightbulbIcon,
   ListIcon,
+  Link2Icon,
   ListOrdered,
   Minus,
   PenTool,
@@ -231,6 +233,20 @@ const itemSets: SlashItemSet[] = [
         keywords: ['time', 'today', 'date', 'calendar'],
         label: 'Date Badge',
         value: KEYS.date,
+      },
+      {
+        focusEditor: false,
+        icon: <Link2Icon className="size-4" />,
+        keywords: ['reference', 'ref', 'cross-reference', 'figure', 'table', 'equation', 'section', 'link'],
+        label: 'Reference',
+        value: 'action_reference',
+      },
+      {
+        focusEditor: false,
+        icon: <BookBookmarkIcon className="size-4" />,
+        keywords: ['cite', 'citation', 'bibliography', 'source', 'cite', '[@'],
+        label: 'Cite',
+        value: 'action_cite',
       },
       {
         focusEditor: true,

@@ -29,6 +29,7 @@ import {
 } from 'platejs';
 import { createCustomDocumentNode, type CustomDocumentNodeType } from '@/editor/document/custom-node-definitions';
 import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
+import { openReferencePicker } from '@/components/editor/reference-transforms';
 
 const ACTION_THREE_COLUMNS = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
@@ -125,6 +126,8 @@ const insertInlineMap: Record<
 > = {
   [KEYS.date]: (editor) => insertDate(editor, { select: true }),
   [ACTION_FOOTNOTE]: (editor) => insertFootnote(editor, { select: true }),
+  action_reference: (editor) => openReferencePicker(editor, 'ref'),
+  action_cite: (editor) => openReferencePicker(editor, 'cite'),
   [KEYS.inlineEquation]: (editor) =>
     insertInlineEquation(editor, '', { select: true }),
   [KEYS.link]: (editor) => triggerFloatingLink(editor, { focused: true }),

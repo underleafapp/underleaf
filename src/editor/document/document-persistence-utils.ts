@@ -1,7 +1,7 @@
 import type { DocumentContent, UnderleafDocument } from "./schema"
 import { samePersistedDocument as comparePersistedDocuments } from "./persistence-semantics"
 
-const TRANSIENT_EDITOR_NODE_TYPES = new Set(["slash_input"])
+const TRANSIENT_EDITOR_NODE_TYPES = new Set(["slash_input", "reference_input"])
 
 /** True for Plate nodes that exist only while an editor interaction is open. */
 export function isTransientEditorNode(value: unknown): boolean {

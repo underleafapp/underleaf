@@ -21,6 +21,7 @@ export {
   ChartBarIcon as BarChart3,
   BracketsCurlyIcon,
   BracketsCurlyIcon as BracesIcon,
+  BookBookmarkIcon,
   TextBolderIcon as BoldIcon,
   CalendarIcon,
   Check,
