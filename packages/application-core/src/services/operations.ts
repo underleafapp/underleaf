@@ -23,6 +23,8 @@ import type {
   OperationSuccessResult,
   RepositoryDocument,
 } from "../ports/documents"
+import type { OperationExpander } from "../ports/markdown"
+import { MARKDOWN_OPERATION_NAMES } from "../ports/markdown"
 import { normalizeAdapterError } from "./errors"
 
 const OPERATION_ACTOR_SCHEMA = z.object({
@@ -33,6 +35,11 @@ const OPERATION_ACTOR_SCHEMA = z.object({
 
 export interface DocumentOperationServiceOptions {
   repository: DocumentRepository
+  /**
+   * Expands Markdown operations into native ones before the pure engine runs.
+   * The receipt and idempotency hash are always of the original request.
+   */
+  expandOperations?: OperationExpander
   now?: () => string
 }
 
@@ -310,10 +317,26 @@ export function createDocumentOperationService(options: DocumentOperationService
     if (signal?.aborted) return withRequest("CANCELLED", "The operation was cancelled before applying changes.")
 
     const before = nativeState(validatedDocument.data)
-    const staged = applyNativeDocumentOperations(before, envelope.operations)
+    let operations = envelope.operations
+    let sourceIndexes: readonly number[] | undefined
+    let expansionDiagnostics: NativeOperationDiagnostic[] = []
+    if (operations.some((operation) => MARKDOWN_OPERATION_NAMES.has(operation.name))) {
+      if (!options.expandOperations) return withRequest("CAPABILITY_UNAVAILABLE", "This runtime cannot convert Markdown operations. Use insertNodes with native content instead.")
+      try {
+        const expanded = await options.expandOperations(before, operations, envelope.operationId)
+        if (!expanded.ok) return withRequest("INVALID_INPUT", expanded.error, { details: { operationIndex: expanded.operationIndex } })
+        operations = expanded.operations
+        sourceIndexes = expanded.sourceIndexes
+        expansionDiagnostics = expanded.diagnostics
+      } catch {
+        return withRequest("INTERNAL", "The Markdown could not be converted safely.")
+      }
+    }
+    const staged = applyNativeDocumentOperations(before, operations)
     if (!staged.success) {
+      const failedIndex = staged.failedIndex === undefined ? undefined : sourceIndexes?.[staged.failedIndex] ?? staged.failedIndex
       return withRequest("INVALID_INPUT", staged.error, {
-        details: staged.failedIndex === undefined ? undefined : { operationIndex: staged.failedIndex },
+        details: failedIndex === undefined ? undefined : { operationIndex: failedIndex },
       })
     }
     const applied = stateChanged(before, staged.state)
@@ -328,7 +351,7 @@ export function createDocumentOperationService(options: DocumentOperationService
     }
     const candidate = UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...validatedDocument.data, ...staged.state, updatedAt })
     if (!candidate.success) return withRequest("DOCUMENT_INVALID", candidate.error.issues[0]?.message ?? "The edited document failed V2 validation.")
-    const diagnostics = documentDiagnostics(candidate.data.content, staged.diagnostics)
+    const diagnostics = documentDiagnostics(candidate.data.content, [...expansionDiagnostics, ...staged.diagnostics])
 
     let candidateRevision: string
     try {

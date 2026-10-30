@@ -1,0 +1,133 @@
+import { applyNativeDocumentOperations, type NativeDocumentState, type NativeOperationDiagnostic } from "@underleaf/document-core/operations"
+import { MARKDOWN_OPERATION_ARGUMENT_SCHEMAS, isMarkdownOperationName } from "@underleaf/document-core/markdown-operations"
+import type { UnderleafParseContext, UnderleafParseResult } from "./underleaf-md-parse"
+import { collectElementIds, fingerprint, isRecord } from "./underleaf-md-shared"
+
+/**
+ * Expands `insertMarkdown` / `replaceWithMarkdown` into native operations
+ * using the same parser as web paste. Generated IDs derive from the
+ * operationId, so a retried operation produces byte-identical nodes.
+ */
+
+export interface MarkdownOperationRequest { name: string; args: Record<string, unknown> }
+
+export type ExpandedMarkdownOperations =
+  | { ok: true; operations: MarkdownOperationRequest[]; diagnostics: NativeOperationDiagnostic[]; sourceIndexes: number[] }
+  | { ok: false; error: string; operationIndex: number }
+
+export interface MarkdownParser {
+  parse(markdown: string, context?: UnderleafParseContext): UnderleafParseResult
+}
+
+const INSERT_CHUNK = 100
+
+function bibliographyKeys(content: readonly unknown[]): string[] {
+  const bibliography = content.find((node) => isRecord(node) && node.type === "bibliography")
+  const entries = isRecord(bibliography) && Array.isArray(bibliography.entries) ? bibliography.entries : []
+  return entries.flatMap((entry) => (isRecord(entry) && typeof entry.key === "string" ? [entry.key] : []))
+}
+
+function nativeFor(
+  parser: MarkdownParser,
+  working: NativeDocumentState,
+  operation: MarkdownOperationRequest,
+  next: () => string,
+): { ok: true; operations: MarkdownOperationRequest[]; diagnostics: NativeOperationDiagnostic[] } | { ok: false; error: string } {
+  const schema = MARKDOWN_OPERATION_ARGUMENT_SCHEMAS[operation.name as keyof typeof MARKDOWN_OPERATION_ARGUMENT_SCHEMAS]
+  const args = schema.safeParse(operation.args)
+  if (!args.success) return { ok: false, error: args.error.issues[0]?.message ?? `Invalid ${operation.name} operation` }
+  const content = working.content as readonly unknown[]
+  let removed: string[] = []
+  let anchor: { afterId?: string; beforeId?: string } = {}
+  let excluded = new Set<string>()
+  let remaining: readonly unknown[] = content
+
+  if (operation.name === "replaceWithMarkdown") {
+    const nodeIds = (args.data as { nodeIds: string[] }).nodeIds
+    const positions = nodeIds.map((id) => content.findIndex((node) => isRecord(node) && node.id === id))
+    const missing = nodeIds.find((_id, index) => positions[index]! < 0)
+    if (missing !== undefined) return { ok: false, error: `Top-level node "${missing}" was not found.` }
+    const sorted = [...positions].sort((a, b) => a - b)
+    if (sorted.some((position, index) => position !== sorted[0]! + index)) {
+      return { ok: false, error: "replaceWithMarkdown nodeIds must be a contiguous run of top-level nodes." }
+    }
+    removed = sorted.map((position) => (content[position] as { id: string }).id)
+    excluded = collectElementIds(sorted.map((position) => content[position]))
+    remaining = content.filter((_node, index) => index < sorted[0]! || index > sorted[sorted.length - 1]!)
+    const before = content[sorted[0]! - 1] as { id?: string } | undefined
+    const after = content[sorted[sorted.length - 1]! + 1] as { id?: string } | undefined
+    anchor = before?.id ? { afterId: before.id } : after?.id ? { beforeId: after.id } : {}
+  } else {
+    const { afterId, beforeId } = args.data as { afterId?: string; beforeId?: string }
+    anchor = { ...(afterId ? { afterId } : {}), ...(beforeId ? { beforeId } : {}) }
+  }
+
+  const existingIds = [...collectElementIds(content)].filter((id) => !excluded.has(id))
+  const parsed = parser.parse((args.data as { markdown: string }).markdown, {
+    existingIds,
+    citationKeys: bibliographyKeys(remaining),
+    hasBibliography: remaining.some((node) => isRecord(node) && node.type === "bibliography"),
+    idFactory: next,
+    onIdConflict: "report",
+  })
+  if (parsed.idConflicts.length) {
+    return { ok: false, error: `The Markdown {#${parsed.idConflicts[0]}} collides with an existing node ID in this document. Use a different ID, omit it, or replace that node with replaceWithMarkdown.` }
+  }
+  const nodes = parsed.content as unknown as Array<{ id: string }>
+  if (!nodes.length && !parsed.bibtexImports.length) return { ok: false, error: "The Markdown contains no blocks to write." }
+
+  const operations: MarkdownOperationRequest[] = []
+  if (removed.length) operations.push({ name: "removeNodes", args: { nodeIds: removed } })
+  let chunkAnchor = anchor
+  for (let start = 0; start < nodes.length; start += INSERT_CHUNK) {
+    const chunk = nodes.slice(start, start + INSERT_CHUNK)
+    operations.push({ name: "insertNodes", args: { nodes: chunk, ...chunkAnchor } })
+    chunkAnchor = { afterId: chunk[chunk.length - 1]!.id }
+  }
+  for (const bibtex of parsed.bibtexImports) operations.push({ name: "importBibtex", args: { bibtex } })
+  const diagnostics: NativeOperationDiagnostic[] = parsed.diagnostics.map((item) => ({
+    code: item.code,
+    severity: item.severity,
+    message: item.message,
+    ...(item.path ? { path: item.path } : {}),
+  }))
+  return { ok: true, operations, diagnostics }
+}
+
+export function createMarkdownOperationExpander(parser: MarkdownParser) {
+  return function expandMarkdownOperations(
+    state: NativeDocumentState,
+    operations: readonly MarkdownOperationRequest[],
+    operationId: string,
+  ): ExpandedMarkdownOperations {
+    const salt = fingerprint(operationId)
+    let counter = 0
+    const next = () => `md-${salt}-${(counter += 1)}`
+    const expanded: MarkdownOperationRequest[] = []
+    const sourceIndexes: number[] = []
+    const diagnostics: NativeOperationDiagnostic[] = []
+    let working = state
+    let live = true
+    for (const [index, operation] of operations.entries()) {
+      if (!isMarkdownOperationName(operation.name)) {
+        expanded.push(operation)
+        sourceIndexes.push(index)
+        if (live) {
+          const applied = applyNativeDocumentOperations(working, [operation])
+          if (applied.success) working = applied.state
+          else live = false // the engine reports this failure at its own index
+        }
+        continue
+      }
+      if (!live) return { ok: false, error: "An earlier operation in the batch failed, so this Markdown could not be converted.", operationIndex: index }
+      const native = nativeFor(parser, working, operation, next)
+      if (!native.ok) return { ok: false, error: native.error, operationIndex: index }
+      const applied = applyNativeDocumentOperations(working, native.operations)
+      if (!applied.success) return { ok: false, error: applied.error, operationIndex: index }
+      working = applied.state
+      for (const item of native.operations) { expanded.push(item); sourceIndexes.push(index) }
+      diagnostics.push(...native.diagnostics)
+    }
+    return { ok: true, operations: expanded, diagnostics, sourceIndexes }
+  }
+}

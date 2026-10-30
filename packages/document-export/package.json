@@ -13,6 +13,7 @@
     "./underleaf-md-preprocess": "./src/underleaf-md-preprocess.ts",
     "./underleaf-md-compare": "./src/underleaf-md-compare.ts",
     "./underleaf-md-sample.test-data": "./src/underleaf-md-sample.test-data.ts",
+    "./markdown-operations": "./src/markdown-operations.ts",
     "./html": "./src/html.ts",
     "./docx": "./src/docx.ts",
     "./docx-import": "./src/docx-import.ts",

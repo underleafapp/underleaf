@@ -8,7 +8,7 @@ import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { createDocumentOperationService } from "@underleaf/application-core/operations"
 import { createDocumentLifecycleService } from "@underleaf/application-core/lifecycle"
 import { createBoundedDocumentReader } from "@underleaf/application-core/read"
-import { compactReadRenderer } from "./markdown/codec"
+import { compactReadRenderer, markdownOperationExpander } from "./markdown/codec"
 import { IMPORT_DESTINATION_SCHEMA } from "@underleaf/application-core/import"
 import { OPERATION_ENVELOPE_SCHEMA } from "@underleaf/contracts/agent/operations"
 import { DOCUMENT_TARGET_SCHEMA } from "@underleaf/contracts/agent/targets"
@@ -186,7 +186,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
   const auth = options.auth ?? new AuthService({ profiles: new ProfileStore(directory) })
   const cloud = new CloudDocuments(auth), local = new LocalDocumentRepository(root), localLifecycle = new LocalLifecycle(root)
   const repository = createRoutingRepository(local, cloud)
-  const localOperations = createDocumentOperationService({ repository })
+  const localOperations = createDocumentOperationService({ repository, expandOperations: markdownOperationExpander })
   const operations: UnderleafAgentRuntime["operations"] = {
     async apply(raw, operationActor, signal) {
       const parsed = OPERATION_ENVELOPE_SCHEMA.safeParse(raw)
