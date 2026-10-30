@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { OPERATION_RESULT_SCHEMA } from "@underleaf/contracts/agent/results"
 import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { documentRevision } from "@underleaf/document-core/digest"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "@underleaf/document-core/schema"
@@ -243,6 +244,36 @@ describe("document application services", () => {
       const { repository, result } = await run("import-noop", { bibtex: "@book{smith2020, title = {Other}}" }, document)
       expect(result).toMatchObject({ ok: true, applied: false })
       expect(repository.document.content).toEqual(document.content)
+    })
+
+    it("replays a retried import by operation ID and merges a re-import under a new ID without a second bibliography", async () => {
+      const repository = await MemoryDocumentRepository.create()
+      const service = createDocumentOperationService({ repository, now: () => "2026-01-01T00:00:02.000Z" })
+      const envelope = cloudEnvelope("import-a", [{ name: "importBibtex", args: { bibtex: SMITH } }], repository.revision, repository.serverVersion)
+      const first = await service.apply(envelope, ACTOR)
+      expect(await service.apply(envelope, ACTOR)).toEqual(first)
+      expect(repository.commits).toBe(1)
+      const again = await service.apply(cloudEnvelope("import-b", [{ name: "importBibtex", args: { bibtex: SMITH } }], repository.revision, repository.serverVersion), ACTOR)
+      expect(again).toMatchObject({ ok: true, applied: false })
+      expect(repository.document.content.filter((node) => node.type === "bibliography")).toHaveLength(1)
+    })
+
+    it("never reuses an existing node ID for the generated bibliography", async () => {
+      const probe = await run("import-probe", { bibtex: SMITH })
+      const taken = probe.repository.document.content.at(-1)!.id
+      const { repository, result } = await run("import-collide", { bibtex: SMITH }, makeDocument([{ id: taken, type: "p", children: [{ text: "Taken" }] }] as UnderleafDocument["content"]))
+      expect(result).toMatchObject({ ok: true, applied: true })
+      const ids = repository.document.content.map((node) => node.id)
+      expect(new Set(ids).size).toBe(2)
+      expect(repository.document.content.at(-1)).toMatchObject({ type: "bibliography", id: `${taken}-2` })
+    })
+
+    it("keeps the result schema-valid for a huge BibTeX file full of warnings", async () => {
+      const bibtex = Array.from({ length: 1900 }, (_, index) => `@article{k${index}, title = {T${index}}, a={1}, b={2}, year = {n.d.}}`).join("\n")
+      const { result } = await run("import-huge", { bibtex })
+      expect(result.ok).toBe(true)
+      if (result.ok) expect(result.diagnostics.length).toBeLessThanOrEqual(700)
+      expect(OPERATION_RESULT_SCHEMA.safeParse(result).success).toBe(true)
     })
 
     it("rejects BibTeX with nothing importable and unknown bibliography IDs", async () => {

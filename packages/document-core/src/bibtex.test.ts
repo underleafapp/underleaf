@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { parseBibtex } from "./bibtex"
 import { BIBTEX_CORPUS, BIBTEX_CORPUS_KEYS } from "./bibtex-corpus.test-data"
-import { BIBLIOGRAPHY_ENTRY_SCHEMA } from "./references"
+import { BIBLIOGRAPHY_ENTRY_SCHEMA, CITATION_KEY_SCHEMA } from "./references"
 
 const one = (source: string) => parseBibtex(source)
 const only = (source: string) => one(source).entries[0]
@@ -175,13 +175,52 @@ describe("malformed BibTeX never throws", () => {
   })
 
   it("reports invalid keys, missing titles and duplicate keys", () => {
-    const result = one("@book{10.1145/3290605.3300233, title = {ACM key}}\n@book{nokey}\n@book{dup, title = {First}}\n@book{dup, title = {Second}}\n@misc{notitle, year = 2000}")
+    const result = one("@book{bad~key, title = {Tilde}}\n@book{nokey}\n@book{dup, title = {First}}\n@book{dup, title = {Second}}\n@misc{notitle, year = 2000}")
     expect(result.entries).toEqual([{ key: "dup", type: "book", title: "First" }])
     expect(result.diagnostics).toEqual(expect.arrayContaining([
-      expect.objectContaining({ severity: "error", key: "10.1145/3290605.3300233", message: expect.stringContaining("invalid") }),
+      expect.objectContaining({ severity: "error", key: "bad~key", message: expect.stringContaining("invalid") }),
       expect.objectContaining({ severity: "error", key: "notitle", message: expect.stringContaining("no title") }),
       expect.objectContaining({ code: "bibtex-duplicate-key", key: "dup" }),
     ]))
+  })
+
+  it("imports real-world keys: leading digits, slashes, plus and apostrophes", () => {
+    const keys = ["10.1145/3290605.3300233", "2020smith", "a+b", "o'neil", "doi:10.1000/x(y)[z]", "x".repeat(128)]
+    const result = one(keys.map((key) => `@book{${key}, title = {T}}`).join("\n"))
+    expect(result.entries.map((entry) => entry.key)).toEqual(keys)
+    expect(result.diagnostics).toEqual([])
+  })
+
+  it("keeps keys that BibTeX or Typst cannot carry out of the schema", () => {
+    for (const key of ["", "a b", "a,b", "a{b", "a}b", 'a"b', "a#b", "a%b", "a~b", "a\\b", "é", "a\u0000b", "a\u2028b", "x".repeat(129)]) {
+      expect(CITATION_KEY_SCHEMA.safeParse(key).success, JSON.stringify(key)).toBe(false)
+    }
+  })
+
+  it("never throws or hangs on hostile input and always explains what it skipped", () => {
+    const hostile: Record<string, string> = {
+      unterminated: "@article{k, title = {abc",
+      nested: `@article{k, title = ${"{".repeat(10_000)}x${"}".repeat(10_000)}}`,
+      unbalancedNested: `@article{k, title = ${"{".repeat(10_000)}x`,
+      atSigns: "@".repeat(1_000_000),
+      openers: "@a{".repeat(100_000),
+      nul: "@article{k\u0000, title = {a\u0000b}}",
+      selfReferencingString: "@string{a = a # a}\n@article{k, title = a}",
+      hugeField: `@article{k, title = {${"x".repeat(2_000_000)}}}`,
+      manyDuplicates: "@article{k, title = {x}}\n".repeat(20_000),
+    }
+    for (const [name, source] of Object.entries(hostile)) {
+      const result = parseBibtex(source)
+      if (name !== "atSigns") expect(result.entries.length + result.diagnostics.length, name).toBeGreaterThan(0)
+    }
+    expect(parseBibtex(hostile.nested!).entries).toHaveLength(1)
+  })
+
+  it("bounds @string expansion that doubles per definition", () => {
+    const chain = Array.from({ length: 40 }, (_, index) => `@string{m${index + 1} = m${index} # m${index}}`).join("\n")
+    const result = parseBibtex(`@string{m0 = "${"x".repeat(50)}"}\n${chain}\n@article{k, title = m40}`)
+    expect(result.entries).toEqual([])
+    expect(result.diagnostics.some((diagnostic) => diagnostic.message.includes("cut short"))).toBe(true)
   })
 
   it("drops an invalid optional field without losing the entry", () => {

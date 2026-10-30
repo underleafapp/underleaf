@@ -47,7 +47,15 @@ function toHayagrivaEntry(entry: BibliographyEntry): HayagrivaEntry {
   }
 }
 
-/** Hayagriva YAML is a superset of JSON, so JSON keeps escaping exact. */
+/**
+ * Hayagriva YAML is a superset of JSON, so JSON keeps escaping exact, with one
+ * gap: YAML rejects DEL, C1 controls, U+FFFE/U+FFFF and lone surrogates, and a
+ * parse failure silently drops the whole bibliography. Escape the first group
+ * (YAML understands \uXXXX) and replace unpaired surrogates, which no escape
+ * can express.
+ */
 export function hayagrivaSource(entries: readonly BibliographyEntry[]): string {
-  return JSON.stringify(Object.fromEntries(entries.map((entry) => [entry.key, toHayagrivaEntry(entry)])))
+  const wellFormed = (_key: string, value: unknown) => typeof value === "string" ? value.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "\ufffd") : value
+  return JSON.stringify(Object.fromEntries(entries.map((entry) => [entry.key, toHayagrivaEntry(entry)])), wellFormed)
+    .replace(/[\u007f-\u009f\ufffe\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`)
 }

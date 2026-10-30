@@ -23,8 +23,15 @@ export type CitationStyle = (typeof CITATION_STYLES)[number]
 
 export const BIBLIOGRAPHY_ENTRY_TYPES = ["article", "inproceedings", "book", "chapter", "thesis", "report", "web", "misc"] as const
 
-/** Keys follow BibTeX habits and are always valid Typst label names. */
-export const CITATION_KEY_SCHEMA = z.string().regex(/^[A-Za-z][A-Za-z0-9_:.-]{0,63}$/, "Citation keys start with a letter and use letters, digits, _ : . or -")
+/**
+ * Keys are the BibTeX-legal printable ASCII set: no whitespace, comma, braces,
+ * quotes, "#", "%", "~" or backslash. Digits may lead and "/" is allowed, so
+ * real-world keys such as ACM's 10.1145/3290605.3300233 import unchanged.
+ * Every such key resolves end to end (`#cite(label("…"))` → Hayagriva JSON).
+ */
+export const CITATION_KEY_PATTERN = /^[!$&'()*+\-./0-9:;<=>?@A-Z[\]^_`a-z|]{1,128}$/
+export const CITATION_KEY_RULE = "Citation keys are 1-128 printable ASCII characters without spaces or any of , { } \" # % ~ \\"
+export const CITATION_KEY_SCHEMA = z.string().regex(CITATION_KEY_PATTERN, CITATION_KEY_RULE)
 
 const SHORT = z.string().trim().min(1).max(300)
 const NAME_LIST = z.array(z.string().trim().min(1).max(200)).min(1).max(100)

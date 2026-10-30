@@ -1,4 +1,4 @@
-import { BIBLIOGRAPHY_ENTRY_SCHEMA, CITATION_KEY_SCHEMA, type BibliographyEntry } from "./references"
+import { BIBLIOGRAPHY_ENTRY_SCHEMA, CITATION_KEY_RULE, CITATION_KEY_SCHEMA, type BibliographyEntry } from "./references"
 import { MONTH_MACROS, cleanLatex, monthNumber, normalizeDoi, normalizeName, splitNames } from "./bibtex-text"
 
 /**
@@ -110,9 +110,18 @@ interface ParseContext {
   key?: string
 }
 
+/** Longer values are cut: @string macros can otherwise double a value per definition until memory runs out. */
+const MAX_VALUE_LENGTH = 100_000
+
 function readValue(scanner: Scanner, context: ParseContext): string {
   let value = ""
   for (;;) {
+    if (value.length > MAX_VALUE_LENGTH) {
+      value = value.slice(0, MAX_VALUE_LENGTH)
+      if (!context.diagnostics.some((diagnostic) => diagnostic.code === "bibtex-syntax" && diagnostic.message.startsWith("A value longer"))) {
+        context.diagnostics.push({ code: "bibtex-syntax", severity: "warning", ...(context.key ? { key: context.key } : {}), message: `A value longer than ${MAX_VALUE_LENGTH} characters was cut short.` })
+      }
+    }
     scanner.skipSpace()
     const char = scanner.peek()
     if (char === "{") value += scanner.braced()
@@ -202,7 +211,7 @@ function accessedDate(value: string): string | undefined {
 function convertEntry(type: string, key: string, fields: Fields, diagnostics: BibtexDiagnostic[]): BibliographyEntry | undefined {
   const keyCheck = CITATION_KEY_SCHEMA.safeParse(key)
   if (!keyCheck.success) {
-    diagnostics.push({ code: "bibtex-invalid-entry", severity: "error", key, message: `Citation key "${key.slice(0, 80)}" is invalid: keys start with a letter and use only letters, digits, _ : . or -. The entry was skipped.` })
+    diagnostics.push({ code: "bibtex-invalid-entry", severity: "error", key, message: `Citation key "${key.slice(0, 80)}" is invalid: ${CITATION_KEY_RULE}. The entry was skipped.` })
     return undefined
   }
   const mapped = ENTRY_TYPES[type]
