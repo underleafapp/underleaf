@@ -161,6 +161,37 @@ describe("Underleaf CLI subprocess integration", () => {
     }
   }, 60_000)
 
+  it("prints a compact read of a local document through the real CLI and Node runtime", async () => {
+    const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-compact-"))
+    try {
+      const documentPath = path.join(projectRoot, "draft.underleaf")
+      await writeFile(documentPath, JSON.stringify({
+        version: 2, schemaRevision: 2, id: "document-1", title: "Markdown",
+        content: [
+          { id: "intro", type: "h1", children: [{ text: "Intro" }] },
+          { id: "body", type: "p", children: [{ text: "We cite " }, { id: "c1", type: "cite", keys: ["smith2020"], locator: "p. 4", children: [{ text: "" }] }, { text: " and see " }, { id: "r1", type: "ref", target: "eq-energy", children: [{ text: "" }] }, { text: "." }] },
+          { id: "eq-energy", type: "equation", texExpression: "E = mc^2", children: [{ text: "" }] },
+        ],
+        publishing: {}, variables: [],
+        createdAt: "2026-10-11T00:00:00.000Z", updatedAt: "2026-10-11T00:00:00.000Z",
+      }), "utf8")
+      const invoke = (args: readonly string[], json = true) => runCliProcess([...args, "--root", projectRoot, ...(json ? ["--json"] : [])], projectRoot, { UNDERLEAF_CONFIG_DIR: path.join(projectRoot, "private-state") })
+      const target = `file:${documentPath}`
+      const compact = await invoke(["document", "read", "--target", target, "--format", "compact"], false)
+      expect(compact.status, compact.stdout + compact.stderr).toBe(0)
+      expect(compact.stdout).toContain('"fileDigest"')
+      expect(compact.stdout).toContain("# Intro {#intro}")
+      expect(compact.stdout).toContain("[@smith2020, p. 4]")
+      expect(compact.stdout).toContain("@eq-energy")
+      expect(compact.stdout).toContain("$$ {#eq-energy}")
+      const asJson = JSON.parse((await invoke(["document", "read", "--target", target, "--format", "compact"])).stdout) as { format: string; markdown: string; content: unknown[] }
+      expect(asJson).toMatchObject({ format: "compact", content: [], markdown: expect.stringContaining("{#body}") })
+      expect((await invoke(["document", "read", "--target", target, "--format", "xml"])).status).toBe(2)
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true })
+    }
+  }, 90_000)
+
   it("starts a durable import job through the shared CLI runtime port", async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-import-"))
     const sourcePath = path.join(projectRoot, "source.md")

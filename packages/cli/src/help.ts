@@ -14,7 +14,7 @@ const OPTION_DETAILS: Readonly<Record<string, string>> = {
   "expect-revision": "For cloud/live mutations: the revision returned by document read.",
   "expect-version": "For cloud mutations: the serverVersion returned by document read; required with --expect-revision.",
   "operation-id": "Unique retry identity. Reuse it only when retrying the same request.",
-  format: "pdf, png, typst, html, markdown, or docx; DOCX requires the existing cloud account policy.",
+  format: "render/export: pdf, png, typst, html, markdown, or docx (DOCX requires the cloud account policy). document read: json (default) or compact (Underleaf Markdown with {#id} on every block).",
   out: "Destination path. Render waits for completion when this option is supplied.",
   wait: "Wait for the durable job to finish; otherwise return its jobId immediately.",
   overwrite: "Explicitly allow replacement of an existing output file.",
@@ -28,7 +28,7 @@ const OPTION_DETAILS: Readonly<Record<string, string>> = {
 
 const EXAMPLES: Readonly<Record<string, readonly string[]>> = {
   "documents create": ['underleaf documents create --root ./project --title "Report" --json'],
-  "document read": ['underleaf document read --root ./project --target "file:report.underleaf" --json'],
+  "document read": ['underleaf document read --root ./project --target "file:report.underleaf" --json', 'underleaf document read --root ./project --target "file:report.underleaf" --format compact'],
   "document apply": ['underleaf document apply --root ./project --target "file:report.underleaf" --operations ./operations.json --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
   "bibliography import": ['underleaf bibliography import --root ./project --target "file:report.underleaf" --bibtex refs.bib --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
   render: ['underleaf render --root ./project --target "file:report.underleaf" --format pdf --out report.pdf --json'],

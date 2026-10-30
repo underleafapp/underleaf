@@ -95,6 +95,9 @@ export const BOUNDED_DOCUMENT_READ_RESULT_SCHEMA = z.object({
   publishing: z.record(z.string(), z.unknown()),
   variables: z.array(z.object({ key: z.string(), value: z.string() }).strict()).max(200),
   content: z.array(z.unknown()).max(100),
+  /** Present for `format: "compact"` reads: the blocks as Underleaf Markdown (`content` is then empty). */
+  format: z.enum(["json", "compact"]).optional(),
+  markdown: z.string().optional(),
   offset: z.number().int().nonnegative(),
   returned: z.number().int().nonnegative(),
   total: z.number().int().nonnegative(),

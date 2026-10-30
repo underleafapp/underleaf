@@ -8,6 +8,7 @@ import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { createDocumentOperationService } from "@underleaf/application-core/operations"
 import { createDocumentLifecycleService } from "@underleaf/application-core/lifecycle"
 import { createBoundedDocumentReader } from "@underleaf/application-core/read"
+import { compactReadRenderer } from "./markdown/codec"
 import { IMPORT_DESTINATION_SCHEMA } from "@underleaf/application-core/import"
 import { OPERATION_ENVELOPE_SCHEMA } from "@underleaf/contracts/agent/operations"
 import { DOCUMENT_TARGET_SCHEMA } from "@underleaf/contracts/agent/targets"
@@ -199,7 +200,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     },
   }
   const lifecycle = createDocumentLifecycleService(createRoutingLifecycle(localLifecycle, new CloudLifecycle(auth)))
-  const reader = createBoundedDocumentReader(repository)
+  const reader = createBoundedDocumentReader(repository, { compact: compactReadRenderer })
   const store = new FileJobStore(directory), jobs = new JobManager(store)
   const detachedJobs = new DetachedJobRunner(jobs)
   const capture: UnderleafAgentRuntime["documents"]["capture"] = async (target, signal) => {

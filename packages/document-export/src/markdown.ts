@@ -59,7 +59,7 @@ function decodeCustomNode(tag: string, encoded: string): Record<string, unknown>
   }
 }
 
-function deserializeMarkdown(markdown: string, plugins: readonly AnyPluginConfig[]): Value {
+export function deserializeMarkdown(markdown: string, plugins: readonly AnyPluginConfig[]): Value {
   const customMap = new Map<string, Record<string, unknown>>()
   CUSTOM_MARKDOWN_TAG.lastIndex = 0
   let tokenIndex = 0

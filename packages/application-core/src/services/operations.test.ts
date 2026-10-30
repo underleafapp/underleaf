@@ -366,4 +366,36 @@ describe("document application services", () => {
 
     expect(result).toMatchObject({ target: localTarget, revision, fileDigest: `sha256:${"b".repeat(64)}` })
   })
+
+  describe("compact reads", () => {
+    const compact = {
+      render: (nodes: readonly unknown[]) => nodes.map((node, index) => ({
+        markdown: `block ${(node as { id: string }).id} {#${(node as { id: string }).id}}`,
+        joinPrevious: index > 0 && index % 2 === 0 ? "\n" as const : "\n\n" as const,
+      })),
+    }
+
+    it("pages by blocks, keeps revision and digest semantics, and honours the byte budget", async () => {
+      const content = Array.from({ length: 5 }, (_unused, index) => ({ id: `n${index}`, type: "p" as const, children: [{ text: "x" }] }))
+      const repository = await MemoryDocumentRepository.create(makeDocument(content))
+      const reader = createBoundedDocumentReader(repository, { compact })
+      const first = await reader.read({ target: TARGET, offset: 1, limit: 3, format: "compact" })
+      const json = await reader.read({ target: TARGET, offset: 1, limit: 3 })
+
+      expect(first).toMatchObject({ format: "compact", content: [], offset: 1, returned: 3, total: 5, truncated: true, nextOffset: 4, revision: json.revision, serverVersion: json.serverVersion })
+      expect(first.markdown).toBe("block n1 {#n1}\n\nblock n2 {#n2}\nblock n3 {#n3}")
+      expect(json.format).toBeUndefined()
+
+      const long = createBoundedDocumentReader(repository, { compact: { render: (nodes) => nodes.map(() => ({ markdown: "y".repeat(300), joinPrevious: "\n\n" as const })) } })
+      const tight = await long.read({ target: TARGET, limit: 5, maxBytes: 1_024, format: "compact" })
+      expect(tight.returned).toBeLessThan(5)
+      expect(tight).toMatchObject({ truncated: true, nextOffset: tight.returned })
+      await expect(reader.read({ target: TARGET, format: "compact", expectedRevision: "stale" })).rejects.toMatchObject({ code: "STALE_REVISION" })
+    })
+
+    it("refuses compact reads when no codec is wired", async () => {
+      const repository = await MemoryDocumentRepository.create()
+      await expect(createBoundedDocumentReader(repository).read({ target: TARGET, format: "compact" })).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" })
+    })
+  })
 })

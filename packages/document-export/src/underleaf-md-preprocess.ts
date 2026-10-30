@@ -1,0 +1,245 @@
+import { markdownOpaqueRanges } from "./markdown-syntax"
+import {
+  BRACED_KEY,
+  CITE_CLOSE,
+  CITE_OPEN,
+  FENCE_CLOSE,
+  FENCE_OPEN,
+  ID_CLOSE,
+  ID_OPEN,
+  SENTINEL_PATTERN,
+  isRecord,
+} from "./underleaf-md-shared"
+
+export interface CapturedFence {
+  kind: "underleaf" | "bibtex"
+  /** Text after the language word on the opening fence line. */
+  info: string
+  body: string
+}
+
+export type CitationToken =
+  | { kind: "group"; keys: string[]; locator?: string; prose: boolean }
+  | { kind: "bare"; key: string; number: boolean }
+
+export interface Preprocessed {
+  /** Standard Markdown with sentinels in place of Underleaf-only syntax. */
+  source: string
+  fences: CapturedFence[]
+  citations: CitationToken[]
+  /** Every `{#id}` and fence ID the Markdown declares. */
+  declaredIds: Set<string>
+}
+
+const ID = "[^\\s{}\\\\]+"
+const STANDALONE_ID = new RegExp(`^ {0,3}\\{#(${ID})\\}[ \\t]*$`)
+const MATH_FENCE = new RegExp(`^ {0,3}\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
+const MATH_ONE_LINE = new RegExp(`^ {0,3}\\$\\$([^$]+)\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
+const SOLE_IMAGE = /^ {0,3}!\[.*\]\(.*\)$/
+const FENCE_OPENER = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/
+const CAPTURED_LANGUAGE = /^(underleaf|bibtex)(?=\s|$|\{)\s*(.*)$/i
+
+const PLAIN_ID = /^[^\s{}\\]+$/
+
+/** `rest {#id}` at the end of a line (linear time: no backtracking over long lines). */
+function trailingId(line: string): { rest: string; id: string } | null {
+  const trimmed = line.trimEnd()
+  if (!trimmed.endsWith("}")) return null
+  const open = trimmed.lastIndexOf("{#")
+  if (open < 0 || trimmed[open - 1] === "\\") return null
+  const id = trimmed.slice(open + 2, -1)
+  return PLAIN_ID.test(id) ? { rest: trimmed.slice(0, open).trimEnd(), id } : null
+}
+
+function idLine(id: string): string[] {
+  return ["", `${ID_OPEN}${id}${ID_CLOSE}`, ""]
+}
+
+function scanLines(source: string, fences: CapturedFence[], declared: Set<string>): string {
+  const lines = source.split("\n")
+  const out: string[] = []
+  let fence: { char: string; length: number } | null = null
+  let math = false
+  let mathId: string | undefined
+  const declare = (id: string) => { declared.add(id); return id }
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!
+    if (fence) {
+      out.push(line)
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)
+      if (close && close[1]![0] === fence.char && close[1]!.length >= fence.length) fence = null
+      continue
+    }
+    if (math) {
+      const close = MATH_FENCE.exec(line)
+      if (close) {
+        math = false
+        out.push("$$")
+        const id = close[1] ?? mathId
+        if (close[1]) declare(close[1])
+        if (id) out.push(...idLine(id))
+        continue
+      }
+      out.push(line)
+      continue
+    }
+    const open = FENCE_OPENER.exec(line)
+    if (open && !(open[2]![0] === "`" && open[3]!.includes("`"))) {
+      const marker = open[2]!
+      const info = open[3]!.trim()
+      const captured = open[1] === "" ? CAPTURED_LANGUAGE.exec(info) : null
+      let end = index + 1
+      while (end < lines.length) {
+        const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(lines[end]!)
+        if (close && close[1]![0] === marker[0] && close[1]!.length >= marker.length) break
+        end += 1
+      }
+      if (captured) {
+        fences.push({ kind: captured[1]!.toLowerCase() as CapturedFence["kind"], info: captured[2]!.trim(), body: lines.slice(index + 1, end).join("\n") })
+        out.push("", `${FENCE_OPEN}${fences.length - 1}${FENCE_CLOSE}`, "")
+        index = Math.min(end, lines.length - 1)
+        continue
+      }
+      fence = { char: marker[0]!, length: marker.length }
+      out.push(line)
+      continue
+    }
+    const oneLine = MATH_ONE_LINE.exec(line)
+    if (oneLine) {
+      out.push("$$", oneLine[1]!.trim(), "$$")
+      if (oneLine[2]) out.push(...idLine(declare(oneLine[2])))
+      continue
+    }
+    const mathOpen = MATH_FENCE.exec(line)
+    if (mathOpen) {
+      math = true
+      mathId = mathOpen[1] ? declare(mathOpen[1]) : undefined
+      out.push("$$")
+      continue
+    }
+    const standalone = STANDALONE_ID.exec(line)
+    if (standalone) {
+      out.push(...idLine(declare(standalone[1]!)))
+      continue
+    }
+    const trailing = trailingId(line)
+    if (trailing) {
+      const id = declare(trailing.id)
+      const rest = trailing.rest
+      if (!rest.trim()) out.push(...idLine(id))
+      else if (SOLE_IMAGE.test(rest)) out.push(rest, ...idLine(id))
+      else out.push(`${rest} ${ID_OPEN}${id}${ID_CLOSE}`)
+      continue
+    }
+    out.push(line)
+  }
+  return out.join("\n")
+}
+
+const PLAIN_KEY_AT = /[A-Za-z0-9_](?:[A-Za-z0-9_:.-]*[A-Za-z0-9_])?/y
+
+function readKey(text: string, start: number): { key: string; end: number } | null {
+  if (text[start] === "{") {
+    const close = text.indexOf("}", start)
+    if (close < 0 || close - start > 258) return null
+    const key = text.slice(start + 1, close)
+    return BRACED_KEY.test(key) ? { key, end: close + 1 } : null
+  }
+  PLAIN_KEY_AT.lastIndex = start
+  const match = PLAIN_KEY_AT.exec(text)
+  return match && match[0].length <= 256 ? { key: match[0], end: start + match[0].length } : null
+}
+
+function readGroup(text: string, start: number): { token: CitationToken; end: number } | null {
+  let position = start + 1
+  const keys: string[] = []
+  let locator: string | undefined
+  for (;;) {
+    while (text[position] === " ") position += 1
+    if (text[position] === "-") position += 1
+    if (text[position] !== "@") return null
+    const key = readKey(text, position + 1)
+    if (!key) return null
+    keys.push(key.key)
+    position = key.end
+    while (text[position] === " ") position += 1
+    if (text[position] === ",") {
+      let stop = position + 1
+      while (stop < text.length && !"];[\n".includes(text[stop]!)) stop += 1
+      const found = text.slice(position + 1, stop).trim()
+      if (!found) return null
+      locator = found
+      position = stop
+    }
+    if (text[position] === ";") { position += 1; continue }
+    if (text[position] === "]") { position += 1; break }
+    return null
+  }
+  const prose = text.startsWith("{.prose}", position)
+  if (prose) position += "{.prose}".length
+  else if (text[position] === "(" || text[position] === "[") return null
+  return { token: { kind: "group", keys, ...(locator === undefined ? {} : { locator }), prose }, end: position }
+}
+
+function boundary(text: string, index: number): boolean {
+  const previous = text[index - 1] ?? ""
+  if (previous && /[\p{L}\p{N}_.\/:@+%#&=?\\-]/u.test(previous)) return false
+  return !(previous === "(" && text[index - 2] === "]")
+}
+
+function scanCitations(text: string, tokens: CitationToken[]): string {
+  let out = ""
+  let index = 0
+  const emit = (token: CitationToken, end: number) => {
+    tokens.push(token)
+    out += `${CITE_OPEN}${tokens.length - 1}${CITE_CLOSE}`
+    index = end
+  }
+  while (index < text.length) {
+    const char = text[index]!
+    const previous = text[index - 1] ?? ""
+    if (char === "[" && text[index + 1] === "@" && !/[\\!\]]/.test(previous)) {
+      const group = readGroup(text, index)
+      if (group) { emit(group.token, group.end); continue }
+    }
+    if ((char === "@" || (char === "-" && text[index + 1] === "@")) && boundary(text, index)) {
+      const number = char === "-"
+      const key = readKey(text, index + (number ? 2 : 1))
+      if (key) { emit({ kind: "bare", key: key.key, number }, key.end); continue }
+    }
+    out += char
+    index += 1
+  }
+  return out
+}
+
+/**
+ * Turn Underleaf-only syntax (`{#id}`, citations, captured fences) into
+ * sentinels so the standard Markdown parser sees ordinary Markdown.
+ */
+export function preprocessMarkdown(markdown: string): Preprocessed {
+  const normalized = markdown.replace(/\r\n?/g, "\n").replace(SENTINEL_PATTERN, "")
+  const fences: CapturedFence[] = []
+  const declaredIds = new Set<string>()
+  const scanned = scanLines(normalized, fences, declaredIds)
+  const citations: CitationToken[] = []
+  let result = ""
+  let cursor = 0
+  for (const { start, end } of markdownOpaqueRanges(scanned)) {
+    result += scanCitations(scanned.slice(cursor, start), citations) + scanned.slice(start, end)
+    cursor = end
+  }
+  result += scanCitations(scanned.slice(cursor), citations)
+  for (const fence of fences) {
+    if (fence.kind === "bibtex") {
+      const id = /\{#([^\s{}\\]+)\}/.exec(fence.info)?.[1]
+      if (id) declaredIds.add(id)
+      continue
+    }
+    try {
+      const parsed: unknown = JSON.parse(fence.body)
+      for (const node of Array.isArray(parsed) ? parsed : [parsed]) if (isRecord(node) && typeof node.id === "string") declaredIds.add(node.id)
+    } catch { /* reported when the fence is expanded */ }
+  }
+  return { source: result, fences, citations, declaredIds }
+}

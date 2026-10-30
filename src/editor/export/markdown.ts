@@ -1,5 +1,6 @@
 import type { Value } from "platejs"
 import { createMarkdownCodec } from "@underleaf/document-export/markdown"
+import { createUnderleafMarkdownCodec } from "@underleaf/document-export/underleaf-markdown"
 import {
   MarkdownAssetError,
   type MarkdownImportOptions,
@@ -8,6 +9,8 @@ import {
 import { StaticEditorKit } from "@/editor/static-editor-kit"
 
 const codec = createMarkdownCodec({ plugins: StaticEditorKit })
+/** The Underleaf Markdown dialect: the same parser backs agent writes (insertMarkdown) and paste. */
+export const underleafMarkdown = createUnderleafMarkdownCodec({ plugins: StaticEditorKit })
 export const plateToMarkdown = codec.plateToMarkdown
 export const markdownToPlateValue = codec.markdownToPlateValue
 export const markdownPasteToPlateValue = codec.markdownPasteToPlateValue
@@ -33,6 +36,7 @@ export const PlateMarkdownCodec = Object.freeze({
   serialize: plateToMarkdown,
   deserialize: markdownToPlateValue,
   deserializeFragment: markdownPasteToPlateValue,
+  pasteMarkdown: underleafMarkdown.pasteMarkdown,
   import: importMarkdownToPlateValue,
   materializeMedia: materializeMarkdownImages,
   validate: validateMarkdownValue,
