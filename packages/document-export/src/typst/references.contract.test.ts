@@ -174,6 +174,13 @@ describe("compiled references", () => {
     ]))
   })
 
+  it("compiles when a referenced equation falls back and loses its label", async () => {
+    // \\foobar cannot convert, so the equation renders as raw source with no label.
+    // The ref must degrade to ?? instead of aborting the whole compile.
+    const { compact } = await compile([equation("bad", String.raw`\foobar{x}`), p("p", text("See "), ref("bad"), text("."))])
+    expect(compact).toContain("See??.")
+  })
+
   it("compiles citations even when no bibliography exists", async () => {
     const { compact } = await compile([p("p", cite(["smith2020"]))])
     expect(compact).toContain("[?]")
