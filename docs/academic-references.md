@@ -449,6 +449,14 @@ Block changes made in the same pass:
   one number without consuming the counter, as in LaTeX. References format
   as "Equation (2)".
 - Table captions sit above tables; figure captions stay below.
+- Tables, code blocks and images carry width probes too (reported as
+  `typst-layout` warnings on the block, in CLI, MCP and the web preview):
+  a table whose columns cannot fit because of unbreakable words (the longest
+  word per column plus cell padding, or an absolute `colSizes` width, summed
+  against the column width), a code line wider than the column (raw blocks do
+  not wrap), and an image with an explicit width wider than the column.
+  Images are already scaled down to the page height, so height needs no probe.
+  Two-column templates make these the common case.
 - Display equations carry a width probe (see
   `typst/layout-probes.ts`).
 

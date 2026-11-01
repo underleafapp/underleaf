@@ -4,7 +4,23 @@ import { serializeInline } from "./serialize-text"
 import type { TableNode } from "./node-types"
 import type { TypstRenderContext } from "./types"
 import { typstWriter } from "./typst-writer"
+import { documentNodeText } from "../node-utils"
 import { referenceLabel } from "./render-references"
+import { tableCheck } from "./layout-probes"
+
+/** The longest words of a cell's text, which cannot wrap and so set the narrowest a column can be. */
+function longestWords(cell: TElement): string[] {
+  return documentNodeText(cell).split(/\s+/).filter((word) => word.length > 8).sort((a, b) => b.length - a.length).slice(0, 2).map((word) => typstWriter.text(word))
+}
+
+/** Absolute track widths (the only ones that can force overflow); fractional and percentage tracks need nothing. */
+function fixedColumnWidths(node: TableNode, count: number): string[] {
+  const sizes = Array.isArray(node.colSizes) ? node.colSizes : []
+  return Array.from({ length: count }, (_, index) => {
+    const value = sizes[index]
+    return typeof value === "string" && /^\d+(?:\.\d+)?(?:pt|cm|mm|in|em)$/.test(value.trim()) ? value.trim() : "0pt"
+  })
+}
 
 function tableCellContent(cell: TElement, ctx: TypstRenderContext): string {
   return ctx.services ? ctx.services.serializeBlockChildren(cell, ctx) : serializeInline(cell.children, ctx)
@@ -56,6 +72,7 @@ export function renderTable(node: TElement, ctx: TypstRenderContext): string {
   const rows = Array.isArray(record.children) ? record.children : []
   let colCount = 0
   const cellStrings: string[] = []
+  const columnCells: string[][] = []
   const occupiedUntil: number[] = []
   let rowIndex = 0
   const rowSizes: string[] = []
@@ -84,6 +101,7 @@ export function renderTable(node: TElement, ctx: TypstRenderContext): string {
       if (colSpan > 1) args.push(`colspan: ${colSpan}`)
       if (rowSpan > 1) args.push(`rowspan: ${rowSpan}`)
       const content = isHeader ? `#strong[${cellText}]` : cellText
+      if (colSpan === 1) (columnCells[columnIndex] ??= []).push(...longestWords(cell))
       cellStrings.push(args.length ? `table.cell(${args.join(", ")})[${content}]` : `[${content}]`)
     }
     colCount = Math.max(colCount, currentRowCols)
@@ -107,9 +125,14 @@ export function renderTable(node: TElement, ctx: TypstRenderContext): string {
   ${stroke}
   ${cellStrings.join(",\n  ")}
 )`
+  const blockId = typeof record.id === "string" ? record.id : ""
+  const columnCount = Math.max(1, colCount)
+  const check = blockId
+    ? `${tableCheck(blockId, Array.from({ length: columnCount }, (_, index) => columnCells[index] ?? []), fixedColumnWidths(record, columnCount))}\n`
+    : ""
   const caption = captionText(record.caption, ctx)
   // A referenced table must be a numbered figure even without a caption.
   const label = referenceLabel(node, ctx)
-  if (!caption && !label) return table
-  return `#figure(\n  ${table.slice(1).replace(/\n/g, "\n  ")},\n${caption ? `  caption: [${caption}],\n` : ""}  supplement: [Table],\n)${label}`
+  if (!caption && !label) return `${check}${table}`
+  return `${check}#figure(\n  ${table.slice(1).replace(/\n/g, "\n  ")},\n${caption ? `  caption: [${caption}],\n` : ""}  supplement: [Table],\n)${label}`
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { layoutProbeDiagnostics } from "./layout-probes"
+import { layoutProbeDiagnostics, tableCheck } from "./layout-probes"
 
 describe("layoutProbeDiagnostics", () => {
   it("reports one warning per block and overflowing part, listing every page", () => {
@@ -33,5 +33,10 @@ describe("layoutProbeDiagnostics", () => {
       null, "overflow:x", { block: "a", marker: "overflow:x", page: 0 }, { block: 1, marker: "overflow:x", page: 1 },
       { block: "a", marker: "row:0:start", page: 1 }, { block: "a", marker: "unknown", page: 1 },
     ])).toEqual([])
+  })
+
+  it("writes a table width check with one array per column", () => {
+    expect(tableCheck("t1", [["Long\\_word"], []], ["0pt", "300pt"])).toBe('#ul-check-table("t1", (([Long\\_word],), ()), (0pt, 300pt))')
+    expect(tableCheck("t2", [["abc"]], ["0pt"])).toBe('#ul-check-table("t2", (([abc],),), (0pt,))')
   })
 })

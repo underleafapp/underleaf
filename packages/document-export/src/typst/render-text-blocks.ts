@@ -76,7 +76,10 @@ export function renderCodeBlock(node: TElement, ctx: TypstRenderContext): string
   for (const match of rawCode.matchAll(/`+/g)) longestRun = Math.max(longestRun, match[0].length)
   const fence = "`".repeat(Math.max(3, longestRun + 1))
   if (!rawCode && !Array.isArray(record.children)) addDiagnostic(ctx, "Code block has no readable content.")
-  return `${fence}${lang}\n${rawCode}\n${fence}`
+  const code = `${fence}${lang}\n${rawCode}\n${fence}`
+  // Raw blocks do not wrap: a line wider than the column runs off the page.
+  const blockId = typeof record.id === "string" ? record.id : ""
+  return blockId && rawCode ? `${widthCheck(blockId, "code", `[${code}]`, "16pt")}\n${code}` : code
 }
 
 export function renderEquation(node: TElement, ctx: TypstRenderContext): string {
