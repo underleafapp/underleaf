@@ -4,7 +4,7 @@ import { CONTENT_SCHEMA, PUBLISHING_SCHEMA } from "@underleaf/document-core/sche
 import { checkDocument } from "../document-check"
 import { referenceNumbering } from "./reference-numbering"
 import {
-  bibliography, cite, compileDocument, equation, heading, image, p, ref, table, text, theorem, type CompiledDocument, type Node,
+  bibliography, cite, codeBlock, compileDocument, equation, heading, image, p, ref, table, text, theorem, type CompiledDocument, type Node,
 } from "./contract-harness.test-data"
 import type { TypstSerializeOptions } from "./types"
 
@@ -116,6 +116,24 @@ for (const template of PUBLISHING_TEMPLATES) {
       body.splice(6, 0, equation("wide", WIDE))
       const result = await compileDocument(body, publishing)
       expect(result.layout.map((d) => d.blockId)).toEqual(["wide"])
+    }, 30_000)
+
+    it("reports tables, code and images that do not fit their column, and leaves ordinary ones alone", async () => {
+      const unbreakable = "Supercalifragilisticexpialidocious".repeat(3)
+      const body = normalBody()
+      body.splice(8, 0,
+        table("wide-table", "Wide", unbreakable),
+        table("fixed-table", "Fixed", "ok", { colSizes: ["1000pt"] }),
+        codeBlock("wide-code", `const line = "${"x".repeat(220)}"`),
+        codeBlock("ok-code", "const a = 1", "const b = 2"),
+        image("wide-image", "Too wide", { width: 1200 }),
+        image("ok-image", "Fits", { width: 100 }),
+      )
+      const result = await compileDocument(body, publishing)
+      expect(summary(result)).toEqual([])
+      expect(result.layout.map((d) => [d.blockId, /"(table|code|image)"/.exec(d.message)?.[1]]).sort()).toEqual([
+        ["fixed-table", "table"], ["wide-code", "code"], ["wide-image", "image"], ["wide-table", "table"],
+      ])
     }, 30_000)
 
     if (template.id === "thesis") {

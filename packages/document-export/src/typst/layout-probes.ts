@@ -31,11 +31,28 @@ export interface LayoutProbe {
 export const LAYOUT_PROBE_PREAMBLE = [
   `#let ul-probe(block, marker) = context [#metadata((block: block, marker: marker, page: here().page())) ${LAYOUT_PROBE_SELECTOR}]`,
   `#let ul-check-width(block, part, body, reserve: 0pt) = layout(size => if measure(body).width > size.width - reserve.to-absolute() + 0.5pt { ul-probe(block, "overflow:" + part) })`,
+  // A table never exceeds its width (tracks are fractional), but unbreakable
+  // words can: compare the sum of each column's widest long word (or fixed
+  // width), plus cell padding, with the space it gets.
+  `#let ul-check-table(block, cols, fixed, pad: 14pt) = layout(size => {`,
+  `  let need = cols.zip(fixed).map(((cells, width)) => calc.max(width, cells.map(cell => measure(cell).width).fold(0pt, calc.max) + pad)).sum(default: 0pt)`,
+  `  if need > size.width + 0.5pt { ul-probe(block, "overflow:table") }`,
+  `})`,
 ].join("\n")
 
 /** Emit a width check for `body` (Typst content) owned by `blockId`. */
 export function widthCheck(blockId: string, part: string, body: string, reserve?: string): string {
   return `#ul-check-width("${typstWriter.string(blockId)}", "${typstWriter.string(part)}", ${body}${reserve ? `, reserve: ${reserve}` : ""})`
+}
+
+/**
+ * Emit a table width check. `columns` holds the longest words (Typst text) of
+ * each column's cells and `fixed` the absolute width (a Typst length) each
+ * column was given, or `0pt`.
+ */
+export function tableCheck(blockId: string, columns: readonly (readonly string[])[], fixed: readonly string[]): string {
+  const cells = columns.map((column) => `(${column.map((cell) => `[${cell}]`).join(", ")}${column.length > 0 ? "," : ""})`)
+  return `#ul-check-table("${typstWriter.string(blockId)}", (${cells.join(", ")}${cells.length === 1 ? "," : ""}), (${fixed.join(", ")}${fixed.length === 1 ? "," : ""}))`
 }
 
 export function isLayoutProbe(value: unknown): value is LayoutProbe {
