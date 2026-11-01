@@ -217,6 +217,29 @@ because prose, BibTeX and one UUID per block cost the same in both formats;
 documents with more structure and less prose (lists, tables, inline nodes)
 gain more.
 
+## Templates
+
+Templates are named publishing presets (`packages/document-core/src/publishing-templates.ts`),
+listed by `underleaf presets list` / MCP `underleaf_read` `presets` and applied
+with `presets apply --preset conference` / `apply_preset` (a plain
+`setPublishing`; the web editor's "Template" submenu does the same).
+
+| Template | Settings |
+|---|---|
+| `article` | `columns: 1`, 11pt, normal margins, line spacing 0.65, no justification, no chapter breaks (heading numbering is left as it is) |
+| `conference` | `columns: 2`, 10pt, compact margins, justified, line spacing 0.55, `headingNumbering: "1.1"`; front matter floats across both columns (`place(top, scope: "parent", float: true)`) |
+| `thesis` | `columns: 1`, 12pt, wide margins, justified, line spacing 0.8, `headingNumbering: "1.1"`, `chapterBreaks: true` (every h1 starts a new page) |
+
+Every field is spelled out, so switching template never leaves the previous
+layout behind. The new publishing fields are `columns` (1 or 2) and
+`chapterBreaks`. `templates.contract.test.ts` compiles one document with
+front matter, sections, equations, a figure, a table, theorem, lemma,
+definition and proof, citations and a bibliography under each template, and
+checks: no errors or layout warnings, ref and cite labels equal to the editor's
+numbering, front matter spanning both columns on `conference` (by text
+positions from pdf.js), a new page per chapter on `thesis`, and a
+deliberately wide equation reported on its own block only.
+
 ## Web editor
 
 People produce the same refs and citations as agents, without touching JSON,
@@ -490,7 +513,6 @@ document. Today `\newcommand` is the only pinned fallback.
 - **Browser compile path.** It doesn't read layout probes yet.
 - **Validation at write time.** Equation conversion is checked at render,
   not at write. `application-core` does not depend on the converter.
-- **Missing academic blocks:** two-column templates.
 
 ## Citation keys
 

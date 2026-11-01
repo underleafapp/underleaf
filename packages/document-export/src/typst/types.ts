@@ -38,6 +38,10 @@ export interface TypstSerializeOptions {
     equationNumbering?: boolean
     /** Title block printed at the start of the body (see document-core front-matter). */
     frontMatter?: FrontMatter
+    /** 2 lays the body out in two columns. */
+    columns?: 1 | 2
+    /** Every h1 starts a new page. */
+    chapterBreaks?: boolean
     [key: string]: unknown
   }
   /** {{key}} substitutions applied to text leaves before escaping. */

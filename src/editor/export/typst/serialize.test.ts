@@ -631,3 +631,15 @@ it('front matter prints after the page setup and fills an empty cover from its v
   expect(covered.source.match(/Front Title/g)).toHaveLength(2)
   expect(withFrontMatter.diagnostics).toEqual([])
 })
+
+it('two-column and chapter-break publishing settings reach the page setup', () => {
+  const body = [{ id: 'h', type: 'h1', children: [{ text: 'Chapter' }] }] as any
+  const plain = plateToTypst(body).source
+  expect(plain).not.toContain('columns: 2')
+  expect(plain).not.toContain('pagebreak(weak: true)')
+  const conference = plateToTypst(body, { publishing: { columns: 2, chapterBreaks: true } as any }).source
+  expect(conference).toContain('columns: 2,')
+  expect(conference).toContain('#set columns(gutter')
+  expect(conference).toContain('#show heading.where(level: 1)')
+  expect(plateToTypst(body, { publishing: { columns: 1, chapterBreaks: false } as any }).source).not.toContain('columns: 2')
+})
