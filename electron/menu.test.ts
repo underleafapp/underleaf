@@ -165,6 +165,7 @@ describe("menu accelerators", () => {
     expect(findItem(template, "save")?.accelerator).toBe("CmdOrCtrl+S")
     expect(findItem(template, "export-pdf")?.accelerator).toBe("CmdOrCtrl+Return")
     expect(findItem(template, "undo")?.accelerator).toBe("CmdOrCtrl+Z")
+    expect(findItem(template, "version-history")).toMatchObject({ label: "Version History…", accelerator: "CmdOrCtrl+Alt+Y" })
   })
 })
 

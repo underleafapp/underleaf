@@ -50,5 +50,6 @@ export const PLATFORM_COMMAND_IDS = {
   undo: "editor.undo",
   redo: "editor.redo",
   exportPdf: "editor.export-pdf",
+  versionHistory: "editor.version-history",
   togglePreview: "editor.view-pdf",
 } as const

@@ -33,6 +33,7 @@ export interface DocumentEditorHeaderProps {
   onToggleLeftPanel?: () => void;
   onOpenCommandMenu: () => void;
   onOpenExportDialog: () => void;
+  onOpenVersionHistory?: () => void;
   documentSettingsOpen?: boolean;
   onDocumentSettingsOpenChange?: (open: boolean) => void;
 }
@@ -45,6 +46,7 @@ export function DocumentEditorHeader({
   onToggleLeftPanel,
   onOpenCommandMenu,
   onOpenExportDialog,
+  onOpenVersionHistory,
   documentSettingsOpen,
   onDocumentSettingsOpenChange,
 }: DocumentEditorHeaderProps) {
@@ -161,6 +163,12 @@ export function DocumentEditorHeader({
                 <span className="ml-auto text-xs text-muted-foreground">⌘⇧K</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
+              {onOpenVersionHistory && (
+                <DropdownMenuItem onClick={onOpenVersionHistory}>
+                  <span className="size-4" />
+                  Version history
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={onOpenExportDialog}>
                 <ExportIcon className="size-4" />
                 Export document

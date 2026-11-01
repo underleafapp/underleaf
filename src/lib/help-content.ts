@@ -65,9 +65,10 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Saving and Versions",
         content: [
-          { type: "p", text: "Your document is saved automatically after edits. Version snapshots preserve the complete V2 content, title, publishing settings, and variables so a previous state can be restored without a lossy conversion." },
+          { type: "p", text: "Your document is saved automatically after edits. Version snapshots preserve the complete V2 content, title, publishing settings, and variables so a previous state can be restored without a lossy conversion. Open Version history from the command palette, the document's more-options menu, or File > Version History (Cmd+Alt+Y in the desktop app) to browse saved versions newest first, preview one, and restore it. Restoring first saves your current version as \"Before restore\", replaces the content as a single edit you can undo with Cmd+Z, and is then saved automatically." },
           { type: "kbd-list", items: [
             { key: "Cmd+S", desc: "Save the current document" },
+            { key: "Cmd+Alt+Y", desc: "Open Version history (desktop app)" },
             { key: "Cmd+Z", desc: "Undo the latest edit" },
             { key: "Cmd+Shift+Z", desc: "Redo an edit" },
           ] },
@@ -145,7 +146,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
           { type: "ul", items: [
             "Use descriptive document titles",
             "Choose consistent heading levels for a clean table of contents",
-            "Save a labeled snapshot before a substantial rewrite",
+            "Press Cmd+S to save a version before a substantial rewrite; restore it later from Version history",
           ] },
         ],
       },

@@ -23,7 +23,7 @@ describe("platform commands on unavailable documents", () => {
     const saveNow = vi.fn().mockResolvedValue(true)
     const setExportOpen = vi.fn()
     const { result, unmount } = renderHook(() => useEditorPlatformCommands({
-      editor, saveNow, setExportOpen, showWorkspaceView: vi.fn(), setShowBlocksNav: vi.fn(), toggleLeftPanel: vi.fn(),
+      editor, saveNow, setExportOpen, setVersionHistoryOpen: vi.fn(), showWorkspaceView: vi.fn(), setShowBlocksNav: vi.fn(), toggleLeftPanel: vi.fn(),
     }))
     act(() => useDocumentStore.getState().setRemoteAvailability(availability))
     act(() => {
@@ -40,6 +40,22 @@ describe("platform commands on unavailable documents", () => {
     expect(undo).not.toHaveBeenCalled()
     expect(redo).not.toHaveBeenCalled()
     expect(setExportOpen).toHaveBeenCalledWith(true)
+    unmount()
+  })
+})
+
+describe("version history command", () => {
+  it("opens version history from the desktop menu action and the canonical command", () => {
+    const editor = createPlateEditor({ plugins: [ParagraphPlugin], value: [{ id: "a", type: "p", children: [{ text: "x" }] }] })
+    const setVersionHistoryOpen = vi.fn()
+    const { result, unmount } = renderHook(() => useEditorPlatformCommands({
+      editor, saveNow: vi.fn(), setExportOpen: vi.fn(), setVersionHistoryOpen, showWorkspaceView: vi.fn(), setShowBlocksNav: vi.fn(), toggleLeftPanel: vi.fn(),
+    }))
+    act(() => { window.dispatchEvent(new CustomEvent(RENDERER_MENU_ACTION_EVENT, { detail: "version-history" })) })
+    expect(setVersionHistoryOpen).toHaveBeenCalledWith(true)
+    setVersionHistoryOpen.mockClear()
+    act(() => { result.current.execute(PLATFORM_COMMAND_IDS.versionHistory) })
+    expect(setVersionHistoryOpen).toHaveBeenCalledWith(true)
     unmount()
   })
 })

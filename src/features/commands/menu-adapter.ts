@@ -12,6 +12,7 @@ export const MENU_COMMAND_IDS: Readonly<Record<string, string>> = {
   save: "editor.save",
   undo: "editor.undo",
   redo: "editor.redo",
+  "version-history": "editor.version-history",
   "export-pdf": "editor.export-pdf",
   "toggle-preview": "editor.view-pdf",
 }
