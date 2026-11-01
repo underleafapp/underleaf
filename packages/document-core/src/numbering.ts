@@ -8,6 +8,7 @@ import {
   type ReferenceIndex,
   type ReferenceTargetKind,
 } from "./references"
+import { THEOREM_COUNTERS, THEOREM_NAMES, theoremKindOf, type TheoremCounter } from "./theorem"
 import { formatAuthorDateCitation, formatNumericCitation, formatProseCitation, isNumericCitationStyle } from "./citation-format"
 
 /**
@@ -27,6 +28,9 @@ import { formatAuthorDateCitation, formatNumericCitation, formatProseCitation, i
  * - Headings follow Typst's `numbering` patterns, including zero padding for
  *   skipped levels (`2.0.1`). Without heading numbering a ref names the
  *   heading: Section “Title”.
+ * - Theorem-like blocks follow amsthm: theorem, lemma, proposition and
+ *   corollary share one counter; definition, remark and example have their
+ *   own; proofs are unnumbered and cannot be referenced.
  * - Numeric citation styles number sources by order of first citation (ACM
  *   numbers its alphabetical reference list instead).
  */
@@ -123,7 +127,7 @@ export function formatHeadingNumber(pattern: string, counters: readonly number[]
 
 const HEADING_PATTERNS = new Set(["1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"])
 
-interface Counters { image: number; table: number; equation: number }
+interface Counters { image: number; table: number; equation: number; theorem: Record<TheoremCounter, number> }
 
 function imageRenders(node: Rec): boolean {
   const url = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : ""
@@ -154,7 +158,7 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
   const equationsNumbered = options.equationNumbering !== false
   const targets: ReferenceTarget[] = []
   const byId = new Map<string, ReferenceTarget>()
-  const counters: Counters = { image: 0, table: 0, equation: 0 }
+  const counters: Counters = { image: 0, table: 0, equation: 0, theorem: { theorem: 0, definition: 0, remark: 0, example: 0 } }
   const headingCounter: number[] = []
   const citationOrder: string[] = []
   const citationNumber = new Map<string, number>()
@@ -236,6 +240,16 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
         if (id) add({ id, type, kind, detail: tex.replace(/\s+/g, " ").trim().slice(0, 80), provisional, label: `Equation ${value}`, numberLabel: value })
       } else if (id) {
         add({ id, type, kind, detail: tex.replace(/\s+/g, " ").trim().slice(0, 80), provisional: false })
+      }
+    } else if (kind === "theorem") {
+      // amsthm: theorem, lemma, proposition and corollary share a counter; proofs are unnumbered.
+      const theoremKind = theoremKindOf(node)
+      if (theoremKind !== "proof") {
+        const counter = THEOREM_COUNTERS[theoremKind]
+        counters.theorem[counter] += 1
+        const number = counters.theorem[counter]
+        const title = typeof node.title === "string" ? node.title.trim() : ""
+        if (id) add({ id, type, kind, detail: title, provisional: false, label: `${THEOREM_NAMES[theoremKind]} ${number}`, numberLabel: String(number) })
       }
     } else if (type === "bibliography" && !bibliography) {
       bibliography = node

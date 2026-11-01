@@ -7,6 +7,7 @@ import {
 } from "@underleaf/document-core/references"
 import { CONTENT_SCHEMA, findTreeBoundsIssue } from "@underleaf/document-core/schema"
 import { deserializeMarkdown } from "./markdown"
+import { parseTheoremAttributes } from "./underleaf-md-theorem"
 import { preprocessMarkdown, type CapturedFence, type CitationToken, type Preprocessed } from "./underleaf-md-preprocess"
 import {
   CITE_CLOSE,
@@ -223,7 +224,27 @@ function idFromMeta(node: Json): string | undefined {
   return match[1]
 }
 
-function classify(raw: Json[], pre: Preprocessed, resolver: Resolver, context: UnderleafParseContext, imports: string[]): Entry[] {
+/** A `::: {.kind …}` div: its body is parsed as Markdown of its own and becomes the node's children. */
+function theoremEntry(fence: CapturedFence, plugins: readonly AnyPluginConfig[], resolver: Resolver, context: UnderleafParseContext, imports: string[]): Entry {
+  const attributes = parseTheoremAttributes(fence.info)!
+  const inner = preprocessMarkdown(fence.body)
+  const innerResolver: Resolver = { ...resolver, ids: [], tokens: inner.citations, knownIds: new Set([...resolver.knownIds, ...inner.declaredIds]) }
+  const raw = inner.source.trim() ? stripGeneratedIds(deserializeMarkdown(inner.source, plugins)) as Json[] : []
+  const entries = mergeTableCaptions(classify(raw, inner, innerResolver, context, imports, plugins))
+  const children: Json[] = entries.map((entry) => (entry.id ? { ...entry.node, id: entry.id } : entry.node))
+  return {
+    node: {
+      type: "theorem",
+      kind: attributes.kind,
+      ...(attributes.title === undefined ? {} : { title: attributes.title }),
+      children: children.length ? children : [{ type: "p", children: [{ text: "" }] }],
+    },
+    ...(attributes.id === undefined ? {} : { id: attributes.id }),
+    diagnostics: entries.flatMap((entry) => entry.diagnostics),
+  }
+}
+
+function classify(raw: Json[], pre: Preprocessed, resolver: Resolver, context: UnderleafParseContext, imports: string[], plugins: readonly AnyPluginConfig[]): Entry[] {
   const entries: Entry[] = []
   const bibliography: BibliographyState = { entries: [] }
   for (const original of raw) {
@@ -232,7 +253,9 @@ function classify(raw: Json[], pre: Preprocessed, resolver: Resolver, context: U
     const fenceMatch = sole === undefined ? null : ONLY_FENCE.exec(sole)
     if (fenceMatch) {
       const fence = pre.fences[Number(fenceMatch[1])]!
-      if (fence.kind === "bibtex") {
+      if (fence.kind === "theorem") {
+        entries.push(theoremEntry(fence, plugins, resolver, context, imports))
+      } else if (fence.kind === "bibtex") {
         const entry = bibtexFence(fence, context, bibliography, imports)
         if (entry) entries.push(entry)
       } else {
@@ -317,7 +340,7 @@ export function parseUnderleafMarkdown(markdown: string, plugins: readonly AnyPl
   }
 
   const raw = stripGeneratedIds(deserializeMarkdown(pre.source, plugins)) as Json[]
-  const entries = mergeTableCaptions(classify(raw, pre, resolver, context, bibtexImports))
+  const entries = mergeTableCaptions(classify(raw, pre, resolver, context, bibtexImports, plugins))
 
   const used = new Set(existing)
   const conflicts: string[] = []

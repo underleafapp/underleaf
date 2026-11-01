@@ -1,6 +1,7 @@
 import { TYPST_INLINE_TYPES } from "./contract"
 import { renderBarChart } from "./render-charts"
 import { renderBibliography } from "./render-references"
+import { renderTheorem } from "./render-theorem"
 import { renderColumn, renderColumnGroup, renderToggle } from "./render-layout"
 import { renderDrawing, renderImage, renderMermaid, renderPlaceholder, mediaLinkCard } from "./render-media"
 import { renderBlockquote, renderCodeBlock, renderEquation, renderFootnoteDefinition, renderFootnoteInput, renderHeading, renderHr, renderPageBreak, renderParagraph, renderPassthroughNode, renderCallout, renderToc } from "./render-text-blocks"
@@ -48,6 +49,7 @@ export const typstNodeRenderers: Record<string, TypstRenderer> = {
   drawing: renderDrawing,
   barchart: renderBarChart,
   bibliography: renderBibliography,
+  theorem: renderTheorem,
   toggle: renderToggle,
   column_group: renderColumnGroup,
   column: renderColumn,

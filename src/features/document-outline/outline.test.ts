@@ -28,6 +28,16 @@ describe("document outline", () => {
     ])
   })
 
+  it("labels theorem-like blocks by kind and title", () => {
+    expect(extractDocumentOutline([
+      { id: "a", type: "theorem", kind: "lemma", title: "A key step in the main argument", children: [{ type: "p", children: [{ text: "x" }] }] },
+      { id: "b", type: "theorem", kind: "proof", children: [{ type: "p", children: [{ text: "x" }] }] },
+    ])).toEqual([
+      { title: "Lemma: A key step in the main a…", url: "#a", depth: 3 },
+      { title: "Proof", url: "#b", depth: 3 },
+    ])
+  })
+
   it("derives specialized labels from the shared node boundary", () => {
     expect(extractDocumentOutline([
       { type: "callout", children: [{ text: "A message that is deliberately longer than the label" }] },

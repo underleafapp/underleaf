@@ -91,11 +91,13 @@ export const REF_NODE_DATA_SCHEMA = z.object({
 }).passthrough()
 
 /** What each referenceable node type renders as when cited by a ref. */
-export const REFERENCE_TARGET_KINDS: Readonly<Record<string, "heading" | "equation" | "figure" | "table">> = Object.freeze({
+export const REFERENCE_TARGET_KINDS: Readonly<Record<string, "heading" | "equation" | "figure" | "table" | "theorem">> = Object.freeze({
   h1: "heading", h2: "heading", h3: "heading", h4: "heading", h5: "heading", h6: "heading",
   equation: "equation",
   img: "figure", mermaid: "figure", drawing: "figure",
   table: "table",
+  // A proof is a `theorem` node too, but it is unnumbered: see `referenceTypeOf`.
+  theorem: "theorem",
 })
 export type ReferenceTargetKind = (typeof REFERENCE_TARGET_KINDS)[string]
 
@@ -137,6 +139,15 @@ function plainText(node: unknown): string {
   return Array.isArray(node.children) ? node.children.map(plainText).join("") : ""
 }
 
+/**
+ * The type a ref sees for a node. A proof is unnumbered, so it reads as
+ * "proof", which is not a reference target.
+ */
+export function referenceTypeOf(node: Record<string, unknown>): string | undefined {
+  if (typeof node.type !== "string") return undefined
+  return node.type === "theorem" && node.kind === "proof" ? "proof" : node.type
+}
+
 function walk(content: unknown): Visit[] {
   const visits: Visit[] = []
   if (!Array.isArray(content)) return visits
@@ -164,7 +175,7 @@ function analyze(content: unknown): { index: ReferenceIndex; issues: ReferenceIs
   const headingText = new Map<string, string>()
   const bibliographies: Visit[] = []
   for (const { node } of visits) {
-    if (typeof node.id === "string" && typeof node.type === "string") types.set(node.id, node.type)
+    if (typeof node.id === "string" && typeof node.type === "string") types.set(node.id, referenceTypeOf(node) ?? node.type)
     if (typeof node.id === "string" && typeof node.type === "string" && REFERENCE_TARGET_KINDS[node.type] === "heading") headingText.set(node.id, plainText(node).trim())
   }
   for (const visit of visits) if (visit.node.type === "bibliography") bibliographies.push(visit)
@@ -186,7 +197,7 @@ function analyze(content: unknown): { index: ReferenceIndex; issues: ReferenceIs
       if (!targetType) {
         issues.push({ code: "reference-unresolved", severity: "error", message: `Reference points at ${target ? `node ${target}, which does not exist` : "no target"}.`, blockId: topId })
       } else if (!REFERENCE_TARGET_KINDS[targetType]) {
-        issues.push({ code: "reference-unsupported-target", severity: "error", message: `Reference points at a ${targetType} node; only headings, equations, figures (images, diagrams, drawings) and tables can be referenced.`, blockId: topId })
+        issues.push({ code: "reference-unsupported-target", severity: "error", message: `Reference points at a ${targetType} node; only headings, equations, figures (images, diagrams, drawings), tables and numbered theorem-like blocks (not proofs) can be referenced.`, blockId: topId })
       } else {
         referenced.add(target)
       }

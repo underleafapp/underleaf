@@ -21,7 +21,6 @@ Here is an exhaustive list of everything you can do with Underleaf:
 ## 🧱 Active Smart Building Blocks & Customizations
 Every element in Underleaf is a specialized block with unique abilities and visual variants. The list below reflects the active Plate editor and export implementation:
 1. **Professional Cover Pages:** Add titles, authors, dates, university details, registration numbers, and custom lines. Instantly switch between *Centered*, *Minimal*, or *Academic* layouts.
-   - **Front Matter:** Title, subtitle, authors with affiliation marks, e-mails and ORCID iDs, abstract and keywords from one "Front matter" dialog (or `publishing.frontMatter` for agents); prints at the start of the body, and fills an empty cover page with the same values.
 2. **Rich Sections:** Standard text blocks with H1-H6 heading controls, left/center/right alignment, and *Plain* or *Decorative* styling.
 3. **Beautiful Code Snippets:** Paste your code and get instant syntax highlighting and optional line numbers.
 4. **Media & Images:** Effortlessly upload images from your device. Adjust widths, align them, crop with aspect-ratio presets, and add captions.
@@ -37,6 +36,8 @@ Every element in Underleaf is a specialized block with unique abilities and visu
 14. **Drawings:** Add persisted freehand drawings that render as figures when their SVG/PNG export is available, with a visible fallback while unavailable.
 15. **Mermaid Diagrams:** Paste Mermaid DSL and get an instant live preview. Pick a theme, caption the diagram, and it renders crisply in the PDF — labels become native SVG text, and diagram types that rely on HTML labels (e.g. venn) are automatically rasterized to keep them intact in the PDF.
 16. **References and Citations:** Cross-reference figures, tables, equations, and sections, and cite sources from a bibliography, without writing any JSON. Type `/` and choose *Reference* or *Cite*, or type `[@`, and pick from a searchable list that shows the numbers the PDF will use. Chips in the text show those numbers live ("Figure 2", "Equation (3)", "[3]", "[2, p. 4]"). The bibliography block is an entry-by-entry editor with BibTeX import, ten citation styles, and a hint for entries you never cited.
+17. **Front Matter:** Title, subtitle, authors with affiliation marks, e-mails and ORCID iDs, abstract and keywords from one "Front matter" dialog (or `publishing.frontMatter` for agents); prints at the start of the body, and fills an empty cover page with the same values.
+18. **Theorems and Proofs:** `/Theorem`, `/Lemma`, `/Proposition`, `/Corollary`, `/Definition`, `/Remark`, `/Example` and `/Proof` blocks with amsthm numbering (one shared counter for theorem-like statements, separate ones for definitions, remarks and examples), italic statements, a closing ∎ on proofs, and live labels you can cross-reference.
 
 Resume blocks and standalone shape primitives are not active Plate block types and are intentionally not advertised as supported editor features.
 

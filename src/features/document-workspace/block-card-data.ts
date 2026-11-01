@@ -11,6 +11,7 @@ import {
   NetworkIcon,
   PencilSimpleLineIcon,
   QuotesIcon,
+  SigmaIcon,
   TableIcon,
   TextAlignLeftIcon,
   TextHFiveIcon,
@@ -32,6 +33,7 @@ import {
   type DocumentNodeRecord,
 } from "@/editor/document/node-utils"
 import { resolveCalloutIcon } from "@/lib/callout-icons"
+import { THEOREM_NAMES, theoremKindOf } from "@underleaf/document-core/theorem"
 
 export interface BlockCardData {
   id: string
@@ -142,6 +144,11 @@ const CARD_BUILDERS: Readonly<Record<string, CardBuilder>> = {
   code: codeCard,
   table: tableCard,
   callout: (node, text) => card("Callout", "CALLOUT", resolveCalloutIcon(node.icon), text || "Callout box", "amber"),
+  theorem: (node, text) => {
+    const name = THEOREM_NAMES[theoremKindOf(node)]
+    const title = firstNodeString(node, ["title"])
+    return card(title ? `${name}: ${title}` : name, name.toUpperCase(), SigmaIcon, text || `Empty ${name.toLowerCase()}`, "violet")
+  },
   math: equationCard,
   equation: equationCard,
   mermaid: (node) => {

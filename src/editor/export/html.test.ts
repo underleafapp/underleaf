@@ -313,6 +313,15 @@ describe('Browser audit HTML regressions', () => {
     expect(doc.querySelector('[data-block-id="callout"]')?.getAttribute('style')).toContain('background-color');
     expect(doc.querySelector('[data-block-id="callout"] > div')?.getAttribute('style')).toContain('display:flex');
   });
+  it('exports theorem-like blocks with the PDF numbering, italic statements and a proof mark', async () => {
+    const theorem = (id: string, kind: string, extra: Record<string, unknown> = {}) => ({ id, type: 'theorem', kind, ...extra, children: [{ type: 'p', children: [{ text: `${kind} text` }] }] });
+    const doc = new DOMParser().parseFromString(await plateToHtml([theorem('t1', 'theorem', { title: 'Main' }), theorem('l1', 'lemma'), theorem('d1', 'definition'), theorem('pr', 'proof'), theorem('pr2', 'proof', { title: 'Proof of Lemma 2' })] as any), 'text/html');
+    const headers = [...doc.querySelectorAll('[data-theorem-header]')].map((node) => node.textContent);
+    expect(headers).toEqual(['Theorem 1 (Main).', 'Lemma 2.', 'Definition 1.', 'Proof.', 'Proof of Lemma 2.']);
+    expect(doc.querySelector('[data-block-id="t1"]')?.getAttribute('style')).toContain('font-style:italic');
+    expect(doc.querySelector('[data-block-id="d1"]')?.getAttribute('style')).toContain('font-style:normal');
+    expect(doc.querySelectorAll('[data-theorem-qed]')).toHaveLength(2);
+  });
   it('B41: exported chart bars have sized positioned parents without utility CSS', async () => {
     const html = await plateToHtml([{ id: 'chart', type: 'barchart', labels: ['A'], datasets: [{ label: 'S', data: [-5] }], children: [{ text: '' }] }] as any);
     const bar = new DOMParser().parseFromString(html, 'text/html').querySelector('[role="img"]')!;

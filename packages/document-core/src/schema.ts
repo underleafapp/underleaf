@@ -2,6 +2,7 @@ import { z } from "zod"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
 import { FRONT_MATTER_SCHEMA } from "./front-matter"
+import { THEOREM_KINDS, THEOREM_NODE_DATA_SCHEMA } from "./theorem"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITE_NODE_DATA_SCHEMA, REF_NODE_DATA_SCHEMA } from "./references"
 
 /** Runtime-neutral native V2 document schema and validation helpers. */
@@ -41,7 +42,7 @@ export const CANONICAL_ELEMENT_TYPES = [
   "callout", "toc", "img", "video", "audio", "file", "media_embed", "placeholder",
   "mermaid", "drawing", "barchart", "toggle", "column_group", "column",
   "footnoteDefinition", "footnoteReference", "footnoteInput", "footnote", "li", "lic", "a", "date",
-  "ref", "cite", "bibliography",
+  "ref", "cite", "bibliography", "theorem",
 ] as const
 export const ELEMENT_TYPE_SCHEMA = z.enum(CANONICAL_ELEMENT_TYPES)
 
@@ -94,6 +95,7 @@ export const NODE_SPECIFIC_SCHEMAS: Record<string, z.ZodType<unknown>> = {
   ref: REF_NODE_DATA_SCHEMA,
   cite: CITE_NODE_DATA_SCHEMA,
   bibliography: BIBLIOGRAPHY_NODE_DATA_SCHEMA,
+  theorem: THEOREM_NODE_DATA_SCHEMA,
 }
 
 interface PathNode {
@@ -250,6 +252,7 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
   footnote: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
   ref: { target: REF_NODE_DATA_SCHEMA.shape.target, form: REF_NODE_DATA_SCHEMA.shape.form.unwrap() },
   cite: { keys: CITE_NODE_DATA_SCHEMA.shape.keys, locator: CITE_NODE_DATA_SCHEMA.shape.locator.unwrap(), form: CITE_NODE_DATA_SCHEMA.shape.form.unwrap() },
+  theorem: { kind: THEOREM_NODE_DATA_SCHEMA.shape.kind, title: THEOREM_NODE_DATA_SCHEMA.shape.title.unwrap() },
   bibliography: { entries: BIBLIOGRAPHY_NODE_DATA_SCHEMA.shape.entries, style: BIBLIOGRAPHY_NODE_DATA_SCHEMA.shape.style.unwrap(), title: BIBLIOGRAPHY_NODE_DATA_SCHEMA.shape.title.unwrap() },
 })
 
@@ -280,6 +283,7 @@ export function nativeElementSchemaDescription(type: string): NativeElementSchem
   if (type === "barchart") { example.labels = []; example.datasets = [] }
   if (type === "ref") { example.target = "figure-node-id"; example.children = [{ text: "" }] }
   if (type === "cite") { example.keys = ["smith2020"]; example.children = [{ text: "" }] }
+  if (type === "theorem") { example.kind = THEOREM_KINDS[0]; example.children = [{ type: "p", children: [{ text: "Every bounded monotone sequence converges." }] }] }
   if (type === "bibliography") {
     example.entries = [{ key: "smith2020", type: "article", title: "A study of things", authors: ["Smith, Jane", "Doe, John"], year: 2020, venue: "Journal of Things", volume: "3", pages: "1-10", doi: "10.1000/xyz123" }]
     example.style = "ieee"

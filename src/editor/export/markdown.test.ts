@@ -451,6 +451,21 @@ describe("ensureContentIds", () => {
     expect(roundTripped.some((n: any) => n.type === "pagebreak")).toBe(true)
   })
 
+  it("round-trips theorem blocks and rejects payloads that do not match their tag", () => {
+    const theorem = { id: "thm-1", type: "theorem", kind: "lemma", title: "Key step", children: [{ type: "p", children: [{ text: "Statement." }] }] }
+    const md = plateToMarkdown([theorem] as any)
+    expect(md).toContain("<underleaf-theorem")
+    const restored = markdownToPlateValue(md)
+    expect(restored).toEqual([expect.objectContaining({ type: "theorem", kind: "lemma", title: "Key step" })])
+    const encode = (node: unknown) => btoa(JSON.stringify(node))
+    const wrongType = markdownToPlateValue(`<underleaf-theorem data-underleaf="${encode({ type: "toggle", children: [] })}" />`)
+    expect(wrongType.some((n: any) => n.type === "toggle")).toBe(false)
+    const noChildren = markdownToPlateValue(`<underleaf-theorem data-underleaf="${encode({ type: "theorem", kind: "lemma" })}" />`)
+    expect(noChildren.some((n: any) => n.type === "theorem")).toBe(false)
+    const unknownTag = markdownToPlateValue(`<underleaf-unknown data-underleaf="${encode({ children: [] })}" />`)
+    expect(unknownTag.some((n: any) => Array.isArray(n.children) && n.type === undefined)).toBe(false)
+  })
+
   it("round-trips custom nodes nested inside callouts", () => {
     const nested = [
       {

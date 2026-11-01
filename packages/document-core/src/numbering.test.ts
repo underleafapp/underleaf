@@ -72,6 +72,30 @@ describe("computeReferenceNumbering", () => {
   })
 })
 
+describe("theorem numbering", () => {
+  const thm = (id: string, kind: unknown, title?: string) => ({ id, type: "theorem", kind, ...(title ? { title } : {}), children: [p(`${id}-p`, text("x"))] })
+
+  it("shares one counter across theorem, lemma, proposition and corollary and counts the rest separately", () => {
+    const numbering = computeReferenceNumbering([
+      thm("a", "theorem", " Main "), thm("b", "lemma"), thm("c", "definition"), thm("d", "proof"), thm("e", "proposition"), thm("f", "remark"), thm("g", "corollary"),
+      thm("h", "example"), thm("i", "definition"), thm("j", "bogus"), p("use", ref("a"), ref("d"), ref("i", "number")),
+    ])
+    expect(numbering.targets.map((target) => [target.id, target.label, target.numberLabel, target.detail])).toEqual([
+      ["a", "Theorem 1", "1", "Main"], ["b", "Lemma 2", "2", ""], ["c", "Definition 1", "1", ""], ["e", "Proposition 3", "3", ""],
+      ["f", "Remark 1", "1", ""], ["g", "Corollary 4", "4", ""], ["h", "Example 1", "1", ""], ["i", "Definition 2", "2", ""], ["j", "Theorem 5", "5", ""],
+    ])
+    expect(numbering.refLabel(ref("a"))).toBe("Theorem 1")
+    expect(numbering.refLabel(ref("i", "number"))).toBe("2")
+    // A proof is unnumbered: a ref to it is broken.
+    expect(numbering.refLabel(ref("d"))).toBe("??")
+  })
+
+  it("numbers theorem-like blocks without IDs (they cannot be referenced) and keeps counting", () => {
+    const numbering = computeReferenceNumbering([{ type: "theorem", kind: "theorem", children: [p("x", text("x"))] }, thm("b", "theorem")])
+    expect(numbering.byId.get("b")?.label).toBe("Theorem 2")
+  })
+})
+
 describe("citation formats", () => {
   it("collapses runs of three or more", () => {
     expect(formatNumericCitation("vancouver", [1, 2, 3, 5].map((number) => ({ number })))).toBe("(1–3, 5)")

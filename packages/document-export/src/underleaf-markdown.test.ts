@@ -286,3 +286,108 @@ describe("Underleaf Markdown round trip", () => {
     expect(large / Math.max(small, 1)).toBeLessThan(5 * 4)
   })
 })
+
+describe("theorem-like blocks", () => {
+  const theoremMarkdown = [
+    "::: {.theorem #thm-main title=\"Main result\"}",
+    "Every bounded sequence $x_n$ has a limit point, see @eq-bw {#thm-p1}",
+    "",
+    "$$",
+    "a = b",
+    "$$ {#eq-bw}",
+    ":::",
+    "",
+    "::: {.proof #prf-main}",
+    "By Bolzano. {#prf-p1}",
+    "",
+    "- one {#prf-l1}",
+    "- two {#prf-l2}",
+    ":::",
+  ].join("\n")
+
+  it("parses fenced divs into theorem containers with block children and nested IDs", () => {
+    const content = nodes(theoremMarkdown)
+    expect(content).toHaveLength(2)
+    expect(content[0]).toMatchObject({ id: "thm-main", type: "theorem", kind: "theorem", title: "Main result" })
+    const children = content[0]!.children as Node[]
+    expect(children.map((child) => [child.type, child.id])).toEqual([["p", "thm-p1"], ["equation", "eq-bw"]])
+    expect(JSON.stringify(children[0])).toContain('"target":"eq-bw"')
+    expect(content[1]).toMatchObject({ id: "prf-main", type: "theorem", kind: "proof" })
+    expect(content[1]).not.toHaveProperty("title")
+    expect((content[1]!.children as Node[]).map((child) => child.id)).toEqual(["prf-p1", "prf-l1", "prf-l2"])
+  })
+
+  it("round-trips without fencing, keeping nested IDs", () => {
+    const content = nodes(theoremMarkdown)
+    const markdown = expectRoundTrip(content)
+    expect(markdown).toContain("::: {.theorem #thm-main title=\"Main result\"}")
+    expect(markdown).toContain(":::\n\n::: {.proof #prf-main}")
+    const back = codec.parse(markdown).content as unknown as Node[]
+    const explicit = (value: unknown[]) => [...collectElementIds(value)].filter((id) => !/^[0-9a-f]{8}-/.test(id)).sort()
+    expect(explicit(back)).toEqual(explicit(content))
+    expect(explicit(back)).toEqual(["eq-bw", "prf-l1", "prf-l2", "prf-main", "prf-p1", "thm-main", "thm-p1"])
+  })
+
+  it("writes a fresh editor block (one empty paragraph) as an empty div and a childless id-less child without ids", () => {
+    const fresh = [{ id: "t1", type: "theorem", kind: "lemma", children: [{ type: "p", children: [{ text: "" }] }] }]
+    expect(expectRoundTrip(fresh)).toBe("::: {.lemma #t1}\n:::")
+    const noIds = [{ id: "t2", type: "theorem", kind: "remark", children: [{ type: "p", children: [{ text: "Plain" }] }, { type: "hr", children: [{ text: "" }] }] }]
+    expect(expectRoundTrip(noIds)).toBe("::: {.remark #t2}\nPlain\n\n---\n:::")
+  })
+
+  it("keeps blocks it cannot spell as JSON fences", () => {
+    const nested = { id: "outer", type: "theorem", kind: "theorem", children: [{ id: "inner", type: "theorem", kind: "lemma", children: [{ id: "x", type: "p", children: [{ text: "x" }] }] }] }
+    const colons = { id: "c", type: "theorem", kind: "theorem", children: [{ id: "cp", type: "p", children: [{ text: "::: sneaky" }] }] }
+    const odd = { id: "o", type: "theorem", kind: "theorem", title: "", children: [{ id: "op", type: "p", children: [{ text: "x" }] }] }
+    const extra = { id: "e", type: "theorem", kind: "theorem", numbered: false, children: [{ id: "ep", type: "p", children: [{ text: "x" }] }] }
+    const empty = { id: "m", type: "theorem", kind: "theorem", children: [] }
+    const unsupported = { id: "u", type: "theorem", kind: "theorem", children: [{ id: "up", type: "callout", children: [{ id: "uq", type: "p", children: [{ text: "x" }] }] }] }
+    const noId = { type: "theorem", kind: "theorem", children: [{ id: "np", type: "p", children: [{ text: "x" }] }] }
+    expect(codec.serializeBlocks([nested, colons, odd, extra, empty, unsupported]).map((block) => block.fenced)).toEqual([true, true, true, true, true, true])
+    expect(codec.serializeBlocks([noId]).map((block) => block.fenced)).toEqual([true])
+    expectRoundTrip([nested, colons], 2)
+  })
+
+  it("treats anything but the exact attribute spelling as plain text", () => {
+    for (const opener of ["::: {.unknown}", "::: {.theorem .lemma}", "::: {.theorem #a #b}", "::: {.theorem title=\"x\" title=\"y\"}", "::: {.theorem title=\"\"}", "::: {.theorem title=\"bad\\q\"}", "::: {#only-id}", "::: {.theorem extra=1}", "::: {.theorem"]) {
+      const content = nodes(`${opener}\nbody\n:::`)
+      expect(content.some((node) => node.type === "theorem"), opener).toBe(false)
+    }
+    // Unclosed, indented and fenced openers are text or code.
+    expect(nodes("::: {.theorem #open}\nbody").some((node) => node.type === "theorem")).toBe(false)
+    expect(nodes("    ::: {.theorem #in}\n    x\n    :::").some((node) => node.type === "theorem")).toBe(false)
+    expect(nodes("```\n::: {.theorem #in}\nx\n:::\n```").map((node) => node.type)).toEqual(["code_block"])
+  })
+
+  it("handles nesting, code fences in the body, long colon runs and empty bodies", () => {
+    const content = nodes([
+      "::::: {.example #outer}",
+      "Before",
+      "",
+      "::: {.remark #inner}",
+      "Inside",
+      ":::",
+      "",
+      "```",
+      ":::",
+      "```",
+      ":::::",
+      "",
+      "::: {.definition #empty}",
+      ":::",
+    ].join("\n"))
+    expect(content.map((node) => [node.type, node.kind, node.id])).toEqual([["theorem", "example", "outer"], ["theorem", "definition", "empty"]])
+    const children = content[0]!.children as Node[]
+    expect(children.map((child) => child.type)).toEqual(["p", "theorem", "code_block"])
+    expect((children[1] as Node).id).toBe("inner")
+    expect(content[1]!.children).toEqual([{ id: expect.any(String), type: "p", children: [{ text: "" }] }])
+  })
+
+  it("reports ID collisions and diagnostics from nested content", () => {
+    const result = parse("::: {.theorem #dup}\nUnknown cite [@nobody] {#dup-p}\n:::", { existingIds: ["dup-p"] })
+    expect(result.idConflicts).toEqual(["dup-p"])
+    const regenerated = parse("::: {.theorem #fresh}\n```underleaf\n{\"type\":\"nope\"}\n```\n:::", { idFactory: counterFactory() })
+    expect(regenerated.content).toHaveLength(1)
+    expect(regenerated.diagnostics.some((item) => item.code === "markdown-fence-invalid")).toBe(true)
+  })
+})

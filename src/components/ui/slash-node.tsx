@@ -26,12 +26,14 @@ import {
   Quote,
   RadicalIcon,
   Scissors,
+  SigmaIcon,
   SuperscriptIcon,
   Table,
   TableOfContentsIcon,
 } from "@/components/ui/icons";
 import { type TComboboxInputElement, KEYS } from 'platejs';
 import { PlateElement } from 'platejs/react';
+import { THEOREM_KINDS, THEOREM_NAMES } from '@underleaf/document-core/theorem';
 
 import {
   insertBlock,
@@ -171,6 +173,12 @@ const itemSets: SlashItemSet[] = [
         label: 'Bibliography',
         value: 'bibliography',
       },
+      ...THEOREM_KINDS.map((kind) => ({
+        icon: <SigmaIcon className="size-4" />,
+        keywords: ['theorem', 'academic', 'amsthm', kind],
+        label: THEOREM_NAMES[kind],
+        value: `theorem:${kind}`,
+      })),
       {
         icon: <PenTool className="size-4" />,
         keywords: ['drawing', 'canvas', 'sketch', 'paint'],

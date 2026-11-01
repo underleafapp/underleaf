@@ -21,6 +21,8 @@ const MARKDOWN = [
   "```ts\nconst x = 1\n```",
   "---",
   "[^n]: A footnote.",
+  "::: {.theorem #thm-main title=\"Main\"}\nStatement with $x$ and @eq-main. {#thm-p}\n:::",
+  "::: {.proof #prf-main}\nBy @thm-main.\n:::",
   "```underleaf\n{\"id\":\"call-1\",\"type\":\"callout\",\"icon\":\"💡\",\"children\":[{\"type\":\"p\",\"children\":[{\"text\":\"Heads up\"}]}]}\n```",
   "```bibtex {#refs} style=apa\n@article{smith2020, author={Smith, Jane}, title={A study}, journal={Things}, year={2020}}\n@book{doe2019, author={Doe, John}, title={A book}, publisher={Press}, year={2019}}\n```",
 ].join("\n\n")

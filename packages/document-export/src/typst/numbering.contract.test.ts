@@ -32,6 +32,7 @@ const table = (id: string, caption?: string) => ({
   children: [{ id: `${id}-r`, type: "tr", children: [{ id: `${id}-c`, type: "td", children: [{ id: `${id}-p`, type: "p", children: [text("CellValue")] }] }] }],
 })
 const callout = (id: string, ...children: unknown[]) => ({ id, type: "callout", children })
+const theorem = (id: string, kind: string, ...children: unknown[]) => ({ id, type: "theorem", kind, children: children.length ? children : [p(`${id}-p`, text("Statement."))] })
 const columns = (id: string, ...cols: unknown[][]) => ({ id, type: "column_group", children: cols.map((children, index) => ({ id: `${id}-c${index}`, type: "column", width: "50%", children })) })
 
 const ENTRIES = [
@@ -151,6 +152,29 @@ describe("reference numbering matches the compiled PDF", () => {
       }, 30_000)
     }
   }
+
+  it("numbers theorem-like blocks amsthm style, in callouts and columns too, and refuses proofs", async () => {
+    const body: Node[] = [
+      heading("s1", 1, "Results"),
+      theorem("thm-a", "theorem"),
+      theorem("lem-a", "lemma"),
+      theorem("def-a", "definition"),
+      theorem("prf-a", "proof"),
+      theorem("rem-a", "remark"),
+      callout("co", theorem("cor-a", "corollary"), theorem("ex-a", "example")),
+      columns("cols", [theorem("prop-a", "proposition", p("pp", text("In a column. "), ref("def-b")))], [theorem("def-b", "definition")]),
+      theorem("ex-b", "example"),
+      p("use", ref("thm-a"), ref("lem-a"), ref("def-a"), ref("rem-a"), ref("cor-a"), ref("ex-a"), ref("prop-a"), ref("def-b"), ref("ex-b"), ref("lem-a", "number"), ref("def-b", "number"), ref("prf-a"), ref("s1")),
+    ]
+    for (const headingNumbering of [undefined, "1.1"] as const) {
+      const { numbering } = await expectParity(body, headingNumbering ? { headingNumbering } : {})
+      expect(numbering.targets.filter((target) => target.kind === "theorem").map((target) => [target.id, target.label])).toEqual([
+        ["thm-a", "Theorem 1"], ["lem-a", "Lemma 2"], ["def-a", "Definition 1"], ["rem-a", "Remark 1"], ["cor-a", "Corollary 3"],
+        ["ex-a", "Example 1"], ["prop-a", "Proposition 4"], ["def-b", "Definition 2"], ["ex-b", "Example 2"],
+      ])
+      expect(numbering.refLabel(ref("prf-a"))).toBe("??")
+    }
+  }, 30_000)
 
   it("keeps the tag quirk: with numbering off a tag still advances the counter", async () => {
     const { numbering } = await expectParity([equation("t", String.raw`x \tag{T}`), equation("u", "y = 1"), equation("v", "z = 2"), p("p", ref("u"), ref("v"), ref("t"))], { equationNumbering: false })

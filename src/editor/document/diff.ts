@@ -96,6 +96,7 @@ const BLOCK_TYPE_LABELS: Readonly<Record<string, string>> = {
   chart: "Chart",
   barchart: "Chart",
   bibliography: "Bibliography",
+  theorem: "Theorem",
   pagebreak: "Page Break",
 }
 const SECTION_HEADING_TYPES = new Set(["h1", "h2", "h3"])

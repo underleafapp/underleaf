@@ -102,6 +102,7 @@ const NODE_PLUGIN_BINDINGS: NodePluginMap = {
   ref: { feature: "references", interactive: "RefPlugin", static: "BaseRefPlugin" },
   cite: { feature: "references", interactive: "CitePlugin", static: "BaseCitePlugin" },
   bibliography: { feature: "references", interactive: "BibliographyPlugin", static: "BaseBibliographyPlugin" },
+  theorem: { feature: "theorem", interactive: "TheoremPlugin", static: "BaseTheoremPlugin" },
 }
 
 const TYPST_NODE_TYPES = new Set<string>([

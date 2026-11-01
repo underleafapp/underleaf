@@ -15,9 +15,9 @@ impossible to write or a structured diagnostic tied to a block:
 ## Nodes
 
 - `ref` (inline, void): `{ type: "ref", target: "<node id>", form?: "number" }`.
-  Targets can be headings, equations, figures (`img`, `mermaid`, `drawing`)
-  and tables. A reference renders as "Figure 2", "Table 1", "Equation (3)" or
-  "Section 2.1". `form: "number"` renders just the number. A reference to an
+  Targets can be headings, equations, figures (`img`, `mermaid`, `drawing`),
+  tables and numbered theorem-like blocks. A reference renders as "Figure 2",
+  "Table 1", "Equation (3)", "Theorem 2", "Definition 1" or "Section 2.1". `form: "number"` renders just the number. A reference to an
   unnumbered heading renders as `Section “Methods”`.
 - `cite` (inline, void): `{ type: "cite", keys: [...], locator?: "p. 4",
   form?: "prose" }`.
@@ -29,6 +29,11 @@ impossible to write or a structured diagnostic tied to a block:
   inline, and Typst's CSL engine formats them in the requested style (ieee,
   apa, chicago-author-date, mla, nature, vancouver, …). Only cited entries are
   listed.
+
+- `theorem` (block container): `{ type: "theorem", kind, title?, children }`
+  with `kind` one of `theorem`, `lemma`, `proposition`, `corollary`,
+  `definition`, `remark`, `example`, `proof`. Children are ordinary blocks
+  (paragraphs, lists, equations, …). See "Theorem-like blocks" below.
 
 Schemas and static checks live in `packages/document-core/src/references.ts`.
 Shape errors (an empty key list, duplicate keys, a malformed DOI, an unknown
@@ -229,6 +234,7 @@ and see the numbers the PDF will show.
   | Figure (`img`, `mermaid`, `drawing`) | Numbered when captioned or referenced; one counter. An image without a source has no figure. |
   | Table | Same rule, own counter. An empty table has no figure. |
   | Display equation | `(1)`, `(2)`, … by default; with `equationNumbering: false` only referenced ones. `\tag{X}` shows `(X)` (`\tag*{X}` shows `X`) and, with numbering on, does not advance the counter. With numbering off a tag still advances it, as in Typst. An equation that falls back to raw LaTeX has no number and refs to it show `??`. |
+  | Theorem-like block | amsthm: `theorem`, `lemma`, `proposition` and `corollary` share one counter; `definition`, `remark` and `example` each have their own; `proof` has none (a ref to it shows `??`). Refs read "Lemma 3", the number form just `3`. |
   | Heading | `headingNumbering` patterns `1`, `1.1`, `1.1.1`, `I`, `I.1`, `a`, `a.1`, with Typst's zero padding for skipped levels (`2.0.1`; pattern `1` gives `201`). Without numbering a ref reads `Section “Title”` (number form: the title). |
   | Citation | Numeric styles (ieee, vancouver, nature, american-physics-society, springer-basic) number by first citation; ACM numbers its alphabetical list. Group members sort by number, runs of three or more collapse (`1–3`), and the locator goes on the last-written key (`[2, p. 4]`; ACM `[3:p. 4]`; styles that drop it in the PDF drop it here). Author-date styles show `(Smith & Doe, 2020)`-style marks, approximating CSL: APA sorts by author, Harvard by year, Chicago and MLA keep key order. Unknown keys and missing bibliographies show `[?]`. |
 
@@ -268,6 +274,48 @@ separate chips; a `mermaid` or `drawing` that fails to render has no figure in
 the PDF but is assumed to have one in the editor; citations inside footnote
 definitions are numbered where the definition is written, the PDF numbers them
 at the footnote mark.
+
+## Theorem-like blocks
+
+`theorem` is a V2 container element (like `callout`) for mathematical
+statements. Its `kind` decides rendering and numbering, which follow amsthm's
+usual setup:
+
+| Kind | Header | Body | Counter |
+|---|---|---|---|
+| `theorem`, `lemma`, `proposition`, `corollary` | bold "Lemma 3 (Title)." | italic | **one shared counter** (Lemma 3 follows Theorem 2) |
+| `definition` | bold "Definition 1 (Title)." | upright | own counter |
+| `remark` | bold "Remark 1." | upright | own counter |
+| `example` | bold "Example 1." | upright | own counter |
+| `proof` | italic "Proof." (a `title` replaces the word: "Proof of Theorem 1.") | upright, ends with a right-aligned ∎ | unnumbered |
+
+Counters run through the whole document and do not reset per section. The
+header shares a line with a plain first paragraph (LaTeX style). The ∎ goes at
+the end of the last paragraph, or on its own right-aligned line when the proof
+ends in an equation or list.
+
+In Typst a numbered kind is a `figure` whose `kind` is the counter group
+(`ul-thm`, `ul-def`, `ul-rem`, `ul-ex`) and whose supplement is the word, so a
+document-level show rule reduces the figure to its body while Typst still
+counts and resolves `ref` ("Lemma 3"). `packages/document-core/src/numbering.ts`
+applies the same counters so the editor shows the PDF's numbers;
+`numbering.contract.test.ts` compares them, including blocks inside callouts
+and columns. A proof cannot be a ref target: a ref to one is the usual
+`reference-unsupported-target` error and renders as `??`.
+
+Underleaf Markdown spells a theorem as a pandoc fenced div. `::: {.theorem
+#thm-main title="Main result"}`, the body blocks (each may carry `{#id}`, and
+those IDs are kept), then `:::`. The class is the kind, `title` is a JSON
+string, and anything else in the braces leaves the line as text. Divs do not
+nest in what the codec writes (a theorem containing a theorem stays an
+`underleaf` JSON fence), though the parser accepts nesting with longer colon
+runs.
+
+In the editor, `/Theorem`, `/Lemma`, … insert one; its header shows the live
+label with a title field and a kind selector, and the reference picker lists
+numbered theorems like any other target. HTML export prints the same labels.
+General Markdown export carries the node as an `underleaf-theorem` tag, like
+toggles.
 
 ## Front matter
 
@@ -442,8 +490,7 @@ document. Today `\newcommand` is the only pinned fallback.
 - **Browser compile path.** It doesn't read layout probes yet.
 - **Validation at write time.** Equation conversion is checked at render,
   not at write. `application-core` does not depend on the converter.
-- **Missing academic blocks:** theorem, lemma and proof blocks and two-column
-  templates.
+- **Missing academic blocks:** two-column templates.
 
 ## Citation keys
 
