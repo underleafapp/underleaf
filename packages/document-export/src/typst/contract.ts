@@ -25,6 +25,7 @@ export const TYPST_BLOCK_CONTRACT = {
   diagrams: ["mermaid", "drawing"],
   chart: ["barchart"],
   references: ["bibliography", "ref", "cite"],
+  theorem: ["theorem"],
   toggle: ["toggle"],
   columns: ["column_group", "column"],
   footnotes: ["footnoteDefinition", "footnoteReference", "footnoteInput", "footnote"],

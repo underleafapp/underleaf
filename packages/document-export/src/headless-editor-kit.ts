@@ -51,6 +51,7 @@ import { htmlCellProperties, htmlRowProperties, htmlTableProperties } from "./ht
 import { TableCellElementStatic, TableCellHeaderElementStatic, TableElementStatic, TableRowElementStatic } from "./table-elements-static"
 import { ImageElementStatic } from "./media-element-static"
 import { BibliographyElementStatic, CiteElementStatic, RefElementStatic } from "./reference-elements-static"
+import { TheoremElementStatic } from "./theorem-element-static"
 import {
   CalloutElementStatic,
   CalloutElementDocx,
@@ -104,6 +105,7 @@ const chartPlugin = createSlatePlugin({ key: "barchart", node: { isElement: true
 const refPlugin = createSlatePlugin({ key: "ref", node: { isElement: true, isInline: true, isVoid: true } }).withComponent(RefElementStatic)
 const citePlugin = createSlatePlugin({ key: "cite", node: { isElement: true, isInline: true, isVoid: true } }).withComponent(CiteElementStatic)
 const bibliographyPlugin = createSlatePlugin({ key: "bibliography", node: { isElement: true, isVoid: true } }).withComponent(BibliographyElementStatic)
+const theoremPlugin = createSlatePlugin({ key: "theorem", node: { isElement: true } }).withComponent(TheoremElementStatic)
 
 export const HEADLESS_STATIC_EDITOR_KIT: readonly AnyPluginConfig[] = [
   BaseParagraphPlugin,
@@ -144,6 +146,7 @@ export const HEADLESS_STATIC_EDITOR_KIT: readonly AnyPluginConfig[] = [
   refPlugin,
   citePlugin,
   bibliographyPlugin,
+  theoremPlugin,
   BaseCalloutPlugin.withComponent(CalloutElementStatic),
   BaseBoldPlugin,
   BaseItalicPlugin,

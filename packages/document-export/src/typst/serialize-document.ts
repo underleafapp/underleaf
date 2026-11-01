@@ -11,6 +11,7 @@ import { buildReferenceIndex } from "@underleaf/document-core/references"
 import { LAYOUT_PROBE_PREAMBLE } from "./layout-probes"
 import { validationIssues } from "./validation"
 import { EQUATION_REF_PREAMBLE } from "./render-references"
+import { THEOREM_PREAMBLE } from "./render-theorem"
 
 type CoverPageConfig = {
   title?: string
@@ -122,6 +123,7 @@ function renderPageSetup(title: string, options: TypstSerializeOptions): string 
   // Academic convention: table captions sit above the table, figure captions below.
   settings.push(`#show figure.where(kind: table): set figure.caption(position: top)`)
   settings.push(EQUATION_REF_PREAMBLE)
+  settings.push(THEOREM_PREAMBLE)
   settings.push(LAYOUT_PROBE_PREAMBLE)
 
   if (accentColor && accentColor !== "#000000") {

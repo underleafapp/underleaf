@@ -1,5 +1,6 @@
 /** Shared document-outline extraction and browser navigation primitives. */
 
+import { THEOREM_NAMES, theoremKindOf } from "@underleaf/document-core/theorem"
 import {
   documentNodeText,
   firstNodeString,
@@ -76,6 +77,11 @@ function outlinePresentation(record: DocumentNodeRecord): OutlinePresentation | 
       return { title: prefixedLabel("Table", firstNodeString(record, ["caption"]), "Table"), depth: 3 }
     case "callout":
       return { title: prefixedLabel("Callout", text, "Callout", 24), depth: 3 }
+    case "theorem": {
+      const kind = THEOREM_NAMES[theoremKindOf(record)]
+      const title = firstNodeString(record, ["title"])
+      return { title: title ? `${kind}: ${truncateLabel(title, 24)}` : kind, depth: 3 }
+    }
     case "math":
     case "equation":
       return { title: prefixedLabel("Math", firstNodeString(record, ["texExpression", "equation"]) || text, "Equation", 20), depth: 3 }

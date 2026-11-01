@@ -2,6 +2,8 @@ import { serializeBibtexExact } from "@underleaf/document-core/bibtex-writer"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA } from "@underleaf/document-core/references"
 import { escapeLineStart, escapeText, linkDestination, serializeInline } from "./underleaf-md-inline"
 import { WRITABLE_ID, isRecord, type Json } from "./underleaf-md-shared"
+import { formatTheoremAttributes } from "./underleaf-md-theorem"
+import { isTheoremKind } from "@underleaf/document-core/theorem"
 
 /** One top-level block of Underleaf Markdown. */
 export interface CompactBlock {
@@ -133,10 +135,39 @@ function bibliographyMarkdown(node: Json, id: string): string | null {
 
 interface BlockResult { markdown: string; list: boolean }
 
-function serializeNode(node: Json, state: ListState): BlockResult | null {
-  const id = node.id
-  if (typeof id !== "string" || !WRITABLE_ID.test(id)) return null
-  const suffix = ` {#${id}}`
+/** The body of a theorem div: its child blocks, tight between list items. Null when any child has no faithful spelling. */
+function theoremBody(children: readonly unknown[]): string | null {
+  const only = children.length === 1 ? children[0] : undefined
+  // A fresh block from the editor holds one empty paragraph: that is an empty body.
+  if (isRecord(only) && only.type === "p" && hasOnly(only, ["id", "type", "children"]) && isVoid(only)) return ""
+  const state: ListState = { counters: [], previousIndent: 0 }
+  let body = ""
+  let previousList = false
+  for (const child of children) {
+    if (!isRecord(child) || child.type === "theorem") return null
+    const rendered = serializeNode(child, state, false)
+    // A line of colons would close the div early.
+    if (!rendered || /(?:^|\n) {0,3}:{3,}/.test(rendered.markdown)) return null
+    body += (body ? (rendered.list && previousList ? "\n" : "\n\n") : "") + rendered.markdown
+    previousList = rendered.list
+  }
+  return body
+}
+
+function theoremMarkdown(node: Json, id: string): string | null {
+  if (!hasOnly(node, ["id", "type", "kind", "title", "children"]) || !isTheoremKind(node.kind) || !Array.isArray(node.children) || !node.children.length) return null
+  if (node.title !== undefined && (typeof node.title !== "string" || node.title === "")) return null
+  const body = theoremBody(node.children)
+  if (body === null) return null
+  const open = `::: ${formatTheoremAttributes({ kind: node.kind, id, ...(node.title === undefined ? {} : { title: node.title as string }) })}`
+  return body ? `${open}\n${body}\n:::` : `${open}\n:::`
+}
+
+function serializeNode(node: Json, state: ListState, top = true): BlockResult | null {
+  const id = typeof node.id === "string" ? node.id : undefined
+  // Top-level blocks always carry an ID; nested ones are written without when they have none.
+  if (id === undefined ? top : !WRITABLE_ID.test(id)) return null
+  const suffix = id === undefined ? "" : ` {#${id}}`
   const type = node.type
   if (type !== "p" || node.listStyleType === undefined) state.previousIndent = 0
   if (type === "p") {
@@ -168,7 +199,7 @@ function serializeNode(node: Json, state: ListState): BlockResult | null {
       return { markdown: `${paragraphs.join("\n>\n")}${suffix}`, list: false }
     }
     case "hr":
-      return hasOnly(node, ["id", "type", "children"]) && isVoid(node) ? { markdown: `---\n{#${id}}`, list: false } : null
+      return hasOnly(node, ["id", "type", "children"]) && isVoid(node) ? { markdown: id === undefined ? "---" : `---\n{#${id}}`, list: false } : null
     case "equation": {
       const tex = node.texExpression
       if (!hasOnly(node, ["id", "type", "texExpression", "children"]) || !isVoid(node) || typeof tex !== "string") return null
@@ -198,8 +229,12 @@ function serializeNode(node: Json, state: ListState): BlockResult | null {
       const text = inlineChildren(paragraph)
       return text && !text.includes("\n") ? { markdown: `[^${identifier}]: ${text}${suffix}`, list: false } : null
     }
+    case "theorem": {
+      const markdown = id === undefined ? null : theoremMarkdown(node, id)
+      return markdown ? { markdown, list: false } : null
+    }
     case "bibliography": {
-      const markdown = bibliographyMarkdown(node, id)
+      const markdown = id === undefined ? null : bibliographyMarkdown(node, id)
       return markdown ? { markdown, list: false } : null
     }
     default:

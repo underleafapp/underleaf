@@ -1,4 +1,5 @@
 import { markdownOpaqueRanges } from "./markdown-syntax"
+import { DIV_OPENER, findDivClose, parseTheoremAttributes } from "./underleaf-md-theorem"
 import {
   BRACED_KEY,
   CITE_CLOSE,
@@ -13,7 +14,7 @@ import {
 } from "./underleaf-md-shared"
 
 export interface CapturedFence {
-  kind: "underleaf" | "bibtex"
+  kind: "underleaf" | "bibtex" | "theorem"
   /** Text after the language word on the opening fence line. */
   info: string
   body: string
@@ -124,6 +125,16 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       }
       out.push(line)
       continue
+    }
+    const div = DIV_OPENER.exec(line)
+    if (div && parseTheoremAttributes(div[2]!)) {
+      const close = findDivClose(lines, index + 1)
+      if (close >= 0) {
+        fences.push({ kind: "theorem", info: div[2]!.trim(), body: lines.slice(index + 1, close).join("\n") })
+        out.push("", `${FENCE_OPEN}${fences.length - 1}${FENCE_CLOSE}`, "")
+        index = close
+        continue
+      }
     }
     const open = FENCE_OPENER.exec(line)
     if (open && !(open[2]![0] === "`" && open[3]!.includes("`"))) {
@@ -273,6 +284,12 @@ export function preprocessMarkdown(markdown: string): Preprocessed {
   }
   result += scanCitations(scanned.slice(cursor), citations)
   for (const fence of fences) {
+    if (fence.kind === "theorem") {
+      const id = parseTheoremAttributes(fence.info)?.id
+      if (id) declaredIds.add(id)
+      for (const nested of preprocessMarkdown(fence.body).declaredIds) declaredIds.add(nested)
+      continue
+    }
     if (fence.kind === "bibtex") {
       const id = /\{#([^\s{}\\]{1,256})\}/.exec(fence.info)?.[1]
       if (id) declaredIds.add(id)

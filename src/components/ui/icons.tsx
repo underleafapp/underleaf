@@ -19,6 +19,7 @@ export {
   ArrowsHorizontalIcon,
   ArrowsVerticalIcon,
   ChartBarIcon as BarChart3,
+  SigmaIcon,
   BracketsCurlyIcon,
   BracketsCurlyIcon as BracesIcon,
   BookBookmarkIcon,

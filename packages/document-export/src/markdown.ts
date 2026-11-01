@@ -25,8 +25,12 @@ function createMarkdownEditor(value: Value | undefined, plugins: readonly AnyPlu
   return createEditorCodecContext(value, plugins).editor
 }
 
+/** Container and structural nodes that travel through Markdown as one encoded tag, keyed by tag name. */
+const STRUCTURAL_TAGS: Readonly<Record<string, string>> = { "underleaf-toggle": "toggle", "underleaf-pagebreak": "pagebreak", "underleaf-theorem": "theorem" }
+const STRUCTURAL_TAG_BY_TYPE: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(STRUCTURAL_TAGS).map(([tag, type]) => [type, tag]))
+
 const CUSTOM_MARKDOWN_TAG = new RegExp(
-  `<(${[...CUSTOM_DOCUMENT_NODE_DEFINITIONS.map((node) => node.markdownTag), "underleaf-toggle", "underleaf-pagebreak"].join("|")}) data-underleaf="([^"]*)"\\s*/>`,
+  `<(${[...CUSTOM_DOCUMENT_NODE_DEFINITIONS.map((node) => node.markdownTag), ...Object.keys(STRUCTURAL_TAGS)].join("|")}) data-underleaf="([^"]*)"\\s*/>`,
   "g",
 )
 
@@ -47,8 +51,7 @@ function decodeCustomNode(tag: string, encoded: string): Record<string, unknown>
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
     const parsed = JSON.parse(new TextDecoder().decode(bytes))
     if (!isNodeRecord(parsed)) return null
-    if (tag === "underleaf-toggle" && parsed.type === "toggle" && Array.isArray(parsed.children)) return parsed
-    if (tag === "underleaf-pagebreak" && parsed.type === "pagebreak" && Array.isArray(parsed.children)) return parsed
+    if (Object.hasOwn(STRUCTURAL_TAGS, tag) && STRUCTURAL_TAGS[tag] === parsed.type && Array.isArray(parsed.children)) return parsed
     const descriptor = findCustomDocumentNodeDefinitionByMarkdownTag(tag)
     if (!descriptor || parsed.type !== descriptor.type || !Array.isArray(parsed.children)) return null
     const validated = descriptor.dataSchema.safeParse(parsed)
@@ -125,7 +128,7 @@ function replaceCustomNodesForMarkdown(value: Value, attempt = 0): { value: Valu
     const type = nodeType(node)
     const descriptor = findCustomDocumentNodeDefinition(type)
     const markdownTag = descriptor?.markdownTag
-      ?? (type === "toggle" ? "underleaf-toggle" : type === "pagebreak" ? "underleaf-pagebreak" : undefined)
+      ?? STRUCTURAL_TAG_BY_TYPE[type]
     if (markdownTag) {
       const token = `UNDERLEAFCUSTOMBLOCK${attempt}${index++}${crypto.randomUUID().replaceAll("-", "")}`
       tokens.set(token, encodeCustomNode(node, markdownTag))

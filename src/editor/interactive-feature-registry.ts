@@ -15,6 +15,7 @@ import { FloatingToolbarKit } from "@/components/editor/plugins/floating-toolbar
 import { FontKit } from "@/components/editor/plugins/font-kit"
 import { FootnoteKit } from "@/components/editor/plugins/footnote-kit"
 import { ReferencesKit } from "@/editor/features/references/interactive"
+import { TheoremKit } from "@/editor/features/theorem/interactive"
 import { IndentKit } from "@/components/editor/plugins/indent-kit"
 import { LineHeightKit } from "@/components/editor/plugins/line-height-kit"
 import { LinkKit } from "@/components/editor/plugins/link-kit"
@@ -67,6 +68,7 @@ const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   "trailing-block": [TrailingBlockPlugin],
   footnote: FootnoteKit,
   references: ReferencesKit,
+  theorem: TheoremKit,
   "floating-toolbar": FloatingToolbarKit,
 }
 
