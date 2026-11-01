@@ -125,7 +125,8 @@ const BASE_OPERATION_ARGUMENT_SCHEMAS = {
   removeElements: z.object({ nodeIds: z.array(NODE_ID_SCHEMA).min(1).max(RECURSIVE_ELEMENT_LIMIT).refine((ids) => new Set(ids).size === ids.length, "removeElements contains duplicate node IDs") }).strict(),
   moveNodes: z.object({ nodeIds: z.array(NODE_ID_SCHEMA).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "moveNodes contains duplicate node IDs"), ...ANCHOR_ARGUMENT_SHAPE }).strict(),
   setTitle: z.object({ title: z.string().max(500) }).strict(),
-  setPublishing: z.object({ publishing: PUBLISHING_SCHEMA }).strict(),
+  // `headingNumbering: null` removes the numbering (JSON cannot carry `undefined`); it is never stored.
+  setPublishing: z.object({ publishing: PUBLISHING_SCHEMA.extend({ headingNumbering: PUBLISHING_SCHEMA.shape.headingNumbering.unwrap().nullable().optional() }) }).strict(),
   setVariables: z.object({
     variables: z.array(VARIABLE_SCHEMA).max(200).superRefine((variables, context) => {
       const keys = new Set<string>()
@@ -248,7 +249,10 @@ export function generateNativeDocumentOperation(
   if (name === "importBibtex") return generateImportBibtex(rawArgs, state)
   const parsedArguments = NATIVE_DOCUMENT_OPERATION_ARGUMENT_SCHEMAS[name].safeParse(rawArgs)
   if (!parsedArguments.success) {
-    return rejected(parsedArguments.error.issues[0]?.message ?? `Invalid ${name} operation`)
+    const issue = parsedArguments.error.issues[0]
+    // Nested publishing problems (frontMatter.authors.0.orcid) need their field named to be actionable.
+    const where = name === "setPublishing" && issue && issue.path.length > 1 ? `${issue.path.join(".")}: ` : ""
+    return rejected(`${where}${issue?.message ?? `Invalid ${name} operation`}`)
   }
   const args = parsedArguments.data as Record<string, unknown>
 
@@ -342,9 +346,12 @@ export function generateNativeDocumentOperation(
         ? { success: true, operation: { type: "setTitle", title: args.title } }
         : rejected("Title must be a string of at most 500 characters")
     case "setPublishing": {
-      const parsed = PUBLISHING_SCHEMA.safeParse(args.publishing)
+      const { headingNumbering, ...requested } = args.publishing as Record<string, unknown>
+      const parsed = PUBLISHING_SCHEMA.safeParse(headingNumbering === null ? requested : args.publishing)
       if (!parsed.success) return rejected("Invalid publishing settings")
-      return { success: true, operation: { type: "setPublishing", publishing: { ...state.publishing, ...parsed.data } } }
+      const merged: PublishingSettings = { ...state.publishing, ...parsed.data }
+      if (headingNumbering === null) delete merged.headingNumbering
+      return { success: true, operation: { type: "setPublishing", publishing: merged } }
     }
     case "setVariables": {
       const variables = args.variables as VariableDefinition[]

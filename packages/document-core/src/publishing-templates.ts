@@ -2,10 +2,11 @@
  * Page templates as publishing settings. Applying one is a plain
  * `setPublishing`, so every field is spelled out (publishing merges
  * shallowly) and switching templates never leaves the previous one's layout
- * behind. `headingNumbering` is the exception for `article`, which has no
- * numbering of its own and so leaves the author's choice alone.
+ * behind. `article` spells out `headingNumbering: null`: the explicit key
+ * removes a numbering that `conference` or `thesis` set (`setPublishing` never
+ * stores the null).
  *
- * - article: one column, 11pt, normal margins (the defaults).
+ * - article: one column, 11pt, normal margins, unnumbered headings (the defaults).
  * - conference: two columns, 10pt, compact margins, justified; front matter
  *   floats across both columns.
  * - thesis: one column, 12pt, wide margins, numbered headings, each h1
@@ -14,7 +15,7 @@
 export const PUBLISHING_TEMPLATES = [
   {
     id: "article", label: "Article", description: "One column, 11pt, normal margins.",
-    publishing: { columns: 1, fontSize: 11, margin: "normal", lineSpacing: 0.65, justify: false, chapterBreaks: false },
+    publishing: { columns: 1, fontSize: 11, margin: "normal", lineSpacing: 0.65, justify: false, chapterBreaks: false, headingNumbering: null },
   },
   {
     id: "conference", label: "Conference paper", description: "Two columns, 10pt, compact margins, numbered sections; front matter spans both columns.",

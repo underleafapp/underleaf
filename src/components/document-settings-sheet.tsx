@@ -143,7 +143,14 @@ export function DocumentSettingsMenu({
                 value={currentTemplate?.id ?? ''}
                 onValueChange={(val) => {
                   const selected = PUBLISHING_TEMPLATES.find((template) => template.id === val);
-                  if (selected) setPublishing((prev) => ({ ...prev, ...selected.publishing }));
+                  if (selected) {
+                    setPublishing((prev) => {
+                      // A null value removes the setting (article drops the numbering conference added).
+                      const next: Record<string, unknown> = { ...prev, ...selected.publishing };
+                      for (const [key, value] of Object.entries(next)) if (value === null) delete next[key];
+                      return next as typeof prev;
+                    });
+                  }
                 }}
               >
                 {PUBLISHING_TEMPLATES.map((template) => (

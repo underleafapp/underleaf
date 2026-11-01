@@ -63,6 +63,13 @@ export function isLayoutProbe(value: unknown): value is LayoutProbe {
     && Number.isSafeInteger(record.page) && (record.page as number) >= 1
 }
 
+/** What to do about an overflow, for the parts whose fix is not obvious. */
+const OVERFLOW_HINTS: Record<string, string> = {
+  table: "Shorten or break up the longest words, remove fixed column widths, or use fewer columns.",
+  code: "Code does not wrap: shorten the longest lines or split them across lines.",
+  image: "Reduce the image width.",
+}
+
 function spanLabel(span: string): string {
   const row = /^row:(\d+)$/.exec(span)
   return row ? `Line item ${Number(row[1]) + 1}` : `The ${span} section`
@@ -104,7 +111,7 @@ export function layoutProbeDiagnostics(probes: readonly unknown[]): TypstDiagnos
       severity: "warning",
       phase: "layout",
       ...(blockId ? { blockId } : {}),
-      message: `Content in "${part}" is wider than the space available on ${pageRange(pages)}; text may overlap.`,
+      message: `Content in "${part}" is wider than the space available on ${pageRange(pages)}; text may overlap.${OVERFLOW_HINTS[part] ? ` ${OVERFLOW_HINTS[part]}` : ""}`,
     })
   }
   for (const { blockId, span, start, end } of spans.values()) {

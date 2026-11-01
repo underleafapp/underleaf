@@ -109,6 +109,12 @@ export function FrontMatterDialog({ open, onOpenChange }: FrontMatterDialogProps
                     onChange={(event) => change((d) => ({ ...d, authors: d.authors.map((a, i) => i === at ? { ...a, orcid: event.target.value } : a) }))}
                   />
                 </div>
+                {!isValidEmail(author.email) && (
+                  <p role="alert" className="text-xs text-destructive">E-mail not saved: use an address such as jane@example.org.</p>
+                )}
+                {!isValidOrcid(author.orcid) && (
+                  <p role="alert" className="text-xs text-destructive">ORCID not saved: use an iD such as 0000-0002-1825-0097.</p>
+                )}
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   {draft.affiliations.map((_, index) => (
                     <Button

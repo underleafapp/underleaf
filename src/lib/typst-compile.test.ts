@@ -308,6 +308,13 @@ describe("compileToPdf edge cases", () => {
       ])
     })
 
+    it("queries probes for sources whose only probe call is a table check", async () => {
+      useQuery(vi.fn().mockResolvedValue([{ block: "tab", marker: "overflow:table", page: 1 }]))
+      const result = await compileToPdf('#ul-check-table("tab", (([Supercalifragilistic],),), (0pt,))')
+      expect(world.query).toHaveBeenCalled()
+      expect(result.diagnostics).toEqual([expect.objectContaining({ blockId: "tab", message: expect.stringContaining('"table"') })])
+    })
+
     it("skips the query when the source has no probe calls", async () => {
       useQuery(vi.fn())
       await compileToPdf("= plain")
