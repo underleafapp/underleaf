@@ -226,7 +226,7 @@ with `presets apply --preset conference` / `apply_preset` (a plain
 
 | Template | Settings |
 |---|---|
-| `article` | `columns: 1`, 11pt, normal margins, line spacing 0.65, no justification, no chapter breaks (heading numbering is left as it is) |
+| `article` | `columns: 1`, 11pt, normal margins, line spacing 0.65, no justification, no chapter breaks, heading numbering removed (`headingNumbering: null` in the request; `setPublishing` never stores the null) |
 | `conference` | `columns: 2`, 10pt, compact margins, justified, line spacing 0.55, `headingNumbering: "1.1"`; front matter floats across both columns (`place(top, scope: "parent", float: true)`) |
 | `thesis` | `columns: 1`, 12pt, wide margins, justified, line spacing 0.8, `headingNumbering: "1.1"`, `chapterBreaks: true` (every h1 starts a new page) |
 
@@ -456,6 +456,13 @@ Block changes made in the same pass:
   against the column width), a code line wider than the column (raw blocks do
   not wrap), and an image with an explicit width wider than the column.
   Images are already scaled down to the page height, so height needs no probe.
+  The web preview finds these through the same `<underleaf-layout-probe>`
+  query as the equation probes (`src/lib/typst-layout-probes.ts` skips the
+  query only for sources with no probe call: `ul-check-width`, `ul-check-table`
+  or `ul-probe`). The warning for a table, code block or image ends with what
+  to change. A code line is compared with the full column, inset included:
+  80 characters fit a one-column article page, but not a two-column template or
+  a thesis.
   Two-column templates make these the common case.
 - Display equations carry a width probe (see
   `typst/layout-probes.ts`).
@@ -518,7 +525,6 @@ document. Today `\newcommand` is the only pinned fallback.
 
 ## Not done
 
-- **Browser compile path.** It doesn't read layout probes yet.
 - **Validation at write time.** Equation conversion is checked at render,
   not at write. `application-core` does not depend on the converter.
 

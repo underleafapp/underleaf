@@ -72,7 +72,9 @@ const summary = (result: CompiledDocument) => result.diagnostics.filter((d) => d
 const half = (result: CompiledDocument) => result.pages[0]!.width / 2
 
 for (const template of PUBLISHING_TEMPLATES) {
-  const publishing = { ...template.publishing, frontMatter: FRONT_MATTER } as NonNullable<TypstSerializeOptions["publishing"]>
+  // `null` asks setPublishing to remove a setting; stored publishing never holds it.
+  const stored = Object.fromEntries(Object.entries(template.publishing).filter(([, value]) => value !== null))
+  const publishing = { ...stored, frontMatter: FRONT_MATTER } as NonNullable<TypstSerializeOptions["publishing"]>
 
   describe(`template ${template.id}`, () => {
     it("is valid publishing data and a clean document", () => {
@@ -134,6 +136,18 @@ for (const template of PUBLISHING_TEMPLATES) {
       expect(result.layout.map((d) => [d.blockId, /"(table|code|image)"/.exec(d.message)?.[1]]).sort()).toEqual([
         ["fixed-table", "table"], ["wide-code", "code"], ["wide-image", "image"], ["wide-table", "table"],
       ])
+    }, 30_000)
+
+    it("fits an 80-column code line only where the column is that wide, and says what to do otherwise", async () => {
+      const result = await compileDocument([codeBlock("c80", `${"a".repeat(78)}`)], publishing)
+      if (template.id === "article") expect(result.layout).toEqual([])
+      else expect(result.layout.map((d) => [d.blockId, d.message])).toEqual([["c80", expect.stringContaining("shorten the longest lines")]])
+    }, 30_000)
+
+    it("does not flag a table of ordinary prose cells", async () => {
+      const prose = "This is a realistic cell with ordinary prose that wraps nicely across several lines."
+      const result = await compileDocument([table("prose-table", "Prose", prose)], publishing)
+      expect(result.layout).toEqual([])
     }, 30_000)
 
     if (template.id === "thesis") {

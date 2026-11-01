@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { PUBLISHING_TEMPLATES } from "./publishing-templates"
 import {
   applyNativeDocumentOperations,
   validateNativeDocumentState,
@@ -210,5 +211,39 @@ describe("native document operations", () => {
     expect(replaceWithAnotherType).toMatchObject({ success: false, failedIndex: 0 })
     expect(removeAncestorAndDescendant).toMatchObject({ success: false, failedIndex: 0 })
     expect(initial.content).toMatchObject([{ id: "table", children: [{ id: "row", children: [{ id: "cell" }] }] }])
+  })
+
+  describe("setPublishing", () => {
+    const base = () => state({ content: [{ id: "p", type: "p", children: [{ text: "x" }] }], title: "T", publishing: {}, variables: [] })
+    const publishingOf = (state: NativeDocumentState, args: Record<string, unknown>) => {
+      const result = applyNativeDocumentOperations(state, [{ name: "setPublishing", args: { publishing: args } }])
+      if (!result.success) throw new Error(result.error)
+      return result.state
+    }
+
+    it("names the field of invalid front matter", () => {
+      for (const [frontMatter, message] of [
+        [{ authors: [{ name: "A", orcid: "12" }] }, "publishing.frontMatter.authors.0.orcid: Use an ORCID iD"],
+        [{ authors: [{ name: "A", email: "x" }] }, "publishing.frontMatter.authors.0.email: Use an e-mail"],
+        [{ title: "x", extra: 1 }, "publishing.frontMatter: Unrecognized key"],
+      ] as const) {
+        const result = applyNativeDocumentOperations(base(), [{ name: "setPublishing", args: { publishing: { frontMatter } } }])
+        expect(result).toMatchObject({ success: false, failedIndex: 0, error: expect.stringContaining(message) })
+      }
+    })
+
+    it("lets every template produce its own settings whatever template came before", () => {
+      const settings = (id: string) => PUBLISHING_TEMPLATES.find((template) => template.id === id)!.publishing
+      const keys = ["columns", "fontSize", "margin", "lineSpacing", "justify", "chapterBreaks", "headingNumbering"] as const
+      const asJson = (value: unknown) => JSON.parse(JSON.stringify(value))
+      for (const first of PUBLISHING_TEMPLATES) for (const second of PUBLISHING_TEMPLATES) {
+        const after = publishingOf(publishingOf(base(), asJson(first.publishing)), asJson(second.publishing)).publishing as Record<string, unknown>
+        const alone = publishingOf(base(), asJson(second.publishing)).publishing as Record<string, unknown>
+        for (const key of keys) expect(after[key], `${first.id} then ${second.id}: ${key}`).toEqual(alone[key])
+        expect(Object.values(after)).not.toContain(null)
+        expect("headingNumbering" in after).toBe(second.id !== "article")
+      }
+      expect(publishingOf(publishingOf(base(), { frontMatter: { title: "Kept" }, headingNumbering: "I" }), asJson(settings("article"))).publishing).toMatchObject({ frontMatter: { title: "Kept" }, columns: 1 })
+    })
   })
 })

@@ -63,6 +63,8 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
               <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Loading calendar…</div>}>
                 <Calendar
                   selected={parseCanonicalDateValue(element.date ?? '')}
+                  // Open on the date's own month; the picker otherwise shows today's.
+                  defaultMonth={parseCanonicalDateValue(element.date ?? '') ?? undefined}
                   onSelect={(date) => {
                     if (!date) return;
                     editor.tf.setNodes(

@@ -62,6 +62,20 @@ describe("front matter", () => {
     expect(result.compact).toContain("@nobody<label>`raw`")
   })
 
+  it("keeps hostile affiliations, dates, e-mails and subtitles inert", async () => {
+    const hostile = "#panic() $x$ ] [ `a` @b <c> \\ *"
+    const result = await compileDocument(body, {
+      frontMatter: {
+        subtitle: hostile, date: hostile, affiliations: [hostile], keywords: [hostile],
+        authors: [{ name: hostile, affiliations: [0], email: "a#b$c[d]*e_f@g.h", corresponding: true }],
+      },
+    })
+    expect(result.diagnostics.filter((d) => d.severity !== "info")).toEqual([])
+    expect(result.pages.every((page) => page.width > 500)).toBe(true)
+    expect(result.compact).toContain("#panic()$x$][`a`@b<c>\\*")
+    expect(result.compact).toContain("a#b$c[d]*e_f@g.h")
+  })
+
   it("renders nothing for empty front matter and ignores malformed front matter", async () => {
     const plain = await compileDocument(body, {})
     for (const frontMatter of [{}, { title: "  ", authors: [] }, { bogus: 1 }]) {

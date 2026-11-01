@@ -78,8 +78,9 @@ export function renderCodeBlock(node: TElement, ctx: TypstRenderContext): string
   if (!rawCode && !Array.isArray(record.children)) addDiagnostic(ctx, "Code block has no readable content.")
   const code = `${fence}${lang}\n${rawCode}\n${fence}`
   // Raw blocks do not wrap: a line wider than the column runs off the page.
+  // The measured block already includes its inset, so no extra reserve.
   const blockId = typeof record.id === "string" ? record.id : ""
-  return blockId && rawCode ? `${widthCheck(blockId, "code", `[${code}]`, "16pt")}\n${code}` : code
+  return blockId && rawCode ? `${widthCheck(blockId, "code", `[${code}]`)}\n${code}` : code
 }
 
 export function renderEquation(node: TElement, ctx: TypstRenderContext): string {

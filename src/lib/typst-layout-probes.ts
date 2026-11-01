@@ -3,7 +3,7 @@ import type { TypstDiagnostic } from "./compile-errors"
 
 const MAX_PROBES = 10_000
 /** Only sources with a probe call site pay for the second query pass. */
-const HAS_PROBE_CALLS = /#ul-check-width\(|\bul-probe\("/
+const HAS_PROBE_CALLS = /#ul-check-(?:width|table)\(|\bul-probe\("/
 
 /** The slice of the web compiler used here: a world that can compile, then query. */
 export interface LayoutProbeWorld {
