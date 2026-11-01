@@ -21,7 +21,7 @@ export const ref = (target: string, form?: "number"): Node => ({ type: "ref", ta
 export const cite = (keys: string[], extra: Node = {}): Node => ({ type: "cite", keys, ...extra, children: [text("")] })
 export const equation = (id: string, tex: string): Node => ({ id, type: "equation", texExpression: tex, children: [text("")] })
 export const heading = (id: string, level: number, value: string): Node => ({ id, type: `h${level}`, children: [text(value)] })
-export const image = (id: string, caption?: string, extra: Node = {}): Node => ({ id, type: "img", url: "underleaf-asset://img", ...(caption ? { caption } : {}), ...extra, children: [text("")] })
+export const image = (id: string, caption?: string, extra: Node = {}): Node => ({ id, type: "img", url: "https://example.test/a.png", ...(caption ? { caption } : {}), ...extra, children: [text("")] })
 export const table = (id: string, caption?: string, cell = "CellValue", extra: Node = {}): Node => ({
   id, type: "table", ...(caption ? { caption } : {}), ...extra,
   children: [{ id: `${id}-r`, type: "tr", children: [{ id: `${id}-c`, type: "td", children: [{ id: `${id}-p`, type: "p", children: [text(cell)] }] }] }],

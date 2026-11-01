@@ -9,6 +9,7 @@ import {
   TextTIcon,
   RulerIcon,
   UserListIcon,
+  FileTextIcon,
 } from '@phosphor-icons/react';
 
 import {
@@ -26,6 +27,7 @@ import {
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
+import { PUBLISHING_TEMPLATES } from '@underleaf/document-core/publishing-templates';
 import { FONT_CATALOG, resolveFontFamily, fontIdForStoredValue, DEFAULT_FONT_FAMILY } from '@/lib/fonts';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
@@ -73,6 +75,7 @@ export function DocumentSettingsMenu({
   const publishing = useDocumentStore((s) => s.publishing);
   const setPublishing = useDocumentStore((s) => s.setPublishing);
   const [frontMatterOpen, setFrontMatterOpen] = useState(false);
+  const currentTemplate = PUBLISHING_TEMPLATES.find((template) => Object.entries(template.publishing).every(([key, value]) => key === 'headingNumbering' || publishing[key] === value));
   const hasFrontMatter = Boolean(publishing.frontMatter);
 
   const currentFont = resolveFontFamily(publishing.fontFamily) ?? DEFAULT_FONT_FAMILY;
@@ -126,6 +129,32 @@ export function DocumentSettingsMenu({
             <span>Front matter…</span>
             <span className="ml-auto text-[11px] text-muted-foreground font-normal">{hasFrontMatter ? 'Set' : 'None'}</span>
           </DropdownMenuItem>
+
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger className="gap-2 text-xs">
+              <FileTextIcon className="size-3.5 text-muted-foreground shrink-0" />
+              <span>Template</span>
+              <span className="ml-auto text-[11px] text-muted-foreground font-normal">
+                {currentTemplate?.label ?? 'Custom'}
+              </span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-64">
+              <DropdownMenuRadioGroup
+                value={currentTemplate?.id ?? ''}
+                onValueChange={(val) => {
+                  const selected = PUBLISHING_TEMPLATES.find((template) => template.id === val);
+                  if (selected) setPublishing((prev) => ({ ...prev, ...selected.publishing }));
+                }}
+              >
+                {PUBLISHING_TEMPLATES.map((template) => (
+                  <DropdownMenuRadioItem key={template.id} value={template.id} className="text-xs">
+                    <span>{template.label}</span>
+                    <span className="ml-auto text-[10px] text-muted-foreground">{template.publishing.columns === 2 ? '2 columns' : `${template.publishing.fontSize} pt`}</span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />

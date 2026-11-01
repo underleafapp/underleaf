@@ -4,11 +4,13 @@ import type { DocumentTarget, RevisionExpectation } from "@underleaf/contracts/a
 import type { OperationActor } from "../ports/documents"
 import type { DocumentOperationService } from "./operations"
 import { ApplicationServiceError } from "./errors"
+import { PUBLISHING_TEMPLATES } from "@underleaf/document-core/publishing-templates"
 
 export const PUBLISHING_PRESETS = [
   { id: "compact", label: "Compact margins", description: "Use compact page margins.", publishing: { margin: "compact" } },
   { id: "normal", label: "Normal margins", description: "Use the standard page margins.", publishing: { margin: "normal" } },
   { id: "wide", label: "Wide margins", description: "Use wide page margins.", publishing: { margin: "wide" } },
+  ...PUBLISHING_TEMPLATES,
 ] as const
 
 export type PublishingPresetId = (typeof PUBLISHING_PRESETS)[number]["id"]

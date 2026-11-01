@@ -15,7 +15,7 @@ export function createDiscovery(): RuntimeDiscoveryPort {
       id: preset.id,
       label: preset.label,
       description: preset.description,
-      metadata: { margin: preset.publishing.margin },
+      metadata: { margin: preset.publishing.margin, ...("columns" in preset.publishing ? { columns: preset.publishing.columns } : {}) },
       example: { publishing: preset.publishing },
     })) },
     async formats() { return ["pdf", "png", "typst", "html", "markdown", "docx"].map(id => ({ id, label: id.toUpperCase() })) },

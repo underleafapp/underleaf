@@ -48,6 +48,9 @@ import { isListNode, renderNode, serializeBlockChildren, serializeListRun, typst
 import type { SourceMapEntry, TypstDiagnostic, TypstHeadingNumbering, TypstRenderContext, TypstSerializeOptions } from "./types"
 import { typstWriter } from "./typst-writer"
 
+/** Thesis style: each chapter (h1) starts a new page, set off by space above. */
+const CHAPTER_BREAK_RULE = `#show heading.where(level: 1): it => { pagebreak(weak: true); v(1.5em); text(size: 1.5em, it); v(0.8em) }`
+
 export const COVER_SOURCE_ID = "__cover__"
 
 function paperSizeValue(size?: string): string {
@@ -112,7 +115,10 @@ function renderPageSetup(title: string, options: TypstSerializeOptions): string 
     settings.push(`  footer: none,`)
     settings.push(`  numbering: none,`)
   }
+  if (pub.columns === 2) settings.push(`  columns: 2,`)
   settings.push(`)`)
+  if (pub.columns === 2) settings.push(`#set columns(gutter: 1.2em)`)
+  if (pub.chapterBreaks === true) settings.push(CHAPTER_BREAK_RULE)
 
   settings.push(`#set text(font: "${typstWriter.string(fontFamily)}", size: ${fontSize}pt)`)
   settings.push(`#show math.equation: set text(font: ("New Computer Modern Math", "Latin Modern Math"))`)
