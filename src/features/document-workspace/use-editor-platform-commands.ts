@@ -15,12 +15,13 @@ interface EditorPlatformCommandsOptions {
   saveNow: UseDocumentAutosaveResult["saveNow"]
   showWorkspaceView(view: WorkspaceView): void
   setExportOpen: Dispatch<SetStateAction<boolean>>
+  setVersionHistoryOpen: Dispatch<SetStateAction<boolean>>
   setShowBlocksNav: Dispatch<SetStateAction<boolean>>
   toggleLeftPanel(): void
 }
 
 /** Register the same editing actions for keyboard shortcuts and desktop menus. */
-export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, setExportOpen, setShowBlocksNav, toggleLeftPanel }: EditorPlatformCommandsOptions) {
+export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, setExportOpen, setVersionHistoryOpen, setShowBlocksNav, toggleLeftPanel }: EditorPlatformCommandsOptions) {
   const commandBus = useMemo(() => createCommandBus(), [])
   useEffect(() => {
     const isLocked = () => isDocumentEditingLocked(useDocumentStore.getState());
@@ -35,6 +36,7 @@ export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, 
       commandBus.register({ id: PLATFORM_COMMAND_IDS.undo, execute: () => { if (!isLocked()) editor.undo(); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.redo, execute: () => { if (!isLocked()) editor.redo(); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.exportPdf, execute: () => { setExportOpen(true); return true; } }),
+      commandBus.register({ id: PLATFORM_COMMAND_IDS.versionHistory, execute: () => { setVersionHistoryOpen(true); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.togglePreview, execute: () => { showWorkspaceView('preview'); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.focusEditor.id, execute: () => { editor.tf.focus(); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.showEditor.id, execute: () => { showWorkspaceView('editor'); return true; } }),
@@ -84,7 +86,7 @@ export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, 
       }),
     ];
     return () => registrations.forEach((dispose) => dispose());
-  }, [commandBus, editor, saveNow, showWorkspaceView, setExportOpen, setShowBlocksNav, toggleLeftPanel]);
+  }, [commandBus, editor, saveNow, showWorkspaceView, setExportOpen, setVersionHistoryOpen, setShowBlocksNav, toggleLeftPanel]);
 
   const keyboardBindings = useMemo<KeyboardCommandBinding[]>(() => [
     { id: PLATFORM_COMMAND_IDS.save, key: 's', mod: true, alt: false, shift: false },

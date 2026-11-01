@@ -68,6 +68,11 @@ export function DocumentEditorCommands({
       onSelect: () => { commandBus.execute(EDITOR_ACTIONS.moveBlockDown.id); },
     },
     {
+      ...EDITOR_ACTIONS.versionHistory,
+      keywords: [...EDITOR_ACTIONS.versionHistory.keywords],
+      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.versionHistory.id); },
+    },
+    {
       ...EDITOR_ACTIONS.focusEditor,
       keywords: [...EDITOR_ACTIONS.focusEditor.keywords],
       onSelect: () => { commandBus.execute(EDITOR_ACTIONS.focusEditor.id); },

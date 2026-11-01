@@ -27,6 +27,13 @@ export const EDITOR_ACTIONS = {
     shortcut: '⌥⇧↓',
     keywords: ['move', 'down', 'reorder', 'block'],
   },
+  versionHistory: {
+    id: 'editor.version-history',
+    label: 'Version history',
+    description: 'Restore a saved version',
+    shortcut: '⌘⌥Y',
+    keywords: ['snapshot', 'restore', 'history'],
+  },
   focusEditor: {
     id: 'editor.focus',
     label: 'Focus editor',

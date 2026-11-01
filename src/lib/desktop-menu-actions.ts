@@ -8,7 +8,8 @@ export const DESKTOP_MENU_ACTION_CATALOG = [
   { id: "open-file", label: "Open File…", section: "file", kind: "item", separatorBefore: true, after: "open-recent" },
   { id: "save", label: "Save", section: "file", kind: "item", separatorBefore: true },
   { id: "save-as", label: "Save As…", section: "file", kind: "item" },
-  { id: "export-pdf", label: "Export PDF", section: "file", kind: "item", separatorBefore: true },
+  { id: "version-history", label: "Version History…", section: "file", kind: "item", separatorBefore: true },
+  { id: "export-pdf", label: "Export PDF", section: "file", kind: "item" },
   { id: "download-pdf", label: "Download PDF", section: "file", kind: "item" },
 
   { id: "undo", label: "Undo", section: "edit", kind: "item" },

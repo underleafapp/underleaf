@@ -31,6 +31,7 @@ const NATIVE_ACCELERATORS: Partial<Record<MenuAction, string>> = {
   "open-file": "CmdOrCtrl+Alt+O",
   save: "CmdOrCtrl+S",
   "save-as": "CmdOrCtrl+Shift+S",
+  "version-history": "CmdOrCtrl+Alt+Y",
   "export-pdf": "CmdOrCtrl+Return",
   "download-pdf": "CmdOrCtrl+Shift+Return",
   undo: "CmdOrCtrl+Z",

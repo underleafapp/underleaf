@@ -44,6 +44,7 @@ import { useEditorPlatformCommands } from '@/features/document-workspace/use-edi
 import { canUseLocalAgentConnection, getTopLevelModelContext } from '@/features/site-tools/model-context';
 const LiveDocumentTools = lazy(() => import('@/features/site-tools/live-document-tools').then((module) => ({ default: module.LiveDocumentTools })));
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
+const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
 const DocumentAvailabilityNotice = lazy(() => import('@/components/document-availability-notice').then((module) => ({ default: module.DocumentAvailabilityNotice })));
 const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
@@ -133,6 +134,7 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
   });
   const { onValueChange, saveNow, saveBarrier, discardPendingChanges } = useDocumentAutosave(editor);
   const [exportOpen, setExportOpen] = useState(false);
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [documentSettingsOpen, setDocumentSettingsOpen] = useState(false);
   const {
     leftPanelOpen,
@@ -229,7 +231,7 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
   useEffect(() => {
     markPerformance('underleaf.editor-ready', { nodeCount: editor.children.length });
   }, [editor]);
-  const commandBus = useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, setExportOpen, setShowBlocksNav, toggleLeftPanel });
+  const commandBus = useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, setExportOpen, setVersionHistoryOpen, setShowBlocksNav, toggleLeftPanel });
 
   const handleReloadRemote = useCallback((remote: import('@/editor/document/schema').UnderleafDocument, version: number) => {
     discardPendingChanges();
@@ -327,6 +329,7 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
                 onToggleLeftPanel={toggleLeftPanel}
                 onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
                 onOpenExportDialog={() => setExportOpen(true)}
+                onOpenVersionHistory={() => !isMutationLocked && setVersionHistoryOpen(true)}
                 documentSettingsOpen={documentSettingsOpen && !isMutationLocked}
                 onDocumentSettingsOpenChange={(open) => !isMutationLocked && setDocumentSettingsOpen(open)}
               />
@@ -389,6 +392,16 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
               onOpenChange={setExportOpen}
               editor={editor}
               onOpenDocumentSettings={() => setDocumentSettingsOpen(true)}
+            />
+          </Suspense>
+        )}
+        {versionHistoryOpen && (
+          <Suspense fallback={null}>
+            <VersionHistoryDialog
+              editor={editor}
+              documentId={document.id}
+              open={versionHistoryOpen}
+              onOpenChange={setVersionHistoryOpen}
             />
           </Suspense>
         )}
