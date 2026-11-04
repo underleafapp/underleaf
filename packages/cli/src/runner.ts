@@ -5,7 +5,7 @@ import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { actorForCli, type CliCommandHandler, type CliIO } from "./context"
 import { CliInputError, flagBoolean, flagValue, hasHelpOption, parseArguments, requestsJson, type ParsedArguments } from "./arguments"
 import { documentCommands } from "./commands/documents"
-import { connectCodex } from "./commands/connect"
+import { connectClaude, connectCodex } from "./commands/connect"
 import { renderCommands } from "./commands/render"
 import { systemCommands } from "./commands/system"
 import { workflowCommands } from "./commands/workflows"
@@ -199,9 +199,9 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
     }
   }
 
-  if (args.command.join(" ") === "connect codex") {
+  if (args.command.join(" ") === "connect codex" || args.command.join(" ") === "connect claude") {
     try {
-      writeResult(io, json, await connectCodex(args))
+      writeResult(io, json, await (args.command[1] === "claude" ? connectClaude(args) : connectCodex(args)))
       return 0
     } catch (error) {
       return writeError(io, json, error)

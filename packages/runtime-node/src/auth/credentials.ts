@@ -15,7 +15,7 @@ export interface CredentialStore {
 /** Native OS credentials remain optional for offline commands; no plaintext fallback. */
 export class SystemCredentialStore implements CredentialStore {
   private async keyring() {
-    try { return await import("@napi-rs/keyring/keytar") }
+    try { return await import("@napi-rs/keyring/keytar.js") }
     catch (cause) { throw new RuntimeError("STORAGE_UNAVAILABLE", "The system credential store is unavailable. Offline document commands remain available.", { cause }) }
   }
   async get(profile: string): Promise<StoredCredential | null> {

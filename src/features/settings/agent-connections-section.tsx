@@ -49,7 +49,7 @@ function Connections() {
 
   return <section>
     <h2 className="text-xl font-semibold">Agent connections</h2>
-    <p className="mt-2 text-sm text-muted-foreground">Use Underleaf from Codex or a terminal. Sign in with <code>underleaf auth login</code>, then run <code>underleaf connect codex</code>.</p>
+    <p className="mt-2 text-sm text-muted-foreground">Use Underleaf from Claude Code, Codex or a terminal. Sign in with <code>underleaf auth login</code>, then run <code>underleaf connect claude</code> or <code>underleaf connect codex</code>.</p>
     <p className="mt-2 text-sm text-muted-foreground">Connected agents can use the access you granted. Revoke a connection here to stop its cloud access.</p>
     <AgentSetupGuide />
     {loading ? <p className="mt-6" role="status">Loading connections…</p>
