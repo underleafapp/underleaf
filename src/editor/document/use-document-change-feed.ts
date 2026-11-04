@@ -23,11 +23,12 @@ export function useDocumentChangeFeed(editor: PlateEditor, options: DocumentChan
   const accountId = useAuthStore(state => state.user?.id)
   const documentId = useDocumentStore(state => state.id)
   const loaded = useDocumentStore(state => state.isLoaded)
-  const nativePath = useDocumentStore(state => state.filePath)
+  // A connected room streams changes itself.
+  const live = useDocumentStore(state => state.liveMode === "live")
   const optionsRef = useRef(options)
   optionsRef.current = options
   useEffect(() => {
-    if (!accountId || !documentId || !loaded || nativePath) return
+    if (!accountId || !documentId || !loaded || live) return
     const abort = new AbortController()
     let composing = false
     let latestChange: ChangeFeedEntry | undefined
@@ -110,5 +111,5 @@ export function useDocumentChangeFeed(editor: PlateEditor, options: DocumentChan
       document.removeEventListener("compositionstart", compositionStart, true)
       document.removeEventListener("compositionend", compositionEnd, true)
     }
-  }, [accountId, documentId, loaded, nativePath, editor])
+  }, [accountId, documentId, loaded, live, editor])
 }

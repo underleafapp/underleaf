@@ -4,6 +4,19 @@ import type { DocumentConflict } from "./document-conflict"
 
 export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict"
 export type RemoteDocumentAvailability = "available" | "trashed" | "deleted"
+/**
+ * `off`: the REST autosave path owns persistence. `connecting`: a room is
+ * being joined. `live`: the room owns persistence and merges everyone's edits.
+ */
+export type LiveMode = "off" | "connecting" | "live"
+export interface LiveInfo {
+  /** Set when this editor shows a local file through a session room. */
+  sessionId: string | null
+  /** Human-readable room problem, for example a block that failed validation. */
+  message: string | null
+  /** Local-file sessions: whether the file bridge is connected. */
+  disk: "connected" | "disconnected" | null
+}
 
 /**
  * Document metadata state for the Plate document surface.
@@ -18,8 +31,6 @@ export interface DocumentState {
   isLoaded: boolean
   errorReason: string | null
   id: string
-  /** Native path for a desktop document. Cloud documents leave this empty. */
-  filePath: string | null
   title: string
   publishing: PublishingSettings
   variables: VariableDefinition[]
@@ -41,6 +52,8 @@ export interface DocumentState {
   externalChange: { actor: string; version: number; operationId?: string } | null
   /** Keep the open value recoverable when its cloud target becomes unavailable. */
   remoteAvailability: RemoteDocumentAvailability
+  liveMode: LiveMode
+  live: LiveInfo
 }
 
 /** All UI and live-agent mutation entry points share the same availability lock. */
@@ -52,7 +65,6 @@ export interface DocumentActions {
   setIsLoaded: (v: boolean) => void
   setErrorReason: (reason: string | null) => void
   setDocumentIdentity: (id: string, createdAt: string | null) => void
-  setFilePath: (filePath: string | null) => void
   setTitle: (title: string) => void
   setPublishing: (p: PublishingSettings | ((prev: PublishingSettings) => PublishingSettings)) => void
   setVariables: (v: VariableDefinition[]) => void
@@ -65,13 +77,14 @@ export interface DocumentActions {
   bumpSnapshotRevision: () => void
   setExternalChange: (change: DocumentState["externalChange"]) => void
   setRemoteAvailability: (availability: RemoteDocumentAvailability) => void
+  setLiveMode: (mode: LiveMode) => void
+  setLive: (patch: Partial<LiveInfo>) => void
 }
 
 const initialState: DocumentState = {
   isLoaded: false,
   errorReason: null,
   id: "",
-  filePath: null,
   title: "Untitled document",
   publishing: {},
   variables: [],
@@ -86,6 +99,8 @@ const initialState: DocumentState = {
   snapshotRevision: 0,
   externalChange: null,
   remoteAvailability: "available",
+  liveMode: "off",
+  live: { sessionId: null, message: null, disk: null },
 }
 
 export const useDocumentStore = create<DocumentState & DocumentActions>((set) => ({
@@ -94,7 +109,6 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
   setIsLoaded: (isLoaded) => set({ isLoaded }),
   setErrorReason: (errorReason) => set({ errorReason }),
   setDocumentIdentity: (id, createdAt) => set({ id, createdAt }),
-  setFilePath: (filePath) => set({ filePath }),
   setTitle: (title) => set((s) => ({
     title,
     globalRevision: s.globalRevision + 1,
@@ -122,6 +136,8 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
   bumpSnapshotRevision: () => set((s) => ({ snapshotRevision: s.snapshotRevision + 1 })),
   setExternalChange: (externalChange) => set({ externalChange }),
   setRemoteAvailability: (remoteAvailability) => set({ remoteAvailability }),
+  setLiveMode: (liveMode) => set({ liveMode }),
+  setLive: (patch) => set((s) => ({ live: { ...s.live, ...patch } })),
 }))
 
 export type DocumentMetadata = Pick<DocumentState, "id" | "title" | "publishing" | "variables" | "createdAt">
@@ -135,7 +151,6 @@ export function resetDocumentStore(): void {
     isLoaded: false,
     errorReason: null,
     id: "",
-    filePath: null,
     title: "Untitled document",
     saveStatus: "idle",
     documentConflict: null,

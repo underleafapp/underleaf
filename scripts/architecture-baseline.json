@@ -26,17 +26,11 @@
     {
       "from": "src/lib/blog-content.ts",
       "to": "src/components/blog-diagrams.tsx",
-      "rule": "src/lib -> src/components | src/routes | src/hooks | functions | electron"
+      "rule": "src/lib -> src/components | src/routes | src/hooks | functions"
     }
   ],
   "sourcePolicyExceptions": [],
   "sourcePolicyCounts": {
-    "electron/commands/code.ts": {
-      "electron-raw-ipc-channel": 2
-    },
-    "electron/main.ts": {
-      "electron-raw-ipc-channel": 5
-    },
     "functions/api/admin/cleanup-draft-versions.ts": {
       "server-direct-storage-binding": 3
     },
@@ -48,9 +42,6 @@
     },
     "functions/api/auth/delete-account.ts": {
       "server-direct-storage-binding": 8
-    },
-    "functions/api/auth/desktop-exchange.ts": {
-      "server-direct-storage-binding": 4
     },
     "functions/api/auth/google.ts": {
       "server-direct-storage-binding": 2

@@ -1,8 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-const mocks = vi.hoisted(() => ({ upload: vi.fn(), desktop: vi.fn(() => false) }))
+const mocks = vi.hoisted(() => ({ upload: vi.fn() }))
 vi.mock("@/lib/upload-service", async original => ({ ...await original(), uploadWithRetry: mocks.upload }))
-vi.mock("@/lib/desktop-env", () => ({ isDesktop: mocks.desktop }))
 import { useUploadFile } from "./use-upload-file"
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
 
@@ -11,7 +10,6 @@ beforeEach(() => {
   vi.spyOn(crypto, "randomUUID").mockImplementation(() => `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`)
   resetDocumentStore(); useDocumentStore.setState({ id: "A" })
   mocks.upload.mockReset().mockResolvedValue({ url: "/api/uploads/image", contentType: "image/png" })
-  mocks.desktop.mockReturnValue(false)
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -28,10 +26,3 @@ it("replacement uploads receive distinct valid client UUIDs even for one node", 
   expect(keys[0]).not.toBe(keys[1])
 })
 
-it("native editor uploads embed bytes without a cloud draft", async () => {
-  mocks.desktop.mockReturnValue(true)
-  const hook = renderHook(() => useUploadFile("node-key"))
-  act(() => hook.result.current.uploadFile(new File(["bytes"], "image.png", { type: "image/png" })))
-  await waitFor(() => expect(hook.result.current.uploadedFile?.url).toMatch(/^data:image\/png;base64,/))
-  expect(mocks.upload).not.toHaveBeenCalled()
-})

@@ -57,7 +57,7 @@ underleaf connect codex --check --json
 
 `--root` expands a leading `~` even when quoted. If `claude` or `codex` is not on `PATH`, the command names the missing executable.
 
-The registered MCP server uses the bundled runtime and the selected project root. It provides document editing, publishing settings, assets, templates, history, import reviews, render jobs and synchronization. Other MCP clients can start `underleaf mcp serve --root /path/to/documents` over stdio. MCP stdout contains protocol messages only. The Claude Code skill is optional guidance; the MCP tools and `underleaf://guide/*` resources are self-describing. The agent client controls approval prompts for MCP writes independently of Underleaf. Authorize this server for your intended document work in that client; registration does not weaken the client’s global approval policy. MCP is the preferred connection when the agent’s shell sandbox cannot launch the bundled native rendering helpers. Browser tools are available by default in compatible browsers.
+The registered MCP server uses the bundled runtime and the selected project root. It provides document editing, publishing settings, assets, templates, history, import reviews, render jobs and copies between project files and the cloud. Other MCP clients can start `underleaf mcp serve --root /path/to/documents` over stdio. MCP stdout contains protocol messages only. The Claude Code skill is optional guidance; the MCP tools and `underleaf://guide/*` resources are self-describing. The agent client controls approval prompts for MCP writes independently of Underleaf. Authorize this server for your intended document work in that client; registration does not weaken the client’s global approval policy. MCP is the preferred connection when the agent’s shell sandbox cannot launch the bundled native rendering helpers.
 
 ### MCP tools
 
@@ -65,7 +65,7 @@ The MCP `tools/list` is kept under 8,000 estimated tokens (enforced by `packages
 
 | Tool | Kind | Actions |
 |---|---|---|
-| `underleaf_read` | read-only (`readOnlyHint`) | `capabilities`, `operation`, `node_schema`, `fonts`, `formats`, `presets`, `account_overview`, `document_list`, `document_read`, `document_link`, `document_publishing`, `document_variables`, `receipt`, `asset_list`, `history_list`, `history_read`, `history_diff`, `template_list`, `template_read`, `import_preview`, `import_read`, `job_status`, `job_wait`, `artifact_read`, `sync_status`, `auth_profiles`, `auth_status` |
+| `underleaf_read` | read-only (`readOnlyHint`) | `capabilities`, `operation`, `node_schema`, `fonts`, `formats`, `presets`, `account_overview`, `document_list`, `document_read`, `document_link`, `document_publishing`, `document_variables`, `receipt`, `asset_list`, `history_list`, `history_read`, `history_diff`, `template_list`, `template_read`, `import_preview`, `import_read`, `job_status`, `job_wait`, `artifact_read`, `auth_profiles`, `auth_status` |
 | `underleaf_document` | mutating | `create`, `rename`, `duplicate`, `star`, `trash`, `restore`, `delete` |
 | `underleaf_apply` | mutating | `operations`, `set_publishing`, `set_variables`, `apply_preset` |
 | `underleaf_render` | mutating (starts a job) | start a render/export job (no action) |
@@ -75,12 +75,10 @@ The MCP `tools/list` is kept under 8,000 estimated tokens (enforced by `packages
 | `underleaf_history` | mutating | `snapshot`, `restore` |
 | `underleaf_template` | mutating | `save`, `apply`, `publish`, `delete`, `upvote` |
 | `underleaf_import` | mutating | `start`, `commit` |
-| `underleaf_sync` | mutating | `pull`, `push`, `resolve` |
+| `underleaf_copy` | mutating | `to_cloud`, `to_file` |
 | `underleaf_auth` | mutating | `begin`, `complete`, `cancel`, `logout`, `set_default_profile` |
 
 Every read-only action lives in `underleaf_read`, so clients that prompt on mutating tools never prompt for reads. Mutating tools are marked `destructiveHint` when any of their actions deletes, overwrites or revokes.
-
-With the live browser bridge enabled, `listUnderleafTabs`, `selectUnderleafTab` and the editor's own live tools are added on top.
 
 For cloud work, sign in once with `underleaf auth login`. Development deployments can specify `--api-url http://localhost:5173 --profile development`. Follow the displayed verification URL and approve the named connection. Noninteractive calls return a login handle; finish with `underleaf auth complete --login-id HANDLE`. Credentials are shared by CLI and MCP through the OS credential store. Profiles select an account and API origin; do not copy secrets into agent prompts. The standard login request includes a separate `account:read` permission for `underleaf account overview --profile default --json`, which returns the plan, bounded AI usage, and links to settings, usage, billing, and agent connections. Payment authorization remains in the normal website flow.
 
@@ -106,17 +104,24 @@ Import BibTeX into the document's single bibliography (created with style `ieee`
 
 Render without `--wait` or `--out` returns a durable job ID immediately. `jobs status --job-id ID` works after the original command exits or MCP reconnects. `jobs cancel --job-id ID` stops local work. Save a returned artifact with `jobs artifact --artifact-id ID --out /path/to/output.pdf`. Captured document revisions, asset hashes, compiler and fonts are recorded in provenance. Supported exports are PDF, page PNGs, Typst, HTML, Markdown and DOCX; format diagnostics describe any unsupported representation. DOCX requires a signed-in account and an online weekly quota reservation, matching the website. The other local formats work offline.
 
-## Cloud and linked files
+## Showing documents to a person
+
+`underleaf open --root ./project --target "file:report.underleaf"` opens a local file in the web editor (sign-in required) and keeps running: every change in the editor is written to the file, and outside changes to the file, including other CLI writes, appear in the editor. Press Ctrl+C to end the session; the file keeps its last saved content. MCP clients use `underleaf_document` action `open` (end it with `close_session`). Opening a cloud document returns its editor URL; agent writes to it appear live.
+
+`underleaf render --root ./project --target "file:report.underleaf" --watch` re-renders `report.pdf` every time the file changes. Through MCP this is automatic: each successful write to a local file re-renders the PDF beside it, and the write result's `preview` field names it.
+
+## Cloud documents and copies
+
+Local files and cloud documents are separate. Nothing links them: to move a document across, copy it.
 
 ```sh
 underleaf documents list --profile default --json
 underleaf document read --target cloud:default/DOCUMENT_ID --json
+underleaf push --root "/path/to/documents" --local-target "file:report.underleaf" --profile default --json
 underleaf pull --root "/path/to/documents" --cloud-target cloud:default/DOCUMENT_ID --out "/path/to/documents/report.underleaf" --json
-underleaf sync status --root "/path/to/documents" --local-target "file:/path/to/documents/report.underleaf" --json
-underleaf push --root "/path/to/documents" --local-target "file:/path/to/documents/report.underleaf" --cloud-target cloud:default/DOCUMENT_ID --expect-revision REVISION --expect-version VERSION --expected-local-digest SHA256 --json
 ```
 
-Use the returned cloud server version for cloud mutations. Pull retains document identity, publishing settings, variables and portable media. Push checks both the linked account and the current cloud revision. Pass the local document's `fileDigest` from `document read` as `--expected-local-digest`; the runtime checks it while holding the local file lock so an edit between review and push is rejected. For conflict resolution, pass the latest local digest as well. `keep-local` also requires the cloud `--expect-revision` and `--expect-version`; `keep-cloud` uses the local digest to ensure the reviewed file did not change while it fetches the cloud version. Concurrent edits return a conflict with explicit resolution commands; they do not silently replace either version. A clean open website document refreshes after a cloud change; unsaved typing uses the existing conflict workflow.
+`push` creates a new cloud document from a local file and returns its target. Retrying with the same `--operation-id` returns the same document instead of creating a second one. `pull` writes a cloud document to a new local file; pass `--overwrite` to replace an existing file. Both copies embed their images, so neither depends on the other afterwards. Use the returned cloud server version for later cloud mutations. A clean open website document refreshes after a cloud change; unsaved typing uses the existing conflict workflow.
 
 ## Import
 

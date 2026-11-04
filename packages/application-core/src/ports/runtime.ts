@@ -14,7 +14,7 @@ import type {
   AssetServicePort,
   HistoryServicePort,
   RuntimeArtifactResult,
-  SyncServicePort,
+  DocumentCopyPort,
   TemplateServicePort,
 } from "./runtime-workflows"
 import type { RuntimeJsonValue } from "./runtime-workflows"
@@ -133,6 +133,22 @@ export interface UnderleafAgentRuntime {
   assets: AssetServicePort
   templates: TemplateServicePort
   history: HistoryServicePort
-  sync: SyncServicePort
+  copies: DocumentCopyPort
+  live: LiveSessionPort
   account: AccountServicePort
+}
+
+/** A local file open in the web editor. The file stays the stored copy. */
+export interface LiveFileSession {
+  sessionId: string
+  url: string
+  path: string
+  /** Resolves when the session ends. */
+  closed: Promise<void>
+  close(): Promise<void>
+}
+
+export interface LiveSessionPort {
+  /** Start a session for a local file and keep it written while it runs. Needs a signed-in profile. */
+  openFile(request: { target: Extract<DocumentTarget, { kind: "local" }>; profile: string }, signal?: AbortSignal): Promise<LiveFileSession>
 }

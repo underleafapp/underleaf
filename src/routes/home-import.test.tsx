@@ -4,12 +4,9 @@ import { fireEvent, screen, waitFor } from "@testing-library/react"
 import type { DocumentImportResult } from "@/lib/import-model"
 
 import {
-  mockDeleteLocalDocumentV2,
   mockCompleteImportReview,
   mockImportDocument,
-  mockIsDesktop,
   mockNavigate,
-  mockSaveLocalDocumentV2,
   mockToast,
   renderHome,
   resetHomeTestState,
@@ -58,36 +55,6 @@ describe("DocumentsPage PDF import", () => {
     })
     expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({ to: "/new" }))
     expect(mockToast.error).not.toHaveBeenCalled()
-  })
-
-  it("preserves existing files when native import creation fails", async () => {
-    mockIsDesktop.mockReturnValue(true)
-    mockSaveLocalDocumentV2.mockRejectedValue(new Error("create failed"))
-    await renderHome()
-    mockImportDocument.mockResolvedValue(sampleResult())
-    const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
-
-    fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
-    await waitFor(() => expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument())
-    fireEvent.click(screen.getByText("Import as new draft"))
-
-    await waitFor(() => expect(mockSaveLocalDocumentV2).toHaveBeenCalled())
-    expect(mockDeleteLocalDocumentV2).not.toHaveBeenCalled()
-  })
-
-  it("saves a finalized native import in one create", async () => {
-    mockIsDesktop.mockReturnValue(true)
-    mockSaveLocalDocumentV2.mockResolvedValue({ version: 1, filePath: "/tmp/imported-once.underleaf" })
-    await renderHome()
-    mockImportDocument.mockResolvedValue(sampleResult())
-    const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
-
-    fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
-    await waitFor(() => expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument())
-    fireEvent.click(screen.getByText("Import as new draft"))
-
-    await waitFor(() => expect(mockSaveLocalDocumentV2).toHaveBeenCalledTimes(1))
-    expect(mockSaveLocalDocumentV2).toHaveBeenCalledWith(expect.any(Object))
   })
 
   it("keeps the review dialog open when saving the new draft fails", async () => {

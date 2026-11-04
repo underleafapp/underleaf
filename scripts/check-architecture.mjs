@@ -12,7 +12,6 @@ const APPROVED_BROWSER_TRANSPORT_FILES = new Set([
   "src/lib/api-client.ts",
   "src/lib/api-url.ts",
   "src/lib/draft-api-client.ts",
-  "src/lib/desktop-auth.ts",
   "src/lib/ocr-request.ts",
   "src/lib/upload-service.ts",
   "src/features/inline-ai/inline-ai-service.ts",
@@ -64,7 +63,7 @@ const SOURCE_POLICY_RULES = [
   {
     name: "legacy-lucide-import",
     pattern: /from\s+["']lucide-react["']/g,
-    files: (file) => file.startsWith("src/") || file.startsWith("electron/"),
+    files: (file) => file.startsWith("src/"),
   },
   {
     name: "browser-raw-fetch",
@@ -81,12 +80,6 @@ const SOURCE_POLICY_RULES = [
     files: (file) => file.startsWith("src/")
       && !APPROVED_BROWSER_TRANSPORT_FILES.has(file)
       && !isAgentSource(file),
-  },
-  {
-    name: "electron-raw-ipc-channel",
-    pattern: /\b(?:ipcRenderer|ipcMain|rendererEvents|ctx)\.(?:invoke|on|once|send|handle|removeListener)\s*\(\s*["']/g,
-    ratchet: "count",
-    files: (file) => file.startsWith("electron/") && file !== "electron/preload.ts",
   },
   {
     name: "server-direct-storage-binding",
@@ -112,22 +105,21 @@ const SOURCE_POLICY_RULES = [
 // boundaries without pretending that every src directory is a fully isolated
 // package during the ongoing refactor.
 export const FORBIDDEN_IMPORT_RULES = [
-  { from: "packages/contracts", to: ["src", "functions", "electron", "packages/application-core", "packages/document-core", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
-  { from: "packages/document-core", to: ["src", "functions", "electron", "packages/application-core", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
-  { from: "packages/application-core", to: ["src", "functions", "electron", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
-  { from: "packages/document-export", to: ["src", "functions", "electron", "packages/application-core", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
-  { from: "packages/runtime-node", to: ["src", "functions", "electron", "packages/cli", "packages/mcp-server"] },
+  { from: "packages/contracts", to: ["src", "functions", "packages/application-core", "packages/document-core", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
+  { from: "packages/document-core", to: ["src", "functions", "packages/application-core", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
+  { from: "packages/application-core", to: ["src", "functions", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
+  { from: "packages/document-export", to: ["src", "functions", "packages/application-core", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
+  { from: "packages/runtime-node", to: ["src", "functions", "packages/cli", "packages/mcp-server"] },
   { from: "src", to: ["packages/runtime-node", "packages/cli", "packages/mcp-server"] },
   // Runtime-neutral contracts may depend on other contracts only; adapters
   // and UI are deliberately kept on the consuming side of this boundary.
-  { from: "src/contracts", to: ["src/components", "src/routes", "src/hooks", "src/editor", "src/lib", "src/types", "functions", "electron"] },
-  { from: "src/types", to: ["src/components", "src/routes", "src/hooks", "functions", "electron"] },
-  { from: "src/lib", to: ["src/components", "src/routes", "src/hooks", "functions", "electron"] },
-  { from: "src/editor", to: ["src/routes", "src/hooks", "functions", "electron"] },
-  { from: "src/components", to: ["functions", "electron"] },
-  { from: "src/routes", to: ["functions", "electron"] },
-  { from: "functions", to: ["src/components", "src/routes", "src/hooks", "electron"] },
-  { from: "electron", to: ["functions", "src/components", "src/routes", "src/hooks"] },
+  { from: "src/contracts", to: ["src/components", "src/routes", "src/hooks", "src/editor", "src/lib", "src/types", "functions"] },
+  { from: "src/types", to: ["src/components", "src/routes", "src/hooks", "functions"] },
+  { from: "src/lib", to: ["src/components", "src/routes", "src/hooks", "functions"] },
+  { from: "src/editor", to: ["src/routes", "src/hooks", "functions"] },
+  { from: "src/components", to: ["functions"] },
+  { from: "src/routes", to: ["functions"] },
+  { from: "functions", to: ["src/components", "src/routes", "src/hooks"] },
 ]
 
 const PACKAGE_FAMILIES = [
@@ -163,7 +155,7 @@ async function walk(directory) {
 }
 
 export async function discoverProductionFiles(root = ROOT) {
-  const files = (await Promise.all(["src", "functions", "electron", "packages"].map(async (dir) => {
+  const files = (await Promise.all(["src", "functions", "packages"].map(async (dir) => {
     try { return await walk(path.join(root, dir)) }
     catch (error) { if (error.code === "ENOENT") return []; throw error }
   }))).flat()

@@ -4,7 +4,6 @@ import { toast } from "sonner"
 
 import { logger } from "@/lib/client-logger"
 import { captureSentryExceptionDeferred } from "@/lib/report-error"
-import { isDesktop } from "@/lib/desktop-env"
 import {
   createEmptyContent,
   CURRENT_DOCUMENT_SCHEMA_REVISION,
@@ -13,7 +12,7 @@ import {
   type UnderleafDocument,
 } from "./schema"
 import { resetDocumentStore, useDocumentStore } from "./store"
-import { DocumentStorageError, loadDocumentV2, saveDocumentV2, saveLocalDocumentV2 } from "./storage"
+import { DocumentStorageError, loadDocumentV2, saveDocumentV2 } from "./storage"
 import { samePersistedDocument, toDocumentContent } from "./document-persistence-utils"
 import { getStartingTemplate } from "@/lib/template-registry"
 import { templateToPlateValue } from "./template-content"
@@ -25,6 +24,8 @@ export interface DocumentLoaderOptions {
   creationRequested: boolean
   onDraftIdChange?: (draftId: string) => void
   initialContentRef: MutableRefObject<Value | null>
+  /** A local-file session loads from its room instead. */
+  disabled?: boolean
 }
 
 interface HydratedDocument {
@@ -32,7 +33,6 @@ interface HydratedDocument {
   title: string
   content: Value | null
   createdAt: string | null
-  filePath?: string | null
   publishing?: UnderleafDocument["publishing"]
   variables?: UnderleafDocument["variables"]
   cloudVersion?: number
@@ -46,9 +46,10 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
     creationRequested,
     onDraftIdChange,
     initialContentRef,
+    disabled,
   } = options
   const loadGenerationRef = useRef(0)
-  const initialSaveRef = useRef<{ id: string; promise: Promise<{ version: number; filePath?: string }> } | null>(null)
+  const initialSaveRef = useRef<{ id: string; promise: Promise<{ version: number }> } | null>(null)
   const creationRef = useRef<{ request?: string; id: string } | null>(null)
 
   const hydrate = useCallback(async (loaded: HydratedDocument, isCurrent: () => boolean = () => true) => {
@@ -56,7 +57,6 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
     initialContentRef.current = loaded.content
     const store = useDocumentStore.getState()
     store.setDocumentIdentity(loaded.id, loaded.createdAt)
-    store.setFilePath(loaded.filePath ?? null)
     store.setCloudVersion(loaded.cloudVersion)
     store.setTitle(loaded.title)
     if (loaded.publishing !== undefined) store.setPublishing(loaded.publishing)
@@ -97,22 +97,19 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
       currentStore.setSaveStatus("saving")
       try {
         const pending = initialSaveRef.current
-        const promise = pending?.id === loaded.id ? pending.promise : (isDesktop()
-          ? saveLocalDocumentV2(document)
-          : saveDocumentV2(document, {
-            clientVersion: loaded.cloudVersion,
-            getClientVersion: () => useDocumentStore.getState().cloudVersion,
-          }))
+        const promise = pending?.id === loaded.id ? pending.promise : saveDocumentV2(document, {
+          clientVersion: loaded.cloudVersion,
+          getClientVersion: () => useDocumentStore.getState().cloudVersion,
+        })
         initialSaveRef.current = { id: loaded.id, promise }
         const result = await promise
         if (!isCurrent()) return
         const saved = useDocumentStore.getState()
-        if (result.filePath) saved.setFilePath(result.filePath)
         saved.setCloudVersion(result.version)
         saved.markSaved()
         saved.setSaveStatus("saved")
         saved.setIsLoaded(true)
-        onDraftIdChange?.(result.filePath ?? loaded.id)
+        onDraftIdChange?.(loaded.id)
       } catch (error) {
         if (!isCurrent()) return
         if (error instanceof DocumentStorageError && error.status === 409) {
@@ -151,12 +148,13 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
       useDocumentStore.getState().markSaved()
       useDocumentStore.getState().setSaveStatus("saved")
       useDocumentStore.getState().setIsLoaded(true)
-      onDraftIdChange?.(loaded.filePath ?? loaded.id)
+      onDraftIdChange?.(loaded.id)
     }
     if (isCurrent()) useDocumentStore.getState().setIsLoaded(true)
   }, [initialContentRef, onDraftIdChange, templateId])
 
   useEffect(() => {
+    if (disabled) return
     const store = useDocumentStore.getState()
     const controller = new AbortController()
     const generation = ++loadGenerationRef.current
@@ -198,9 +196,8 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
       }
       useDocumentStore.getState().setIsLoaded(false)
 
-      // Desktop creation uses a temporary UUID until the native file is
-      // written. Cloud creation keeps a concrete route id when supplied.
-      if (!requestedId || (isDesktop() && creationRequested)) {
+      // Creation keeps a concrete route id when supplied.
+      if (!requestedId) {
         if (!creationRef.current || creationRef.current.request !== requestedId) {
           creationRef.current = { request: requestedId, id: requestedId || crypto.randomUUID() }
         }
@@ -227,7 +224,6 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
           title: result.document.title,
           content: result.document.content as unknown as Value,
           createdAt: result.document.createdAt,
-          filePath: result.filePath,
           publishing: result.document.publishing,
           variables: result.document.variables,
           cloudVersion: result.cloudVersion,
@@ -252,21 +248,18 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
           break
         case "legacy-format":
           useDocumentStore.getState().setErrorReason("legacy-format")
-          useDocumentStore.getState().setFilePath(null)
           useDocumentStore.getState().setDocumentIdentity(requestedId, null)
           useDocumentStore.getState().setIsLoaded(true)
           break
         case "invalid":
           toast.error("This document has an invalid format")
           useDocumentStore.getState().setErrorReason("invalid")
-          useDocumentStore.getState().setFilePath(null)
           useDocumentStore.getState().setDocumentIdentity(requestedId, null)
           useDocumentStore.getState().setIsLoaded(true)
           break
         default:
           toast.error("Failed to load document. Please check your connection and try again.")
           useDocumentStore.getState().setErrorReason("network")
-          useDocumentStore.getState().setFilePath(null)
           useDocumentStore.getState().setDocumentIdentity(requestedId, null)
           useDocumentStore.getState().setIsLoaded(true)
           break
@@ -276,10 +269,9 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
       if (!isCurrent()) return
       logger.warn(`[document] hydration failed: ${error instanceof Error ? error.message : String(error)}`)
       useDocumentStore.getState().setErrorReason("network")
-      useDocumentStore.getState().setFilePath(null)
       useDocumentStore.getState().setIsLoaded(true)
     })
 
     return () => controller.abort()
-  }, [creationRequested, hydrate, initialContentRef, requestedId])
+  }, [creationRequested, disabled, hydrate, initialContentRef, requestedId])
 }

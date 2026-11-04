@@ -2,7 +2,7 @@ import { AGENT_API_VERSION } from "@underleaf/contracts/agent/operations"
 import { CliInputError, COMMAND_PATHS, commandOptionGrammar, parseArguments, stripHelpOptions } from "./arguments"
 
 const OPTION_DETAILS: Readonly<Record<string, string>> = {
-  target: "Explicit file:<path>, cloud:<profile>/<id>, or live:<connection>/<id> target.",
+  target: "Explicit file:<path> or cloud:<profile>/<id> target.",
   root: "Allowed local project directory; relative file targets and output paths resolve from here. Also selects local creation/list scope.",
   profile: "Named cloud account profile; selects the cloud creation/list scope.",
   json: "Write structured output to stdout; progress stays on stderr.",
@@ -11,7 +11,7 @@ const OPTION_DETAILS: Readonly<Record<string, string>> = {
   "bibliography-id": "Merge into this bibliography block instead of the document's only one.",
   "on-conflict": "skip (default) keeps existing entries with the same key; replace overwrites them.",
   "file-digest": "For local mutations: the fileDigest returned by document read. Do not pass revision/version flags.",
-  "expect-revision": "For cloud/live mutations: the revision returned by document read.",
+  "expect-revision": "For cloud mutations: the revision returned by document read.",
   "expect-version": "For cloud mutations: the serverVersion returned by document read; required with --expect-revision.",
   "operation-id": "Unique retry identity. Reuse it only when retrying the same request.",
   format: "render/export: pdf, png, typst, html, markdown, or docx (DOCX requires the cloud account policy). document read: json (default) or compact (Underleaf Markdown with {#id} on every block).",
@@ -26,11 +26,13 @@ const OPTION_DETAILS: Readonly<Record<string, string>> = {
   ppi: "PNG resolution, an integer from 72 through 600.",
   "source-digest": "Original sourceDigest from the persistent import review.",
   "selected-items": "Comma-separated import item IDs; omitted means all reviewed items.",
-  live: "Explicitly include the browser connection adapter.",
   remove: "Remove the Underleaf registration (and, for Claude Code, the installed skill).",
   check: "Report whether Underleaf is registered without changing anything.",
   "no-skill": "Register the MCP server without installing the Underleaf skill.",
   force: "Explicit acknowledgement for permanent document deletion.",
+  watch: "Keep running and re-render the local PDF every time the file changes (default output: <name>.pdf beside it).",
+  "local-target": "The local file to copy, as file:<path>.",
+  "cloud-target": "The cloud document to copy, as cloud:<profile>/<id>.",
 }
 
 const EXAMPLES: Readonly<Record<string, readonly string[]>> = {
@@ -40,7 +42,10 @@ const EXAMPLES: Readonly<Record<string, readonly string[]>> = {
   "document apply": ['underleaf document apply --root ./project --target "file:report.underleaf" --operations ./operations.json --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
   "bibliography import": ['underleaf bibliography import --root ./project --target "file:report.underleaf" --bibtex refs.bib --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
   check: ['underleaf check --root ./project --target "file:report.underleaf" --json'],
-  render: ['underleaf render --root ./project --target "file:report.underleaf" --format pdf --out report.pdf --json'],
+  render: ['underleaf render --root ./project --target "file:report.underleaf" --format pdf --out report.pdf --json', 'underleaf render --root ./project --target "file:report.underleaf" --watch'],
+  open: ['underleaf open --root ./project --target "file:report.underleaf"', 'underleaf open --target cloud:default/<document-id>'],
+  push: ['underleaf push --root ./project --local-target "file:report.underleaf" --profile default --json'],
+  pull: ['underleaf pull --root ./project --cloud-target cloud:default/<document-id> --out report.underleaf --json'],
   "mcp serve": ['underleaf mcp serve --root ./project'],
   "connect claude": ['underleaf connect claude --root ~/Documents', 'underleaf connect claude --check --json'],
   "connect codex": ['underleaf connect codex --root ~/Documents', 'underleaf connect codex --check --json'],
@@ -65,7 +70,7 @@ export function cliHelp(argv: readonly string[]) {
     notes: [
       ...(command === "documents create" ? ["Blank creation returns a unique native file inside --root. Use --out only with --from for a local import."] : []),
       "Targets are explicit; no operation selects an open browser document implicitly.",
-      "Local mutations use --file-digest. Cloud mutations use --expect-revision and --expect-version. Live mutations use --expect-revision.",
+      "Local mutations use --file-digest. Cloud mutations use --expect-revision and --expect-version.",
       "Use capabilities for native operation schemas and schemas get --node-type <type> for native node properties.",
       "Use <command> --help --json for machine-readable command help.",
     ],

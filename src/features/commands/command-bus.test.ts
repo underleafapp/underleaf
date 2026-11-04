@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { createCommandBus } from "./command-bus"
 import { installKeyboardCommandAdapter, matchesKeyboardBinding } from "./keyboard-adapter"
-import { installMenuCommandAdapter, resolveMenuCommandId } from "./menu-adapter"
 
 describe("command bus", () => {
   it("dispatches registered commands and respects replacement cleanup", () => {
@@ -48,7 +47,7 @@ describe("command adapters", () => {
     )).toBe(false)
   })
 
-  it("routes keyboard and menu inputs through the same bus", () => {
+  it("routes keyboard inputs through the bus", () => {
     const bus = createCommandBus()
     const execute = vi.fn()
     bus.register({ id: "editor.save", execute })
@@ -57,17 +56,13 @@ describe("command adapters", () => {
       target: document,
       bindings: [{ id: "editor.save", key: "s", mod: true, alt: false, shift: false }],
     })
-    const menuCleanup = installMenuCommandAdapter(bus, window)
 
     const keyboardEvent = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true })
     document.dispatchEvent(keyboardEvent)
-    window.dispatchEvent(new CustomEvent("underleaf:menu-action", { detail: "save" }))
 
-    expect(execute).toHaveBeenCalledTimes(2)
+    expect(execute).toHaveBeenCalledTimes(1)
     expect(keyboardEvent.defaultPrevented).toBe(true)
-    expect(resolveMenuCommandId("save")).toBe("editor.save")
     keyboardCleanup()
-    menuCleanup()
   })
 
   it("does not steal handled events or shortcuts from menus and dialogs", () => {

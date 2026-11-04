@@ -69,6 +69,12 @@ export interface DocumentRepository {
     signal?: AbortSignal,
   ): Promise<MutationReceipt | null>
   commitMutation(request: CommitMutationRequest, signal?: AbortSignal): Promise<CommitMutationOutcome>
+  /**
+   * A repository that can merge concurrent changes (a live room) may accept an
+   * expectation that no longer matches exactly. It still decides at commit
+   * time whether the touched content changed since that expectation.
+   */
+  acceptsExpectation?(expected: RevisionExpectation): boolean
 }
 
 export interface DocumentSummary {

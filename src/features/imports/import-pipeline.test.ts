@@ -11,9 +11,7 @@ vi.mock("@/lib/import-validation", () => ({
 vi.mock("@/editor/document/repository", () => ({ deleteDrafts: vi.fn() }))
 vi.mock("@/lib/import-model", () => ({ releaseImportPreviews: vi.fn() }))
 vi.mock("@/editor/document/storage", () => ({
-  deleteLocalDocumentV2: vi.fn(),
   saveDocumentV2: vi.fn(),
-  saveLocalDocumentV2: vi.fn(),
 }))
 vi.mock("@/lib/import-model-to-plate", () => ({
   importModelToPlateValue: vi.fn(() => [{ id: "node-1", type: "p", children: [{ text: "Imported" }] }]),
@@ -41,13 +39,13 @@ describe("ImportPipeline", () => {
   })
 
   it("does not create or delete a document when materialization fails", async () => {
-    const saveLocal = vi.fn(async () => ({ version: 1, filePath: "/docs/report.underleaf" }))
+    const saveRemote = vi.fn(async () => ({ version: 1 }))
     const materialize = vi.fn(async () => { throw new Error("upload failed") })
-    const deleteLocal = vi.fn(async () => {})
+    const deleteRemote = vi.fn(async () => {})
     const pipeline = { source: "pdf" as const, file: new File(["pdf"], "report.pdf"), review: { source: "pdf" as const, file: new File(["pdf"], "report.pdf"), result, warnings: [], stats: result.stats ?? { itemCount: 1, pageCount: 1, nodeCount: 1, imageCount: 0, warningCount: 0 } } }
-    await expect(commitImportReview(pipeline, result.items, { desktop: true, saveLocal, materialize, deleteLocal })).rejects.toThrow("upload failed")
-    expect(saveLocal).not.toHaveBeenCalled()
-    expect(deleteLocal).not.toHaveBeenCalled()
+    await expect(commitImportReview(pipeline, result.items, { saveRemote, materialize, deleteRemote })).rejects.toThrow("upload failed")
+    expect(saveRemote).not.toHaveBeenCalled()
+    expect(deleteRemote).not.toHaveBeenCalled()
     expect(vi.mocked(releaseImportPreviews)).toHaveBeenCalledOnce()
   })
 })

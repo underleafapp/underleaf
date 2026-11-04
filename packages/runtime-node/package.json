@@ -33,7 +33,10 @@
     "mammoth": "^1.12.0",
     "turndown": "^7.2.4",
     "happy-dom": "^20.13.2",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "@underleaf/live-room": "workspace:*",
+    "ws": "^8.22.0",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "esbuild": "^0.28.1"

@@ -25,6 +25,10 @@ async function requiredScopes(c: Parameters<MiddlewareHandler<ApiHonoEnv>>[0]): 
   if (exactPath(path, /^\/api\/agent\/documents\/[^/]+\/operations$/, "POST", method)) return ["documents:write"]
   if (exactPath(path, /^\/api\/agent\/operations\/[^/]+$/, "GET", method)) return ["documents:write"]
   if (exactPath(path, /^\/api\/changes$/, "GET", method)) return ["documents:read"]
+  // Local-file sessions: the CLI starts a room, connects as the file bridge and ends it.
+  if (exactPath(path, /^\/api\/live\/sessions$/, "POST", method)) return ["documents:write"]
+  if (exactPath(path, /^\/api\/live\/sessions\/[^/]+\/connect$/, "GET", method)) return ["documents:write"]
+  if (exactPath(path, /^\/api\/live\/sessions\/[^/]+$/, "DELETE", method)) return ["documents:write"]
   if (exactPath(path, /^\/api\/auth\/me$/, "GET", method)) return ["account:read"]
   if (exactPath(path, /^\/api\/usage\/history$/, "GET", method)) return ["account:read"]
   // A token may revoke only its own grant so CLI logout can invalidate a

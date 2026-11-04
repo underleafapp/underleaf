@@ -38,7 +38,7 @@ export async function connectCodex(args: ParsedArguments, run: AgentRunner = age
 
   const server = serverCommand(args)
   await run(["mcp", "add", "underleaf", "--", ...server.argv])
-  return { name: "underleaf", configured: true, rootPath: server.rootPath, ...(server.live ? { live: true } : {}) }
+  return { name: "underleaf", configured: true, rootPath: server.rootPath }
 }
 
 /** Register with Claude Code at user scope so the server loads in every folder, not only the current project. */
@@ -88,14 +88,12 @@ export async function connectClaude(
     configured: true,
     scope: "user",
     rootPath: server.rootPath,
-    ...(server.live ? { live: true } : {}),
     ...(skillPath ? { skillPath } : {}),
   }
 }
 
-function serverCommand(args: ParsedArguments): { argv: string[]; rootPath: string; live: boolean } {
+function serverCommand(args: ParsedArguments): { argv: string[]; rootPath: string } {
   const rootPath = resolveCliPath(flagValue(args, "root") ?? process.cwd())
-  const live = flagBoolean(args, "live")
   const explicitExecutable = process.env.UNDERLEAF_EXECUTABLE?.trim()
   const launcherCommand = process.env.UNDERLEAF_MCP_COMMAND?.trim()
   const launcherEntry = process.env.UNDERLEAF_MCP_ENTRY?.trim()
@@ -111,7 +109,7 @@ function serverCommand(args: ParsedArguments): { argv: string[]; rootPath: strin
     }
     launcher = [resolve(process.execPath), resolve(entrypoint)]
   }
-  return { argv: [...launcher, "mcp", "serve", "--root", rootPath, ...(live ? ["--live"] : [])], rootPath, live }
+  return { argv: [...launcher, "mcp", "serve", "--root", rootPath], rootPath }
 }
 
 function claudeSkillStore(): SkillStore {

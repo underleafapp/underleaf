@@ -51,7 +51,6 @@ describe("runtime-neutral contract boundaries", () => {
       "src/lib",
       "src/types",
       "functions",
-      "electron",
     ])
   })
 })
@@ -80,13 +79,7 @@ describe("source glue policies", () => {
     assert.deepEqual(scanSourcePolicyViolations("src/test/settings-test-harness.tsx", browserSource), [])
   })
 
-  it("finds stringly Electron channels and direct server bindings", () => {
-    assert.deepEqual(scanSourcePolicyViolations("electron/example.ts", [
-      'ctx.send("run-output", payload)',
-      "ctx.send(channel, payload)",
-    ].join("\n")), [
-      { file: "electron/example.ts", line: 1, rule: "electron-raw-ipc-channel" },
-    ])
+  it("finds direct server bindings", () => {
     assert.deepEqual(scanSourcePolicyViolations("functions/api/example.ts", [
       "const db = context.env.DB",
       "const { DATA_BUCKET } = env",

@@ -139,7 +139,7 @@ export function DocumentConflictDialog({ editor, documentId, open, onOpenChange,
       const state = useDocumentStore.getState()
       state.markSaved(conflict.localRevision)
       state.setDocumentConflict(null)
-      onForkDraftIdChange?.(result.filePath ?? result.document.id)
+      onForkDraftIdChange?.(result.document.id)
       toast.success('Saved a local copy of the document')
       onOpenChange(false)
     } catch (error) {

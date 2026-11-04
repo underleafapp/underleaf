@@ -29,7 +29,7 @@ export class DocumentStorageError extends Error {
 export type DocumentSnapshotType = "manual_save" | "auto_save"
 
 export type LoadDocumentV2Result =
-  | { ok: true; document: UnderleafDocument; cloudVersion: number; filePath?: string; fileContent?: string }
+  | { ok: true; document: UnderleafDocument; cloudVersion: number }
   | { ok: false; reason: "not-found" | "legacy-format" | "invalid" }
   | { ok: false; reason: "network"; message: string }
 
@@ -37,13 +37,9 @@ export interface LoadDocumentV2Options {
   signal?: AbortSignal
   /** Retry transient 404s while a just-committed draft becomes readable. */
   retryNotFound?: boolean
-  /** Conflict inspection must not grant permission to overwrite that native version. */
-  observe?: boolean
 }
 
 export interface SaveDocumentV2Options {
-  /** Native conflict resolution compares the exact version explicitly chosen by the user. */
-  expectedContent?: string
   /** Last known server-side draft version; a mismatch surfaces a 409 conflict. */
   clientVersion?: number
   /** Lazy version resolver evaluated when the save is dequeued. */
@@ -69,7 +65,7 @@ export interface DraftMetadataPatch {
 export interface DocumentRepository {
   readonly snapshots: SnapshotRepository
   load(id: string, options?: LoadDocumentV2Options): Promise<LoadDocumentV2Result>
-  save(document: UnderleafDocument, options?: SaveDocumentV2Options & { filePath?: string }): Promise<{ version: number; filePath?: string }>
+  save(document: UnderleafDocument, options?: SaveDocumentV2Options): Promise<{ version: number }>
   listMetas(options?: DraftMetaListOptions): Promise<DraftMeta[]>
   updateMetadata(patch: DraftMetadataPatch): Promise<void>
   deleteMany(ids: string[]): Promise<void>

@@ -69,15 +69,15 @@ export function SidebarDocumentTree({
                     key={draft.id}
                     onClick={() => onOpenDraft(draft.id)}
                     className={cn(
-                      "flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors group cursor-pointer mac-sb-row",
+                      "flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors group cursor-pointer",
                       currentDraftId === draft.id
-                        ? "bg-neutral-200/70 dark:bg-neutral-800/80 font-medium text-foreground mac-sb-row-active"
+                        ? "bg-neutral-200/70 dark:bg-neutral-800/80 font-medium text-foreground"
                         : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-foreground/80",
                     )}
                   >
                     <FileTextIcon
                       weight={currentDraftId === draft.id ? "fill" : "regular"}
-                      className={cn("size-3.5 shrink-0 mac-sb-icon", getDocIconColor(index, draft.id))}
+                      className={cn("size-3.5 shrink-0", getDocIconColor(index, draft.id))}
                     />
                     <span className="truncate flex-1">{draft.title || "Untitled"}</span>
                   </button>
@@ -94,9 +94,9 @@ export function SidebarDocumentTree({
                     type="button"
                     key={guide.slug}
                     onClick={() => onOpenGuide(guide.slug)}
-                    className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer mac-sb-row text-foreground/80"
+                    className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer text-foreground/80"
                   >
-                    <QuestionIcon className="size-3.5 shrink-0 text-muted-foreground mac-sb-icon" />
+                    <QuestionIcon className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate flex-1">{guide.title}</span>
                   </button>
                 ))}

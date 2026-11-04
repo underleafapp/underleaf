@@ -140,36 +140,23 @@ export interface HistoryServicePort {
   restore(request: { target: DocumentTarget; snapshotId: string; expectedRevision: RevisionExpectation; operationId: string }, actor: OperationActor, signal?: AbortSignal): Promise<OperationResult>
 }
 
-export type SyncState = "local-only" | "remote-only" | "clean" | "offline" | "conflict"
-
-export interface SyncStatusResult {
-  state: SyncState
-  localTarget: Extract<DocumentTarget, { kind: "local" }>
-  cloudTarget?: Extract<DocumentTarget, { kind: "cloud" }>
-  localRevision?: string
-  cloudRevision?: string
-  message?: string
-}
-
-export interface SyncServicePort {
-  status(request: { localTarget: Extract<DocumentTarget, { kind: "local" }>; cloudTarget?: Extract<DocumentTarget, { kind: "cloud" }> }, signal?: AbortSignal): Promise<SyncStatusResult>
-  pull(request: { cloudTarget: Extract<DocumentTarget, { kind: "cloud" }>; destinationPath: string; operationId: string; overwrite?: boolean }, signal?: AbortSignal): Promise<{ target: Extract<DocumentTarget, { kind: "local" }>; revision: string; fileDigest: string }>
-  push(request: {
+/**
+ * One-way copies between a project file and a cloud document. Nothing links
+ * the two afterwards: each copy is an independent document.
+ */
+export interface DocumentCopyPort {
+  /** Create a new cloud document from a local file. */
+  toCloud(request: {
     localTarget: Extract<DocumentTarget, { kind: "local" }>
-    cloudTarget?: Extract<DocumentTarget, { kind: "cloud" }>
-    createAt?: { profile: string }
+    profile: string
     operationId: string
-    expectedRevision?: RevisionExpectation
-    expectedLocalDigest?: string
   }, signal?: AbortSignal): Promise<{ target: Extract<DocumentTarget, { kind: "cloud" }>; revision: string; serverVersion: number }>
-  resolve(request: {
-    localTarget: Extract<DocumentTarget, { kind: "local" }>
+  /** Write a cloud document to a self-contained local file. */
+  toFile(request: {
     cloudTarget: Extract<DocumentTarget, { kind: "cloud" }>
-    resolution: "keep-local" | "keep-cloud"
-    expectedRevision?: RevisionExpectation
-    expectedLocalDigest?: string
-    operationId: string
-  }, signal?: AbortSignal): Promise<SyncStatusResult>
+    destinationPath: string
+    overwrite?: boolean
+  }, signal?: AbortSignal): Promise<{ target: Extract<DocumentTarget, { kind: "local" }>; revision: string; fileDigest: string }>
 }
 
 export const ACCOUNT_OVERVIEW_SCHEMA = z.object({

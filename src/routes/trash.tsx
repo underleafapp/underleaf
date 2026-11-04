@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import {
   ArrowCounterClockwiseIcon,
   ListIcon,
@@ -14,12 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import { deleteDrafts, updateDraftMetadata } from "@/editor/document/repository"
-import { isDesktop } from "@/lib/desktop-env"
 import {
-  emptyTrash as emptyTrashStorage,
-  getTrashedDrafts,
-  removeFromTrash as removeFromTrashStorage,
-  restoreFromTrash as restoreFromTrashStorage,
   getSidebarVisibility,
   setSidebarVisibility,
   type TrashedDraftMeta,
@@ -35,47 +30,27 @@ export const Route = createFileRoute("/trash")({
 function TrashPage() {
   const queryClient = useQueryClient()
   const [sidebarWidth] = useSidebarWidth()
-  const desktop = isDesktop()
   const [sheetOpen, setSheetOpen] = useState(false)
   const [showSidebar, setShowSidebar] = useState(() => getSidebarVisibility())
   const [hoveredSidebar, setHoveredSidebar] = useState(false)
-  const [desktopTrashedList, setDesktopTrashedList] = useState<TrashedDraftMeta[]>(() => desktop ? getTrashedDrafts() : [])
-
-  useEffect(() => {
-    const handleFocus = () => {
-      if (desktop) setDesktopTrashedList(getTrashedDrafts())
-    }
-    window.addEventListener("focus", handleFocus)
-    return () => window.removeEventListener("focus", handleFocus)
-  }, [desktop])
 
   const { data: trashedDraftMetas = [], isLoading } = useDraftMetas({
     trashedOnly: true,
-    enabled: !desktop,
   })
 
   const trashed = useMemo<TrashedDraftMeta[]>(() => {
-    const source = desktop
-      ? desktopTrashedList.map((draft) => ({ ...draft, trashed: true }))
-      : trashedDraftMetas
-    return selectDrafts(source, { includeTrashed: true, trashedOnly: true }).map((draft) => ({
+    return selectDrafts(trashedDraftMetas, { includeTrashed: true, trashedOnly: true }).map((draft) => ({
         id: draft.id,
         title: draft.title || "Untitled",
         updatedAt: draft.updatedAt,
         nodeCount: draft.nodeCount,
         deletedAt: draft.deletedAt ?? draft.trashedAt ?? draft.updatedAt,
       }))
-  }, [desktop, desktopTrashedList, trashedDraftMetas])
+  }, [trashedDraftMetas])
 
   const handleRestore = async (id: string) => {
     try {
-      if (desktop) {
-        const restored = restoreFromTrashStorage(id)
-        if (!restored) return
-        setDesktopTrashedList(getTrashedDrafts())
-      } else {
-        await updateDraftMetadata({ ids: [id], trashed: false })
-      }
+      await updateDraftMetadata({ ids: [id], trashed: false })
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
       toast.success("Document restored")
     } catch (error) {
@@ -86,10 +61,6 @@ function TrashPage() {
   const handlePermanentDelete = async (id: string) => {
     try {
       await deleteDrafts([id])
-      if (desktop) {
-        removeFromTrashStorage(id)
-        setDesktopTrashedList(getTrashedDrafts())
-      }
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
       toast.success("Document deleted permanently")
     } catch (error) {
@@ -102,10 +73,6 @@ function TrashPage() {
     if (ids.length === 0) return
     try {
       await deleteDrafts(ids)
-      if (desktop) {
-        emptyTrashStorage()
-        setDesktopTrashedList([])
-      }
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
       toast.success("Trash emptied")
     } catch (error) {
@@ -119,7 +86,7 @@ function TrashPage() {
   }
 
   return (
-    <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
+    <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card">
       <div className="flex flex-1 min-h-0 relative">
         {!showSidebar && (
           <div
@@ -135,7 +102,7 @@ function TrashPage() {
               if (!showSidebar && hoveredSidebar) setHoveredSidebar(false)
             }}
             className={cn(
-              "hidden md:flex flex-col shrink-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-opacity duration-200 overflow-hidden",
+              "hidden md:flex flex-col shrink-0 bg-muted dark:bg-card transition-opacity duration-200 overflow-hidden",
               hoveredSidebar && !showSidebar && "fixed inset-y-0 left-0 z-50 shadow-xl",
             )}
           >

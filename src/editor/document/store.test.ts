@@ -41,7 +41,6 @@ describe("useDocumentStore", () => {
     actions.setIsLoaded(true)
     actions.setErrorReason("offline")
     actions.setDocumentIdentity("doc-1", "2026-01-01T00:00:00.000Z")
-    actions.setFilePath("/Documents/doc.underleaf")
     actions.setPublishing({ fontFamily: "Inter" })
     actions.setPublishing((previous) => ({ ...previous, fontSize: 12 }))
     actions.setVariables([{ key: "author", value: "Ada" }])
@@ -55,7 +54,6 @@ describe("useDocumentStore", () => {
       isLoaded: true,
       errorReason: "offline",
       id: "doc-1",
-      filePath: "/Documents/doc.underleaf",
       publishing: { fontFamily: "Inter", fontSize: 12 },
       variables: [{ key: "author", value: "Ada" }],
       saveStatus: "saved",

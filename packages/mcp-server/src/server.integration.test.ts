@@ -1,18 +1,15 @@
 import { describe, expect, it, vi } from "vitest"
-import { access, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
-import WebSocket from "ws"
 import { AGENT_API_VERSION } from "@underleaf/contracts/agent/operations"
 import { ApplicationServiceError } from "@underleaf/application-core/errors"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { createNodeRuntime } from "@underleaf/runtime-node/runtime"
 import { registerUnderleafTools } from "./tools/index"
-import { createUnderleafMcpServer } from "./server"
-import { createArtifactResultStore, disposeArtifactResultStore, storeArtifactResult } from "./live-bridge/artifact-store.mjs"
 
 describe("Underleaf MCP server protocol integration", () => {
   it("returns compact reads as metadata JSON plus an unescaped Markdown block", async () => {
@@ -128,8 +125,8 @@ describe("Underleaf MCP server protocol integration", () => {
       const tools = await client.listTools()
       const toolNames = new Set(tools.tools.map((tool) => tool.name))
       expect([...toolNames].sort()).toEqual([
-        "underleaf_apply", "underleaf_artifact", "underleaf_asset", "underleaf_auth", "underleaf_document", "underleaf_history",
-        "underleaf_import", "underleaf_job", "underleaf_read", "underleaf_render", "underleaf_sync", "underleaf_template",
+        "underleaf_apply", "underleaf_artifact", "underleaf_asset", "underleaf_auth", "underleaf_copy", "underleaf_document",
+        "underleaf_history", "underleaf_import", "underleaf_job", "underleaf_read", "underleaf_render", "underleaf_template",
       ])
       for (const tool of tools.tools) {
         expect(tool.annotations).toMatchObject({ readOnlyHint: expect.any(Boolean), destructiveHint: expect.any(Boolean), openWorldHint: expect.any(Boolean) })
@@ -138,7 +135,7 @@ describe("Underleaf MCP server protocol integration", () => {
       expect(tools.tools.find(tool => tool.name === "underleaf_read")?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false })
       // Every read-only action lives in underleaf_read, so no other tool may advertise one.
       const readActions = (tools.tools.find(tool => tool.name === "underleaf_read")?.inputSchema.properties?.action as { enum: string[] }).enum
-      expect(readActions).toEqual(expect.arrayContaining(["capabilities", "document_read", "document_list", "history_diff", "job_wait", "receipt", "sync_status", "auth_status"]))
+      expect(readActions).toEqual(expect.arrayContaining(["capabilities", "document_read", "document_list", "history_diff", "job_wait", "receipt", "auth_status"]))
       expect(tools.tools.find(tool => tool.name === "underleaf_apply")?.annotations?.destructiveHint).toBe(true)
       expect(tools.tools.find(tool => tool.name === "underleaf_document")?.annotations?.destructiveHint).toBe(true)
 
@@ -437,196 +434,4 @@ describe("Underleaf MCP server protocol integration", () => {
       await server.close().catch(() => undefined)
     }
   })
-
-  it("serializes artifact saves, enforces concurrent retention caps, and removes its temp directory on disposal", async () => {
-    const store = createArtifactResultStore()
-    const result = (index: number) => ({ success: true, filename: `export-${index}.pdf`, mimeType: "application/pdf", byteLength: 1, bytesBase64: "AQ==" })
-    try {
-      const outcomes = await Promise.allSettled(Array.from({ length: 51 }, (_, index) => storeArtifactResult(result(index), store)))
-      const saved = outcomes.filter((outcome) => outcome.status === "fulfilled")
-      const rejected = outcomes.filter((outcome) => outcome.status === "rejected")
-      expect(saved).toHaveLength(50)
-      expect(rejected).toHaveLength(1)
-      expect(rejected[0]).toMatchObject({ reason: { code: "ARTIFACT_STORAGE_LIMIT" } })
-      expect(store.count).toBe(50)
-      const directory = store.directory
-      expect(directory).toBeTruthy()
-      await disposeArtifactResultStore(store)
-      expect(store.directory).toBeNull()
-      await expect(access(directory!)).rejects.toThrow()
-      await expect(storeArtifactResult(result(51), store)).rejects.toMatchObject({ code: "ARTIFACT_STORE_CLOSED" })
-    } finally {
-      await disposeArtifactResultStore(store)
-    }
-  })
-
-  it("hosts the existing pinned live browser relay inside the unified official SDK server", async () => {
-    const relayTools = [{
-      name: "legacyEcho",
-      description: "Echo a value through the connected Underleaf page.",
-      inputSchema: {
-        type: "object",
-        properties: { value: { type: "string", minLength: 1, maxLength: 100 } },
-        required: ["value"],
-        additionalProperties: false,
-      },
-      annotations: { readOnlyHint: true, openWorldHint: false },
-    }]
-    const runtime = {
-      actor: { source: "internal" },
-      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], presets: async () => [], formats: async () => [] },
-      operations: { apply: async () => ({ ok: true }), receipt: async () => null },
-    } as unknown as UnderleafAgentRuntime
-    const controller = await createUnderleafMcpServer({
-      projectRoot: process.cwd(),
-      runtime,
-      live: true,
-      liveRelayOptions: { port: 0, allowedOrigins: new Set(["http://localhost:5173"]), listTimeoutMs: 1_000, callTimeoutMs: 2_000 },
-    })
-    const client = new Client({ name: "unified-live-bridge-test", version: "1.0.0" })
-    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
-    const first = "tab-one-0001"
-    const second = "tab-two-0002"
-    let firstSocket: WebSocket | undefined
-    let secondSocket: WebSocket | undefined
-    let malformedSocket: WebSocket | undefined
-
-    try {
-      await controller.server.connect(serverTransport)
-      await client.connect(clientTransport)
-      expect((await client.listTools()).tools.map((tool) => tool.name)).toContain("underleaf_apply")
-
-      firstSocket = await connectLiveBrowser(controller.liveEndpoint!, first, "First draft", relayTools)
-      const firstTools = await waitForLiveTool(client, "legacyEcho")
-      expect(firstTools).toContain("listUnderleafTabs")
-      expect(firstTools).toContain("selectUnderleafTab")
-
-      const listed = await client.callTool({ name: "listUnderleafTabs", arguments: {} })
-      expect(listed.structuredContent).toMatchObject({ selectedTabId: first, connectedTabCount: 1 })
-      await client.callTool({ name: "selectUnderleafTab", arguments: { tabId: first } })
-      const echoed = await client.callTool({ name: "legacyEcho", arguments: { value: "from browser" } })
-      expect(echoed.structuredContent).toMatchObject({ success: true, value: "from browser" })
-
-      secondSocket = await connectLiveBrowser(controller.liveEndpoint!, second, "Second draft", relayTools)
-      await waitForLiveTabCount(client, 2)
-      firstSocket.close()
-      await waitForLiveToolRemoval(client, "legacyEcho")
-      const unavailable = await client.callTool({ name: "selectUnderleafTab", arguments: { tabId: first } })
-      expect(unavailable.isError).toBe(true)
-      expect(unavailable.structuredContent).toMatchObject({ ok: false, error: { code: "CAPABILITY_UNAVAILABLE", details: { bridgeCode: "TAB_NOT_CONNECTED" } } })
-      const selected = await client.callTool({ name: "listUnderleafTabs", arguments: {} })
-      expect(selected.structuredContent).toMatchObject({ selectedTabId: first, connectedTabCount: 1 })
-      expect((selected.structuredContent as { tabs: Array<{ tabId: string; selected: boolean }> }).tabs).toContainEqual({
-        tabId: second,
-        title: "Second draft",
-        url: "https://underleaf.xyz/new?draft=doc",
-        connected: true,
-        selected: false,
-        toolCount: 1,
-      })
-      malformedSocket = await connectMalformedLiveBrowser(controller.liveEndpoint!, "tab-malformed-03")
-      const afterMalformed = await client.callTool({ name: "listUnderleafTabs", arguments: {} })
-      expect(afterMalformed.structuredContent).toMatchObject({ connectedTabCount: 1 })
-    } finally {
-      firstSocket?.terminate()
-      secondSocket?.terminate()
-      malformedSocket?.terminate()
-      await client.close().catch(() => undefined)
-      await controller.close().catch(() => undefined)
-    }
-  }, 15_000)
 })
-
-type RelayTool = {
-  name: string
-  description: string
-  inputSchema: Record<string, unknown>
-  annotations: { readOnlyHint: boolean; openWorldHint?: boolean }
-}
-
-async function connectLiveBrowser(endpoint: string, tabId: string, title: string, tools: RelayTool[]): Promise<WebSocket> {
-  const socket = new WebSocket(endpoint, { origin: "http://localhost:5173" })
-  await new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error("The live bridge did not open.")), 2_000)
-    socket.once("error", (error) => { clearTimeout(timeout); reject(error) })
-    socket.once("open", () => {
-      socket.on("message", (bytes) => {
-        const message = JSON.parse(bytes.toString()) as { type?: string; id?: string; method?: string; name?: string; args?: { value?: string } }
-        if (message.type === "ready") {
-          clearTimeout(timeout)
-          resolve()
-        } else if (message.type === "request" && message.id) {
-          const result = message.method === "getTools"
-            ? tools
-            : { success: true, value: message.args?.value }
-          socket.send(JSON.stringify({ type: "response", id: message.id, result }))
-        }
-      })
-      socket.send(JSON.stringify({
-        type: "hello",
-        protocolVersion: 1,
-        tabId,
-        page: { title, url: "https://underleaf.xyz/new?draft=doc" },
-        tools,
-      }))
-    })
-  })
-  return socket
-}
-
-async function connectMalformedLiveBrowser(endpoint: string, tabId: string): Promise<WebSocket> {
-  const socket = new WebSocket(endpoint, { origin: "http://localhost:5173" })
-  await new Promise<void>((resolve, reject) => {
-    let protocolError = false
-    const timeout = setTimeout(() => reject(new Error("The live bridge did not reject malformed browser tools.")), 2_000)
-    socket.once("error", (error) => { clearTimeout(timeout); reject(error) })
-    socket.on("message", (bytes) => {
-      const message = JSON.parse(bytes.toString()) as { type?: string; code?: string }
-      if (message.type === "status" && message.code === "PROTOCOL_ERROR") protocolError = true
-    })
-    socket.once("close", (code) => {
-      clearTimeout(timeout)
-      if (protocolError && code === 1002) resolve()
-      else reject(new Error("The live bridge did not report a protocol error for malformed tool annotations."))
-    })
-    socket.once("open", () => socket.send(JSON.stringify({
-      type: "hello",
-      protocolVersion: 1,
-      tabId,
-      page: { title: "Malformed annotations", url: "https://underleaf.xyz/new" },
-      tools: [{
-        name: "badAnnotation",
-        description: "Tool annotation values must be booleans.",
-        inputSchema: { type: "object", properties: {}, additionalProperties: false },
-        annotations: { readOnlyHint: true, destructiveHint: "false" },
-      }],
-    })))
-  })
-  return socket
-}
-
-async function waitForLiveTool(client: Client, name: string): Promise<string[]> {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    const names = (await client.listTools()).tools.map((tool) => tool.name)
-    if (names.includes(name)) return names
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`The live MCP tool '${name}' was not registered.`)
-}
-
-async function waitForLiveToolRemoval(client: Client, name: string): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (!(await client.listTools()).tools.some((tool) => tool.name === name)) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`The disconnected live MCP tool '${name}' remained registered.`)
-}
-
-async function waitForLiveTabCount(client: Client, count: number): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    const result = await client.callTool({ name: "listUnderleafTabs", arguments: {} })
-    if ((result.structuredContent as Record<string, unknown> | undefined)?.connectedTabCount === count) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`The live bridge did not report ${count} connected tabs.`)
-}

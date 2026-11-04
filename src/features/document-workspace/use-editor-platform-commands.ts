@@ -8,7 +8,6 @@ import { EDITOR_ACTIONS } from "@/editor/action-registry"
 import { moveSelectedBlocks } from "@/components/editor/transforms"
 import { createCommandBus, PLATFORM_COMMAND_IDS } from "@/features/commands/command-bus"
 import { installKeyboardCommandAdapter, type KeyboardCommandBinding } from "@/features/commands/keyboard-adapter"
-import { installMenuCommandAdapter } from "@/features/commands/menu-adapter"
 
 interface EditorPlatformCommandsOptions {
   editor: PlateEditor
@@ -103,7 +102,6 @@ export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, 
     { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: true, shift: true },
   ], []);
 
-  useEffect(() => installMenuCommandAdapter(commandBus), [commandBus]);
   useEffect(() => installKeyboardCommandAdapter({ bus: commandBus, bindings: keyboardBindings }), [commandBus, keyboardBindings]);
 
   return commandBus

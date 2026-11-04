@@ -49,18 +49,6 @@ describe("Codex MCP connection", () => {
     ])
   })
 
-  it("can register Codex with the integrated live browser bridge", async () => {
-    vi.stubEnv("UNDERLEAF_EXECUTABLE", "/opt/underleaf/underleaf")
-    const run = vi.fn(async () => ({ stdout: "" }))
-    await expect(connectCodex(parseArguments(["connect", "codex", "--live"]), run)).resolves.toMatchObject({
-      name: "underleaf",
-      configured: true,
-      live: true,
-    })
-    expect(run).toHaveBeenCalledWith([
-      "mcp", "add", "underleaf", "--", "/opt/underleaf/underleaf", "mcp", "serve", "--root", expect.stringMatching(/^\//), "--live",
-    ])
-  })
 })
 
 describe("Claude Code MCP connection", () => {

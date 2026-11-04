@@ -1,5 +1,5 @@
 import { AGENT_SCOPES } from "@underleaf/contracts/auth/agent"
-import { DOCUMENT_TARGET_KIND_SCHEMA } from "@underleaf/contracts/agent/targets"
+import { DOCUMENT_TARGET_KIND_SCHEMA, type DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { applyPublishingPreset } from "@underleaf/application-core/presets"
 import { spawn } from "node:child_process"
 import type { CliCommandHandler } from "../context"
@@ -81,6 +81,7 @@ export const systemCommands: Readonly<Record<string, CliCommandHandler>> = {
   }),
   open: async ({ runtime, args, io, signal }) => {
     const target = parseDocumentTarget(args)
+    if (target.kind === "local") return openLocalFile(runtime, target, flagValue(args, "profile") ?? "default", io, !flagBoolean(args, "no-launch"), signal)
     const link = await runtime.documents.link(target, signal)
     const location = link.webUrl ?? link.path
     if (!location) throw new SystemCommandError("CAPABILITY_UNAVAILABLE", "The selected target has no openable website URL or local path.")
@@ -88,6 +89,34 @@ export const systemCommands: Readonly<Record<string, CliCommandHandler>> = {
     if (launched) await openLocation(location)
     return { ...link, opened: launched }
   },
+}
+
+/**
+ * Open a local file in the web editor and keep it written until interrupted.
+ * The session URL is printed first so scripts and agents can use it.
+ */
+async function openLocalFile(
+  runtime: Parameters<CliCommandHandler>[0]["runtime"],
+  target: Extract<DocumentTarget, { kind: "local" }>,
+  profile: string,
+  io: Parameters<CliCommandHandler>[0]["io"],
+  launch: boolean,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const session = await runtime.live.openFile({ target, profile }, signal)
+  io.writeStderr(`Editing ${session.path} at ${session.url}\nThe file is saved on every change. Press Ctrl+C to stop.\n`)
+  if (launch && io.isTTY) await openLocation(session.url).catch(() => undefined)
+  const stop = () => { void session.close() }
+  process.once("SIGINT", stop)
+  process.once("SIGTERM", stop)
+  signal?.addEventListener("abort", stop, { once: true })
+  try {
+    await session.closed
+  } finally {
+    process.off("SIGINT", stop)
+    process.off("SIGTERM", stop)
+  }
+  return { target: { kind: "local", path: session.path }, sessionId: session.sessionId, url: session.url, closed: true }
 }
 
 function openLocation(location: string): Promise<void> {

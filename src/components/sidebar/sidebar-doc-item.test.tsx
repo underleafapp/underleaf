@@ -30,7 +30,7 @@ describe("SidebarDocItem", () => {
     )
 
     // Unselected icon should have weight="regular" (or not fill)
-    const iconUnselected = screen.getByRole("button", { name: "Test Document" }).querySelector("svg.mac-sb-icon")
+    const iconUnselected = screen.getByRole("button", { name: "Test Document" }).querySelector("svg")
     expect(iconUnselected).toBeTruthy()
     const unselectedHtml = iconUnselected?.innerHTML
 
@@ -46,7 +46,7 @@ describe("SidebarDocItem", () => {
       />
     )
 
-    const iconSelected = screen.getByRole("button", { name: "Test Document" }).querySelector("svg.mac-sb-icon")
+    const iconSelected = screen.getByRole("button", { name: "Test Document" }).querySelector("svg")
     expect(iconSelected).toBeTruthy()
     // SVG contents differ between regular and fill
     expect(iconSelected?.innerHTML).not.toEqual(unselectedHtml)
@@ -72,7 +72,7 @@ describe("SidebarDocItem", () => {
         />
       )
 
-      const icon = screen.getByRole("button", { name: "Test Document" }).querySelector("svg.mac-sb-icon")
+      const icon = screen.getByRole("button", { name: "Test Document" }).querySelector("svg")
       expect(icon?.getAttribute("class")).toContain(expectedColor.split(" ")[0])
       expect(icon?.getAttribute("class")).not.toContain("text-muted-foreground")
       unmount()

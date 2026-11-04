@@ -4,7 +4,7 @@ import * as React from 'react';
 
 import { formatCodeBlock, isLangSupported } from '@platejs/code-block';
 import { CodeBlockPlugin } from '@platejs/code-block/react';
-import { BracesIcon, Check, PlayIcon } from "@/components/ui/icons";
+import { BracesIcon, Check } from "@/components/ui/icons";
 import { type TCodeBlockElement, type TCodeSyntaxLeaf } from 'platejs';
 import {
   type PlateElementProps,
@@ -36,10 +36,6 @@ import {
 } from '@/components/ui/code-block-languages';
 import { CodeCopyButton } from './code-copy-button';
 import { cn } from '@/lib/utils';
-import { isDesktop } from '@/lib/desktop-env';
-import { useCodeRun } from '@/components/code-run-context';
-import { useDocumentStore } from '@/editor/document/store';
-import { getRunner } from '@/lib/code-runners';
 import { codeBlockContent, codeBlockLanguage } from './code-block-content';
 
 type CodeBlockElementProps = PlateElementProps<TCodeBlockElement> & {
@@ -63,10 +59,7 @@ export function CodeBlockElement({
     }
     return () => { active = false; };
   }, [editor]);
-  const runCode = useCodeRun();
-  const draftId = useDocumentStore((state) => state.id);
   const code = codeBlockContent(element);
-  const canRun = isDesktop() && runCode && draftId !== '' && typeof element.id === 'string' && typeof element.lang === 'string' && Boolean(getRunner(element.lang));
 
   return (
     <PlateElement
@@ -87,19 +80,6 @@ export function CodeBlockElement({
               title="Format code"
             >
               <BracesIcon className="!size-3 text-muted-foreground" />
-            </Button>
-          )}
-
-          {canRun && (
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-5.5 text-xs"
-              onClick={() => runCode({ draftId, blockId: element.id as string, code, language: element.lang as string })}
-              title="Run code"
-              aria-label="Run code"
-            >
-              <PlayIcon className="!size-3 text-muted-foreground" />
             </Button>
           )}
 

@@ -4,7 +4,6 @@ import { toast } from "sonner"
 
 import { logger } from "@/lib/client-logger"
 import { createOnlinePort } from "@/lib/browser-ports"
-import { isDesktop } from "@/lib/desktop-env"
 import { captureSentryExceptionDeferred } from "@/lib/report-error"
 import { markPerformance } from "@/lib/performance"
 import { Analytics } from "@/lib/analytics"
@@ -38,6 +37,13 @@ import type { DocumentPageLifecycleOptions } from "./use-document-page-lifecycle
 import { createDocumentConflict } from "./document-conflict"
 import { awaitDocumentSaveBarrier } from "./document-save-barrier"
 import { detachDocumentData } from "@underleaf/contracts/document-integrity"
+
+/** While a live room owns persistence, REST saves and the change feed stand down. */
+const isLive = () => {
+  const state = useDocumentStore.getState()
+  // A local-file session never saves through REST: the file is its stored copy.
+  return state.liveMode === "live" || state.live.sessionId !== null
+}
 
 export const CLOUD_SYNC_IDLE_MS = 3_000
 export const MAX_CLOUD_SYNC_INTERVAL_MS = 60_000
@@ -166,7 +172,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
   }, [])
 
   const canUseKeepalive = useCallback((): boolean => {
-    if (isDesktop() || useDocumentStore.getState().remoteAvailability !== "available") return false
+    if (useDocumentStore.getState().remoteAvailability !== "available") return false
     let document: UnderleafDocument | null
     try { document = currentDocument() } catch { return false }
     if (!document) return false
@@ -183,6 +189,8 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
   const saveNow = useCallback(async (options: DocumentSaveOptions = {}): Promise<void> => {
     const state = useDocumentStore.getState()
     if (!state.id || state.id !== boundDocumentIdRef.current) return
+    // The room saves on its own schedule; callers poll the acknowledged state.
+    if (isLive()) { clearScheduledTimers(); await new Promise((resolve) => setTimeout(resolve, 200)); return }
 
     if (state.remoteAvailability !== "available") {
       clearScheduledTimers()
@@ -215,10 +223,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       retryTimerRef.current = null
       transition({ type: "schedule", keepalive: options.keepalive, flush: options.flush || options.keepalive })
     }
-    // A desktop document is written directly through Electron IPC. Browser
-    // connectivity is irrelevant there, and navigator.onLine can be false
-    // while the local filesystem remains perfectly available.
-    if (!isDesktop() && isOffline() && !options.keepalive) {
+    if (isOffline() && !options.keepalive) {
       const offlineState = transition({ type: "failed", kind: "offline", message: "You are offline" })
       if (offlineState.phase === "offline") useDocumentStore.getState().setSaveStatus("error")
       return
@@ -263,7 +268,6 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
     try {
       const result = await saveDocumentWithConflictRecovery({
         document,
-        filePath: latestState.filePath,
         clientVersion,
         mutationId,
         keepalive: options.keepalive === true,
@@ -274,14 +278,12 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
         // Discard invalidates content acknowledgement, not the server's CAS
         // advance. Retain a completed version so subsequent live edits can save.
         const current = useDocumentStore.getState()
-        if (result.filePath) current.setFilePath(result.filePath)
         if (result.version > (current.cloudVersion ?? 0)) current.setCloudVersion(result.version)
         return
       }
 
       const current = useDocumentStore.getState()
       current.setDocumentConflict(null)
-      if (result.filePath) current.setFilePath(result.filePath)
       current.setCloudVersion(result.version)
       current.markSaved(currentRevision)
       retryDocumentRef.current = null
@@ -294,7 +296,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       if (current.remoteAvailability !== "available") { current.setSaveStatus("conflict"); return }
 
       logger.info("[document] save acknowledged", {
-        mode: current.filePath ? "local" : "put",
+        mode: "put",
         version: result.version,
         changedNodeCount: document.content.length,
         reconciledConflict: result.reconciledConflict,
@@ -320,10 +322,9 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
         const state = useDocumentStore.getState()
         state.setDocumentConflict(createDocumentConflict({
           local: document,
-          filePath: latestState.filePath,
           localRevision: currentRevision,
           expectedVersion: state.cloudVersion,
-          ...(remoteConflict ? { remote: remoteConflict.document, remoteVersion: remoteConflict.version, remoteFileContent: remoteConflict.fileContent } : {}),
+          ...(remoteConflict ? { remote: remoteConflict.document, remoteVersion: remoteConflict.version} : {}),
           source: "save",
         }))
         Analytics.saveConflict()
@@ -367,6 +368,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
 
   const scheduleSave = useCallback((options: { keepalive?: boolean; flush?: boolean; immediate?: boolean } = {}) => {
     const state = useDocumentStore.getState()
+    if (isLive()) { clearScheduledTimers(); return }
     if (state.remoteAvailability !== "available") { clearScheduledTimers(); return }
     if (!state.id || state.id !== boundDocumentIdRef.current || state.globalRevision === state.savedRevision) return
     const next = transition({ type: "schedule", keepalive: options.keepalive, flush: options.flush })
@@ -479,6 +481,8 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
   const pageLifecycle: DocumentPageLifecycleOptions = {
     hasPendingChanges: () => {
       const state = useDocumentStore.getState()
+      // Edits reach a connected room immediately; it saves them after the page closes.
+      if (state.liveMode === "live" && state.live.message !== "disconnected") return false
       return state.id === boundDocumentIdRef.current && state.globalRevision !== state.savedRevision
     },
     canUseKeepalive,

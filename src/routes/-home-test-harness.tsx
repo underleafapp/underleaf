@@ -4,13 +4,11 @@ import { render } from "@testing-library/react"
 import { vi } from "vitest"
 
 const homeMocks = vi.hoisted(() => ({
-  mockIsDesktop: vi.fn(() => false),
   mockMaterializeImportedPlateImages: vi.fn(),
   mockNavigate: vi.fn(),
   mockCompleteImportReview: vi.fn(),
 }))
 
-export const mockIsDesktop = homeMocks.mockIsDesktop
 export const mockMaterializeImportedPlateImages = homeMocks.mockMaterializeImportedPlateImages
 export const mockNavigate = homeMocks.mockNavigate
 export const mockCompleteImportReview = homeMocks.mockCompleteImportReview
@@ -47,13 +45,8 @@ vi.mock("@/lib/utils", () => ({
 
 vi.mock("@/editor/document/storage", () => ({
   saveDocumentV2: vi.fn(async () => ({ version: 1 })),
-  saveLocalDocumentV2: vi.fn(async () => ({ version: 1, filePath: "/tmp/imported.underleaf" })),
-  deleteLocalDocumentV2: vi.fn(),
-  loadLocalDocumentMetas: vi.fn(async () => []),
   loadDocumentV2: vi.fn(),
 }))
-
-vi.mock("@/lib/desktop-env", () => ({ isDesktop: homeMocks.mockIsDesktop }))
 
 vi.mock("@/lib/import-model-to-plate", () => ({
   importModelToPlateValue: vi.fn(() => [{ id: "imported", type: "p", children: [{ text: "Imported" }] }]),
@@ -268,10 +261,6 @@ import { getBuiltInTemplates } from "@/lib/template-registry"
 import { listMarketplaceTemplates } from "@/lib/marketplace"
 import { importDocument } from "@/lib/document-import"
 import { toast } from "sonner"
-import {
-  deleteLocalDocumentV2,
-  saveLocalDocumentV2,
-} from "@/editor/document/storage"
 
 export const mockImportDocument = vi.mocked(importDocument)
 export const mockUseAuth = vi.mocked(useAuth)
@@ -281,8 +270,6 @@ export const mockDeleteDrafts = vi.mocked(deleteDrafts)
 export const mockGetBuiltInTemplates = vi.mocked(getBuiltInTemplates)
 export const mockListMarketplaceTemplates = vi.mocked(listMarketplaceTemplates)
 export const mockRenameDraft = vi.mocked(renameDraft)
-export const mockSaveLocalDocumentV2 = vi.mocked(saveLocalDocumentV2)
-export const mockDeleteLocalDocumentV2 = vi.mocked(deleteLocalDocumentV2)
 export const mockToast = vi.mocked(toast)
 
 export const queryClient = new QueryClient({
@@ -301,7 +288,6 @@ export function resetHomeTestState() {
   mockLoadDraftPreview.mockResolvedValue({ items: [] })
   mockGetBuiltInTemplates.mockReturnValue([])
   mockListMarketplaceTemplates.mockResolvedValue({ templates: [], nextCursor: null })
-  mockIsDesktop.mockReturnValue(false)
   mockMaterializeImportedPlateImages.mockResolvedValue([])
 }
 

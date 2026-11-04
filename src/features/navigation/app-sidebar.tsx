@@ -20,15 +20,8 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import { guides } from "@/lib/help-content"
-import { isDesktop } from "@/lib/desktop-env"
-import {
-  getPinnedDraftIds,
-  toggleDraftPinned,
-  getTrashedDrafts,
-  moveToTrash as moveToTrashStorage,
-} from "@/lib/sidebar-storage"
 import type { ReactNode } from "react"
-import { lazy, Suspense, useMemo, useState, useRef, useEffect } from "react"
+import { lazy, Suspense, useMemo, useState, useRef } from "react"
 import { SidebarShell } from "@/components/sidebar/sidebar-shell"
 import type { SidebarShellActions } from "@/components/sidebar/sidebar-view-model"
 import { createSidebarViewModel } from "@/components/sidebar/sidebar-view-model"
@@ -69,35 +62,14 @@ export function AppSidebar({
   const [searchQuery, setSearchQuery] = useState("")
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
 
-  // Native desktop documents do not have a server metadata endpoint. Keep the
-  // old local metadata store as a narrowly scoped fallback for that surface;
-  // web state below comes exclusively from the draft metadata query.
-  const desktop = isDesktop()
-  const [desktopPinnedIds, setDesktopPinnedIds] = useState<string[]>(() => desktop ? getPinnedDraftIds() : [])
-  const [desktopTrashedIds, setDesktopTrashedIds] = useState<string[]>(() => desktop ? getTrashedDrafts().map((draft) => draft.id) : [])
-
-  // Refresh desktop-only metadata on focus.
-  useEffect(() => {
-    const handleFocus = () => {
-      if (desktop) {
-        setDesktopPinnedIds(getPinnedDraftIds())
-        setDesktopTrashedIds(getTrashedDrafts().map((draft) => draft.id))
-      }
-    }
-    window.addEventListener("focus", handleFocus)
-    return () => window.removeEventListener("focus", handleFocus)
-  }, [desktop])
-
   const { data: draftMetas = [] } = useDraftMetas()
   const activeDrafts = useMemo(
-    () => selectDrafts(draftMetas.filter((d) => !desktopTrashedIds.includes(d.id))),
-    [desktopTrashedIds, draftMetas]
+    () => selectDrafts(draftMetas),
+    [draftMetas]
   )
   const pinnedDrafts = useMemo(
-    () => desktop
-      ? activeDrafts.filter((draft) => desktopPinnedIds.includes(draft.id))
-      : selectPinnedDrafts(activeDrafts),
-    [activeDrafts, desktop, desktopPinnedIds]
+    () => selectPinnedDrafts(activeDrafts),
+    [activeDrafts]
   )
 
   const pinnedIdSet = useMemo(
@@ -216,11 +188,6 @@ export function AppSidebar({
 
   const handleTogglePin = (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    if (desktop) {
-      toggleDraftPinned(id)
-      setDesktopPinnedIds(getPinnedDraftIds())
-      return
-    }
     const draft = draftMetas.find((item) => item.id === id)
     const starred = !(draft?.starred === true || draft?.isPinned === true)
     metadataMutation.mutate({ ids: [id], starred })
@@ -257,15 +224,8 @@ export function AppSidebar({
   }
 
   const handleMoveToTrash = (d: DraftMeta) => {
-    if (desktop) {
-      moveToTrashStorage(d)
-      setDesktopPinnedIds(getPinnedDraftIds())
-      setDesktopTrashedIds(getTrashedDrafts().map((draft) => draft.id))
-      toast.success("Document moved to trash")
-    } else {
-      metadataMutation.mutate({ ids: [d.id], starred: false, trashed: true })
-      toast.success("Document moved to trash")
-    }
+    metadataMutation.mutate({ ids: [d.id], starred: false, trashed: true })
+    toast.success("Document moved to trash")
     if (currentDraftId === d.id) {
       navigate({ to: "/home" })
     }
@@ -275,7 +235,7 @@ export function AppSidebar({
   const handleImportFile = async (file: File) => {
     const loadingToast = toast.loading(`Importing "${file.name}"...`)
     try {
-      const draftId = await importSidebarFile(file, { desktop })
+      const draftId = await importSidebarFile(file, {})
       toast.dismiss(loadingToast)
       toast.success(`Imported "${file.name}"`)
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })

@@ -4,21 +4,17 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 
-const { saveDocumentV2Mock, saveLocalDocumentV2Mock, saveDocumentSnapshotMock, loadDocumentV2Mock } = vi.hoisted(() => ({
+const { saveDocumentV2Mock, saveDocumentSnapshotMock, loadDocumentV2Mock } = vi.hoisted(() => ({
   saveDocumentV2Mock: vi.fn(),
-  saveLocalDocumentV2Mock: vi.fn(),
   saveDocumentSnapshotMock: vi.fn(),
   loadDocumentV2Mock: vi.fn(),
 }))
-
-vi.mock("@/lib/desktop-env", () => ({ isDesktop: vi.fn(() => false) }))
 
 vi.mock("./storage", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./storage")>()
   return {
     ...actual,
     saveDocumentV2: saveDocumentV2Mock,
-    saveLocalDocumentV2: saveLocalDocumentV2Mock,
     saveDocumentSnapshot: saveDocumentSnapshotMock,
     loadDocumentV2: loadDocumentV2Mock,
   }
@@ -28,7 +24,6 @@ import { DocumentStorageError } from "./storage"
 import { resetDocumentStore, useDocumentStore } from "./store"
 import { useDocumentAutosave } from "./use-document"
 import { useDocumentLoader } from "./use-document-loader"
-import { isDesktop } from "@/lib/desktop-env"
 
 function editor(): PlateEditor {
   return {
@@ -51,7 +46,6 @@ describe("document autosave lifecycle", () => {
       savedRevision: 0,
     })
     saveDocumentV2Mock.mockReset().mockResolvedValue({ version: 2 })
-    saveLocalDocumentV2Mock.mockReset().mockResolvedValue({ version: 2, filePath: "/Documents/doc-1.underleaf" })
     saveDocumentSnapshotMock.mockReset().mockResolvedValue("snapshot-1")
     loadDocumentV2Mock.mockReset().mockResolvedValue({ ok: false, reason: "network", message: "offline" })
   })
@@ -59,7 +53,6 @@ describe("document autosave lifecycle", () => {
   afterEach(() => {
     vi.useRealTimers()
     Object.defineProperty(window.navigator, "onLine", { configurable: true, value: true })
-    vi.mocked(isDesktop).mockReturnValue(false)
   })
 
   it("waits for the idle window and keeps a max interval for continuous edits", async () => {
@@ -151,20 +144,6 @@ describe("document autosave lifecycle", () => {
     const leavingAfterDiscard = new Event("beforeunload", { cancelable: true })
     window.dispatchEvent(leavingAfterDiscard)
     expect(leavingAfterDiscard.defaultPrevented).toBe(false)
-    unmount()
-  })
-
-  it("saves a native document even when the browser reports offline", async () => {
-    vi.mocked(isDesktop).mockReturnValue(true)
-    Object.defineProperty(window.navigator, "onLine", { configurable: true, value: false })
-    useDocumentStore.getState().setFilePath("/Documents/doc-1.underleaf")
-    const { result, unmount } = renderHook(() => useDocumentAutosave(editor()))
-    act(() => result.current.onValueChange())
-
-    await act(async () => { await result.current.saveNow() })
-
-    expect(saveLocalDocumentV2Mock).toHaveBeenCalledTimes(1)
-    expect(useDocumentStore.getState().saveStatus).toBe("saved")
     unmount()
   })
 

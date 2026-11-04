@@ -72,18 +72,6 @@ describe("auth/google onRequestGet", () => {
     expect(res.status).toBe(500)
   })
 
-  it("stores a validated desktop PKCE handoff with the browser binding", async () => {
-    const kvPut = vi.fn().mockResolvedValue(undefined)
-    const challenge = "a".repeat(43)
-    const desktopState = "b".repeat(43)
-    const res = await onRequestGet(makeContext({
-      request: new Request(`https://example.com/api/auth/google?desktop_challenge=${challenge}&desktop_state=${desktopState}`),
-      env: { AGENT_SESSIONS: { put: kvPut } as any },
-    }))
-    expect(res.status).toBe(302)
-    expect(JSON.parse(kvPut.mock.calls[0][1])).toMatchObject({ desktopChallenge: challenge, desktopState })
-  })
-
   it("stores a validated device approval return destination in OAuth state", async () => {
     const kvPut = vi.fn().mockResolvedValue(undefined)
     const returnTo = encodeURIComponent("/auth/device?code=ABCD-EFGH")
@@ -104,16 +92,6 @@ describe("auth/google onRequestGet", () => {
     const kvPut = vi.fn().mockResolvedValue(undefined)
     const res = await onRequestGet(makeContext({
       request: new Request(`https://example.com/api/auth/google?returnTo=${encodeURIComponent(returnTo)}`),
-      env: { AGENT_SESSIONS: { put: kvPut } as any },
-    }))
-    expect(res.status).toBe(400)
-    expect(kvPut).not.toHaveBeenCalled()
-  })
-
-  it("rejects incomplete or malformed desktop handoff parameters", async () => {
-    const kvPut = vi.fn()
-    const res = await onRequestGet(makeContext({
-      request: new Request("https://example.com/api/auth/google?desktop_challenge=bad"),
       env: { AGENT_SESSIONS: { put: kvPut } as any },
     }))
     expect(res.status).toBe(400)

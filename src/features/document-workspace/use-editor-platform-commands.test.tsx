@@ -5,7 +5,6 @@ import { BlockSelectionPlugin } from "@platejs/selection/react"
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
 import { EDITOR_ACTIONS } from "@/editor/action-registry"
 import { PLATFORM_COMMAND_IDS } from "@/features/commands/command-bus"
-import { RENDERER_MENU_ACTION_EVENT } from "@/features/commands/menu-adapter"
 import { useEditorPlatformCommands } from "./use-editor-platform-commands"
 
 afterEach(resetDocumentStore)
@@ -30,9 +29,9 @@ describe("platform commands on unavailable documents", () => {
       result.current.execute(EDITOR_ACTIONS.duplicateBlocks.id)
       result.current.execute(EDITOR_ACTIONS.moveBlockUp.id)
       result.current.execute(EDITOR_ACTIONS.moveBlockDown.id)
-      window.dispatchEvent(new CustomEvent(RENDERER_MENU_ACTION_EVENT, { detail: "save" }))
-      window.dispatchEvent(new CustomEvent(RENDERER_MENU_ACTION_EVENT, { detail: "undo" }))
-      window.dispatchEvent(new CustomEvent(RENDERER_MENU_ACTION_EVENT, { detail: "redo" }))
+      result.current.execute(PLATFORM_COMMAND_IDS.save)
+      result.current.execute(PLATFORM_COMMAND_IDS.undo)
+      result.current.execute(PLATFORM_COMMAND_IDS.redo)
       result.current.execute(PLATFORM_COMMAND_IDS.exportPdf)
     })
     expect(editor.children).toEqual(baseline)
@@ -45,15 +44,12 @@ describe("platform commands on unavailable documents", () => {
 })
 
 describe("version history command", () => {
-  it("opens version history from the desktop menu action and the canonical command", () => {
+  it("opens version history from the canonical command", () => {
     const editor = createPlateEditor({ plugins: [ParagraphPlugin], value: [{ id: "a", type: "p", children: [{ text: "x" }] }] })
     const setVersionHistoryOpen = vi.fn()
     const { result, unmount } = renderHook(() => useEditorPlatformCommands({
       editor, saveNow: vi.fn(), setExportOpen: vi.fn(), setVersionHistoryOpen, showWorkspaceView: vi.fn(), setShowBlocksNav: vi.fn(), toggleLeftPanel: vi.fn(),
     }))
-    act(() => { window.dispatchEvent(new CustomEvent(RENDERER_MENU_ACTION_EVENT, { detail: "version-history" })) })
-    expect(setVersionHistoryOpen).toHaveBeenCalledWith(true)
-    setVersionHistoryOpen.mockClear()
     act(() => { result.current.execute(PLATFORM_COMMAND_IDS.versionHistory) })
     expect(setVersionHistoryOpen).toHaveBeenCalledWith(true)
     unmount()

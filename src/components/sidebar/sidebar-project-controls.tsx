@@ -47,7 +47,7 @@ export function SidebarProjectControls({
   return (
     <>
       {!contentOnly && (
-        <div data-drag-region className="flex items-center justify-between pl-4 pr-3 h-13 shrink-0 mac:pl-[76px]">
+        <div className="flex items-center justify-between pl-4 pr-3 h-13 shrink-0">
           <Link to="/home" onClick={() => { onSearchChange(""); onClose?.() }} className="flex items-center gap-2.5 rounded-lg px-1 py-1 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors group cursor-pointer">
             <img src="/underleaf-icon.png" alt="Underleaf" className="size-5.5 transition-transform group-hover:scale-105" />
             <span className="text-sm font-semibold tracking-tight text-foreground">Underleaf</span>
@@ -68,7 +68,7 @@ export function SidebarProjectControls({
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Search..."
             aria-label="Search documents and guides"
-            className="h-8.5 pl-8 pr-7 text-xs rounded-full border border-border/40 bg-input/30 dark:bg-neutral-800/60 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search"
+            className="h-8.5 pl-8 pr-7 text-xs rounded-full border border-border/40 bg-input/30 dark:bg-neutral-800/60 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
             onKeyDown={(event) => { if (event.key === "Escape") onSearchChange("") }}
           />
           {searchQuery && (
@@ -77,16 +77,16 @@ export function SidebarProjectControls({
             </button>
           )}
         </div>
-        <Button onClick={onCreateNewDraft} variant="ghost" className="w-full h-8.5 items-center justify-start gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium text-foreground/80 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer mac-sb-row" size="sm">
-          <PlusIcon className="size-3.5 shrink-0 mac-sb-icon text-muted-foreground" weight="bold" />
+        <Button onClick={onCreateNewDraft} variant="ghost" className="w-full h-8.5 items-center justify-start gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium text-foreground/80 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer" size="sm">
+          <PlusIcon className="size-3.5 shrink-0 text-muted-foreground" weight="bold" />
           <span>New document</span>
         </Button>
       </div>
 
       <div className="px-3 pb-1 shrink-0 space-y-0.5 pt-0">
         {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-          <button type="button" key={to} onClick={() => { onSearchChange(""); onClose?.(); onNavigate(to) }} className={cn("flex w-full h-8.5 items-center gap-2.5 px-2.5 rounded-lg transition-colors cursor-pointer text-left text-xs font-medium text-foreground/80 mac-sb-row", isActive(to) ? "bg-neutral-200/70 dark:bg-neutral-800/80 text-foreground mac-sb-row-active" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60")}>
-            <Icon className="size-3.5 shrink-0 mac-sb-icon text-muted-foreground" />
+          <button type="button" key={to} onClick={() => { onSearchChange(""); onClose?.(); onNavigate(to) }} className={cn("flex w-full h-8.5 items-center gap-2.5 px-2.5 rounded-lg transition-colors cursor-pointer text-left text-xs font-medium text-foreground/80", isActive(to) ? "bg-neutral-200/70 dark:bg-neutral-800/80 text-foreground" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60")}>
+            <Icon className="size-3.5 shrink-0 text-muted-foreground" />
             <span>{label}</span>
           </button>
         ))}

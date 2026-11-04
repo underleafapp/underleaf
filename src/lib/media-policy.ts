@@ -1,4 +1,3 @@
-import { resolveUploadUrl } from './api-url'
 
 export type MediaUrlPolicy = "asset" | "embed"
 
@@ -64,7 +63,7 @@ export function safeMediaUrl(
 
   if (policy === "asset" && SAFE_DATA_MEDIA_URL.test(raw)) return raw
 
-  if (policy === "asset" && isSafeRelativeAssetUrl(raw)) return resolveUploadUrl(raw)
+  if (policy === "asset" && isSafeRelativeAssetUrl(raw)) return raw
 
   try {
     const parsed = new URL(raw)

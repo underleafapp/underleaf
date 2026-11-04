@@ -1,12 +1,9 @@
 import { createSession } from "../utils/auth"
 
 export const AUTH_STATE_PREFIX = "auth_state:"
-export const DESKTOP_AUTH_TTL_MS = 2 * 60 * 1000
 
 export interface StoredOAuthState {
   browserBinding: string
-  desktopChallenge?: string | null
-  desktopState?: string | null
   returnTo?: string
 }
 
@@ -33,8 +30,6 @@ export function parseStoredOAuthState(value: string): StoredOAuthState | null {
     if (typeof parsed.browserBinding !== "string") return null
     const state: StoredOAuthState = {
       browserBinding: parsed.browserBinding,
-      desktopChallenge: typeof parsed.desktopChallenge === "string" ? parsed.desktopChallenge : null,
-      desktopState: typeof parsed.desktopState === "string" ? parsed.desktopState : null,
     }
     if (parsed.returnTo !== undefined) {
       if (typeof parsed.returnTo !== "string") return null
@@ -197,38 +192,6 @@ export class OAuthIdentityService {
     ).bind(userId, googleUser.email, googleUser.name, googleUser.picture, googleUser.id, now, now).run()
     return { userId, isNew: true }
   }
-}
-
-function randomBase64Url(bytesLength: number): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(bytesLength))
-  let binary = ""
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")
-}
-
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
-}
-
-export interface DesktopAuthorizationCodeInput {
-  userId: string
-  codeChallenge: string
-  now?: number
-  createCode?: () => string
-}
-
-/** Persist the short-lived one-time desktop handoff code used by the callback. */
-export async function issueDesktopAuthorizationCode(
-  db: D1Database,
-  input: DesktopAuthorizationCodeInput,
-): Promise<string> {
-  const now = input.now ?? Date.now()
-  const code = input.createCode?.() ?? randomBase64Url(32)
-  await db.prepare(
-    "INSERT INTO desktop_auth_codes (code_hash, user_id, code_challenge, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
-  ).bind(await sha256Hex(code), input.userId, input.codeChallenge, now + DESKTOP_AUTH_TTL_MS, now).run()
-  return code
 }
 
 /** Keep session issuance behind a named boundary for future cookie policy changes. */

@@ -134,14 +134,6 @@ export default defineConfig({
     },
     {
       resolve: { alias },
-      test: {
-        name: "electron",
-        ...node,
-        include: ["electron/**/*.test.{ts,tsx}"],
-      },
-    },
-    {
-      resolve: { alias },
       plugins: [react()],
       test: {
         name: "integration",

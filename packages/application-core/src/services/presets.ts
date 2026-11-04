@@ -28,7 +28,6 @@ export async function applyPublishingPreset(
 ): Promise<OperationResult> {
   const preset = PUBLISHING_PRESETS.find(({ id }) => id === request.presetId)
   if (!preset) throw new ApplicationServiceError("INVALID_INPUT", `Unknown publishing preset '${request.presetId}'.`)
-  if (request.target.kind === "live") throw new ApplicationServiceError("WRONG_TARGET", "Publishing presets require a cloud or local document target.")
   const envelope = OPERATION_ENVELOPE_SCHEMA.safeParse({
     apiVersion: AGENT_API_VERSION,
     operationId: request.operationId,

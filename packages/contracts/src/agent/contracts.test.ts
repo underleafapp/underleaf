@@ -9,14 +9,12 @@ describe("agent contracts", () => {
   it("requires revision expectations that match the explicitly selected target", () => {
     const cloud = DOCUMENT_TARGET_SCHEMA.parse({ kind: "cloud", profile: "work", documentId: "doc-1" })
     const local = DOCUMENT_TARGET_SCHEMA.parse({ kind: "local", path: "/tmp/notes.underleaf" })
-    const live = DOCUMENT_TARGET_SCHEMA.parse({ kind: "live", connectionId: "editor-1", documentId: "doc-1" })
 
     expect(validateTargetRevisionPair(cloud, { revision: "sha256:one", serverVersion: 1 })).toBeNull()
     expect(validateTargetRevisionPair(cloud, { revision: "sha256:one", serverVersion: 1, fileDigest: "file" })).toContain("do not accept")
     expect(validateTargetRevisionPair(local, { fileDigest: "sha256:file" })).toBeNull()
     expect(validateTargetRevisionPair(local, { revision: "sha256:one", fileDigest: "sha256:file" })).toContain("only the observed fileDigest")
-    expect(validateTargetRevisionPair(live, { revision: "sha256:one" })).toBeNull()
-    expect(validateTargetRevisionPair(live, { revision: "sha256:one", serverVersion: 1 })).toContain("only the selected editor revision")
+    expect(() => DOCUMENT_TARGET_SCHEMA.parse({ kind: "live", connectionId: "editor-1", documentId: "doc-1" })).toThrow()
   })
 
   it("requires an explicit target and rejects unknown envelope fields", () => {

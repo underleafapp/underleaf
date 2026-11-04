@@ -18,6 +18,9 @@ preview_database_id = "ad5ebf4c-e238-4c82-aa9b-20fca09526a7"
 binding = "DATA_BUCKET"
 bucket_name = "underleaf-releases"
 
-[[r2_buckets]]
-binding = "RELEASES_BUCKET"
-bucket_name = "underleaf-releases-dist"
+
+# Live rooms run in the companion Worker in workers/document-room.
+[[durable_objects.bindings]]
+name = "DOCUMENT_ROOMS"
+class_name = "DocumentRoom"
+script_name = "underleaf-document-room"

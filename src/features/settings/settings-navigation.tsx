@@ -57,7 +57,7 @@ export function SettingsSidebar({
 }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-13 shrink-0 items-center px-3 mac:pl-[76px]">
+      <div className="flex h-13 shrink-0 items-center px-3">
         <Link
           to="/home"
           aria-label="Back to documents"

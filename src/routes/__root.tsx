@@ -5,14 +5,11 @@ import { ErrorBoundary } from "@/components/error-boundary"
 import { NotFoundPage } from "@/components/not-found"
 import { OfflineBanner } from "@/components/offline-banner"
 import { AuthProvider, useAuth } from "@/lib/auth"
-import { isDesktop } from "@/lib/desktop-env"
 import { bind } from "cuelume"
 import { toast } from "sonner"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
-import { DesktopIpcHandler } from "@/components/desktop-ipc-handler"
 import { CommandMenuContext, useCommandMenu } from "@/components/command-menu-context"
 import { queryClient } from "@/lib/query-client"
-import { DeferredApplicationTools } from "@/features/site-tools/deferred-application-tools"
 
 import { useApplicationChangeFeed } from "@/features/change-feed/use-application-change-feed"
 
@@ -165,23 +162,18 @@ function CheckoutHandler() {
 function RootLayout() {
   useEffect(() => {
     bind()
-    if (isDesktop()) {
-      document.documentElement.dataset.desktop = ""
-    }
   }, [])
 
   return (
     <ErrorBoundary>
       <AuthProvider>
         <DeferredAnalyticsProvider>
-          <div className="min-h-screen bg-background text-foreground antialiased mac:bg-transparent mac:dark:bg-transparent">
+          <div className="min-h-screen bg-background text-foreground antialiased">
             <OfflineBanner />
             <DeferredCommandMenuProvider>
-              <DeferredApplicationTools />
               <Outlet />
             </DeferredCommandMenuProvider>
             <CheckoutHandler />
-            <DesktopIpcHandler />
           </div>
         </DeferredAnalyticsProvider>
         <Toaster />

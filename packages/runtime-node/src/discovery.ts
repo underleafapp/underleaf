@@ -6,7 +6,7 @@ import { nativeElementSchemaDescription } from "@underleaf/document-core/schema"
 import { FONT_CATALOG } from "@underleaf/document-export/fonts"
 
 export function createDiscovery(): RuntimeDiscoveryPort {
-  const capabilities: RuntimeDiscoveryPort["capabilities"] = request => createCapabilityManifest({ supportedTargets: request?.targetKinds?.filter(kind => kind !== "live") ?? ["local", "cloud"] })
+  const capabilities: RuntimeDiscoveryPort["capabilities"] = request => createCapabilityManifest({ supportedTargets: request?.targetKinds ?? ["local", "cloud"] })
   return {
     capabilities,
     operation: name => capabilities().operations.find(operation => operation.id === name) ?? null,

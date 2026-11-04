@@ -4,6 +4,7 @@ import type { PlateEditor } from "platejs/react"
 
 import { useDocumentStore, type DocumentActions, type DocumentState } from "./store"
 import { useDocumentLoader } from "./use-document-loader"
+import { useLiveSessionLoader } from "@/features/live/use-live-session-loader"
 import { useDocumentPageLifecycle } from "./use-document-page-lifecycle"
 import {
   useDocumentPersistence,
@@ -15,6 +16,8 @@ export interface UseDocumentOptions {
   templateId?: string
   isNew?: boolean
   onDraftIdChange?: (draftId: string) => void
+  /** Open a local file through its live session room. */
+  liveSessionId?: string
 }
 
 export interface UseDocumentResult {
@@ -23,8 +26,6 @@ export interface UseDocumentResult {
   /** Stable initial value for the editor (only meaningful once loaded). */
   initialContent: Value | null
   id: string
-  /** Native path for a desktop document. Cloud documents leave this empty. */
-  filePath: string | null
   title: string
   publishing: DocumentState["publishing"]
   variables: DocumentState["variables"]
@@ -47,14 +48,15 @@ export function useDocument(options: UseDocumentOptions = {}): UseDocumentResult
     creationRequested: options.isNew === true,
     onDraftIdChange: options.onDraftIdChange,
     initialContentRef,
+    disabled: options.liveSessionId !== undefined,
   })
+  useLiveSessionLoader(options.liveSessionId, initialContentRef)
 
   return {
     isLoaded: useDocumentStore((state) => state.isLoaded),
     errorReason: useDocumentStore((state) => state.errorReason),
     initialContent: initialContentRef.current,
     id: useDocumentStore((state) => state.id),
-    filePath: useDocumentStore((state) => state.filePath),
     title: useDocumentStore((state) => state.title),
     publishing: useDocumentStore((state) => state.publishing),
     variables: useDocumentStore((state) => state.variables),

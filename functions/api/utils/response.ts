@@ -9,10 +9,6 @@ export const corsHeaders: Record<string, string> = {
 }
 
 export function isAllowedOrigin(origin?: string | null): boolean {
-  // Electron pages loaded from file: serialize their origin as `null`. It is
-  // deliberately allowed here because the desktop client must send the
-  // HttpOnly API cookie cross-origin.
-  if (origin === "null" || origin === "app://underleaf") return true
   if (!origin || origin === "*") return false
   try {
     const url = new URL(origin)

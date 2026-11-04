@@ -23,7 +23,7 @@ describe("shared publishing presets", () => {
     expect(outcome).toBe(result)
   })
 
-  it("rejects unknown presets and unsupported live-editor targets before dispatch", async () => {
+  it("rejects unknown presets before dispatch", async () => {
     const apply = vi.fn()
     await expect(applyPublishingPreset({ apply }, {
       target: { kind: "local", path: "/project/doc.underleaf" },
@@ -31,12 +31,6 @@ describe("shared publishing presets", () => {
       expectedRevision: { fileDigest: "a".repeat(64) },
       operationId: "preset-invalid",
     }, { source: "mcp" })).rejects.toMatchObject({ code: "INVALID_INPUT" })
-    await expect(applyPublishingPreset({ apply }, {
-      target: { kind: "live", connectionId: "tab-1", documentId: "draft-1" },
-      presetId: "normal",
-      expectedRevision: { revision: "revision" },
-      operationId: "preset-live",
-    }, { source: "mcp" })).rejects.toMatchObject({ code: "WRONG_TARGET" })
     expect(apply).not.toHaveBeenCalled()
   })
 })

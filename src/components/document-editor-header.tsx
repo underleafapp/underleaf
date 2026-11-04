@@ -22,7 +22,6 @@ import { useThemeStore } from '@/lib/theme-store';
 import { DocumentSettingsMenu } from '@/components/document-settings-sheet';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
-import { isMacOS } from '@/lib/desktop-env';
 import { ExternalChangeIndicator } from './external-change-indicator';
 
 export interface DocumentEditorHeaderProps {
@@ -62,8 +61,7 @@ export function DocumentEditorHeader({
     <>
       <header
         data-translucent="true"
-        data-drag-region={isMacOS() ? true : undefined}
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-muted dark:bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150 mac:pl-[76px]"
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-muted dark:bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150"
       >
         {/* Left: Home Link & Sidebar Toggle */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">

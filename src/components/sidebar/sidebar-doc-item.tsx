@@ -80,16 +80,16 @@ export function SidebarDocItem({
           }
         }}
         className={cn(
-          "group relative flex items-center gap-2 pl-2.5 pr-2 py-1.5 rounded-lg text-[13px] transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.98] cursor-pointer mac-sb-row select-none",
+          "group relative flex items-center gap-2 pl-2.5 pr-2 py-1.5 rounded-lg text-[13px] transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.98] cursor-pointer select-none",
           documentIsSelected
-            ? "bg-neutral-200/80 dark:bg-neutral-800/80 text-foreground dark:text-white mac-sb-row-active"
+            ? "bg-neutral-200/80 dark:bg-neutral-800/80 text-foreground dark:text-white"
             : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-foreground/80"
         )}
       >
         <FileTextIcon
           weight={documentIsSelected ? "fill" : "regular"}
           className={cn(
-            "size-3.5 shrink-0 mac-sb-icon",
+            "size-3.5 shrink-0",
             docColorClass
           )}
         />

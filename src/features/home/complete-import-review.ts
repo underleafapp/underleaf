@@ -1,10 +1,9 @@
-import { saveDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
+import { saveDocumentV2 } from "@/editor/document/storage"
 import { CONTENT_SCHEMA, toIsoTimestamp, type UnderleafDocument } from "@/editor/document/schema"
 import { captureSentryException } from "@/lib/sentry"
 import { genDraftId } from "@/lib/utils"
 import { importModelToPlateValue } from "@/lib/import-model-to-plate"
 import type { ImportItem } from "@/lib/import-model"
-import { isDesktop } from "@/lib/desktop-env"
 import { toast } from "sonner"
 import { embedTransientDocumentAssets } from "@/lib/durable-document-assets"
 import { commitImportReview, type ImportPipelineResult } from "@/features/imports/import-pipeline"
@@ -34,7 +33,7 @@ export async function completeImportReview({
   navigateToDraft,
 }: CompleteImportReviewOptions): Promise<void> {
   if (source.pipeline) {
-    const saved = await commitImportReview(source.pipeline, items, { desktop: isDesktop(), insertPageBreaks })
+    const saved = await commitImportReview(source.pipeline, items, { insertPageBreaks })
     invalidateDrafts()
     clearImport()
     await navigateToDraft(saved.draftId)
@@ -60,8 +59,8 @@ export async function completeImportReview({
   }
   let draftPath: string
   try {
-    const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
-    draftPath = saved.filePath ?? newId
+    await saveDocumentV2(doc)
+    draftPath = newId
     invalidateDrafts()
   } catch (error) {
     captureSentryException(error instanceof Error ? error : new Error(String(error)), { context: "pdfImport" })

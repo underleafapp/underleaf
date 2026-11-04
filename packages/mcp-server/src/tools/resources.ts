@@ -91,9 +91,7 @@ export function registerUnderleafResources(server: McpServer, runtime: Underleaf
 }
 
 function resourceTarget(target: DocumentTarget) {
-  if (target.kind === "local") return { kind: "local" as const }
-  if (target.kind === "cloud") return target
-  return { kind: "live" as const, connectionId: target.connectionId, documentId: target.documentId }
+  return target.kind === "local" ? { kind: "local" as const } : target
 }
 
 function resourceDestination(destination: ImportDestination) {

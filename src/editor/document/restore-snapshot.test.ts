@@ -12,7 +12,6 @@ const { events, saveMock } = vi.hoisted(() => ({
 }))
 
 vi.mock("./storage", () => ({
-  getDocumentSnapshotKey: (filePath: string | null, id: string | null) => filePath || id || "",
   saveDocumentSnapshot: saveMock,
 }))
 

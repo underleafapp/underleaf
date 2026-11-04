@@ -9,7 +9,6 @@ import {
   OAuthIdentityService,
   OAuthSessionIssuer,
   OAuthStateStore,
-  issueDesktopAuthorizationCode,
   parseStoredOAuthState,
 } from "./oauth-services"
 
@@ -100,20 +99,6 @@ export async function handleCallback(request: Request, env: Env, logger: Logger)
 
     const identity = new OAuthIdentityService(env.DB)
     const { userId: dbUserId, isNew } = await identity.upsertGoogleUser(googleUser)
-
-    if (stored.desktopChallenge && stored.desktopState) {
-      const desktopCode = await issueDesktopAuthorizationCode(env.DB, {
-        userId: dbUserId,
-        codeChallenge: stored.desktopChallenge,
-      })
-
-      const handoff = new URL("underleaf://auth")
-      handoff.searchParams.set("code", desktopCode)
-      handoff.searchParams.set("state", stored.desktopState)
-      const headers = new Headers({ Location: handoff.toString(), "Cache-Control": "no-store" })
-      headers.append("Set-Cookie", `${OAUTH_STATE_COOKIE}=; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=0${url.protocol === "https:" ? "; Secure" : ""}`)
-      return new Response(null, { status: 302, headers })
-    }
 
     // Create the session; the returned cookie is set on this origin so the
     // session ID never has to appear in the redirect URL.

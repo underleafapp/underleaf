@@ -54,6 +54,8 @@ export default defineConfig({
       '/api': {
         target: 'http://127.0.0.1:8788',
         changeOrigin: true,
+        // Live rooms use WebSockets under /api/live.
+        ws: true,
       }
     },
     strictPort: true,

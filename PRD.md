@@ -2,15 +2,22 @@
 
 **Status:** Living document (update when features ship or plan changes)
 **Owner:** @electr1fy0
-**Last updated:** 2026-10-11
+**Last updated:** 2026-11-04
 
 ## 1. Overview
 
 Underleaf is a next-generation document editor for academic writing. Users compose
 documents from native Plate nodes (sections, math, code, charts, tables, …) and get a
 professionally typeset PDF — compiled entirely in the browser via Typst WASM, no rendering
-server required. An AI co-pilot with autonomous canvas control handles rewriting,
-restructuring, and formatting. Runs as a web app and as an Electron desktop app.
+server required. Coding agents (Claude Code, Codex) write and edit documents through the
+Underleaf CLI and MCP server; people review and polish them in the web editor.
+
+Product surfaces:
+- **underleaf.app** is the only visual editor. Editing there requires a (free) account.
+- **CLI + MCP** are headless and free. They create, edit, check and render local
+  `.underleaf` files offline without an account, and work on cloud documents once signed in.
+- Local files and cloud documents are separate. `push`/`pull` make one-way copies; nothing
+  stays linked. There is no desktop app and no local editor server.
 
 - **Positioning:** the typesetting quality of LaTeX with the effortlessness of a visual editor.
 - **One-liner:** *Turn messy notes and rough ideas into beautifully typeset academic PDFs — instantly, right in your browser.*
@@ -54,23 +61,14 @@ WASM loaded only on demand — never on page load.
 - Inline AI (`POST /api/inline-ai`) rewrites, summarizes, fixes grammar, and drafts math,
   tables, charts and Mermaid diagrams for the selected node. Every proposal is shown as a
   diff to accept or reject. Requires a signed-in account.
-- Compatible top-level browsers automatically expose live document tools through WebMCP.
-  No access toggles or persistent floating panel are required. Edits require the current document
-  and revision, apply atomically through Plate history, and use the normal save flow.
-  The command palette can stop external agent work; agents can review changes and
-  undo a batch while its revision is current. Normal editor undo remains available.
-  Compilation verifies the captured revision; it does not prove visual page layout.
-- External assistants also expose application workflows: find/create/open/duplicate
-  documents, save the live revision, preview/commit PDF or Word imports, upload images,
-  and export PDF/native JSON/Markdown/HTML/Typst/Word through existing adapters.
-  A local stdio MCP companion connects to the live browser page, including Helium,
-  after one-time configuration in the assistant. Multiple pages require explicit
-  target selection. Secure hosted pages require a trusted loopback TLS endpoint.
+- Agents never drive an open browser page. They change documents through the CLI/MCP, and
+  open editors pick the changes up (today through the change feed; live co-editing is
+  designed in `docs/live-editing.md`).
 - Model routing: DeepSeek is premium-only; free tier uses OpenAI/Groq keys.
 
 ### 4.2.1 External agents, CLI and MCP (internal release)
 - Website, CLI and stdio MCP share the validated native V2 document engine. Local
-  file targets, saved cloud targets and explicit live-page targets remain distinct.
+  file targets and cloud targets are the only two kinds, and they stay distinct.
 - Browser-closed workflows include document lifecycle, nested/inline edits,
   publishing/variables, portable assets, templates, history, staged imports,
   existing AI turns, and durable render jobs. No installed skill is required.
@@ -111,12 +109,8 @@ WASM loaded only on demand — never on page load.
 - Marketplace (`marketplace_templates`): browse, use, upvote; publishing is premium-only.
 - One-click template application, single-writer draft creation via API.
 
-### 4.7 Desktop app (Electron)
-- Native menus, macOS sidebar, vibrancy, tray, deep links, notifications, file associations.
-- Integrated terminals via `node-pty` (PTY codec, xterm), code runners with
-  captured stdout/stderr, timeout/kill controls, and PNG/JPEG artifact
-  insertion as output or figure nodes.
-- Open-file handling (import DOCX via mammoth), filesystem draft storage adapter.
+### 4.7 Imports
+- DOCX import via mammoth.
 - Structured PDF reverse-import: deterministic text-layer extraction into Plate nodes (headings,
   paragraphs, lists, tables, math, code, figures) with a review dialog; scanned/hybrid pages
   fall back to per-page AI vision reconstruction (authenticated users only, tiered OCR
@@ -145,6 +139,13 @@ WASM loaded only on demand — never on page load.
 | Marketplace publishing | — | ✅ |
 | OCR | daily user + pool limits | daily user limit + paid fallback pool |
 
+**Planned direction (2026-11-04, not yet implemented):**
+- No account needed for the CLI/MCP on local files, including rendering and auto-preview.
+- Free account: the web editor (including opening local files in it), 3 cloud documents,
+  30-day history, view-only share links.
+- Pro: unlimited cloud documents, full history, inline AI, DOCX/OCR import, premium and
+  journal templates, and collaborators who can comment and edit. Only the owner pays.
+
 ## 6. Non-functional requirements
 
 - **Privacy:** PDF compilation is 100% client-side; documents never touch a rendering server.
@@ -158,11 +159,12 @@ WASM loaded only on demand — never on page load.
 
 ## 7. Out of scope
 
-- Real-time multi-user collaboration (removed — legacy `draft_comments`/`draft_shares`
-  tables dropped from `schema.sql`).
+- A desktop app, a local editor server, or any browser bridge that lets agents drive an
+  open page. The CLI stays headless; the web editor is the only UI.
+- Two-way sync between a local file and a cloud document. Copies are one-way.
 - Server-side PDF rendering; all compilation stays client-side.
 - The removed referrals program and GitHub OAuth.
-- Anything IndexedDB-based: draft storage is cloud REST or desktop filesystem only.
+- Anything IndexedDB-based: the web editor stores drafts through the cloud REST API only.
 
 ## 8. Open questions
 

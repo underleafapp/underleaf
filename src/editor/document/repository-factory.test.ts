@@ -1,21 +1,16 @@
-import { describe, expect, it, vi } from "vitest"
-
-vi.mock("@/lib/desktop-env", () => ({ isDesktop: () => false }))
+import { describe, expect, it } from "vitest"
 
 import { CloudDocumentRepository } from "./cloud-document-repository"
-import { ElectronFileDocumentRepository } from "./electron-file-document-repository"
 import { createDocumentRepository, createDocumentRepositoryProvider } from "./repository-factory"
 
 describe("document repository factory", () => {
-  it("selects the application adapter once at the composition boundary", () => {
+  it("creates the cloud repository", () => {
     expect(createDocumentRepository()).toBeInstanceOf(CloudDocumentRepository)
-    expect(createDocumentRepository({ target: "local" })).toBeInstanceOf(ElectronFileDocumentRepository)
   })
 
   it("exposes an immutable injectable provider", () => {
-    const provider = createDocumentRepositoryProvider({ target: "cloud" })
+    const provider = createDocumentRepositoryProvider()
     expect(provider.repository).toBeInstanceOf(CloudDocumentRepository)
     expect(Object.isFrozen(provider)).toBe(true)
   })
 })
-

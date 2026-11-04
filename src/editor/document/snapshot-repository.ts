@@ -1,10 +1,7 @@
 import { DocumentStorageError, type DocumentSnapshotType } from "./document-storage-types"
 import { ApiError } from "@/lib/api-client"
 import { draftApiClient, type DraftApiClient } from "@/lib/draft-api-client"
-import { KeyedOperationQueue } from "./operation-queue"
 import { DOCUMENT_SNAPSHOT_DATA_SCHEMA, type UnderleafDocument } from "./schema"
-import type { ElectronDocumentFilePort } from "./electron-file-port"
-import { ElectronDocumentPathService } from "./electron-document-path"
 import { logger } from "@/lib/client-logger"
 import { detachDocumentData } from "@underleaf/contracts/document-integrity"
 
@@ -45,11 +42,6 @@ export interface SnapshotRetentionPolicy {
 
 export const CLOUD_SNAPSHOT_RETENTION: SnapshotRetentionPolicy = {
   autoSaveThrottleMs: 2_000,
-}
-
-export const ELECTRON_SNAPSHOT_RETENTION: SnapshotRetentionPolicy = {
-  autoSaveThrottleMs: 2_000,
-  maxSnapshots: 50,
 }
 
 export interface SnapshotRepository {
@@ -178,62 +170,5 @@ export class CloudSnapshotRepository implements SnapshotRepository {
         error,
       )
     }
-  }
-}
-
-export class ElectronSnapshotRepository implements SnapshotRepository {
-  readonly retentionPolicy = ELECTRON_SNAPSHOT_RETENTION
-  private readonly lastAutoSave = new Map<string, number>()
-  private readonly writes = new KeyedOperationQueue<string>()
-
-  constructor(
-    private readonly files: ElectronDocumentFilePort,
-    private readonly paths: ElectronDocumentPathService,
-  ) {}
-
-  private async read(draftId: string): Promise<{ snapshots: DocumentVersionSnapshot[]; raw?: string }> {
-    try {
-      const raw = await this.files.read(this.paths.snapshotPath(draftId))
-      const parsed: unknown = JSON.parse(raw)
-      if (!Array.isArray(parsed)) throw new Error("Invalid version sidecar")
-      const snapshots = parsed.map((item) => {
-        const decoded = decodeSnapshotEnvelope(item, draftId)
-        if (!decoded) throw new Error("Invalid version sidecar entry")
-        return decoded
-      })
-      return { snapshots, raw }
-    } catch (error) {
-      if (/ENOENT|no such file|not found/i.test(String(error))) return { snapshots: [] }
-      throw error
-    }
-  }
-
-  async save(draftId: string, data: DocumentSnapshotData, options: SaveDocumentSnapshotOptions = {}): Promise<string> {
-    const snapshot = makeSnapshot(draftId, data, options, this.lastAutoSave, this.retentionPolicy)
-    if (!snapshot) return ""
-    return this.writes.enqueue(draftId, async () => {
-      try {
-        for (let attempt = 0; attempt < 5; attempt++) {
-          const existing = await this.read(draftId)
-          const snapshots = sortedSnapshots([snapshot, ...existing.snapshots]).slice(0, this.retentionPolicy.maxSnapshots)
-          try {
-            await this.files.write(this.paths.snapshotPath(draftId), JSON.stringify(snapshots, null, 2),
-              existing.raw === undefined ? { exclusive: true } : { expectedContent: existing.raw })
-            if (snapshot.type === "auto_save") this.lastAutoSave.set(draftId, Date.now())
-            return snapshot.id
-          } catch (error) {
-            if (!/LOCAL_VERSION_CONFLICT|EEXIST/.test(String(error)) || attempt === 4) throw error
-          }
-        }
-        return ""
-      } catch (error) {
-        logger.warn(`[document/snapshots] local snapshot failed: ${error instanceof Error ? error.message : String(error)}`)
-        return ""
-      }
-    })
-  }
-
-  async load(draftId: string): Promise<DocumentVersionSnapshot[]> {
-    return sortedSnapshots((await this.read(draftId)).snapshots)
   }
 }

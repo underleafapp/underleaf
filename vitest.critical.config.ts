@@ -37,7 +37,6 @@ export default defineConfig({
         "functions/api/payments/webhook-delivery.ts",
         "functions/api/payments/webhook-lifecycle.ts",
         "functions/api/payments/webhook-verification.ts",
-        "electron/ipc.ts",
       ],
       thresholds: {
         lines: 60,
@@ -54,7 +53,6 @@ export default defineConfig({
         "functions/api/payments/webhook-delivery.ts": { lines: 80, functions: 80, branches: 65, statements: 80 },
         "functions/api/payments/webhook-lifecycle.ts": { lines: 80, functions: 80, branches: 65, statements: 80 },
         "functions/api/payments/webhook-verification.ts": { lines: 80, functions: 80, branches: 65, statements: 80 },
-        "electron/ipc.ts": { lines: 90, functions: 90, branches: 75, statements: 90 },
       },
     },
     projects: [
@@ -93,14 +91,6 @@ export default defineConfig({
             "functions/api/auth/**/*.test.ts",
             "functions/api/payments/**/*.test.ts",
           ],
-        },
-      },
-      {
-        resolve: { alias },
-        test: {
-          name: "critical-electron-ipc",
-          ...node,
-          include: ["electron/ipc.test.ts"],
         },
       },
     ],

@@ -5,7 +5,6 @@ import { OAuthStateStore, validateOAuthReturnTo } from "./oauth-services"
 type Env = ApiEnv & SessionStoreEnv & GoogleAuthEnv
 
 export const OAUTH_STATE_COOKIE = "__oauth_state"
-const PKCE_S256_RE = /^[A-Za-z0-9_-]{43}$/
 
 function serializeStateCookie(value: string, request: Request): string {
   const parts = [`${OAUTH_STATE_COOKIE}=${value}`, "Path=/api/auth", "HttpOnly", "SameSite=Lax", "Max-Age=600"]
@@ -26,16 +25,10 @@ export async function handleGoogle(request: Request, env: Env): Promise<Response
   }
 
   const url = new URL(request.url)
-  const desktopChallenge = url.searchParams.get("desktop_challenge")
-  const desktopState = url.searchParams.get("desktop_state")
   const rawReturnTo = url.searchParams.get("returnTo")
   const returnTo = rawReturnTo === null ? null : validateOAuthReturnTo(rawReturnTo)
-  if ((rawReturnTo !== null && returnTo === null) || (returnTo !== null && desktopChallenge !== null)) {
+  if (rawReturnTo !== null && returnTo === null) {
     return new Response("Invalid return destination", { status: 400 })
-  }
-  if ((desktopChallenge === null) !== (desktopState === null)
-    || (desktopChallenge !== null && (!PKCE_S256_RE.test(desktopChallenge) || !PKCE_S256_RE.test(desktopState!)))) {
-    return new Response("Invalid desktop OAuth parameters", { status: 400 })
   }
 
   const state = crypto.randomUUID()
@@ -46,7 +39,7 @@ export async function handleGoogle(request: Request, env: Env): Promise<Response
   try {
     await new OAuthStateStore(env.AGENT_SESSIONS).put(
       state,
-      JSON.stringify({ browserBinding, desktopChallenge, desktopState, ...(returnTo ? { returnTo } : {}) }),
+      JSON.stringify({ browserBinding, ...(returnTo ? { returnTo } : {}) }),
       600,
     )
   } catch (err) {

@@ -438,20 +438,20 @@ describe("Underleaf CLI subprocess integration", () => {
     } finally { await rm(projectRoot, { recursive: true, force: true }) }
   })
 
-  it("resolves sync local targets relative to the configured project root", async () => {
-    const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-sync-root-"))
-    const statusSync = vi.fn(async (request: unknown) => request)
-    const runtime = { actor: { source: "internal" }, sync: { status: statusSync } } as unknown as UnderleafAgentRuntime
+  it("resolves push source paths relative to the configured project root", async () => {
+    const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-copy-root-"))
+    const toCloud = vi.fn(async () => ({ target: { kind: "cloud", profile: "personal", documentId: "copy-1" }, revision: "sha256:r", serverVersion: 1 }))
+    const runtime = { actor: { source: "internal" }, copies: { toCloud } } as unknown as UnderleafAgentRuntime
     let stdout = ""
     try {
       const status = await runCli({
-        argv: ["sync", "status", "--root", projectRoot, "--local-target", "file:draft.underleaf", "--json"],
+        argv: ["push", "--root", projectRoot, "--local-target", "file:draft.underleaf", "--profile", "personal", "--operation-id", "push-1", "--json"],
         runtime,
         io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
       })
       expect(status).toBe(0)
-      expect(statusSync).toHaveBeenCalledWith({ localTarget: { kind: "local", path: path.join(projectRoot, "draft.underleaf") } }, undefined)
-      expect(JSON.parse(stdout)).toMatchObject({ localTarget: { path: path.join(projectRoot, "draft.underleaf") } })
+      expect(toCloud).toHaveBeenCalledWith({ localTarget: { kind: "local", path: path.join(projectRoot, "draft.underleaf") }, profile: "personal", operationId: "push-1" }, undefined)
+      expect(JSON.parse(stdout)).toMatchObject({ target: { documentId: "copy-1" } })
     } finally { await rm(projectRoot, { recursive: true, force: true }) }
   })
 
@@ -495,18 +495,15 @@ describe("Underleaf CLI subprocess integration", () => {
     }
   })
 
-  it("rejects cloud revision preconditions when creating a new sync target", async () => {
-    const push = vi.fn()
-    const runtime = { actor: { source: "internal" }, sync: { push } } as unknown as UnderleafAgentRuntime
+  it("rejects the removed sync link commands", async () => {
     let stdout = ""
     const status = await runCli({
-      argv: ["sync", "push", "--local-target", "file:/project/draft.underleaf", "--create", "--profile", "personal", "--expect-revision", "sha256:revision", "--expect-version", "1", "--json"],
-      runtime,
+      argv: ["sync", "status", "--local-target", "file:/project/draft.underleaf", "--json"],
+      runtime: { actor: { source: "internal" } } as unknown as UnderleafAgentRuntime,
       io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
     })
     expect(status).toBe(2)
-    expect(push).not.toHaveBeenCalled()
-    expect(JSON.parse(stdout)).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", message: expect.stringContaining("newly created cloud target") } })
+    expect(JSON.parse(stdout)).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } })
   })
 
   it("passes the cancellation signal through to MCP serve", async () => {
@@ -557,27 +554,24 @@ describe("Underleaf CLI subprocess integration", () => {
     expect(JSON.parse(stdout)).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } })
   })
 
-  it("sends the observed local digest when resolving in favor of the cloud copy", async () => {
-    const resolve = vi.fn(async () => ({ state: "clean", localTarget: { kind: "local", path: "/project/draft.underleaf" } }))
-    const runtime = { actor: { source: "internal" }, sync: { resolve } } as unknown as UnderleafAgentRuntime
-    const digest = "b".repeat(64)
+  it("pulls a cloud document into a new local file", async () => {
+    const toFile = vi.fn(async () => ({ target: { kind: "local", path: "/project/draft.underleaf" }, revision: "sha256:r", fileDigest: "c".repeat(64) }))
+    const runtime = { actor: { source: "internal" }, copies: { toFile } } as unknown as UnderleafAgentRuntime
     let stdout = ""
 
     const status = await runCli({
-      argv: ["sync", "resolve", "--local-target", "file:/project/draft.underleaf", "--cloud-target", "cloud:personal/draft-1", "--resolution", "keep-cloud", "--expected-local-digest", digest, "--operation-id", "resolve-1", "--json"],
+      argv: ["pull", "--cloud-target", "cloud:personal/draft-1", "--out", "/project/draft.underleaf", "--json"],
       runtime,
       io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
     })
 
     expect(status).toBe(0)
-    expect(resolve).toHaveBeenCalledWith({
-      localTarget: { kind: "local", path: "/project/draft.underleaf" },
+    expect(toFile).toHaveBeenCalledWith({
       cloudTarget: { kind: "cloud", profile: "personal", documentId: "draft-1" },
-      resolution: "keep-cloud",
-      expectedLocalDigest: digest,
-      operationId: "resolve-1",
+      destinationPath: "/project/draft.underleaf",
+      overwrite: false,
     }, undefined)
-    expect(JSON.parse(stdout)).toMatchObject({ state: "clean" })
+    expect(JSON.parse(stdout)).toMatchObject({ fileDigest: "c".repeat(64) })
   })
 
   it("starts the documented auth login command with an existing profile origin or production default", async () => {

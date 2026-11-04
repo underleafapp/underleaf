@@ -34,15 +34,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { DocumentWorkspace, LeftDocumentWorkspace, WorkspacePanelView } from '@/components/document-workspace';
 import type { WorkspaceView } from '@/lib/editor-ui-store';
 import { DocumentWorkspaceProvider, useDocumentWorkspace } from '@/features/document-workspace/workspace-provider';
-import { CodeRunContext, type CodeRunRequest } from '@/components/code-run-context';
-import { parseRunResult, type RunState } from '@/features/terminal/run-result';
-import { LazyTerminalPanel as TerminalPanel } from '@/features/terminal/lazy-terminal-panel';
-import { desktop } from '@/lib/desktop-bridge';
-import { isDesktop } from '@/lib/desktop-env';
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
-import { canUseLocalAgentConnection, getTopLevelModelContext } from '@/features/site-tools/model-context';
-const LiveDocumentTools = lazy(() => import('@/features/site-tools/live-document-tools').then((module) => ({ default: module.LiveDocumentTools })));
+import { useLiveRoom } from '@/features/live/use-live-room';
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
@@ -61,8 +55,10 @@ export interface DocumentEditorPageProps {
   selectedDraftId?: string;
   /** One-shot template id supplied when creating a draft. */
   templateId?: string;
-  /** One-shot creation hint used by desktop's temporary draft ids. */
+  /** One-shot creation hint: a not-yet-saved draft id should not be reported as missing. */
   isNew?: boolean;
+  /** Open a local file through its live session room. */
+  liveSessionId?: string;
   /** Called when persistence resolves a temporary/native draft id. */
   onDraftIdChange?: (draftId: string) => void;
 }
@@ -132,7 +128,8 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
-  const { onValueChange, saveNow, saveBarrier, discardPendingChanges } = useDocumentAutosave(editor);
+  const { onValueChange, saveNow, discardPendingChanges } = useDocumentAutosave(editor);
+  useLiveRoom(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [documentSettingsOpen, setDocumentSettingsOpen] = useState(false);
@@ -168,55 +165,6 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
   const isMutationLocked = useDocumentStore(isDocumentEditingLocked);
   const remoteAvailability = useDocumentStore((state) => state.remoteAvailability);
   const commandMenu = useOptionalCommandMenu();
-  const [terminalVisible, setTerminalVisible] = useState(false);
-  const [runState, setRunState] = useState<RunState | null>(null);
-  const runStartingRef = useRef(false);
-  const earlyResultsRef = useRef(new Map<string, ReturnType<typeof parseRunResult>>());
-
-  const runCodeBlock = useCallback((request: CodeRunRequest) => {
-    if (!isDesktop() || runStartingRef.current || runState?.status === 'running') return;
-    runStartingRef.current = true;
-    setTerminalVisible(true);
-    void desktop.code.run({ ...request, args: '' })
-      .then((result) => {
-        runStartingRef.current = false;
-        const early = earlyResultsRef.current.get(result.run_id);
-        earlyResultsRef.current.delete(result.run_id);
-        setRunState({ draftId: request.draftId, blockId: request.blockId, runId: result.run_id, command: result.command, status: early ? 'done' : 'running', result: early ?? undefined });
-      })
-      .catch(() => { runStartingRef.current = false; setRunState(null); });
-  }, [runState?.status]);
-
-  useEffect(() => {
-    if (!isDesktop()) return;
-    return desktop.events.onRunResult((payload) => {
-      const result = parseRunResult(payload);
-      if (!result) return;
-      setRunState((current) => {
-        if (!current) {
-          earlyResultsRef.current.set(result.run_id, result);
-          return current;
-        }
-        return current.runId === result.run_id ? { ...current, status: 'done', result } : current;
-      });
-    });
-  }, []);
-
-  const dismissRun = useCallback(() => {
-    const current = runState;
-    setRunState(null);
-    if (current) void desktop.code.cleanup(current.draftId, current.blockId).catch(() => undefined);
-  }, [runState]);
-
-  const insertOutput = useCallback((result: import('@/features/terminal/run-result').RunResultPayload) => {
-    const text = [result.stdout, result.stderr].filter(Boolean).join('\n');
-    if (text) editor.tf.insertNodes({ id: crypto.randomUUID(), type: 'code_block', lang: 'plaintext', children: [{ text }] });
-  }, [editor]);
-  const insertFigures = useCallback((result: import('@/features/terminal/run-result').RunResultPayload) => {
-    const nodes = result.artifacts.map((artifact) => ({ id: crypto.randomUUID(), type: 'img', url: artifact.dataUrl, children: [{ text: '' }] }));
-    if (nodes.length) editor.tf.insertNodes(nodes);
-  }, [editor]);
-
   useEffect(() => {
     enableMetadataUndo(editor);
   }, [editor]);
@@ -297,12 +245,11 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
     }
 
     return null;
-  }, [document.filePath, document.id, editor, handleEditorPaste, isMutationLocked, showBlocksNav]);
+  }, [document.id, editor, handleEditorPaste, isMutationLocked, showBlocksNav]);
 
   return (
-    <CodeRunContext.Provider value={runCodeBlock}>
     <TooltipProvider>
-      <div className="flex h-dvh overflow-hidden select-text bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
+      <div className="flex h-dvh overflow-hidden select-text bg-muted dark:bg-card">
         {/* Flat document workspace canvas */}
         <main
           className={cn(
@@ -442,23 +389,8 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
             />
           </Suspense>
         )}
-        <TerminalPanel
-          visible={terminalVisible}
-          onClose={() => { if (runState?.status === 'running') void desktop.code.kill().catch(() => undefined); else dismissRun(); setTerminalVisible(false); }}
-          runState={runState}
-          onKillRun={() => { void desktop.code.kill().catch(() => undefined) }}
-          onInsertOutput={insertOutput}
-          onInsertFigures={insertFigures}
-          onDismissResult={dismissRun}
-        />
-        {(getTopLevelModelContext() || canUseLocalAgentConnection()) && (
-          <Suspense fallback={null}>
-            <LiveDocumentTools editor={editor} documentId={document.id} saveBarrier={saveBarrier} />
-          </Suspense>
-        )}
       </div>
     </TooltipProvider>
-    </CodeRunContext.Provider>
   );
 }
 

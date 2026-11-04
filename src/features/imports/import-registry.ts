@@ -1,8 +1,6 @@
 import { deleteDrafts } from "@/editor/document/repository"
 import {
-  deleteLocalDocumentV2,
   saveDocumentV2,
-  saveLocalDocumentV2,
 } from "@/editor/document/storage"
 import {
   toIsoTimestamp,
@@ -38,14 +36,13 @@ export type HomeImportResult =
   | { kind: "review"; format: "pdf" | "docx"; file: File; result: DocumentImportResult; pipeline: ImportPipelineResult; metadata: ImportReviewMetadata }
 
 export interface ImportRegistryOptions {
-  desktop: boolean
   onProgress?: (progress: ImportPipelineProgress) => void
 }
 
 interface DraftPlan {
   format: ImportKind
   document: UnderleafDocument
-  finalize?: (saved: { version: number; filePath?: string }, draftId: string) => Promise<void>
+  finalize?: (saved: { version: number }, draftId: string) => Promise<void>
 }
 
 /**
@@ -125,7 +122,7 @@ const registry: readonly ImportConverter[] = [
     kind: "markdown",
     extensions: ["md", "markdown"],
     acceptedExtensions: ["md", "markdown"],
-    convert: async (file, draftId, options) => {
+    convert: async (file, draftId) => {
       const { importMarkdownToPlateValue, materializeMarkdownImages } = await import("@/editor/export/markdown")
       const content = await importMarkdownToPlateValue(await file.text(), draftId, undefined, { materialize: false })
       const document = draftFor(draftId, titleFor(file), content as UnderleafDocument["content"])
@@ -135,11 +132,7 @@ const registry: readonly ImportConverter[] = [
         finalize: async (saved) => {
           await materializeMarkdownImages(content, draftId)
           const updated = { ...document, content: content as UnderleafDocument["content"], updatedAt: toIsoTimestamp() }
-          if (options.desktop) {
-            await saveLocalDocumentV2(updated, { filePath: saved.filePath })
-          } else {
-            await saveDocumentV2(updated, { clientVersion: saved.version })
-          }
+          await saveDocumentV2(updated, { clientVersion: saved.version })
         },
       }
     },
@@ -266,23 +259,17 @@ export async function importFileWithRegistry(file: File, options: ImportRegistry
   }
 
   await embedTransientDocumentAssets(prepared.document.content)
-  const saved = options.desktop
-    ? await saveLocalDocumentV2(prepared.document)
-    : await saveDocumentV2(prepared.document)
+  const saved = await saveDocumentV2(prepared.document)
   try {
     if (prepared.finalize) await prepared.finalize(saved, draftId)
   } catch (error) {
-    if (options.desktop) {
-      await deleteLocalDocumentV2(saved.filePath ?? draftId).catch(() => {})
-    } else {
-      await deleteDrafts([draftId]).catch(() => {})
-    }
+    await deleteDrafts([draftId]).catch(() => {})
     throw error
   }
   return {
     kind: "draft",
     format: prepared.format,
-    draftId: saved.filePath ?? draftId,
+    draftId,
     nodeCount: prepared.document.content.length,
   }
 }

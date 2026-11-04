@@ -10,8 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Editor, EditorContainer } from '@/components/ui/editor'
 import { useUnderleafEditor } from '@/editor/create-editor'
-import { getDocumentSnapshotKey, loadDocumentSnapshots } from '@/editor/document/storage'
-import { useDocumentStore } from '@/editor/document/store'
+import { loadDocumentSnapshots } from '@/editor/document/storage'
 import { parseSnapshotData, restoreSnapshot, RestoreSnapshotError } from '@/editor/document/restore-snapshot'
 import type { DocumentVersionSnapshot } from '@/editor/document/snapshot-repository'
 import { formatRelativeTime } from '@/lib/use-relative-time'
@@ -45,7 +44,6 @@ function SnapshotPreview({ content }: { content: Value }) {
 }
 
 export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }: VersionHistoryDialogProps) {
-  const filePath = useDocumentStore((state) => state.filePath)
   const [list, setList] = React.useState<ListState>({ status: 'loading' })
   const [attempt, setAttempt] = React.useState(0)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
@@ -57,7 +55,7 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
     if (!open) return
     let cancelled = false
     setList({ status: 'loading' })
-    loadDocumentSnapshots(getDocumentSnapshotKey(filePath, documentId))
+    loadDocumentSnapshots(documentId)
       .then((snapshots) => {
         if (cancelled) return
         const sorted = [...snapshots].sort((a, b) => b.timestamp - a.timestamp)
@@ -65,7 +63,7 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
       })
       .catch(() => { if (!cancelled) setList({ status: 'error' }) })
     return () => { cancelled = true }
-  }, [open, filePath, documentId, attempt])
+  }, [open, documentId, attempt])
 
   const snapshots = list.status === 'ready' ? list.snapshots : []
   const selected = snapshots.find((snapshot) => snapshot.id === selectedId) ?? null

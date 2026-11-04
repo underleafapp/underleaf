@@ -1,7 +1,5 @@
 import { ApiError } from "@/lib/api-client"
 import { draftApiClient } from "@/lib/draft-api-client"
-import { isDesktop } from "@/lib/desktop-env"
-import { isLocalDocumentPath, loadLocalDocumentV2 } from "@/editor/document/storage"
 import { extractDraftText } from "@/editor/document/draft-meta"
 
 export type DraftPreviewKind = "heading" | "body" | "code" | "table" | "media" | "divider" | "meta"
@@ -42,16 +40,6 @@ function previewItems(content: unknown): DraftPreviewItem[] {
 }
 
 export async function loadDraftPreview(id: string): Promise<DraftPreview | null> {
-  if (isDesktop() && isLocalDocumentPath(id)) {
-    try {
-      const local = await loadLocalDocumentV2(id)
-      if (!local.ok) return null
-      return { items: previewItems(local.document.content) }
-    } catch {
-      return null
-    }
-  }
-
   let data: Record<string, unknown>
   try {
     data = await draftApiClient.load(id)

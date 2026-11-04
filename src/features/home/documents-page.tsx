@@ -29,9 +29,8 @@ import {
   type DraftMeta,
 } from "@/editor/document/repository"
 import { genDraftId, cn } from "@/lib/utils"
-import { saveDocumentV2, saveLocalDocumentV2 } from "@/editor/document/storage"
+import { saveDocumentV2 } from "@/editor/document/storage"
 import { CONTENT_SCHEMA, type UnderleafDocument } from "@/editor/document/schema"
-import { isDesktop } from "@/lib/desktop-env"
 import { releaseImportPreviews, type DocumentImportResult } from "@/lib/import-model"
 import { DocumentImportReviewDialog } from "@/components/document-import-review-dialog"
 import { mergeCloudOcrResult } from "@/lib/document-import"
@@ -173,9 +172,9 @@ function DocumentsPage() {
         createdAt: now,
         updatedAt: now,
       }
-      const saved = isDesktop() ? await saveLocalDocumentV2(doc) : await saveDocumentV2(doc)
+      await saveDocumentV2(doc)
       void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
-      void navigate({ to: "/new", search: { draft: saved.filePath ?? draftId } })
+      void navigate({ to: "/new", search: { draft: draftId } })
     } catch {
       handleNewDraft(template.id)
     }
@@ -300,7 +299,6 @@ function DocumentsPage() {
     const loadingToast = toast.loading(`Importing "${file.name}"...`)
     try {
       const imported = await importFileWithRegistry(file, {
-        desktop: isDesktop(),
         onProgress: ({ stage, completed, total }) => {
           const pct = stage === "extract" || stage === "local-ocr"
             ? Math.round((completed / Math.max(1, total)) * 100)
@@ -338,7 +336,7 @@ function DocumentsPage() {
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    if (!user && !isDesktop()) return
+    if (!user) return
     const types = e.dataTransfer?.types ? Array.from(e.dataTransfer.types) : []
     if (types.length > 0 && !types.includes("Files")) return
     dragCounterRef.current++
@@ -370,7 +368,7 @@ function DocumentsPage() {
       setDragOver(false)
       dragCounterRef.current = 0
 
-      if (!user && !isDesktop()) return
+      if (!user) return
 
       const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : []
       if (files.length === 0) return
@@ -388,7 +386,7 @@ function DocumentsPage() {
       const files = e.target.files
       if (fileInputRef.current) fileInputRef.current.accept = DEFAULT_ACCEPT
       if (!files || files.length === 0) return
-      if (!user && !isDesktop()) return
+      if (!user) return
       await handleFileImport(files[0])
       e.target.value = ""
     }
@@ -417,7 +415,7 @@ function DocumentsPage() {
 
   return (
     <div
-      className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent"
+      className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card"
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
@@ -436,7 +434,7 @@ function DocumentsPage() {
       <div className="flex flex-1 min-h-0 relative">
         {!showSidebar && <div aria-hidden="true" onMouseEnter={() => setHoveredSidebar(true)} className="fixed inset-y-0 left-0 z-40 hidden w-3 md:block" />}
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <aside style={{ width: showSidebar || hoveredSidebar ? String(sidebarWidth) + "px" : 0 }} onMouseLeave={() => { if (!showSidebar && hoveredSidebar) setHoveredSidebar(false) }} className={cn("hidden md:flex flex-col shrink-0 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60 transition-opacity duration-200 overflow-hidden", hoveredSidebar && !showSidebar && "fixed inset-y-0 left-0 z-50 shadow-xl")}>
+          <aside style={{ width: showSidebar || hoveredSidebar ? String(sidebarWidth) + "px" : 0 }} onMouseLeave={() => { if (!showSidebar && hoveredSidebar) setHoveredSidebar(false) }} className={cn("hidden md:flex flex-col shrink-0 bg-muted dark:bg-card transition-opacity duration-200 overflow-hidden", hoveredSidebar && !showSidebar && "fixed inset-y-0 left-0 z-50 shadow-xl")}>
             {(showSidebar || hoveredSidebar) && <AppSidebar onClose={() => setSheetOpen(false)} onToggleCollapse={() => { setShowSidebar(false); setSidebarVisibility(false) }} />}
           </aside>
           <SheetContent side="left" className="w-80 p-0" showCloseButton={false}><AppSidebar onClose={() => setSheetOpen(false)} /></SheetContent>
@@ -449,7 +447,7 @@ function DocumentsPage() {
               </div>
               <div className="flex items-center gap-2">
                 <div className="md:hidden flex items-center gap-1"><DropdownMenu><DropdownMenuTrigger aria-label="Create or import" className="size-8.5 rounded-full flex items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs outline-none cursor-pointer"><PlusIcon className="size-4" weight="bold" /></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-48"><DropdownMenuItem onClick={() => handleNewDraft()} className="gap-2 text-xs"><FileTextIcon className="size-4 text-muted-foreground" />New document</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onClick={() => fileInputRef.current?.click()} className="gap-2 text-xs"><UploadIcon className="size-4 text-muted-foreground" />Import file</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div>
-                <div className="hidden md:flex items-center gap-2">{(user || isDesktop()) && <DropdownMenu><DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 bg-secondary text-secondary-foreground hover:bg-accent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 data-open:bg-accent">Import<CaretDownIcon className="size-3" /></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-44"><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>.underleaf file</DropdownMenuItem><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".pdf"; input.click() } }}>PDF document</DropdownMenuItem><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>Word document</DropdownMenuItem><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = DEFAULT_ACCEPT; input.click() } }}>All supported files…</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}<Button size="sm" className="gap-1.5 text-xs rounded-full h-8.5" onClick={() => handleNewDraft()}><PlusIcon weight="regular" className="size-3.5" />New document</Button></div>
+                <div className="hidden md:flex items-center gap-2">{user && <DropdownMenu><DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 bg-secondary text-secondary-foreground hover:bg-accent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 data-open:bg-accent">Import<CaretDownIcon className="size-3" /></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-44"><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>.underleaf file</DropdownMenuItem><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".pdf"; input.click() } }}>PDF document</DropdownMenuItem><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>Word document</DropdownMenuItem><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = DEFAULT_ACCEPT; input.click() } }}>All supported files…</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}<Button size="sm" className="gap-1.5 text-xs rounded-full h-8.5" onClick={() => handleNewDraft()}><PlusIcon weight="regular" className="size-3.5" />New document</Button></div>
               </div>
             </div>
             <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-6">

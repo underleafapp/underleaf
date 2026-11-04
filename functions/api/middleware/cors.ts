@@ -3,6 +3,8 @@ import { getCorsHeaders } from "../utils/response"
 import type { ApiHonoEnv } from "../types/hono"
 
 function withCors(response: Response, origin: string | null): Response {
+  // A WebSocket upgrade can't be rebuilt; the socket belongs to the original response.
+  if (response.status === 101) return response
   const headers = new Headers(response.headers)
   for (const [name, value] of Object.entries(getCorsHeaders(origin))) {
     if (!headers.has(name)) headers.set(name, value)

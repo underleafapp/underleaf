@@ -1,6 +1,5 @@
 import { handleCallback } from "../auth/callback"
 import { handleDeleteAccount } from "../auth/delete-account"
-import { handleDesktopExchange } from "../auth/desktop-exchange"
 import { handleGoogle } from "../auth/google"
 import {
   handleAgentGrantList,
@@ -25,10 +24,6 @@ const callbackHandler = withDatabase<Parameters<typeof handleCallback>[1]>(
 
 const googleHandler = withDatabase<Parameters<typeof handleGoogle>[1]>(
   ({ request, env }) => handleGoogle(request, env),
-)
-
-const desktopExchangeHandler = withDatabase<Parameters<typeof handleDesktopExchange>[1]>(
-  ({ request, env }) => handleDesktopExchange(request, env),
 )
 
 const deviceAuthorizationCreateHandler = withDatabase<Parameters<typeof handleDeviceAuthorizationCreate>[1]>(
@@ -59,7 +54,6 @@ registerRoute(authRouter, "/auth/callback", { GET: callbackHandler })
 registerRoute(authRouter, "/auth/google", { GET: googleHandler })
 registerRoute(authRouter, "/auth/me", { GET: me })
 registerRoute(authRouter, "/auth/delete-account", { POST: deleteAccountHandler })
-registerRoute(authRouter, "/auth/desktop-exchange", { POST: desktopExchangeHandler })
 registerRoute(authRouter, "/auth/device-authorizations/:userCode/decision", { POST: deviceAuthorizationDecisionHandler })
 registerRoute(authRouter, "/auth/device-authorizations/:userCode", { GET: deviceAuthorizationDetailsHandler })
 registerRoute(authRouter, "/auth/device-authorizations", { POST: deviceAuthorizationCreateHandler })

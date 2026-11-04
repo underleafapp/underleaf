@@ -20,7 +20,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { spawn } from "node:child_process"
 
-const ROOTS = ["src", "functions", "electron"]
+const ROOTS = ["src", "functions"]
 const MAX_CONCURRENCY = 2
 const EXCLUDE_PATTERNS = [/[/\\]integration[/\\]/, /\.fragile\.test\.ts$/, /[/\\]__snapshots__[/\\]/]
 const CONTENT_EXCLUSIONS = [

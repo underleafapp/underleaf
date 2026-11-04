@@ -22,7 +22,7 @@ export const COMMAND_PATHS: readonly (readonly string[])[] = [
   ["import", "start"], ["import", "preview"], ["import", "read"], ["import", "commit"], ["export"], ["render"], ["preview"],
   ["jobs", "status"], ["jobs", "cancel"], ["jobs", "artifact"],
   ["history", "list"], ["history", "get"], ["history", "snapshot"], ["history", "diff"], ["history", "restore"],
-  ["sync", "status"], ["sync", "pull"], ["sync", "push"], ["sync", "resolve"], ["pull"], ["push"],
+  ["pull"], ["push"],
   ["mcp", "serve"],
 ]
 
@@ -32,8 +32,8 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
   Object.entries({
     capabilities: ["target-kind"],
     doctor: [],
-    "connect codex": ["remove", "check", "live"],
-    "connect claude": ["remove", "check", "live", "no-skill"],
+    "connect codex": ["remove", "check"],
+    "connect claude": ["remove", "check", "no-skill"],
     open: ["target", "profile", "no-launch"],
     "operation receipt": ["target", "profile", "operation-id"],
     "auth login": ["login-id", "profile", "api-url", "scopes", "client-name", "no-wait"],
@@ -86,7 +86,7 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
     "import read": ["review-id", "offset", "limit"],
     "import commit": ["review-id", "source-digest", "operation-id", "target", "profile", "create-path", "create-profile", "selected-items", "expect-revision", "expect-version", "file-digest"],
     export: ["target", "profile", "format", "options", "pages", "ppi", "operation-id", "out", "wait", "timeout-ms", "overwrite"],
-    render: ["target", "profile", "format", "options", "pages", "ppi", "operation-id", "out", "wait", "timeout-ms", "overwrite"],
+    render: ["target", "profile", "format", "options", "pages", "ppi", "operation-id", "out", "wait", "timeout-ms", "overwrite", "watch"],
     preview: ["target", "profile", "format", "options", "pages", "ppi", "operation-id", "out", "wait", "timeout-ms", "overwrite"],
     "jobs status": ["job-id"],
     "jobs cancel": ["job-id"],
@@ -96,19 +96,15 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
     "history snapshot": ["target", "profile", "reason", "operation-id", "expect-revision", "expect-version", "file-digest"],
     "history diff": ["target", "profile", "from-snapshot", "to-snapshot"],
     "history restore": ["target", "profile", "snapshot-id", "operation-id", "expect-revision", "expect-version", "file-digest"],
-    "sync status": ["local-target", "cloud-target", "profile"],
-    "sync pull": ["cloud-target", "profile", "out", "operation-id", "overwrite"],
-    "sync push": ["local-target", "cloud-target", "profile", "create", "operation-id", "expect-revision", "expect-version", "file-digest", "expected-local-digest"],
-    "sync resolve": ["local-target", "cloud-target", "profile", "resolution", "operation-id", "expect-revision", "expect-version", "file-digest", "expected-local-digest"],
-    pull: ["cloud-target", "profile", "out", "operation-id", "overwrite"],
-    push: ["local-target", "cloud-target", "profile", "create", "operation-id", "expect-revision", "expect-version", "file-digest", "expected-local-digest"],
-    "mcp serve": ["state-directory", "live"],
+    pull: ["cloud-target", "profile", "out", "overwrite"],
+    push: ["local-target", "profile", "operation-id"],
+    "mcp serve": ["state-directory"],
   }).map(([command, specific]) => [command, [...GLOBAL_FLAGS, ...specific]]),
 )
 
 const BOOLEAN_FLAGS = new Set([
-  "json", "include-trashed", "starred", "force", "overwrite", "wait", "create",
-  "no-wait", "no-launch", "no-skill", "remove", "check", "live", "ok",
+  "json", "include-trashed", "starred", "force", "overwrite", "wait", "watch",
+  "no-wait", "no-launch", "no-skill", "remove", "check", "ok",
 ])
 
 /** Help and parsing share this grammar, so documented flags cannot drift. */

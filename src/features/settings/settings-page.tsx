@@ -32,15 +32,15 @@ export function SettingsPage({ initialSection }: { initialSection?: SectionId } 
   }
 
   return (
-    <div className="flex flex-col h-dvh overflow-hidden bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
+    <div className="flex flex-col h-dvh overflow-hidden bg-muted dark:bg-card">
       <div className="flex flex-1 min-h-0 relative">
         {!isMobile && (
-          <aside className="flex w-80 shrink-0 flex-col bg-muted dark:bg-card mac:w-[260px] mac:border-r mac:border-border/60 mac:bg-transparent mac:dark:bg-transparent">
+          <aside className="flex w-80 shrink-0 flex-col bg-muted dark:bg-card">
             <SettingsSidebar activeSection={activeSection} onSectionChange={setActiveSection} />
           </aside>
         )}
 
-        <main className="relative m-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border border-border/40 bg-background shadow-xs md:mb-3 md:mr-3 md:mt-3 md:rounded-2xl mac:md:m-0 mac:md:rounded-none">
+        <main className="relative m-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border border-border/40 bg-background shadow-xs md:mb-3 md:mr-3 md:mt-3 md:rounded-2xl">
           {isMobile ? (
             <>
               <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border/30 px-4">

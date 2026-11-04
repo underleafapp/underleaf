@@ -1,11 +1,8 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { GoogleLogo } from "@phosphor-icons/react"
-import { useEffect, type MouseEvent } from "react"
-import { beginDesktopAuth } from "@/lib/desktop-auth"
-import { isDesktop } from "@/lib/desktop-env"
+import { useEffect } from "react"
 import { useAuth } from "@/lib/auth"
-import { toast } from "sonner"
 
 interface SignInDialogProps {
   open: boolean
@@ -21,16 +18,6 @@ export function SignInDialog({ open, onOpenChange, title = "Sign in", descriptio
     if (user && open) onOpenChange(false)
   }, [user, open, onOpenChange])
 
-  const startSignIn = async (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!isDesktop()) return
-    event.preventDefault()
-    try {
-      await beginDesktopAuth()
-    } catch (err) {
-      toast.error("Could not open sign-in. Please try again.")
-    }
-  }
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
@@ -41,7 +28,7 @@ export function SignInDialog({ open, onOpenChange, title = "Sign in", descriptio
           )}
         </DialogHeader>
         <div className="flex flex-col gap-3 py-4">
-          <a href="/api/auth/google" className="w-full" onClick={startSignIn}>
+          <a href="/api/auth/google" className="w-full">
             <Button variant="outline" className="w-full h-10 text-sm rounded-full gap-2">
               <GoogleLogo className="size-4 shrink-0" />
               Sign in with Google

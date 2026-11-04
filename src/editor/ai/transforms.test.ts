@@ -4,12 +4,10 @@ import { requestInlineAi } from "./transforms"
 
 describe("inline AI transform transport", () => {
   afterEach(() => {
-    delete (window as unknown as { underleafDesktop?: unknown }).underleafDesktop
     vi.unstubAllGlobals()
   })
 
-  it("includes the desktop session cookie for the legacy transform entry point", async () => {
-    ;(window as unknown as { underleafDesktop?: unknown }).underleafDesktop = {}
+  it("sends the same-origin session cookie for the legacy transform entry point", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ result: "rewritten" }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -18,8 +16,8 @@ describe("inline AI transform transport", () => {
 
     await expect(requestInlineAi("source", { action: "rewrite" })).resolves.toBe("rewritten")
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://underleaf.xyz/api/inline-ai",
-      expect.objectContaining({ credentials: "include" }),
+      `${window.location.origin}/api/inline-ai`,
+      expect.objectContaining({ credentials: "same-origin" }),
     )
   })
 })

@@ -9,6 +9,7 @@
 import { Hono } from "hono"
 import { handle } from "hono/cloudflare-pages"
 import { agentRouter } from "./routes/agent"
+import { liveRouter } from "./routes/live"
 import { authRouter } from "./routes/auth"
 import { draftsRouter } from "./routes/drafts"
 import { miscRouter } from "./routes/misc"
@@ -42,6 +43,7 @@ app.notFound(notFound)
 app.route("/api", authRouter)
 app.route("/api", draftsRouter)
 app.route("/api", agentRouter)
+app.route("/api", liveRouter)
 app.route("/api", templatesRouter)
 app.route("/api", paymentsRouter)
 app.route("/api", telemetryRouter)
