@@ -2,7 +2,7 @@ import path from "node:path"
 import { FileJobStore, JobManager } from "./store"
 import { JOB_REQUEST_SCHEMA, type JobRequest } from "./requests"
 import { readBoundedFile } from "../files/io"
-import { createNodeRenderService } from "../render/service"
+import { runRenderJob } from "./render-job"
 import { createNodeImportService } from "../import/service"
 import { FileImportReviewStore } from "../import/review-store"
 import { withFileLock } from "../files/lock"
@@ -36,15 +36,8 @@ async function main(): Promise<void> {
 
 async function execute(request: JobRequest, context: Parameters<import("./store").JobWork>[0]): Promise<Awaited<ReturnType<import("./store").JobWork>>> {
   if (request.kind === "render") {
-    const service = createNodeRenderService({ fontDirectory: request.fontDirectory, chromiumExecutablePath: request.chromiumExecutablePath })
-    try {
-      const result = await service.render({ target: request.target, format: request.format, options: request.options, pages: request.pages, ppi: request.ppi, capture: { document: request.document, revision: request.revision, assets: request.assets.map(asset => ({ ...asset, bytes: Uint8Array.from(Buffer.from(asset.bytes, "base64")) })) } }, context)
-      return {
-        artifacts: [result.artifact],
-        diagnostics: [...result.diagnostics],
-        provenance: { ...result.provenance, assets: result.provenance.assets.map(asset => ({ ...asset })) },
-      }
-    } finally { await service.close() }
+    const { kind: _kind, root: _root, directory: _directory, ...input } = request
+    return runRenderJob({ ...input, assets: request.assets.map(asset => ({ ...asset, bytes: Uint8Array.from(Buffer.from(asset.bytes, "base64")) })) }, context)
   }
   const service = createNodeImportService({ reviews: new FileImportReviewStore(request.directory), principalId: () => request.principalId, commit: async () => { throw new Error("An import worker cannot commit a review") } })
   try {

@@ -71,6 +71,29 @@ it("starts text-only Typst without resolving configured fonts or Chromium", asyn
   expect(jobRequest?.chromiumExecutablePath).toBeUndefined()
 })
 
+it("runs an attached render in this process and still records a durable job", async () => {
+  runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state") })
+  const detached = vi.spyOn(DetachedJobRunner.prototype, "start")
+  const target = { kind: "local" as const, path: "document.underleaf" }
+  const started = await runtime.render.start({ target, format: "typst" }, { attached: true })
+  const completed = await runtime.jobs.wait({ jobId: started.jobId, timeoutMs: 30_000 })
+
+  expect(detached).not.toHaveBeenCalled()
+  expect(completed.status).toBe("succeeded")
+  expect(await runtime.jobs.status({ jobId: started.jobId })).toMatchObject({ status: "succeeded" })
+  const artifact = await runtime.jobs.artifact({ artifactId: completed.artifacts[0]!.id })
+  expect(artifact.artifact.byteLength).toBeGreaterThan(0)
+})
+
+it("keeps operation-ID renders on the detached worker even when attached", async () => {
+  runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state") })
+  const queuedJob: JobStatusResult = { jobId: "replayable", status: "queued", diagnostics: [], artifacts: [], createdAt: "2026-10-11T00:00:00.000Z", updatedAt: "2026-10-11T00:00:00.000Z", canCancel: true }
+  const detached = vi.spyOn(DetachedJobRunner.prototype, "start").mockResolvedValue(queuedJob)
+  await runtime.render.start({ target: { kind: "local", path: "document.underleaf" }, format: "typst", operationId: "replay-me" }, { attached: true })
+  expect(detached).toHaveBeenCalledOnce()
+  expect(detached.mock.calls[0]?.[2]).toBe("replay-me")
+})
+
 it("still resolves Chromium before queueing a render that contains a Mermaid diagram", async () => {
   const document = UNDERLEAF_DOCUMENT_SCHEMA.parse({ version: 2, schemaRevision: 2, id: "native", title: "Diagram", content: [
     { id: "diagram", type: "mermaid", source: "flowchart LR\n A --> B", children: [{ text: "" }] },

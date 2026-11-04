@@ -41,6 +41,7 @@ async function startRender(
   const requestedOutputPath = flagValue(args, "out")
   const outputPath = requestedOutputPath ? await resolveCliOutputPath(args, requestedOutputPath) : undefined
   const timeoutMs = numericFlag(args, "timeout-ms", 30 * 60_000, { min: 1000, max: 24 * 60 * 60_000 })
+  const waits = flagBoolean(args, "wait") || outputPath !== undefined
   const started = await runtime.render.start({
     target,
     ...(renderOperationId === undefined ? {} : { operationId: renderOperationId }),
@@ -50,9 +51,10 @@ async function startRender(
     ...(ppi === undefined ? {} : { ppi }),
   }, {
     signal,
+    attached: waits,
     onProgress: (progress) => writeProgress(`${progress.completed}/${progress.total}${progress.message ? ` ${progress.message}` : ""}\n`),
   })
-  if (!flagBoolean(args, "wait") && !outputPath) return started
+  if (!waits) return started
   const completed = await runtime.jobs.wait({ jobId: started.jobId, timeoutMs }, signal)
   if (completed.status !== "succeeded" || !outputPath) return completed
   const artifact = completed.artifacts[0]

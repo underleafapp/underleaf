@@ -270,11 +270,25 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
           const requestHash = await digest({ target: snapshot.target, documentId: snapshot.document.id, revision: snapshot.revision, format: input.format, options: input.options ?? {}, pages: input.pages, ppi: input.ppi, assets: assets.map(({ nodeId, assetId, mimeType, sha256 }) => ({ nodeId, assetId, mimeType, sha256 })) })
           await reserveDocxExport(auth, snapshot.target, operationId, requestHash, context?.signal)
         }
-        return detachedJobs.start({
-          kind: "render", root, directory, target: input.target, format: input.format, options: input.options,
+        const job = {
+          target: input.target, format: input.format, options: input.options,
           pages: input.pages ? [...input.pages] : undefined, ppi: input.ppi,
           fontDirectory: fonts, chromiumExecutablePath,
           document: snapshot.document, revision: snapshot.revision,
+        }
+        // An attached caller waits anyway, so skip the worker process and its polling.
+        // Operation IDs keep the detached path, which owns their replay and recovery.
+        if (context?.attached && input.operationId === undefined) {
+          const { runRenderJob } = await import("./jobs/render-job")
+          const started = await jobs.start(jobContext => runRenderJob({ ...job, assets }, {
+            ...jobContext,
+            onProgress: progress => { jobContext.onProgress?.(progress); context.onProgress?.(progress) },
+          }))
+          context.signal?.addEventListener("abort", () => { void jobs.cancel(started.jobId).catch(() => undefined) }, { once: true })
+          return started
+        }
+        return detachedJobs.start({
+          kind: "render", root, directory, ...job,
           assets: assets.map(asset => ({ ...asset, bytes: Buffer.from(asset.bytes).toString("base64") })),
         }, context?.signal, operationId)
       },

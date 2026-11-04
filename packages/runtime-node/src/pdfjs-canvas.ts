@@ -23,6 +23,7 @@ export interface PdfJsCanvas {
   height: number
   getContext(contextId: "2d"): PdfJsCanvasContext
   toBuffer(mimeType: "image/png"): Uint8Array
+  encode(format: "png"): Promise<Uint8Array>
 }
 
 interface PdfJsCanvasModule {
