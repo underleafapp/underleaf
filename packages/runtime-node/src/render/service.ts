@@ -29,7 +29,6 @@ import {
   parseRenderOptions,
   type PdfRenderOptions,
 } from "./options"
-import { rasterizePdfPages } from "./rasterize-pdf"
 
 const FONT_CATALOG_VERSION = `sha256:${createHash("sha256").update(JSON.stringify(FONT_CATALOG)).digest("hex")}`
 const EXPORT_ENGINE_VERSION = "underleaf-document-export/v2"
@@ -159,7 +158,8 @@ function compilerAssets(assets: readonly PreparedMediaAsset[], workspace: string
   }))
 }
 
-async function createZip(entries: readonly { path: string; bytes: Uint8Array }[]): Promise<Uint8Array> {
+/** PNG pages are already deflated, so recompressing them costs time and saves almost nothing. */
+async function createZip(entries: readonly { path: string; bytes: Uint8Array }[], compression: "DEFLATE" | "STORE" = "DEFLATE"): Promise<Uint8Array> {
   const zip = new JSZip()
   const deterministicTimestamp = new Date("2000-01-01T00:00:00.000Z")
   for (const entry of entries) {
@@ -167,8 +167,8 @@ async function createZip(entries: readonly { path: string; bytes: Uint8Array }[]
   }
   return zip.generateAsync({
     type: "uint8array",
-    compression: "DEFLATE",
-    compressionOptions: { level: 6 },
+    compression,
+    ...(compression === "DEFLATE" ? { compressionOptions: { level: 6 } } : {}),
     streamFiles: true,
   })
 }
@@ -292,6 +292,7 @@ async function generatePngArtifact(
   context?: OperationContext,
 ): Promise<GeneratedArtifact> {
   const pdf = await compileDocumentPdf(document, assets, options, fontDirectory, timeoutMs, context)
+  const { rasterizePdfPages } = await import("./rasterize-pdf")
   const rasterized = await rasterizePdfPages(pdf.bytes, request.pages, request.ppi, context)
   if (rasterized.pages.length === 1) {
     const page = rasterized.pages[0]
@@ -313,7 +314,7 @@ async function generatePngArtifact(
   return {
     fileName: `${filenameStem(document.title)}-pages.zip`,
     mimeType: "application/zip",
-    bytes: await createZip(pages),
+    bytes: await createZip(pages, "STORE"),
     pageCount: rasterized.pageCount,
     diagnostics: pdf.diagnostics,
     rendererVersion: `${EXPORT_ENGINE_VERSION}; ${TYPST_ENGINE_VERSION}; ${PDFJS_ENGINE_VERSION}`,

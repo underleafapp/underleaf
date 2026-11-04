@@ -238,6 +238,8 @@ export class JobManager {
       await new Promise<void>((resolve, reject) => {
         const abort = () => { clearTimeout(timer); options.signal?.removeEventListener("abort", abort); reject(new RuntimeError("CANCELLED", "Waiting for the job was cancelled. The job can still be checked by ID.")) }
         const timer = setTimeout(() => { options.signal?.removeEventListener("abort", abort); resolve() }, Math.min(100, deadline - Date.now()))
+        // A job running in this process wakes its waiter as soon as it settles.
+        this.tasks.get(id)?.then(() => { clearTimeout(timer); options.signal?.removeEventListener("abort", abort); resolve() }, () => undefined)
         options.signal?.addEventListener("abort", abort, { once: true })
         if (options.signal?.aborted) abort()
       })

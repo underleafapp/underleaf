@@ -1,4 +1,3 @@
-import { createCanvas, loadImage } from "@napi-rs/canvas"
 import { createHash } from "node:crypto"
 import type { DocumentAsset, OperationContext } from "@underleaf/application-core/render"
 import { getTargetWidth, qualityFromLevel } from "@underleaf/document-export/image-settings"
@@ -7,8 +6,11 @@ import { getContentArea } from "@underleaf/document-export/typst/settings"
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { RuntimeError } from "../errors"
 import { normalizeDocumentAssets, normalizeImageBytes } from "../assets/normalize"
-import { HeadlessMermaidRenderer } from "./mermaid"
-import { renderChartPng } from "./chart"
+import type { HeadlessMermaidRenderer } from "./mermaid"
+
+/** The native canvas is costly to load, so documents without images or charts never pay for it. */
+let nativeCanvas: Promise<typeof import("@napi-rs/canvas")> | undefined
+const canvasModule = () => nativeCanvas ??= import("@napi-rs/canvas")
 
 export interface PreparedMediaAsset {
   nodeId: string
@@ -146,6 +148,7 @@ function mimeForCanvas(mimeType: string): "image/png" | "image/jpeg" | "image/we
 
 async function cropImage(asset: PreparedMediaAsset, node: Record<string, unknown>): Promise<PreparedMediaAsset> {
   if (!validCrop(node.crop) || asset.mimeType === "image/svg+xml" || asset.mimeType === "image/gif") return asset
+  const { createCanvas, loadImage } = await canvasModule()
   const image = await loadImage(Buffer.from(asset.bytes))
   const crop = node.crop
   const x = Math.max(0, Math.min(1, crop.x))
@@ -186,6 +189,7 @@ async function compressImage(
   if (settings?.enabled !== true || asset.mimeType === "image/svg+xml" || asset.mimeType === "image/gif") return asset
 
   try {
+    const { createCanvas, loadImage } = await canvasModule()
     const image = await loadImage(Buffer.from(asset.bytes))
     const level = typeof settings.level === "number" && Number.isFinite(settings.level) ? settings.level : 70
     const displayWidth = typeof node.width === "number"
@@ -232,6 +236,7 @@ async function drawingAsset(nodeId: string, node: Record<string, unknown>): Prom
     const bytes = new TextEncoder().encode(svg)
     return { nodeId, assetId: safeAssetId(nodeId, hashBytes(bytes)), extension: "svg", mimeType: "image/svg+xml", bytes }
   }
+  const { createCanvas, loadImage } = await canvasModule()
   const canvas = createCanvas(DRAWING_WIDTH * SVG_RASTER_SCALE, DRAWING_HEIGHT * SVG_RASTER_SCALE)
   const context = canvas.getContext("2d")
   const image = await loadImage(Buffer.from(svg))
@@ -309,6 +314,7 @@ export async function prepareMediaAssets(options: PrepareMediaOptions): Promise<
     }
     if (node.type === "barchart") {
       if (!fontDirectory) throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The pinned font catalog is required to render charts.")
+      const { renderChartPng } = await import("./chart")
       const bytes = renderChartPng(node, fontDirectory, fontFamily)
       if (bytes) {
         byNodeId.set(nodeId, {

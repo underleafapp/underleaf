@@ -35,6 +35,7 @@ function canvas() {
     height: 1,
     getContext: vi.fn(() => context),
     toBuffer: vi.fn(() => Uint8Array.from([137, 80, 78, 71])),
+    encode: vi.fn(async () => Uint8Array.from([137, 80, 78, 71])),
   }
 }
 
@@ -50,6 +51,26 @@ describe("PDF page rasterization cancellation", () => {
     mocks.getDocument.mockReset()
     mocks.createCanvas.mockReset()
     mocks.createCanvas.mockImplementation(() => canvas())
+  })
+
+  it("keeps page order and progress while PNG encodes finish out of order", async () => {
+    const encodes = [deferred<Uint8Array>(), deferred<Uint8Array>(), deferred<Uint8Array>()]
+    const canvases = encodes.map(encode => ({ ...canvas(), encode: vi.fn(() => encode.promise) }))
+    canvases.forEach(item => mocks.createCanvas.mockReturnValueOnce(item))
+    const { pdf } = installPdf(async () => pageWith(() => ({ promise: Promise.resolve(), cancel: vi.fn() })))
+    pdf.numPages = 3
+    const progress: string[] = []
+
+    const result = rasterizePdfPages(new Uint8Array([1]), undefined, 72, { onProgress: update => progress.push(update.message ?? "") })
+    await vi.waitFor(() => expect(canvases[2]!.encode).toHaveBeenCalled())
+    encodes[2]!.resolve(Uint8Array.from([3]))
+    encodes[0]!.resolve(Uint8Array.from([1]))
+    encodes[1]!.resolve(Uint8Array.from([2]))
+
+    const rasterized = await result
+    expect(rasterized.pages.map(page => [page.pageNumber, page.bytes[0]])).toEqual([[1, 1], [2, 2], [3, 3]])
+    expect(progress).toEqual(["Rendered page 1", "Rendered page 2", "Rendered page 3"])
+    expect(canvases.every(item => item.width === 0 && item.height === 0)).toBe(true)
   })
 
   it("observes cancellation while a PDF page is being opened", async () => {

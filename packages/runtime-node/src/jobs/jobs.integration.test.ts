@@ -35,6 +35,22 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 }
 
 describe("detached job storage", () => {
+  it("wakes a waiter as soon as a job running in this process settles", async () => {
+    const directory = await makeDirectory()
+    const jobs = new JobManager(new FileJobStore(directory))
+    const release = deferred()
+    const started = await jobs.start(async () => { await release.promise; return { artifacts: [renderArtifact()], diagnostics: [] } })
+    const waiting = jobs.wait(started.jobId, { timeoutMs: 10_000 })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    const releasedAt = Date.now()
+    release.resolve()
+    const completed = await waiting
+    expect(completed.status).toBe("succeeded")
+    // The polling fallback sleeps for 100 ms; settling should wake the waiter well before that.
+    expect(Date.now() - releasedAt).toBeLessThan(90)
+    await jobs.close()
+  })
+
   it("persists artifact metadata and verifies the bytes on reconnect", async () => {
     const directory = await makeDirectory()
     const store = new FileJobStore(directory)

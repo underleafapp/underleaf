@@ -27,6 +27,20 @@ export interface PngPage {
   height: number
 }
 
+/** Bounds how many rendered canvases wait for the encoder at once. */
+const MAX_PENDING_ENCODES = 4
+
+async function encodePage(canvas: ReturnType<typeof pdfJsCanvas.createCanvas>, page: Omit<PngPage, "bytes">): Promise<PngPage> {
+  try {
+    return { ...page, bytes: Uint8Array.from(await canvas.encode("png")) }
+  } catch (error) {
+    throw new RuntimeError("RENDER_FAILED", `Could not encode PDF page ${page.pageNumber}.`, { cause: error })
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
+  }
+}
+
 export interface RasterizedPdf {
   pages: readonly PngPage[]
   pageCount: number
@@ -71,6 +85,7 @@ export async function rasterizePdfPages(
   const cancelDocument = () => { void destroyDocument().catch(() => undefined) }
   signal?.addEventListener("abort", cancelDocument, { once: true })
   if (signal?.aborted) cancelDocument()
+  const encoding: Promise<PngPage>[] = []
   try {
     try {
       pdf = await loadingTask.promise
@@ -83,6 +98,16 @@ export async function rasterizePdfPages(
     const result: PngPage[] = []
     let totalPixels = 0
     let totalBytes = 0
+    const collect = async (pending: Promise<PngPage>): Promise<void> => {
+      const page = await pending
+      totalBytes += page.bytes.byteLength
+      if (totalBytes > MAX_RENDERED_BYTES) {
+        throw new RuntimeError("INVALID_INPUT", "The requested PNG output exceeds 256 MiB. Select fewer pages or a lower PPI.")
+      }
+      result.push(page)
+      throwIfCancelled(signal)
+      context?.onProgress?.({ completed: result.length, total: pagesToRender.length, message: `Rendered page ${page.pageNumber}` })
+    }
 
     for (let index = 0; index < pagesToRender.length; index += 1) {
       throwIfCancelled(signal)
@@ -133,14 +158,10 @@ export async function rasterizePdfPages(
           signal?.removeEventListener("abort", cancelRender)
         }
 
-        const bytes = canvas.toBuffer("image/png")
-        totalBytes += bytes.byteLength
-        if (totalBytes > MAX_RENDERED_BYTES) {
-          throw new RuntimeError("INVALID_INPUT", "The requested PNG output exceeds 256 MiB. Select fewer pages or a lower PPI.")
-        }
-        result.push({ pageNumber, bytes: Uint8Array.from(bytes), width, height })
-        throwIfCancelled(signal)
-        context?.onProgress?.({ completed: index + 1, total: pagesToRender.length, message: `Rendered page ${pageNumber}` })
+        // Encode off the main thread while PDF.js draws the next pages; the encoder owns the canvas now.
+        encoding.push(encodePage(canvas, { pageNumber, width, height }))
+        canvas = undefined
+        if (encoding.length >= MAX_PENDING_ENCODES) await collect(encoding.shift()!)
       } finally {
         if (canvas) {
           canvas.width = 0
@@ -150,8 +171,11 @@ export async function rasterizePdfPages(
       }
     }
 
+    while (encoding.length > 0) await collect(encoding.shift()!)
     return { pages: result, pageCount: pdf.numPages }
   } finally {
+    // Pages still encoding after a failure release their canvases on their own.
+    for (const pending of encoding) pending.catch(() => undefined)
     signal?.removeEventListener("abort", cancelDocument)
     await destroyDocument().catch(() => undefined)
   }

@@ -1,7 +1,7 @@
 import { createRequire } from "node:module"
 import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { chromium, type Browser, type Page } from "playwright"
+import type { Browser, Page } from "playwright"
 import type { OperationContext } from "@underleaf/application-core/render"
 import { RuntimeError } from "../errors"
 
@@ -198,10 +198,10 @@ export class HeadlessMermaidRenderer {
 
   private getBrowser(): Promise<Browser> {
     if (!this.browserPromise) {
-      this.browserPromise = chromium.launch({
+      this.browserPromise = import("playwright").then(({ chromium }) => chromium.launch({
         headless: true,
         ...(this.options.executablePath ? { executablePath: this.options.executablePath } : {}),
-      }).catch((error: unknown) => {
+      })).catch((error: unknown) => {
         this.browserPromise = undefined
         throw new RuntimeError("CAPABILITY_UNAVAILABLE", "Headless Chromium is unavailable for Mermaid rendering.", { cause: error })
       })

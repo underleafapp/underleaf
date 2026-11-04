@@ -86,9 +86,17 @@ export interface RuntimeRenderRequest {
   ppi?: number
 }
 
+export interface RuntimeRenderContext extends OperationContext {
+  /**
+   * The caller waits for the job and outlives it, so the runtime may run it in
+   * this process instead of a detached worker. The job stays durable and cancellable.
+   */
+  attached?: boolean
+}
+
 export interface RuntimeRenderPort {
   /** Captures one document revision and starts a durable, cancellable rendering job. */
-  start(request: RuntimeRenderRequest, context?: OperationContext): Promise<JobStatusResult>
+  start(request: RuntimeRenderRequest, context?: RuntimeRenderContext): Promise<JobStatusResult>
 }
 
 export interface RuntimeJobPort {
