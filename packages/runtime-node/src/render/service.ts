@@ -65,6 +65,7 @@ export interface NodeRenderServiceOptions {
   compilerTimeoutMs?: number
   mermaidTimeoutMs?: number
   chromiumExecutablePath?: string
+  cacheDirectory?: string // Downloaded browsers and rendered diagrams; omit to cache nothing and never download.
 }
 
 export interface NodeRenderService extends RenderService {
@@ -375,10 +376,8 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
     }
     return fontDirectoryCheck
   }
-  const mermaid = new HeadlessMermaidRenderer({
-    ...(options.chromiumExecutablePath ? { executablePath: options.chromiumExecutablePath } : {}),
-    timeoutMs: mermaidTimeoutMs,
-  })
+  const cache = options.cacheDirectory ? { browsersDirectory: join(options.cacheDirectory, "browsers"), cacheDirectory: join(options.cacheDirectory, "mermaid") } : {}
+  const mermaid = new HeadlessMermaidRenderer({ ...(options.chromiumExecutablePath ? { executablePath: options.chromiumExecutablePath } : {}), ...cache, timeoutMs: mermaidTimeoutMs })
 
   return {
     async render(request: RenderRequest, context?: OperationContext): Promise<RenderResult> {

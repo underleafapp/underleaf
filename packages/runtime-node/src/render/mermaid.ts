@@ -1,9 +1,12 @@
 import { createRequire } from "node:module"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
+import path from "node:path"
 import type { Browser, Page } from "playwright"
 import type { OperationContext } from "@underleaf/application-core/render"
-import { RuntimeError } from "../errors"
+import { RuntimeError, hasErrorCode } from "../errors"
+import { writeAtomicFile } from "../files/io"
+import { launchMermaidBrowser } from "./mermaid-browser"
 
 export interface RenderedMermaid {
   bytes: Uint8Array
@@ -13,7 +16,15 @@ export interface RenderedMermaid {
 export interface HeadlessMermaidOptions {
   executablePath?: string
   timeoutMs?: number
+  /** Where a headless shell is downloaded when no browser is installed. */
+  browsersDirectory?: string
+  /** Rendered diagrams keyed by source, theme and Mermaid build; a hit needs no browser. */
+  cacheDirectory?: string
 }
+
+/** Bump when the rendering pipeline changes output for the same source and bundle. */
+const CACHE_VERSION = 1
+const CACHE_EXTENSIONS = { "image/svg+xml": "svg", "image/png": "png" } as const
 
 interface BrowserRenderResult {
   svg: string
@@ -86,6 +97,7 @@ function decodePngDataUrl(value: string): Uint8Array {
 export class HeadlessMermaidRenderer {
   private browserPromise: Promise<Browser> | undefined
   private bundlePromise: Promise<string> | undefined
+  private bundleHashPromise: Promise<string> | undefined
   private readonly timeoutMs: number
 
   constructor(private readonly options: HeadlessMermaidOptions = {}) {
@@ -98,8 +110,20 @@ export class HeadlessMermaidRenderer {
     if (context?.signal?.aborted) {
       throw new RuntimeError("CANCELLED", "Mermaid rendering was cancelled.", { cause: context.signal.reason })
     }
+    const cacheKey = this.options.cacheDirectory ? await this.cacheKey(diagram, themeName(theme)) : undefined
+    if (cacheKey) {
+      const cached = await this.readCache(cacheKey)
+      if (cached) return cached
+    }
+    const rendered = await this.renderInBrowser(diagram, theme, context)
+    // The cache only saves time, so a failed write never fails the render.
+    if (cacheKey) await this.writeCache(cacheKey, rendered).catch(() => undefined)
+    return rendered
+  }
+
+  private async renderInBrowser(diagram: string, theme: unknown, context?: OperationContext): Promise<RenderedMermaid> {
     const signal = context?.signal
-    const browser = await awaitWithAbort(this.getBrowser(), signal)
+    const browser = await awaitWithAbort(this.getBrowser(context), signal)
     const browserContext = await awaitWithAbort(
       browser.newContext({ serviceWorkers: "block" }),
       signal,
@@ -196,17 +220,38 @@ export class HeadlessMermaidRenderer {
     if (browser) await browser.close().catch(() => undefined)
   }
 
-  private getBrowser(): Promise<Browser> {
+  private getBrowser(context?: OperationContext): Promise<Browser> {
     if (!this.browserPromise) {
-      this.browserPromise = import("playwright").then(({ chromium }) => chromium.launch({
-        headless: true,
+      this.browserPromise = launchMermaidBrowser({
         ...(this.options.executablePath ? { executablePath: this.options.executablePath } : {}),
-      })).catch((error: unknown) => {
+        ...(this.options.browsersDirectory ? { browsersDirectory: this.options.browsersDirectory } : {}),
+      }, context).catch((error: unknown) => {
         this.browserPromise = undefined
+        if (error instanceof RuntimeError) throw error
         throw new RuntimeError("CAPABILITY_UNAVAILABLE", "Headless Chromium is unavailable for Mermaid rendering.", { cause: error })
       })
     }
     return this.browserPromise
+  }
+
+  private async cacheKey(diagram: string, theme: string): Promise<string> {
+    this.bundleHashPromise ??= this.getBundle().then(bundle => createHash("sha256").update(bundle).digest("hex"))
+    return createHash("sha256").update(JSON.stringify([CACHE_VERSION, await this.bundleHashPromise, theme, diagram])).digest("hex")
+  }
+
+  private async readCache(key: string): Promise<RenderedMermaid | undefined> {
+    for (const [mimeType, extension] of Object.entries(CACHE_EXTENSIONS) as [RenderedMermaid["mimeType"], string][]) {
+      try {
+        return { bytes: Uint8Array.from(await readFile(path.join(this.options.cacheDirectory!, `${key}.${extension}`))), mimeType }
+      } catch (error) {
+        if (!hasErrorCode(error, "ENOENT")) return undefined
+      }
+    }
+    return undefined
+  }
+
+  private async writeCache(key: string, rendered: RenderedMermaid): Promise<void> {
+    await writeAtomicFile(path.join(this.options.cacheDirectory!, `${key}.${CACHE_EXTENSIONS[rendered.mimeType]}`), rendered.bytes, { overwrite: true })
   }
 
   private getBundle(): Promise<string> {
