@@ -6,6 +6,7 @@ import { createRequestContext, type ApiContextData } from "../types/context"
 import type { ApiHonoEnv } from "../types/hono"
 
 function withTraceHeaders(response: Response, traceId: string, span: Span, durationMs: number): Response {
+  if (response.status === 101) return response
   const headers = new Headers(response.headers)
   headers.set("x-trace-id", traceId)
   headers.set("traceparent", formatTraceparent(traceId, span.spanId))

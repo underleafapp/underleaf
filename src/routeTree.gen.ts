@@ -21,6 +21,7 @@ import { Route as BlogRouteImport } from './routes/blog'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HelpIndexRouteImport } from './routes/help/index'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
+import { Route as LiveSessionIdRouteImport } from './routes/live.$sessionId'
 import { Route as HelpTopicRouteImport } from './routes/help.$topic'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as AuthDeviceRouteImport } from './routes/auth.device'
@@ -85,6 +86,11 @@ const BlogIndexRoute = BlogIndexRouteImport.update({
   path: '/',
   getParentRoute: () => BlogRoute,
 } as any)
+const LiveSessionIdRoute = LiveSessionIdRouteImport.update({
+  id: '/live/$sessionId',
+  path: '/live/$sessionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HelpTopicRoute = HelpTopicRouteImport.update({
   id: '/help/$topic',
   path: '/help/$topic',
@@ -115,6 +121,7 @@ export interface FileRoutesByFullPath {
   '/auth/device': typeof AuthDeviceRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
+  '/live/$sessionId': typeof LiveSessionIdRoute
   '/blog/': typeof BlogIndexRoute
   '/help/': typeof HelpIndexRoute
 }
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/auth/device': typeof AuthDeviceRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
+  '/live/$sessionId': typeof LiveSessionIdRoute
   '/blog': typeof BlogIndexRoute
   '/help': typeof HelpIndexRoute
 }
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   '/auth/device': typeof AuthDeviceRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
+  '/live/$sessionId': typeof LiveSessionIdRoute
   '/blog/': typeof BlogIndexRoute
   '/help/': typeof HelpIndexRoute
 }
@@ -168,6 +177,7 @@ export interface FileRouteTypes {
     | '/auth/device'
     | '/blog/$slug'
     | '/help/$topic'
+    | '/live/$sessionId'
     | '/blog/'
     | '/help/'
   fileRoutesByTo: FileRoutesByTo
@@ -184,6 +194,7 @@ export interface FileRouteTypes {
     | '/auth/device'
     | '/blog/$slug'
     | '/help/$topic'
+    | '/live/$sessionId'
     | '/blog'
     | '/help'
   id:
@@ -201,6 +212,7 @@ export interface FileRouteTypes {
     | '/auth/device'
     | '/blog/$slug'
     | '/help/$topic'
+    | '/live/$sessionId'
     | '/blog/'
     | '/help/'
   fileRoutesById: FileRoutesById
@@ -218,6 +230,7 @@ export interface RootRouteChildren {
   TrashRoute: typeof TrashRoute
   AuthDeviceRoute: typeof AuthDeviceRoute
   HelpTopicRoute: typeof HelpTopicRoute
+  LiveSessionIdRoute: typeof LiveSessionIdRoute
   HelpIndexRoute: typeof HelpIndexRoute
 }
 
@@ -307,6 +320,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BlogIndexRouteImport
       parentRoute: typeof BlogRoute
     }
+    '/live/$sessionId': {
+      id: '/live/$sessionId'
+      path: '/live/$sessionId'
+      fullPath: '/live/$sessionId'
+      preLoaderRoute: typeof LiveSessionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/help/$topic': {
       id: '/help/$topic'
       path: '/help/$topic'
@@ -356,6 +376,7 @@ const rootRouteChildren: RootRouteChildren = {
   TrashRoute: TrashRoute,
   AuthDeviceRoute: AuthDeviceRoute,
   HelpTopicRoute: HelpTopicRoute,
+  LiveSessionIdRoute: LiveSessionIdRoute,
   HelpIndexRoute: HelpIndexRoute,
 }
 export const routeTree = rootRouteImport

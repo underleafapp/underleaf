@@ -175,7 +175,7 @@ async function createZip(entries: readonly { path: string; bytes: Uint8Array }[]
 }
 
 function assertTargetMatchesDocument(request: RenderRequest, document: UnderleafDocument): void {
-  if ((request.target.kind === "cloud" || request.target.kind === "live") && request.target.documentId !== document.id) {
+  if (request.target.kind === "cloud" && request.target.documentId !== document.id) {
     throw new RuntimeError("WRONG_TARGET", "The captured document id does not match the selected target.")
   }
 }

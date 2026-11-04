@@ -165,13 +165,13 @@ function HelpTopicPage() {
             navigate({ to: "/help/$topic", params: { topic: guide.slug } })
           }}
           className={cn(
-            "group flex w-full items-center gap-3 px-5 py-3 rounded-lg transition-colors cursor-pointer text-left mac-sb-row",
+            "group flex w-full items-center gap-3 px-5 py-3 rounded-lg transition-colors cursor-pointer text-left",
             isActive
-              ? "bg-neutral-200/60 dark:bg-neutral-800/70 mac-sb-row-active"
+              ? "bg-neutral-200/60 dark:bg-neutral-800/70"
               : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
           )}
         >
-          {Icon && <Icon className={cn("size-4 shrink-0 mac-sb-icon", isActive ? "text-primary" : "text-muted-foreground")} />}
+          {Icon && <Icon className={cn("size-4 shrink-0", isActive ? "text-primary" : "text-muted-foreground")} />}
           <div className="flex-1 min-w-0">
             <p className={cn("text-sm truncate", isActive ? "font-semibold" : "font-medium")}>{guide.title}</p>
             <p className="text-xs text-muted-foreground/70 truncate">{guide.description}</p>
@@ -184,10 +184,10 @@ function HelpTopicPage() {
   const sectionsToRender = filteredSections ?? content.sections
 
   return (
-    <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
+    <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card">
       <div className="flex flex-1 min-h-0 relative">
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <aside className="hidden md:flex flex-col shrink-0 w-80 mac:w-[260px] bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
+          <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card">
             <AppSidebar onClose={() => setSheetOpen(false)}>
               {renderGuideNav()}
             </AppSidebar>
@@ -199,7 +199,7 @@ function HelpTopicPage() {
             </AppSidebar>
           </SheetContent>
 
-          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs mac:rounded-none mac:mb-0 mac:mr-0 mac:mt-0">
+          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs">
             <div className="flex items-center justify-between px-4 md:px-6 py-3 shrink-0 border-b border-border/50 min-h-14 gap-2">
               <div className="flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground min-w-0 flex-1">
                 <button
@@ -223,7 +223,7 @@ function HelpTopicPage() {
                     placeholder="Search guide..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search"
+                    className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                   />
                   {searchQuery && (
                     <button type="button"

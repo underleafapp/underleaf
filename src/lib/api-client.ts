@@ -1,5 +1,4 @@
 import { getApiUrl } from "@/lib/api-url"
-import { isDesktop } from "@/lib/desktop-env"
 import { AppError } from "@underleaf/contracts/errors"
 import {
   apiAckSchema,
@@ -71,7 +70,7 @@ export interface ApiRequestOptions extends RequestInit {
 }
 
 function defaultCredentials(): RequestCredentials {
-  return isDesktop() ? "include" : "same-origin"
+  return "same-origin"
 }
 
 async function decodeBody(response: Response): Promise<unknown> {
@@ -103,7 +102,7 @@ async function decodeBody(response: Response): Promise<unknown> {
 }
 
 function resolveUrl(path: string, relative: boolean): string {
-  if (relative && !isDesktop() && path.startsWith("/")) return path
+  if (relative && path.startsWith("/")) return path
   return getApiUrl(path)
 }
 

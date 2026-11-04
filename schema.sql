@@ -362,16 +362,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_uploads_dedupe_chat
   ON uploads (user_id, type, client_key)
   WHERE draft_id IS NULL;
 
-CREATE TABLE IF NOT EXISTS desktop_auth_codes (
-  code_hash TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL,
-  code_challenge TEXT NOT NULL,
-  expires_at INTEGER NOT NULL,
-  created_at INTEGER NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_desktop_auth_codes_expiry ON desktop_auth_codes(expires_at);
-
 -- Permanent identities and transactionally recorded immutable commits.
 CREATE TABLE IF NOT EXISTS draft_tombstones (
   id TEXT PRIMARY KEY,

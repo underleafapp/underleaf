@@ -8,8 +8,6 @@ import { cn } from "@/lib/utils"
 import { useAuth } from "@/lib/auth"
 import { useTheme } from "@/lib/theme-provider"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
-import { isDesktop } from "@/lib/desktop-env"
-import { desktop } from "@/lib/desktop-bridge"
 import { apiClient } from "@/lib/api-client"
 import { Analytics } from "@/lib/analytics"
 import { captureSentryException } from "@/lib/sentry"
@@ -32,12 +30,7 @@ export function AccountSection() {
     setLoading(plan)
     try {
       const url = await createCheckoutSession(plan)
-      if (isDesktop()) {
-        await desktop.openExternal(url)
-        setLoading(null)
-      } else {
-        window.location.href = url
-      }
+      window.location.href = url
     } catch (err) {
       toast.error("Failed to start checkout. Please try again.")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "settingsAccountUpgrade" })
@@ -49,12 +42,7 @@ export function AccountSection() {
     setLoading("portal")
     try {
       const url = await createPortalSession()
-      if (isDesktop()) {
-        await desktop.openExternal(url)
-        setLoading(null)
-      } else {
-        window.location.href = url
-      }
+      window.location.href = url
     } catch (err) {
       toast.error("Failed to open subscription management. Please try again.")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "settingsAccountPortal" })

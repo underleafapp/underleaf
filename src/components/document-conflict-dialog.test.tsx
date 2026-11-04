@@ -89,7 +89,7 @@ describe("DocumentConflictDialog", () => {
     const latestContent = [{ id: "latest-node", type: "p", children: [{ text: "latest local edit" }] }]
     const latestEditor = { children: latestContent } as unknown as PlateEditor
     useDocumentStore.setState({ title: "Latest title", globalRevision: 9 })
-    resolveConflictMock.mockResolvedValue({ type: "forked", document: { ...local, id: "draft-fork" }, version: 1, filePath: "/Documents/draft-fork.underleaf" })
+    resolveConflictMock.mockResolvedValue({ type: "forked", document: { ...local, id: "draft-fork" }, version: 1 })
     render(
       <DocumentConflictDialog
         editor={latestEditor}
@@ -102,7 +102,7 @@ describe("DocumentConflictDialog", () => {
     )
 
     fireEvent.click(screen.getByRole("button", { name: "Save local copy" }))
-    await waitFor(() => expect(onForkDraftIdChange).toHaveBeenCalledWith("/Documents/draft-fork.underleaf"))
+    await waitFor(() => expect(onForkDraftIdChange).toHaveBeenCalledWith("draft-fork"))
     expect(resolveConflictMock).toHaveBeenCalledWith(
       expect.objectContaining({
         local: expect.objectContaining({ title: "Latest title", content: latestContent }),

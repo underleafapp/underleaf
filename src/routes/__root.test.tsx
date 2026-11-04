@@ -14,7 +14,6 @@ vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ refreshUser: mockRefreshUser }),
 }))
 
-vi.mock("@/lib/desktop-env", () => ({ isDesktop: vi.fn(() => false), isMacOS: vi.fn(() => false) }))
 
 vi.mock("cuelume", () => ({ bind: vi.fn() }))
 

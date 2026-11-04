@@ -22,7 +22,7 @@ export function action<Schema extends z.ZodObject>(definition: ActionDefinition<
 
 /** Short, shared explanations for structured fields. Full detail lives in the guide resources. */
 const FIELD_HINTS: Readonly<Record<string, string>> = {
-  target: "{kind:'cloud',profile,documentId}|{kind:'local',path}|{kind:'live',connectionId,documentId}",
+  target: "{kind:'cloud',profile,documentId}|{kind:'local',path}",
   scope: "{kind:'cloud',profile}|{kind:'local',rootPath}",
   destination: "{kind:'cloud',profile}|{kind:'local',path}",
   localTarget: "{kind:'local',path}",
@@ -149,7 +149,7 @@ export function registerReadTool(server: McpServer, context: McpToolContext): vo
   const bucket = readBuckets.get(server)
   if (!bucket || Object.keys(bucket).length === 0) return
   registerActionTool(server, context, READ_TOOL_NAME,
-    "Read-only: never changes documents, settings or files. Discover capabilities, list and read documents, history, assets, templates, import reviews, jobs, sync and auth status. Mutations live in the other underleaf_* tools and need the revision returned by document_read.",
+    "Read-only: never changes documents, settings or files. Discover capabilities, list and read documents, history, assets, templates, import reviews, jobs and auth status. Mutations live in the other underleaf_* tools and need the revision returned by document_read.",
     bucket, { split: false })
   readBuckets.delete(server)
 }

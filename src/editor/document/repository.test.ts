@@ -53,21 +53,6 @@ describe("renameDraft", () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it("keeps a native file rename on the active document instead of creating a new file", async () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal("fetch", fetchMock)
-    useDocumentStore.setState({
-      id: "native-document-uuid",
-      filePath: "/Documents/report.underleaf",
-    })
-    registerDocumentSwitchFlush("native-document-uuid", async () => true)
-
-    await renameDraft("/Documents/report.underleaf", "Renamed native document")
-
-    expect(useDocumentStore.getState().title).toBe("Renamed native document")
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
   it("persists an inactive draft directly", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ ...document, _version: 7 }))

@@ -1,7 +1,5 @@
 import { safeMediaUrl, type MediaUrlPolicy } from "./media-policy"
 import { uploadWithRetry, type UploadOptions, type UploadResult } from "./upload-service"
-import { isDesktop } from "./desktop-env"
-import { blobDataUrl } from "./durable-document-assets"
 
 /** Durable asset returned by the single import/export asset boundary. */
 export interface Asset {
@@ -22,11 +20,6 @@ export interface AssetService {
  */
 export const assetService: AssetService = Object.freeze({
   upload: async (id: string, file: File, options: UploadOptions): Promise<UploadResult> => {
-    if (isDesktop() && options.type === "draft-image") {
-      const url = await blobDataUrl(file, options.signal)
-      options.onProgress?.(100)
-      return { url, contentType: file.type, key: id }
-    }
     return uploadWithRetry(id, file, options)
   },
   safeUrl: safeMediaUrl,

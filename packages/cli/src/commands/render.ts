@@ -1,4 +1,7 @@
+import path from "node:path"
+import { watch } from "node:fs"
 import { z } from "zod"
+import { createPreviewWriter, previewPathFor } from "@underleaf/runtime-node/render/preview-writer"
 import type { RenderFormat } from "@underleaf/application-core/render"
 import type { CliCommandHandler } from "../context"
 import { CliInputError, flagBoolean, flagValue, numericFlag, requiredFlag } from "../arguments"
@@ -8,7 +11,9 @@ const RENDER_FORMAT_SCHEMA = z.enum(["pdf", "png", "typst", "html", "markdown", 
 
 export const renderCommands: Readonly<Record<string, CliCommandHandler>> = {
   export: async ({ runtime, args, signal, io }) => startRender(runtime, args, signal, io.writeStderr.bind(io), "pdf"),
-  render: async ({ runtime, args, signal, io }) => startRender(runtime, args, signal, io.writeStderr.bind(io), "pdf"),
+  render: async ({ runtime, args, signal, io }) => flagBoolean(args, "watch")
+    ? watchRender(runtime, args, signal, io.writeStderr.bind(io))
+    : startRender(runtime, args, signal, io.writeStderr.bind(io), "pdf"),
   preview: async ({ runtime, args, signal, io }) => startRender(runtime, args, signal, io.writeStderr.bind(io), "png"),
   "jobs status": async ({ runtime, args, signal }) => runtime.jobs.status({ jobId: requiredFlag(args, "job-id") }, signal),
   "jobs cancel": async ({ runtime, args, signal }) => runtime.jobs.cancel({ jobId: requiredFlag(args, "job-id") }, signal),
@@ -61,6 +66,48 @@ async function startRender(
   if (!artifact) throw new CliInputError("The completed render job did not produce an artifact.")
   const written = await runtime.jobs.writeArtifact({ artifactId: artifact.id, destinationPath: outputPath, overwrite: flagBoolean(args, "overwrite") }, signal)
   return { job: completed, output: written }
+}
+
+/**
+ * Re-render a local document's PDF whenever the file changes, until
+ * interrupted. Agents start this in the background; PDF viewers reload the
+ * replaced file on their own.
+ */
+async function watchRender(
+  runtime: Parameters<CliCommandHandler>[0]["runtime"],
+  args: Parameters<CliCommandHandler>[0]["args"],
+  signal: AbortSignal | undefined,
+  writeProgress: (message: string) => void,
+) {
+  const target = parseDocumentTarget(args)
+  if (target.kind !== "local") throw new CliInputError("'--watch' needs a local file target.")
+  const requestedOutputPath = flagValue(args, "out")
+  const outputPath = requestedOutputPath ? await resolveCliOutputPath(args, requestedOutputPath) : previewPathFor(target.path)
+  const previews = createPreviewWriter(runtime, { debounceMs: 300, outputPath: () => outputPath })
+  const report = (state: { error?: string }) => writeProgress(state.error ? `Render failed: ${state.error}\n` : `Rendered ${outputPath}\n`)
+  report(await previews.renderNow(target.path))
+  let finish!: () => void
+  const stopped = new Promise<void>((resolve) => { finish = resolve })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const watcher = watch(path.dirname(target.path), (_event, name) => {
+    if (name && name.toString() !== path.basename(target.path)) return
+    clearTimeout(timer)
+    timer = setTimeout(() => { void previews.renderNow(target.path).then(report) }, 300)
+  })
+  const stop = () => finish()
+  process.once("SIGINT", stop)
+  process.once("SIGTERM", stop)
+  signal?.addEventListener("abort", stop, { once: true })
+  try {
+    await stopped
+  } finally {
+    clearTimeout(timer)
+    watcher.close()
+    previews.close()
+    process.off("SIGINT", stop)
+    process.off("SIGTERM", stop)
+  }
+  return { target, output: outputPath, watching: false }
 }
 
 function parsePages(value: string | undefined): readonly number[] | undefined {

@@ -24,7 +24,6 @@ const mocks = vi.hoisted(() => ({
   userIsNull: false,
   checkoutUrl: "https://checkout.example.com",
   locationHref: "",
-  desktopEnv: false,
 }))
 
 vi.mock("@tanstack/react-router", () => ({
@@ -74,10 +73,6 @@ vi.mock("@/lib/analytics", () => ({
   Analytics: { upgradeClicked: vi.fn() },
 }))
 
-vi.mock("@/lib/desktop-env", () => ({
-  isDesktop: () => mocks.desktopEnv,
-  isMacOS: () => false,
-}))
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
@@ -109,7 +104,6 @@ beforeEach(() => {
   mocks.user.avatar_url = null
   mocks.user.plan = "free"
   mocks.locationHref = ""
-  mocks.desktopEnv = false
 })
 
 afterEach(cleanup)
@@ -125,14 +119,6 @@ describe("AppSidebar", () => {
     expect(screen.getByRole("button", { name: /Templates/i })).toBeDefined()
   })
 
-  it("keeps the Documents nav item available on desktop", () => {
-    mocks.desktopEnv = true
-    renderSidebar()
-    expect(screen.getByRole("button", { name: /All Documents/i })).toBeDefined()
-    expect(screen.getByRole("link", { name: /Help Center/i })).toBeDefined()
-    expect(screen.getByRole("button", { name: /Profile/i })).toBeDefined()
-  })
-
   it("navigates when a nav item is clicked and closes the sidebar", () => {
     const { onClose } = renderSidebar()
     fireEvent.click(screen.getByRole("button", { name: /Profile/i }))
@@ -146,13 +132,6 @@ describe("AppSidebar", () => {
     renderSidebar()
     fireEvent.click(screen.getByRole("button", { name: /Profile/i }))
     expect(screen.getByRole("menuitem", { name: /Settings/i })).toBeDefined()
-  })
-
-  it("marks inactive rows without the native selection class", () => {
-    mocks.pathname = "/settings"
-    renderSidebar()
-    const btn = screen.getByRole("link", { name: /Privacy/i })
-    expect(btn.className).not.toContain("mac-sb-row-active")
   })
 
   it("marks help routes as active via prefix match", () => {
@@ -369,8 +348,8 @@ describe("AppSidebar", () => {
       </QueryClientProvider>,
     )
     await waitFor(() => {
-      const docItem = screen.getByText("Project Proposal").closest(".mac-sb-row")
-      expect(docItem?.className).toContain("mac-sb-row-active")
+      const docItem = screen.getByText("Project Proposal").closest(".group")
+      expect(docItem?.className).toContain("bg-neutral-200/80")
     })
   })
 

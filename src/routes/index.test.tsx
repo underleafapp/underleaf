@@ -14,14 +14,8 @@ vi.mock("@tanstack/react-router", () => ({
   lazyRouteComponent: (fn: any) => fn,
 }))
 
-const { mockIsDesktop, mockGetInitialAuthCheck } = vi.hoisted(() => ({
-  mockIsDesktop: vi.fn(() => false),
+const { mockGetInitialAuthCheck } = vi.hoisted(() => ({
   mockGetInitialAuthCheck: vi.fn(),
-}))
-
-vi.mock("@/lib/desktop-env", () => ({
-  isDesktop: mockIsDesktop,
-  isMacOS: vi.fn(() => false),
 }))
 
 vi.mock("@/lib/auth", () => ({
@@ -40,16 +34,7 @@ describe("landing route beforeLoad", () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    mockIsDesktop.mockReturnValue(false)
     mockGetInitialAuthCheck.mockResolvedValue(null)
-  })
-
-  it("redirects desktop users to the documents page", async () => {
-    mockIsDesktop.mockReturnValue(true)
-
-    await expect(load()).rejects.toBeUndefined()
-    expect(mockRedirect).toHaveBeenCalledWith({ to: "/home" })
-    expect(mockGetInitialAuthCheck).not.toHaveBeenCalled()
   })
 
   it("redirects authenticated users to the documents page", async () => {

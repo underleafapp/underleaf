@@ -9,8 +9,6 @@ export type DocumentConflictSource = "save" | "dialog" | "agent"
 export interface DocumentConflict {
   readonly kind: "document-conflict"
   readonly documentId: string
-  readonly filePath?: string
-  readonly remoteFileContent?: string
   readonly local: UnderleafDocument
   readonly localRevision?: number
   readonly expectedVersion?: number
@@ -23,8 +21,6 @@ export interface DocumentConflict {
 
 export interface CreateDocumentConflictInput {
   local: UnderleafDocument
-  filePath?: string | null
-  remoteFileContent?: string
   localRevision?: number
   expectedVersion?: number
   remote?: UnderleafDocument
@@ -56,8 +52,6 @@ export function createDocumentConflict(input: CreateDocumentConflictInput): Docu
   return Object.freeze({
     kind: "document-conflict" as const,
     documentId: input.local.id,
-    ...(input.filePath ? { filePath: input.filePath } : {}),
-    ...(input.remoteFileContent !== undefined ? { remoteFileContent: input.remoteFileContent } : {}),
     local: input.local,
     ...(input.localRevision !== undefined ? { localRevision: input.localRevision } : {}),
     ...(input.expectedVersion !== undefined ? { expectedVersion: input.expectedVersion } : {}),
@@ -70,9 +64,9 @@ export function createDocumentConflict(input: CreateDocumentConflictInput): Docu
 }
 
 export type DocumentConflictResolution =
-  | { type: "reloaded"; document: UnderleafDocument; version: number; filePath?: string }
-  | { type: "forked"; document: UnderleafDocument; version: number; filePath?: string }
-  | { type: "overwritten"; document: UnderleafDocument; version: number; filePath?: string }
+  | { type: "reloaded"; document: UnderleafDocument; version: number }
+  | { type: "forked"; document: UnderleafDocument; version: number }
+  | { type: "overwritten"; document: UnderleafDocument; version: number }
 
 export class DocumentConflictResolutionError extends Error {
   constructor(message: string, public readonly cause?: unknown) {
@@ -89,12 +83,12 @@ export async function resolveDocumentConflict(
 ): Promise<DocumentConflictResolution> {
   switch (command.type) {
     case "reload": {
-      if (!conflict.filePath && conflict.remote && conflict.remoteVersion !== undefined) {
-        return { type: "reloaded", document: conflict.remote, version: conflict.remoteVersion, ...(conflict.filePath ? { filePath: conflict.filePath } : {}) }
+      if (conflict.remote && conflict.remoteVersion !== undefined) {
+        return { type: "reloaded", document: conflict.remote, version: conflict.remoteVersion }
       }
-      const loaded = await repository.load(conflict.filePath ?? conflict.documentId)
+      const loaded = await repository.load(conflict.documentId)
       if (!loaded.ok) throw new DocumentConflictResolutionError("The remote document could not be loaded")
-      return { type: "reloaded", document: loaded.document, version: loaded.cloudVersion, filePath: loaded.filePath }
+      return { type: "reloaded", document: loaded.document, version: loaded.cloudVersion }
     }
     case "fork": {
       const id = crypto.randomUUID()
@@ -108,12 +102,9 @@ export async function resolveDocumentConflict(
         content: await embedOwnedDocumentAssets(cloneWithFreshIds(conflict.local.content)) as UnderleafDocument["content"],
       }
       const saved = await repository.save(forked)
-      return { type: "forked", document: forked, version: saved.version, filePath: saved.filePath }
+      return { type: "forked", document: forked, version: saved.version }
     }
     case "overwrite-if-current": {
-      if (conflict.filePath && conflict.remoteFileContent === undefined) {
-        throw new DocumentConflictResolutionError("Reload this file before choosing to overwrite it")
-      }
       if (!Number.isInteger(command.expectedVersion) || command.expectedVersion < 0) {
         throw new DocumentConflictResolutionError("Overwrite requires a valid current document version")
       }
@@ -123,10 +114,8 @@ export async function resolveDocumentConflict(
       const saved = await repository.save(conflict.local, {
         clientVersion: command.expectedVersion,
         getClientVersion: () => command.expectedVersion,
-        ...(conflict.filePath ? { filePath: conflict.filePath } : {}),
-        ...(conflict.remoteFileContent !== undefined ? { expectedContent: conflict.remoteFileContent } : {}),
       })
-      return { type: "overwritten", document: conflict.local, version: saved.version, filePath: saved.filePath }
+      return { type: "overwritten", document: conflict.local, version: saved.version }
     }
   }
 }

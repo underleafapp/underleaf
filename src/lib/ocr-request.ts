@@ -1,7 +1,6 @@
 import ky from "ky"
 import { z } from "zod"
 import { getApiUrl } from "@/lib/api-url"
-import { isDesktop } from "@/lib/desktop-env"
 
 const OCR_MAX_RETRIES = 2
 const OCR_BASE_DELAY_MS = 1_000
@@ -54,7 +53,7 @@ export async function postOcr<T>(
     const response = await ocrClient.post(getApiUrl("/api/ocr"), {
       body: formData,
       signal: options.signal,
-      credentials: isDesktop() ? "include" : "same-origin",
+      credentials: "same-origin",
     })
     const body: unknown = await response.json()
     const parsed = schema.safeParse(body)

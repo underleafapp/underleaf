@@ -96,7 +96,6 @@ function expectedRevisionMatches(target: DocumentTarget, expected: RevisionExpec
   switch (target.kind) {
     case "cloud": return current.serverVersion === expected.serverVersion && current.revision === expected.revision
     case "local": return current.fileDigest === expected.fileDigest
-    case "live": return current.revision === expected.revision
   }
 }
 
@@ -328,7 +327,8 @@ export function createDocumentOperationService(options: DocumentOperationService
       })
     }
     if (!current.writable) return withRequest("BUSY", "The selected document is currently locked for writing.", { retryable: true })
-    if (!expectedRevisionMatches(envelope.target, envelope.expectedRevision, { ...current, document: validatedDocument.data })) {
+    if (!expectedRevisionMatches(envelope.target, envelope.expectedRevision, { ...current, document: validatedDocument.data })
+      && !repository.acceptsExpectation?.(envelope.expectedRevision)) {
       return withRequest("STALE_REVISION", "The document changed since it was read. Read the latest revision and retry with a new operationId.", {
         recoveryAction: "Read the current document revision and submit a new operationId.",
         details: { currentRevision: current.revision, currentServerVersion: current.serverVersion },

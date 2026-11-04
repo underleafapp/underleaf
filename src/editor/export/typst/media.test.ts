@@ -31,7 +31,6 @@ if (!File.prototype.arrayBuffer) {
 }
 
 describe("resolvePlateMedia", () => {
-  const originalDesktop = window.underleafDesktop
   beforeEach(() => {
     vi.clearAllMocks()
     resetProcessedMediaCache()
@@ -41,12 +40,9 @@ describe("resolvePlateMedia", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
-    if (originalDesktop === undefined) delete window.underleafDesktop
-    else window.underleafDesktop = originalDesktop
   })
 
-  it("prepares uploaded desktop images from the API origin with session credentials", async () => {
-    window.underleafDesktop = {} as NonNullable<Window['underleafDesktop']>
+  it("prepares uploaded images from the API origin with session credentials", async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
       blob: async () => new Blob(["png"], { type: "image/png" }),
@@ -55,7 +51,7 @@ describe("resolvePlateMedia", () => {
     const result = await resolvePlateMedia([
       { id: 'dropped-image', type: 'img', url: '/api/uploads/dropped-image', children: [{ text: '' }] },
     ])
-    expect(fetchMock).toHaveBeenCalledWith('https://underleaf.xyz/api/uploads/dropped-image', expect.objectContaining({ credentials: 'include' }))
+    expect(fetchMock).toHaveBeenCalledWith(`${window.location.origin}/api/uploads/dropped-image`, expect.objectContaining({ credentials: 'same-origin' }))
     expect(result.assetManifest.diagnostics).toEqual([])
     expect(result.assetManifest.byNodeId.get('dropped-image')?.ext).toBe('png')
 

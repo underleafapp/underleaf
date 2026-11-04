@@ -5,16 +5,13 @@ import {
   OAuthIdentityService,
   OAuthStateStore,
   validateOAuthReturnTo,
-  issueDesktopAuthorizationCode,
   parseStoredOAuthState,
 } from "./oauth-services"
 
 describe("OAuth state service", () => {
-  it("parses only browser-bound state and keeps desktop fields optional", () => {
+  it("parses only browser-bound state", () => {
     expect(parseStoredOAuthState(JSON.stringify({ browserBinding: "browser-1" }))).toEqual({
       browserBinding: "browser-1",
-      desktopChallenge: null,
-      desktopState: null,
     })
     expect(parseStoredOAuthState("not-json")).toBeNull()
     expect(parseStoredOAuthState(JSON.stringify({ browserBinding: 1 }))).toBeNull()
@@ -97,12 +94,5 @@ describe("OAuth identity service", () => {
     const db = { prepare: vi.fn().mockReturnValue({ bind: vi.fn().mockReturnValue({ first, run }) }) } as unknown as D1Database
     await expect(new OAuthIdentityService(db).upsertGoogleUser(identity, 100, () => "ignored")).resolves.toEqual({ userId: "user-1", isNew: false })
     expect(db.prepare).toHaveBeenLastCalledWith(expect.stringContaining("deleted_at = NULL"))
-  })
-
-  it("persists desktop authorization code material through its narrow boundary", async () => {
-    const run = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
-    const db = { prepare: vi.fn().mockReturnValue({ bind: vi.fn().mockReturnValue({ run }) }) } as unknown as D1Database
-    await expect(issueDesktopAuthorizationCode(db, { userId: "u1", codeChallenge: "challenge", now: 100, createCode: () => "desktop-code" })).resolves.toBe("desktop-code")
-    expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO desktop_auth_codes"))
   })
 })

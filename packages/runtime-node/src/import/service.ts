@@ -108,7 +108,6 @@ function sameTarget(left: DocumentTarget, right: DocumentTarget): boolean {
   switch (left.kind) {
     case "cloud": return right.kind === "cloud" && left.profile === right.profile && left.documentId === right.documentId
     case "local": return right.kind === "local" && left.path === right.path
-    case "live": return right.kind === "live" && left.connectionId === right.connectionId && left.documentId === right.documentId
   }
 }
 

@@ -1,8 +1,6 @@
 import { deleteDrafts } from "@/editor/document/repository"
 import {
-  deleteLocalDocumentV2,
   saveDocumentV2,
-  saveLocalDocumentV2,
 } from "@/editor/document/storage"
 import { toIsoTimestamp, type UnderleafDocument } from "@/editor/document/schema"
 import {
@@ -52,20 +50,16 @@ export interface ImportPipelineOptions extends Pick<DocumentImportOptions, "loca
 }
 
 export interface ImportCommitOptions {
-  desktop: boolean
   insertPageBreaks?: boolean
   onProgress?: (progress: ImportPipelineProgress) => void
   draftId?: string
-  saveLocal?: typeof saveLocalDocumentV2
   saveRemote?: typeof saveDocumentV2
-  deleteLocal?: typeof deleteLocalDocumentV2
   deleteRemote?: typeof deleteDrafts
   materialize?: typeof materializeImportedPlateImages
 }
 
 export interface ImportCommitResult {
   draftId: string
-  filePath?: string
   version: number
   nodeCount: number
 }
@@ -121,7 +115,6 @@ export async function commitImportReview(
     createdAt: now,
     updatedAt: now,
   }
-  const saveLocal = options.saveLocal ?? saveLocalDocumentV2
   const saveRemote = options.saveRemote ?? saveDocumentV2
   const materialize = options.materialize ?? embedTransientDocumentAssets
 
@@ -129,10 +122,9 @@ export async function commitImportReview(
   try {
     const updatedContent = await materialize(content, draftId)
     const updated = { ...document, content: updatedContent as UnderleafDocument["content"], updatedAt: toIsoTimestamp() }
-    const saved = options.desktop ? await saveLocal(updated) : await saveRemote(updated)
-    const filePath = saved.filePath ?? draftId
+    const saved = await saveRemote(updated)
     options.onProgress?.({ source: pipeline.source, stage: "commit", completed: 1, total: 1 })
-    return { draftId: filePath, filePath: saved.filePath, version: saved.version, nodeCount: updatedContent.length }
+    return { draftId, version: saved.version, nodeCount: updatedContent.length }
   } finally {
     releaseImportPreviews(pipeline.review.result.items)
   }

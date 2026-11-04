@@ -33,7 +33,6 @@ describe("Document Concurrency & Race Condition Adversarial Tests", () => {
       globalRevision: 0,
       savedRevision: 0,
       saveStatus: "idle",
-      filePath: null,
       createdAt: "2026-08-25T10:00:00.000Z",
     })
   })

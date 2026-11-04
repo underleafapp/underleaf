@@ -9,7 +9,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  delete (window as any).underleafDesktop
 })
 
 describe("onboarding", () => {
@@ -110,19 +109,6 @@ describe("onboarding", () => {
       vi.stubGlobal("fetch", fetchMock)
       persistTourCompletion({ onboarding_completed_at: null })
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
-    })
-
-    it("uses the remote API and includes the Electron session cookie on desktop", async () => {
-      const fetchMock = vi.fn().mockResolvedValue({ ok: true })
-      vi.stubGlobal("fetch", fetchMock)
-      ;(window as any).underleafDesktop = {}
-
-      persistTourCompletion({ onboarding_completed_at: null })
-
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-        "https://underleaf.xyz/api/auth/onboarding-complete",
-        { method: "POST", credentials: "include" },
-      ))
     })
 
     it("handles server persistence failure gracefully", async () => {

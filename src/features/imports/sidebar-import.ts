@@ -1,6 +1,5 @@
 import {
   saveDocumentV2,
-  saveLocalDocumentV2,
 } from "@/editor/document/storage"
 import { toIsoTimestamp, type UnderleafDocument } from "@/editor/document/schema"
 import { importModelToPlateValue } from "@/lib/import-model-to-plate"
@@ -16,7 +15,6 @@ export async function importSidebarFile(file: File, options: ImportRegistryOptio
 
   if (imported.pipeline) {
     return (await commitImportReview(imported.pipeline, imported.result.items, {
-      desktop: options.desktop,
       insertPageBreaks: imported.metadata.insertPageBreaks,
     })).draftId
   }
@@ -40,8 +38,8 @@ export async function importSidebarFile(file: File, options: ImportRegistryOptio
   }
 
   try {
-    const saved = options.desktop ? await saveLocalDocumentV2(document) : await saveDocumentV2(document)
-    return saved.filePath ?? draftId
+    await saveDocumentV2(document)
+    return draftId
   } finally {
     releaseImportPreviews(source.items)
   }

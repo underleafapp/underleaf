@@ -42,16 +42,6 @@ describe("onRequestGet (me)", () => {
     expect(body.user).toBeNull()
   })
 
-  it("permits Electron's opaque origin to read a cookie-authenticated response", async () => {
-    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
-    const response = await onRequestGet(makeContext({
-      request: new Request("https://example.com/api/auth/me", { headers: { Origin: "null" } }),
-    }))
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("null")
-    expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true")
-    expect(response.headers.get("Cache-Control")).toContain("no-store")
-  })
-
   it("returns the signed-in user payload", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({
       user: createTestUser({ id: "u1", email: "test@example.com", name: "Test", whitelisted: 1 }),

@@ -156,75 +156,23 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
     const target = parseDocumentTarget(args)
     return runtime.history.restore({ target, snapshotId: requiredFlag(args, "snapshot-id"), expectedRevision: parseRevisionExpectation(args, target), operationId: operationId(args) }, actor, signal)
   },
-  "sync status": async ({ runtime, args, signal }) => runtime.sync.status({
-    localTarget: requireLocalTarget(flagValue(args, "local-target"), flagValue(args, "root")),
-    ...(flagValue(args, "cloud-target") ? { cloudTarget: requireCloudTarget(flagValue(args, "cloud-target") as string, flagValue(args, "profile")) } : {}),
+  push: async ({ runtime, args, signal }) => runtime.copies.toCloud({
+    localTarget: requireLocalTarget(requiredFlag(args, "local-target"), flagValue(args, "root")),
+    profile: profileFor(args),
+    operationId: operationId(args),
   }, signal),
-  "sync pull": async ({ runtime, args, signal }) => runtime.sync.pull({
+  pull: async ({ runtime, args, signal }) => runtime.copies.toFile({
     cloudTarget: requireCloudTarget(requiredFlag(args, "cloud-target"), flagValue(args, "profile")),
     destinationPath: requiredFlag(args, "out"),
-    operationId: operationId(args),
     overwrite: flagBoolean(args, "overwrite"),
   }, signal),
-  "sync push": async ({ runtime, args, signal }) => {
-    const localTarget = requireLocalTarget(requiredFlag(args, "local-target"), flagValue(args, "root"))
-    const cloudValue = flagValue(args, "cloud-target")
-    const createProfile = flagValue(args, "profile")
-    const create = flagBoolean(args, "create")
-    if (cloudValue && create) throw new CliInputError("Choose an existing cloud target or '--create', not both.")
-    if (create && ["expect-revision", "expect-version", "file-digest"].some((name) => args.flags.has(name))) {
-      throw new CliInputError("A newly created cloud target has no revision; remove '--expect-revision', '--expect-version', and '--file-digest'.")
-    }
-    if (cloudValue === undefined && (!create || createProfile === undefined)) throw new CliInputError("Choose an explicit '--cloud-target' or both '--create' and '--profile'.")
-    if (cloudValue !== undefined && createProfile !== undefined) throw new CliInputError("An existing cloud target already identifies its profile; remove '--profile'.")
-    const cloudTarget = cloudValue ? requireCloudTarget(cloudValue, createProfile) : undefined
-    const expectedLocalDigest = optionalSha256Flag(args, "expected-local-digest")
-    return runtime.sync.push({
-      localTarget,
-      ...(cloudTarget ? { cloudTarget, expectedRevision: parseRevisionExpectation(args, cloudTarget) } : { createAt: { profile: createProfile as string } }),
-      operationId: operationId(args),
-      ...(expectedLocalDigest ? { expectedLocalDigest } : {}),
-    }, signal)
-  },
-  "sync resolve": async ({ runtime, args, signal }) => {
-    const localTarget = requireLocalTarget(requiredFlag(args, "local-target"), flagValue(args, "root"))
-    const cloudTarget = requireCloudTarget(requiredFlag(args, "cloud-target"), flagValue(args, "profile"))
-    const resolution = requiredFlag(args, "resolution")
-    if (resolution !== "keep-local" && resolution !== "keep-cloud") throw new CliInputError("Resolution must be keep-local or keep-cloud.")
-    const expectedLocalDigest = requiredSha256Flag(args, "expected-local-digest")
-    const expectationFlags = ["expect-revision", "expect-version", "file-digest"]
-    if (resolution === "keep-cloud" && expectationFlags.some((name) => args.flags.has(name))) {
-      throw new CliInputError("Keeping the cloud copy needs '--expected-local-digest'; cloud revision flags are only used when keeping local.")
-    }
-    return runtime.sync.resolve({
-      localTarget,
-      cloudTarget,
-      resolution,
-      ...(resolution === "keep-local" ? { expectedRevision: parseRevisionExpectation(args, cloudTarget) } : {}),
-      expectedLocalDigest,
-      operationId: operationId(args),
-    }, signal)
-  },
-}
-
-function optionalSha256Flag(args: Parameters<CliCommandHandler>[0]["args"], name: string): string | undefined {
-  const value = flagValue(args, name)
-  if (value !== undefined && !/^[a-f0-9]{64}$/i.test(value)) throw new CliInputError(`Option '--${name}' must be a 64-character SHA-256 digest.`)
-  return value
-}
-
-function requiredSha256Flag(args: Parameters<CliCommandHandler>[0]["args"], name: string): string {
-  const value = optionalSha256Flag(args, name)
-  if (!value) throw new CliInputError(`Missing required option '--${name}'.`)
-  return value
 }
 
 function profileFor(args: Parameters<CliCommandHandler>[0]["args"]): string {
   return requiredFlag(args, "profile")
 }
 
-function requireLocalTarget(value: string | undefined, localRoot?: string): Extract<DocumentTarget, { kind: "local" }> {
-  if (!value) throw new CliInputError("Choose a local file with '--local-target file:<path>'.")
+function requireLocalTarget(value: string, localRoot?: string): Extract<DocumentTarget, { kind: "local" }> {
   const target = parseTargetString(value, undefined, localRoot)
   if (target.kind !== "local") throw new CliInputError("The selected target must be a local file.")
   return target

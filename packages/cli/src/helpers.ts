@@ -15,7 +15,7 @@ export function parseDocumentTarget(args: ParsedArguments): DocumentTarget {
 
 export function parseTargetString(value: string, profileOverride?: string, localRoot?: string): DocumentTarget {
   const separator = value.indexOf(":")
-  if (separator < 1) throw new CliInputError("Target must use cloud:<id>, file:<path>, or live:<connection>/<id>.")
+  if (separator < 1) throw new CliInputError("Target must use cloud:<id> or file:<path>.")
   const kind = value.slice(0, separator)
   const identity = value.slice(separator + 1)
 
@@ -38,11 +38,6 @@ export function parseTargetString(value: string, profileOverride?: string, local
     return { kind: "local", path: resolve(localRoot ?? process.cwd(), identity) }
   }
 
-  if (kind === "live") {
-    const split = identity.indexOf("/")
-    if (split <= 0 || split === identity.length - 1) throw new CliInputError("Live targets require live:<connection-id>/<document-id>.")
-    return { kind: "live", connectionId: identity.slice(0, split), documentId: identity.slice(split + 1) }
-  }
   throw new CliInputError(`Unsupported target kind '${kind}'.`)
 }
 

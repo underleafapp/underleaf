@@ -4,9 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { PlateEditor } from 'platejs/react'
 import type { Value } from 'platejs'
 
-const mocks = vi.hoisted(() => ({ save: vi.fn(), local: vi.fn(), load: vi.fn(), snapshot: vi.fn(), desktop: vi.fn(() => false) }))
-vi.mock('@/editor/document/storage', async (original) => ({ ...await original(), saveDocumentV2: mocks.save, saveLocalDocumentV2: mocks.local, loadDocumentV2: mocks.load, saveDocumentSnapshot: mocks.snapshot }))
-vi.mock('@/lib/desktop-env', () => ({ isDesktop: mocks.desktop }))
+const mocks = vi.hoisted(() => ({ save: vi.fn(), load: vi.fn(), snapshot: vi.fn() }))
+vi.mock('@/editor/document/storage', async (original) => ({ ...await original(), saveDocumentV2: mocks.save, loadDocumentV2: mocks.load, saveDocumentSnapshot: mocks.snapshot }))
 vi.mock('@/lib/report-error', () => ({ captureSentryExceptionDeferred: vi.fn() }))
 vi.mock('@/lib/analytics', () => ({ Analytics: { saveConflict: vi.fn() } }))
 
@@ -23,10 +22,8 @@ beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-02T00:00:00Z'))
   resetDocumentStore(); store.setState({ id: 'A', title: 'audit', isLoaded: true, createdAt: doc().createdAt, cloudVersion: 1, saveStatus: 'saved' })
   mocks.save.mockReset().mockResolvedValue({ version: 2 })
-  mocks.local.mockReset().mockResolvedValue({ version: 1, filePath: '/Documents/a.underleaf' })
   mocks.load.mockReset().mockImplementation(async (id: string) => ({ ok: true, document: doc(id), cloudVersion: 1 }))
   mocks.snapshot.mockReset().mockResolvedValue('snapshot')
-  mocks.desktop.mockReturnValue(false)
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
 })
 afterEach(() => { cleanup(); resetDocumentStore(); vi.useRealTimers() })
@@ -124,19 +121,6 @@ it('invalid live data fails the save barrier while preserving the editor value',
   act(() => store.getState().markSaved())
 })
 
-it('H08: StrictMode replay adopts initial native save acknowledgement', async () => {
-  resetDocumentStore(); mocks.desktop.mockReturnValue(true)
-  let finish!: (value: { version: number; filePath: string }) => void
-  mocks.local.mockReturnValueOnce(new Promise((r) => { finish = r }))
-  renderHook(() => { const initialContentRef = useRef<Value | null>(null); useDocumentLoader({ requestedId: 'new', creationRequested: true, initialContentRef }) }, { wrapper: StrictMode })
-  await act(async () => { await Promise.resolve(); await Promise.resolve() })
-  expect(mocks.local).toHaveBeenCalledTimes(1)
-  expect(store.getState().isLoaded).toBe(false)
-  await act(async () => { finish({ version: 1, filePath: '/Documents/a.underleaf' }); await Promise.resolve() })
-  expect(store.getState().filePath).toBe('/Documents/a.underleaf')
-  expect(store.getState().saveStatus).toBe('saved')
-})
-
 it('H09: a rejected document switch retains the mounted live content', async () => {
   resetDocumentStore()
   let choose!: (id: string) => void
@@ -166,17 +150,6 @@ it('H09: a rejected document switch retains the mounted live content', async () 
   act(() => store.getState().markSaved())
 })
 
-it('native unload uses the prompt fallback while IPC saving is pending', async () => {
-  mocks.desktop.mockReturnValue(true)
-  act(() => store.setState({ filePath: '/Documents/a.underleaf' }))
-  const h = renderHook(() => useDocumentAutosave(editor()))
-  act(() => h.result.current.onValueChange())
-  const event = new Event('beforeunload', { cancelable: true })
-  await act(async () => { window.dispatchEvent(event); await Promise.resolve() })
-  expect(event.defaultPrevented).toBe(true)
-  expect(mocks.local).toHaveBeenCalled()
-})
-
 it('a hung save cannot hold the departure barrier indefinitely', async () => {
   let finish!: (value: { version: number }) => void
   mocks.save.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
@@ -190,15 +163,15 @@ it('a hung save cannot hold the departure barrier indefinitely', async () => {
   await act(async () => { finish({ version: 2 }); await Promise.resolve() })
 })
 
-it('StrictMode creates an unrequested native document once and acknowledges it', async () => {
-  resetDocumentStore(); mocks.desktop.mockReturnValue(true)
-  let finish!: (value: { version: number; filePath: string }) => void
-  mocks.local.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+it('StrictMode creates an unrequested document once and acknowledges it', async () => {
+  resetDocumentStore()
+  let finish!: (value: { version: number }) => void
+  mocks.save.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
   renderHook(() => { const initialContentRef = useRef<Value | null>(null); useDocumentLoader({ creationRequested: true, initialContentRef }) }, { wrapper: StrictMode })
   await act(async () => { await Promise.resolve() })
-  expect(mocks.local).toHaveBeenCalledTimes(1)
-  await act(async () => { finish({ version: 1, filePath: '/Documents/a.underleaf' }); await Promise.resolve() })
-  expect(store.getState().filePath).toBe('/Documents/a.underleaf')
+  expect(mocks.save).toHaveBeenCalledTimes(1)
+  await act(async () => { finish({ version: 1 }); await Promise.resolve() })
+  expect(store.getState().cloudVersion).toBe(1)
   expect(store.getState().saveStatus).toBe('saved')
 })
 

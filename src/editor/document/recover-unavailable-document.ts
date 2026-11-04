@@ -30,7 +30,6 @@ export async function saveUnavailableDocumentCopy(documentId: string): Promise<U
   const capturedRevision = captured.globalRevision
   const conflict = createDocumentConflict({
     local,
-    filePath: captured.filePath,
     localRevision: capturedRevision,
     expectedVersion: captured.cloudVersion,
     source: "dialog",
@@ -49,7 +48,7 @@ export async function saveUnavailableDocumentCopy(documentId: string): Promise<U
   }
 
   return {
-    draftId: result.filePath ?? result.document.id,
+    draftId: result.document.id,
     capturedRevision,
     canNavigate,
   }

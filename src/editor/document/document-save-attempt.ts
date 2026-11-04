@@ -7,13 +7,11 @@ import type { UnderleafDocument } from "./schema"
 import {
   loadDocumentV2,
   saveDocumentV2,
-  saveLocalDocumentV2,
 } from "./storage"
 import { samePersistedDocument } from "./document-persistence-utils"
 
 export interface DocumentSaveResult {
   version: number
-  filePath?: string
 }
 
 export interface DocumentSavePorts {
@@ -21,10 +19,6 @@ export interface DocumentSavePorts {
     document: UnderleafDocument,
     options?: SaveDocumentV2Options,
   ) => Promise<DocumentSaveResult>
-  saveLocal: (
-    document: UnderleafDocument,
-    options?: { filePath?: string },
-  ) => Promise<DocumentSaveResult & { filePath: string }>
   load: (
     id: string,
     options?: LoadDocumentV2Options,
@@ -33,13 +27,11 @@ export interface DocumentSavePorts {
 
 const defaultPorts: DocumentSavePorts = {
   saveCloud: saveDocumentV2,
-  saveLocal: saveLocalDocumentV2,
   load: loadDocumentV2,
 }
 
 export interface DocumentSaveAttemptOptions {
   document: UnderleafDocument
-  filePath?: string | null
   clientVersion?: number
   getClientVersion?: () => number | undefined
   mutationId: string
@@ -50,7 +42,6 @@ export interface DocumentSaveAttemptOptions {
 export interface RemoteConflictSnapshot {
   document: UnderleafDocument
   version: number
-  fileContent?: string
 }
 
 /**
@@ -93,30 +84,13 @@ export async function saveDocumentWithConflictRecovery(
   options: DocumentSaveAttemptOptions,
   ports: DocumentSavePorts = defaultPorts,
 ): Promise<DocumentSaveResult & { reconciledConflict: boolean }> {
-  const { document, filePath, mutationId, keepalive } = options
+  const { document, mutationId, keepalive } = options
   const saveOptions: SaveDocumentV2Options = {
     clientVersion: options.clientVersion,
     getClientVersion: options.getClientVersion,
     mutationId,
     keepalive: keepalive === true,
     signal: options.signal,
-  }
-
-  if (filePath) {
-    try {
-      return {
-        ...(await ports.saveLocal(document, { filePath })),
-        reconciledConflict: false,
-      }
-    } catch (error) {
-      if (!isDocumentConflictError(error)) throw error
-      const loaded = await ports.load(filePath, { observe: false }).catch(() => null)
-      throw new DocumentSaveConflictError(
-        "This local document was modified by another writer.",
-        error,
-        loaded?.ok ? { document: loaded.document, version: loaded.cloudVersion, fileContent: loaded.fileContent } : undefined,
-      )
-    }
   }
 
   try {

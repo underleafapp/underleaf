@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-export const DOCUMENT_TARGET_KINDS = ["cloud", "local", "live"] as const
+export const DOCUMENT_TARGET_KINDS = ["cloud", "local"] as const
 export const DOCUMENT_TARGET_KIND_SCHEMA = z.enum(DOCUMENT_TARGET_KINDS)
 
 /** The explicitly selected authority for a document operation. */
@@ -13,11 +13,6 @@ export const DOCUMENT_TARGET_SCHEMA = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("local"),
     path: z.string().trim().min(1).max(4096).refine((path) => !path.includes("\0"), "Path must not contain a null byte"),
-  }).strict(),
-  z.object({
-    kind: z.literal("live"),
-    connectionId: z.string().trim().min(1).max(256),
-    documentId: z.string().trim().min(1).max(500),
   }).strict(),
 ])
 
@@ -45,9 +40,5 @@ export function validateTargetRevisionPair(
       return expected.fileDigest && expected.revision === undefined && expected.serverVersion === undefined
         ? null
         : "Local mutations require only the observed fileDigest"
-    case "live":
-      return expected.revision && expected.serverVersion === undefined && expected.fileDigest === undefined
-        ? null
-        : "Live mutations require only the selected editor revision"
   }
 }

@@ -5,9 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { CommandMenuProvider, useRegisterCommands } from "./command-menu"
 import type { ReactNode } from "react"
 
-const { mockTheme, mockDesktop } = vi.hoisted(() => ({
+const { mockTheme } = vi.hoisted(() => ({
   mockTheme: { current: "light", resolved: "light", setTheme: vi.fn() },
-  mockDesktop: { isDesktop: false },
 }))
 
 beforeAll(() => {
@@ -26,10 +25,6 @@ vi.mock("@/lib/theme-provider", () => ({
   ThemeProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   ThemeProviderContext: { Provider: ({ children }: { children: ReactNode }) => <>{children}</> },
   useTheme: () => ({ theme: mockTheme.current, setTheme: mockTheme.setTheme, resolvedTheme: mockTheme.resolved }),
-}))
-
-vi.mock("@/lib/desktop-env", () => ({
-  isDesktop: () => mockDesktop.isDesktop,
 }))
 
 describe("CommandMenu", () => {
@@ -64,7 +59,6 @@ describe("CommandMenu", () => {
   afterEach(() => {
     queryClient.clear()
     localStorage.removeItem("underleaf-command-menu-recent:v1")
-    mockDesktop.isDesktop = false
     cleanup()
   })
 
@@ -91,8 +85,7 @@ describe("CommandMenu", () => {
     })
   })
 
-  it("shows the Dashboard command on desktop", async () => {
-    mockDesktop.isDesktop = true
+  it("shows the Dashboard command", async () => {
     render(
       <TestWrapper>
         <div>Content</div>

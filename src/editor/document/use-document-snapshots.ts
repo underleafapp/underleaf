@@ -2,7 +2,7 @@ import { useCallback, useRef } from "react"
 
 import { logger } from "@/lib/client-logger"
 import { useDocumentStore } from "./store"
-import { getDocumentSnapshotKey, saveDocumentSnapshot } from "./storage"
+import { saveDocumentSnapshot } from "./storage"
 import type { UnderleafDocument } from "./schema"
 import { canonicalStringify, projectPersistedDocument } from "./persistence-semantics"
 
@@ -39,8 +39,7 @@ export function useDocumentSnapshots(): UseDocumentSnapshotsResult {
     const hash = snapshotHash(document)
     if (type === "auto_save" && hash === lastSnapshotHashRef.current) return
 
-    const state = useDocumentStore.getState()
-    const targetKey = getDocumentSnapshotKey(state.filePath, document.id)
+    const targetKey = document.id
     if (!targetKey) {
       logger.warn("[document] snapshot skipped: document has no persistence key", { type })
       return

@@ -10,7 +10,6 @@ import { ThemeShortcut } from "@/lib/theme-shortcut"
 import { installGlobalErrorHandlers } from "@/lib/report-error"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { staleReloadGuard } from "@/lib/stale-bundle-guard"
-import { isDesktop, isMacOS } from "@/lib/desktop-env"
 import { markNewSignupPending } from "@/lib/onboarding"
 import "./index.css"
 
@@ -26,13 +25,6 @@ function markShellPerformance(name: string): void {
 // the landing page. The editor consumes it after the onboarding tour ends.
 if (new URLSearchParams(window.location.search).has("is_new")) {
   markNewSignupPending()
-}
-
-if (isDesktop()) {
-  document.documentElement.classList.add("desktop")
-  if (isMacOS()) {
-    document.documentElement.classList.add("mac")
-  }
 }
 
 // Auto-reload on stale Vite bundle hashes after deployment.
@@ -108,7 +100,7 @@ declare module "@tanstack/react-router" {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <IconContext.Provider value={{ weight: isMacOS() ? "regular" : "duotone" }}>
+    <IconContext.Provider value={{ weight: "duotone" }}>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
           <RouterProvider router={router} />

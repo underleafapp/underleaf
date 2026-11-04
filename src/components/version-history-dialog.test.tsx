@@ -14,7 +14,6 @@ const { loadMock, restoreMock, toastMock } = vi.hoisted(() => ({
 }))
 
 vi.mock("@/editor/document/storage", () => ({
-  getDocumentSnapshotKey: (filePath: string | null, id: string | null) => filePath || id || "",
   loadDocumentSnapshots: loadMock,
 }))
 vi.mock("@/editor/document/restore-snapshot", async () => {

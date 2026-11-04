@@ -13,7 +13,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
-      include: ["src/**/*.{ts,tsx}", "functions/**/*.{ts,tsx}", "electron/**/*.{ts,tsx}"],
+      include: ["src/**/*.{ts,tsx}", "functions/**/*.{ts,tsx}"],
       exclude: [
         "src/**/*.test.{ts,tsx}",
         "src/**/*.d.ts",
@@ -21,7 +21,6 @@ export default defineConfig({
         "src/routeTree.gen.ts",
         "src/main.tsx",
         "src/index.css",
-        "electron/**/*.test.{ts,tsx}",
         "src/types/session.ts",
         "src/types/template.ts",
         "src/lib/templates/renderer.ts",
@@ -40,15 +39,6 @@ export default defineConfig({
         test: {
           name: "functions",
           include: ["functions/**/*.test.{ts,tsx}"],
-          environment: "node",
-          globals: true,
-        },
-      },
-      {
-        resolve: { alias },
-        test: {
-          name: "electron",
-          include: ["electron/**/*.test.{ts,tsx}"],
           environment: "node",
           globals: true,
         },

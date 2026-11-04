@@ -175,26 +175,6 @@ describe("onRequestGet", () => {
     expect(response.headers.get("Location")).toBe("https://underleaf.xyz/auth/device?code=ABCD-EFGH")
   })
 
-  it("hands desktop OAuth back as a one-time code and never creates a browser session", async () => {
-    const challenge = "a".repeat(43)
-    const desktopState = "b".repeat(43)
-    kv.get.mockResolvedValueOnce(JSON.stringify({ browserBinding: "browser-binding", desktopChallenge: challenge, desktopState }))
-    vi.mocked(fetch)
-      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ access_token: "tok_123" }) } as any)
-      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ id: "google_desktop", email: "desktop@example.com", name: "Desktop", picture: "" }) } as any)
-    const db = makeMockDb(null)
-
-    const response = await onRequestGet(makeContext({ env: { ...makeContext().env, DB: db } }))
-
-    expect(response.status).toBe(302)
-    const handoff = new URL(response.headers.get("Location") ?? "")
-    expect(handoff.protocol).toBe("underleaf:")
-    expect(handoff.searchParams.get("state")).toBe(desktopState)
-    expect(handoff.searchParams.get("code")).toMatch(/^[A-Za-z0-9_-]{43}$/)
-    expect(auth.createSession).not.toHaveBeenCalled()
-    expect(findDbCall(db, "INSERT INTO desktop_auth_codes")).toBeDefined()
-  })
-
   it("does not exchange an OAuth code when the single-use state cannot be consumed", async () => {
     kv.delete.mockRejectedValueOnce(new Error("KV unavailable"))
 

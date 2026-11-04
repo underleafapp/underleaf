@@ -27,12 +27,12 @@ import { AssetService } from "./assets/service"
 import { captureDocumentAssets } from "./assets/capture"
 import { TemplateService } from "./templates/service"
 import { HistoryService } from "./history/service"
-import { SyncService } from "./sync/service"
+import { DocumentCopyService } from "./copy/service"
+import { openFileSession } from "./live/file-session"
 import { FileImportReviewStore } from "./import/review-store"
 import { createImportCommit } from "./import/commit"
 import { FileJobStore, JobManager } from "./jobs/store"
 import { DetachedJobRunner } from "./jobs/detached"
-import { readBinding } from "./sync/journal"
 import { validateImportSource } from "./import/source"
 import { createDiscovery } from "./discovery"
 import { AccountService } from "./account/service"
@@ -233,19 +233,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     return status.user.id
   }
   const captureAssets = async (document: import("@underleaf/document-core/schema").UnderleafDocument, target: import("@underleaf/contracts/agent/targets").DocumentTarget, signal?: AbortSignal) => {
-    let ownedAssetProfile: string | undefined
-    if (target.kind === "local") {
-      const file = await resolveProjectPath(root, target.path)
-      const binding = await readBinding(file)
-      if (binding) {
-        const status = await auth.status(binding.cloudTarget.profile)
-        if (status.connected && status.user?.id !== binding.principalId) throw new RuntimeError("FORBIDDEN", "The document's cloud images belong to a different connected account.")
-        const profile = await auth.profiles.get(binding.cloudTarget.profile)
-        if (profile.apiUrl !== binding.apiOrigin) throw new RuntimeError("FORBIDDEN", "The document's cloud images belong to a different server.")
-        ownedAssetProfile = binding.cloudTarget.profile
-      }
-    }
-    return captureDocumentAssets(document, target, { root, auth, signal, ownedAssetProfile })
+    return captureDocumentAssets(document, target, { root, auth, signal })
   }
   const importService = () => importer ??= (async () => (await import("./import/service")).createNodeImportService({
     reviews: new FileImportReviewStore(directory), commit: createImportCommit(operations, lifecycle, localLifecycle, actor), principalId,
@@ -339,7 +327,9 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     assets: new AssetService(root, repository, operations, auth),
     templates: new TemplateService(auth, operations),
     history: new HistoryService(root, repository, operations, auth),
-    sync: new SyncService(root, cloud), account: new AccountService(auth),
+    copies: new DocumentCopyService(root, cloud),
+    live: { openFile: (request, signal) => openFileSession({ root, auth, profile: request.profile, target: request.target, ...(signal ? { signal } : {}) }) },
+    account: new AccountService(auth),
     async close() { await jobs.close(); if (importer) await (await importer).close(); },
   }
 }

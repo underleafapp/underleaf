@@ -12,8 +12,8 @@ vi.mock("../utils/rate-limit", () => ({
 }))
 
 vi.mock("../utils/cors", () => ({
-  getCorsHeaders: vi.fn((origin?: string | null) => origin === "null"
-    ? { "Access-Control-Allow-Origin": "null", "Access-Control-Allow-Credentials": "true" }
+  getCorsHeaders: vi.fn((origin?: string | null) => origin === "https://underleaf.xyz"
+    ? { "Access-Control-Allow-Origin": "https://underleaf.xyz", "Access-Control-Allow-Credentials": "true" }
     : { "Access-Control-Allow-Origin": "*" }),
   json: vi.fn((data: unknown, status = 200, headers?: Record<string, string>) => {
     return new Response(JSON.stringify(data), {
@@ -62,11 +62,11 @@ describe("signout onRequestPost", () => {
   })
 
   it("uses the same credentialed CORS policy for signout and its preflight", async () => {
-    const res = await onRequestPost(makeContext("null"))
-    const preflight = await onRequestOptions(makeContext("null"))
+    const res = await onRequestPost(makeContext("https://underleaf.xyz"))
+    const preflight = await onRequestOptions(makeContext("https://underleaf.xyz"))
     expect(res.headers.get("Access-Control-Allow-Credentials")).toBe("true")
     expect(preflight.headers.get("Access-Control-Allow-Credentials")).toBe("true")
-    expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe("null")
+    expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe("https://underleaf.xyz")
   })
 
   it("does not delete a session when no session cookie is present", async () => {

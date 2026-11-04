@@ -18,7 +18,6 @@ import { embedOwnedDocumentAssets } from "@/lib/durable-document-assets"
 export type { DraftMeta, DraftMetaListOptions, DraftMetadataPatch, DocumentRepository } from "./document-storage-types"
 export { DRAFT_META_SCHEMA, deriveDraftPreviewText, draftMetaFromDocument, mapDraftMeta } from "./draft-meta"
 export { CloudDocumentRepository } from "./cloud-document-repository"
-export { ElectronFileDocumentRepository } from "./electron-file-document-repository"
 export { getDocumentRepository } from "./storage"
 export {
   createDocumentConflict,
@@ -67,11 +66,8 @@ export async function renameDraft(id: string, title: string): Promise<void> {
   const cleanTitle = title.slice(0, 500)
   const activeStore = (await import("./store")).useDocumentStore
   const activeState = activeStore.getState()
-  // Desktop documents retain their immutable document id inside the file,
-  // while sidebar/navigation ids are the native file path. Treat either as
-  // the active document so a rename is persisted by the live autosave with
-  // its known filePath rather than creating a second file from the UUID.
-  if ((activeState.id === id || activeState.filePath === id) && hasDocumentPersistenceOwner(activeState.id)) {
+  // A rename of the open document is persisted by its live autosave.
+  if (activeState.id === id && hasDocumentPersistenceOwner(activeState.id)) {
     activeState.setTitle(cleanTitle)
     // The live Plate value belongs to useDocumentAutosave. A repository
     // mutation only has a separately loaded copy, so the normal full-document
@@ -88,7 +84,6 @@ export async function renameDraft(id: string, title: string): Promise<void> {
       updatedAt: new Date().toISOString(),
     }, {
       clientVersion: current.cloudVersion,
-      ...(current.filePath ? { filePath: current.filePath } : {}),
     })
   } catch (error) {
     throw new DocumentRepositoryError("Failed to rename document", error)
@@ -99,13 +94,13 @@ export async function duplicateDraft(id: string, options: { signal?: AbortSignal
   const assertActive = () => { if (options.signal?.aborted) throw new DOMException("Document duplication cancelled.", "AbortError") }
   assertActive()
   const active = (await import("./store")).useDocumentStore.getState()
-  if ((active.id === id || active.filePath === id) && hasDocumentPersistenceOwner(active.id)
+  if (active.id === id && hasDocumentPersistenceOwner(active.id)
     && !(await flushDocumentBeforeSwitch(active.id))) throw new DocumentRepositoryError("Save this document before duplicating it")
   const repository = getDocumentRepository()
   assertActive()
   // Capture the acknowledged live owner directly; a replica read immediately
   // after its save can still return the preceding version.
-  const captured = (active.id === id || active.filePath === id) ? captureActiveDocument(active.id) : null
+  const captured = active.id === id ? captureActiveDocument(active.id) : null
   const current = captured ? { document: captured } : await loadForMutation(repository, id, options.signal)
   assertActive()
   const newId = crypto.randomUUID()
@@ -119,8 +114,9 @@ export async function duplicateDraft(id: string, options: { signal?: AbortSignal
     updatedAt: now,
   }
   assertActive()
-  const saved = options.signal ? await repository.save(duplicate, { signal: options.signal }) : await repository.save(duplicate)
-  return saved.filePath ?? newId
+  if (options.signal) await repository.save(duplicate, { signal: options.signal })
+  else await repository.save(duplicate)
+  return newId
 }
 
 export async function deleteDraft(id: string): Promise<void> {

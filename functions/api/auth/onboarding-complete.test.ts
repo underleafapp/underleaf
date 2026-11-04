@@ -90,11 +90,11 @@ describe("onRequestPost (onboarding-complete)", () => {
   })
 
   it("answers OPTIONS with CORS headers", async () => {
-    const context = makeContext({ request: new Request("https://example.com/api/auth/onboarding-complete", { method: "OPTIONS", headers: { Origin: "null" } }) })
+    const context = makeContext({ request: new Request("https://example.com/api/auth/onboarding-complete", { method: "OPTIONS", headers: { Origin: "https://underleaf.xyz" } }) })
     const response = await onRequestOptions(context)
     expect(response.status).toBe(200)
     expect(response.headers.get("Access-Control-Allow-Methods")).toContain("POST")
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("null")
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://underleaf.xyz")
     expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true")
   })
 })

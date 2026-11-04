@@ -30,7 +30,7 @@ describe('runtime-neutral document contract', () => {
   it('has no imports from browser, Worker, or editor implementation layers', () => {
     const source = readFileSync(resolve(import.meta.dirname, 'schema.ts'), 'utf8');
 
-    expect(source).not.toMatch(/(?:@\/|\.\.\/)+(?:components|routes|hooks|editor|lib|functions|electron)/);
+    expect(source).not.toMatch(/(?:@\/|\.\.\/)+(?:components|routes|hooks|editor|lib|functions)/);
     expect(source).not.toContain('platejs');
   });
 });

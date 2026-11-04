@@ -61,10 +61,7 @@ function defaultIO(): CliIO {
 }
 
 function commandName(parsed: ParsedArguments): string {
-  const command = parsed.command.join(" ")
-  if (command === "pull") return "sync pull"
-  if (command === "push") return "sync push"
-  return command
+  return parsed.command.join(" ")
 }
 
 function errorShape(error: unknown): { code: AgentErrorCode; message: string; retryable: boolean; recoveryAction?: string; details?: Record<string, unknown> } {
@@ -157,7 +154,7 @@ async function runMcp(args: ParsedArguments, signal?: AbortSignal): Promise<void
   const rootPath = flagValue(args, "root") ?? process.cwd()
   const stateDirectory = flagValue(args, "state-directory")
   const { runMcpServer } = await import("@underleaf/mcp-server/server")
-  await runMcpServer({ projectRoot: rootPath, ...(stateDirectory ? { stateDirectory } : {}), live: flagBoolean(args, "live"), ...(signal ? { signal } : {}) })
+  await runMcpServer({ projectRoot: rootPath, ...(stateDirectory ? { stateDirectory } : {}), ...(signal ? { signal } : {}) })
 }
 
 /** Run one CLI command without taking ownership of process exit. */

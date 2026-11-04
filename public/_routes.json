@@ -1,8 +1,7 @@
 {
   "version": 1,
   "include": [
-    "/api/*",
-    "/updates/*"
+    "/api/*"
   ],
   "exclude": []
 }

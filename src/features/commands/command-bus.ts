@@ -1,8 +1,8 @@
 /**
  * Platform-neutral command registration and dispatch.
  *
- * Inputs such as keyboard shortcuts, Electron menu events, and the command
- * palette all resolve to this same bus. The bus deliberately knows nothing
+ * Inputs such as keyboard shortcuts and the command palette all resolve to
+ * this same bus. The bus deliberately knows nothing
  * about React, DOM events, or document/editor implementations.
  */
 

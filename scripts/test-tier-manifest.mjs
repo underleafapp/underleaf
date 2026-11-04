@@ -7,7 +7,7 @@ import path from "node:path"
  * starts, and so a new naming convention cannot silently fall back to the
  * broad unit project.
  */
-export const TEST_TIERS = ["unit", "contract", "adversarial", "pipeline", "electron", "integration"]
+export const TEST_TIERS = ["unit", "contract", "adversarial", "pipeline", "integration"]
 
 export const PIPELINE_FILES = new Set([
   "src/editor/export/markdown.test.ts",
@@ -35,7 +35,7 @@ async function walk(directory) {
 
 /** Return repository-relative test files from the supported production roots. */
 export async function discoverTests(root = process.cwd()) {
-  const roots = ["src", "functions", "electron", "packages"]
+  const roots = ["src", "functions", "packages"]
   const files = (await Promise.all(roots.map((directory) => walk(path.join(root, directory))))).flat()
   return files.map((file) => path.relative(root, file).split(path.sep).join("/")).sort()
 }
@@ -46,7 +46,6 @@ export async function discoverTests(root = process.cwd()) {
  */
 export function classifyTestPath(file) {
   const normalized = file.split(path.sep).join("/")
-  if (normalized.startsWith("electron/")) return "electron"
   if (SPECIAL_FILE_RE.test(normalized)) return "adversarial"
   if (normalized.includes("/integration/") || /[-.]integration\.test\./.test(normalized)) return "integration"
   if (PIPELINE_FILES.has(normalized)) return "pipeline"

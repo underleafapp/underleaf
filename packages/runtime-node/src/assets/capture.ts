@@ -6,7 +6,6 @@ import { AuthService } from "../auth/service"
 import { readBoundedFile, fileDigest } from "../files/io"
 import { resolveProjectPath } from "../files/paths"
 import { RuntimeError, checkAbort } from "../errors"
-import { readCachedAssets } from "./cache"
 import { downloadPublicImage } from "./public-download"
 
 interface ImageReference { nodeId: string; url: string }
@@ -61,20 +60,17 @@ async function responseBytes(response: Response, signal?: AbortSignal): Promise<
 
 
 /** Freeze image bytes before rendering so a changing URL cannot alter a captured revision. */
-export async function captureDocumentAssets(document: UnderleafDocument, target: DocumentTarget, options: { root: string; auth: AuthService; fetch?: typeof fetch; signal?: AbortSignal; ownedAssetProfile?: string }): Promise<DocumentAsset[]> {
+export async function captureDocumentAssets(document: UnderleafDocument, target: DocumentTarget, options: { root: string; auth: AuthService; fetch?: typeof fetch; signal?: AbortSignal }): Promise<DocumentAsset[]> {
   const assets: DocumentAsset[] = []
   const fetchPort = options.fetch ?? fetch
   const refs = documentImageReferences(document)
   const localFile = target.kind === "local" ? await resolveProjectPath(options.root, target.path) : undefined
-  const cached = localFile ? await readCachedAssets(options.root, localFile, document, options.signal) : new Map<string, DocumentAsset>()
   if (refs.length > 100) throw new RuntimeError("INVALID_INPUT", "A render supports at most 100 image assets.")
   let total = 0
   for (const ref of refs) {
     checkAbort(options.signal)
     let data: { bytes: Uint8Array; mimeType: string }
-    const cachedAsset = cached.get(ref.nodeId)
-    if (cachedAsset) data = cachedAsset
-    else if (ref.url.startsWith("data:")) data = dataImage(ref.url)
+    if (ref.url.startsWith("data:")) data = dataImage(ref.url)
     else if (target.kind === "local" && !/^[a-z][a-z0-9+.-]*:|^\/\/|^\/api\//i.test(ref.url)) {
       const file = await resolveProjectPath(options.root, path.resolve(path.dirname(localFile ?? options.root), ref.url))
       const extension = file.split(".").pop()?.toLowerCase()
@@ -95,7 +91,7 @@ export async function captureDocumentAssets(document: UnderleafDocument, target:
       if (!mime) throw new RuntimeError("ASSET_MISSING", "A local image has an unsupported file extension.")
       data = { bytes: await readBoundedFile(file, MAX_ASSET_BYTES, options.signal), mimeType: mime }
     } else {
-      const profile = target.kind === "cloud" ? target.profile : options.ownedAssetProfile
+      const profile = target.kind === "cloud" ? target.profile : undefined
       const connection = profile ? await options.auth.access(profile, options.signal) : undefined
       let url = new URL(ref.url, connection?.profile.apiUrl)
       let response: Response | undefined

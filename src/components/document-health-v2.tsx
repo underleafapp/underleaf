@@ -32,10 +32,16 @@ export function DocumentHealthV2({
   const compileError = useCompileStore((state) => state.error)
   const diagnostics = useCompileStore((state) => state.compileDiagnostics)
   const isCompiling = useCompileStore((state) => state.isCompiling)
+  const liveMode = useDocumentStore((state) => state.liveMode)
+  const live = useDocumentStore((state) => state.live)
   const issues = useMemo(() => {
     const next: Array<{ title: string; detail: string; tone: 'error' | 'warning' | 'progress' }> = []
     if (!online) next.push({ title: 'Working offline', detail: 'Changes remain local until the connection returns.', tone: 'warning' })
-    if (saveStatus === 'conflict') next.push({ title: 'Save conflict', detail: 'The server has a newer version. Review the recovery options.', tone: 'error' })
+    if (live.sessionId && live.disk === 'disconnected') next.push({ title: 'Not saving to disk', detail: 'The file bridge is disconnected. Edits continue here and are written when it reconnects.', tone: 'warning' })
+    if (liveMode === 'live') {
+      if (live.message === 'disconnected') next.push({ title: 'Reconnecting', detail: 'Your edits are kept here and merge when the connection returns.', tone: 'warning' })
+      else if (saveStatus === 'error') next.push({ title: 'Live save problem', detail: live.message ?? 'The document could not be saved.', tone: 'error' })
+    } else if (saveStatus === 'conflict') next.push({ title: 'Save conflict', detail: 'The server has a newer version. Review the recovery options.', tone: 'error' })
     else if (saveStatus === 'error') next.push({ title: 'Changes are not saved', detail: 'Retry the save before closing this document.', tone: 'error' })
     else if (isDirty) next.push({ title: 'Changes waiting to save', detail: 'Underleaf will save after you pause typing.', tone: 'progress' })
     if (isCompiling) next.push({ title: 'Compiling preview', detail: 'The PDF preview is being refreshed.', tone: 'progress' })
@@ -44,7 +50,7 @@ export function DocumentHealthV2({
       next.push({ title: 'PDF diagnostic', detail: diagnostic.message, tone: 'error' })
     }
     return next
-  }, [compileError, diagnostics, isCompiling, isDirty, online, saveStatus])
+  }, [compileError, diagnostics, isCompiling, isDirty, live, liveMode, online, saveStatus])
 
   const errorCount = issues.filter((issue) => issue.tone === 'error').length
   const statusLabel = errorCount > 0
@@ -53,7 +59,7 @@ export function DocumentHealthV2({
       ? 'Working'
       : !online
         ? 'Offline'
-        : 'Ready'
+        : liveMode === 'live' ? 'Live' : 'Ready'
   const StatusIcon = errorCount > 0 ? WarningCircleIcon : !online ? CloudSlashIcon : isCompiling ? SpinnerGapIcon : CheckCircleIcon
 
   return (

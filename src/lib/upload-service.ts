@@ -1,7 +1,6 @@
 import { getApiUrl } from "@/lib/api-url"
 import { useAuthStore } from "@/lib/auth-store"
 import { compressImage, isHeicFile, HEIC_UNSUPPORTED_MESSAGE, type CompressOptions } from "@/lib/image-compression"
-import { isDesktop } from "@/lib/desktop-env"
 import { UploadDomainError, type UploadErrorCode } from "@/contracts/errors"
 
 export type UploadType = "draft-image" | "chat-image" | "chat-attachment"
@@ -133,7 +132,7 @@ async function putWithProgress(
         settled = true
         reject(new UploadError(`Upload timed out after ${timeoutMs / 1000}s`))
       }, timeoutMs)
-      fetch(url, { method: "PUT", headers, body, credentials: isDesktop() ? "include" : "same-origin", ...(requestSignal ? { signal: requestSignal } : {}) })
+      fetch(url, { method: "PUT", headers, body, credentials: "same-origin", ...(requestSignal ? { signal: requestSignal } : {}) })
         .then((res) => {
           clearTimeout(timeout)
           if (settled) return

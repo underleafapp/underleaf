@@ -2,7 +2,7 @@
 
 The repository keeps one Vitest project per verification tier. The tier
 manifest is checked before Vitest starts so every test under `src/`,
-`functions/`, and `electron/` is assigned exactly once.
+`functions/`, and `packages/` is assigned exactly once.
 
 | Tier | Selection rule | Command |
 |---|---|---|
@@ -10,7 +10,6 @@ manifest is checked before Vitest starts so every test under `src/`,
 | `contract` | Route/schema contracts and future `*.contract.test.ts[x]` files | `bun run test:contract` |
 | `adversarial` | `*.adversarial.test.ts[x]` and `*.fragile.test.ts[x]` | `bun run test:adversarial` |
 | `pipeline` | Markdown → Typst/PDF serialization contract suite | `bun run test:pipeline:tier` |
-| `electron` | All `electron/**/*.test.ts[x]` files | `bun run test:electron` |
 | `integration` | `*-integration.test.ts[x]` and `integration/` suites | `bun run test:integration` |
 
 Run `bun run test:tiers` for the complete, low-parallelism tiered suite. The

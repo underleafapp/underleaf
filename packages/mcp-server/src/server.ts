@@ -3,13 +3,14 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { createNodeRuntime } from "@underleaf/runtime-node/runtime"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { registerUnderleafTools } from "./tools"
-import { registerLiveBridge, type LiveBridgeOptions } from "./live-bridge/register"
+import { closeFileSessions } from "./tools/documents"
+import { createPreviewWriter } from "@underleaf/runtime-node/render/preview-writer"
 
 export interface RunMcpServerOptions {
   projectRoot: string
   stateDirectory?: string
-  live?: boolean
-  liveRelayOptions?: LiveBridgeOptions
+  /** Re-render `<name>.pdf` beside a local document after each write (default on). */
+  autoPreview?: boolean
   runtime?: UnderleafAgentRuntime & { close?: () => Promise<void> }
   createRuntime?: (options: { projectRoot: string; stateDirectory?: string; source: "mcp" }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
   signal?: AbortSignal
@@ -17,11 +18,10 @@ export interface RunMcpServerOptions {
 
 export interface UnderleafMcpServer {
   server: McpServer
-  liveEndpoint?: string
   close(): Promise<void>
 }
 
-/** Build one official MCP server and optionally attach the validated browser relay. */
+/** Build one official MCP server over the shared agent runtime. */
 export async function createUnderleafMcpServer(options: RunMcpServerOptions): Promise<UnderleafMcpServer> {
   const runtime = options.runtime ?? await (options.createRuntime ?? createNodeRuntime)({
     projectRoot: options.projectRoot,
@@ -29,12 +29,12 @@ export async function createUnderleafMcpServer(options: RunMcpServerOptions): Pr
     source: "mcp",
   })
   const server = new McpServer({ name: "underleaf", version: "0.1.0" }, { maxToolInputElements: 50_000 })
-  let liveBridge: Awaited<ReturnType<typeof registerLiveBridge>> | undefined
+  const previews = options.autoPreview === false ? undefined : createPreviewWriter(runtime)
+  const toolRuntime = previews ? withAutoPreview(runtime, previews) : runtime
   try {
-    registerUnderleafTools(server, runtime, options.projectRoot)
-    if (options.live) liveBridge = await registerLiveBridge(server, runtime, options.liveRelayOptions)
+    registerUnderleafTools(server, toolRuntime, options.projectRoot)
   } catch (error) {
-    await liveBridge?.close().catch(() => undefined)
+    previews?.close()
     await server.close().catch(() => undefined)
     await runtime.close?.().catch(() => undefined)
     throw error
@@ -43,9 +43,9 @@ export async function createUnderleafMcpServer(options: RunMcpServerOptions): Pr
   let closing: Promise<void> | undefined
   return {
     server,
-    ...(liveBridge ? { liveEndpoint: liveBridge.endpoint } : {}),
     close() {
-      if (!closing) closing = closeResources(liveBridge, server, runtime)
+      previews?.close()
+      if (!closing) closing = closeResources(server, runtime)
       return closing
     },
   }
@@ -91,13 +91,32 @@ export async function runMcpServer(options: RunMcpServerOptions): Promise<void> 
 }
 
 async function closeResources(
-  liveBridge: Awaited<ReturnType<typeof registerLiveBridge>> | undefined,
   server: McpServer,
   runtime: UnderleafAgentRuntime & { close?: () => Promise<void> },
 ): Promise<void> {
   const errors: unknown[] = []
-  try { await liveBridge?.close() } catch (error) { errors.push(error) }
+  try { await closeFileSessions() } catch (error) { errors.push(error) }
   try { await server.close() } catch (error) { errors.push(error) }
   try { await runtime.close?.() } catch (error) { errors.push(error) }
   if (errors.length) throw new AggregateError(errors, "One or more Underleaf MCP resources could not be closed.")
+}
+
+/**
+ * Every successful write to a local file schedules a PDF preview beside it,
+ * and the result says where. A failed render is reported on the next write
+ * and never fails the write itself.
+ */
+function withAutoPreview<T extends UnderleafAgentRuntime>(runtime: T, previews: ReturnType<typeof createPreviewWriter>): T {
+  return {
+    ...runtime,
+    operations: {
+      ...runtime.operations,
+      async apply(envelope, actor, signal) {
+        const result = await runtime.operations.apply(envelope, actor, signal)
+        if (!result.ok || !result.applied || result.target.kind !== "local") return result
+        const preview = previews.schedule(result.target.path)
+        return { ...result, preview: { path: preview.path, ...(preview.error ? { lastError: preview.error } : {}) } }
+      },
+    },
+  }
 }

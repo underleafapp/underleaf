@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Suspense, useState } from "react"
-import { isDesktop } from "@/lib/desktop-env"
 import { getInitialAuthCheck } from "@/lib/auth"
 
 import { FeatureLoading, lazyFeature } from "@/components/feature-boundary"
@@ -13,10 +12,6 @@ const LandingSections = lazyFeature(() => import("@/components/landing/landing-s
 
 export const Route = createFileRoute("/")({
   beforeLoad: async () => {
-    if (isDesktop()) {
-      throw redirect({ to: "/home" })
-    }
-
     // The OAuth callback sets the __session cookie directly and redirects here
     // with optional auth_error params. Auth params are stripped in initAuth.
     const user = await getInitialAuthCheck()

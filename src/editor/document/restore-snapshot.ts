@@ -4,7 +4,7 @@ import { DOCUMENT_SNAPSHOT_DATA_SCHEMA } from "./schema"
 import { applyAgentSnapshot } from "./apply-agent-snapshot"
 import { stripTransientEditorNodes, toDocumentContent } from "./document-persistence-utils"
 import { isDocumentEditingLocked, useDocumentStore } from "./store"
-import { getDocumentSnapshotKey, saveDocumentSnapshot } from "./storage"
+import { saveDocumentSnapshot } from "./storage"
 import type { DocumentSnapshotData, DocumentVersionSnapshot } from "./snapshot-repository"
 
 export const BEFORE_RESTORE_LABEL = "Before restore"
@@ -39,7 +39,7 @@ export async function restoreSnapshot(editor: PlateEditor, snapshot: DocumentVer
   if (!target) throw new RestoreSnapshotError("corrupted", "This version is corrupted and cannot be restored.")
 
   const state = useDocumentStore.getState()
-  const key = getDocumentSnapshotKey(state.filePath, state.id || snapshot.draftId)
+  const key = state.id || snapshot.draftId
   const current: DocumentSnapshotData = {
     content: toDocumentContent(editor.children),
     title: state.title,

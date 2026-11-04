@@ -45,7 +45,6 @@ describe("useUsageHistory", () => {
   afterEach(() => {
     useAuthStore.getState().setUser(null)
     vi.unstubAllGlobals()
-    delete (window as any).underleafDesktop
   })
 
   it("fetches usage history", async () => {
@@ -98,16 +97,6 @@ describe("useUsageHistory", () => {
     const { result } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect((result.current.error as Error).message).toBe("offline")
-  })
-
-  it("uses the remote API and includes cookies in desktop mode", async () => {
-    ;(window as any).underleafDesktop = {}
-    const { result } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(fetchMock).toHaveBeenCalledWith("https://underleaf.xyz/api/usage/history", {
-      credentials: "include",
-    })
   })
 
   it("uses a separate cache entry when the signed-in account changes", async () => {

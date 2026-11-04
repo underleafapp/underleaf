@@ -4,8 +4,6 @@ import { Button } from "@/components/ui/button"
 import { useAuth } from "@/lib/auth"
 import { useSubscription } from "@/hooks/use-subscription"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
-import { isDesktop } from "@/lib/desktop-env"
-import { desktop } from "@/lib/desktop-bridge"
 import { toast } from "sonner"
 import { CardGroup, SettingRow } from "./settings-primitives"
 
@@ -23,12 +21,7 @@ export function BillingSection() {
     setLoading(plan)
     try {
       const url = await createCheckoutSession(plan)
-      if (isDesktop()) {
-        await desktop.openExternal(url)
-        setLoading(null)
-      } else {
-        window.location.href = url
-      }
+      window.location.href = url
     } catch {
       toast.error("Failed to start checkout. Please try again.")
       setLoading(null)
@@ -39,12 +32,7 @@ export function BillingSection() {
     setLoading("portal")
     try {
       const url = await createPortalSession()
-      if (isDesktop()) {
-        await desktop.openExternal(url)
-        setLoading(null)
-      } else {
-        window.location.href = url
-      }
+      window.location.href = url
     } catch {
       toast.error("Failed to open subscription management. Please try again.")
       setLoading(null)

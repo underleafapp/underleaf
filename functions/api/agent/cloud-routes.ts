@@ -21,6 +21,7 @@ import type { Logger } from "../utils/logger"
 import { decodePathSegment, parseJsonBody } from "../utils/request"
 import { getCorsHeaders, json, problem } from "../utils/response"
 import { createCloudDocumentLifecyclePort } from "./cloud-lifecycle"
+import { applyThroughRoom, type LiveEnv } from "../live/routes"
 
 type SessionUser = { user: User; actor?: AgentActor }
 
@@ -200,8 +201,10 @@ export async function handleAgentDocumentOperations(
   }
 
   try {
+    // With live rooms deployed, every cloud write goes through the document's room, its single writer.
+    const roomResult = await applyThroughRoom(env as CloudDocumentEnv & LiveEnv, sessionUser.user.id, documentId.data, parsedBody.data, actorFor(sessionUser))
     const repository = createCloudDocumentRepository(env, sessionUser.user.id, sessionUser.actor)
-    const result = await createDocumentOperationService({ repository, expandOperations: markdownOperationExpander, checkDocument: documentChecker }).apply(parsedBody.data, actorFor(sessionUser))
+    const result = roomResult ?? await createDocumentOperationService({ repository, expandOperations: markdownOperationExpander, checkDocument: documentChecker }).apply(parsedBody.data, actorFor(sessionUser))
     return noStore(json(OPERATION_RESULT_SCHEMA.parse(result), 200, getCorsHeaders(request.headers.get("Origin"))))
   } catch (error) {
     logger.error("Agent document operation failed", { userId: sessionUser.user.id, documentId: documentId.data, error })

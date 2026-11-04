@@ -17,12 +17,8 @@ describe("cors", () => {
     expect(getCorsHeaders("")["Access-Control-Allow-Origin"]).toBe("*")
   })
 
-  it("enables credentialed CORS only for the desktop and first-party origins", () => {
-    expect(getCorsHeaders("null")).toMatchObject({
-      "Access-Control-Allow-Origin": "null",
-      "Access-Control-Allow-Credentials": "true",
-      Vary: "Origin",
-    })
+  it("enables credentialed CORS only for first-party origins", () => {
+    expect(getCorsHeaders("null")["Access-Control-Allow-Origin"]).toBe("*")
     expect(getCorsHeaders("https://underleaf.xyz")).toMatchObject({
       "Access-Control-Allow-Origin": "https://underleaf.xyz",
       "Access-Control-Allow-Credentials": "true",
@@ -40,8 +36,8 @@ describe("cors", () => {
     expect(headers["Access-Control-Allow-Headers"]).toBe(corsHeaders["Access-Control-Allow-Headers"])
   })
 
-  it("permits every custom desktop API header during a credentialed preflight", () => {
-    const headers = getCorsHeaders("null")
+  it("permits every custom API header during a credentialed preflight", () => {
+    const headers = getCorsHeaders("https://underleaf.xyz")
     for (const name of ["x-user-id", "x-upload-type", "x-filename", "x-draft-id"]) {
       expect(headers["Access-Control-Allow-Headers"].toLowerCase()).toContain(name)
     }
