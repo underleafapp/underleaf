@@ -1,4 +1,5 @@
 import path from "node:path"
+import { homedir } from "node:os"
 import { randomUUID } from "node:crypto"
 import { fileURLToPath } from "node:url"
 import { access, lstat, readFile, stat } from "node:fs/promises"
@@ -44,6 +45,8 @@ import { resolveProjectPath } from "./files/paths"
 export interface NodeRuntimeOptions {
   projectRoot?: string
   stateDirectory?: string
+  /** Downloaded browsers and rendered diagrams. Defaults beside an explicit state directory, else the OS cache. */
+  cacheDirectory?: string
   source?: "cli" | "mcp"
   fontDirectory?: string
   chromiumExecutablePath?: string
@@ -55,7 +58,8 @@ const installationSchema = z.object({
   version: z.literal(1),
   target: z.string().trim().min(1).max(100),
   nodeVersion: z.string().trim().min(1).max(100),
-  chromium: z.string().trim().min(1).max(4096),
+  /** Older releases bundled Chromium; current ones resolve a browser when a diagram needs one. */
+  chromium: z.string().trim().min(1).max(4096).optional(),
 }).strict()
 
 const renderStartSchema = z.object({
@@ -106,6 +110,13 @@ function parseImportStartOptions(
   return parsedBoundary(`Invalid ${format} import option`, noImportOptionsSchema, value ?? {})
 }
 
+function defaultCacheDirectory(): string {
+  if (process.env.UNDERLEAF_CACHE_DIR) return process.env.UNDERLEAF_CACHE_DIR
+  if (process.platform === "darwin") return path.join(homedir(), "Library", "Caches", "underleaf")
+  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA ?? path.join(homedir(), "AppData", "Local"), "underleaf", "Cache")
+  return path.join(process.env.XDG_CACHE_HOME ?? path.join(homedir(), ".cache"), "underleaf")
+}
+
 function fontDirectoryCandidates(configured?: string): string[] {
   return configured
     ? [path.resolve(configured)]
@@ -130,6 +141,7 @@ async function chromiumExecutable(configured?: string): Promise<string | undefin
     catch (cause) { throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The runtime installation metadata is malformed.", { cause }) }
     const parsed = installationSchema.safeParse(value)
     if (!parsed.success) throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The runtime installation metadata is unsupported.", { details: { issues: parsed.error.issues } })
+    if (parsed.data.chromium === undefined) return undefined
     if (path.isAbsolute(parsed.data.chromium) || parsed.data.chromium.split(/[\\/]+/).some(part => part === "..")) {
       throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The bundled Chromium path is invalid.")
     }
@@ -181,6 +193,7 @@ function mediaRequirements(
 export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<NodeRuntime> {
   const root = path.resolve(options.projectRoot ?? process.cwd())
   const directory = path.resolve(options.stateDirectory ?? defaultConfigDirectory())
+  const cacheDirectory = path.resolve(options.cacheDirectory ?? (options.stateDirectory ? path.join(directory, "cache") : defaultCacheDirectory()))
   const actor = { source: options.source ?? "cli" } as const
   let chromium: Promise<string | undefined> | undefined
   const getChromium = () => chromium ??= chromiumExecutable(options.chromiumExecutablePath)
@@ -273,7 +286,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
         const job = {
           target: input.target, format: input.format, options: input.options,
           pages: input.pages ? [...input.pages] : undefined, ppi: input.ppi,
-          fontDirectory: fonts, chromiumExecutablePath,
+          fontDirectory: fonts, chromiumExecutablePath, cacheDirectory,
           document: snapshot.document, revision: snapshot.revision,
         }
         // An attached caller waits anyway, so skip the worker process and its polling.

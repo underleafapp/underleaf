@@ -4,7 +4,7 @@ Underleaf's website, CLI and MCP tools use the same native V2 document format. U
 
 ## Install the internal build
 
-Build an artifact with `bun run dist:cli`. The first verified target is macOS ARM64; other targets must pass their own artifact checks before distribution. The archive includes its own Node runtime, Typst compiler, fonts, private Chromium for diagrams, and English OCR data. You do not need to install Node or open a browser to render local documents.
+Build an artifact with `bun run dist:cli`. The first verified target is macOS ARM64; other targets must pass their own artifact checks before distribution. The archive includes its own Node runtime, Typst compiler, fonts, and English OCR data. You do not need to install Node or open a browser to render local documents. Mermaid diagrams need a Chromium-based browser for text layout: Underleaf uses an installed Google Chrome or Microsoft Edge, and otherwise downloads Playwright's headless Chromium shell (about 200 MB on disk) into the user cache the first time a diagram is rendered. Rendered diagrams are cached by source, theme and Mermaid build, so unchanged diagrams render without a browser. Set `UNDERLEAF_CACHE_DIR` to move that cache.
 
 Verify the downloaded archive against its published SHA-256 checksum before extracting it. Inside the extracted directory, run:
 

@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
-import { createRequire } from "node:module"
 import { mkdir, rm, cp, writeFile, readFile, chmod } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -11,7 +10,6 @@ import { readInstalledPackageManifest } from "./package-manifest.mjs"
 
 const run = promisify(execFile)
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)))
-const require = createRequire(import.meta.url)
 const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"))
 const target = `${process.platform}-${process.arch}`
 if (!["darwin-arm64", "darwin-x64", "linux-x64", "win32-x64"].includes(target)) throw new Error(`Unsupported distribution target: ${target}`)
@@ -35,18 +33,9 @@ for (const dependency of names) {
 await writeFile(path.join(directory, "lib/package.json"), JSON.stringify({ name: "underleaf-runtime", version: manifest.version, private: true, type: "module", dependencies }, null, 2))
 await run("bun", ["install", "--production", "--ignore-scripts"], { cwd: path.join(directory, "lib"), maxBuffer: 10_000_000 })
 
-// Mermaid has no dependency on a user's browser; ship its private Chromium helper.
-const { chromium } = require("playwright")
-const executable = chromium.executablePath()
-// Retain the complete app bundle on macOS and the complete browser directory elsewhere.
-let browserDirectory = path.dirname(executable)
-while (!/^chromium-\d+$/.test(path.basename(browserDirectory))) {
-  if (browserDirectory === path.dirname(browserDirectory)) throw new Error("Cannot locate the installed private Chromium distribution.")
-  browserDirectory = path.dirname(browserDirectory)
-}
-await cp(browserDirectory, path.join(directory, "lib/assets/chromium"), { recursive: true, verbatimSymlinks: true })
-const relativeChromium = path.relative(browserDirectory, executable).split(path.sep).join("/")
-await writeFile(path.join(directory, "lib/installation.json"), JSON.stringify({ version: 1, target, nodeVersion: `v${NODE_VERSION}`, chromium: `assets/chromium/${relativeChromium}` }, null, 2))
+// Mermaid resolves a browser at render time (installed Chrome or Edge, else a
+// one-time headless-shell download into the user cache), so none is bundled.
+await writeFile(path.join(directory, "lib/installation.json"), JSON.stringify({ version: 1, target, nodeVersion: `v${NODE_VERSION}` }, null, 2))
 
 if (process.platform === "win32") {
   await writeFile(path.join(directory, "bin/underleaf.cmd"), '@echo off\r\n"%~dp0..\\runtime\\node.exe" "%~dp0..\\lib\\main.js" %*\r\n')
