@@ -11,7 +11,7 @@ type Challenge = z.infer<typeof challengeSchema>
 export interface LoginChallengeStore { put(id: string, value: Challenge): Promise<void>; get(id: string): Promise<Challenge | null>; delete(id: string): Promise<void> }
 export class SystemLoginChallengeStore implements LoginChallengeStore {
   private async keyring() {
-    try { return await import("@napi-rs/keyring/keytar") }
+    try { return await import("@napi-rs/keyring/keytar.js") }
     catch (cause) { throw new RuntimeError("STORAGE_UNAVAILABLE", "The system credential store is unavailable for sign-in.", { cause }) }
   }
   async put(id: string, value: Challenge) {

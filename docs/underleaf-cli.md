@@ -39,14 +39,25 @@ On Windows, uninstall schedules cleanup after the bootstrap process exits (the r
 & "$HOME\.local\share\underleaf\bootstrap\node.exe" "$HOME\.local\share\underleaf\manage.mjs" uninstall
 ```
 
+## Connect Claude Code
+
+```sh
+underleaf connect claude --root ~/Documents
+underleaf connect claude --check --json
+```
+
+This registers the server at Claude Code's user scope, so it loads in every folder (a plain `claude mcp add` defaults to local scope and only loads in the folder it ran from). It replaces an earlier user-scope entry and installs the Underleaf skill at `~/.claude/skills/underleaf/SKILL.md`; pass `--no-skill` to skip it. `--check` reports the scope and warns when a project-only registration would shadow it. `--remove` removes both the registration and the skill.
+
 ## Connect Codex
 
 ```sh
-underleaf connect codex --root "/path/to/documents"
+underleaf connect codex --root ~/Documents
 underleaf connect codex --check --json
 ```
 
-The registered MCP server uses the bundled runtime and the selected project root. It provides document editing, publishing settings, assets, templates, history, import reviews, render jobs and synchronization. Other MCP clients can start `underleaf mcp serve --root /path/to/documents` over stdio. MCP stdout contains protocol messages only. No Underleaf skill is required. The agent client controls approval prompts for MCP writes independently of Underleaf. Authorize this server for your intended document work in that client; registration does not weaken the client’s global approval policy. MCP is the preferred connection when the agent’s shell sandbox cannot launch the bundled native rendering helpers. Browser tools are available by default in compatible browsers.
+`--root` expands a leading `~` even when quoted. If `claude` or `codex` is not on `PATH`, the command names the missing executable.
+
+The registered MCP server uses the bundled runtime and the selected project root. It provides document editing, publishing settings, assets, templates, history, import reviews, render jobs and synchronization. Other MCP clients can start `underleaf mcp serve --root /path/to/documents` over stdio. MCP stdout contains protocol messages only. The Claude Code skill is optional guidance; the MCP tools and `underleaf://guide/*` resources are self-describing. The agent client controls approval prompts for MCP writes independently of Underleaf. Authorize this server for your intended document work in that client; registration does not weaken the client’s global approval policy. MCP is the preferred connection when the agent’s shell sandbox cannot launch the bundled native rendering helpers. Browser tools are available by default in compatible browsers.
 
 ### MCP tools
 

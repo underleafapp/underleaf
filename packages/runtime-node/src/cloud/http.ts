@@ -186,7 +186,8 @@ function fallbackMessage(status: number): string {
   if (status === 404) return "The requested Underleaf resource was not found."
   if (status === 409) return "The document changed before the request could be applied."
   if (status === 425) return "The latest document version is not visible yet."
-  return "The Underleaf request failed."
+  if (status === 405) return "This Underleaf server does not support the request (HTTP 405). It may be running an older version than this CLI."
+  return `The Underleaf request failed (HTTP ${status}).`
 }
 
 function traceDetails(response: Response): Record<string, unknown> {

@@ -1,4 +1,5 @@
-import { resolve } from "node:path"
+import { homedir } from "node:os"
+import { join, resolve } from "node:path"
 
 export interface ParsedArguments {
   command: readonly string[]
@@ -7,7 +8,7 @@ export interface ParsedArguments {
 }
 
 export const COMMAND_PATHS: readonly (readonly string[])[] = [
-  ["capabilities"], ["doctor"], ["connect", "codex"], ["open"], ["operation", "receipt"],
+  ["capabilities"], ["doctor"], ["connect", "codex"], ["connect", "claude"], ["open"], ["operation", "receipt"],
   ["auth", "login"], ["auth", "status"], ["auth", "logout"],
   ["auth", "complete"], ["auth", "cancel"],
   ["profiles", "list"], ["profiles", "use"], ["account", "overview"],
@@ -32,6 +33,7 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
     capabilities: ["target-kind"],
     doctor: [],
     "connect codex": ["remove", "check", "live"],
+    "connect claude": ["remove", "check", "live", "no-skill"],
     open: ["target", "profile", "no-launch"],
     "operation receipt": ["target", "profile", "operation-id"],
     "auth login": ["login-id", "profile", "api-url", "scopes", "client-name", "no-wait"],
@@ -106,7 +108,7 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
 
 const BOOLEAN_FLAGS = new Set([
   "json", "include-trashed", "starred", "force", "overwrite", "wait", "create",
-  "no-wait", "no-launch", "remove", "check", "live", "ok",
+  "no-wait", "no-launch", "no-skill", "remove", "check", "live", "ok",
 ])
 
 /** Help and parsing share this grammar, so documented flags cannot drift. */
@@ -153,6 +155,9 @@ export function parseArguments(argv: readonly string[], commandPaths = COMMAND_P
     }
     words.push(token)
   }
+  // Shells leave `~` alone inside quotes and after `--root=`, so expand it here.
+  const root = flags.get("root")
+  if (typeof root === "string") flags.set("root", expandHome(root))
 
   const command = [...commandPaths]
     .filter((candidate) => candidate.every((part, index) => words[index] === part))
@@ -277,6 +282,12 @@ export class CliInputError extends Error {
   }
 }
 
+export function expandHome(value: string): string {
+  if (value === "~") return homedir()
+  if (value.startsWith("~/") || value.startsWith("~\\")) return join(homedir(), value.slice(2))
+  return value
+}
+
 export function resolveCliPath(value: string): string {
-  return resolve(value)
+  return resolve(expandHome(value))
 }

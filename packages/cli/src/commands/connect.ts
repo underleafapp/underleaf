@@ -1,12 +1,21 @@
 import { spawn } from "node:child_process"
-import { resolve } from "node:path"
-import { CliInputError, flagBoolean, flagValue, type ParsedArguments } from "../arguments"
+import { mkdir, rm, stat, writeFile } from "node:fs/promises"
+import { homedir } from "node:os"
+import { join, resolve } from "node:path"
+import { CliInputError, flagBoolean, flagValue, resolveCliPath, type ParsedArguments } from "../arguments"
+import { UNDERLEAF_SKILL } from "./skill"
 
 const MAX_CAPTURED_OUTPUT = 64 * 1024
 
-type CodexRunner = (args: readonly string[]) => Promise<{ stdout: string }>
+type AgentRunner = (args: readonly string[]) => Promise<{ stdout: string }>
 
-export async function connectCodex(args: ParsedArguments, run: CodexRunner = runCodex): Promise<Record<string, unknown>> {
+export interface SkillStore {
+  install(content: string): Promise<string>
+  remove(): Promise<void>
+  installed(): Promise<boolean>
+}
+
+export async function connectCodex(args: ParsedArguments, run: AgentRunner = agentRunner("codex", "Codex")): Promise<Record<string, unknown>> {
   const remove = flagBoolean(args, "remove")
   const check = flagBoolean(args, "check")
   if (remove && check) throw new CliInputError("Choose either '--remove' or '--check'.")
@@ -27,39 +36,110 @@ export async function connectCodex(args: ParsedArguments, run: CodexRunner = run
     return { name: "underleaf", configured: false, removed: true }
   }
 
-  const rootPath = resolve(flagValue(args, "root") ?? process.cwd())
+  const server = serverCommand(args)
+  await run(["mcp", "add", "underleaf", "--", ...server.argv])
+  return { name: "underleaf", configured: true, rootPath: server.rootPath, ...(server.live ? { live: true } : {}) }
+}
+
+/** Register with Claude Code at user scope so the server loads in every folder, not only the current project. */
+export async function connectClaude(
+  args: ParsedArguments,
+  run: AgentRunner = agentRunner("claude", "Claude Code"),
+  skills: SkillStore = claudeSkillStore(),
+): Promise<Record<string, unknown>> {
+  const remove = flagBoolean(args, "remove")
+  const check = flagBoolean(args, "check")
+  if (remove && check) throw new CliInputError("Choose either '--remove' or '--check'.")
+
+  if (check) {
+    let configured = false
+    let scope: string | undefined
+    try {
+      const result = await run(["mcp", "get", "underleaf"])
+      configured = true
+      scope = /Scope:\s*(\w+)/.exec(result.stdout)?.[1]?.toLowerCase()
+    } catch (error) {
+      if (!(error instanceof AgentCommandError) || error.exitCode !== 1) throw error
+    }
+    return {
+      name: "underleaf",
+      configured,
+      ...(scope ? { scope } : {}),
+      skillInstalled: await skills.installed(),
+      ...(scope && scope !== "user" ? { warning: `Underleaf is registered at ${scope} scope, so it only loads in one project. Run 'underleaf connect claude' to register it for every folder.` } : {}),
+    }
+  }
+
+  if (remove) {
+    await run(["mcp", "remove", "underleaf", "--scope", "user"])
+    await skills.remove()
+    return { name: "underleaf", configured: false, removed: true }
+  }
+
+  const server = serverCommand(args)
+  // `claude mcp add` refuses to overwrite, so replace any earlier user-scope entry.
+  await run(["mcp", "remove", "underleaf", "--scope", "user"]).catch((error: unknown) => {
+    if (!(error instanceof AgentCommandError)) throw error
+  })
+  await run(["mcp", "add", "--scope", "user", "underleaf", "--", ...server.argv])
+  const skillPath = flagBoolean(args, "no-skill") ? undefined : await skills.install(UNDERLEAF_SKILL)
+  return {
+    name: "underleaf",
+    configured: true,
+    scope: "user",
+    rootPath: server.rootPath,
+    ...(server.live ? { live: true } : {}),
+    ...(skillPath ? { skillPath } : {}),
+  }
+}
+
+function serverCommand(args: ParsedArguments): { argv: string[]; rootPath: string; live: boolean } {
+  const rootPath = resolveCliPath(flagValue(args, "root") ?? process.cwd())
   const live = flagBoolean(args, "live")
   const explicitExecutable = process.env.UNDERLEAF_EXECUTABLE?.trim()
   const launcherCommand = process.env.UNDERLEAF_MCP_COMMAND?.trim()
   const launcherEntry = process.env.UNDERLEAF_MCP_ENTRY?.trim()
-  let command: string
-  let commandArgs: string[]
+  let launcher: string[]
   if (explicitExecutable) {
-    command = resolve(explicitExecutable)
-    commandArgs = []
+    launcher = [resolve(explicitExecutable)]
   } else if (launcherCommand && launcherEntry) {
-    command = resolve(launcherCommand)
-    commandArgs = [resolve(launcherEntry)]
+    launcher = [resolve(launcherCommand), resolve(launcherEntry)]
   } else {
     const entrypoint = process.argv[1]
     if (!process.execPath || !entrypoint) {
-      throw new CliInputError("Run the installed Underleaf CLI or set UNDERLEAF_EXECUTABLE before registering Codex.")
+      throw new CliInputError("Run the installed Underleaf CLI or set UNDERLEAF_EXECUTABLE before connecting an agent.")
     }
-    command = resolve(process.execPath)
-    commandArgs = [resolve(entrypoint)]
+    launcher = [resolve(process.execPath), resolve(entrypoint)]
   }
-  await run(["mcp", "add", "underleaf", "--", command, ...commandArgs, "mcp", "serve", "--root", rootPath, ...(live ? ["--live"] : [])])
-  return { name: "underleaf", configured: true, rootPath, ...(live ? { live: true } : {}) }
+  return { argv: [...launcher, "mcp", "serve", "--root", rootPath, ...(live ? ["--live"] : [])], rootPath, live }
+}
+
+function claudeSkillStore(): SkillStore {
+  const directory = join(homedir(), ".claude", "skills", "underleaf")
+  const file = join(directory, "SKILL.md")
+  return {
+    async install(content) {
+      await mkdir(directory, { recursive: true })
+      await writeFile(file, content, "utf8")
+      return file
+    },
+    async remove() {
+      await rm(directory, { recursive: true, force: true })
+    },
+    async installed() {
+      return stat(file).then((info) => info.isFile(), () => false)
+    },
+  }
 }
 
 function isUnderleafServerConfig(value: string): boolean {
   let parsed: unknown
-  try { parsed = JSON.parse(value) as unknown } catch { throw new CodexOutputError() }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new CodexOutputError()
+  try { parsed = JSON.parse(value) as unknown } catch { throw new AgentOutputError() }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new AgentOutputError()
   const config = parsed as Record<string, unknown>
   const transport = config.transport
   if (config.name !== "underleaf" || !transport || typeof transport !== "object" || Array.isArray(transport)) {
-    throw new CodexOutputError()
+    throw new AgentOutputError()
   }
   return true
 }
@@ -68,13 +148,13 @@ function isMissingUnderleafConfig(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "CODEX_MCP_NOT_FOUND"
 }
 
-function runCodex(args: readonly string[]): Promise<{ stdout: string }> {
-  return new Promise((resolveOutput, reject) => {
+function agentRunner(executable: string, product: string): AgentRunner {
+  return (args) => new Promise((resolveOutput, reject) => {
     let child: ReturnType<typeof spawn>
     try {
-      child = spawn("codex", [...args], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
+      child = spawn(executable, [...args], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
     } catch (error) {
-      reject(error)
+      reject(missingExecutable(error, executable, product))
       return
     }
 
@@ -87,12 +167,21 @@ function runCodex(args: readonly string[]): Promise<{ stdout: string }> {
       stderr = appendBounded(stderr, chunk.toString("utf8"))
     })
     child.once("error", (error) => {
-      reject(error)
+      reject(missingExecutable(error, executable, product))
     })
     child.once("close", (code) => {
       if (code === 0) resolveOutput({ stdout })
-      else reject(new CodexCommandError(code, stderr))
+      else reject(new AgentCommandError(product, code, stderr))
     })
+  })
+}
+
+function missingExecutable(error: unknown, executable: string, product: string): unknown {
+  if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) return error
+  return Object.assign(new Error(`The '${executable}' command was not found on PATH. Install ${product} or add it to PATH, then run this command again.`), {
+    code: "CAPABILITY_UNAVAILABLE" as const,
+    retryable: false,
+    details: { executable },
   })
 }
 
@@ -101,25 +190,26 @@ function appendBounded(current: string, next: string): string {
   return combined.length <= MAX_CAPTURED_OUTPUT ? combined : combined.slice(-MAX_CAPTURED_OUTPUT)
 }
 
-class CodexCommandError extends Error {
+class AgentCommandError extends Error {
   readonly code: "CODEX_MCP_NOT_FOUND" | "STORAGE_UNAVAILABLE"
   readonly retryable = false
 
-  constructor(exitCode: number | null, stderr: string) {
+  constructor(product: string, readonly exitCode: number | null, stderr: string) {
     const detail = stderr.trim().split(/\r?\n/).at(-1)
-    super(detail ? `The Codex MCP command failed (${exitCode ?? "unknown status"}): ${detail}` : `The Codex MCP command failed (${exitCode ?? "unknown status"}).`)
-    this.name = "CodexCommandError"
+    const status = exitCode ?? "unknown status"
+    super(detail ? `The ${product} MCP command failed (${status}): ${detail}` : `The ${product} MCP command failed (${status}).`)
+    this.name = "AgentCommandError"
     this.code = exitCode === 1 && stderr.trim() === "Error: No MCP server named 'underleaf' found."
       ? "CODEX_MCP_NOT_FOUND"
       : "STORAGE_UNAVAILABLE"
   }
 }
 
-class CodexOutputError extends Error {
+class AgentOutputError extends Error {
   readonly code = "STORAGE_UNAVAILABLE" as const
   readonly retryable = false
   constructor() {
     super("Codex returned an invalid MCP server configuration.")
-    this.name = "CodexOutputError"
+    this.name = "AgentOutputError"
   }
 }

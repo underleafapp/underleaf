@@ -27,6 +27,9 @@ const OPTION_DETAILS: Readonly<Record<string, string>> = {
   "source-digest": "Original sourceDigest from the persistent import review.",
   "selected-items": "Comma-separated import item IDs; omitted means all reviewed items.",
   live: "Explicitly include the browser connection adapter.",
+  remove: "Remove the Underleaf registration (and, for Claude Code, the installed skill).",
+  check: "Report whether Underleaf is registered without changing anything.",
+  "no-skill": "Register the MCP server without installing the Underleaf skill.",
   force: "Explicit acknowledgement for permanent document deletion.",
 }
 
@@ -39,6 +42,8 @@ const EXAMPLES: Readonly<Record<string, readonly string[]>> = {
   check: ['underleaf check --root ./project --target "file:report.underleaf" --json'],
   render: ['underleaf render --root ./project --target "file:report.underleaf" --format pdf --out report.pdf --json'],
   "mcp serve": ['underleaf mcp serve --root ./project'],
+  "connect claude": ['underleaf connect claude --root ~/Documents', 'underleaf connect claude --check --json'],
+  "connect codex": ['underleaf connect codex --root ~/Documents', 'underleaf connect codex --check --json'],
 }
 
 /** Resolve complete commands and command groups without constructing a runtime. */

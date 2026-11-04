@@ -32,7 +32,7 @@ export async function resolveProjectPath(root: string, input: string, allowMissi
     }
   }
   if (!isWithinConfiguredRoot(candidate) && !isWithinCanonicalRoot(candidate)) {
-    throw new RuntimeError("FORBIDDEN", "The path is outside the configured project root.")
+    throw new RuntimeError("FORBIDDEN", `The path is outside the configured project root (${lexicalRoot}). Use a path inside it, or restart the server with a different --root.`)
   }
   let ancestor = candidate
   const missing: string[] = []

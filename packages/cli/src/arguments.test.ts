@@ -1,3 +1,5 @@
+import { homedir } from "node:os"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { hasHelpOption, parseArguments, requestsJson } from "./arguments"
 
@@ -63,5 +65,11 @@ describe("CLI command grammar", () => {
     ]).flags.get("operation-id")).toBe("operation-1")
     expect(parseArguments(["pull", "--cloud-target", "cloud:default/doc", "--out", "draft.underleaf", "--overwrite"]).command)
       .toEqual(["pull"])
+  })
+
+  it("expands a quoted or inline ~ in --root", () => {
+    expect(parseArguments(["documents", "list", "--root", "~/Documents"]).flags.get("root")).toBe(join(homedir(), "Documents"))
+    expect(parseArguments(["documents", "list", "--root=~"]).flags.get("root")).toBe(homedir())
+    expect(parseArguments(["documents", "list", "--root", "./~notes"]).flags.get("root")).toBe("./~notes")
   })
 })

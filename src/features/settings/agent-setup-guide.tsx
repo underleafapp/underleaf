@@ -4,8 +4,9 @@ import { copyText } from "@/lib/clipboard"
 
 const COMMANDS = [
   { label: "Sign in once", command: "underleaf auth login" },
-  { label: "Connect Codex", command: "underleaf connect codex" },
-  { label: "Check the connection", command: "underleaf connect codex --check --json" },
+  { label: "Connect Claude Code", command: "underleaf connect claude --root ~/Documents" },
+  { label: "Connect Codex", command: "underleaf connect codex --root ~/Documents" },
+  { label: "Check the connection", command: "underleaf connect claude --check --json" },
   { label: "Check the installation", command: "underleaf doctor --json" },
 ] as const
 

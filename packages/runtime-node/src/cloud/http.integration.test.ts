@@ -24,6 +24,17 @@ describe("bounded authenticated cloud HTTP transport", () => {
     })
   })
 
+  it("names the status when an older server rejects an agent route with an empty 405", async () => {
+    const fetchPort = vi.fn(async () => new Response(null, { status: 405, headers: { "x-trace-id": "trace-405" } }))
+    const http = new CloudHttp(origin, fetchPort as unknown as FetchPort)
+
+    await expect(http.request("/api/auth/device-authorizations", responseSchema, { method: "POST", body: {} })).rejects.toMatchObject({
+      status: 405,
+      message: expect.stringContaining("older version"),
+      details: { traceId: "trace-405" },
+    })
+  })
+
   it("returns an unknown-commit error when a successful write has an invalid receipt", async () => {
     const fetchPort = vi.fn(async () => new Response("{not-json", { status: 200 }))
     const http = new CloudHttp(origin, fetchPort as unknown as FetchPort)
