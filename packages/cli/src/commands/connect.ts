@@ -113,7 +113,9 @@ function serverCommand(args: ParsedArguments): { argv: string[]; rootPath: strin
     }
     launcher = [resolve(process.execPath), resolve(entrypoint)]
   }
-  return { argv: [...launcher, "mcp", "serve", "--root", rootPath], rootPath }
+  const tools = flagValue(args, "tools")
+  if (tools !== undefined && tools !== "all" && tools !== "core") throw new CliInputError("--tools must be all or core.")
+  return { argv: [...launcher, "mcp", "serve", "--root", rootPath, ...(tools === "core" ? ["--tools", "core"] : [])], rootPath }
 }
 
 export function claudeSkillStore(): SkillStore {

@@ -12,6 +12,7 @@
 #   UNDERLEAF_INSTALL_DIR=<dir>    install here instead of ~/.underleaf/bin
 #   UNDERLEAF_NO_MODIFY_PATH=1     do not add the install directory to shell startup files
 #   UNDERLEAF_NO_SETUP=1           do not run `underleaf setup` afterwards
+#   UNDERLEAF_TOOLS=core           connect agents to the smaller core MCP tool set
 #   UNDERLEAF_NPM_REGISTRY=<url>   use an npm registry mirror
 set -eu
 
@@ -117,7 +118,8 @@ fi
 
 if [ "${UNDERLEAF_NO_SETUP:-0}" != 1 ]; then
   say "Connecting your AI agents…"
-  "$install_dir/underleaf" setup || say "'underleaf setup' did not finish; run it again later."
+  if [ "${UNDERLEAF_TOOLS:-}" = core ]; then set -- --tools core; else set --; fi
+  "$install_dir/underleaf" setup "$@" || say "'underleaf setup' did not finish; run it again later."
 fi
 
 say ""

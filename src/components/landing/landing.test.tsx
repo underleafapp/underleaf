@@ -145,6 +145,7 @@ describe("InstallPrompt", () => {
     expect(screen.getByTestId("agent-install-prompt").textContent).toBe(AGENT_INSTALL_PROMPT)
     expect(AGENT_INSTALL_PROMPT).toContain(INSTALL_COMMANDS[0].command)
     expect(AGENT_INSTALL_PROMPT).toContain(INSTALL_COMMANDS[1].command)
+    expect(AGENT_INSTALL_PROMPT).toContain("underleaf setup --tools core")
     expect(screen.getByRole("button", { name: "Copy the agent prompt" })).toBeTruthy()
   })
 })
