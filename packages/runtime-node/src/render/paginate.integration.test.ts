@@ -22,6 +22,7 @@ function documentHtml(): string {
   }
   return `<!doctype html><html><head><style>
 @page { size: A5; margin: 15mm; }
+:root { --ul-page-number-start: 2; --ul-page-counter-start: 9; }
 body { font: 10pt/1.4 serif; }
 .ul-footnote { float: footnote; font-size: 8pt; }
 .ul-footnote::footnote-marker { content: attr(data-n) ". "; }
@@ -70,7 +71,9 @@ describe("paginate", () => {
       }
     })
     expect(result.pageOf.s3).toBe(facts.s3)
-    for (const slot of facts.slots) expect(slot.text).toBe(String(slot.id === "s3" ? facts.s3 : facts.s4))
+    // Shown number = physical page + --ul-page-counter-start.
+    for (const slot of facts.slots) expect(slot.text).toBe(String((slot.id === "s3" ? facts.s3 : facts.s4) + 9))
+    expect(result.labelOf.s3).toBe(String(facts.s3 + 9))
     for (const call of facts.calls) {
       expect(call.content).toBe(`"${call.n}"`)
       expect(call.notePage).toBeGreaterThan(0)

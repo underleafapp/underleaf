@@ -101,6 +101,9 @@ export function buildPrintCss(publishing: PublishingSettings, options: PrintCssO
 ${pageRules.filter(Boolean).join("\n")}
 
 :root {
+  /* Read by the paginator (print/paginate-pass.ts) for margin boxes and page-number slots. */
+  --ul-page-number-start: ${pageNumberStart};
+  --ul-page-counter-start: ${counterStart};
   --ul-ink: #1b1b1b;
   --ul-muted: #5c5f66;
   --ul-faint: #8a8d93;
