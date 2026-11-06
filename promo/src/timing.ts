@@ -4,7 +4,6 @@ import config from "../scenes.json"
 export const FPS = 30
 export const WIDTH = 1080
 export const HEIGHT = 1920
-export const DURATION = 900
 
 /** The kit's curves (stageshow kit/ease.ts), for motion driven by the frame. */
 export const ease = {
@@ -22,8 +21,9 @@ export const CLIP_FRAMES = Object.fromEntries(Object.entries(config.scenes).map(
 export const OVERLAP = 12
 
 const HOOK = 84
-const order = ["agent", "blocks", "preview", "together", "history"] as const
-export type SceneName = (typeof order)[number]
+export type SceneName = keyof typeof config.scenes
+const order = Object.keys(config.scenes) as SceneName[]
+const END = 84
 
 /** The story's beats, back to back with a small overlap; the end card fills the rest. */
 export const BEATS = (() => {
@@ -33,5 +33,7 @@ export const BEATS = (() => {
     at += CLIP_FRAMES[name] - OVERLAP
     return beat
   })
-  return { hook: { from: 0, dur: HOOK }, scenes, end: { from: at, dur: DURATION - at } }
+  return { hook: { from: 0, dur: HOOK }, scenes, end: { from: at, dur: END } }
 })()
+
+export const DURATION = BEATS.end.from + BEATS.end.dur

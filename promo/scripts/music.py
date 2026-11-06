@@ -16,7 +16,6 @@ from scipy.signal import butter, sosfilt
 
 ROOT = Path(__file__).resolve().parent.parent
 SR = 44100
-LENGTH = 30.0
 FPS = 30
 
 # Beats in src/timing.ts: the hook, then each scene with a 12-frame overlap.
@@ -25,14 +24,16 @@ OVERLAP = 12
 HOOK = 84
 cuts = []
 at = HOOK - OVERLAP
-for name in ["agent", "blocks", "preview", "together", "history"]:
+for name in config["scenes"]:
     cuts.append(at / FPS)
     at += round(config["scenes"][name] * FPS) - OVERLAP
 END = at / FPS  # the end card
+LENGTH = END + 84 / FPS
 
-# The groove starts on the first cut and its 52nd beat is the end card.
+# The groove starts on the first cut, and the end card lands on a downbeat:
+# a whole number of bars at as close to 125 BPM as that allows.
 T0 = cuts[0]
-BEAT = (END - T0) / 52
+BEAT = (END - T0) / (round((END - T0) / (4 * 60 / 125)) * 4)
 BAR = BEAT * 4
 
 rng = np.random.default_rng(7)

@@ -2,10 +2,13 @@
   "fps": 30,
   "scale": 2.25,
   "scenes": {
+    "templates": 4.4,
     "agent": 6.0,
-    "blocks": 6.6,
-    "preview": 4.8,
+    "ai": 5.2,
+    "blocks": 7.0,
+    "preview": 4.6,
     "together": 5.4,
-    "history": 4.2
+    "history": 4.2,
+    "export": 4.6
   }
 }
