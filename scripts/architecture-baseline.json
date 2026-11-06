@@ -19,6 +19,12 @@
     },
     "src/lib/typst.ts": {
       "maxLines": 626
+    },
+    "src/vendor/stageshow/kit/act.ts": {
+      "maxLines": 669
+    },
+    "src/vendor/stageshow/kit/stage.tsx": {
+      "maxLines": 612
     }
   },
   "importCycleExceptions": [],

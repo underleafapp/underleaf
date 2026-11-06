@@ -107,10 +107,9 @@ describe("landing components", () => {
     expect(container.firstChild).toBeInTheDocument()
   })
 
-  it("HeroScene draws the editor, terminal and PDF artwork", () => {
+  it("HeroScene labels the product demo for assistive tech", () => {
     render(<HeroScene />)
-    expect(screen.getByRole("img", { name: /editor, terminal and pdf preview/i })).toBeInTheDocument()
-    expect(screen.getByText("underleaf connect claude")).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: /agent writes a results section/i })).toBeInTheDocument()
   })
 
   it("AiAgent compares LaTeX with Underleaf Markdown", () => {

@@ -1,22 +1,7 @@
-import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 /** Shared drawing primitives for the landing page artwork. Everything is
  * built from theme tokens so it reads in light and dark mode. */
-
-export function WindowFrame({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
-  return (
-    <div className={cn("overflow-hidden rounded-2xl border border-border/70 bg-card shadow-2xl shadow-foreground/10 ring-1 ring-foreground/5", className)}>
-      <div className="flex items-center gap-1.5 border-b border-border/60 bg-muted/40 px-4 py-2.5">
-        <span className="size-2.5 rounded-full bg-foreground/15" />
-        <span className="size-2.5 rounded-full bg-foreground/15" />
-        <span className="size-2.5 rounded-full bg-foreground/15" />
-        <span className="ml-3 truncate text-[11px] font-medium text-muted-foreground">{title}</span>
-      </div>
-      {children}
-    </div>
-  )
-}
 
 /** A collaborator's caret with a name flag, as drawn in the live editor. */
 export function Caret({ name, className, colorClassName }: { name: string; className?: string; colorClassName: string }) {
