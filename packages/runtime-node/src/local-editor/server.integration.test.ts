@@ -100,6 +100,16 @@ describe("local editor server", () => {
       metadataMap(ydoc).set("title", "Edited in the editor")
       await until(async () => JSON.parse(await readFile(session.path, "utf8")).title === "Edited in the editor")
 
+      // The version is recorded just after the file is written.
+      type VersionList = { versions: { version: number; summary: string }[] }
+      let versions: VersionList = { versions: [] }
+      await until(async () => {
+        versions = JSON.parse((await get(`${running.url}/api/drafts/local-doc/versions?limit=50`)).body) as VersionList
+        return versions.versions[0]?.summary === "Edited in the editor"
+      })
+      const first = JSON.parse((await get(`${running.url}/api/drafts/local-doc/versions/${versions.versions.at(-1)!.version}`)).body) as { document: { title: string } }
+      expect(first.document.title).toBe("Local")
+
       await writeFile(session.path, `${JSON.stringify({ ...document, title: "Edited by an agent" }, null, 2)}\n`)
       await until(() => metadataMap(ydoc).get("title") === "Edited by an agent")
     } finally {

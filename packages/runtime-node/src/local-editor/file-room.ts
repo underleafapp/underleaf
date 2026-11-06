@@ -20,6 +20,8 @@ export interface LocalFileRoom {
   sessionId: string
   path: string
   room: LiveRoom
+  /** Write the editor's pending changes to the file now. */
+  flush(): Promise<void>
   /** Resolves once the room has stopped and its last snapshot is on disk. */
   closed: Promise<void>
   close(): Promise<void>
@@ -117,5 +119,6 @@ export async function openLocalFileRoom(options: {
     finish()
   })()
 
-  return { sessionId: crypto.randomUUID(), path: file, room, closed, close }
+  const flush = async () => { await room.flush(); await writing }
+  return { sessionId: crypto.randomUUID(), path: file, room, flush, closed, close }
 }
