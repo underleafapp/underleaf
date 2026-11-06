@@ -17,9 +17,6 @@
     "src/lib/import-model.ts": {
       "maxLines": 572
     },
-    "src/lib/typst.ts": {
-      "maxLines": 626
-    },
     "src/vendor/stageshow/kit/act.ts": {
       "maxLines": 669
     },

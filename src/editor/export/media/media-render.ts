@@ -7,7 +7,7 @@ export interface RenderedMedia {
   ext: string
 }
 
-/** Render Mermaid and choose the SVG/transparent-PNG fallback for Typst. */
+/** Render Mermaid and choose between its SVG and a transparent-PNG fallback. */
 export async function renderMermaidAsset(source: string, theme: unknown, signal?: AbortSignal): Promise<RenderedMedia> {
   const rendered = await renderMermaid(source, theme)
   throwIfAborted(signal)

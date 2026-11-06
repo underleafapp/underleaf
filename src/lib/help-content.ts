@@ -59,8 +59,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "What is Underleaf?",
         content: [
-          { type: "p", text: "Underleaf is a document editor for writing papers, reports, resumes and other documents that need to look finished. You write with structured blocks (headings, tables, equations, charts, drawings, citations) and Underleaf typesets them into a PDF with Typst. Your agent can work on the same document through the Underleaf CLI and MCP server, using blocks instead of hand-written markup, so edits are faster and cheaper than with LaTeX." },
-          { type: "badges", items: ["Structured blocks", "Typst PDF", "Works offline", "Agent-native", "Teammates and history"] },
+          { type: "p", text: "Underleaf is a document editor for writing papers, reports, resumes and other documents that need to look finished. You write with structured blocks (headings, tables, equations, charts, drawings, citations) and Underleaf lays them out as a print-ready PDF. Your agent can work on the same document through the Underleaf CLI and MCP server, using blocks instead of hand-written markup, so edits are faster and cheaper than with LaTeX." },
+          { type: "badges", items: ["Structured blocks", "Print-ready PDF", "Works offline", "Agent-native", "Teammates and history"] },
         ],
       },
       {
@@ -88,7 +88,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "Sign in at underleaf.xyz and create a document with New Document, or start from a template",
             "Type / to insert a block, or use the hover toolbar beside any block to move, duplicate or convert it",
             "Open document settings to pick a page template, paper size, margins, fonts and heading numbering",
-            "Show the PDF preview beside the editor, then export PDF, DOCX, HTML, Markdown or Typst from the export menu",
+            "Show the PDF preview beside the editor, then export PDF, DOCX, HTML or Markdown from the export menu",
           ] },
         ],
       },
@@ -118,7 +118,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Install",
         content: [
-          { type: "p", text: "The underleaf command is one self-contained program. It includes the editor, the Typst engine, fonts and the MCP server, so you do not need Node, Typst or a browser account to use it." },
+          { type: "p", text: "The underleaf command is one self-contained program. It includes the editor, fonts and the MCP server, so you do not need Node, LaTeX or an account to use it. PDFs are printed by a Chromium-based browser: Chrome or Edge if installed, otherwise a headless Chromium it downloads the first time." },
           { type: "code", text: "# macOS and Linux\ncurl -fsSL https://underleaf.xyz/install.sh | sh\n# Windows (PowerShell)\npowershell -c \"irm https://underleaf.xyz/install.ps1 | iex\"\n# Any platform with Node 18 or later\nnpm install -g underleaf && underleaf setup" },
           { type: "p", text: "The install script downloads the package for your platform from npm, checks its checksum, puts it in ~/.underleaf/bin (on Windows %USERPROFILE%\\.underleaf\\bin), adds that folder to your PATH and runs underleaf setup. Open a new terminal afterwards so the PATH change applies." },
           { type: "ul", items: [
@@ -185,7 +185,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Render, preview and export",
         content: [
           { type: "code", text: "underleaf render --target \"file:report.underleaf\" --format pdf --out report.pdf\nunderleaf render --target \"file:report.underleaf\" --watch\nunderleaf preview --target \"file:report.underleaf\" --pages 1 --out page-1.png\nunderleaf preview --target \"file:report.underleaf\" --watch\nunderleaf export --target \"file:report.underleaf\" --format docx --out report.docx" },
-          { type: "p", text: "Formats are pdf, png, typst, html, markdown and docx. Local files export every format offline with no limits; DOCX exports of cloud documents count toward your plan's weekly DOCX quota. render --watch rewrites report.pdf whenever the file changes. preview --watch serves a live page preview on localhost (port 4729 by default, --port to change it). Without --out or --wait, a render returns a job ID; follow it with jobs status, jobs cancel and jobs artifact." },
+          { type: "p", text: "Formats are pdf, png, html, markdown and docx. Local files export every format offline with no limits; DOCX exports of cloud documents count toward your plan's weekly DOCX quota. render --watch rewrites report.pdf whenever the file changes. preview --watch serves a live page preview on localhost (port 4729 by default, --port to change it). Without --out or --wait, a render returns a job ID; follow it with jobs status, jobs cancel and jobs artifact." },
           { type: "callout", variant: "info", text: "Mermaid diagrams need a Chromium-based browser for text layout. Underleaf uses Chrome or Edge if installed, and otherwise downloads a headless Chromium (about 200 MB) the first time a diagram renders." },
         ],
       },
@@ -440,8 +440,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "How it works",
         content: [
-          { type: "p", text: "Documents are stored as structured JSON, not as markup. The editor is built on Plate, and PDFs are typeset by Typst running as WebAssembly, in your browser or inside the CLI. The editor preview, the CLI and the MCP server use the same engine, so they produce the same PDF." },
-          { type: "badges", items: ["Plate", "Typst", "WebAssembly", "MCP"] },
+          { type: "p", text: "Documents are stored as structured JSON, not as markup. The editor is built on Plate. Every block renders to print HTML and CSS, math is typeset with KaTeX, and Chromium prints the pages. The editor preview, the CLI and the MCP server all print the same HTML, so they produce the same PDF." },
+          { type: "badges", items: ["Plate", "HTML and CSS", "KaTeX", "MCP"] },
         ],
       },
       {

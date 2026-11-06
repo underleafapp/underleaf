@@ -117,7 +117,7 @@ export function validateDocumentAssets(
 
 function extensionForMimeType(mimeType: string): string {
   const extension = MIME_EXTENSIONS[mimeType.toLowerCase()]
-  if (!extension) throw new RuntimeError("CAPABILITY_UNAVAILABLE", `Images with MIME type ${mimeType} cannot be rendered by the pinned Typst compiler.`)
+  if (!extension) throw new RuntimeError("CAPABILITY_UNAVAILABLE", `Images with MIME type ${mimeType} cannot be rendered.`)
   return extension
 }
 

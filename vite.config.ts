@@ -62,15 +62,6 @@ export default defineConfig({
     },
     strictPort: true,
   },
-  // These modules are imported by the Typst worker after the editor mounts.
-  // Pre-bundling them at server startup prevents Vite from discovering them
-  // on first use and forcing a full-page reload while a document is saving.
-  optimizeDeps: {
-    include: [
-      "@myriaddreamin/typst.ts/contrib/snippet",
-      "@myriaddreamin/typst.ts/compiler",
-    ],
-  },
   envPrefix: ["VITE_", "TAURI_"],
   build: {
     target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "es2020",

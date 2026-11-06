@@ -6,9 +6,9 @@ import { createPlateEditor } from 'platejs/react'
 import { ExportDialog } from './export-dialog'
 import { resetDocumentStore, useDocumentStore } from '@/editor/document/store'
 
-const { buildDocumentArtifact, compilePlateToPdf, plateToDocxBlob, plateToMarkdown, plateToHtml, downloadBlob } = vi.hoisted(() => ({
-  compilePlateToPdf: vi.fn(),
-  buildDocumentArtifact: vi.fn(async () => ({ source: '= Report' })),
+const { buildPrintView, printDocument, plateToDocxBlob, plateToMarkdown, plateToHtml, downloadBlob } = vi.hoisted(() => ({
+  buildPrintView: vi.fn(),
+  printDocument: vi.fn(async () => undefined),
   plateToDocxBlob: vi.fn(),
   plateToMarkdown: vi.fn(() => '# Report'),
   plateToHtml: vi.fn(async () => '<h1>Report</h1>'),
@@ -16,17 +16,17 @@ const { buildDocumentArtifact, compilePlateToPdf, plateToDocxBlob, plateToMarkdo
 }))
 const { checkDocxExport } = vi.hoisted(() => ({ checkDocxExport: vi.fn() }))
 
-vi.mock('@/editor/export/typst/compile', () => ({
-  compilePlateToPdf,
-  buildDocumentArtifact,
+vi.mock('@/editor/export/print/print-view', () => ({
+  buildPrintView,
+  printDocument,
 }))
 vi.mock('@/editor/export/docx', () => ({ plateToDocxBlob }))
 vi.mock('@/editor/export/markdown', () => ({ plateToMarkdown }))
 vi.mock('@/editor/export/html', () => ({ plateToHtml, wrapHtmlDocument: (html: string) => html }))
 vi.mock('@/lib/file-download', () => ({ downloadBlob }))
 vi.mock('@/lib/payments', () => ({ checkDocxExport }))
-vi.mock('@/components/pdf-viewer', () => ({
-  PdfViewer: () => <div data-testid="pdf-viewer" />,
+vi.mock('@/components/print-frame', () => ({
+  PrintFrame: () => <div data-testid="print-frame" />,
 }))
 
 const editor = createPlateEditor({ value: [{ id: 'paragraph-1', type: 'p', children: [{ text: 'Report' }] }] })
@@ -52,7 +52,8 @@ describe('ExportDialog', () => {
       publishing: { paperSize: 'a4', margin: 'normal', fontFamily: 'Inter', pageNumbers: true },
       variables: [],
     })
-    compilePlateToPdf.mockClear().mockResolvedValue({ pdf: new Uint8Array([1, 2, 3]) })
+    buildPrintView.mockClear().mockResolvedValue({ html: '<p>Report</p>', diagnostics: [], sheetWidthPx: 794 })
+    printDocument.mockClear()
     plateToDocxBlob.mockResolvedValue(new Blob(['docx']))
     checkDocxExport.mockResolvedValue({ allowed: true, remaining: 49 })
     checkDocxExport.mockClear()
@@ -70,7 +71,7 @@ describe('ExportDialog', () => {
     renderDialog(onOpenChange, onOpenDocumentSettings)
 
     expect(screen.getByRole('heading', { name: 'Export' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Export PDF/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Print or save PDF/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /PDF.*Best for sharing/i })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('A4 · Normal margins · Inter · Page numbers')).toBeInTheDocument()
     expect(screen.queryByText('Paper size')).not.toBeInTheDocument()
@@ -82,14 +83,14 @@ describe('ExportDialog', () => {
     expect(onOpenDocumentSettings).toHaveBeenCalledOnce()
   })
 
-  it('exports the default PDF after compilation', async () => {
+  it('opens the print dialog for the default PDF once the preview is ready', async () => {
     const onOpenChange = vi.fn()
     renderDialog(onOpenChange)
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /Export PDF/i })).toBeEnabled(), { timeout: 1000 })
-    await userEvent.setup().click(screen.getByRole('button', { name: /Export PDF/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Print or save PDF/i })).toBeEnabled(), { timeout: 1000 })
+    await userEvent.setup().click(screen.getByRole('button', { name: /Print or save PDF/i }))
 
-    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly_Report.pdf')
+    expect(printDocument).toHaveBeenCalledWith(editor.children, expect.objectContaining({ title: 'Quarterly Report' }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
@@ -179,7 +180,7 @@ describe('ExportDialog', () => {
   })
 
   it('shows a retryable compile error and closes on Escape', async () => {
-    compilePlateToPdf.mockRejectedValueOnce(new Error('Typst failed'))
+    buildPrintView.mockRejectedValueOnce(new Error('print failed'))
     const onOpenChange = vi.fn()
     renderDialog(onOpenChange)
 
@@ -198,12 +199,12 @@ describe('ExportDialog', () => {
     await user.click(screen.getByRole('button', { name: /Cover page.*Not included/i }))
     await user.click(screen.getByRole('switch', { name: /Include cover page/i }))
     await user.type(screen.getByPlaceholderText('Author Name'), 'Recovery author')
-    await waitFor(() => expect(compilePlateToPdf).toHaveBeenCalledWith(editor.children,
+    await waitFor(() => expect(buildPrintView).toHaveBeenCalledWith(editor.children,
       expect.objectContaining({ publishing: expect.objectContaining({ coverPage: expect.objectContaining({ enabled: true, author: 'Recovery author' }) }) }),
       expect.anything(),
     ))
     expect(useDocumentStore.getState().publishing).toBe(before.publishing)
     expect(useDocumentStore.getState().globalRevision).toBe(before.globalRevision)
-    expect(screen.getByRole('button', { name: /Export PDF/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Print or save PDF/i })).toBeEnabled()
   })
 })

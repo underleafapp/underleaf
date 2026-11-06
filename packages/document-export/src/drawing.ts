@@ -76,7 +76,7 @@ export function advanceStrokeIdCounter(strokes: unknown): void {
 }
 
 // Eraser passes are rendered as SVG <mask>s (and multiply-blend layers for
-// some pens), which Typst's SVG backend does not fully support — such
+// some pens), which non-browser SVG renderers do not fully support — such
 // drawings are rasterized to PNG instead. Detected here so both compile and
 // export share one definition.
 export function hasEraseStrokes(strokes: unknown): boolean {

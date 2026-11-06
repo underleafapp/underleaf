@@ -1,6 +1,6 @@
 // Font catalog — the single source of truth for every font Underleaf can
 // render. Pure TS with no DOM deps so it can be imported from the renderer,
-// validation, the Typst WASM bootstrap, UI components, and the font
+// validation, the print view, UI components, and the font
 // acquisition scripts (`scripts/fonts/`).
 //
 // Every family name here must exactly match the name table of the bundled
@@ -28,7 +28,7 @@ export interface FontFaceFiles {
 export interface FontFamily {
   /** Stable slug persisted in draft data. Never rename; reuse/alias instead. */
   id: string
-  /** Typst family name, e.g. `#set text(font: "Lora")`. */
+  /** CSS font-family name, e.g. `font-family: "Lora"`. */
   family: string
   category: FontCategory
   files: FontFaceFiles
@@ -221,7 +221,7 @@ const byId = new Map<string, FontFamily>(FONT_CATALOG.map((f) => [f.id, f]))
 const byFamily = new Map<string, FontFamily>(FONT_CATALOG.map((f) => [f.family, f]))
 
 /**
- * Resolve any stored value into the Typst family name to emit, or `undefined`
+ * Resolve any stored value into the font family name to emit, or `undefined`
  * when the value must inherit/fall back.
  *
  * Accepts both catalog ids (what new selections persist) and legacy raw
@@ -277,7 +277,7 @@ export function cssFontStack(value?: string | null): string | undefined {
   return family ?? undefined
 }
 
-/** Every font file the Typst compiler must preload, in catalog order. */
+/** Every bundled font file, in catalog order. */
 export function catalogFontUrls(): string[] {
   return FONT_CATALOG.flatMap((family) => fontFacesForFamily(family)
     .map((face) => fontFileForFace(family.files, face))

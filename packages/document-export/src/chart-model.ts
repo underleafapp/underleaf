@@ -98,7 +98,7 @@ export function normalizeChartData(element: Record<string, unknown>): ChartModel
   }
 }
 
-// Keep the original Typst spelling for byte-compatible exports. CSS treats
+// Keep the original uppercase spelling for byte-compatible exports. CSS treats
 // these values case-insensitively, so the editor and exporter still share the
 // exact same fallback palette.
 const CHART_COLORS = ["#3B82F6", "#EF4444", "#22C55E", "#EAB308", "#A855F7", "#F97316", "#EC4899", "#14B8A6"]

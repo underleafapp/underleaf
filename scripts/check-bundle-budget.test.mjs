@@ -40,7 +40,7 @@ function sampleStats() {
       }),
       asset("assets/new.js", ["/workspace/src/routes/new.tsx"], {
         name: "new",
-        imports: ["assets/editor.js", "assets/typst.js", "assets/base-ui.js"],
+        imports: ["assets/editor.js", "assets/print.js", "assets/base-ui.js"],
         rawBytes: 200,
         gzipBytes: 100,
       }),
@@ -49,8 +49,8 @@ function sampleStats() {
         rawBytes: 140,
         gzipBytes: 70,
       }),
-      asset("assets/typst.js", ["/workspace/node_modules/@myriaddreamin/typst.ts/compiler.js"], {
-        name: "typst",
+      asset("assets/print.js", ["/workspace/node_modules/katex/dist/katex.mjs"], {
+        name: "print",
         rawBytes: 160,
         gzipBytes: 80,
       }),
@@ -70,15 +70,15 @@ test("parses bundle stats and rejects malformed payloads", () => {
   assert.throws(() => parseBaseline({ version: 2 }), /Unsupported bundle baseline version/)
 })
 
-test("classifies route, editor, Typst, and vendor modules including scoped packages", () => {
+test("classifies route, editor, print, and vendor modules including scoped packages", () => {
   assert.deepEqual(
     classifyAsset(
-      asset("assets/typst.js", [
-        "/workspace/src/editor/export/typst/serialize.ts",
-        "/workspace/node_modules/@myriaddreamin/typst-ts-web-compiler/index.js",
+      asset("assets/print.js", [
+        "/workspace/src/editor/export/print/print-view.ts",
+        "/workspace/node_modules/katex/dist/katex.mjs",
       ]),
     ),
-    { route: false, editor: true, typst: true, vendor: true },
+    { route: false, editor: true, print: true, vendor: true },
   )
 })
 
@@ -93,7 +93,7 @@ test("builds deterministic category closures and duplicate-library usage", () =>
     {
       route: [2, 160],
       editor: [1, 70],
-      typst: [1, 80],
+      print: [1, 80],
       vendor: [3, 165],
       unique: [6, 395],
     },
@@ -103,7 +103,7 @@ test("builds deterministic category closures and duplicate-library usage", () =>
   assert.deepEqual(Object.keys(report.duplicateLibraries["ui-primitives"]), ["@base-ui/react"])
   assert.deepEqual(report.chunks.unique.chunks.map((chunk) => chunk.fileName), [
     "assets/new.js",
-    "assets/typst.js",
+    "assets/print.js",
     "assets/editor.js",
     "assets/home.js",
     "assets/base-ui.js",
@@ -130,7 +130,7 @@ test("baseline snapshots and drift comparisons are stable and machine-readable",
 test("validates the checked-in baseline and enforces budgets", async () => {
   const checkedIn = parseBaseline(await readFile("scripts/bundle-budget-baseline.json", "utf8"))
   assert.equal(checkedIn.version, 1)
-  assert.deepEqual(Object.keys(checkedIn.chunks), ["route", "editor", "typst", "vendor", "unique"])
+  assert.deepEqual(Object.keys(checkedIn.chunks), ["route", "editor", "print", "vendor", "unique"])
 
   const report = buildReport({
     stats: sampleStats(),

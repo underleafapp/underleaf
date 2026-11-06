@@ -131,7 +131,6 @@ function PrivacyPolicyContent() {
           <li><strong>Dodo Payments</strong>: subscription billing</li>
           <li><strong>Axiom</strong> and <strong>Sentry</strong>: logs and error reports</li>
           <li><strong>PostHog</strong>: product analytics (can be turned off)</li>
-          <li><strong>jsDelivr</strong> and <strong>unpkg</strong>: delivery of the in-browser Typst engine</li>
           <li><strong>npm</strong>: distribution and update checks for the command line tool</li>
         </ul>
         <p>Each provider handles data under its own terms and privacy policy.</p>
@@ -151,7 +150,7 @@ function PrivacyPolicyContent() {
 
       <LegalSection id="rights" title="Your Rights and Choices">
         <p>
-          <strong>Your documents are yours.</strong> Export them at any time as PDF, Word, HTML, Markdown or Typst, or copy a cloud document to a local file with <code>underleaf pull</code>.
+          <strong>Your documents are yours.</strong> Export them at any time as PDF, Word, HTML or Markdown, or copy a cloud document to a local file with <code>underleaf pull</code>.
         </p>
         <p>
           <strong>Use Underleaf without an account.</strong> The local CLI and editor need no account and keep everything on your computer.

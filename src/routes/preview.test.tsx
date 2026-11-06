@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 
-const { loadDocumentV2Mock, compilePlateToPdfMock, warmTypstWorkerMock } = vi.hoisted(() => ({
+const { loadDocumentV2Mock, buildPrintViewMock } = vi.hoisted(() => ({
   loadDocumentV2Mock: vi.fn(),
-  compilePlateToPdfMock: vi.fn(),
-  warmTypstWorkerMock: vi.fn(),
+  buildPrintViewMock: vi.fn(),
 }))
 
 vi.mock("@tanstack/react-router", () => ({
@@ -17,11 +16,8 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/client-logger", () => ({ logger: { error: vi.fn() } }))
 vi.mock("@/lib/sentry", () => ({ captureSentryException: vi.fn() }))
-vi.mock("@/lib/report-compile", () => ({ reportCompileError: vi.fn() }))
 vi.mock("@/editor/document/storage", () => ({ loadDocumentV2: loadDocumentV2Mock }))
-vi.mock("@/editor/export/typst/compile", () => ({ compilePlateToPdf: compilePlateToPdfMock }))
-vi.mock("@/editor/export/typst/worker-client", () => ({ warmTypstWorker: warmTypstWorkerMock }))
-vi.mock("@/components/pdf-viewer", () => ({ PdfViewer: () => <div>PDF viewer</div> }))
+vi.mock("@/editor/export/print/print-view", () => ({ buildPrintView: buildPrintViewMock }))
 
 import { PreviewPage } from "./preview"
 
@@ -37,17 +33,11 @@ describe("PreviewPage", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     document.title = "Underleaf · Beautiful Documents"
-    vi.stubGlobal("URL", {
-      ...URL,
-      createObjectURL: vi.fn(() => "blob:preview"),
-      revokeObjectURL: vi.fn(),
-    })
-    compilePlateToPdfMock.mockResolvedValue({ pdf: new Uint8Array([1, 2, 3]) })
+    buildPrintViewMock.mockResolvedValue({ html: "<p>Hello</p>", diagnostics: [], sheetWidthPx: 794 })
   })
 
   afterEach(() => {
     cleanup()
-    vi.unstubAllGlobals()
   })
 
   it("clears a previous document title when the replacement preview cannot load", async () => {
@@ -56,7 +46,7 @@ describe("PreviewPage", () => {
       .mockResolvedValueOnce({ ok: false, reason: "not-found" })
 
     const view = render(<PreviewPage draftId="first" />)
-    await screen.findByText("PDF viewer")
+    await screen.findByTitle("Print preview")
     expect(document.title).toBe("First document · Preview")
 
     view.rerender(<PreviewPage draftId="missing" />)
@@ -73,16 +63,16 @@ describe("PreviewPage", () => {
     expect(document.title).toBe("Underleaf · Beautiful Documents")
   })
 
-  it("removes the previous PDF when the document ID is cleared", async () => {
+  it("removes the previous preview when the document ID is cleared", async () => {
     loadDocumentV2Mock.mockResolvedValueOnce({ ok: true, document: documentValue })
     const view = render(<PreviewPage draftId="first" />)
-    await screen.findByText("PDF viewer")
+    await screen.findByTitle("Print preview")
 
     view.rerender(<PreviewPage />)
 
     expect(await screen.findByText("No document specified")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Download" })).toBeDisabled()
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview")
+    expect(screen.getByRole("button", { name: "Save PDF" })).toBeDisabled()
+    expect(screen.queryByTitle("Print preview")).not.toBeInTheDocument()
   })
 
   it("keeps unexpected exception details out of the UI", async () => {

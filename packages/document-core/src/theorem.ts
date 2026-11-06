@@ -3,7 +3,7 @@ import { z } from "zod"
 /**
  * Theorem-like blocks (amsthm): a container whose children are blocks.
  *
- * Numbering follows amsthm's usual setup, and the Typst renderer and
+ * Numbering follows amsthm's usual setup, and the print renderer and
  * `numbering.ts` both implement it:
  * - theorem, lemma, proposition and corollary share ONE counter, so a lemma
  *   after Theorem 2 is Lemma 3;

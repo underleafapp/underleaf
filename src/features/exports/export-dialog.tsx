@@ -38,7 +38,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { fontStyle } from '@/components/font-family-picker';
 import { VariantPicker } from '@/components/variant-picker';
-import { compilePlateToPdf } from '@/editor/export/typst/compile';
+import { buildPrintView, printDocument } from '@/editor/export/print/print-view';
 import { plateToMarkdown } from '@/editor/export/markdown';
 import { plateToHtml } from '@/editor/export/html';
 import { createExportJob } from '@/editor/export/export-job';
@@ -50,7 +50,7 @@ import { Analytics, trackEvent } from '@/lib/analytics';
 import { copyText } from '@/lib/clipboard';
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
-import { PdfViewer } from '@/components/pdf-viewer';
+import { PrintFrame } from '@/components/print-frame';
 import { hasUploadingImages, useUploadStore } from '@/lib/upload-store';
 import { AdditionalFormatOption, FormatOption } from '@/features/exports/export-format-options';
 import { useExportPublishing, type CoverPageForm } from './export-publishing';
@@ -91,9 +91,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
 
   // PDF Preview State
-  const [pdfBytes, setPdfBytes] = React.useState<Uint8Array | null>(null);
-  const [pdfUrl, setPdfUrl] = React.useState<string | null>(null);
-  const [pageCount, setPageCount] = React.useState(1);
+  const [printHtml, setPrintHtml] = React.useState<string | null>(null);
   const [previewState, setPreviewState] = React.useState<'idle' | 'compiling' | 'ready' | 'error'>('idle');
   const [errorText, setErrorText] = React.useState<string | null>(null);
   const [retryNonce, setRetryNonce] = React.useState(0);
@@ -114,15 +112,9 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     const controller = new AbortController();
     setPreviewState('compiling');
     setErrorText(null);
-    setPdfBytes(null);
-    setPdfUrl((previous) => {
-      if (previous) URL.revokeObjectURL(previous);
-      return null;
-    });
-
     const timer = window.setTimeout(() => {
       const editorValue = stripTransientEditorNodes(editor.children) as Value;
-      compilePlateToPdf(
+      buildPrintView(
         editorValue,
         {
           title,
@@ -131,21 +123,15 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
         },
         controller.signal
       )
-        .then((result) => {
+        .then((view) => {
           if (cancelled) return;
-          setPdfBytes(result.pdf);
-          const blob = new Blob([new Uint8Array(result.pdf)], { type: 'application/pdf' });
-          const nextUrl = URL.createObjectURL(blob);
-          setPdfUrl((prev) => {
-            if (prev) URL.revokeObjectURL(prev);
-            return nextUrl;
-          });
+          setPrintHtml(view.html);
           setPreviewState('ready');
         })
         .catch((err: unknown) => {
           if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
-          setPdfBytes(null);
-          setErrorText(err instanceof CompileError && (err.kind === 'typst' || err.kind === 'validation')
+          setPrintHtml(null);
+          setErrorText(err instanceof CompileError && (err.kind === 'render' || err.kind === 'validation')
             ? 'Check the document content and try again.'
             : 'The PDF could not be generated. Please try again.');
           setPreviewState('error');
@@ -158,13 +144,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       window.clearTimeout(timer);
     };
   }, [open, format, retryNonce, title, publishing, variables, editor, isUploadingImages]);
-
-  // Clean up PDF blob URL
-  React.useEffect(() => {
-    return () => {
-      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-    };
-  }, [pdfUrl]);
 
   // Generate text formats when their tabs open
   React.useEffect(() => {
@@ -218,15 +197,14 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
 
   // Export actions
   const handleDownloadPdf = async () => {
-    if (!pdfBytes) return;
+    if (!printHtml) return;
     try {
-      const job = await createExportJob({ format: 'pdf', title, pdfBytes });
-      downloadBlob(job.blob, job.filename);
+      // The browser's print dialog saves the same PDF the CLI renders.
+      await printDocument(stripTransientEditorNodes(editor.children) as Value, { title, publishing, variables });
       Analytics.exportPdf();
-      toast.success('Downloaded PDF');
       onOpenChange(false);
     } catch (error) {
-      toast.error('Failed to export PDF. Please try again.');
+      toast.error('Failed to open the print dialog. Please try again.');
     }
   };
 
@@ -307,14 +285,14 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   };
 
   const exportLabel = {
-    pdf: 'Export PDF',
+    pdf: 'Print or save PDF',
     docx: 'Export Word',
     markdown: 'Download Markdown',
     html: 'Download HTML',
     underleaf: 'Download backup',
   }[format];
 
-  const exportDisabled = (format === 'pdf' && (previewState !== 'ready' || !pdfBytes || isUploadingImages))
+  const exportDisabled = (format === 'pdf' && (previewState !== 'ready' || !printHtml || isUploadingImages))
     || ((format === 'markdown' || format === 'html') && sourceState !== 'ready')
     || isExportingDocx;
 
@@ -427,15 +405,14 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                       <div className="mb-2 flex items-center justify-between">
                         <div>
                           <p className="text-xs font-medium">PDF preview</p>
-                          <p className="text-[11px] text-muted-foreground">{pageCount} {pageCount === 1 ? 'page' : 'pages'}</p>
                         </div>
                         <Button variant="outline" size="xs" onClick={() => setPreviewExpanded(true)}>
                           Preview <CaretRightIcon data-icon="inline-end" />
                         </Button>
                       </div>
                       <div className="relative mx-auto h-36 max-w-[11rem] overflow-hidden rounded-md border bg-background shadow-sm">
-                        {pdfUrl ? (
-                          <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={0.45} enablePinchToResize={false} renderTextLayer={false} renderAnnotationLayer={false} onPageCountChange={(count) => setPageCount(Math.max(1, count))} />
+                        {printHtml ? (
+                          <PrintFrame html={printHtml} zoom={0.22} />
                         ) : (
                           <div className="flex h-full items-center justify-center text-muted-foreground"><SpinnerGapIcon className="size-4 animate-spin" /></div>
                         )}
@@ -579,7 +556,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                   <div>
                     <p className="text-xs font-medium">Preview</p>
                     <p className="text-[11px] text-muted-foreground">
-                      {pageCount} {pageCount === 1 ? 'page' : 'pages'} · {publishing.paperSize?.toUpperCase() || 'A4'}
+                      {publishing.paperSize?.toUpperCase() || 'A4'}
                     </p>
                   </div>
                   <Button variant="ghost" size="xs" onClick={() => setRetryNonce((n) => n + 1)}>
@@ -596,17 +573,9 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                       {errorText && <p className="max-w-xs break-words font-mono text-[11px] text-muted-foreground line-clamp-6">{errorText}</p>}
                       <Button variant="outline" size="sm" onClick={() => setRetryNonce((n) => n + 1)}>Try again</Button>
                     </div>
-                  ) : pdfUrl ? (
+                  ) : printHtml ? (
                     <div className="h-full min-h-[340px] w-full max-w-[360px]">
-                      <PdfViewer
-                        key={pdfUrl}
-                        pdfUrl={pdfUrl}
-                        scale={0.85}
-                        enablePinchToResize={false}
-                        renderTextLayer={false}
-                        renderAnnotationLayer={false}
-                        onPageCountChange={(count) => setPageCount(Math.max(1, count))}
-                      />
+                      <PrintFrame html={printHtml} zoom={0.45} />
                     </div>
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-muted-foreground">
@@ -751,7 +720,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
           <div className="ml-auto flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button size="sm" onClick={handleExport} disabled={exportDisabled}>
-              {isExportingDocx || (format === 'pdf' && previewState === 'compiling' && !pdfBytes)
+              {isExportingDocx || (format === 'pdf' && previewState === 'compiling' && !printHtml)
                 ? <SpinnerGapIcon className="animate-spin" data-icon="inline-start" />
                 : <DownloadSimpleIcon data-icon="inline-start" />}
               {exportLabel}

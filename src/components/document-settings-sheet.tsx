@@ -118,7 +118,7 @@ export function DocumentSettingsMenu({
             <Button
               variant="ghost"
               size="icon-sm"
-              title="Document & Typst PDF Settings"
+              title="Document & PDF Settings"
               aria-label="Document settings"
             >
               <SlidersHorizontalIcon className="size-4" />
@@ -131,7 +131,7 @@ export function DocumentSettingsMenu({
         <div className="px-2 py-1.5">
           <p className="text-xs font-semibold">Document &amp; PDF Settings</p>
           <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
-            Configure typography, page layout, and Typst compiler options.
+            Configure typography, page layout, and PDF options.
           </p>
         </div>
         <DropdownMenuSeparator />

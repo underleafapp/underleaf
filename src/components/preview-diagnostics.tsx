@@ -2,7 +2,7 @@
 
 import type { PlateEditor } from "platejs/react"
 import { WarningCircleIcon, WarningIcon } from "@phosphor-icons/react"
-import type { TypstDiagnostic } from "@/lib/compile-errors"
+import type { RenderDiagnostic } from "@/lib/compile-errors"
 import { cn } from "@/lib/utils"
 
 const MAX_SHOWN = 5
@@ -22,7 +22,7 @@ export function showEditorBlock(editor: PlateEditor, blockId: string, onShowEdit
  * equations) and layout notes, the same ones the CLI, MCP and write results
  * report. Academic-profile notes are guidance for agents and stay out.
  */
-export function previewProblems(diagnostics: readonly TypstDiagnostic[]): TypstDiagnostic[] {
+export function previewProblems(diagnostics: readonly RenderDiagnostic[]): RenderDiagnostic[] {
   const seen = new Set<string>()
   return diagnostics.filter((diagnostic) => {
     if (!diagnostic.blockId || diagnostic.severity === "info" || diagnostic.code === "academic-avoid") return false
@@ -33,7 +33,7 @@ export function previewProblems(diagnostics: readonly TypstDiagnostic[]): TypstD
   })
 }
 
-export function PreviewDiagnostics({ editor, diagnostics, onShowEditor }: { editor: PlateEditor; diagnostics: readonly TypstDiagnostic[]; onShowEditor?: () => void }) {
+export function PreviewDiagnostics({ editor, diagnostics, onShowEditor }: { editor: PlateEditor; diagnostics: readonly RenderDiagnostic[]; onShowEditor?: () => void }) {
   const problems = previewProblems(diagnostics)
   if (problems.length === 0) return null
   return (

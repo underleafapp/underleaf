@@ -92,7 +92,7 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
       { key: "bullets", label: "Highlights", input: "list" },
       { key: "technologies", label: "Technologies", input: "list" },
     ],
-    example: { kind: "project", name: "Underleaf", url: "https://underleaf.xyz", summary: "An agent-native document editor.", technologies: ["Typst", "React"] },
+    example: { kind: "project", name: "Underleaf", url: "https://underleaf.xyz", summary: "An agent-native document editor.", technologies: ["TypeScript", "React"] },
   },
   contact: {
     kind: "contact",

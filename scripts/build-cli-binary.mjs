@@ -4,7 +4,7 @@
 //
 // The executable embeds the Bun runtime, the CLI and MCP server, every worker
 // (it re-executes itself in a worker role), the host's native addons (canvas,
-// keychain, sharp), the Typst WebAssembly compiler and the font catalog.
+// keychain, sharp), the Mermaid bundle and the font catalog.
 // Native addons are taken from the installed `node_modules`, so build on the
 // platform you ship for; a cross-compile `--target` only works when that
 // platform's native packages are installed too.
@@ -14,7 +14,6 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { constants as zlib, gzipSync } from "node:zlib"
-import { ensureTypstWebFonts } from "./typst-web-fonts.mjs"
 
 if (typeof Bun === "undefined") throw new Error("Run this script with Bun: bun scripts/build-cli-binary.mjs")
 
@@ -129,9 +128,8 @@ if (sharpAddons.length !== 1) throw new Error(`Expected one sharp addon in ${sha
 const sharpNative = `${sharpNativePackage}/${sharpAddons[0]}`
 const assetVersion = `${version}+${hash.digest("hex").slice(0, 16)}`
 
-// The local editor (`underleaf open`) and its offline PDF preview: the Vite
-// build, the Typst engine and Typst's default web fonts. They are read and
-// served straight from the executable, so they are not extracted.
+// The local editor (`underleaf open`): the Vite build, read and served
+// straight from the executable, so it is not extracted.
 const editorBindings = []
 // Each served directory is staged whole under .cli-binary/, so its files keep
 // their layout whether or not they were compressed.
@@ -144,16 +142,7 @@ const embedFile = async (file, staged) => {
 }
 const editorBuild = path.join(root, "dist")
 const editorFiles = await listFiles(editorBuild).catch(() => [])
-// The Typst compiler (WebAssembly) and its default fonts: the CLI compiles
-// with them, and the local editor's preview loads the same files.
-const engine = await embedFile(path.join(path.dirname(Bun.resolveSync("@myriaddreamin/typst-ts-web-compiler/package.json", root)), "pkg", "typst_ts_web_compiler_bg.wasm"), path.join(work, "engine", "typst_ts_web_compiler_bg.wasm"))
-const typstFonts = await ensureTypstWebFonts(path.join(root, ".cli-runtime-cache"))
-const typstFontBindings = []
-for (const relative of await listFiles(typstFonts)) typstFontBindings.push(await embedFile(path.join(typstFonts, relative), path.join(work, "typst-assets", ...relative.split("/"))))
-const editorEntries = [
-  `  editorEngineDirectory: path.dirname(${engine}),`,
-  `  editorTypstAssetsDirectory: path.dirname(${typstFontBindings[0]}),`,
-]
+const editorEntries = []
 if (editorFiles.includes("index.html")) {
   const skipped = relative => ["fonts", "bundle-stats.json"].includes(relative.split("/")[0]) || relative.endsWith(".map")
   let indexBinding

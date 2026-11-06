@@ -16,7 +16,7 @@ describe("canonical node definition registry", () => {
       expect(definition?.schema).toBeDefined()
       expect(definition?.plugin.interactive).toBeTruthy()
       expect(definition?.plugin.static).toBeTruthy()
-      expect(definition?.exporter.typst).toBe(true)
+      expect(definition?.exporter.print).toBe(true)
       expect(definition?.agent.read).toBe(true)
       expect(definition?.agent.replace).toBe(true)
     }

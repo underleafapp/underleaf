@@ -4,7 +4,7 @@ import { plateToDocxBlob } from "./docx"
 import { htmlFontCss } from "./html-fonts"
 import { wrapHtmlDocument } from "./html"
 
-export type ExportJobFormat = "pdf" | "docx" | "markdown" | "html" | "underleaf"
+export type ExportJobFormat = "docx" | "markdown" | "html" | "underleaf"
 
 export interface ExportJobRequest {
   format: ExportJobFormat
@@ -14,7 +14,6 @@ export interface ExportJobRequest {
   variables?: UnderleafDocument["variables"]
   id?: string
   createdAt?: string
-  pdfBytes?: Uint8Array
   docxOrientation?: "portrait" | "landscape"
   markdownText?: string
   htmlText?: string
@@ -41,10 +40,6 @@ function exportStem(title: string): string {
 export async function createExportJob(request: ExportJobRequest): Promise<ExportJobResult> {
   const stem = exportStem(request.title)
   switch (request.format) {
-    case "pdf": {
-      if (!request.pdfBytes?.length) throw new Error("PDF preview is not ready")
-      return { blob: new Blob([new Uint8Array(request.pdfBytes)], { type: "application/pdf" }), filename: `${stem}.pdf` }
-    }
     case "docx": {
       if (!request.value) throw new Error("Document content is unavailable")
       const blob = await plateToDocxBlob(request.value, {

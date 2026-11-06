@@ -14,7 +14,6 @@ export interface CustomNodeDefinition {
   readonly dataSchema: ZodType<unknown>
   readonly toolbar: { readonly label: string; readonly slashKeywords: readonly string[] }
   readonly markdownTag: string
-  readonly typstRenderer: CustomDocumentNodeType
   readonly create: () => Record<string, unknown>
 }
 
@@ -25,7 +24,6 @@ export const CUSTOM_DOCUMENT_NODE_DEFINITIONS: readonly CustomNodeDefinition[] =
     dataSchema: MERMAID_NODE_DATA_SCHEMA,
     toolbar: { label: 'Mermaid diagram', slashKeywords: ['diagram', 'flowchart'] },
     markdownTag: 'underleaf-mermaid',
-    typstRenderer: 'mermaid',
     create: () => ({
       type: 'mermaid',
       source: 'graph TD\n  A[Start] --> B{Process}\n  B -->|Yes| C[Result]\n  B -->|No| D[Retry]',
@@ -39,7 +37,6 @@ export const CUSTOM_DOCUMENT_NODE_DEFINITIONS: readonly CustomNodeDefinition[] =
     dataSchema: DRAWING_NODE_DATA_SCHEMA,
     toolbar: { label: 'Freehand drawing', slashKeywords: ['draw', 'sketch', 'canvas'] },
     markdownTag: 'underleaf-drawing',
-    typstRenderer: 'drawing',
     create: () => ({ type: 'drawing', strokes: [], caption: '', children: [{ text: '' }] }),
   },
   {
@@ -47,7 +44,6 @@ export const CUSTOM_DOCUMENT_NODE_DEFINITIONS: readonly CustomNodeDefinition[] =
     dataSchema: BARCHART_NODE_DATA_SCHEMA,
     toolbar: { label: 'Bar chart', slashKeywords: ['chart', 'data', 'bar'] },
     markdownTag: 'underleaf-barchart',
-    typstRenderer: 'barchart',
     create: () => ({
       type: 'barchart',
       title: 'Quarterly Results',

@@ -8,12 +8,7 @@ const alias = {
 
 const pipelineFiles = [
   "src/editor/export/markdown.test.ts",
-  "src/editor/export/markdown-typst.test.ts",
-  "src/editor/export/typst/serialize.test.ts",
-  "src/editor/export/typst/compile.test.ts",
-  "src/editor/export/typst/media.test.ts",
-  "src/lib/templates/markdown.test.ts",
-  "src/lib/templates/escape-typst.test.ts",
+  "src/editor/export/media/media.test.ts",
 ]
 
 const shared = {
@@ -67,12 +62,7 @@ export default defineConfig({
           "**/*integration.test.*",
           "**/integration/**/*.test.*",
           "src/editor/export/markdown.test.ts",
-          "src/editor/export/markdown-typst.test.ts",
-          "src/editor/export/typst/serialize.test.ts",
-          "src/editor/export/typst/compile.test.ts",
-          "src/editor/export/typst/media.test.ts",
-          "src/lib/templates/markdown.test.ts",
-          "src/lib/templates/escape-typst.test.ts",
+          "src/editor/export/media/media.test.ts",
           "src/contracts/**/*.contract.test.{ts,tsx}",
           "packages/**/*.contract.test.{ts,tsx}",
         ],
