@@ -24,6 +24,8 @@ interface Request { name: string; args: Record<string, unknown> }
 interface LeafMatch { nodeId: string; path: number[]; text: string; count: number }
 
 const FRONT_MATTER_TEXT = ["title", "subtitle", "abstract"] as const
+/** Replacement text that only means something once parsed as Underleaf Markdown. */
+const MARKDOWN_SYNTAX = /\[@|(?:^|[\s(\[])@[A-Za-z]|\$|\*\*|`|\n|\{#|^:::/m
 
 function countOf(text: string, find: string): number {
   let count = 0
@@ -133,12 +135,15 @@ export function expandReplaceText(state: NativeDocumentState, args: ReplaceTextA
   const total = leaves.reduce((sum, leaf) => sum + leaf.count, 0)
     + frontFields.reduce((sum, field) => sum + countOf(frontMatter![field] as string, find), 0)
 
-  // Text the agent copied from compact Markdown (a table row, a fence, an @ref) is not plain text.
+  // Text the agent copied from compact Markdown (a table row, a fence, an @ref) is not plain text,
+  // and a replacement that writes Markdown ([@key], @ref, $math$, a new paragraph or block) must be
+  // parsed, not stored as literal characters: both rewrite the containing blocks from their Markdown.
   if (serialize) {
     const leafTotal = leaves.reduce((sum, leaf) => sum + leaf.count, 0)
+    const writesMarkdown = MARKDOWN_SYNTAX.test(replace) && !MARKDOWN_SYNTAX.test(find)
     const viaMarkdown = markdownReplacement(state, args, serialize)
     if (viaMarkdown && !viaMarkdown.ok) return viaMarkdown
-    if (viaMarkdown?.ok && viaMarkdown.count > leafTotal) {
+    if (viaMarkdown?.ok && (viaMarkdown.count > leafTotal || (writesMarkdown && viaMarkdown.count === leafTotal))) {
       if (frontFields.length && !all) return { ok: false, error: `"${find}" matches in the document and in the front matter; add surrounding text so it matches once, or set all: true.` }
       const extra: Request[] = []
       if (frontFields.length && frontMatter) {

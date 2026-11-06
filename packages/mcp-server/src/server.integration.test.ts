@@ -29,12 +29,12 @@ describe("Underleaf MCP server protocol integration", () => {
       const result = await client.callTool({ name: "underleaf_read", arguments: { action: "document_read", target: { kind: "local", path: "/p/a.underleaf" }, format: "compact" } })
       expect(read).toHaveBeenCalledWith(expect.objectContaining({ format: "compact" }), expect.anything())
       const blocks = result.content as Array<{ type: string; text: string }>
-      expect(blocks).toHaveLength(2)
-      expect(JSON.parse(blocks[0]!.text)).toMatchObject({ format: "compact", revision: "sha256:r", fileDigest: "digest", returned: 2 })
-      expect(JSON.parse(blocks[0]!.text)).not.toHaveProperty("markdown")
-      expect(blocks[1]!.text).toBe('# Title {#t}\n\nA \\frac{1}{2} "quote" {#p}')
-      expect(result.structuredContent).toMatchObject({ format: "compact", revision: "sha256:r" })
-      expect(result.structuredContent).not.toHaveProperty("markdown")
+      expect(blocks).toHaveLength(1)
+      const [json, ...rest] = blocks[0]!.text.split("\n\n")
+      expect(JSON.parse(json!)).toEqual({ format: "compact", expectedRevision: { fileDigest: "digest" }, offset: 0, returned: 2, total: 2 })
+      expect(rest.join("\n\n")).toBe('# Title {#t}\n\nA \\frac{1}{2} "quote" {#p}')
+      // Clients that prefer structuredContent would otherwise never see the Markdown.
+      expect(result.structuredContent).toBeUndefined()
       await client.callTool({ name: "underleaf_read", arguments: { action: "document_read", target: { kind: "local", path: "/p/a.underleaf" } } })
       expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ format: "json" }), expect.anything())
     } finally {
@@ -152,7 +152,8 @@ describe("Underleaf MCP server protocol integration", () => {
       })
       const structured = result.structuredContent as Record<string, unknown>
       expect(apply).toHaveBeenCalledTimes(1)
-      expect(structured).toMatchObject({ ok: true, operationId: "mcp-operation-1" })
+      expect(structured).toMatchObject({ ok: true })
+      expect(structured).not.toHaveProperty("apiVersion")
       expect(structured).not.toHaveProperty("bytes")
       expect(JSON.stringify(structured)).not.toContain("must-not-leak")
       expect(JSON.stringify(structured)).not.toContain("accessToken")

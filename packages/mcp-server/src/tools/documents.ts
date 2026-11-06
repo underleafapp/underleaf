@@ -5,6 +5,7 @@ import { DOCUMENT_TARGET_SCHEMA, REVISION_EXPECTATION_SCHEMA } from "@underleaf/
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { applyPublishingPreset } from "@underleaf/application-core/presets"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
+import { frontMatterYaml, parseFrontMatter } from "@underleaf/document-core/front-matter"
 import type { LiveFileSession, UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { z } from "zod"
 import { action, registerActionTool } from "./action-tool"
@@ -49,16 +50,25 @@ function expectationOf(target: { kind: string }, value: Json): Json | undefined 
  * Agent-facing result shaping: add `expectedRevision` for the next write and shorten long lists of
  * generated block IDs (a fresh paper inserts hundreds) to the IDs the agent named plus a count.
  */
+/** Fields every write result carries that an agent never acts on; `expectedRevision` replaces the revision fields. */
+const QUIET_WRITE_FIELDS = ["apiVersion", "operationId", "target", "persisted", "writeKnown", "revision", "fileDigest", "serverVersion", "documentId"]
+
 export function shapeWriteResult(value: unknown, target: { kind: string }): unknown {
   if (!isRecord(value)) return value
   const shaped: Json = { ...value }
+  if (value.ok === true && "applied" in value) {
+    for (const key of QUIET_WRITE_FIELDS) delete shaped[key]
+    if (value.applied === true) delete shaped.applied
+  }
   const expectedRevision = expectationOf(target, value)
   if (expectedRevision && value.ok !== false) shaped.expectedRevision = expectedRevision
   if (isRecord(value.changes)) {
     const changes: Json = { ...value.changes }
-    for (const key of ["inserted", "updated", "removed"]) {
+    for (const key of ["inserted", "updated", "removed", "metadata"]) {
       const ids = changes[key]
-      if (!Array.isArray(ids) || ids.length <= 12) continue
+      if (!Array.isArray(ids)) continue
+      if (ids.length === 0) { delete changes[key]; continue }
+      if (ids.length <= 12) continue
       const named = ids.filter((id) => typeof id === "string" && !GENERATED_ID.test(id))
       changes[key] = named
       changes[`${key}Count`] = ids.length
@@ -66,6 +76,28 @@ export function shapeWriteResult(value: unknown, target: { kind: string }): unkn
     shaped.changes = changes
   }
   return shaped
+}
+
+/**
+ * A compact read is what the agent edits from: the Markdown (with the title block as the YAML front
+ * matter a write accepts) plus only what the next write needs. Document IDs, both revision forms and
+ * the raw publishing object are left out; `expectedRevision` is the one to pass back.
+ */
+export function shapeCompactRead(value: unknown, target: { kind: string }): unknown {
+  if (!isRecord(value) || typeof value.markdown !== "string") return value
+  const publishing = isRecord(value.publishing) ? value.publishing : {}
+  const { frontMatter, headingNumbering, ...otherPublishing } = publishing
+  const yaml = value.offset === 0 ? frontMatterYaml(parseFrontMatter(frontMatter), typeof headingNumbering === "string" && headingNumbering !== "" ? true : undefined) : ""
+  const variables = Array.isArray(value.variables) && value.variables.length ? { variables: value.variables } : {}
+  return {
+    format: "compact",
+    expectedRevision: expectationOf(target, value),
+    offset: value.offset, returned: value.returned, total: value.total,
+    ...(value.truncated ? { truncated: true, nextOffset: value.nextOffset } : {}),
+    ...(Object.keys(otherPublishing).length ? { publishing: otherPublishing } : {}),
+    ...variables,
+    markdown: yaml ? `${yaml}\n\n${value.markdown}` : value.markdown,
+  }
 }
 
 export function registerDocumentTools(server: McpServer, runtime: UnderleafAgentRuntime): void {
@@ -127,11 +159,14 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
         schema: z.object({ ...TARGET, expectedRevision: z.string().max(1000).optional(), ...PAGE, format: z.enum(["json", "compact"]).default("json") }).strict(),
         readOnly: true,
         note: "paged blocks as Plate JSON or format=compact Underleaf Markdown with {#id} per block (compact returns up to 100 blocks by default)",
-        run: async ({ target, expectedRevision, offset, limit, maxBytes, format }, { runtime: service }, signal) => shapeWriteResult(await service.documents.read({
-          target,
-          ...(expectedRevision === undefined ? {} : { expectedRevision }),
-          offset, limit: limit ?? (format === "compact" ? COMPACT_DEFAULT_LIMIT : 20), maxBytes, format,
-        }, signal), target),
+        run: async ({ target, expectedRevision, offset, limit, maxBytes, format }, { runtime: service }, signal) => {
+          const read = await service.documents.read({
+            target,
+            ...(expectedRevision === undefined ? {} : { expectedRevision }),
+            offset, limit: limit ?? (format === "compact" ? COMPACT_DEFAULT_LIMIT : 20), maxBytes, format,
+          }, signal)
+          return format === "compact" ? shapeCompactRead(read, target) : shapeWriteResult(read, target)
+        },
       }),
       check: action({
         schema: z.object(TARGET).strict(),

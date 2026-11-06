@@ -63,17 +63,18 @@ export function registerMcpTool<Schema extends z.ZodType>(
   return registered
 }
 
-/** A compact read returns its metadata as JSON and the Markdown as a second, unescaped text block. */
+/**
+ * A compact read returns its metadata as one JSON line and then the Markdown, unescaped, in one text
+ * block. It carries no structuredContent: clients such as Claude Code show only structuredContent
+ * when it is present, which would hide the Markdown the agent asked for.
+ */
 function compactReadResult(safe: unknown): CallToolResult | null {
   if (!safe || typeof safe !== "object" || Array.isArray(safe)) return null
   const { markdown, content: _content, ...metadata } = safe as Record<string, unknown>
   if ((safe as { format?: unknown }).format !== "compact" || typeof markdown !== "string") return null
   const json = JSON.stringify(metadata)
   if (new TextEncoder().encode(json).byteLength + new TextEncoder().encode(markdown).byteLength > MAX_STRUCTURED_RESULT_BYTES) return errorResult(new McpResultTooLargeError())
-  return {
-    content: [{ type: "text" as const, text: json }, { type: "text" as const, text: markdown }],
-    structuredContent: asStructuredContent(metadata),
-  }
+  return { content: [{ type: "text" as const, text: `${json}\n\n${markdown}` }] }
 }
 
 function successResult(value: unknown): CallToolResult {
