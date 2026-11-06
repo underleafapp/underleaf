@@ -36,6 +36,7 @@ interface HydratedDocument {
   publishing?: UnderleafDocument["publishing"]
   variables?: UnderleafDocument["variables"]
   cloudVersion?: number
+  role?: "owner" | "editor" | "viewer"
 }
 
 /** Owns identity, hydration, and first-save document creation. */
@@ -58,6 +59,7 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
     const store = useDocumentStore.getState()
     store.setDocumentIdentity(loaded.id, loaded.createdAt)
     store.setCloudVersion(loaded.cloudVersion)
+    store.setRole(loaded.role ?? "owner")
     store.setTitle(loaded.title)
     if (loaded.publishing !== undefined) store.setPublishing(loaded.publishing)
     if (loaded.variables !== undefined) store.setVariables(loaded.variables)
@@ -227,6 +229,7 @@ export function useDocumentLoader(options: DocumentLoaderOptions): void {
           publishing: result.document.publishing,
           variables: result.document.variables,
           cloudVersion: result.cloudVersion,
+          role: result.role,
         }, isCurrent)
         return
       }

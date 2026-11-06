@@ -27,6 +27,8 @@ export const ROOM_HEADERS = {
   userId: "x-underleaf-user",
   peerKind: "x-underleaf-peer",
   identity: "x-underleaf-room",
+  /** The caller's role on a shared document: owner, editor or viewer. */
+  role: "x-underleaf-role",
 } as const
 
 function sessionUser(userId: string): { user: User } {
@@ -49,6 +51,7 @@ export class DocumentRoom {
   private persistTimer: ReturnType<typeof setTimeout> | undefined
   private storagePoll: ReturnType<typeof setInterval> | undefined
   private readonly sockets = new Map<string, WebSocket>()
+  private readonly socketUsers = new Map<string, string>()
 
   constructor(private readonly state: DurableObjectState, private readonly env: DocumentRoomEnv) {}
 
@@ -63,6 +66,7 @@ export class DocumentRoom {
         case "/connect": return await this.connect(request, userId)
         case "/apply": return await this.apply(request, userId)
         case "/end": return await this.endSession(userId)
+        case "/revoke": return this.revoke(userId)
         default: return json({ error: "Not found" }, 404)
       }
     } catch (error) {
@@ -225,8 +229,27 @@ export class DocumentRoom {
   private async authorized(request: Request, userId: string): Promise<RoomIdentity | Response> {
     const identity = await this.requestedIdentity(request)
     if (!identity) return json({ error: "Not found" }, 404)
-    if (identity.ownerId !== userId) return json({ error: "Not found" }, 404)
+    if (identity.ownerId !== userId && !this.sharedRole(request, identity)) return json({ error: "Not found" }, 404)
     return identity
+  }
+
+  /**
+   * A member's role, set by the Pages route after it checked the document's
+   * members. Only document rooms are shared; local-file sessions are not.
+   */
+  private sharedRole(request: Request, identity: RoomIdentity): "editor" | "viewer" | null {
+    if (identity.kind !== "document") return null
+    const role = request.headers.get(ROOM_HEADERS.role)
+    return role === "editor" || role === "viewer" ? role : null
+  }
+
+  /** Close a person's connections after their access changed. */
+  private revoke(userId: string): Response {
+    for (const [id, socket] of this.sockets) {
+      if (this.socketUsers.get(id) !== userId) continue
+      try { socket.close(4403, "access-changed") } catch { /* already closed */ }
+    }
+    return json({ ok: true })
   }
 
   private async currentDocument(request: Request, userId: string): Promise<Response> {
@@ -249,13 +272,16 @@ export class DocumentRoom {
     server.accept()
     const id = crypto.randomUUID()
     this.sockets.set(id, server)
-    room.join({ id, kind: peerKind, userId, send: (data) => { try { server.send(data) } catch { /* closed */ } } })
+    this.socketUsers.set(id, userId)
+    const readOnly = identity.ownerId !== userId && this.sharedRole(request, identity) === "viewer"
+    room.join({ id, kind: peerKind, userId, readOnly, send: (data) => { try { server.send(data) } catch { /* closed */ } } })
     server.addEventListener("message", (event) => {
       const data = event.data
       if (typeof data === "string") return
       room.receive(id, new Uint8Array(data as ArrayBuffer))
     })
     const close = () => {
+      this.socketUsers.delete(id)
       if (!this.sockets.delete(id)) return
       void room.leave(id)
     }

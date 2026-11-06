@@ -37,7 +37,7 @@ class MemoryStorage implements RoomStorage {
 }
 
 /** Connect a client to the room through an in-memory socket. */
-function connect(room: LiveRoom, id: string, kind: "person" | "bridge" = "person", extra: Partial<ConstructorParameters<typeof RoomConnection>[0]> = {}) {
+function connect(room: LiveRoom, id: string, kind: "person" | "bridge" = "person", extra: Partial<ConstructorParameters<typeof RoomConnection>[0]> = {}, readOnly = false) {
   const ydoc = new Y.Doc()
   const statuses: RoomStatus[] = []
   const snapshots: unknown[] = []
@@ -51,7 +51,7 @@ function connect(room: LiveRoom, id: string, kind: "person" | "bridge" = "person
     ydoc,
     connect: () => {
       queueMicrotask(() => {
-        room.join({ id, kind, userId: "user-1", send: (data) => queueMicrotask(() => socket.onmessage?.({ data })) })
+        room.join({ id, kind, userId: "user-1", readOnly, send: (data) => queueMicrotask(() => socket.onmessage?.({ data })) })
         socket.onopen?.({})
       })
       return socket
@@ -95,6 +95,25 @@ describe("LiveRoom", () => {
     expect(saved[2]!.children[0]!.text).toBe("B Second paragraph")
     await settle()
     expect(alice.statuses.at(-1)).toMatchObject({ save: "saved", version: 2 })
+  })
+
+  it("sends a viewer the document and everyone's edits, but ignores the viewer's own", async () => {
+    const { room, storage } = await createRoom()
+    const alice = connect(room, "alice")
+    const viewer = connect(room, "viewer", "person", {}, true)
+    await settle()
+    expect(readContent(viewer.ydoc)).toEqual(sampleDocument().content)
+
+    paragraph(viewer.ydoc, 1).insert(0, "Viewer ")
+    paragraph(alice.ydoc, 2).insert(0, "Alice ")
+    await settle()
+    expect((readContent(alice.ydoc)[1] as unknown as Block).children[0]!.text).toBe("Hello ")
+    expect((readContent(viewer.ydoc)[2] as unknown as Block).children[0]!.text).toBe("Alice Second paragraph")
+
+    await room.flush()
+    const saved = storage.saves.at(-1)!.content as unknown as Block[]
+    expect(saved[1]!.children[0]!.text).toBe("Hello ")
+    expect(saved[2]!.children[0]!.text).toBe("Alice Second paragraph")
   })
 
   it("applies agent operations as live changes with a durable receipt", async () => {

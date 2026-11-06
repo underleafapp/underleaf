@@ -11,6 +11,12 @@ import { detachDocumentData } from "@underleaf/contracts/document-integrity"
 
 const MAX_DOCUMENT_BODY_BYTES = 60_000
 
+/** A shared document's response says the caller's role; an owner's does not. */
+function accessRole(value: unknown): "owner" | "editor" | "viewer" {
+  const role = value && typeof value === "object" ? (value as { role?: unknown }).role : undefined
+  return role === "editor" || role === "viewer" ? role : "owner"
+}
+
 function parseCloudDocument(body: Record<string, unknown>, id: string): LoadDocumentV2Result {
   if (body.version !== 2) return { ok: false, reason: "legacy-format" }
   if (!Array.isArray(body.content)) return { ok: false, reason: "invalid" }
@@ -27,6 +33,7 @@ function parseCloudDocument(body: Record<string, unknown>, id: string): LoadDocu
     ok: true,
     document: parsed.data,
     cloudVersion: typeof body._version === "number" ? body._version : 1,
+    role: accessRole(body._access),
   }
 }
 

@@ -1,6 +1,6 @@
 # Live co-editing between people and agents — design
 
-Status: rollout steps 1–5 and agent auto-preview implemented (4 November 2026). People's cursors and selections are shared through awareness and drawn over the editor (`src/features/live/remote-cursor-overlay.tsx`). Agent presence, the agent activity list with Reject, and collaborators (rollout steps 6–7) are not built yet, so today only the owner's own tabs and devices share a room.
+Status: rollout steps 1–5 and agent auto-preview implemented (4 November 2026). People's cursors and selections are shared through awareness and drawn over the editor (`src/features/live/remote-cursor-overlay.tsx`). Collaborators are built: the owner shares a document by email as an editor or viewer (`document_members`, migration 054; `functions/api/sharing/`), members reach the draft, version-history and room routes as the owner after a role check, and viewers join rooms read-only. Agent presence and the agent activity list with Reject are not built yet, and agents still only reach their own account's documents.
 
 ## Where the code is
 

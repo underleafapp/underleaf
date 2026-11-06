@@ -17,6 +17,8 @@ interface DocumentEditorCanvasProps {
   showBlocksNav: boolean;
   onEditorPaste: (event: ClipboardEvent<HTMLDivElement>) => void;
   isMutationLocked?: boolean;
+  /** View-only access: not dimmed like a lock, just not editable. */
+  readOnly?: boolean;
 }
 
 export function DocumentEditorCanvas({
@@ -26,17 +28,18 @@ export function DocumentEditorCanvas({
   showBlocksNav,
   onEditorPaste,
   isMutationLocked,
+  readOnly,
 }: DocumentEditorCanvasProps) {
   const [, dropRef] = useDrop<{ files: File[] }>(() => ({
     accept: NativeTypes.FILE,
-    canDrop: () => !isMutationLocked,
+    canDrop: () => !isMutationLocked && !readOnly,
     drop: (item, monitor) => {
       // Block targets handle precise placement. The canvas also accepts files
       // in the blank space below the last block, without inserting them twice.
       if (monitor.didDrop()) return;
       insertDroppedFiles(editor, Array.from(item.files ?? []));
     },
-  }), [editor, isMutationLocked]);
+  }), [editor, isMutationLocked, readOnly]);
   const setCanvasRef = useCallback((node: HTMLDivElement | null) => {
     setScrollContainerRef(node);
     dropRef(node);
@@ -53,11 +56,11 @@ export function DocumentEditorCanvas({
           <EditorContainer
             className={cn('editor-surface min-h-[500px]', isMutationLocked && 'opacity-60 pointer-events-none')}
             onPasteCapture={(event) => {
-              if (isMutationLocked) { event.preventDefault(); event.stopPropagation(); return; }
+              if (isMutationLocked || readOnly) { event.preventDefault(); event.stopPropagation(); return; }
               onEditorPaste(event);
             }}
           >
-            <Editor aria-label="Document editor" variant="default" disabled={isMutationLocked} readOnly={isMutationLocked} placeholder="Start writing, or type '/' for commands…" spellCheck />
+            <Editor aria-label="Document editor" variant="default" disabled={isMutationLocked} readOnly={isMutationLocked || readOnly} placeholder="Start writing, or type '/' for commands…" spellCheck />
             <RemoteCursorOverlay editor={editor} />
           </EditorContainer>
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">

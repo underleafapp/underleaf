@@ -74,6 +74,8 @@ export async function handleDeleteAccount(
     env.DB.prepare("UPDATE users SET deleted_at = ?, updated_at = ? WHERE id = ?").bind(now, now, user.id),
     env.DB.prepare("UPDATE sessions SET deleted_at = ? WHERE user_id = ? AND deleted_at IS NULL").bind(now, user.id),
     env.DB.prepare("UPDATE agent_grants SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, user.id),
+    // Sharing ends with the account: its memberships and its documents' members.
+    env.DB.prepare("DELETE FROM document_members WHERE user_id = ? OR draft_id IN (SELECT id FROM drafts WHERE user_id = ?)").bind(user.id, user.id),
   ]
 
   if (activeSub) {
