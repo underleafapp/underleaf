@@ -69,7 +69,7 @@ await writeFile(path.join(main, "package.json"), `${JSON.stringify({
   name: "underleaf",
   ...common,
   description: "Write, edit and render Underleaf documents from a terminal or an AI agent (CLI and MCP server).",
-  keywords: ["underleaf", "typst", "pdf", "mcp", "cli", "documents"],
+  keywords: ["underleaf", "pdf", "mcp", "cli", "documents", "latex-alternative"],
   bin: { underleaf: "bin/underleaf.js" },
   files: ["bin/", "platforms.json"],
   engines: { node: ">=18" },

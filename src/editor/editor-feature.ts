@@ -12,7 +12,7 @@ export interface EditorFeatureSerializers {
   markdown: boolean
   html: boolean
   docx: boolean
-  typst: boolean
+  print: boolean
 }
 
 export interface EditorFeatureDefinition {
@@ -55,7 +55,7 @@ export function defineEditorFeature<const T extends EditorFeatureInput>(
       markdown: input.serializers?.markdown ?? false,
       html: input.serializers?.html ?? false,
       docx: input.serializers?.docx ?? false,
-      typst: input.serializers?.typst ?? false,
+      print: input.serializers?.print ?? false,
     }),
     capabilities: Object.freeze({
       editing: input.capabilities?.editing ?? input.plugins.interactive.length > 0,

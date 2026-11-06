@@ -134,7 +134,7 @@ export interface CodeImportItem extends ImportItemBase {
 
 export interface MathImportItem extends ImportItemBase {
   kind: "math"
-  /** LaTeX or Typst-mappable ASCII; converted via the existing converter. */
+  /** LaTeX math source; kept when KaTeX can typeset it. */
   expression: string
   display: boolean
 }

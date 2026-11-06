@@ -19,8 +19,6 @@
     "@underleaf/document-core": "workspace:*",
     "@underleaf/application-core": "workspace:*",
     "@underleaf/document-export": "workspace:*",
-    "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
-    "@myriaddreamin/typst.ts": "0.7.0",
     "@napi-rs/canvas": "1.0.11",
     "@napi-rs/keyring": "2.1.1",
     "heic-decode": "2.1.0",

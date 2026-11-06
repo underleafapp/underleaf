@@ -4,7 +4,6 @@
   "type": "module",
   "exports": {
     "./fonts": "./src/fonts.ts",
-    "./typst": "./src/typst.ts",
     "./document-check": "./src/document-check.ts",
     "./markdown": "./src/markdown.ts",
     "./headless-markdown": "./src/headless-markdown.ts",
@@ -34,7 +33,6 @@
     "./drawing": "./src/drawing.ts",
     "./image-settings": "./src/image-settings.ts",
     "./document-ir": "./src/document-ir.ts",
-    "./typst/*": "./src/typst/*.ts",
     "./pdf-import/*": "./src/pdf-import/*.ts",
     "./markdown-paste-heuristics": "./src/markdown-paste-heuristics.ts",
     "./markdown-rules": "./src/markdown-rules.ts",

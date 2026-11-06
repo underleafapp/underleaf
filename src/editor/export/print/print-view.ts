@@ -3,8 +3,8 @@ import { DEFAULT_FONT_FAMILY, FONT_CATALOG, resolveFontFamily } from "@underleaf
 import { renderPrintHtml, type PrintHtml } from "@underleaf/document-export/print"
 import type { PublishingSettings, VariableDefinition } from "@underleaf/document-core/schema"
 import { stripTransientEditorNodes } from "@/editor/document/document-persistence-utils"
-import type { TypstDiagnostic } from "@/lib/compile-errors"
-import { resolvePlateMedia } from "@/editor/export/typst/media"
+import type { RenderDiagnostic } from "@/lib/compile-errors"
+import { resolvePlateMedia } from "@/editor/export/media/media"
 
 /**
  * The editor's print view: the same print HTML the CLI hands to headless
@@ -20,7 +20,7 @@ export interface PrintViewOptions {
 }
 
 export interface PrintView extends PrintHtml {
-  diagnostics: TypstDiagnostic[]
+  diagnostics: RenderDiagnostic[]
   /** Paper width in CSS pixels, for fitting the sheet to a pane. */
   sheetWidthPx: number
 }

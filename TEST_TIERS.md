@@ -9,7 +9,7 @@ manifest is checked before Vitest starts so every test under `src/`,
 | `unit` | General `*.test.ts[x]` files under `src/` and `functions/` (run as browser and Worker-compatible projects) | `bun run test:unit` |
 | `contract` | Route/schema contracts and future `*.contract.test.ts[x]` files | `bun run test:contract` |
 | `adversarial` | `*.adversarial.test.ts[x]` and `*.fragile.test.ts[x]` | `bun run test:adversarial` |
-| `pipeline` | Markdown → Typst/PDF serialization contract suite | `bun run test:pipeline:tier` |
+| `pipeline` | Markdown codec and print-media contract suite | `bun run test:pipeline:tier` |
 | `integration` | `*-integration.test.ts[x]` and `integration/` suites | `bun run test:integration` |
 
 Run `bun run test:tiers` for the complete, low-parallelism tiered suite. The

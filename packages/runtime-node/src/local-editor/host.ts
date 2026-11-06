@@ -14,11 +14,6 @@ export function editorDirectoryCandidates(configured?: string): string[] {
   ]
 }
 
-/** A source checkout serves the browser Typst engine straight from node_modules; installs ship it in the editor build. */
-const ENGINE_DIRECTORY = fileURLToPath(new URL("../../../../node_modules/@myriaddreamin/typst-ts-web-compiler/pkg/", import.meta.url))
-/** Typst's default text fonts, fetched by `scripts/build-cli.mjs` (see `scripts/typst-web-fonts.mjs`). */
-const TYPST_ASSETS_DIRECTORY = fileURLToPath(new URL("../../../../.cli-runtime-cache/typst-assets/v0.13.1/", import.meta.url))
-
 /**
  * The runtime's local editor: started on the first `open`, shared by every
  * file opened afterwards, and stopped with the runtime.
@@ -34,7 +29,7 @@ export function createLocalEditorHost(options: {
   const server = () => starting ??= (async () => startLocalEditorServer({
     root: options.root,
     editorDirectories: editorDirectoryCandidates(options.editorDirectory),
-    staticRoutes: { "/fonts/": await options.fontDirectories(), "/engine/": [standaloneFile("editorEngineDirectory") ?? ENGINE_DIRECTORY], "/typst-assets/": [standaloneFile("editorTypstAssetsDirectory") ?? TYPST_ASSETS_DIRECTORY] },
+    staticRoutes: { "/fonts/": await options.fontDirectories() },
     ...(options.mount ? { mount: options.mount } : {}),
     ...(options.port !== undefined ? { port: options.port } : {}),
     onError: (message) => process.stderr.write(`${message}\n`),

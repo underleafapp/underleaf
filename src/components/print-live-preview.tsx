@@ -6,7 +6,7 @@ import type { Value } from "platejs"
 import { MagnifyingGlassMinusIcon, MagnifyingGlassPlusIcon, PrinterIcon, SpinnerGapIcon, WarningCircleIcon } from "@phosphor-icons/react"
 import { useDocumentStore } from "@/editor/document/store"
 import { buildPrintView, PAGED_DESK_CSS } from "@/editor/export/print/print-view"
-import { CompileError, type TypstDiagnostic } from "@/lib/compile-errors"
+import { CompileError, type RenderDiagnostic } from "@/lib/compile-errors"
 import { PreviewDiagnostics, showEditorBlock } from "@/components/preview-diagnostics"
 import { hasUploadingImages, useUploadStore } from "@/lib/upload-store"
 import { cn } from "@/lib/utils"
@@ -36,7 +36,7 @@ export function PrintLivePreview({ editor, className, sidebarSurface = false, ac
   const [ready, setReady] = React.useState(false)
   const [visible, setVisible] = React.useState(0)
   const [errorText, setErrorText] = React.useState<string | null>(null)
-  const [diagnostics, setDiagnostics] = React.useState<TypstDiagnostic[]>([])
+  const [diagnostics, setDiagnostics] = React.useState<RenderDiagnostic[]>([])
   /** null fits the sheet to the pane's width. */
   const [zoomSetting, setZoomSetting] = React.useState<number | null>(null)
   const [fitZoom, setFitZoom] = React.useState(0.6)

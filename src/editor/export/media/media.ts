@@ -1,6 +1,6 @@
 import type { Value } from "platejs"
 import { applyImageCrop, compressImage, getTargetWidth, qualityFromLevel } from "@/lib/image-compression"
-import { getContentArea } from "./settings"
+import { getContentArea } from "@underleaf/document-export/page-geometry"
 import { logger } from "@/lib/client-logger"
 import type { PublishingSettings } from "@/editor/document/schema"
 import type { CropRect } from "@/lib/image-compression"
@@ -94,7 +94,7 @@ export async function resolvePlateMedia(
             const cropped = await applyImageCrop(file, el.crop)
             if (cropped !== file) file = cropped
           } catch (e) {
-            logger.warn(`[typst-media] crop failed: ${e instanceof Error ? e.message : String(e)}`)
+            logger.warn(`[print-media] crop failed: ${e instanceof Error ? e.message : String(e)}`)
           }
         }
         throwIfAborted(signal)
@@ -141,7 +141,7 @@ export async function resolvePlateMedia(
           addAsset(nodeKey, id, file, ext)
           rememberMedia(mermaidKey, { file, ext })
         } catch (e) {
-          logger.warn(`[typst-media] mermaid render error: ${e instanceof Error ? e.message : String(e)}`)
+          logger.warn(`[print-media] mermaid render error: ${e instanceof Error ? e.message : String(e)}`)
           diagnostics.push({ severity: "error", phase: "assets", blockId: nodeKey, message: `Mermaid block ${nodeKey} could not be rendered: ${e instanceof Error ? e.message : String(e)}` })
         }
       }
@@ -161,7 +161,7 @@ export async function resolvePlateMedia(
           addAsset(nodeKey, id, file, ext)
           rememberMedia(drawingKey, { file, ext })
         } catch (e) {
-          logger.warn(`[typst-media] drawing render error: ${e instanceof Error ? e.message : String(e)}`)
+          logger.warn(`[print-media] drawing render error: ${e instanceof Error ? e.message : String(e)}`)
           diagnostics.push({ severity: "error", phase: "assets", blockId: nodeKey, message: `Drawing block ${nodeKey} could not be rendered: ${e instanceof Error ? e.message : String(e)}` })
         }
       }

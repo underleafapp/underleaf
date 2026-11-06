@@ -1,7 +1,7 @@
 import { CHART_TYPES, chartColor, normalizeChartData, type ChartModel, type ChartType } from "./chart-model"
 
 /**
- * The one chart renderer. The editor preview, the PDF (Typst embeds the SVG)
+ * The one chart renderer. The editor preview, the PDF (the print view embeds the SVG)
  * and the DOCX/HTML raster all draw from this output, so a chart looks the
  * same on every surface and a new chart kind only has to be written once.
  */
@@ -9,7 +9,7 @@ import { CHART_TYPES, chartColor, normalizeChartData, type ChartModel, type Char
 export const CHART_VIEWBOX = { width: 640, height: 380 } as const
 
 export interface ChartSvgOptions {
-  /** CSS/Typst font family for every label. */
+  /** CSS font family for every label. */
   fontFamily?: string
 }
 

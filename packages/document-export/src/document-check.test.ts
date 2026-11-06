@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { Value } from "platejs"
 import { MAX_CHECK_DIAGNOSTICS, checkDocument } from "./document-check"
-import { plateToTypst } from "./typst/serialize-document"
 
 const text = (value: string) => ({ text: value })
 const p = (id: string, ...children: unknown[]) => ({ id, type: "p", children })
@@ -52,7 +50,6 @@ describe("checkDocument", () => {
     const content = [p("many", inlineEquation(bad), text(" "), inlineEquation(bad), text(" "), inlineEquation(String.raw`\other z`)), p("again", inlineEquation(bad))]
     const diagnostics = checkDocument(content, {})
     expect(diagnostics.map((diagnostic) => [diagnostic.path, diagnostic.message.includes("\\bazqux")])).toEqual([[["many"], true], [["many"], false], [["again"], true]])
-    expect(plateToTypst(content as Value, {}).diagnostics.filter((diagnostic) => diagnostic.phase === "validation")).toHaveLength(3)
   })
 
   it("reports an equation nested in a container on the top-level block", () => {
@@ -82,11 +79,6 @@ describe("checkDocument", () => {
     expect(checkDocument(content, {})).toHaveLength(MAX_CHECK_DIAGNOSTICS)
   })
 
-  it("caps the validation diagnostics a render reports too", () => {
-    const content = Array.from({ length: 1200 }, (_, index) => callout(`c${index}`))
-    expect(plateToTypst(content as Value, {}).diagnostics.filter((diagnostic) => diagnostic.phase === "validation")).toHaveLength(MAX_CHECK_DIAGNOSTICS)
-  })
-
   it("checks a 1,000-block document in milliseconds", () => {
     const content = Array.from({ length: 1000 }, (_, index) => p(`p${index}`, text("Some prose "), inlineEquation("x^2 + y_i"), text(" and more.")))
     const started = performance.now()
@@ -95,8 +87,8 @@ describe("checkDocument", () => {
   })
 })
 
-describe("check and render parity", () => {
-  it("renders exactly the validation diagnostics the check returns", () => {
+describe("combined checks", () => {
+  it("reports reference, citation, equation, profile and bibliography problems together", () => {
     const content = [
       p("refs", ref("missing"), cite(["nope"]), inlineEquation(String.raw`\bazqux y`)),
       equation("bad", String.raw`\foobar{x} + 1`),
@@ -107,14 +99,5 @@ describe("check and render parity", () => {
     expect(checked.map((diagnostic) => diagnostic.code)).toEqual(expect.arrayContaining([
       "reference-unresolved", "citation-unknown-key", "equation-unconvertible", "academic-avoid", "bibliography-unused-entries",
     ]))
-    const rendered = plateToTypst(content as Value, {}).diagnostics
-      .filter((diagnostic) => diagnostic.phase === "validation")
-      .map((diagnostic) => ({
-        code: diagnostic.code,
-        severity: diagnostic.severity,
-        message: diagnostic.message,
-        ...(diagnostic.blockId ? { path: [diagnostic.blockId] } : {}),
-      }))
-    expect(rendered).toEqual(checked)
   })
 })

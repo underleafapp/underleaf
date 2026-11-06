@@ -118,11 +118,7 @@ opens the local editor and returns its URL.
     body: `
 RUNNING
 
-  UNDERLEAF_TYPST_SERVER_DISABLED=1   Do not use the warm compile server; compile each render
-                                      in its own process.
-  UNDERLEAF_TYPST_SERVER_IDLE_MS=<ms> How long the warm compile server stays up when idle
-                                      (default 300000, 5 minutes).
-  UNDERLEAF_CACHE_DIR=<dir>           Cache folder: extracted fonts and engine, Mermaid cache
+  UNDERLEAF_CACHE_DIR=<dir>           Cache folder: extracted fonts, Mermaid cache
                                       and browser, update-check state, jobs.
   UNDERLEAF_CONFIG_DIR=<dir>          Profile settings (default ~/.config/underleaf).
                                       Credentials are in the OS credential store, not here.

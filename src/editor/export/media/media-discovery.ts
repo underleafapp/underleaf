@@ -1,5 +1,5 @@
 import type { Value } from "platejs"
-import type { TypstDiagnostic } from "@/lib/compile-errors"
+import type { RenderDiagnostic } from "@/lib/compile-errors"
 
 const MAX_MEDIA_COUNT = 100
 const MAX_MEDIA_NODES = 10_000
@@ -12,7 +12,7 @@ export interface DiscoveredMediaNode {
 
 export interface MediaDiscoveryResult {
   nodes: DiscoveredMediaNode[]
-  diagnostics: TypstDiagnostic[]
+  diagnostics: RenderDiagnostic[]
   stopped: boolean
 }
 
@@ -27,7 +27,7 @@ export function discoverMediaNodes(value: Value): MediaDiscoveryResult {
     path: String(index),
   }))
   const nodes: DiscoveredMediaNode[] = []
-  const diagnostics: TypstDiagnostic[] = []
+  const diagnostics: RenderDiagnostic[] = []
   let nodeCount = 0
   let mediaCount = 0
 

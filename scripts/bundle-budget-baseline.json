@@ -236,7 +236,7 @@
         }
       ]
     },
-    "typst": {
+    "print": {
       "chunkCount": 4,
       "rawBytes": 198713,
       "gzipBytes": 61958,

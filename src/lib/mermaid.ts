@@ -71,10 +71,9 @@ export function getSvgViewBox(svg: string): { width: number; height: number } | 
   return { width, height }
 }
 
-// <foreignObject> embeds HTML that only browsers can render. Typst's SVG
-// renderer (usvg) silently drops it, so diagrams whose labels still use it
-// (e.g. venn) must be rasterized instead. Typst itself detects this exact
-// markup: https://github.com/typst/typst/issues/1421
+// <foreignObject> embeds HTML that only browsers can render. SVG rasterizers
+// used for DOCX and image exports drop it, so diagrams whose labels still use
+// it (e.g. venn) are rasterized in the browser instead.
 export function containsForeignObject(svg: string): boolean {
   return svg.toLowerCase().includes("<foreignobject")
 }
@@ -88,8 +87,8 @@ async function ensureTheme(mermaid: MermaidModule, theme: MermaidTheme): Promise
     securityLevel: "strict",
     theme,
     // Render labels as native SVG <text> instead of HTML inside
-    // <foreignObject>: browsers handle both, but Typst's SVG renderer (usvg)
-    // drops foreignObject content, which made every label vanish from the PDF.
+    // <foreignObject>: browsers handle both, but non-browser SVG renderers
+    // (DOCX and image exports) drop foreignObject content and its labels.
     htmlLabels: false,
     suppressErrorRendering: true,
   })

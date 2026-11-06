@@ -1,7 +1,7 @@
 import type { BibliographyEntry, CitationStyle } from "./references"
 
 /**
- * Short in-text form of a citation, shaped like the CSL output Typst renders
+ * Short in-text form of a citation, shaped like CSL output
  * for each style. Numeric styles must match the PDF exactly (numbers come
  * from order of first citation); author-date forms are close approximations
  * of the CSL output, good enough to recognize a source in the editor.

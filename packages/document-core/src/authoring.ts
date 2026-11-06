@@ -29,13 +29,13 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
   avoid: ["callout", "toggle", "column_group", "video", "audio", "media_embed", "file", "date"],
   guidance: [
     "Title, authors, abstract and keywords are not blocks: set `publishing.frontMatter` with setPublishing: `{ title, subtitle?, authors: [{ name, affiliations?: [0, 1], email?, orcid?, corresponding? }], affiliations: [\"…\"], abstract, keywords, date? }`. Author `affiliations` are ZERO-BASED indexes into `frontMatter.affiliations`; the PDF shows superscripts 1, 2, …. Do not also write the title as a heading.",
-    "Page templates are presets (`apply_preset` / `presets apply`): `article` (one column, 11pt, no heading numbering), `conference` (two columns, 10pt, compact margins, numbered sections; front matter spans both columns) and `thesis` (12pt, wide margins, numbered headings, each h1 on a new page). Layout fields: `columns` 1|2, `chapterBreaks`. In two columns, wide equations, tables and code are reported as typst-layout warnings.",
+    "Page templates are presets (`apply_preset` / `presets apply`): `article` (one column, 11pt, no heading numbering), `conference` (two columns, 10pt, compact margins, numbered sections; front matter spans both columns) and `thesis` (12pt, wide margins, numbered headings, each h1 on a new page). Layout fields: `columns` 1|2, `chapterBreaks`. In two columns, wide equations, tables and code are reported as layout-overflow warnings.",
     "Front matter prints at the start of the body. A cover page (`publishing.coverPage`) is a separate full page that falls back to the front matter for any field it leaves empty. Checks report an affiliation index out of range (error) and keywords without an abstract (info).",
     "Write sections as Underleaf Markdown with insertMarkdown / replaceWithMarkdown (read them back with document_read format compact); the grammar is in underleaf://guide/academic.",
     "Never write numbers for figures, tables, equations, sections or citations by hand; use ref and cite so numbering stays correct.",
     "Ref targets are node IDs. Only headings, equations, figures (img, mermaid, drawing, barchart), tables and numbered theorem-like blocks (not proofs) can be referenced.",
     "Every operation result lists broken refs, unknown citation keys, equations that will not convert and avoided blocks in diagnostics; `document_check` (MCP) / `underleaf check` (CLI) returns the same list without writing. Fix those before rendering.",
-    "After rendering, diagnostics with code typst-layout or severity error identify the block to fix; info diagnostics (such as academic-avoid) are guidance, and a list with no errors or warnings means the layout is sound.",
+    "After rendering, diagnostics with a layout-overflow-* code or severity error identify the block to fix; info diagnostics (such as academic-avoid) are guidance, and a list with no errors or warnings means the layout is sound.",
   ],
 })
 

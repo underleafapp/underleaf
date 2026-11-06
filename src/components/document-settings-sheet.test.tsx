@@ -15,7 +15,7 @@ describe("DocumentSettingsMenu", () => {
 
     expect(screen.getByText("Document & PDF Settings")).toBeInTheDocument()
     expect(
-      screen.getByText("Configure typography, page layout, and Typst compiler options.")
+      screen.getByText("Configure typography, page layout, and PDF options.")
     ).toBeInTheDocument()
     expect(screen.getByText("Font Family")).toBeInTheDocument()
     expect(screen.getByText("Font Size")).toBeInTheDocument()

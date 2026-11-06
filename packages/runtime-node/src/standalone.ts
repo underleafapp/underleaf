@@ -41,10 +41,6 @@ export interface StandaloneAssets {
   ocrWorker?: string
   /** Embedded web editor build (Vite `dist/`) that `underleaf open` serves. */
   editorDirectory?: string
-  /** Embedded directory holding the Typst compiler WASM: the CLI compiles with it and the local editor serves it. */
-  editorEngineDirectory?: string
-  /** Embedded directory holding Typst's default fonts, for the CLI compiler and the local editor. */
-  editorTypstAssetsDirectory?: string
   /** Every embedded editor file; listed so the bundler keeps them. They are served by directory. */
   editorFiles?: readonly string[]
   /** Native libraries that must load from disk, keyed by their path below the extraction directory. */
@@ -55,7 +51,7 @@ export interface StandaloneAssets {
 
 export type StandaloneFile =
   | "mermaidBundle" | "pagedBundle" | "playwrightBrowsers" | "ocrLanguageDirectory" | "ocrWorker"
-  | "editorDirectory" | "editorEngineDirectory" | "editorTypstAssetsDirectory"
+  | "editorDirectory"
 
 /** Path of an embedded file inside the standalone executable, or undefined outside it. */
 export function standaloneFile(name: StandaloneFile): string | undefined {
