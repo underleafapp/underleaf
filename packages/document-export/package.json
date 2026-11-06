@@ -35,6 +35,7 @@
     "./headless-static-elements": "./src/headless-static-elements.tsx",
     "./reference-elements-static": "./src/reference-elements-static.tsx",
     "./theorem-element-static": "./src/theorem-element-static.tsx",
+    "./entry-element-static": "./src/entry-element-static.tsx",
     "./markdown-plugin": "./src/markdown-plugin.ts",
     "./custom-node-definitions": "./src/custom-node-definitions.ts",
     "./node-utils": "./src/node-utils.ts",

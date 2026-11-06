@@ -31,6 +31,7 @@ import { createCustomDocumentNode, type CustomDocumentNodeType } from '@/editor/
 import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 import { openReferencePicker } from '@/components/editor/reference-transforms';
 import { THEOREM_KINDS } from '@underleaf/document-core/theorem';
+import { ENTRY_KINDS, createEntryNode } from '@underleaf/document-core/entry';
 
 const ACTION_THREE_COLUMNS = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
@@ -105,6 +106,9 @@ const insertBlockMap: Record<
   ...Object.fromEntries(THEOREM_KINDS.map((kind) => [`theorem:${kind}`, (editor: PlateEditor) => {
     const node = { type: 'theorem', kind, children: [{ type: 'p', children: [{ text: '' }] }] };
     insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
+  }])),
+  ...Object.fromEntries(ENTRY_KINDS.map((kind) => [`entry:${kind}`, (editor: PlateEditor) => {
+    insertDocumentNodes(editor, [createEntryNode(kind)], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
   }])),
   bibliography: (editor) => {
     const node = { type: 'bibliography', style: 'ieee', entries: [], children: [{ text: '' }] };

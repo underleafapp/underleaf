@@ -49,6 +49,7 @@ export const EDITOR_FEATURE_DESCRIPTORS = Object.freeze([
   { id: "footnote" },
   { id: "references" },
   { id: "theorem" },
+  { id: "entry" },
   { id: "floating-toolbar", interactiveOnly: true },
 ] as const satisfies readonly EditorFeatureDescriptor[])
 

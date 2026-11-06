@@ -1,6 +1,7 @@
 /** Shared document-outline extraction and browser navigation primitives. */
 
 import { THEOREM_NAMES, theoremKindOf } from "@underleaf/document-core/theorem"
+import { entryTitle } from "@underleaf/document-core/entry"
 import {
   documentNodeText,
   firstNodeString,
@@ -82,6 +83,8 @@ function outlinePresentation(record: DocumentNodeRecord): OutlinePresentation | 
       const title = firstNodeString(record, ["title"])
       return { title: title ? `${kind}: ${truncateLabel(title, 24)}` : kind, depth: 3 }
     }
+    case "entry":
+      return { title: truncateLabel(entryTitle(record), 40), depth: 3 }
     case "math":
     case "equation":
       return { title: prefixedLabel("Math", firstNodeString(record, ["texExpression", "equation"]) || text, "Equation", 20), depth: 3 }

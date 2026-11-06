@@ -21,6 +21,7 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
     { type: "cite", use: "Inline citation: { type: \"cite\", keys: [\"smith2020\"], locator?: \"p. 4\", form?: \"prose\" }." },
     { type: "bibliography", use: "One per document, where the reference list should appear. Holds entries { key, type, title, authors, year, venue, … } and a style such as \"ieee\" or \"apa\"." },
     { type: "theorem", use: "Theorem-like container: { type: \"theorem\", kind: theorem|lemma|proposition|corollary|definition|remark|example|proof, title?, children: blocks }. Numbered amsthm-style: theorem, lemma, proposition and corollary share one counter; definition, remark and example count separately; proof is unnumbered and ends with a QED mark. Refs to one render \"Theorem 2\"." },
+    { type: "entry", use: "Record blocks with named fields, written as an ```entry fence of JSON with \"kind\" first: experience, education, project and contact (resumes) and problem (numbered question + solution, inline $math$). Optional \"variant\": standard|compact, or centered|split for contact, or standard|boxed for problem." },
     { type: "footnoteDefinition", use: "Footnote text, referenced by footnote inline nodes." },
     { type: "toc", use: "Table of contents." },
     { type: "pagebreak", use: "Explicit page break." },

@@ -26,6 +26,7 @@ export const TYPST_BLOCK_CONTRACT = {
   chart: ["barchart"],
   references: ["bibliography", "ref", "cite"],
   theorem: ["theorem"],
+  entry: ["entry"],
   toggle: ["toggle"],
   columns: ["column_group", "column"],
   footnotes: ["footnoteDefinition", "footnoteReference", "footnoteInput", "footnote"],

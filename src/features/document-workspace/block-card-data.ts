@@ -20,6 +20,11 @@ import {
   TextHSixIcon,
   TextHThreeIcon,
   TextHTwoIcon,
+  BriefcaseIcon,
+  ExamIcon,
+  GraduationCapIcon,
+  IdentificationCardIcon,
+  RocketLaunchIcon,
   type Icon,
 } from "@phosphor-icons/react"
 
@@ -34,6 +39,15 @@ import {
 } from "@/editor/document/node-utils"
 import { resolveCalloutIcon } from "@/lib/callout-icons"
 import { THEOREM_NAMES, theoremKindOf } from "@underleaf/document-core/theorem"
+import { ENTRY_KIND_DEFINITIONS, entryDateRange, entryKindOf, entryTitle, entryText, type EntryKind } from "@underleaf/document-core/entry"
+
+const ENTRY_ICONS: Record<EntryKind, Icon> = {
+  experience: BriefcaseIcon,
+  education: GraduationCapIcon,
+  project: RocketLaunchIcon,
+  contact: IdentificationCardIcon,
+  problem: ExamIcon,
+}
 
 export interface BlockCardData {
   id: string
@@ -148,6 +162,12 @@ const CARD_BUILDERS: Readonly<Record<string, CardBuilder>> = {
     const name = THEOREM_NAMES[theoremKindOf(node)]
     const title = firstNodeString(node, ["title"])
     return card(title ? `${name}: ${title}` : name, name.toUpperCase(), SigmaIcon, text || `Empty ${name.toLowerCase()}`, "violet")
+  },
+  entry: (node) => {
+    const kind = entryKindOf(node)
+    const name = ENTRY_KIND_DEFINITIONS[kind].name
+    const detail = kind === "problem" ? entryText(node, "question") : entryDateRange(node) || entryText(node, kind === "contact" ? "headline" : "organization")
+    return card(entryTitle(node), name.toUpperCase(), ENTRY_ICONS[kind], detail.slice(0, 60) || `Empty ${name.toLowerCase()}`, "emerald")
   },
   math: equationCard,
   equation: equationCard,
