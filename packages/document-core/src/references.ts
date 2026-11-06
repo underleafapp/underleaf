@@ -114,6 +114,11 @@ export interface ReferenceIndex {
   citedKeys: ReadonlySet<string>
   /** ID of the bibliography block that renders; extras are ignored. */
   bibliographyId?: string
+  /**
+   * True when a "References" (or "Bibliography") heading sits right before that block, as agents
+   * and LaTeX habits write it: the block then prints no title of its own, so it is not printed twice.
+   */
+  bibliographyHeaded?: boolean
 }
 
 export interface ReferenceIssue {
@@ -219,8 +224,12 @@ function analyze(content: unknown): { index: ReferenceIndex; issues: ReferenceIs
   if (primary && unused.length > 0) {
     issues.push({ code: "bibliography-unused-entries", severity: "info", message: `${unused.length} bibliography entr${unused.length === 1 ? "y is" : "ies are"} never cited and will not be listed: ${unused.slice(0, 10).join(", ")}${unused.length > 10 ? ", …" : ""}.`, blockId: primary.topId })
   }
+  const position = Array.isArray(content) && primary ? content.indexOf(primary.node) : -1
+  const before = position > 0 ? (content as unknown[])[position - 1] : undefined
+  const headed = isRecord(before) && typeof before.type === "string" && REFERENCE_TARGET_KINDS[before.type] === "heading"
+    && /^\s*(?:\d+(?:\.\d+)*\.?\s+)?(?:references|bibliography|works cited|literature)\s*$/i.test(plainText(before))
   return {
-    index: { types, referenced, headingText, citationKeys, citedKeys, ...(typeof primary?.node.id === "string" ? { bibliographyId: primary.node.id } : {}) },
+    index: { types, referenced, headingText, citationKeys, citedKeys, ...(typeof primary?.node.id === "string" ? { bibliographyId: primary.node.id } : {}), ...(headed ? { bibliographyHeaded: true } : {}) },
     issues,
   }
 }

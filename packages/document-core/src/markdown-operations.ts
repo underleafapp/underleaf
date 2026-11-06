@@ -6,7 +6,7 @@ import { z } from "zod"
  * so the application layer expands these into the native operations below
  * before the pure engine runs; the engine itself rejects an unexpanded one.
  */
-export const MARKDOWN_OPERATION_NAMES = ["insertMarkdown", "replaceWithMarkdown"] as const
+export const MARKDOWN_OPERATION_NAMES = ["insertMarkdown", "replaceWithMarkdown", "replaceText", "updatePublishing"] as const
 export type MarkdownOperationName = (typeof MARKDOWN_OPERATION_NAMES)[number]
 
 const NODE_ID = z.string().trim().min(1).max(256)
@@ -31,11 +31,22 @@ export const MARKDOWN_OPERATION_ARGUMENT_SCHEMAS = {
     nodeIds: z.array(NODE_ID).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "replaceWithMarkdown contains duplicate node IDs"),
     markdown: MARKDOWN_TEXT,
   }).strict(),
+  /** Find-and-replace plain text, like an editor's Edit tool: the find must match exactly once unless all is set. */
+  replaceText: z.object({
+    find: z.string().min(1).max(10_000),
+    replace: z.string().max(100_000),
+    all: z.boolean().default(false),
+    nodeId: NODE_ID.optional(),
+  }).strict(),
+  /** Merge some publishing fields (frontMatter merges field by field); setPublishing replaces them all. */
+  updatePublishing: z.record(z.string().trim().min(1).max(64), z.unknown()).refine((value) => Object.keys(value).length > 0, "Name at least one publishing field to change"),
 } as const
 
 export const MARKDOWN_OPERATION_KEYS: Record<MarkdownOperationName, readonly string[]> = {
   insertMarkdown: ["markdown", "beforeId", "afterId"],
   replaceWithMarkdown: ["nodeIds", "markdown"],
+  replaceText: ["find", "replace", "all", "nodeId"],
+  updatePublishing: [],
 }
 
 export function isMarkdownOperationName(name: string): name is MarkdownOperationName {

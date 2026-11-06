@@ -30,6 +30,7 @@ export type RevisionExpectation = z.infer<typeof REVISION_EXPECTATION_SCHEMA>
 export function validateTargetRevisionPair(
   target: DocumentTarget,
   expected: RevisionExpectation,
+  options: { localRevision?: boolean } = {},
 ): string | null {
   switch (target.kind) {
     case "cloud":
@@ -37,6 +38,9 @@ export function validateTargetRevisionPair(
         ? null
         : "Cloud mutations require a revision and serverVersion, and do not accept a fileDigest"
     case "local":
+      // Operation envelopes also accept the document revision for local files; the service
+      // swaps it for the file digest it read, so the commit stays compare-and-swap.
+      if (options.localRevision && expected.serverVersion === undefined && (expected.fileDigest === undefined) !== (expected.revision === undefined)) return null
       return expected.fileDigest && expected.revision === undefined && expected.serverVersion === undefined
         ? null
         : "Local mutations require only the observed fileDigest"

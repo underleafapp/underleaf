@@ -17,7 +17,8 @@ const COLLECTION_TARGET_SCHEMA = z.discriminatedUnion("kind", [
 ])
 const PAGE = {
   offset: z.number().int().nonnegative().max(1_000_000).default(0),
-  limit: z.number().int().min(1).max(100).default(20),
+  // Larger limits are clamped rather than rejected: asking for "everything" should not cost a retry.
+  limit: z.number().int().min(1).max(100_000).transform((limit) => Math.min(limit, 100)).optional(),
   maxBytes: z.number().int().min(1024).max(512_000).default(250_000),
 }
 const TARGET = { target: DOCUMENT_TARGET_SCHEMA }
@@ -31,6 +32,41 @@ export async function closeFileSessions(): Promise<void> {
   await Promise.allSettled(sessions.map((session) => session.close()))
 }
 const LIFECYCLE = { ...TARGET, expectedRevision: REVISION_EXPECTATION_SCHEMA, operationId: OPERATION_ID }
+/** Compact reads are small, so return a whole paper by default instead of 20 blocks. */
+const COMPACT_DEFAULT_LIMIT = 100
+const GENERATED_ID = /^md-[0-9a-f]{8}-\d+$/
+
+type Json = Record<string, unknown>
+const isRecord = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** The exact expectedRevision to pass to the next mutation, so agents never pick the wrong field. */
+function expectationOf(target: { kind: string }, value: Json): Json | undefined {
+  if (target.kind === "local") return typeof value.fileDigest === "string" ? { fileDigest: value.fileDigest } : undefined
+  return typeof value.revision === "string" && typeof value.serverVersion === "number" ? { revision: value.revision, serverVersion: value.serverVersion } : undefined
+}
+
+/**
+ * Agent-facing result shaping: add `expectedRevision` for the next write and shorten long lists of
+ * generated block IDs (a fresh paper inserts hundreds) to the IDs the agent named plus a count.
+ */
+export function shapeWriteResult(value: unknown, target: { kind: string }): unknown {
+  if (!isRecord(value)) return value
+  const shaped: Json = { ...value }
+  const expectedRevision = expectationOf(target, value)
+  if (expectedRevision && value.ok !== false) shaped.expectedRevision = expectedRevision
+  if (isRecord(value.changes)) {
+    const changes: Json = { ...value.changes }
+    for (const key of ["inserted", "updated", "removed"]) {
+      const ids = changes[key]
+      if (!Array.isArray(ids) || ids.length <= 12) continue
+      const named = ids.filter((id) => typeof id === "string" && !GENERATED_ID.test(id))
+      changes[key] = named
+      changes[`${key}Count`] = ids.length
+    }
+    shaped.changes = changes
+  }
+  return shaped
+}
 
 export function registerDocumentTools(server: McpServer, runtime: UnderleafAgentRuntime): void {
   const context = { runtime, actor: actorForMcp(runtime) }
@@ -60,20 +96,42 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
           title: z.string().max(DOCUMENT_POLICY.maxTitleCharacters).default("Untitled document"),
           operationId: OPERATION_ID,
           document: UNDERLEAF_DOCUMENT_SCHEMA.optional(),
+          fileName: z.string().trim().min(1).max(200).optional(),
+          markdown: z.string().max(2_000_000).optional(),
+          // A new file has no revision yet; agents that send an empty one by habit are not refused for it.
+          expectedRevision: z.object({}).strict().optional(),
         }).strict(),
         destructive: false,
-        run: ({ scope, title, operationId, document }, { runtime: service, actor }, signal) =>
-          service.documents.create({ scope, operationId: operationId ?? randomUUID(), ...(document ? { document } : { title }) }, actor, signal),
+        note: "local fileName (e.g. paper) names the file; markdown fills the new document in the same call and returns diagnostics, the PDF path and expectedRevision",
+        run: async ({ scope, title, operationId, document, fileName, markdown }, { runtime: service, actor }, signal) => {
+          const id = operationId ?? randomUUID()
+          const created = await service.documents.create({ scope, operationId: id, ...(fileName === undefined ? {} : { fileName }), ...(document ? { document } : { title }) }, actor, signal)
+          const read = await service.documents.read({ target: created.target, offset: 0, limit: 2, maxBytes: 250_000, format: "json" }, signal) as Json
+          if (markdown === undefined || markdown.trim() === "") return shapeWriteResult({ ...created, ...(typeof read.fileDigest === "string" ? { fileDigest: read.fileDigest } : {}) }, created.target)
+          // A blank document holds one empty paragraph: replace it, so the paper starts at the top.
+          const content = Array.isArray(read.content) ? read.content as Json[] : []
+          const blank = content.length === 1 && isRecord(content[0]) && JSON.stringify(content[0].children) === JSON.stringify([{ text: "" }]) ? content[0].id : undefined
+          const result = await service.operations.apply({
+            apiVersion: AGENT_API_VERSION,
+            target: created.target,
+            expectedRevision: expectationOf(created.target, read) ?? { revision: created.revision, ...(created.serverVersion === undefined ? {} : { serverVersion: created.serverVersion }) },
+            operationId: `${id}:content`,
+            operations: [typeof blank === "string"
+              ? { name: "replaceWithMarkdown", args: { nodeIds: [blank], markdown } }
+              : { name: "insertMarkdown", args: { markdown } }],
+          }, actor, signal)
+          return shapeWriteResult(result, created.target)
+        },
       }),
       read: action({
         schema: z.object({ ...TARGET, expectedRevision: z.string().max(1000).optional(), ...PAGE, format: z.enum(["json", "compact"]).default("json") }).strict(),
         readOnly: true,
-        note: "paged blocks as Plate JSON or format=compact Underleaf Markdown with {#id} per block",
-        run: ({ target, expectedRevision, offset, limit, maxBytes, format }, { runtime: service }, signal) => service.documents.read({
+        note: "paged blocks as Plate JSON or format=compact Underleaf Markdown with {#id} per block (compact returns up to 100 blocks by default)",
+        run: async ({ target, expectedRevision, offset, limit, maxBytes, format }, { runtime: service }, signal) => shapeWriteResult(await service.documents.read({
           target,
           ...(expectedRevision === undefined ? {} : { expectedRevision }),
-          offset, limit, maxBytes, format,
-        }, signal),
+          offset, limit: limit ?? (format === "compact" ? COMPACT_DEFAULT_LIMIT : 20), maxBytes, format,
+        }, signal), target),
       }),
       check: action({
         schema: z.object(TARGET).strict(),
@@ -171,8 +229,8 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
       operations: action({
         schema: operationShape,
         destructive: true,
-        note: "batch of {name,args}; apiVersion=1",
-        run: (envelope, { runtime: service, actor }, signal) => service.operations.apply(envelope, actor, signal),
+        note: "batch of {name,args}; apiVersion=1; the result carries expectedRevision for your next write",
+        run: async (envelope, { runtime: service, actor }, signal) => shapeWriteResult(await service.operations.apply(envelope, actor, signal), envelope.target),
       }),
       set_publishing: action({
         schema: z.object({ ...LIFECYCLE, publishing: z.record(z.string(), z.unknown()) }).strict(),

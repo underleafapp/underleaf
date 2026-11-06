@@ -411,7 +411,34 @@ function labelLettering(shape: DrawingShape, center: Vec, size: number): Vec[][]
     // Sit the label just above the line's midpoint.
     return multilineText(label, center[0], center[1] - size * 1.3, size, "center")
   }
-  return multilineText(label, center[0], center[1], size, "center")
+  const fitted = fitLabel(label, size, labelRoom(shape))
+  return multilineText(fitted.text, center[0], center[1], fitted.size, "center")
+}
+
+/** Inner width a closed shape offers its label, or undefined when it has no simple box. */
+function labelRoom(shape: DrawingShape): number | undefined {
+  if (shape.kind === "rect") return shape.size[0] - 2
+  if (shape.kind === "ellipse") return (Array.isArray(shape.radius) ? shape.radius[0] : shape.radius) * 2 * 0.8 - 1
+  return undefined
+}
+
+/**
+ * Agents size boxes by eye, so a label that would spill out of its box is wrapped at the
+ * space nearest its middle and, if still too wide, set smaller (never below 1.6).
+ */
+export function fitLabel(label: string, size: number, room: number | undefined): { text: string; size: number } {
+  if (room === undefined || room <= 0 || label.includes("\n")) return { text: label, size }
+  const widest = (text: string, at: number) => Math.max(...text.split("\n").map((row) => textWidth(row, at)))
+  if (textWidth(label, size) <= room) return { text: label, size }
+  let text = label
+  const spaces = [...label.matchAll(/ /g)].map((match) => match.index!)
+  if (spaces.length) {
+    const middle = label.length / 2
+    const cut = spaces.reduce((best, index) => (Math.abs(index - middle) < Math.abs(best - middle) ? index : best))
+    text = `${label.slice(0, cut)}\n${label.slice(cut + 1)}`
+  }
+  const width = widest(text, size)
+  return { text, size: width <= room ? size : Math.max(1.6, size * room / width) }
 }
 
 /** True for strokes that a shape produced (and a recompile may replace). */

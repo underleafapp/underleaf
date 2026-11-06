@@ -93,7 +93,7 @@ export function renderBibliography(node: TElement, ctx: TypstRenderContext): str
   if (!index || typeof node.id !== "string" || node.id !== index.bibliographyId) return ""
   const parsed = BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(node)
   if (!parsed.success || index.citedKeys.size === 0) return ""
-  const title = parsed.data.title === undefined ? "References" : parsed.data.title
+  const title = parsed.data.title === undefined ? (index.bibliographyHeaded ? "" : "References") : parsed.data.title
   const args = [
     `bytes("${typstWriter.string(hayagrivaSource(parsed.data.entries))}")`,
     `title: ${title ? `[${typstWriter.text(title)}]` : "none"}`,

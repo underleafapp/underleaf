@@ -165,7 +165,10 @@ export class LocalLifecycle implements DocumentLifecyclePort {
       ? UNDERLEAF_DOCUMENT_SCHEMA.parse(request.document)
       : await prepareLocalBlankDocument(this.root, { rootPath: request.scope.rootPath, title: request.title, operationId: request.operationId }, signal)
     const safeName = document.title.replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 100) || "Untitled"
-    const target = { kind: "local" as const, path: path.join(request.scope.rootPath, `${safeName}-${(await digest(request.operationId)).slice(0, 8)}.underleaf`) }
+    const fileName = request.fileName === undefined
+      ? `${safeName}-${(await digest(request.operationId)).slice(0, 8)}.underleaf`
+      : request.fileName.endsWith(".underleaf") ? request.fileName : `${request.fileName}.underleaf`
+    const target = { kind: "local" as const, path: path.join(request.scope.rootPath, fileName) }
     return this.createAt(target, document, request.operationId, signal)
   }
   async createAt(target: Extract<DocumentTarget, { kind: "local" }>, document: UnderleafDocument, operationId: string, signal?: AbortSignal, identityHash?: string) {

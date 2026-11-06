@@ -1,4 +1,6 @@
 import type { AnyPluginConfig, Value } from "platejs"
+import type { FrontMatter } from "@underleaf/document-core/front-matter"
+import { splitFrontMatter } from "./underleaf-md-front-matter"
 import { mergeBibliographyEntries, parseBibtex } from "@underleaf/document-core/bibtex"
 import {
   CITATION_STYLES,
@@ -47,6 +49,10 @@ export interface UnderleafParseResult {
   bibtexImports: string[]
   /** Explicit IDs that collide with existingIds (only with onIdConflict "report"). */
   idConflicts: string[]
+  /** Leading pandoc-style YAML front matter (title, author, abstract, …), when present and valid. */
+  frontMatter?: FrontMatter
+  /** `number-sections: true|false` in the front matter. */
+  numberSections?: boolean
 }
 
 interface Entry {
@@ -54,6 +60,8 @@ interface Entry {
   /** Explicit `{#id}`, when the Markdown declared one. */
   id?: string
   diagnostics: MarkdownDiagnostic[]
+  /** Reports its diagnostics but adds no block. */
+  drop?: boolean
 }
 
 const TOKEN_PATTERN = new RegExp(`${CITE_OPEN}(\\d+)${CITE_CLOSE}|[ \\t]*${ID_OPEN}([^${ID_CLOSE}]*)${ID_CLOSE}`, "g")
@@ -102,6 +110,19 @@ function mergeLeaves(children: unknown[]): unknown[] {
 
 const OPAQUE_TYPES = new Set(["code_block", "code_line", "inline_equation", "equation"])
 
+/**
+ * A full ref already prints its kind ("Figure 2", "Theorem 1"), so the LaTeX habit
+ * "Figure @fig-x" would print "Figure Figure 2". Drop that word before the ref.
+ */
+const SUPPLEMENT_BEFORE_REF = /(^|[\s(])(?:figures?|figs?\.|tables?|tabs?\.|sections?|secs?\.|§|equations?|eqs?\.|eqns?\.|theorems?|thms?\.|lemmas?|definitions?|defs?\.|corollar(?:y|ies)|propositions?|props?\.|remarks?|examples?|appendix|appendices|algorithms?|alg\.)[ \t\u00a0~]+$/i
+
+function dropSupplementWord(result: unknown[]): void {
+  const last = result[result.length - 1]
+  if (!isRecord(last) || typeof last.text !== "string" || last.code === true) return
+  const match = SUPPLEMENT_BEFORE_REF.exec(last.text)
+  if (match) result[result.length - 1] = { ...last, text: last.text.slice(0, match.index + match[1]!.length) }
+}
+
 function resolveChildren(children: unknown[], resolver: Resolver): unknown[] {
   const merged = mergeLeaves(children)
   const result: unknown[] = []
@@ -117,6 +138,7 @@ function resolveChildren(children: unknown[], resolver: Resolver): unknown[] {
         if (match[1] !== undefined) {
           const token = resolver.tokens[Number(match[1])]
           const node = token ? citationNode(token, resolver) : ""
+          if (typeof node !== "string" && node.type === "ref" && node.form === undefined) dropSupplementWord(result)
           result.push(typeof node === "string" ? textLeaf(node, child) : node)
         } else resolver.ids.push(match[2]!)
       }
@@ -280,18 +302,35 @@ function classify(raw: Json[], pre: Preprocessed, resolver: Resolver, context: U
     const metaId = idFromMeta(node)
     if (metaId) resolver.ids.push(metaId)
     if (node.type === "img" && node.preview === node.url) delete node.preview
+    // `![caption](#fig-x)` is a figure placeholder, not an image file: the fence with {#fig-x} is the figure.
+    if (node.type === "img" && typeof node.url === "string" && node.url.startsWith("#")) {
+      entries.push({ node: { type: "p", children: [{ text: "" }] }, drop: true, diagnostics: [{ code: "markdown-image-anchor", severity: "warning", message: `![…](${node.url}) is not an image file, so it was left out. The block with {${node.url}} is the figure; write @${node.url.slice(1)} to refer to it.` }] })
+      continue
+    }
     entries.push({ node, ...(resolver.ids.length ? { id: resolver.ids[resolver.ids.length - 1] } : {}), diagnostics: [] })
   }
   return entries
 }
 
-/** `Table: caption {#id}` before a table names and captions it. */
+/** `Table: caption {#id}` before a table (or, as pandoc also allows, right after it) names and captions it. */
 function mergeTableCaptions(entries: Entry[]): Entry[] {
   const result: Entry[] = []
+  const captionText = (entry: Entry | undefined) => entry && entry.node.type === "p" && entry.node.listStyleType === undefined ? plainText(entry.node.children) : ""
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]!
     const next = entries[index + 1]
-    const text = entry.node.type === "p" && entry.node.listStyleType === undefined ? plainText(entry.node.children) : ""
+    const text = captionText(entry)
+    const following = captionText(next)
+    if (entry.node.type === "table" && entry.node.caption === undefined && /^Table:/.test(following) && entries[index + 2]?.node.type !== "table") {
+      const caption = following.replace(/^Table:\s*/, "").trim()
+      const table: Entry = { ...entry, node: { ...entry.node } }
+      if (caption) table.node.caption = [{ text: caption }]
+      if (next!.id) table.id = next!.id
+      table.diagnostics = [...entry.diagnostics, ...next!.diagnostics]
+      result.push(table)
+      index += 1
+      continue
+    }
     if (next?.node.type === "table" && /^Table:/.test(text)) {
       const caption = text.replace(/^Table:\s*/, "").trim()
       const table: Entry = { ...next, node: { ...next.node } }
@@ -329,10 +368,14 @@ function assignIds(node: unknown, used: Set<string>, claimed: Set<string>, facto
  * agent `insertMarkdown` / `replaceWithMarkdown` operations.
  */
 export function parseUnderleafMarkdown(markdown: string, plugins: readonly AnyPluginConfig[], context: UnderleafParseContext = {}): UnderleafParseResult {
-  const pre = preprocessMarkdown(markdown)
+  const split = splitFrontMatter(markdown)
   const diagnostics: MarkdownDiagnostic[] = []
+  if (split.kind === "invalid") diagnostics.push({ code: "front-matter-invalid", severity: "error", message: split.message })
+  if (split.kind === "ok" && split.ignored.length) diagnostics.push({ code: "front-matter-invalid", severity: "warning", message: `Front matter keys ${split.ignored.map((key) => `"${key}"`).join(", ")} are not used; set other options with set_publishing.` })
+  const frontMatter = split.kind === "ok" ? { frontMatter: split.frontMatter, ...(split.numberSections === undefined ? {} : { numberSections: split.numberSections }) } : {}
+  const pre = preprocessMarkdown(split.kind === "none" ? markdown : split.rest)
   const bibtexImports: string[] = []
-  if (!pre.source.trim()) return { content: [] as unknown as Value, diagnostics, bibtexImports, idConflicts: [] }
+  if (!pre.source.trim()) return { content: [] as unknown as Value, diagnostics, bibtexImports, idConflicts: [], ...frontMatter }
 
   const existing = new Set(context.existingIds ?? [])
   const keys = new Set(context.citationKeys ?? [])
@@ -373,6 +416,7 @@ export function parseUnderleafMarkdown(markdown: string, plugins: readonly AnyPl
   for (const id of claimed) used.add(id)
   const content: Json[] = []
   for (const entry of entries) {
+    if (entry.drop) { diagnostics.push(...entry.diagnostics); continue }
     const node = assignIds(entry.node, used, claimed, factory) as Json
     content.push(node)
     const path = typeof node.id === "string" ? [node.id] : undefined
@@ -382,7 +426,7 @@ export function parseUnderleafMarkdown(markdown: string, plugins: readonly AnyPl
   if (!validated.success && !conflicts.length) {
     diagnostics.push({ code: "markdown-invalid-content", severity: "error", message: validated.error.issues[0]?.message ?? "The converted Markdown is not valid document content." })
   }
-  return { content: content as unknown as Value, diagnostics, bibtexImports, idConflicts: [...new Set(conflicts)] }
+  return { content: content as unknown as Value, diagnostics, bibtexImports, idConflicts: [...new Set(conflicts)], ...frontMatter }
 }
 
 function stripGeneratedIdsDeep(value: unknown): unknown {
