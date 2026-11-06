@@ -125,8 +125,8 @@ const BASE_OPERATION_ARGUMENT_SCHEMAS = {
   removeElements: z.object({ nodeIds: z.array(NODE_ID_SCHEMA).min(1).max(RECURSIVE_ELEMENT_LIMIT).refine((ids) => new Set(ids).size === ids.length, "removeElements contains duplicate node IDs") }).strict(),
   moveNodes: z.object({ nodeIds: z.array(NODE_ID_SCHEMA).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "moveNodes contains duplicate node IDs"), ...ANCHOR_ARGUMENT_SHAPE }).strict(),
   setTitle: z.object({ title: z.string().max(500) }).strict(),
-  // `headingNumbering: null` removes the numbering (JSON cannot carry `undefined`); it is never stored.
-  setPublishing: z.object({ publishing: PUBLISHING_SCHEMA.extend({ headingNumbering: PUBLISHING_SCHEMA.shape.headingNumbering.unwrap().nullable().optional() }) }).strict(),
+  // `headingNumbering: null` (or `false` / `"none"`) turns the numbering off (JSON cannot carry `undefined`); it is never stored.
+  setPublishing: z.object({ publishing: PUBLISHING_SCHEMA.extend({ headingNumbering: z.union([PUBLISHING_SCHEMA.shape.headingNumbering.unwrap(), z.null(), z.literal(false), z.literal("none")]).optional() }) }).strict(),
   setVariables: z.object({
     variables: z.array(VARIABLE_SCHEMA).max(200).superRefine((variables, context) => {
       const keys = new Set<string>()
@@ -347,10 +347,11 @@ export function generateNativeDocumentOperation(
         : rejected("Title must be a string of at most 500 characters")
     case "setPublishing": {
       const { headingNumbering, ...requested } = args.publishing as Record<string, unknown>
-      const parsed = PUBLISHING_SCHEMA.safeParse(headingNumbering === null ? requested : args.publishing)
+      const numberingOff = headingNumbering === null || headingNumbering === false || headingNumbering === "none"
+      const parsed = PUBLISHING_SCHEMA.safeParse(numberingOff ? requested : args.publishing)
       if (!parsed.success) return rejected("Invalid publishing settings")
       const merged: PublishingSettings = { ...state.publishing, ...parsed.data }
-      if (headingNumbering === null) delete merged.headingNumbering
+      if (numberingOff) delete merged.headingNumbering
       return { success: true, operation: { type: "setPublishing", publishing: merged } }
     }
     case "setVariables": {

@@ -74,7 +74,8 @@ describe("plateToTypst", () => {
     const { source } = plateToTypst([
       { id: "h1", type: "h1", children: [{ text: "Introduction" }] },
     ] as any, { publishing: { headingNumbering: "1.1" } })
-    expect(source).toContain('#set heading(numbering: "1.1")')
+    expect(source).toContain('#set heading(numbering: (..nums) =>')
+    expect(source).toContain('numbering("1.1", ..n)')
   })
 
   it("serializes page setup, headings, text marks and links", () => {

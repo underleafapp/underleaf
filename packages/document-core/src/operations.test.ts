@@ -232,6 +232,16 @@ describe("native document operations", () => {
       }
     })
 
+    it("turns heading numbering off with null, false or \"none\"", () => {
+      for (const off of [null, false, "none"]) {
+        const after = publishingOf(publishingOf(base(), { headingNumbering: "1.1", fontSize: 12 }), { headingNumbering: off }).publishing as Record<string, unknown>
+        expect("headingNumbering" in after, String(off)).toBe(false)
+        expect(after.fontSize).toBe(12)
+      }
+      const result = applyNativeDocumentOperations(base(), [{ name: "setPublishing", args: { publishing: { headingNumbering: "off" } } }])
+      expect(result).toMatchObject({ success: false })
+    })
+
     it("lets every template produce its own settings whatever template came before", () => {
       const settings = (id: string) => PUBLISHING_TEMPLATES.find((template) => template.id === id)!.publishing
       const keys = ["columns", "fontSize", "margin", "lineSpacing", "justify", "chapterBreaks", "headingNumbering"] as const

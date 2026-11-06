@@ -7,7 +7,7 @@
 export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
   profile: "academic" as const,
   blocks: [
-    { type: "h1-h6", use: "Sections. Set publishing.headingNumbering (e.g. \"1.1\") for numbered sections." },
+    { type: "h1-h6", use: "Sections. Set publishing.headingNumbering (e.g. \"1.1\") for numbered sections; set it to false to turn numbering off. A heading with no higher heading before it starts at 1 (an h2 with no h1 is 1, not 0.1)." },
     { type: "p", use: "Body text, including inline_equation, footnote, ref and cite inline nodes." },
     { type: "li", use: "Bulleted or numbered lists (p with listStyleType)." },
     { type: "equation", use: "Display math as LaTeX in texExpression. Numbered (1), (2), … automatically; \\tag{} overrides one number." },

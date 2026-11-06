@@ -26,8 +26,10 @@ import { formatAuthorDateCitation, formatNumericCitation, formatProseCitation, i
  *   with numbering on, does not advance the counter. Equations that fall
  *   back to raw LaTeX have no number.
  * - Headings follow Typst's `numbering` patterns, including zero padding for
- *   skipped levels (`2.0.1`). Without heading numbering a ref names the
- *   heading: Section “Title”.
+ *   levels skipped inside a section (`2.0.1`). Leading levels that have no
+ *   heading yet are dropped, so an h2 with no h1 above it is `1`, not `0.1`
+ *   (the renderer's `underleaf-heading-numbering`). Without heading
+ *   numbering a ref names the heading: Section “Title”.
  * - Theorem-like blocks follow amsthm: theorem, lemma, proposition and
  *   corollary share one counter; definition, remark and example have their
  *   own; proofs are unnumbered and cannot be referenced.
@@ -71,6 +73,8 @@ export interface ReferenceNumbering {
   entries: ReadonlyMap<string, BibliographyEntry>
   /** Cited keys in citation-number order. */
   citationOrder: readonly string[]
+  /** Number each heading node shows in the PDF, keyed by the node object; empty without heading numbering. */
+  headingNumbers: ReadonlyMap<object, string>
   /** Text of a `ref` node as the PDF shows it (`??` when broken). */
   refLabel(node: Record<string, unknown>): string
   /** Text of a `cite` node as the PDF shows it (`[?]` when broken). */
@@ -117,9 +121,14 @@ function formatCounter(kind: "1" | "I" | "a", value: number): string {
 /**
  * Typst `numbering(pattern, ..counters)` for the heading patterns Underleaf
  * allows: numbers beyond the pattern's symbols repeat the last symbol with the
- * last separator (`1.1` → `2.0.1`; `1` → `201`).
+ * last separator (`1.1` → `2.0.1`; `1` → `201`). Leading zero counters (levels
+ * above the first heading) are dropped first, as the renderer does: an h2
+ * before any h1 is `1`, an h3 under it `1.1`.
  */
-export function formatHeadingNumber(pattern: string, counters: readonly number[]): string {
+export function formatHeadingNumber(pattern: string, rawCounters: readonly number[]): string {
+  let first = 0
+  while (first < rawCounters.length - 1 && rawCounters[first] === 0) first += 1
+  const counters = rawCounters.slice(first)
   const symbols = pattern.split(".").map((symbol) => (symbol === "I" || symbol === "a" ? symbol : "1") as "1" | "I" | "a")
   const separator = symbols.length > 1 ? "." : ""
   return counters.map((value, position) => `${position === 0 ? "" : separator}${formatCounter(symbols[Math.min(position, symbols.length - 1)], value)}`).join("")
@@ -160,6 +169,7 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
   const byId = new Map<string, ReferenceTarget>()
   const counters: Counters = { image: 0, table: 0, equation: 0, theorem: { theorem: 0, definition: 0, remark: 0, example: 0 } }
   const headingCounter: number[] = []
+  const headingNumbers = new Map<object, string>()
   const citationOrder: string[] = []
   const citationNumber = new Map<string, number>()
   let bibliography: Rec | undefined
@@ -193,9 +203,10 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
       headingCounter.length = Math.min(headingCounter.length, level)
       while (headingCounter.length < level - 1) headingCounter.push(0)
       headingCounter[level - 1] = (headingCounter[level - 1] ?? 0) + 1
+      const number = headingPattern ? formatHeadingNumber(headingPattern, headingCounter) : undefined
+      if (number !== undefined) headingNumbers.set(node, number)
       if (id) {
         const title = plainText(node).trim()
-        const number = headingPattern ? formatHeadingNumber(headingPattern, headingCounter) : undefined
         add({
           id, type, kind, detail: title, provisional: false,
           label: number !== undefined ? `Section ${number}` : `Section “${title || "section"}”`,
@@ -282,7 +293,7 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
   }
 
   return {
-    targets, byId, index, citationStyle, entries, citationOrder,
+    targets, byId, index, citationStyle, entries, citationOrder, headingNumbers,
     refLabel(node) {
       // Hot path in the editor (one call per chip per change): no schema parsing.
       const target = typeof node.target === "string" ? node.target : ""

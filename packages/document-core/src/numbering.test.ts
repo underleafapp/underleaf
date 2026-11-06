@@ -17,6 +17,9 @@ describe("formatHeadingNumber", () => {
     expect(formatHeadingNumber("I", [3, 0, 1])).toBe("IIINI")
     expect(formatHeadingNumber("a", [2, 0])).toBe("b-")
     expect(formatHeadingNumber("a.1", [27, 1])).toBe("aa.1")
+    expect(formatHeadingNumber("1.1", [0, 1])).toBe("1")
+    expect(formatHeadingNumber("1.1", [0, 0, 2])).toBe("2")
+    expect(formatHeadingNumber("I.1", [0, 3, 1])).toBe("III.1")
   })
 })
 
@@ -41,8 +44,30 @@ describe("computeReferenceNumbering", () => {
     const doc = [{ id: "h", type: "h2", children: [text("Methods")] }, p("p", ref("h"), ref("h", "number"))]
     expect(computeReferenceNumbering(doc).refLabel(ref("h"))).toBe("Section “Methods”")
     const numbered = computeReferenceNumbering(doc, { headingNumbering: "1.1" })
-    expect(numbered.refLabel(ref("h"))).toBe("Section 0.1")
-    expect(numbered.refLabel(ref("h", "number"))).toBe("0.1")
+    expect(numbered.refLabel(ref("h"))).toBe("Section 1")
+    expect(numbered.refLabel(ref("h", "number"))).toBe("1")
+  })
+
+  it("never numbers a heading 0.x when no higher heading comes before it", () => {
+    const doc = [
+      { id: "a", type: "h2", children: [text("A")] },
+      { id: "b", type: "h3", children: [text("B")] },
+      { id: "c", type: "h2", children: [text("C")] },
+      { id: "d", type: "h1", children: [text("D")] },
+      { id: "e", type: "h2", children: [text("E")] },
+      { id: "f", type: "h3", children: [text("F")] },
+      { id: "g", type: "h1", children: [text("G")] },
+      { id: "h", type: "h3", children: [text("H")] },
+    ]
+    const numbering = computeReferenceNumbering(doc, { headingNumbering: "1.1" })
+    expect(doc.map((node) => numbering.headingNumbers.get(node))).toEqual(["1", "1.1", "2", "1", "1.1", "1.1.1", "2", "2.0.1"])
+    expect(numbering.byId.get("a")?.label).toBe("Section 1")
+  })
+
+  it("records no heading numbers when numbering is off", () => {
+    const doc = [{ type: "h1", children: [text("A")] }, { type: "h2", children: [text("B")] }]
+    expect(computeReferenceNumbering(doc).headingNumbers.size).toBe(0)
+    expect(computeReferenceNumbering(doc, { headingNumbering: "I.1" }).headingNumbers.get(doc[1])).toBe("I.1")
   })
 
   it("gives refs to equations that fall back, and to missing nodes, ??", () => {
