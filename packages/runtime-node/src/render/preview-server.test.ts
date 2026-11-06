@@ -1,7 +1,9 @@
 import { request } from "node:http"
 import { afterEach, describe, expect, it } from "vitest"
 import type { PreviewEvent, PreviewState } from "./preview-writer"
-import { previewIdFor, startLivePreviewServer, type LivePreviewServer, type PreviewSnapshot } from "./preview-server"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
+import { createLivePreviewHandler, mountLivePreview, previewIdFor, startLivePreviewServer, type LivePreviewServer, type PreviewSnapshot } from "./preview-server"
 
 function fakeSource() {
   const listeners = new Set<(event: PreviewEvent) => void>()
@@ -97,5 +99,24 @@ describe("live preview server", () => {
     expect(root.status).toBe(302)
     expect(new URL(root.headers.get("location")!, server.url).href).toBe(url)
     expect(await (await fetch(url)).text()).toContain("EventSource(\"events\")")
+  })
+
+  it("mounts under /preview/ on another server and leaves its other routes alone", async () => {
+    const handler = createLivePreviewHandler({ previews: fakeSource(), rasterize })
+    const mount = mountLivePreview(() => handler)
+    const host = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost")
+      if (!mount(request, response, url)) { response.writeHead(200); response.end("editor") }
+    })
+    await new Promise<void>((resolve) => host.listen(0, "127.0.0.1", resolve))
+    try {
+      const origin = `http://127.0.0.1:${(host.address() as AddressInfo).port}`
+      const path = handler.track("/p/a.underleaf")
+      expect(await (await fetch(`${origin}/preview/${path}state`)).json()).toMatchObject({ name: "a", status: "waiting" })
+      expect(await (await fetch(`${origin}/live/123`)).text()).toBe("editor")
+    } finally {
+      handler.close()
+      await new Promise((resolve) => host.close(resolve))
+    }
   })
 })

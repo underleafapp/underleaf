@@ -94,11 +94,11 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
           const linked = await service.documents.link(target, signal)
           const path = linked.path ?? target.path
           const existing = fileSessions.get(path)
-          if (existing) return { target, sessionId: existing.sessionId, url: existing.url, path }
+          if (existing) return { target, sessionId: existing.sessionId, url: existing.url, path, ...(existing.previewUrl ? { previewUrl: existing.previewUrl } : {}) }
           const session = await service.live.openFile({ target })
           fileSessions.set(path, session)
           void session.closed.then(() => { if (fileSessions.get(path) === session) fileSessions.delete(path) })
-          return { target, sessionId: session.sessionId, url: session.url, path }
+          return { target, sessionId: session.sessionId, url: session.url, path, ...(session.previewUrl ? { previewUrl: session.previewUrl } : {}) }
         },
       }),
       close_session: action({
