@@ -12,6 +12,24 @@ export function readChartData(element: Record<string, unknown>): { labels: strin
 }
 
 /**
+ * The SVG uses fixed print colors. On screen, its neutral inks follow the
+ * theme so labels and grid lines stay readable in dark mode; series colors
+ * are left alone.
+ */
+const THEMED: ReadonlyArray<readonly [RegExp, string]> = [
+  [/fill="#1f2937"/g, 'style="fill:var(--chart-ink)"'],
+  [/fill="#6b7280"/g, 'style="fill:var(--chart-muted)"'],
+  [/stroke="#e5e7eb"/g, 'style="stroke:var(--chart-grid)"'],
+  [/stroke="#9ca3af"/g, 'style="stroke:var(--chart-axis)"'],
+  [/(<circle [^>]*)fill="#ffffff"/g, '$1style="fill:var(--chart-surface)"'],
+  [/stroke="#ffffff"/g, 'style="stroke:var(--chart-surface)"'],
+]
+
+export function themeChartSvg(svg: string): string {
+  return THEMED.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), svg)
+}
+
+/**
  * The editor preview draws the same SVG the PDF embeds, so every chart kind
  * looks identical in both places.
  */
@@ -24,7 +42,7 @@ export function ChartPreview({ element }: { element: Record<string, unknown> }) 
       className="mx-auto w-full [&>svg]:h-auto [&>svg]:w-full"
       style={{ width: '100%' }}
       // The SVG is generated locally and every text value is XML-escaped.
-      dangerouslySetInnerHTML={{ __html: svg.replace(/ role="img"/, ' aria-hidden="true"') }}
+      dangerouslySetInnerHTML={{ __html: themeChartSvg(svg).replace(/ role="img"/, ' aria-hidden="true"') }}
     />
   )
 }

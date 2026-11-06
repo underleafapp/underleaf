@@ -35,16 +35,17 @@ describe('BibliographyElement', () => {
   it('lists entries with the citation number each will get, and flags uncited ones', () => {
     renderBibliography()
     const rows = screen.getAllByRole('listitem')
-    expect(rows[0]).toHaveTextContent('2smith2020')
-    expect(rows[1]).toHaveTextContent('1lee2019')
-    expect(rows[2]).toHaveTextContent('–unused')
+    expect(rows[0]).toHaveTextContent(/^2.*smith2020/)
+    expect(rows[1]).toHaveTextContent(/^1.*lee2019/)
+    expect(rows[2]).toHaveTextContent(/^–.*unused/)
     expect(screen.getByRole('status')).toHaveTextContent('1 entry is never cited')
   })
 
   it('changes the style and the title', async () => {
     const user = userEvent.setup()
     renderBibliography()
-    await user.selectOptions(screen.getByLabelText('Citation style'), 'apa')
+    await user.click(screen.getByLabelText('Citation style'))
+    await user.click(await screen.findByRole('option', { name: 'APA' }))
     expect(mocks.setNodes).toHaveBeenLastCalledWith({ style: 'apa' }, { at: [1] })
     const title = screen.getByLabelText('Bibliography title')
     await user.clear(title)

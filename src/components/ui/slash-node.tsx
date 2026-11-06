@@ -50,11 +50,14 @@ import {
   InlineCombobox,
   InlineComboboxContent,
   InlineComboboxEmpty,
+  InlineComboboxGroup,
+  InlineComboboxGroupLabel,
   InlineComboboxInput,
   InlineComboboxItem,
 } from './inline-combobox';
 
 type SlashItemSet = {
+  group: string;
   items: {
     icon: React.ReactNode;
     value: string;
@@ -83,6 +86,7 @@ const ENTRY_SLASH_KEYWORDS: Record<EntryKind, string[]> = {
 
 const itemSets: SlashItemSet[] = [
   {
+    group: 'Basic',
     items: [
       {
         icon: <PilcrowIcon className="size-4" />,
@@ -158,11 +162,12 @@ const itemSets: SlashItemSet[] = [
     })),
   },
   {
+    group: 'Media and figures',
     items: [
       {
         icon: <Code2 className="size-4" />,
         keywords: ['code', 'codeblock', 'syntax', '```'],
-        label: 'Code Block',
+        label: 'Code block',
         value: KEYS.codeBlock,
       },
       {
@@ -180,13 +185,13 @@ const itemSets: SlashItemSet[] = [
       {
         icon: <GitFork className="size-4" />,
         keywords: ['mermaid', 'diagram', 'flowchart', 'graph', 'sequence'],
-        label: 'Mermaid Diagram',
+        label: 'Diagram',
         value: 'mermaid',
       },
       {
         icon: <BarChart3 className="size-4" />,
         keywords: ['chart', 'barchart', 'plot', 'data', 'analytics'],
-        label: 'Bar Chart',
+        label: 'Chart',
         value: 'barchart',
       },
       {
@@ -204,7 +209,7 @@ const itemSets: SlashItemSet[] = [
       {
         icon: <PenTool className="size-4" />,
         keywords: ['drawing', 'canvas', 'sketch', 'paint'],
-        label: 'Drawing Canvas',
+        label: 'Drawing',
         value: 'drawing',
       },
     ].map((item) => ({
@@ -215,6 +220,7 @@ const itemSets: SlashItemSet[] = [
     })),
   },
   {
+    group: 'Records',
     items: ENTRY_KINDS.map((kind) => ({
       icon: ENTRY_SLASH_ICONS[kind],
       keywords: ENTRY_SLASH_KEYWORDS[kind],
@@ -226,24 +232,25 @@ const itemSets: SlashItemSet[] = [
     })),
   },
   {
+    group: 'Academic',
     items: [
       {
         focusEditor: false,
         icon: <RadicalIcon className="size-4" />,
         keywords: ['math', 'latex', 'formula', 'equation', 'katex', '$$'],
-        label: 'Math Equation',
+        label: 'Equation',
         value: KEYS.equation,
       },
       {
         icon: <TableOfContentsIcon className="size-4" />,
         keywords: ['toc', 'outline', 'table of contents', 'index'],
-        label: 'Table of Contents',
+        label: 'Table of contents',
         value: KEYS.toc,
       },
       {
         icon: <Columns3Icon className="size-4" />,
         keywords: ['columns', 'column', 'grid', 'split', 'layout'],
-        label: '3 Columns Layout',
+        label: 'Columns',
         value: 'action_three_columns',
       },
       {
@@ -260,19 +267,20 @@ const itemSets: SlashItemSet[] = [
     })),
   },
   {
+    group: 'Inline',
     items: [
       {
         focusEditor: false,
         icon: <RadicalIcon className="size-4" />,
         keywords: ['math', 'latex', 'inline', 'formula', '$'],
-        label: 'Inline Math',
+        label: 'Inline math',
         value: KEYS.inlineEquation,
       },
       {
         focusEditor: true,
         icon: <CalendarIcon className="size-4" />,
         keywords: ['time', 'today', 'date', 'calendar'],
-        label: 'Date Badge',
+        label: 'Date',
         value: KEYS.date,
       },
       {
@@ -315,25 +323,29 @@ export function SlashInputElement(
       <InlineCombobox element={element} trigger="/">
         <InlineComboboxInput />
 
-        <InlineComboboxContent align="start" className="w-64 p-1">
-          <InlineComboboxEmpty>No matching commands</InlineComboboxEmpty>
+        <InlineComboboxContent align="start" className="w-64">
+          <InlineComboboxEmpty>No matching blocks</InlineComboboxEmpty>
 
-          {itemSets.flatMap(({ items }) => items).map(
-            ({ focusEditor, icon, keywords, label, value, onSelect }) => (
-              <InlineComboboxItem
-                key={value}
-                value={value}
-                onClick={() => onSelect(editor, value)}
-                label={label}
-                focusEditor={focusEditor}
-                keywords={keywords}
-                className="h-auto gap-2 px-2 py-1.5 text-sm"
-              >
-                <span className="text-muted-foreground">{icon}</span>
-                <span className="truncate">{label}</span>
-              </InlineComboboxItem>
-            ),
-          )}
+          {itemSets.map(({ group, items }) => (
+            <InlineComboboxGroup key={group}>
+              <InlineComboboxGroupLabel>{group}</InlineComboboxGroupLabel>
+              {items.map(({ focusEditor, icon, keywords, label, value, onSelect }) => (
+                <InlineComboboxItem
+                  key={value}
+                  value={value}
+                  onClick={() => onSelect(editor, value)}
+                  label={label}
+                  group={group}
+                  focusEditor={focusEditor}
+                  keywords={keywords}
+                  className="gap-2.5"
+                >
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background text-muted-foreground [&_svg]:size-3.5">{icon}</span>
+                  <span className="truncate">{label}</span>
+                </InlineComboboxItem>
+              ))}
+            </InlineComboboxGroup>
+          ))}
         </InlineComboboxContent>
       </InlineCombobox>
 

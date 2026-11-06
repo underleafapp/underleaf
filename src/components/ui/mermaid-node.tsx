@@ -5,6 +5,7 @@ import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react'
 import { Code2, RefreshCw, AlertTriangle } from "@/components/ui/icons";
 import { ResizableProvider } from '@platejs/resizable';
 import { renderMermaid, type MermaidTheme } from '@/lib/mermaid';
+import { useTheme } from '@/lib/theme-provider';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/plate/button';
 import {
@@ -25,7 +26,10 @@ function MermaidElementBase({
   const readOnly = useReadOnly();
 
   const source = typeof element.source === 'string' ? element.source : 'graph TD\n  A[Start] --> B{Process}\n  B -->|Yes| C[Result]\n  B -->|No| D[Retry]';
-  const theme = (element.theme as MermaidTheme) || 'default';
+  const storedTheme = (element.theme as MermaidTheme) || 'default';
+  // The PDF keeps the stored theme; on a dark screen the default theme is shown dark so the diagram is not a light slab.
+  const dark = useTheme().resolvedTheme === 'dark';
+  const theme: MermaidTheme = dark && storedTheme === 'default' ? 'dark' : storedTheme;
   const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
 
@@ -139,7 +143,7 @@ function MermaidElementBase({
       }}
       {...props}
     >
-      <figure className="group relative m-0 w-full cursor-default" contentEditable={false}>
+      <figure className="group/diagram group relative m-0 w-full cursor-default" contentEditable={false}>
         <Resizable
           align={align}
           className="group"
@@ -159,17 +163,17 @@ function MermaidElementBase({
                   placeholder="graph TD&#10;  A --> B"
                   rows={4}
                   readOnly={readOnly}
-                  className="w-full resize-y rounded-md border border-border bg-background font-mono text-xs p-2.5 text-foreground outline-none focus:ring-1 focus:ring-primary"
+                  className="w-full resize-y rounded-md border border-border/60 bg-muted/35 p-2.5 font-mono text-xs text-foreground outline-none focus:border-border"
                   spellCheck={false}
                 />
               </div>
             )}
 
-            <div className="relative min-h-[140px] flex items-center justify-center overflow-x-auto py-4">
+            <div className="relative flex min-h-[96px] items-center justify-center overflow-x-auto py-2">
               {isRendering && (
                 <RefreshCw
                   aria-label="Updating diagram"
-                  className="absolute right-20 top-3 z-10 size-3 animate-spin text-muted-foreground"
+                  className="absolute right-10 top-3 z-10 size-3 animate-spin text-muted-foreground"
                   data-underleaf-ui
                 />
               )}
@@ -185,7 +189,7 @@ function MermaidElementBase({
                   data-plate-prevent-deselect
                   data-plate-prevent-unselect
                   onClick={() => setCodeOpen((open) => !open)}
-                  className="absolute right-7 top-1 z-10 size-7 rounded-md bg-background/85 text-muted-foreground backdrop-blur-sm hover:bg-muted hover:text-foreground"
+                  className={cn('absolute right-1 top-1 z-10 size-7 rounded-md bg-background/85 text-muted-foreground backdrop-blur-sm transition-opacity duration-150 hover:bg-muted hover:text-foreground', !codeOpen && 'opacity-0 focus-visible:opacity-100 group-hover/diagram:opacity-100 max-md:opacity-100')}
                 >
                   <Code2 className="size-4" />
                 </Button>
@@ -210,9 +214,9 @@ function MermaidElementBase({
               <input
                 value={caption}
                 onChange={(e) => updateCaption(e.target.value)}
-                placeholder="Add a figure caption…"
+                placeholder={readOnly ? undefined : 'Add a caption'}
                 readOnly={readOnly}
-                className="w-full bg-transparent text-center text-xs text-muted-foreground placeholder:text-muted-foreground/50 outline-none"
+                className="w-full bg-transparent text-center text-xs text-muted-foreground outline-none placeholder:text-transparent focus:placeholder:text-muted-foreground/50 group-hover/diagram:placeholder:text-muted-foreground/50"
               />
             </div>
           </div>

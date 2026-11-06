@@ -142,7 +142,7 @@ export const ToolbarButton = withTooltip(
             variant,
           }),
           pressed && 'bg-accent text-accent-foreground',
-          isDropdown && 'justify-between gap-1 pr-1',
+          isDropdown && 'justify-between gap-1.5 pr-2',
           className
         )}
         {...props}
@@ -220,7 +220,7 @@ export const ToolbarSplitButtonSecondary = React.forwardRef<
       ref={ref}
       className={cn(
         dropdownArrowVariants({ size, variant }),
-        'rounded-l-none border-0 border-l border-border/70 px-1 focus-visible:z-10',
+        'rounded-l-none border-0 pr-1.5 pl-0.5 focus-visible:z-10',
         className
       )}
       {...props}

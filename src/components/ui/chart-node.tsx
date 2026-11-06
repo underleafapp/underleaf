@@ -6,6 +6,7 @@ import { ResizableProvider } from '@platejs/resizable';
 import { Plus, Trash2, Table as TableIcon } from "@/components/ui/icons";
 import { Button } from '@/components/ui/plate/button';
 import { cn } from '@/lib/utils';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ChartNumberInput } from './chart-number-input';
 import { ChartPreview, readChartData, type ChartDataset } from './chart-preview';
 import { CHART_TYPES, chartTypeOf, type ChartType } from '@/lib/chart-model';
@@ -112,7 +113,7 @@ function ChartElementBase({
       }}
       {...props}
     >
-      <figure className="group relative m-0 w-full cursor-default" contentEditable={false}>
+      <figure className="group/chart group relative m-0 w-full cursor-default" contentEditable={false}>
         <Resizable
           align={align}
           className="group"
@@ -123,7 +124,7 @@ function ChartElementBase({
             options={{ direction: 'left' }}
           />
           <div className="w-full">
-            <div className="relative mb-2 min-h-7">
+            <>
               {!readOnly && (
                 <Button
                   type="button"
@@ -136,26 +137,26 @@ function ChartElementBase({
                   data-plate-prevent-deselect
                   data-plate-prevent-unselect
                   onClick={() => setIsEditingData((editing) => !editing)}
-                  className="absolute right-1 top-0 z-10 size-7 rounded-md bg-background/85 text-muted-foreground backdrop-blur-sm hover:bg-muted hover:text-foreground"
+                  className={cn('absolute right-1 top-1 z-10 size-7 rounded-md bg-background/85 text-muted-foreground backdrop-blur-sm transition-opacity duration-150 hover:bg-muted hover:text-foreground', !isEditingData && 'opacity-0 focus-visible:opacity-100 group-hover/chart:opacity-100 max-md:opacity-100')}
                 >
                   <TableIcon className="size-4" />
                 </Button>
               )}
-            </div>
+            </>
 
             {isEditingData && !readOnly && (
               <div className="mb-3 overflow-x-auto">
-                <label className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
                   Chart type
-                  <select
-                    aria-label="Chart type"
-                    value={chartTypeOf(element)}
-                    onChange={(event) => setChartType(event.target.value as ChartType)}
-                    className="rounded border border-border bg-background px-1 py-0.5 text-xs text-foreground"
-                  >
-                    {CHART_TYPES.map((type) => <option key={type} value={type}>{CHART_TYPE_LABELS[type]}</option>)}
-                  </select>
-                </label>
+                  <Select value={chartTypeOf(element)} onValueChange={(next) => { if (next) setChartType(next as ChartType); }}>
+                    <SelectTrigger size="sm" aria-label="Chart type" className="h-7 text-xs">
+                      <SelectValue>{CHART_TYPE_LABELS[chartTypeOf(element)]}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CHART_TYPES.map((type) => <SelectItem key={type} value={type}>{CHART_TYPE_LABELS[type]}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-border">
@@ -221,8 +222,8 @@ function ChartElementBase({
                 readOnly={readOnly}
                 onChange={(e) => updateCaption(e.target.value)}
                 aria-label="Chart caption"
-                placeholder="Add a figure caption…"
-                className="w-full bg-transparent text-center text-xs text-muted-foreground placeholder:text-muted-foreground/50 outline-none"
+                placeholder={readOnly ? undefined : 'Add a caption'}
+                className="w-full bg-transparent text-center text-xs text-muted-foreground outline-none placeholder:text-transparent focus:placeholder:text-muted-foreground/50 group-hover/chart:placeholder:text-muted-foreground/50"
               />
             </div>
           </div>
