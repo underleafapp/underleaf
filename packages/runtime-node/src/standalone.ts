@@ -9,12 +9,12 @@ import { gunzipSync } from "node:zlib"
  * A compiled binary has no `node_modules` and no worker scripts on disk, so it
  * re-executes itself for each worker role (selected through an environment
  * variable) and carries its fonts embedded, extracting them to the cache the
- * first time a render needs a real directory for the native Typst compiler.
+ * first time a render needs them on disk.
  */
 export const STANDALONE_ROLE_ENV = "UNDERLEAF_STANDALONE_ROLE"
 
 export const STANDALONE_ROLES = [
-  "compiler-worker", "job-worker", "docx-worker", "pdf-worker", "html-worker", "image-worker",
+  "job-worker", "docx-worker", "pdf-worker", "html-worker", "image-worker",
   // Playwright's headless-shell installer and the download child it forks.
   "playwright-install", "playwright-download",
 ] as const
@@ -45,8 +45,6 @@ export interface StandaloneAssets {
   editorEngineDirectory?: string
   /** Embedded directory holding Typst's default fonts, for the CLI compiler and the local editor. */
   editorTypstAssetsDirectory?: string
-  /** The embedded Typst compiler WASM (possibly `.gz`); extracted once so each compile skips inflating it. */
-  typstEngine?: string
   /** Every embedded editor file; listed so the bundler keeps them. They are served by directory. */
   editorFiles?: readonly string[]
   /** Native libraries that must load from disk, keyed by their path below the extraction directory. */
@@ -109,7 +107,7 @@ export function hasStandaloneFonts(): boolean {
 
 /**
  * Extract the embedded font catalog once per build into `cacheDirectory` and
- * return its directory; native Typst reads fonts from disk.
+ * return its directory, for renders that read fonts from disk.
  */
 export async function standaloneFontDirectory(cacheDirectory: string): Promise<string> {
   return path.join(await extractedRoot(cacheDirectory), "fonts")
@@ -125,12 +123,6 @@ export async function prepareStandaloneSharp(cacheDirectory: string): Promise<vo
   if (!entry) return
   const native = path.join(await extractedRoot(cacheDirectory), "native", ...safeParts(entry))
   ;(globalThis as Record<symbol, unknown>)[Symbol.for("underleaf.sharp-native")] = native
-}
-
-/** The Typst compiler WASM, extracted (and inflated) once per build into `cacheDirectory`. */
-export async function standaloneTypstEngine(cacheDirectory: string): Promise<string | undefined> {
-  if (!registered?.typstEngine) return undefined
-  return path.join(await extractedRoot(cacheDirectory), "engine", "typst_ts_web_compiler_bg.wasm")
 }
 
 const extractions = new Map<string, Promise<string>>()
@@ -161,7 +153,6 @@ async function extractAll(assets: StandaloneAssets, cacheDirectory: string): Pro
   const files: Array<[string, string]> = [
     ...Object.entries(assets.fonts).map(([relative, embedded]): [string, string] => [`fonts/${relative}`, embedded]),
     ...Object.entries(assets.nativeFiles ?? {}).map(([relative, embedded]): [string, string] => [`native/${relative}`, embedded]),
-    ...(assets.typstEngine ? [["engine/typst_ts_web_compiler_bg.wasm", assets.typstEngine] as [string, string]] : []),
   ]
   const key = createHash("sha256").update(assets.version).update("\0").update(files.map(([relative]) => relative).sort().join("\0")).digest("hex").slice(0, 16)
   const parent = path.join(cacheDirectory, "standalone")

@@ -161,7 +161,7 @@ async function chromiumExecutable(configured?: string): Promise<string | undefin
 }
 
 async function fontDirectory(configured: string | undefined, cacheDirectory: string, required = true): Promise<string> {
-  // The single-file executable carries its fonts embedded; native Typst needs them on disk.
+  // The single-file executable carries its fonts embedded; renders read them from disk.
   if (configured === undefined && hasStandaloneFonts()) return standaloneFontDirectory(cacheDirectory)
   const candidates = fontDirectoryCandidates(configured)
   if (!required) return candidates[0]!

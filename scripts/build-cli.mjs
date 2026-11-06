@@ -7,7 +7,7 @@ import { ensureTypstWebFonts } from "./typst-web-fonts.mjs"
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)))
 const output = path.join(root, "dist-cli")
 const external = [
-  "@myriaddreamin/typst-ts-web-compiler", "@napi-rs/canvas", "@napi-rs/keyring",
+  "@napi-rs/canvas", "@napi-rs/keyring",
   "pdfjs-dist", "playwright", "mermaid", "tesseract.js", "@tesseract.js-data/eng",
   "sharp", "heic-decode", "libheif-js", "ws",
   "esbuild",
@@ -18,7 +18,6 @@ await build({
   absWorkingDir: root,
   entryPoints: {
     main: "packages/cli/src/bin.ts",
-    "compiler-worker": "packages/runtime-node/src/render/compiler-worker.ts",
     "docx-worker": "packages/runtime-node/src/import/docx-worker.ts",
     "pdf-worker": "packages/runtime-node/src/import/pdf-worker.ts",
     "html-worker": "packages/runtime-node/src/import/html-worker.ts",

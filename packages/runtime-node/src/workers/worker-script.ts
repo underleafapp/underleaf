@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url"
 import { checkAbort } from "../errors"
 
 const SOURCE_WORKER_EXTERNALS = [
-  "@myriaddreamin/typst-ts-web-compiler",
   "@napi-rs/canvas",
   "@napi-rs/keyring",
   "@tesseract.js-data/eng",
@@ -23,7 +22,7 @@ const PROJECT_ROOT = resolve(import.meta.dirname, "../../../../")
 const CACHE_DIRECTORY = join(PROJECT_ROOT, "node_modules", ".cache", "underleaf-runtime-workers")
 const BANNER = 'import { createRequire as __underleafCreateRequire } from "node:module"; const require = __underleafCreateRequire(import.meta.url);'
 
-export type NodeWorkerName = "compiler-worker" | "docx-worker" | "pdf-worker" | "html-worker" | "image-worker"
+export type NodeWorkerName = "docx-worker" | "pdf-worker" | "html-worker" | "image-worker"
 
 /**
  * Resolve a worker entrypoint for either a packaged Node runtime or source execution.

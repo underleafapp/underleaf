@@ -15,7 +15,6 @@ import { FONT_CATALOG, resolveFontFamily } from "@underleaf/document-export/font
 import { plateToMarkdown } from "@underleaf/document-export/headless-markdown"
 import { createHtmlCodec } from "@underleaf/document-export/html"
 import { HEADLESS_STATIC_DOCX_EDITOR_KIT, HEADLESS_STATIC_EDITOR_KIT } from "@underleaf/document-export/headless-editor-kit"
-import { plateToTypst, type TypstDiagnostic } from "@underleaf/document-export/typst"
 import { RuntimeError, checkAbort } from "../errors"
 import { normalizeDocumentAssets } from "../assets/normalize"
 import { buildHtmlFontCss, buildPrintFontCss } from "./html-font-css"
@@ -31,14 +30,12 @@ const FONT_CATALOG_VERSION = `sha256:${createHash("sha256").update(JSON.stringif
 const EXPORT_ENGINE_VERSION = "underleaf-document-export/v2"
 const PDFJS_ENGINE_VERSION = "PDF.js/5.4.296"
 const PRINT_ENGINE_VERSION = "underleaf-print/v1"
-const TYPST_TEMPLATE_VERSION = "underleaf-typst-template/v2"
 const PDF_MIME_TYPE = "application/pdf"
 const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 const UTF8 = new TextEncoder()
 const MIME_BY_FORMAT = {
   pdf: PDF_MIME_TYPE,
   png: "image/png",
-  typst: "text/plain;charset=utf-8",
   html: "text/html;charset=utf-8",
   markdown: "text/markdown;charset=utf-8",
   docx: DOCX_MIME_TYPE,
@@ -95,16 +92,6 @@ function digestBytes(bytes: Uint8Array): string {
 	return createHash("sha256").update(bytes).digest("hex")
 }
 
-function mapTypstDiagnostic(diagnostic: TypstDiagnostic): RenderResult["diagnostics"][number] {
-  const phase = diagnostic.phase ?? "serialization"
-  return {
-    code: diagnostic.code ?? `typst-${phase}`,
-    severity: diagnostic.severity,
-    message: diagnostic.message,
-    ...(diagnostic.blockId ? { path: [diagnostic.blockId] } : {}),
-  }
-}
-
 function bytesForDataUrl(asset: Pick<PreparedMediaAsset, "mimeType" | "bytes">): string {
   return `data:${asset.mimeType};base64,${Buffer.from(asset.bytes).toString("base64")}`
 }
@@ -135,10 +122,6 @@ function contentWithEmbeddedAssets(
 function cloneDocumentWithFont(document: UnderleafDocument, fontFamily?: string): UnderleafDocument {
   if (!fontFamily) return document
   return { ...document, publishing: { ...document.publishing, fontFamily } }
-}
-
-function mapAssetsForTypst(assets: readonly PreparedMediaAsset[]): Map<string, { id: string; ext: string }> {
-  return new Map(assets.map((asset) => [asset.nodeId, { id: asset.assetId, ext: asset.extension }]))
 }
 
 /** PNG pages are already deflated, so recompressing them costs time and saves almost nothing. */
@@ -175,54 +158,6 @@ async function validateCapture(request: RenderRequest, context?: OperationContex
     throw new RuntimeError("STALE_REVISION", "The document capture does not match its declared revision.")
   }
   return parsed.data
-}
-
-function serializerDiagnostics(diagnostics: readonly TypstDiagnostic[]) {
-  return diagnostics.map(mapTypstDiagnostic)
-}
-
-async function generateTypstSource(
-  document: UnderleafDocument,
-  assets: readonly PreparedMediaAsset[],
-  stem: string,
-  context?: OperationContext,
-): Promise<GeneratedArtifact> {
-  checkAbort(context?.signal)
-  const serialized = plateToTypst(document.content as Value, {
-    title: document.title,
-    publishing: document.publishing,
-    variables: document.variables,
-    assets: mapAssetsForTypst(assets),
-  })
-  const diagnostics = serializerDiagnostics(serialized.diagnostics)
-  const sourceBytes = UTF8.encode(serialized.source)
-  if (assets.length === 0) {
-    return {
-      fileName: `${stem}.typ`,
-      mimeType: MIME_BY_FORMAT.typst,
-      bytes: sourceBytes,
-      diagnostics,
-      rendererVersion: EXPORT_ENGINE_VERSION,
-      fontCatalogVersion: FONT_CATALOG_VERSION,
-      templateVersion: TYPST_TEMPLATE_VERSION,
-    }
-  }
-  const entries = [
-    { path: "document.typ", bytes: sourceBytes },
-    ...assets.map((asset) => ({ path: `images/${asset.assetId}.${asset.extension}`, bytes: asset.bytes })),
-  ]
-  return {
-    fileName: `${stem}-typst.zip`,
-    mimeType: "application/zip",
-    bytes: await createZip(entries),
-    diagnostics: [
-      ...diagnostics,
-      { code: "typst-assets-packaged", severity: "info", message: "Typst source and referenced media are packaged together." },
-    ],
-    rendererVersion: EXPORT_ENGINE_VERSION,
-    fontCatalogVersion: FONT_CATALOG_VERSION,
-    templateVersion: TYPST_TEMPLATE_VERSION,
-  }
 }
 
 /** Print HTML (the static block components plus the print stylesheet) → PDF through headless Chromium. */
@@ -314,7 +249,7 @@ function makeGeneratedArtifact(
   }
 }
 
-/** Runtime-neutral export port backed by the existing Underleaf serializers and a native Typst compiler. */
+/** Runtime-neutral export port backed by the Underleaf serializers and headless Chromium printing. */
 export function createNodeRenderService(options: NodeRenderServiceOptions): NodeRenderService {
   if (!isAbsolute(options.fontDirectory)) {
     throw new RuntimeError("INVALID_INPUT", "fontDirectory must be an absolute path to the bundled font catalog.")
@@ -405,18 +340,6 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
           })
         }
 
-        if (parsedOptions.format === "typst") {
-          const mediaAssets = await prepareMediaAssets({
-            assets: renderAssets,
-            content: document.content,
-            publishing: document.publishing,
-            fontDirectory: options.fontDirectory,
-            fontFamily: resolveFontFamily(document.publishing.fontFamily),
-            mermaid,
-            context,
-          })
-          return makeGeneratedArtifact(request, document, await generateTypstSource(document, mediaAssets, stem, context))
-        }
         const mediaAssets = await prepareMediaAssets({
           assets: renderAssets,
           content: document.content,
