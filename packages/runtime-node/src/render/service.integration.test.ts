@@ -102,7 +102,7 @@ describe("headless Node render service", () => {
     expect(() => validateRenderOptions("docx", { orientation: "landscape", margin: "wide" })).not.toThrow()
   })
 
-  it("kills native Typst compilation promptly when cancellation arrives during compile", async () => {
+  it("kills Typst compilation promptly when cancellation arrives during compile", async () => {
     const workspace = await mkdtemp(join(tmpdir(), "underleaf-compile-cancel-"))
     const controller = new AbortController()
     const source = Array.from({ length: 50_000 }, (_, index) => `Paragraph ${index}: a deliberately large native compile that must stop on cancellation.`).join("\n\n")
@@ -123,6 +123,38 @@ describe("headless Node render service", () => {
       await rm(workspace, { recursive: true, force: true })
     }
   }, 30_000)
+
+  it("keeps compiling after a cancelled compile stopped the warm compiler, and dates the PDF on request", async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "underleaf-compile-recover-"))
+    try {
+      const compileOnce = (source: string, creationTimestamp?: number) => compileTypstInWorker({
+        workspace,
+        mainFilePath: join(workspace, "document.typ"),
+        fontDirectory: FONT_DIRECTORY,
+        source,
+        assets: [],
+        ...(creationTimestamp === undefined ? {} : { creationTimestamp }),
+      }, undefined, 60_000)
+      const first = await compileOnce("= One\n\nHello $x^2$")
+      const controller = new AbortController()
+      const cancelled = await compileTypstInWorker({
+        workspace,
+        mainFilePath: join(workspace, "document.typ"),
+        fontDirectory: FONT_DIRECTORY,
+        source: Array.from({ length: 50_000 }, (_, index) => `Paragraph ${index}.`).join("\n\n"),
+        assets: [],
+      }, { signal: controller.signal }, 30_000, () => controller.abort(new Error("stop"))).then(() => undefined, (reason: unknown) => reason)
+      expect(cancelled).toMatchObject({ code: "CANCELLED" })
+      const second = await compileOnce("= Two\n\n#pagebreak()\nMore", Math.floor(Date.UTC(2026, 9, 11) / 1000))
+      expect(first.pageCount).toBe(1)
+      expect(second.pageCount).toBe(2)
+      expect(Buffer.from(second.bytes).toString("latin1")).toContain("D:20261011000000")
+      await expect(compileTypstInWorker({ workspace, mainFilePath: join(workspace, "document.typ"), fontDirectory: FONT_DIRECTORY, source: "x", assets: [], pdfTags: false }, undefined, 60_000))
+        .rejects.toMatchObject({ code: "RENDER_FAILED", message: expect.stringContaining("Untagged PDFs") })
+    } finally {
+      await rm(workspace, { recursive: true, force: true })
+    }
+  }, 90_000)
 
   it("exports a real V2 document through every format with tables, media, math, code, lists, callouts, and footnotes", async () => {
     const imageHash = createHash("sha256").update(TINY_PNG).digest("hex")

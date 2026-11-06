@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 import { checkAbort } from "../errors"
 
 const SOURCE_WORKER_EXTERNALS = [
-  "@myriaddreamin/typst-ts-node-compiler",
+  "@myriaddreamin/typst-ts-web-compiler",
   "@napi-rs/canvas",
   "@napi-rs/keyring",
   "@tesseract.js-data/eng",
