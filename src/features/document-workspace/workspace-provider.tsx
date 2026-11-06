@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react"
 import { useLeftWorkspaceWidth, useWorkspaceWidth } from "@/lib/sidebar-storage"
 import { useEditorUIStore, type WorkspacePanel, type WorkspaceView } from "@/lib/editor-ui-store"
+import { withLayoutTransition } from "@/lib/layout-transition"
 
 export interface DocumentWorkspaceContextValue {
   workspacePanels: WorkspacePanel[]
@@ -41,18 +42,31 @@ export function useDocumentWorkspace(): DocumentWorkspaceContextValue {
 
 export function useDocumentWorkspaceModel(): DocumentWorkspaceContextValue {
   const leftPanelOpen = useEditorUIStore((state) => state.leftPanelOpen)
-  const setLeftPanelOpen = useEditorUIStore((state) => state.setLeftPanelOpen)
-  const toggleLeftPanel = useEditorUIStore((state) => state.toggleLeftPanel)
+  const setLeftPanelOpenNow = useEditorUIStore((state) => state.setLeftPanelOpen)
+  const toggleLeftPanelNow = useEditorUIStore((state) => state.toggleLeftPanel)
   const [leftWorkspaceWidth, setLeftWorkspaceWidth] = useLeftWorkspaceWidth()
   const [workspaceWidth, setWorkspaceWidth] = useWorkspaceWidth()
   const workspacePanels = useEditorUIStore((state) => state.workspacePanels)
   const rightPanelOpen = useEditorUIStore((state) => state.rightPanelOpen)
-  const setRightPanelOpen = useEditorUIStore((state) => state.setRightPanelOpen)
-  const toggleRightPanel = useEditorUIStore((state) => state.toggleRightPanel)
+  const setRightPanelOpenNow = useEditorUIStore((state) => state.setRightPanelOpen)
+  const toggleRightPanelNow = useEditorUIStore((state) => state.toggleRightPanel)
   const addWorkspacePanel = useEditorUIStore((state) => state.addWorkspacePanel)
   const addWorkspaceTab = useEditorUIStore((state) => state.addWorkspaceTab)
   const removeWorkspaceTab = useEditorUIStore((state) => state.removeWorkspaceTab)
   const setActiveWorkspaceTab = useEditorUIStore((state) => state.setActiveWorkspaceTab)
+
+  // Opening and closing side panels animates the layout; everything else
+  // (tab switches, widths while dragging) stays instant.
+  const setLeftPanelOpen = useCallback((open: boolean) => {
+    if (open === useEditorUIStore.getState().leftPanelOpen) return
+    withLayoutTransition(() => setLeftPanelOpenNow(open), { anchor: "end" })
+  }, [setLeftPanelOpenNow])
+  const toggleLeftPanel = useCallback(() => withLayoutTransition(toggleLeftPanelNow, { anchor: "end" }), [toggleLeftPanelNow])
+  const setRightPanelOpen = useCallback((open: boolean) => {
+    if (open === useEditorUIStore.getState().rightPanelOpen) return
+    withLayoutTransition(() => setRightPanelOpenNow(open))
+  }, [setRightPanelOpenNow])
+  const toggleRightPanel = useCallback(() => withLayoutTransition(toggleRightPanelNow), [toggleRightPanelNow])
 
   const middlePanel = useMemo(() => (
     workspacePanels.find((panel) => panel.id === "middle") ?? {
@@ -67,21 +81,30 @@ export function useDocumentWorkspaceModel(): DocumentWorkspaceContextValue {
   ), [workspacePanels])
 
   const showWorkspaceView = useCallback((view: WorkspaceView) => {
+    const { leftPanelOpen: leftOpen, rightPanelOpen: rightOpen } = useEditorUIStore.getState()
     const panel = panelForView(view)
-    if (panel) {
-      setActiveWorkspaceTab(panel.id, view)
-      if (panel.id === "right-sidebar") setRightPanelOpen(true)
-      if (panel.id === "left" || panel.id === "left-sidebar") setLeftPanelOpen(true)
-      return
-    }
+    const isLeft = panel?.id === "left" || panel?.id === "left-sidebar"
     const rightPanel = workspacePanels.find((candidate) => candidate.id === "right-sidebar")
-    if (rightPanel) {
-      addWorkspaceTab(rightPanel.id, view)
-      setRightPanelOpen(true)
-      return
+    const opensPanel = panel
+      ? (panel.id === "right-sidebar" && !rightOpen) || (isLeft && !leftOpen)
+      : Boolean(rightPanel) && !rightOpen
+    const apply = () => {
+      if (panel) {
+        setActiveWorkspaceTab(panel.id, view)
+        if (panel.id === "right-sidebar") setRightPanelOpenNow(true)
+        if (isLeft) setLeftPanelOpenNow(true)
+        return
+      }
+      if (rightPanel) {
+        addWorkspaceTab(rightPanel.id, view)
+        setRightPanelOpenNow(true)
+        return
+      }
+      addWorkspacePanel(view)
     }
-    addWorkspacePanel(view)
-  }, [addWorkspacePanel, addWorkspaceTab, panelForView, setActiveWorkspaceTab, setLeftPanelOpen, setRightPanelOpen, workspacePanels])
+    if (opensPanel) withLayoutTransition(apply, { anchor: isLeft ? "end" : "start" })
+    else apply()
+  }, [addWorkspacePanel, addWorkspaceTab, panelForView, setActiveWorkspaceTab, setLeftPanelOpenNow, setRightPanelOpenNow, workspacePanels])
 
   return useMemo(() => ({
     workspacePanels,

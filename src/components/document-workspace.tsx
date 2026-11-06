@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { FilePdfIcon, PencilSimpleIcon, PlusIcon, SidebarSimpleIcon, SquaresFourIcon, XIcon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
@@ -74,6 +74,8 @@ export interface WorkspacePanelViewProps {
   onCollapse?: () => void
   collapseIconDirection?: "left" | "right"
   sidebar?: boolean
+  /** Opts the panel into layout transitions (see lib/layout-transition). */
+  transitionName?: string
   className?: string
 }
 
@@ -87,9 +89,11 @@ export function WorkspacePanelView({
   onCollapse,
   collapseIconDirection,
   sidebar: _sidebar,
+  transitionName,
   className,
 }: WorkspacePanelViewProps) {
   const [launcherOpen, setLauncherOpen] = useState(false)
+  const tabListRef = useRef<HTMLDivElement>(null)
   const activeDefinition = getWorkspaceView(panel.activeTab)
   const availableViews = allPanels
     ? getAvailableViewsForPanel(panel.id, allPanels)
@@ -102,6 +106,7 @@ export function WorkspacePanelView({
   return (
     <section
       aria-label={`${panel.activeTab === "preview" ? "Preview" : activeDefinition.label} panel`}
+      data-vt={transitionName}
       className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col p-2 bg-transparent", className)}
     >
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-background dark:bg-sidebar">
@@ -109,20 +114,23 @@ export function WorkspacePanelView({
         {panel.tabs.length > 0 && (
           <div className="pointer-events-none absolute inset-x-0 top-2.5 z-20 flex items-center justify-center px-16">
             <div
+              ref={tabListRef}
               role="tablist"
               aria-label="Workspace tabs"
-              className="pointer-events-auto inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-muted/80 backdrop-blur-md dark:bg-neutral-800/80 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+              className="pointer-events-auto relative inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-muted/80 backdrop-blur-md dark:bg-neutral-800/80 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
             >
+              <ActiveTabIndicator listRef={tabListRef} activeKey={panel.activeTab} layoutKey={panel.tabs.join("|")} />
               {panel.tabs.map((view) => {
                 const definition = getWorkspaceView(view)
                 const active = view === panel.activeTab
                 return (
                   <div
                     key={view}
+                    data-tab-key={view}
                     className={cn(
-                      "group relative flex h-8 min-w-20 shrink-0 items-center justify-center rounded-full px-6 text-xs transition-colors",
+                      "group relative z-10 flex h-8 min-w-20 shrink-0 items-center justify-center rounded-full px-6 text-xs transition-colors duration-150",
                       active
-                        ? "bg-neutral-200/90 text-foreground font-medium dark:bg-neutral-700/90"
+                        ? "text-foreground font-medium"
                         : "text-muted-foreground hover:text-foreground",
                     )}
                   >
@@ -231,6 +239,55 @@ export function WorkspacePanelView({
   )
 }
 
+/**
+ * The active tab's pill. It slides between tabs instead of jumping, and
+ * appears in place (no slide) the first time it is measured.
+ */
+function ActiveTabIndicator({ listRef, activeKey, layoutKey }: {
+  listRef: RefObject<HTMLDivElement | null>
+  activeKey: string
+  layoutKey: string
+}) {
+  const [box, setBox] = useState<{ left: number; width: number } | null>(null)
+  const placedRef = useRef(false)
+
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const measure = () => {
+      const tab = Array.from(list.querySelectorAll<HTMLElement>("[data-tab-key]"))
+        .find((element) => element.dataset.tabKey === activeKey)
+      if (!tab) {
+        setBox(null)
+        placedRef.current = false
+        return
+      }
+      setBox({ left: tab.offsetLeft, width: tab.offsetWidth })
+    }
+    measure()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(measure)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [activeKey, layoutKey, listRef])
+
+  useLayoutEffect(() => {
+    if (box) placedRef.current = true
+  }, [box])
+
+  if (!box) return null
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none absolute inset-y-0 left-0 rounded-full bg-neutral-200/90 dark:bg-neutral-700/90 motion-reduce:transition-none",
+        placedRef.current && "transition-[transform,width] duration-200 ease-[cubic-bezier(0.2,0,0,1)]",
+      )}
+      style={{ width: box.width, transform: `translateX(${box.left}px)` }}
+    />
+  )
+}
+
 export function EmptyWorkspace({
   onAdd,
   availableViews = WORKSPACE_VIEWS,
@@ -316,6 +373,7 @@ export function LeftDocumentWorkspace({
       )}
       aria-label="Left workspace panel"
       data-slot="left-document-workspace"
+      data-vt="workspace-left"
     >
       <WorkspacePanelView
         panel={leftPanel}
@@ -375,6 +433,7 @@ export function DocumentWorkspace({
       )}
       aria-label="Workspace sidebar"
       data-slot="document-workspace"
+      data-vt="workspace-right"
     >
       {onWidthChange && (
         <SidebarResizer

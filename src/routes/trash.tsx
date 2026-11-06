@@ -21,6 +21,7 @@ import {
 } from "@/lib/sidebar-storage"
 import { useSidebarWidth } from "@/lib/sidebar-storage"
 import { cn } from "@/lib/utils"
+import { withLayoutTransition } from "@/lib/layout-transition"
 import { selectDrafts } from "@/features/documents/selectors"
 
 export const Route = createFileRoute("/trash")({
@@ -81,7 +82,10 @@ function TrashPage() {
   }
 
   const handleSidebarVisibility = (visible: boolean) => {
-    setShowSidebar(visible)
+    withLayoutTransition(() => {
+      setHoveredSidebar(false)
+      setShowSidebar(visible)
+    }, { anchor: "end" })
     setSidebarVisibility(visible)
   }
 
@@ -97,13 +101,14 @@ function TrashPage() {
         )}
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
           <aside
+            data-vt={showSidebar ? "app-sidebar" : undefined}
             style={{ width: showSidebar || hoveredSidebar ? `${sidebarWidth}px` : 0 }}
             onMouseLeave={() => {
               if (!showSidebar && hoveredSidebar) setHoveredSidebar(false)
             }}
             className={cn(
-              "hidden md:flex flex-col shrink-0 bg-muted dark:bg-card transition-opacity duration-200 overflow-hidden",
-              hoveredSidebar && !showSidebar && "fixed inset-y-0 left-0 z-50 shadow-xl",
+              "hidden md:flex flex-col shrink-0 bg-muted dark:bg-card overflow-hidden",
+              hoveredSidebar && !showSidebar && "sidebar-peek-in fixed inset-y-0 left-0 z-50 shadow-xl",
             )}
           >
             {(showSidebar || hoveredSidebar) && (
@@ -118,7 +123,7 @@ function TrashPage() {
             <AppSidebar onClose={() => setSheetOpen(false)} />
           </SheetContent>
 
-          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs">
+          <main data-vt="app-main" className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs">
             <div className="flex items-center justify-between gap-2 px-4 md:px-6 py-3 shrink-0 border-b border-border/50">
               <div className="flex items-center gap-2 min-w-0">
                 {!showSidebar && (
