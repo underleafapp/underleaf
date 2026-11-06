@@ -15,6 +15,7 @@
     "./theorem": "./src/theorem.ts",
     "./publishing-templates": "./src/publishing-templates.ts",
     "./authoring": "./src/authoring.ts",
+    "./drawing-shapes": "./src/drawing-shapes.ts",
     "./bibtex": "./src/bibtex.ts",
     "./bibtex-writer": "./src/bibtex-writer.ts",
     "./markdown-operations": "./src/markdown-operations.ts",

@@ -14,7 +14,7 @@ import {
 } from "./underleaf-md-shared"
 
 export interface CapturedFence {
-  kind: "underleaf" | "bibtex" | "theorem"
+  kind: "underleaf" | "bibtex" | "theorem" | "chart" | "drawing" | "mermaid"
   /** Text after the language word on the opening fence line. */
   info: string
   body: string
@@ -39,7 +39,8 @@ const MATH_FENCE = new RegExp(`^ {0,3}\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
 const MATH_ONE_LINE = new RegExp(`^ {0,3}\\$\\$([^$]+)\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
 const SOLE_IMAGE = /^ {0,3}!\[.*\]\(.*\)$/
 const FENCE_OPENER = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/
-const CAPTURED_LANGUAGE = /^(underleaf|bibtex)(?=\s|$|\{)\s*(.*)$/i
+const CAPTURED_LANGUAGE = /^(underleaf|bibtex|chart|drawing|mermaid)(?=\s|$|\{)\s*(.*)$/i
+const FENCE_INFO_ID = new RegExp(`\\{#(${ID})\\}`)
 
 const PLAIN_ID = new RegExp(`^[^\\s{}\\\\]{1,${MAX_ID_LENGTH}}$`)
 
@@ -148,7 +149,11 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
         end += 1
       }
       if (captured) {
-        fences.push({ kind: captured[1]!.toLowerCase() as CapturedFence["kind"], info: captured[2]!.trim(), body: lines.slice(index + 1, end).join("\n") })
+        const kind = captured[1]!.toLowerCase() as CapturedFence["kind"]
+        // Visual fences name their block in the info string; declare it so `@id` refs in the same Markdown resolve.
+        const infoId = kind === "chart" || kind === "drawing" || kind === "mermaid" ? FENCE_INFO_ID.exec(captured[2]!)?.[1] : undefined
+        if (infoId) declare(infoId)
+        fences.push({ kind, info: captured[2]!.trim(), body: lines.slice(index + 1, end).join("\n") })
         out.push("", `${FENCE_OPEN}${fences.length - 1}${FENCE_CLOSE}`, "")
         index = Math.min(end, lines.length - 1)
         continue

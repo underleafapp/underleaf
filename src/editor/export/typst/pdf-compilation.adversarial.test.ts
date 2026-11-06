@@ -30,8 +30,9 @@ describe("Adversarial PDF Compilation & Serialization Bug Suite (30 Bugs)", () =
       datasets: [{ label: "Sales", data: [10], color: "#3b82f6" }],
     }
     const output = renderNode(node as any, mockContext)
-    expect(output).toContain("#stack(dir: ttb, spacing: 0pt)")
-    expect(output).not.toMatch(/(^|\n)stack\(dir: ttb/)
+    // Charts embed the shared SVG; the call must be a code-mode #image, never bare markup text.
+    expect(output).toContain('#image(bytes("<svg')
+    expect(output).not.toMatch(/(^|\n)\s*image\(bytes/)
   })
 
   // Bug 2: Multi-item list serialization drops bullets/numbers on items 2..N
@@ -177,7 +178,10 @@ describe("Adversarial PDF Compilation & Serialization Bug Suite (30 Bugs)", () =
       datasets: [{ label: "Deficit", data: [-5], color: "#ef4444" }],
     }
     const output = renderNode(node as any, mockContext)
-    expect(output).toContain("dy: 129.6pt")
+    // The value label sits below a negative bar: its y is beyond the bar's bottom edge.
+    const bar = /<rect x=\\"[\d.]+\\" y=\\"([\d.]+)\\" width=\\"[\d.]+\\" height=\\"([\d.]+)\\"[^>]*fill=\\"#ef4444\\"/.exec(output)!
+    const label = /<text x=\\"[\d.]+\\" y=\\"([\d.]+)\\"[^>]*>-5<\/text>/.exec(output)!
+    expect(Number(label[1])).toBeGreaterThan(Number(bar[1]) + Number(bar[2]))
   })
 
   // Bug 11: headingNumberingValue outputs "none" on invalid input rather than "undefined"

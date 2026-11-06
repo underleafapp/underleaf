@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { withCompiledShapes } from "./drawing-shapes"
 import {
   CONTENT_SCHEMA,
   DOCUMENT_SNAPSHOT_DATA_SCHEMA,
@@ -155,6 +156,19 @@ function objectRecord(value: unknown): Record<string, unknown> | null {
 }
 
 function normalizeNativeNode(node: unknown): unknown {
+  return normalizeMediaCaption(compileNestedDrawings(node))
+}
+
+/** Drawings carry agent shapes as their source; rebuild the strokes they produce at any depth. */
+function compileNestedDrawings(node: unknown): unknown {
+  const record = objectRecord(node)
+  if (!record) return node
+  if (record.type === "drawing") return withCompiledShapes(record)
+  if (!Array.isArray(record.children) || !record.children.some((child) => objectRecord(child)?.children)) return node
+  return { ...record, children: record.children.map(compileNestedDrawings) }
+}
+
+function normalizeMediaCaption(node: unknown): unknown {
   const record = objectRecord(node)
   if (!record || typeof record.type !== "string" || !MEDIA_NODE_TYPES.has(record.type)) return node
   const caption = record.caption

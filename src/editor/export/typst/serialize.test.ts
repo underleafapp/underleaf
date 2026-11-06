@@ -491,8 +491,10 @@ describe("plateToTypst", () => {
     expect(chartColor(model.datasets[0], 0)).toBe("#abcdef")
     expect(chartColor(model.datasets[1], 1)).toBe("#EF4444")
     const { source } = plateToTypst([{ type: "barchart", ...model, children: [{ text: "" }] }] as any)
-    expect(source).toContain('rgb("#abcdef")')
-    expect(source).toContain('rgb("#EF4444")')
+    // The chart is the shared SVG embedded as bytes, so its colors appear as escaped fill attributes.
+    expect(source).toContain('format: "svg"')
+    expect(source).toContain('fill=\\"#abcdef\\"')
+    expect(source).toContain('fill=\\"#EF4444\\"')
   })
 
   it("honors publishing justification and keeps caption descendant arrays rich", () => {
@@ -612,8 +614,10 @@ describe('Browser audit PDF regressions', () => {
 it('B73: finite chart extremes produce finite axes and proportional bars in Typst', () => {
   const { source } = plateToTypst([{ id: 'extreme', type: 'barchart', labels: ['Max', 'Min'], datasets: [{ data: [1.7e308, -1.7e308] }], children: [{ text: '' }] }] as any)
   expect(source).not.toMatch(/NaN|Infinity/)
-  expect(source).toContain('height: 2.25cm')
-  expect(source).toContain('dy: 2.75cm')
+  // Both bars are drawn with equal, finite heights on either side of zero.
+  const heights = [...source.matchAll(/<rect [^>]*height=\\"([\d.]+)\\"[^>]*fill=\\"#3B82F6\\"/g)].map((match) => Number(match[1]))
+  expect(heights).toHaveLength(2)
+  expect(heights[0]).toBeCloseTo(heights[1]!)
 })
 it('B74: nested code syntax elements retain their text in PDF source', () => {
   const { source } = plateToTypst([{ id: 'code', type: 'code_block', lang: 'js', children: [{ type: 'code_line', children: [{ type: 'code_syntax', children: [{ text: 'const' }] }, { text: ' sample = 42;' }] }] }] as any)

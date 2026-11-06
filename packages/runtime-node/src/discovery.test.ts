@@ -13,7 +13,7 @@ describe("agent node discovery", () => {
           datasets: { type: "array" },
         },
       },
-      example: { type: "barchart", labels: [], datasets: [] },
+      example: { type: "barchart", chartType: "bar", labels: ["Q1", "Q2", "Q3"] },
       editableProperties: {
         labels: { type: "array", items: { type: "string" } },
         datasets: { type: "array" },

@@ -2,6 +2,7 @@ import { z } from "zod"
 import { CONTENT_SCHEMA, NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS } from "./schema"
 import type { DocumentContent } from "./schema"
 import type { NativeDocumentState } from "./operations"
+import { drawingShapeIssues, isShapeStroke, withCompiledShapes } from "./drawing-shapes"
 
 const NODE_ID = z.string().trim().min(1).max(256)
 const CHILD_PATH = z.array(z.number().int().nonnegative()).min(1).max(64)
@@ -179,6 +180,10 @@ function validateExtendedOperation(operation: ExtendedNativeDocumentOperation, s
       if (!Object.keys(operation.properties).length && !operation.unset.length) return "Provide at least one property to set or unset"
       if (operation.unset.some((field) => !Object.hasOwn(allowed, field))) return `A property cannot be unset for ${node.type}`
       if (Object.keys(operation.properties).some((field) => !Object.hasOwn(allowed, field))) return `A property is not supported for ${node.type}`
+      if (node.type === "drawing" && Object.hasOwn(operation.properties, "shapes")) {
+        const issue = drawingShapeIssues(operation.properties.shapes)[0]
+        if (issue) return issue
+      }
       if (Object.entries(operation.properties).some(([field, value]) => !fieldValueIsValid(node.type as string, field, value))) return "A property value is invalid for the native editor"
       if (operation.unset.some((field) => Object.hasOwn(operation.properties, field))) return "A property cannot be set and unset in the same operation"
       return null
@@ -327,6 +332,11 @@ export function applyExtendedNativeOperation(state: NativeDocumentState, operati
       return rewriteNode(working.content as unknown[], operation.nodeId, (node) => {
         for (const field of operation.unset) delete node[field]
         Object.assign(node, operation.properties)
+        // Shapes are the drawing's source: rebuild their strokes, or drop them when shapes are unset.
+        if (node.type === "drawing" && (Object.hasOwn(operation.properties, "shapes") || operation.unset.includes("shapes"))) {
+          if (Array.isArray(node.strokes) && !Array.isArray(node.shapes)) node.strokes = node.strokes.filter((stroke) => !isShapeStroke(stroke))
+          Object.assign(node, withCompiledShapes(node))
+        }
         return true
       }) ? working : null
     case "wrapTextInLink":

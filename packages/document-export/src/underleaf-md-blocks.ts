@@ -3,6 +3,7 @@ import { BIBLIOGRAPHY_NODE_DATA_SCHEMA } from "@underleaf/document-core/referenc
 import { escapeLineStart, escapeText, linkDestination, serializeInline } from "./underleaf-md-inline"
 import { WRITABLE_ID, isRecord, type Json } from "./underleaf-md-shared"
 import { formatTheoremAttributes } from "./underleaf-md-theorem"
+import { visualBlockMarkdown } from "./underleaf-md-visual"
 import { isTheoremKind } from "@underleaf/document-core/theorem"
 
 /** One top-level block of Underleaf Markdown. */
@@ -235,6 +236,12 @@ function serializeNode(node: Json, state: ListState, top = true): BlockResult | 
     }
     case "bibliography": {
       const markdown = id === undefined ? null : bibliographyMarkdown(node, id)
+      return markdown ? { markdown, list: false } : null
+    }
+    case "barchart":
+    case "drawing":
+    case "mermaid": {
+      const markdown = id === undefined ? null : visualBlockMarkdown(node, id)
       return markdown ? { markdown, list: false } : null
     }
     default:

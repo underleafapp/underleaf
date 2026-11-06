@@ -41,6 +41,9 @@ export type ChartNode = TypstNode & {
   showValueLabels?: unknown
   barRadius?: unknown
   barRoundness?: unknown
+  chartType?: unknown
+  width?: unknown
+  align?: unknown
 }
 
 export type ImageNode = TypstNode & {

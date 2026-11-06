@@ -315,7 +315,7 @@ export async function prepareMediaAssets(options: PrepareMediaOptions): Promise<
     if (node.type === "barchart") {
       if (!fontDirectory) throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The pinned font catalog is required to render charts.")
       const { renderChartPng } = await import("./chart")
-      const bytes = renderChartPng(node, fontDirectory, fontFamily)
+      const bytes = await renderChartPng(node, fontDirectory, fontFamily)
       if (bytes) {
         byNodeId.set(nodeId, {
           nodeId,

@@ -1,0 +1,117 @@
+import { BARCHART_NODE_DATA_SCHEMA, MERMAID_NODE_DATA_SCHEMA } from "@underleaf/document-core/schema"
+import { DRAWING_SHAPES_SCHEMA, drawingShapeIssues, isShapeStroke, withCompiledShapes } from "@underleaf/document-core/drawing-shapes"
+import type { CapturedFence } from "./underleaf-md-preprocess"
+import { WRITABLE_ID, isRecord, type Json } from "./underleaf-md-shared"
+
+/**
+ * Readable fences for the visual blocks agents edit most: ```chart and
+ * ```drawing hold the block's fields as JSON (a drawing as its shapes, never
+ * its stroke points), and ```mermaid holds the diagram source. The compact
+ * codec still verifies every block round trips; one that does not (a drawing
+ * with hand-drawn ink, say) falls back to an `underleaf` fence.
+ */
+
+export type VisualFenceKind = "chart" | "drawing" | "mermaid"
+
+interface Diagnostic { code: string; severity: "error" | "warning" | "info"; message: string }
+
+const ID_IN_INFO = /\{#([^\s{}\\]{1,256})\}/
+const ATTRIBUTE = /([A-Za-z][A-Za-z0-9]*)=("(?:[^"\\]|\\.)*"|[^\s"{}]+)/g
+const STRUCTURAL = new Set(["id", "type", "children"])
+
+/** One field per line, arrays of objects one item per line: readable and still plain JSON. */
+function prettyFields(fields: Json): string {
+  const lines = Object.entries(fields).map(([key, value]) => {
+    if (Array.isArray(value) && value.length > 1 && value.every((item) => isRecord(item))) {
+      return `  ${JSON.stringify(key)}: [\n${value.map((item) => `    ${JSON.stringify(item)}`).join(",\n")}\n  ]`
+    }
+    return `  ${JSON.stringify(key)}: ${JSON.stringify(value)}`
+  })
+  return `{\n${lines.join(",\n")}\n}`
+}
+
+function fieldsOf(node: Json, omit: readonly string[] = []): Json {
+  return Object.fromEntries(Object.entries(node).filter(([key]) => !STRUCTURAL.has(key) && !omit.includes(key)))
+}
+
+function isEmptyVoidChildren(node: Json): boolean {
+  const children = node.children
+  return Array.isArray(children) && children.length === 1 && isRecord(children[0]) && children[0].text === "" && Object.keys(children[0]).length === 1
+}
+
+function fence(language: string, id: string, body: string, attributes = ""): string {
+  const marker = body.includes("```") ? "~~~~" : "```"
+  return `${marker}${language} {#${id}}${attributes}\n${body}\n${marker}`
+}
+
+/** The fence spelling of a chart, drawing or mermaid node, or null when it has none. */
+export function visualBlockMarkdown(node: Json, id: string): string | null {
+  if (!WRITABLE_ID.test(id) || !isEmptyVoidChildren(node)) return null
+  switch (node.type) {
+    case "barchart":
+      return fence("chart", id, prettyFields(fieldsOf(node)))
+    case "drawing": {
+      // Only a drawing made entirely of shapes has a faithful shape spelling.
+      if (!Array.isArray(node.shapes) || !Array.isArray(node.strokes) || !node.strokes.every(isShapeStroke)) return null
+      return fence("drawing", id, prettyFields(fieldsOf(node, ["strokes"])))
+    }
+    case "mermaid": {
+      if (typeof node.source !== "string") return null
+      const extras = fieldsOf(node, ["source"])
+      const attributes = Object.entries(extras).map(([key, value]) => ` ${key}=${JSON.stringify(value)}`).join("")
+      if (/[\n\r]/.test(attributes)) return null
+      return fence("mermaid", id, node.source, attributes)
+    }
+    default:
+      return null
+  }
+}
+
+function codeFallback(fence: CapturedFence, language: string): Json {
+  return { type: "code_block", lang: language, children: fence.body.split("\n").map((line) => ({ type: "code_line", children: [{ text: line }] })) }
+}
+
+function parseAttributes(info: string): Json {
+  const attributes: Json = {}
+  for (const match of info.replace(ID_IN_INFO, "").matchAll(ATTRIBUTE)) {
+    const raw = match[2]!
+    try { attributes[match[1]!] = JSON.parse(raw) } catch { attributes[match[1]!] = raw }
+  }
+  return attributes
+}
+
+/** Parse a ```chart, ```drawing or ```mermaid fence into its node. */
+export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence): { node: Json; id?: string; diagnostics: Diagnostic[] } {
+  const id = ID_IN_INFO.exec(captured.info)?.[1]
+  const withId = (node: Json) => ({ node: { ...node, children: [{ text: "" }] }, ...(id === undefined ? {} : { id }), diagnostics: [] as Diagnostic[] })
+  const reject = (message: string) => ({ node: codeFallback(captured, kind === "chart" ? "json" : kind === "drawing" ? "json" : "mermaid"), diagnostics: [{ code: "markdown-fence-invalid", severity: "error" as const, message }] })
+
+  if (kind === "mermaid") {
+    const node: Json = { type: "mermaid", ...parseAttributes(captured.info), source: captured.body }
+    const parsed = MERMAID_NODE_DATA_SCHEMA.safeParse(node)
+    return parsed.success ? withId(node) : reject(`The mermaid fence attributes are invalid: ${parsed.error.issues[0]?.message ?? "invalid"}; it was kept as a code block.`)
+  }
+
+  let body: unknown
+  try { body = JSON.parse(captured.body) } catch (error) {
+    return reject(`The ${kind} fence is not valid JSON (${error instanceof Error ? error.message : "parse error"}); it was kept as a code block.`)
+  }
+  if (kind === "drawing") {
+    // A bare array is shorthand for { "shapes": [...] }.
+    const fields = Array.isArray(body) ? { shapes: body } : body
+    if (!isRecord(fields)) return reject("The drawing fence must hold a shapes array or an object with \"shapes\"; it was kept as a code block.")
+    const issue = drawingShapeIssues(fields.shapes)[0]
+    if (issue || !DRAWING_SHAPES_SCHEMA.safeParse(fields.shapes).success) return reject(`The drawing fence is invalid: ${issue ?? "shapes is required"}; it was kept as a code block.`)
+    if ("strokes" in fields || STRUCTURAL.has(Object.keys(fields).find((key) => STRUCTURAL.has(key)) ?? "")) {
+      return reject("The drawing fence holds shapes, not strokes or node structure; it was kept as a code block.")
+    }
+    return withId(withCompiledShapes({ type: "drawing", ...fields, strokes: [] }))
+  }
+  if (!isRecord(body)) return reject("The chart fence must hold one JSON object of chart fields; it was kept as a code block.")
+  if (Object.keys(body).some((key) => STRUCTURAL.has(key))) return reject("The chart fence holds chart fields only (no id, type or children); put the ID in the fence info as {#id}.")
+  const node: Json = { type: "barchart", labels: [], datasets: [], ...body }
+  const parsed = BARCHART_NODE_DATA_SCHEMA.safeParse(node)
+  return parsed.success
+    ? withId(node)
+    : reject(`The chart fence is invalid: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}; it was kept as a code block.`.replace(/\s+;/, ";"))
+}

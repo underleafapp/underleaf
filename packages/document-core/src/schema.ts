@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { DRAWING_SHAPE_EXAMPLE, DRAWING_SHAPES_SCHEMA } from "./drawing-shapes"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
 import { FRONT_MATTER_SCHEMA } from "./front-matter"
@@ -62,6 +63,8 @@ export const DRAWING_STROKE_SCHEMA = z.object({
 
 export const DRAWING_NODE_DATA_SCHEMA = z.object({
   strokes: z.array(DRAWING_STROKE_SCHEMA),
+  /** Agent-authored shapes on a 100 × 75 grid; their strokes are compiled from them. */
+  shapes: DRAWING_SHAPES_SCHEMA.optional(),
   caption: z.string().optional(),
 }).passthrough()
 
@@ -69,17 +72,31 @@ export const MERMAID_NODE_DATA_SCHEMA = z.object({
   source: z.string(),
   theme: z.enum(["default", "neutral", "forest", "dark"]).optional(),
   caption: z.string().optional(),
-  width: z.number().finite().positive().optional(),
-  align: z.enum(["center", "left", "right", "justify"]).optional(),
+  /** Pixels, or a share of the text column such as "60%". */
+  width: z.union([z.number().finite().positive(), z.string().trim().min(1).max(128)]).optional(),
+  align: z.enum(["center", "left", "right", "justify", "start", "end"]).optional(),
 }).passthrough()
 
+/** Every chart kind. The node type stays `barchart` so stored documents keep loading. */
+export const CHART_TYPES = ["bar", "horizontalBar", "stackedBar", "stackedHorizontalBar", "line", "area", "scatter", "pie", "donut"] as const
+export const CHART_TYPE_SCHEMA = z.enum(CHART_TYPES)
+const CHART_POINT_SCHEMA = z.union([
+  z.tuple([z.number().finite(), z.number().finite()]),
+  z.object({ x: z.number().finite(), y: z.number().finite() }),
+])
+
 export const BARCHART_NODE_DATA_SCHEMA = z.object({
+  chartType: CHART_TYPE_SCHEMA.optional(),
   title: z.string().optional(),
   labels: z.array(z.string()),
   datasets: z.array(z.object({
     label: z.string().optional(),
     data: z.array(z.number().finite()),
     color: z.string().optional(),
+    /** Scatter only: [x, y] pairs. */
+    points: z.array(CHART_POINT_SCHEMA).optional(),
+    /** Pie/donut only: one color per slice. */
+    colors: z.array(z.string()).optional(),
   }).passthrough()),
   caption: z.string().optional(),
 }).passthrough()
@@ -246,9 +263,13 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
   audio: { url: PROPERTY_SHORT_STRING_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
   file: { url: PROPERTY_SHORT_STRING_SCHEMA, name: PROPERTY_SHORT_STRING_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
   media_embed: { url: PROPERTY_SHORT_STRING_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, height: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
-  mermaid: { source: PROPERTY_SHORT_STRING_SCHEMA, theme: z.enum(["default", "neutral", "forest", "dark"]), caption: PROPERTY_CAPTION_SCHEMA },
-  drawing: { strokes: DRAWING_NODE_DATA_SCHEMA.shape.strokes, caption: PROPERTY_CAPTION_SCHEMA },
-  barchart: { title: PROPERTY_SHORT_STRING_SCHEMA, labels: BARCHART_NODE_DATA_SCHEMA.shape.labels, datasets: BARCHART_NODE_DATA_SCHEMA.shape.datasets, caption: PROPERTY_CAPTION_SCHEMA },
+  mermaid: { source: PROPERTY_SHORT_STRING_SCHEMA, theme: z.enum(["default", "neutral", "forest", "dark"]), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
+  drawing: { strokes: DRAWING_NODE_DATA_SCHEMA.shape.strokes, shapes: DRAWING_SHAPES_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
+  barchart: {
+    chartType: CHART_TYPE_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA, labels: BARCHART_NODE_DATA_SCHEMA.shape.labels, datasets: BARCHART_NODE_DATA_SCHEMA.shape.datasets, caption: PROPERTY_CAPTION_SCHEMA,
+    xAxisLabel: PROPERTY_SHORT_STRING_SCHEMA, yAxisLabel: PROPERTY_SHORT_STRING_SCHEMA, showValues: z.boolean(), showLegend: z.boolean(), showGrid: z.boolean(), beginAtZero: z.boolean(),
+    barRadius: z.number().min(0).max(20), width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA,
+  },
   column: { width: PROPERTY_WIDTH_SCHEMA },
   footnoteDefinition: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
   footnoteReference: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
@@ -283,8 +304,10 @@ export function nativeElementSchemaDescription(type: string): NativeElementSchem
   if (type === "p") example.children = [{ text: "Example text" }]
   if (type === "equation" || type === "inline_equation") example.texExpression = "x^2"
   if (type === "mermaid") example.source = "graph TD\n  A --> B"
-  if (type === "drawing") example.strokes = []
-  if (type === "barchart") { example.labels = []; example.datasets = [] }
+  if (type === "drawing") { example.shapes = DRAWING_SHAPE_EXAMPLE; example.strokes = []; example.caption = "System overview"; example.children = [{ text: "" }] }
+  if (type === "barchart") {
+    Object.assign(example, { chartType: "bar", title: "Revenue", labels: ["Q1", "Q2", "Q3"], datasets: [{ label: "2026", data: [12, 19, 15] }], yAxisLabel: "USD (m)", caption: "Quarterly revenue", children: [{ text: "" }] })
+  }
   if (type === "ref") { example.target = "figure-node-id"; example.children = [{ text: "" }] }
   if (type === "cite") { example.keys = ["smith2020"]; example.children = [{ text: "" }] }
   if (type === "theorem") { example.kind = THEOREM_KINDS[0]; example.children = [{ type: "p", children: [{ text: "Every bounded monotone sequence converges." }] }] }

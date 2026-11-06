@@ -8,6 +8,19 @@ import { Button } from '@/components/ui/plate/button';
 import { cn } from '@/lib/utils';
 import { ChartNumberInput } from './chart-number-input';
 import { ChartPreview, readChartData, type ChartDataset } from './chart-preview';
+import { CHART_TYPES, chartTypeOf, type ChartType } from '@/lib/chart-model';
+
+const CHART_TYPE_LABELS: Record<ChartType, string> = {
+  bar: 'Bar',
+  horizontalBar: 'Horizontal bar',
+  stackedBar: 'Stacked bar',
+  stackedHorizontalBar: 'Stacked horizontal bar',
+  line: 'Line',
+  area: 'Area',
+  scatter: 'Scatter',
+  pie: 'Pie',
+  donut: 'Donut',
+};
 import {
   mediaResizeHandleVariants,
   Resizable,
@@ -77,6 +90,12 @@ function ChartElementBase({
     updateData(nextLabels, nextDatasets);
   };
 
+  const setChartType = (chartType: ChartType) => {
+    if (readOnly) return;
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) editorRef.tf.setNodes({ chartType }, { at: currentPath });
+  };
+
   const addSeries = () => updateData(labels, [...datasets, { label: `Series ${datasets.length + 1}`, data: labels.map(() => 0) }]);
   const renameSeries = (index: number, label: string) => updateData(labels, datasets.map((dataset, i) => i === index ? { ...dataset, label } : dataset));
   const removeSeries = (index: number) => updateData(labels, datasets.filter((_, i) => i !== index));
@@ -126,6 +145,17 @@ function ChartElementBase({
 
             {isEditingData && !readOnly && (
               <div className="mb-3 overflow-x-auto">
+                <label className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                  Chart type
+                  <select
+                    aria-label="Chart type"
+                    value={chartTypeOf(element)}
+                    onChange={(event) => setChartType(event.target.value as ChartType)}
+                    className="rounded border border-border bg-background px-1 py-0.5 text-xs text-foreground"
+                  >
+                    {CHART_TYPES.map((type) => <option key={type} value={type}>{CHART_TYPE_LABELS[type]}</option>)}
+                  </select>
+                </label>
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-border">
@@ -183,14 +213,7 @@ function ChartElementBase({
               </div>
             )}
 
-            <ChartPreview
-              labels={labels}
-              datasets={datasets}
-              showValues={element.showValues === true || element.showValueLabels === true}
-              barRadius={typeof (element.barRadius ?? element.barRoundness) === 'number'
-                ? Number(element.barRadius ?? element.barRoundness)
-                : undefined}
-            />
+            <ChartPreview element={element} />
 
             <div className="mt-1">
               <input

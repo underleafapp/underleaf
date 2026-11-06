@@ -8,6 +8,7 @@ import {
 import { CONTENT_SCHEMA, findTreeBoundsIssue } from "@underleaf/document-core/schema"
 import { deserializeMarkdown } from "./markdown"
 import { parseTheoremAttributes } from "./underleaf-md-theorem"
+import { parseVisualFence } from "./underleaf-md-visual"
 import { preprocessMarkdown, type CapturedFence, type CitationToken, type Preprocessed } from "./underleaf-md-preprocess"
 import {
   CITE_CLOSE,
@@ -258,6 +259,8 @@ function classify(raw: Json[], pre: Preprocessed, resolver: Resolver, context: U
       } else if (fence.kind === "bibtex") {
         const entry = bibtexFence(fence, context, bibliography, imports)
         if (entry) entries.push(entry)
+      } else if (fence.kind === "chart" || fence.kind === "drawing" || fence.kind === "mermaid") {
+        entries.push(parseVisualFence(fence.kind, fence) as Entry)
       } else {
         const diagnostics: MarkdownDiagnostic[] = []
         const nodes = underleafFence(fence, diagnostics)
