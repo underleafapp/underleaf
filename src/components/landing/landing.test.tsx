@@ -52,7 +52,7 @@ describe("landing components", () => {
   it("LandingFaq renders the section heading and questions", () => {
     render(<LandingFaq />)
     expect(screen.getByText("What is Underleaf?")).toBeInTheDocument()
-    expect(screen.getByText(/how does pdf compilation work/i)).toBeInTheDocument()
+    expect(screen.getByText(/is my writing private/i)).toBeInTheDocument()
   })
 
 
@@ -127,7 +127,7 @@ describe("landing components", () => {
     render(<ImportExport />)
     expect(screen.getByText("Bring in")).toBeInTheDocument()
     expect(screen.getByText("Take out")).toBeInTheDocument()
-    expect(screen.getByText(/PDF compilation runs in your browser/i)).toBeInTheDocument()
+    expect(screen.getByText(/made on your own device/i)).toBeInTheDocument()
   })
 
   it("DoodleAvatar draws the same face for a name and different faces for different names", () => {
