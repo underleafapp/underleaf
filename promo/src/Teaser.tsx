@@ -18,11 +18,14 @@ const SANS = '"Geist Variable", system-ui, sans-serif'
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const
 
 const CAPTIONS: Record<SceneName, { title: string; note: string; mark?: string }> = {
+  templates: { title: "Start from a template.", note: "or bring your Word file", mark: "template." },
   agent: { title: "Ask for it. It's written.", note: "your agent drafts whole sections", mark: "written." },
-  blocks: { title: "Charts in a keystroke.", note: "drawings and diagrams too", mark: "keystroke." },
-  preview: { title: "Looks finished as you go.", note: "the PDF updates while you write", mark: "finished" },
+  ai: { title: "Polish it in one ask.", note: "you approve every change", mark: "Polish" },
+  blocks: { title: "Visuals in a keystroke.", note: "diagrams, charts, drawings", mark: "keystroke." },
+  preview: { title: "Looks finished as you go.", note: "the page updates while you type", mark: "finished" },
   together: { title: "Write together.", note: "your team and your agents, one doc", mark: "together." },
   history: { title: "Undo anything.", note: "every version, one tap away", mark: "anything." },
+  export: { title: "Export in one click.", note: "PDF or Word, made on your device", mark: "one" },
 }
 
 /** Clip placement: the stage is 440 × 660 filmed at 2.25x, shown at 0.88. */

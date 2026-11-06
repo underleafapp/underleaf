@@ -1,15 +1,15 @@
 # Underleaf teaser
 
-A 30 s, 9:16 Instagram story (1080 × 1920, 30 fps) that ends on "dropping in Jan".
+A ~43 s, 9:16 Instagram Reel (1080 × 1920, 30 fps) that ends on "dropping in Jan".
 
-- `stage/scenes/` holds five Stageshow scenes, built on the kit vendored at
-  `src/vendor/stageshow`: the agent writing from the terminal, blocks and charts
-  (bar → line → donut), live preview, teammates with comments, and version
-  history. They share the landing's paper cards and doodle avatars.
+- `stage/scenes/` holds eight Stageshow scenes, built on the kit vendored at
+  `src/vendor/stageshow`: templates, the agent writing a section, an inline AI
+  rewrite, diagrams and charts, live preview, teammates with comments, version
+  history and export. They share the landing's paper cards and doodle avatars.
 - `scripts/record.mjs` films each scene frame by frame on Stageshow's virtual
   clock into transparent PNGs (`public/clips/<scene>/`), so every render is identical.
 - `scripts/music.py` synthesizes the soundtrack (~125 BPM, no licensing). Its
-  whooshes land on the cuts, and the end card falls on the downbeat of bar 13.
+  whooshes land on the cuts, and the end card falls on a downbeat.
 - `src/` is the Remotion composition: captions, doodles, transitions, the
   hook and the end card. Scene lengths live in `scenes.json`, which the
   recorder, the music and `src/timing.ts` all read.
