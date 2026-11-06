@@ -22,6 +22,7 @@ import { systemCommands } from "./commands/system"
 import { workflowCommands } from "./commands/workflows"
 import { redactBinary } from "./helpers"
 import { cliHelp, formatCliHelp } from "./help"
+import { cliGuide } from "./guide"
 import { ZodError } from "zod"
 
 export interface CliRunnerOptions {
@@ -172,7 +173,7 @@ async function runMcp(args: ParsedArguments, signal?: AbortSignal): Promise<void
 
 /** Run one CLI command without taking ownership of process exit. */
 export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
-  const argv = options.argv ?? process.argv.slice(2)
+  const argv = guideTopicAsFlag(options.argv ?? process.argv.slice(2))
   const io = options.io ?? defaultIO()
   const earlyJson = requestsJson(argv)
 
@@ -208,6 +209,16 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
   if (args.command.join(" ") === "mcp serve") {
     try {
       await runMcp(args, options.signal)
+      return 0
+    } catch (error) {
+      return writeError(io, json, error)
+    }
+  }
+
+  if (args.command.join(" ") === "guide") {
+    try {
+      const guide = cliGuide(flagValue(args, "topic"))
+      io.writeStdout(json ? `${JSON.stringify(guide)}\n` : `${guide.text}\n`)
       return 0
     } catch (error) {
       return writeError(io, json, error)
@@ -256,6 +267,13 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
       io.writeStderr(`The runtime did not close cleanly: ${error instanceof Error ? error.message : "unknown error"}\n`)
     })
   }
+}
+
+/** `underleaf guide <topic>` reads naturally; the grammar only has flags, so the topic becomes --topic. */
+function guideTopicAsFlag(argv: readonly string[]): readonly string[] {
+  const [first, second, ...rest] = argv
+  if (first !== "guide" || second === undefined || second.startsWith("-")) return argv
+  return [first, "--topic", second, ...rest]
 }
 
 export function isAgentErrorCode(value: string): value is AgentErrorCode {

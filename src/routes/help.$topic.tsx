@@ -1,5 +1,5 @@
 import { createFileRoute, useParams, useNavigate } from "@tanstack/react-router"
-import { MagnifyingGlassIcon, XIcon, CaretRightIcon, BookIcon, FileTextIcon, KeyboardIcon, QuestionIcon, LightbulbIcon, ListIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, XIcon, CaretRightIcon, ListIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -8,7 +8,8 @@ import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { AppSidebar } from "@/features/navigation/app-sidebar"
 import { modDisplay } from "@/lib/platform"
 import { guideContent, guides, type ContentBlock } from "@/lib/help-content"
-import { slugify } from "@/lib/help-search"
+import { guideIcons } from "@/lib/help-icons"
+import { extractText, slugify } from "@/lib/help-search"
 import { useState } from "react"
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
@@ -16,14 +17,6 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/help/$topic")({
   component: HelpTopicPage,
 })
-
-const guideIcons: Record<string, typeof BookIcon> = {
-  "getting-started": BookIcon,
-  "node-types": FileTextIcon,
-  "keyboard-shortcuts": KeyboardIcon,
-  tips: LightbulbIcon,
-  about: QuestionIcon,
-}
 
 function renderBlock(block: ContentBlock, i: number): ReactNode {
   switch (block.type) {
@@ -83,6 +76,14 @@ function renderBlock(block: ContentBlock, i: number): ReactNode {
           {block.text}
         </div>
       )
+    case "code":
+      return (
+        <pre key={i} className="overflow-x-auto rounded-xl border border-border/60 bg-muted/50 px-4 py-3 text-xs leading-relaxed font-mono text-foreground/85">
+          {block.text.split("\n").map((line, j) => (
+            <div key={j} className={line.startsWith("#") ? "text-muted-foreground" : undefined}>{line || "\u00a0"}</div>
+          ))}
+        </pre>
+      )
     case "shortcut-table":
       return (
         <div key={i} className="rounded-xl border border-border/60 overflow-hidden">
@@ -99,25 +100,6 @@ function renderBlock(block: ContentBlock, i: number): ReactNode {
           </table>
         </div>
       )
-  }
-}
-
-function extractText(block: ContentBlock): string {
-  switch (block.type) {
-    case "p":
-      return block.text
-    case "ul":
-      return block.items.join(" ")
-    case "kbd-list":
-      return block.items.map((i) => `${i.key} ${i.desc}`).join(" ")
-    case "badges":
-      return block.items.join(" ")
-    case "separator":
-      return ""
-    case "callout":
-      return block.text
-    case "shortcut-table":
-      return block.shortcuts.map((s) => `${s.keys} ${s.action} ${s.context || ""}`).join(" ")
   }
 }
 

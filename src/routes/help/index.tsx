@@ -1,10 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { MagnifyingGlassIcon, ArrowRightIcon, BookIcon, FileTextIcon, KeyboardIcon, QuestionIcon, LightbulbIcon, ListIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, ArrowRightIcon, ListIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { AppSidebar } from "@/features/navigation/app-sidebar"
 import { guides } from "@/lib/help-content"
+import { guideIcons } from "@/lib/help-icons"
 import { searchHelpContent } from "@/lib/help-search"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import { modDisplay } from "@/lib/platform"
@@ -13,14 +14,6 @@ import { useMemo, useState } from "react"
 export const Route = createFileRoute("/help/")({
   component: HelpPage,
 })
-
-const guideIcons: Record<string, typeof BookIcon> = {
-  "getting-started": BookIcon,
-  "node-types": FileTextIcon,
-  "keyboard-shortcuts": KeyboardIcon,
-  tips: LightbulbIcon,
-  about: QuestionIcon,
-}
 
 function HelpPage() {
   const navigate = useNavigate()
@@ -108,24 +101,24 @@ function HelpPage() {
                     <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-4">Quick tips</h3>
                     <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
                       <div className="flex items-center gap-2">
-                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Alt+N")}</kbd>
-                        <span>New document</span>
+                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Shift+K")}</kbd>
+                        <span>Command menu</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+/")}</kbd>
-                        <span>Help center</span>
+                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+S")}</kbd>
+                        <span>Save now</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Enter")}</kbd>
-                        <span>Compile PDF</span>
+                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Shift+P")}</kbd>
+                        <span>PDF preview</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Shift+Enter")}</kbd>
-                        <span>Download PDF</span>
+                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("/")}</kbd>
+                        <span>Insert a block</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Z")}</kbd>
-                        <span>Undo / Redo</span>
+                        <span>Undo</span>
                       </div>
                     </div>
                   </div>
@@ -135,6 +128,10 @@ function HelpPage() {
                     <span className="text-muted-foreground/30">·</span>
                     <button type="button" onClick={() => window.open("/privacy", "_self")} className="hover:text-foreground transition-colors">
                       Privacy Policy
+                    </button>
+                    <span className="text-muted-foreground/30">·</span>
+                    <button type="button" onClick={() => window.open("/terms", "_self")} className="hover:text-foreground transition-colors">
+                      Terms of Service
                     </button>
                   </div>
                 </>

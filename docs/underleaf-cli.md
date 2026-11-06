@@ -164,7 +164,7 @@ Start with `import start --root /path/to/documents --source /path/to/input.pdf -
 
 Underleaf has no in-app AI service: the agent that runs the CLI or MCP server does the writing. A network failure can have an unknown outcome: recover the same operation with `operation receipt` before starting another request. MCP also exposes bounded document, import-review, template, artifact-metadata, account, and capabilities resources. Binary asset contents and local artifact paths are omitted.
 
-Use `underleaf --help` for command groups and required flags. Add `--json` for automation. Semantic failures produce a nonzero exit code and retain structured diagnostics. Jobs and operation receipts distinguish completed work, conflicts, cancellation, and unknown acknowledgements.
+`underleaf guide [topic]` prints the manual for people (install, agents, open, targets, editing, markdown, layout, assets, render, import, history, cloud, errors); its text lives in `packages/cli/src/guide.ts` and should change together with the website's Help Center (`src/lib/help-content.ts`). Use `underleaf --help` for command groups, one-line summaries and required flags. Add `--json` for automation. Semantic failures produce a nonzero exit code and retain structured diagnostics. Jobs and operation receipts distinguish completed work, conflicts, cancellation, and unknown acknowledgements.
 
 ## Deployment and acceptance checks
 

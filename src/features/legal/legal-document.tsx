@@ -35,6 +35,7 @@ const PROSE_CLASS_NAME = `prose prose-neutral dark:prose-invert max-w-none
   prose-p:text-foreground/80 prose-p:leading-relaxed
   prose-li:text-foreground/80
   prose-ul:mt-2
+  prose-code:font-normal prose-code:text-[0.9em] prose-code:before:content-none prose-code:after:content-none
 `
 
 export function LegalDocumentContent({ document }: { document: LegalDocument }) {
