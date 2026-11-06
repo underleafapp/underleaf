@@ -2,7 +2,28 @@
 
 Underleaf's website, CLI and MCP tools use the same native V2 document format. Use cloud targets for saved website documents, file targets for local work, and the browser connection for an open editor's unsaved content. Local work stays on your computer until you explicitly push it or import it into a cloud draft.
 
-## Install the single-file binary
+## Install, set up and update
+
+```sh
+# macOS and Linux (glibc)
+curl -fsSL https://underleaf.xyz/install.sh | sh
+# Windows (x64)
+powershell -c "irm https://underleaf.xyz/install.ps1 | iex"
+# Any platform with Node 18+
+npm install -g underleaf && underleaf setup
+```
+
+The install scripts download the platform package from npm, check it against the registry's sha512 checksum, install it to `~/.underleaf/bin` (Windows: `%USERPROFILE%\.underleaf\bin`), add that folder to `PATH`, and run `underleaf setup`. `UNDERLEAF_VERSION`, `UNDERLEAF_INSTALL_DIR`, `UNDERLEAF_NO_MODIFY_PATH=1`, `UNDERLEAF_NO_SETUP=1` and `UNDERLEAF_NPM_REGISTRY` change that.
+
+`underleaf setup` connects every supported agent it finds on `PATH` (Claude Code, Codex): it registers the MCP server at user scope with the home directory as its root (`--root` changes it) and installs the Underleaf skill. One agent failing does not stop the others. Run it again after installing an agent.
+
+`underleaf update` installs `underleaf@latest` the way this copy was installed: an npm install runs `npm install -g underleaf@<version>`; an install-script copy downloads the new executable, verifies the checksum and that it reports the expected version, then swaps it in. Afterwards it refreshes the skills already installed (`underleaf setup --skills-only`). `underleaf update --check` only reports. Interactive commands print a one-line notice when a newer version exists, checked at most once a day with a short timeout; `UNDERLEAF_NO_UPDATE_CHECK=1` (or `CI`) turns that off. `underleaf version --json` reports the version, install method and platform package.
+
+### Publishing a release
+
+Push a tag `cli-vX.Y.Z` (or run the **CLI release** workflow by hand; it defaults to a dry run). The workflow builds the executable on macOS ARM64, macOS x64, Linux x64, Linux ARM64 and Windows x64, ad-hoc signs the macOS builds, smoke-tests each, then publishes `underleaf-<os>-<cpu>` packages followed by `underleaf` with npm provenance. A version with a prerelease suffix goes to the `next` tag. It needs the repository secret `NPM_TOKEN`, an npm automation token allowed to publish `underleaf` and `underleaf-*`. Re-running skips packages already published. The install scripts and `underleaf update` only work once a first version is on npm.
+
+## Build the single-file binary
 
 `bun run build:cli-binary` writes one self-contained executable to `dist-cli-binary/underleaf` (`underleaf.exe` on Windows). It holds the Bun runtime, the CLI and MCP server, the local editor that `underleaf open` serves (with its offline Typst engine and fonts), the Typst compiler, the canvas, keychain and image libraries, the fonts, English OCR data and the Mermaid bundle, so installing it means copying one file onto your `PATH`:
 
@@ -12,7 +33,7 @@ install -m 755 dist-cli-binary/underleaf ~/.local/bin/underleaf
 underleaf doctor --json
 ```
 
-Build on the platform you ship for: the binary embeds the native addons installed in `node_modules`, so each target (macOS ARM64, macOS x64, Linux x64, Windows x64) needs its own build, the same as `dist:cli`. Pass `--target bun-linux-x64-musl` (or another Bun target) only when that target's native packages are installed. `build:cli-binary` runs the website build first, because the local editor is embedded; a bare `bun scripts/build-cli-binary.mjs` without `dist/` warns and leaves `underleaf open` unavailable. The binary is about 355 MB (most of it the Bun runtime, the native Typst compiler and the browser Typst engine). On first use it extracts the fonts and the libvips image library it needs on disk into `UNDERLEAF_CACHE_DIR` (default: the platform cache directory, under `underleaf/standalone/`); later runs reuse that copy. Mermaid still needs a Chromium-based browser exactly as described below. `bun run smoke:cli-binary` exercises a built binary end to end (edit, PDF and PNG render, HTML/DOCX/PNG/PDF import, MCP) in a disposable home and cache. Distributed macOS builds still need to be signed and notarized.
+Build on the platform you ship for: the binary embeds the native addons installed in `node_modules`, so each target (macOS ARM64, macOS x64, Linux x64, Windows x64) needs its own build, the same as `dist:cli`. Pass `--target bun-linux-x64-musl` (or another Bun target) only when that target's native packages are installed. `build:cli-binary` runs the website build first, because the local editor is embedded; a bare `bun scripts/build-cli-binary.mjs` without `dist/` warns and leaves `underleaf open` unavailable. The binary is about 355 MB (most of it the Bun runtime, the native Typst compiler and the browser Typst engine). On first use it extracts the fonts and the libvips image library it needs on disk into `UNDERLEAF_CACHE_DIR` (default: the platform cache directory, under `underleaf/standalone/`); later runs reuse that copy. Mermaid still needs a Chromium-based browser exactly as described below. `bun run smoke:cli-binary` exercises a built binary end to end (edit, PDF and PNG render, HTML/DOCX/PNG/PDF import, MCP) in a disposable home and cache. Released macOS builds are ad-hoc signed and not notarized; installs through npm, `install.sh` or `underleaf update` carry no quarantine flag, so Gatekeeper does not block them. A binary downloaded through a browser would be blocked, so do not offer one for download.
 
 ## Install the internal build
 

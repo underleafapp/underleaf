@@ -8,7 +8,7 @@ export interface ParsedArguments {
 }
 
 export const COMMAND_PATHS: readonly (readonly string[])[] = [
-  ["capabilities"], ["doctor"], ["connect", "codex"], ["connect", "claude"], ["open"], ["operation", "receipt"],
+  ["capabilities"], ["doctor"], ["setup"], ["update"], ["version"], ["connect", "codex"], ["connect", "claude"], ["open"], ["operation", "receipt"],
   ["auth", "login"], ["auth", "status"], ["auth", "logout"],
   ["auth", "complete"], ["auth", "cancel"],
   ["profiles", "list"], ["profiles", "use"], ["account", "overview"],
@@ -32,6 +32,9 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
   Object.entries({
     capabilities: ["target-kind"],
     doctor: [],
+    setup: ["no-skill", "skills-only"],
+    update: ["check"],
+    version: [],
     "connect codex": ["remove", "check"],
     "connect claude": ["remove", "check", "no-skill"],
     open: ["target", "profile", "no-launch"],
@@ -104,7 +107,7 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
 
 const BOOLEAN_FLAGS = new Set([
   "json", "include-trashed", "starred", "force", "overwrite", "wait", "watch",
-  "no-wait", "no-launch", "no-skill", "remove", "check", "ok",
+  "no-wait", "no-launch", "no-skill", "skills-only", "remove", "check", "ok",
 ])
 
 /** Help and parsing share this grammar, so documented flags cannot drift. */

@@ -6,6 +6,17 @@ import { actorForCli, type CliCommandHandler, type CliIO } from "./context"
 import { CliInputError, flagBoolean, flagValue, hasHelpOption, parseArguments, requestsJson, type ParsedArguments } from "./arguments"
 import { documentCommands } from "./commands/documents"
 import { connectClaude, connectCodex } from "./commands/connect"
+import { runSetup } from "./commands/setup"
+import { runUpdate, versionResult } from "./commands/update"
+import { buildInfo } from "./distribution/build-info"
+import { updateNotice } from "./distribution/update-notice"
+
+/** Commands that manage the installation itself and need no document runtime. */
+const STANDALONE_COMMANDS: Readonly<Record<string, (args: ParsedArguments) => Promise<Record<string, unknown>>>> = {
+  setup: args => runSetup(args),
+  update: args => runUpdate(args),
+  version: async () => versionResult(),
+}
 import { renderCommands } from "./commands/render"
 import { systemCommands } from "./commands/system"
 import { workflowCommands } from "./commands/workflows"
@@ -163,6 +174,11 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
   const io = options.io ?? defaultIO()
   const earlyJson = requestsJson(argv)
 
+  if (argv.length === 1 && (argv[0] === "--version" || argv[0] === "-v")) {
+    io.writeStdout(`${buildInfo().version}\n`)
+    return 0
+  }
+
   if (argv.length === 0 || hasHelpOption(argv)) {
     try {
       const help = cliHelp(argv)
@@ -196,6 +212,16 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
     }
   }
 
+  const standaloneCommand = STANDALONE_COMMANDS[args.command.join(" ")]
+  if (standaloneCommand) {
+    try {
+      writeResult(io, json, await standaloneCommand(args))
+      return 0
+    } catch (error) {
+      return writeError(io, json, error)
+    }
+  }
+
   if (args.command.join(" ") === "connect codex" || args.command.join(" ") === "connect claude") {
     try {
       writeResult(io, json, await (args.command[1] === "claude" ? connectClaude(args) : connectCodex(args)))
@@ -216,6 +242,10 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
     const actor = actorForCli(runtime)
     const result = await handler({ runtime, actor, io, args, ...(options.signal ? { signal: options.signal } : {}) })
     writeResult(io, json, result)
+    if (!json && !options.io && process.stderr.isTTY) {
+      const notice = await updateNotice()
+      if (notice) io.writeStderr(`${notice}\n`)
+    }
     return resultExitStatus(result)
   } catch (error) {
     return writeError(io, json, error)
