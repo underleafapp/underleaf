@@ -23,7 +23,7 @@ Bun workspaces with no per-package scripts; all commands run from the repo root.
 - `application-core`: operation services and ports that `runtime-node` and the Pages Functions wire up.
 - `live-room`: the Yjs room used by the `DocumentRoom` Durable Object and the local editor.
 - `runtime-node`: the Node runtime behind the CLI and MCP (local files, history, render, cloud account, the `underleaf open` local editor server).
-- `cli`: the `underleaf` command. Run from source with `bun packages/cli/src/bin.ts <command>` (e.g. `... mcp serve --root ./project`). Command examples live in `packages/cli/src/help.ts`.
+- `cli`: the `underleaf` command. Run from source with `bun packages/cli/src/bin.ts <command>` (e.g. `... mcp serve --root ./project`). Per-command help text and examples live in `packages/cli/src/help-commands.ts` (option wording in `help.ts`); the `underleaf guide` manual lives in `guide.ts` and `guide-reference.ts`. After changing the guide, run `bun scripts/generate-cli-guide.ts` to refresh `docs/underleaf-cli-guide.md` (a test checks they match).
 - `mcp-server`: the MCP tool definitions (`src/tools/`). The tool list must stay under the token budget enforced by `tool-budget.test.ts`.
 
 Dependency direction runs `src/contracts` → domain/editor services → runtime adapters → UI/routes (`docs/architecture-boundaries.md`). `bun run check:architecture` enforces it.

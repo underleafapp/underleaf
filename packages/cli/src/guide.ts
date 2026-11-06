@@ -1,18 +1,14 @@
 import { CliInputError } from "./arguments"
+import { QUICKSTART_TOPIC, REFERENCE_TOPICS, type GuideTopic } from "./guide-reference"
 
 /**
  * The manual a person reads in the terminal: `underleaf guide [topic]`.
  * Command flags and examples for agents stay in help.ts (`--help --json`);
  * this is the narrative how-to, kept in step with the website's Help Center.
  */
-export interface GuideTopic {
-  id: string
-  title: string
-  summary: string
-  body: string
-}
+export type { GuideTopic }
 
-export const GUIDE_TOPICS: readonly GuideTopic[] = [
+const HOW_TO_TOPICS: readonly GuideTopic[] = [
   {
     id: "install",
     title: "Install, set up and remove",
@@ -283,7 +279,16 @@ Without --out or --wait a render returns a job ID right away:
 
 Mermaid diagrams need a Chromium-based browser for text layout. Underleaf
 uses Chrome or Edge if installed, and otherwise downloads a headless Chromium
-(about 200 MB) the first time a diagram renders.`,
+(about 200 MB) the first time a diagram renders.
+
+Typst compiles as WebAssembly, the same engine as the web editor, so every
+surface makes the same PDF. The first render starts a warm compile server in
+the background that keeps the engine and fonts loaded, so later renders skip
+about half a second. It exits after 5 idle minutes. Only the bundled fonts are
+used ('underleaf fonts list'), so a document renders the same everywhere.
+  UNDERLEAF_TYPST_SERVER_DISABLED=1    compile each render in its own process
+  UNDERLEAF_TYPST_SERVER_IDLE_MS=<ms>  idle time before the server exits
+More in 'underleaf guide environment'.`,
   },
   {
     id: "import",
@@ -377,6 +382,9 @@ Problems or questions: open an issue on the Underleaf GitHub repository.`,
   },
 ]
 
+/** Every topic, in reading order: quick start, how-to, then reference. */
+export const GUIDE_TOPICS: readonly GuideTopic[] = [QUICKSTART_TOPIC, ...HOW_TO_TOPICS, ...REFERENCE_TOPICS]
+
 export interface GuideResult {
   topic: string
   title: string
@@ -401,6 +409,8 @@ function overview(): string {
     "Topics (underleaf guide <topic>)",
     ...GUIDE_TOPICS.map(topic => `  ${topic.id.padEnd(width)}  ${topic.summary}`),
     "",
+    `  ${"all".padEnd(width)}  Every topic, in order (underleaf guide all | less)`,
+    "",
     "Every command also has --help with its options and examples.",
     "The same guide is in the Help Center on underleaf.xyz.",
   ].join("\n")
@@ -410,7 +420,40 @@ function overview(): string {
 export function cliGuide(topic: string | undefined): GuideResult {
   const topics = GUIDE_TOPICS.map(({ id, title, summary }) => ({ id, title, summary }))
   if (!topic || topic === "overview") return { topic: "overview", title: "Underleaf guide", text: overview(), topics }
+  if (topic.toLowerCase() === "all") return { topic: "all", title: "Underleaf guide", text: GUIDE_TOPICS.map(topicText).join("\n\n"), topics }
   const found = GUIDE_TOPICS.find(entry => entry.id === topic.toLowerCase())
   if (!found) throw new CliInputError(`Unknown guide topic '${topic}'. Topics: ${GUIDE_TOPICS.map(entry => entry.id).join(", ")}.`)
-  return { topic: found.id, title: found.title, text: `${found.title}\n${"=".repeat(found.title.length)}\n${found.body.replace(/^\n/, "")}`, topics }
+  return { topic: found.id, title: found.title, text: topicText(found), topics }
+}
+
+function topicText(topic: GuideTopic): string {
+  return `${topic.title}\n${"=".repeat(topic.title.length)}\n${topic.body.replace(/^\n/, "").trimEnd()}`
+}
+
+/** The whole guide as Markdown: docs/underleaf-cli-guide.md (scripts/generate-cli-guide.ts). */
+export function guideMarkdown(): string {
+  return [
+    "<!-- Generated from packages/cli/src/guide.ts and guide-reference.ts by `bun scripts/generate-cli-guide.ts`. Edit the guide there, then regenerate. -->",
+    "",
+    "# Underleaf CLI guide",
+    "",
+    "The manual for using the Underleaf CLI by hand. It is the same text as `underleaf guide all`; every command also has `underleaf <command> --help` with its options and examples.",
+    "",
+    "## Contents",
+    "",
+    ...GUIDE_TOPICS.map((topic) => `- [${topic.title}](#${topic.id}): ${topic.summary}`),
+    "",
+    ...GUIDE_TOPICS.flatMap((topic) => [
+      `<a id="${topic.id}"></a>`,
+      "",
+      `## ${topic.title}`,
+      "",
+      `${topic.summary.replace(/\.?$/, ".")} In the terminal: \`underleaf guide ${topic.id}\`.`,
+      "",
+      "````text",
+      topic.body.replace(/^\n/, "").trimEnd(),
+      "````",
+      "",
+    ]),
+  ].join("\n")
 }

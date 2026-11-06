@@ -1,5 +1,7 @@
 # Underleaf from a terminal or Codex
 
+This page is the maintainer reference (distribution, release, deployment, internals). The user manual is [underleaf-cli-guide.md](underleaf-cli-guide.md), the same text as `underleaf guide all`.
+
 Underleaf's website, CLI and MCP tools use the same native V2 document format. Use cloud targets for saved website documents, file targets for local work, and the browser connection for an open editor's unsaved content. Local work stays on your computer until you explicitly push it or import it into a cloud draft.
 
 ## Install, set up and update

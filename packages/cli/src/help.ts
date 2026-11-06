@@ -1,187 +1,232 @@
 import { AGENT_API_VERSION } from "@underleaf/contracts/agent/operations"
 import { CliInputError, COMMAND_PATHS, commandOptionGrammar, parseArguments, stripHelpOptions } from "./arguments"
+import { COMMAND_DOCS, COMMAND_GROUPS } from "./help-commands"
 
-const OPTION_DETAILS: Readonly<Record<string, string>> = {
-  target: "Explicit file:<path> or cloud:<profile>/<id> target.",
-  root: "Allowed local project directory; relative file targets and output paths resolve from here. Also selects local creation/list scope.",
-  profile: "Named cloud account profile; selects the cloud creation/list scope.",
+/** Every option of every command has an entry here (help-commands.test.ts checks it). */
+export const OPTION_DETAILS: Readonly<Record<string, string>> = {
   json: "Write structured output to stdout; progress stays on stderr.",
-  operations: "Path to a JSON file containing a native operation array. Inspect capabilities for operation schemas.",
-  bibtex: "Path to a UTF-8 .bib file to import into the document's bibliography.",
+  root: "The project folder. Relative file targets and output paths resolve from here, and local listing and creation happen here (default: the current directory). For agents, the only folder they may touch.",
+  target: "The document: file:<path> for a local file, cloud:<profile>/<id> for a cloud document.",
+  profile: "A cloud account profile (default: default). For templates, 'local' means templates on this computer.",
+  "target-kind": "Only report capabilities for local, cloud or live targets.",
+  operations: "Path to a JSON file holding an array of native operations. 'underleaf capabilities --json' lists them.",
+  bibtex: "Path to a UTF-8 .bib file.",
   "bibliography-id": "Merge into this bibliography block instead of the document's only one.",
   "on-conflict": "skip (default) keeps existing entries with the same key; replace overwrites them.",
-  "file-digest": "For local mutations: the fileDigest returned by document read. Do not pass revision/version flags.",
-  "expect-revision": "For cloud mutations: the revision returned by document read.",
-  "expect-version": "For cloud mutations: the serverVersion returned by document read; required with --expect-revision.",
-  "operation-id": "Unique retry identity. Reuse it only when retrying the same request.",
-  format: "render/export: pdf, png, typst, html, markdown, or docx (local files export offline; cloud documents use the account's weekly DOCX quota). document read: json (default) or compact (Underleaf Markdown with {#id} on every block).",
-  markdown: "Path to a UTF-8 Underleaf Markdown file (GFM, $math$, {#id}, [@cite], @ref, ```bibtex, ```underleaf).",
-  after: "Insert after this top-level node ID (default: end of document).",
-  before: "Insert before this top-level node ID.",
-  replace: "Comma-separated contiguous top-level node IDs to replace with the Markdown.",
-  out: "Destination path. Render waits for completion when this option is supplied.",
-  wait: "Wait for the durable job to finish; otherwise return its jobId immediately.",
-  overwrite: "Explicitly allow replacement of an existing output file.",
-  pages: "Comma-separated, unique, one-based page numbers for PNG previews.",
-  ppi: "PNG resolution, an integer from 72 through 600.",
-  "source-digest": "Original sourceDigest from the persistent import review.",
-  "selected-items": "Comma-separated import item IDs; omitted means all reviewed items.",
-  remove: "Remove the Underleaf registration (and, for Claude Code, the installed skill).",
-  check: "connect: report whether Underleaf is registered without changing anything. update: only report whether a newer version exists.",
-  "skills-only": "Only rewrite Underleaf skills that are already installed (used by 'underleaf update').",
-  "no-skill": "Register the MCP server without installing the Underleaf skill.",
-  force: "Explicit acknowledgement for permanent document deletion.",
-  watch: "render: keep running and re-render the local PDF every time the file changes (default output: <name>.pdf beside it). preview: serve a live preview on localhost that updates every time the file changes.",
-  tools: "mcp serve, connect and setup: all (default) or core, which offers only the document, apply, read, render and history tools for a smaller tool list on every agent turn. Core leaves out import, templates, cloud push/pull, assets and render jobs over MCP; the CLI still has them.",
-  port: "Port for 'preview --watch' (default 4729, or a free port if it is taken).",
-  "no-launch": "Print the URL without opening a browser.",
+  "file-digest": "For local writes: the fileDigest from your last read. Stops you overwriting changes made since. Do not pass revision/version flags.",
+  "expect-revision": "For cloud writes: the revision from your last read.",
+  "expect-version": "For cloud writes: the serverVersion from your last read; required with --expect-revision.",
+  "operation-id": "A unique name for this write. Reuse it only to retry the same request; the retry then returns the first result instead of applying twice. Generated when left out.",
+  format: "render/export: pdf, png, typst, html, markdown or docx. document read: json (default) or compact (Underleaf Markdown with {#id} on every block).",
+  markdown: "Path to a UTF-8 Underleaf Markdown file (GFM, $math$, {#id}, [@cite], @ref, ```bibtex, ```chart, ```mermaid, ```underleaf).",
+  after: "Insert after this top-level block ID (default: end of the document).",
+  before: "Insert before this top-level block ID.",
+  replace: "Comma-separated, contiguous top-level block IDs to replace with the Markdown.",
+  out: "Where to write the file. render, export and preview: the command waits for completion when this is given.",
+  wait: "Wait for the job to finish; otherwise print its jobId straight away.",
+  "timeout-ms": "Give up waiting after this many milliseconds (default 30 minutes).",
+  overwrite: "Allow replacing an existing output file.",
+  options: "Path to a JSON object of format-specific render options (see 'formats list').",
+  pages: "Comma-separated, one-based page numbers for PNG output (default: every page).",
+  ppi: "PNG resolution, 72 to 600 (default 144).",
+  offset: "Skip this many top-level blocks or items (paging).",
+  limit: "Return at most this many blocks or items.",
+  "max-bytes": "Stop a read at about this many bytes (1024 to 2,000,000; default 250,000).",
+  revision: "Fail unless the document is still at this revision.",
+  query: "Only list entries whose title matches this text.",
+  cursor: "Continue a listing from the nextCursor of the previous page.",
+  "include-trashed": "Include documents in the trash.",
+  from: "Create the document by importing this file (.md, .docx, .pdf, .html, an image or .underleaf).",
+  title: "Document title.",
+  starred: "true (default) to star, false to unstar.",
+  force: "Required for permanent deletion.",
+  steps: "How many writes to undo, 1 to 50 (default 1).",
+  "from-snapshot": "The earlier version: v<number> from 'history list', or a snapshot ID.",
+  "to-snapshot": "The later version (default: the current document).",
+  "snapshot-id": "A version (v<number>) or named checkpoint ID from 'history list'.",
+  version: "A version number from 'history list' (the same as --snapshot-id v<number>).",
+  reason: "A short label for the checkpoint, shown in history lists.",
+  publishing: "Path to a JSON file with the full publishing settings object.",
+  variables: "Path to a JSON file holding an array of {\"key\", \"value\"} pairs.",
+  preset: "A preset ID from 'presets list': compact, normal, wide, article, conference or thesis.",
+  "node-type": "A block type, e.g. p, heading, table, image, barchart, linechart, piechart, drawing, mermaid, equation.",
+  "asset-id": "An asset ID from 'assets list'.",
+  source: "Path to the input file.",
+  "node-id": "The image block the asset belongs to.",
+  "mime-type": "The file's media type (default: guessed from the extension).",
+  "file-name": "The name to store the asset under (default: the source's name).",
+  definition: "Path to a template JSON file: {\"title\", \"description\"?, \"state\"}.",
+  "template-id": "A template ID from 'templates list'.",
+  "expect-template-revision": "The template's revision from 'templates get', so you do not overwrite someone else's change.",
+  "template-profile": "Where the template lives: local (default for local documents) or a cloud profile.",
+  "review-id": "The import review ID from 'import preview' (or from the finished 'import start' job).",
+  "source-digest": "The sourceDigest printed with the import review.",
+  "selected-items": "Comma-separated import item IDs to keep (default: all).",
+  "create-path": "Import into a new local file at this path.",
+  "create-profile": "Import into a new cloud document in this profile.",
+  "job-id": "A job ID printed by render, export, preview or import start.",
+  "artifact-id": "An artifact ID from 'jobs status'.",
   "local-target": "The local file to copy, as file:<path>.",
   "cloud-target": "The cloud document to copy, as cloud:<profile>/<id>.",
-  topic: "Guide topic to print, e.g. install, agents, editing, markdown, render, cloud. Also accepted as 'underleaf guide <topic>'.",
+  "login-id": "The login ID printed by 'auth login --no-wait'.",
+  "api-url": "The Underleaf server to sign in to (default https://underleaf.xyz).",
+  scopes: "Comma-separated permissions to request (default: all agent permissions).",
+  "client-name": "The name shown for this connection in Settings → Agent connections.",
+  "no-wait": "Print the login handle and return instead of waiting for approval.",
+  watch: "render: keep re-rendering the PDF (default <name>.pdf beside the file) every time the file changes. preview: serve a live preview on localhost that updates every time the file changes.",
+  port: "Port for 'preview --watch' (default 4729, or a free port if that one is taken). An explicit port must be free.",
+  "no-launch": "Print the URL without opening a browser.",
+  remove: "Remove the Underleaf registration (and the skill).",
+  check: "connect: only report whether Underleaf is registered. update: only report whether a newer version exists.",
+  "skills-only": "Only refresh Underleaf skills that are already installed (used by 'underleaf update').",
+  "no-skill": "Register the MCP server without installing the Underleaf skill.",
+  tools: "all (default) or core. core registers only the document, apply, read, render and history tools, about half the tool list the agent reads every turn. Import, templates, assets, cloud copies and sign-in stay available through the CLI.",
+  topic: "Guide topic to print, e.g. quickstart, install, agents, editing, markdown, render, mcp, environment, or all. Also accepted as 'underleaf guide <topic>'.",
+  "state-directory": "Where the MCP server keeps jobs and receipts (default: the Underleaf cache directory).",
 }
 
-/** One line per command for 'underleaf --help' and group help. */
-const COMMAND_SUMMARIES: Readonly<Record<string, string>> = {
-  guide: "Read the manual: install, agents, editing, rendering, cloud",
-  capabilities: "List native operations and their schemas",
-  doctor: "Report what this installation can do and signed-in accounts",
-  setup: "Connect every agent found on PATH (MCP server and skill)",
-  update: "Install the latest version",
-  version: "Show version, install method and platform",
-  "connect codex": "Register Underleaf with Codex",
-  "connect claude": "Register Underleaf with Claude Code and install the skill",
-  open: "Edit a local file in the local editor, or print a cloud document's link",
-  "operation receipt": "Look up the outcome of a write by its operation ID",
-  "auth login": "Sign in to underleaf.xyz",
-  "auth status": "Show the signed-in account",
-  "auth logout": "Sign out and remove the stored credential",
-  "auth complete": "Finish a sign-in started without a browser",
-  "auth cancel": "Cancel a pending sign-in",
-  "profiles list": "List signed-in account profiles",
-  "profiles use": "Choose the default profile",
-  "account overview": "Show plan, usage and settings links",
-  "fonts list": "List bundled fonts",
-  "presets list": "List page setup presets",
-  "presets apply": "Apply a page setup preset",
-  "formats list": "List render and export formats",
-  "schemas get": "Show the properties of one block type",
-  "documents list": "List local or cloud documents",
-  "documents get": "Read a document with metadata",
-  "documents create": "Create a blank document, or import one with --from",
-  "documents rename": "Rename a document",
-  "documents duplicate": "Duplicate a document",
-  "documents star": "Star or unstar a document",
-  "documents trash": "Move a document to the trash",
-  "documents restore": "Restore a document from the trash",
-  "documents delete": "Delete a document permanently (needs --force)",
-  "document read": "Read content as JSON or compact Underleaf Markdown",
-  "document write": "Insert or replace blocks with Underleaf Markdown",
-  "document apply": "Apply a JSON file of native operations",
-  "document diff": "Compare the document with a saved version",
-  "document undo": "Undo the latest writes",
-  check: "Report problems without writing or rendering",
-  "publishing get": "Show page and publishing settings",
-  "publishing set": "Replace page and publishing settings",
-  "variables get": "Show document variables",
-  "variables set": "Replace document variables",
-  "bibliography import": "Import BibTeX into the bibliography",
-  "assets list": "List images and files",
-  "assets read": "Save an asset to a file",
-  "assets add": "Add an image to an image block",
-  "assets replace": "Replace an asset's file",
-  "assets remove": "Remove an asset",
-  "templates list": "List templates",
-  "templates get": "Show one template",
-  "templates save": "Save a template",
-  "templates apply": "Apply a template to a document",
-  "templates delete": "Delete a template",
-  "templates publish": "Publish a template to the marketplace",
-  "templates upvote": "Upvote a marketplace template",
-  "import start": "Start importing a PDF, Word, Markdown or HTML file",
-  "import preview": "Review an import without starting a job",
-  "import read": "Read an import review",
-  "import commit": "Create or update a document from an import review",
-  export: "Export to a file (pdf, png, typst, html, markdown, docx)",
-  render: "Render a PDF or other format; --watch keeps it up to date",
-  preview: "Render page PNGs; --watch serves a live preview",
-  "jobs status": "Check a render or import job",
-  "jobs cancel": "Cancel a job",
-  "jobs artifact": "Save a job's output to a file",
-  "history list": "List saved versions",
-  "history get": "Read one saved version",
-  "history snapshot": "Save a named checkpoint",
-  "history diff": "Compare two versions",
-  "history restore": "Restore a saved version",
-  pull: "Copy a cloud document to a new local file",
-  push: "Copy a local file to a new cloud document",
-  "mcp serve": "Run the MCP server over stdio for an agent",
+/** Per-command wording where an option means something narrower than its general entry. */
+const OPTION_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  format: Object.fromEntries([
+    ...["render", "export", "preview"].map((command) => [command, "pdf, png, typst, html, markdown or docx (default: pdf; png for preview)."]),
+    ...["document read", "documents get"].map((command) => [command, "json (default) or compact: Underleaf Markdown with {#id} after every block, easiest to read and edit."]),
+  ]),
+  watch: {
+    render: "Keep re-rendering the PDF (default <name>.pdf beside the file, or --out) every time the file changes, until Ctrl+C.",
+    preview: "Serve a live preview on 127.0.0.1 that refreshes every time the file changes, until Ctrl+C. Also keeps <name>.pdf up to date.",
+  },
+  check: {
+    "connect claude": "Only report whether Underleaf is registered, and at which scope.",
+    "connect codex": "Only report whether Underleaf is registered.",
+    update: "Only report whether a newer version exists.",
+  },
+  out: {
+    "documents create": "With --from: the new local file to import into.",
+    pull: "The new local file to write.",
+    "assets read": "The file to save the asset to.",
+  },
+  root: {
+    setup: "The folder agents may use (default: your home folder).",
+    "connect claude": "The folder the agent may use (default: the current directory).",
+    "connect codex": "The folder the agent may use (default: the current directory).",
+    "mcp serve": "The only folder whose files the agent may read or write (default: the current directory).",
+  },
+  profile: {
+    "documents list": "List this cloud account's documents instead of a local folder.",
+    "documents create": "Create the document in this cloud account instead of a local folder.",
+    push: "The cloud account to copy into.",
+  },
 }
 
-const EXAMPLES: Readonly<Record<string, readonly string[]>> = {
-  guide: ["underleaf guide", "underleaf guide editing", "underleaf guide markdown --json"],
-  "documents create": ['underleaf documents create --root ./project --title "Report" --json'],
-  "document read": ['underleaf document read --root ./project --target "file:report.underleaf" --json', 'underleaf document read --root ./project --target "file:report.underleaf" --format compact'],
-  "document write": ['underleaf document write --root ./project --target "file:report.underleaf" --markdown section.md --after <node-id> --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
-  "document apply": ['underleaf document apply --root ./project --target "file:report.underleaf" --operations ./operations.json --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
-  "bibliography import": ['underleaf bibliography import --root ./project --target "file:report.underleaf" --bibtex refs.bib --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
-  check: ['underleaf check --root ./project --target "file:report.underleaf" --json'],
-  render: ['underleaf render --root ./project --target "file:report.underleaf" --format pdf --out report.pdf --json', 'underleaf render --root ./project --target "file:report.underleaf" --watch'],
-  preview: ['underleaf preview --root ./project --target "file:report.underleaf" --pages 1 --out page-1.png', 'underleaf preview --root ./project --target "file:report.underleaf" --watch'],
-  open: ['underleaf open --root ./project --target "file:report.underleaf"', 'underleaf open --target cloud:default/<document-id>'],
-  push: ['underleaf push --root ./project --local-target "file:report.underleaf" --profile default --json'],
-  pull: ['underleaf pull --root ./project --cloud-target cloud:default/<document-id> --out report.underleaf --json'],
-  "mcp serve": ['underleaf mcp serve --root ./project', 'underleaf mcp serve --root ./project --tools core'],
-  setup: ['underleaf setup', 'underleaf setup --root ~/Documents --json', 'underleaf setup --tools core'],
-  update: ['underleaf update', 'underleaf update --check --json'],
-  version: ['underleaf version --json', 'underleaf --version'],
-  "connect claude": ['underleaf connect claude --root ~/Documents', 'underleaf connect claude --check --json'],
-  "connect codex": ['underleaf connect codex --root ~/Documents', 'underleaf connect codex --check --json'],
+function optionDescription(command: string, name: string): string {
+  return OPTION_OVERRIDES[name]?.[command] ?? OPTION_DETAILS[name] ?? `${name.replaceAll("-", " ")} option.`
 }
+
+const MUTATING_FLAGS = ["file-digest", "expect-revision"]
 
 /** Resolve complete commands and command groups without constructing a runtime. */
 export function cliHelp(argv: readonly string[]) {
   const paths = [...COMMAND_PATHS, ...COMMAND_PATHS.filter((parts) => parts.length > 1).map((parts) => parts.slice(0, -1)), []]
   const parsed = parseArguments(stripHelpOptions(argv), paths)
-  if (parsed.positional.length > 0) throw new CliInputError(`Unknown command '${[...parsed.command, ...parsed.positional].join(" ")}'.`)
+  if (parsed.positional.length > 0) {
+    throw new CliInputError(`Unknown command '${[...parsed.command, ...parsed.positional].join(" ")}'.`)
+  }
   const command = parsed.command.join(" ")
-  const options = commandOptionGrammar(command).map((option) => ({ ...option, description: OPTION_DETAILS[option.name] ?? `${option.name.replaceAll("-", " ")} option.` }))
+  const options = commandOptionGrammar(command).map((option) => ({ ...option, description: optionDescription(command, option.name) }))
   const allowed = new Set(options.map((option) => option.name))
   for (const name of parsed.flags.keys()) if (!allowed.has(name)) throw new CliInputError(`Option '--${name}' is not supported by '${command || "help"}'.`)
   const children = COMMAND_PATHS.filter((parts) => parts.length > parsed.command.length && parsed.command.every((part, index) => parts[index] === part)).map((parts) => parts.join(" "))
+  const doc = COMMAND_DOCS[command]
+  const writes = options.some((option) => MUTATING_FLAGS.includes(option.name))
   return {
     apiVersion: AGENT_API_VERSION,
     command: command || "underleaf",
-    usage: `underleaf${command ? ` ${command}` : " <command>"} [options]`,
+    usage: `underleaf${command ? ` ${command}` : ""}${!doc && children.length ? " <command>" : ""}${command === "guide" ? " [topic]" : ""} [options]`,
+    ...(doc ? { summary: doc.summary } : {}),
+    ...(doc?.description ? { description: doc.description } : {}),
     options,
     commands: children,
-    commandSummaries: Object.fromEntries(children.map((child) => [child, COMMAND_SUMMARIES[child] ?? ""])),
-    notes: [
-      ...(command === "" ? ["New here? Run 'underleaf guide' for the manual, or 'underleaf guide install' to get set up."] : []),
+    commandSummaries: Object.fromEntries(children.map((child) => [child, COMMAND_DOCS[child]?.summary ?? ""])),
+    notes: !doc ? [`Run 'underleaf ${command ? `${command} ` : ""}<command> --help' for a command's options and examples.`, "Use <command> --help --json for machine-readable command help."] : [
       ...(command === "documents create" ? ["Blank creation returns a unique native file inside --root. Use --out only with --from for a local import."] : []),
-      "Targets are explicit; no operation selects an open browser document implicitly.",
-      "Local mutations use --file-digest. Cloud mutations use --expect-revision and --expect-version.",
+      "Targets are explicit: file:<path> for a local file, cloud:<profile>/<id> for a cloud document.",
+      ...(writes || !command ? ["Local mutations use --file-digest. Cloud mutations use --expect-revision and --expect-version. Read the document first to get them."] : []),
       "Use capabilities for native operation schemas and schemas get --node-type <type> for native node properties.",
       "Use <command> --help --json for machine-readable command help.",
     ],
-    examples: EXAMPLES[command] ?? [],
+    examples: doc?.examples ?? [],
+    ...(doc?.guide ? { guide: `underleaf guide ${doc.guide}` } : {}),
   }
 }
 
-export function formatCliHelp(help: ReturnType<typeof cliHelp>): string {
+type CliHelp = ReturnType<typeof cliHelp>
+
+function wrap(text: string, indent: string, width = 92): string[] {
+  const lines: string[] = []
+  let line = ""
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (line && indent.length + line.length + 1 + word.length > width) {
+      lines.push(indent + line)
+      line = word
+    } else {
+      line = line ? `${line} ${word}` : word
+    }
+  }
+  if (line) lines.push(indent + line)
+  return lines
+}
+
+function commandList(commands: readonly string[], summaries: Readonly<Record<string, string>>): string[] {
+  const width = Math.min(24, Math.max(...commands.map((command) => command.length)) + 2)
+  return commands.flatMap((command) => {
+    const summary = summaries[command] ?? COMMAND_DOCS[command]?.summary ?? ""
+    const head = `  ${command.padEnd(width)}`
+    const [first = "", ...rest] = wrap(summary, " ".repeat(head.length))
+    return command.length + 2 > width
+      ? [`  ${command}`, ...wrap(summary, " ".repeat(width + 2))]
+      : [head + first.trimStart(), ...rest]
+  })
+}
+
+function formatRootHelp(help: CliHelp): string {
   return [
-    help.usage,
-    ...(help.commands.length ? ["", "Commands:", ...formatCommands(help)] : []),
-    "", "Options:", ...help.options.map((option) => `  --${option.name}${option.type === "value" ? " <value>" : ""}  ${option.description}`),
-    "  --help  Show this help.",
-    "", ...help.notes,
-    ...(help.examples.length ? ["", "Examples:", ...help.examples] : []),
+    "Underleaf writes and typesets documents from the terminal, for you and for coding agents.",
+    "",
+    "Usage: underleaf <command> [options]",
+    "",
+    "New here? Run 'underleaf guide quickstart'. 'underleaf guide' lists every topic.",
+    ...COMMAND_GROUPS.flatMap((group) => ["", `${group.title}:`, ...commandList(group.commands, help.commandSummaries)]),
+    "",
+    "Global options:",
+    "  --root <folder>  Project folder (default: the current directory).",
+    "  --json           Structured output on stdout.",
+    "  --help           Help for any command or group, e.g. 'underleaf render --help'.",
+    "  --version        Print the version.",
+    "",
+    "Targets: file:<path> for a local file, cloud:<profile>/<id> for a cloud document.",
+    ...wrap("Exit codes: 0 ok, 2 invalid input, 3 sign-in or permission, 4 conflict or not found, 5 storage or unknown outcome, 6 render failed or quota, 7 timeout, 8 cancelled.", ""),
   ].join("\n")
 }
 
-function formatCommands(help: ReturnType<typeof cliHelp>): string[] {
-  const width = Math.max(...help.commands.map((command) => command.length))
-  return help.commands.map((command) => {
-    const summary = help.commandSummaries[command]
-    return summary ? `  ${command.padEnd(width)}  ${summary}` : `  ${command}`
-  })
+export function formatCliHelp(help: CliHelp): string {
+  if (help.command === "underleaf") return formatRootHelp(help)
+  const optionWidth = Math.min(28, Math.max(...help.options.map((option) => option.name.length + (option.type === "value" ? 10 : 2))) + 2)
+  return [
+    `Usage: ${help.usage}`,
+    ...(help.summary ? ["", help.summary] : []),
+    ...(help.description ? ["", ...wrap(help.description, "")] : []),
+    ...(help.commands.length ? ["", "Commands:", ...commandList(help.commands, help.commandSummaries)] : []),
+    "", "Options:",
+    ...help.options.flatMap((option) => {
+      const name = `--${option.name}${option.type === "value" ? " <value>" : ""}`
+      const description = wrap(option.description, " ".repeat(optionWidth + 2))
+      return name.length + 2 > optionWidth
+        ? [`  ${name}`, ...description]
+        : [`  ${name.padEnd(optionWidth)}${(description[0] ?? "").trimStart()}`, ...description.slice(1)]
+    }),
+    `  ${"--help".padEnd(optionWidth)}Show this help.`,
+    ...(help.examples.length ? ["", "Examples:", ...help.examples.map((example) => `  ${example}`)] : []),
+    "", "Notes:", ...help.notes.flatMap((note) => wrap(note, "  ")),
+    ...(help.guide ? ["", `More: ${help.guide}`] : []),
+  ].join("\n")
 }
