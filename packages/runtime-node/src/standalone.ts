@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
+import { gunzipSync } from "node:zlib"
 
 /**
  * Support for the single-file `bun build --compile` executable.
@@ -22,7 +23,11 @@ export type StandaloneRole = typeof STANDALONE_ROLES[number]
 export interface StandaloneAssets {
   /** Identifies this build's embedded files; extraction directories are keyed by it. */
   version: string
-  /** Font catalog paths relative to `public/fonts`, mapped to their embedded file paths. */
+  /**
+   * Font catalog paths relative to `public/fonts`, mapped to their embedded file paths.
+   * Here and in `nativeFiles` and `mermaidBundle`, an embedded path ending in
+   * `.gz` (where the key does not) is stored gzip-compressed.
+   */
   fonts: Readonly<Record<string, string>>
   /** Embedded `mermaid/dist/mermaid.min.js`, injected into the diagram browser. */
   mermaidBundle?: string
@@ -163,7 +168,7 @@ async function extractAll(assets: StandaloneAssets, cacheDirectory: string): Pro
     for (const [relative, embedded] of files) {
       const destination = path.join(staging, ...safeParts(relative))
       await mkdir(path.dirname(destination), { recursive: true })
-      await writeFile(destination, await readFile(embedded), { mode: 0o755 })
+      await writeFile(destination, await readEmbedded(embedded, relative), { mode: 0o755 })
     }
     await writeFile(path.join(staging, "complete"), `${assets.version}\n`)
     try {
@@ -176,4 +181,10 @@ async function extractAll(assets: StandaloneAssets, cacheDirectory: string): Pro
     await rm(staging, { recursive: true, force: true }).catch(() => undefined)
   }
   return root
+}
+
+/** Read an embedded file, inflating it when the build stored it gzip-compressed. */
+export async function readEmbedded(embedded: string, name = ""): Promise<Buffer> {
+  const bytes = await readFile(embedded)
+  return embedded.endsWith(".gz") && !name.endsWith(".gz") ? gunzipSync(bytes) : bytes
 }

@@ -1,6 +1,6 @@
 // Build the Underleaf CLI as one self-contained executable with `bun build --compile`.
 //
-//   bun scripts/build-cli-binary.mjs [--outfile path] [--target bun-darwin-arm64] [--version 1.2.3]
+//   bun scripts/build-cli-binary.mjs [--outfile path] [--target bun-darwin-arm64] [--version 1.2.3] [--sourcemap]
 //
 // The executable embeds the Bun runtime, the CLI and MCP server, every worker
 // (it re-executes itself in a worker role), the host's native addons (Typst,
@@ -13,6 +13,7 @@ import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
+import { constants as zlib, gzipSync } from "node:zlib"
 import { ensureTypstWebFonts } from "./typst-web-fonts.mjs"
 
 if (typeof Bun === "undefined") throw new Error("Run this script with Bun: bun scripts/build-cli-binary.mjs")
@@ -24,6 +25,8 @@ const { values } = parseArgs({
     outfile: { type: "string" },
     target: { type: "string" },
     version: { type: "string" },
+    // Embed sourcemaps for readable stack traces; they add about 18 MB (15 MB gzipped).
+    sourcemap: { type: "boolean", default: false },
   },
 })
 const target = values.target ?? `bun-${process.platform}-${process.arch}`
@@ -37,6 +40,35 @@ const nodeOs = targetOs === "windows" ? "win32" : targetOs
 // `underleaf update` downloads the next version of the same package.
 const npmPackage = `underleaf-${nodeOs}-${targetCpu}${nodeOs === "linux" && targetLibc === "musl" ? "-musl" : ""}`
 const version = values.version ?? manifest.version
+await rm(work, { recursive: true, force: true })
+await mkdir(work, { recursive: true })
+const specifierFor = file => {
+  const relative = path.relative(work, file).split(path.sep).join("/")
+  return relative.startsWith("../") ? relative : `./${relative}`
+}
+
+// Bun embeds files uncompressed, so text, WASM, fonts and shared libraries are
+// stored gzip-compressed (`name.gz`) when that saves at least a tenth. The
+// runtime inflates them on extraction (fonts, native files, Mermaid) and the
+// local editor sends them with `Content-Encoding: gzip`.
+let embeddedRaw = 0
+let embeddedStored = 0
+async function compressed(source, destination, { copyRaw = false } = {}) {
+  const bytes = await readFile(source)
+  embeddedRaw += bytes.length
+  const packed = bytes.length >= 1024 ? gzipSync(bytes, { level: 9, params: { [zlib.Z_PARAM_MEM_LEVEL]: 9 } }) : undefined
+  if (packed && packed.length <= bytes.length * 0.9 && path.basename(source) !== "index.html") {
+    await mkdir(path.dirname(destination), { recursive: true })
+    await writeFile(`${destination}.gz`, packed)
+    embeddedStored += packed.length
+    return `${destination}.gz`
+  }
+  embeddedStored += bytes.length
+  if (!copyRaw) return source
+  await mkdir(path.dirname(destination), { recursive: true })
+  await writeFile(destination, bytes)
+  return destination
+}
 
 async function listFiles(directory, prefix = "") {
   const found = []
@@ -56,17 +88,16 @@ const entries = []
 for (const [index, relative] of fonts.entries()) {
   const bytes = await readFile(path.join(fontsRoot, relative))
   hash.update(relative).update("\0").update(bytes)
-  const specifier = path.relative(work, path.join(fontsRoot, relative)).split(path.sep).join("/")
+  const specifier = specifierFor(await compressed(path.join(fontsRoot, relative), path.join(work, "fonts", ...relative.split("/"))))
   imports.push(`import font${index} from ${JSON.stringify(specifier)} with { type: "file" }`)
   entries.push(`  ${JSON.stringify(relative)}: font${index},`)
 }
 
 // Files read at runtime by path. Embedded paths keep their directory (see
 // `naming` below), so the OCR language directory stays a directory.
-const resolveFile = specifier => path.relative(work, Bun.resolveSync(specifier, root)).split(path.sep).join("/")
 const playwrightCore = path.dirname(Bun.resolveSync("playwright-core/package.json", path.dirname(Bun.resolveSync("playwright/package.json", root))))
 const files = {
-  mermaidBundle: resolveFile("mermaid/dist/mermaid.min.js"),
+  mermaidBundle: specifierFor(await compressed(Bun.resolveSync("mermaid/dist/mermaid.min.js", root), path.join(work, "mermaid", "mermaid.min.js"))),
   playwrightBrowsers: path.relative(work, path.join(playwrightCore, "browsers.json")).split(path.sep).join("/"),
   ocrLanguage: path.relative(work, path.join(path.dirname(Bun.resolveSync("@tesseract.js-data/eng", root)), "4.0.0", "eng.traineddata.gz")).split(path.sep).join("/"),
 }
@@ -87,7 +118,8 @@ for (const [name, directory] of nativePackages) {
     if (!/\.(node|so(\.\d+)*|dylib|dll)$/.test(relative)) continue
     hash.update(`${name}/${relative}`).update("\0").update(await readFile(path.join(directory, relative)))
     const index = imports.length
-    imports.push(`import native${index} from ${JSON.stringify(path.relative(work, path.join(directory, relative)).split(path.sep).join("/"))} with { type: "file" }`)
+    const stored = await compressed(path.join(directory, relative), path.join(work, "native", ...name.split("/"), ...relative.split("/")))
+    imports.push(`import native${index} from ${JSON.stringify(specifierFor(stored))} with { type: "file" }`)
     nativeEntries.push(`    ${JSON.stringify(`${name}/${relative}`)}: native${index},`)
   }
 }
@@ -100,9 +132,12 @@ const assetVersion = `${version}+${hash.digest("hex").slice(0, 16)}`
 // build, the browser Typst engine and Typst's default web fonts. They are
 // served straight from the executable, so they are not extracted.
 const editorBindings = []
-const embedFile = file => {
+// Each served directory is staged whole under .cli-binary/, so its files keep
+// their layout whether or not they were compressed.
+const embedFile = async (file, staged) => {
+  const stored = await compressed(file, staged, { copyRaw: true })
   const index = imports.length
-  imports.push(`import editor${index} from ${JSON.stringify(path.relative(work, file).split(path.sep).join("/"))} with { type: "file" }`)
+  imports.push(`import editor${index} from ${JSON.stringify(specifierFor(stored))} with { type: "file" }`)
   editorBindings.push(`editor${index}`)
   return `editor${index}`
 }
@@ -113,12 +148,13 @@ if (editorFiles.includes("index.html")) {
   const skipped = relative => ["fonts", "bundle-stats.json"].includes(relative.split("/")[0]) || relative.endsWith(".map")
   let indexBinding
   for (const relative of editorFiles.filter(relative => !skipped(relative))) {
-    const binding = embedFile(path.join(editorBuild, relative))
+    const binding = await embedFile(path.join(editorBuild, relative), path.join(work, "editor", ...relative.split("/")))
     if (relative === "index.html") indexBinding = binding
   }
-  const engine = embedFile(path.join(path.dirname(Bun.resolveSync("@myriaddreamin/typst-ts-web-compiler/package.json", root)), "pkg", "typst_ts_web_compiler_bg.wasm"))
+  const engine = await embedFile(path.join(path.dirname(Bun.resolveSync("@myriaddreamin/typst-ts-web-compiler/package.json", root)), "pkg", "typst_ts_web_compiler_bg.wasm"), path.join(work, "engine", "typst_ts_web_compiler_bg.wasm"))
   const typstFonts = await ensureTypstWebFonts(path.join(root, ".cli-runtime-cache"))
-  const typstFontBindings = (await listFiles(typstFonts)).map(relative => embedFile(path.join(typstFonts, relative)))
+  const typstFontBindings = []
+  for (const relative of await listFiles(typstFonts)) typstFontBindings.push(await embedFile(path.join(typstFonts, relative), path.join(work, "typst-assets", ...relative.split("/"))))
   editorEntries.push(
     `  editorDirectory: path.dirname(${indexBinding}),`,
     `  editorEngineDirectory: path.dirname(${engine}),`,
@@ -161,8 +197,6 @@ const entry = [
 // second entry point so it exists inside the executable.
 const ocrWorker = '// Generated by scripts/build-cli-binary.mjs. Do not edit.\nimport "tesseract.js/src/worker-script/node/index.js"\n'
 
-await rm(work, { recursive: true, force: true })
-await mkdir(work, { recursive: true })
 const entryFile = path.join(work, "entry.ts")
 await writeFile(entryFile, entry)
 await writeFile(path.join(work, "ocr-worker.ts"), ocrWorker)
@@ -271,7 +305,7 @@ const result = await Bun.build({
   naming: { entry: "[name].[ext]", asset: "[dir]/[name].[ext]" },
   compile: { target, outfile },
   minify: true,
-  sourcemap: "linked",
+  sourcemap: values.sourcemap ? "linked" : "none",
   tsconfig: path.join(root, "tsconfig.json"),
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
@@ -285,7 +319,8 @@ if (!result.success) {
   process.exit(1)
 }
 await rm(work, { recursive: true, force: true })
-// The executable embeds its sourcemaps; the copies beside it are not needed.
+// With --sourcemap the executable embeds its sourcemaps; the copies beside it are not needed.
 for (const output of result.outputs) if (output.path.endsWith(".map")) await rm(output.path, { force: true })
 const size = (await stat(outfile)).size
-process.stdout.write(`${outfile} (${(size / 1024 / 1024).toFixed(1)} MB, ${target}, ${npmPackage}@${version}, assets ${assetVersion})\n`)
+const megabytes = bytes => `${(bytes / 1024 / 1024).toFixed(1)} MB`
+process.stdout.write(`${outfile} (${megabytes(size)}, ${target}, ${npmPackage}@${version}, assets ${assetVersion}; compressed embeds ${megabytes(embeddedRaw)} -> ${megabytes(embeddedStored)})\n`)

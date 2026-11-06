@@ -7,7 +7,7 @@ import type { OperationContext } from "@underleaf/application-core/render"
 import { RuntimeError, hasErrorCode } from "../errors"
 import { writeAtomicFile } from "../files/io"
 import { launchMermaidBrowser } from "./mermaid-browser"
-import { standaloneFile } from "../standalone"
+import { readEmbedded, standaloneFile } from "../standalone"
 
 export interface RenderedMermaid {
   bytes: Uint8Array
@@ -257,7 +257,10 @@ export class HeadlessMermaidRenderer {
 
   private getBundle(): Promise<string> {
     if (!this.bundlePromise) {
-      this.bundlePromise = readFile(standaloneFile("mermaidBundle") ?? require.resolve("mermaid/dist/mermaid.min.js"), "utf8")
+      this.bundlePromise = (async () => {
+        const embedded = standaloneFile("mermaidBundle")
+        return embedded ? (await readEmbedded(embedded)).toString("utf8") : readFile(require.resolve("mermaid/dist/mermaid.min.js"), "utf8")
+      })()
         .catch((error: unknown) => {
           this.bundlePromise = undefined
           throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The pinned Mermaid browser bundle is unavailable.", { cause: error })
