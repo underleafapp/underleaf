@@ -150,7 +150,7 @@ export function TurnIntoToolbarButton(props: React.ComponentProps<typeof Dropdow
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false} {...props}>
       <DropdownMenuTrigger asChild>
         <ToolbarButton
-          className="min-w-[125px]"
+          className="min-w-[96px] sm:min-w-[125px]"
           pressed={open}
           tooltip="Turn into"
           isDropdown

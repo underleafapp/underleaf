@@ -52,8 +52,9 @@ export function DocumentEditorCanvas({
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
       className="group/canvas absolute inset-0 overflow-x-hidden overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
     >
-      <div className="relative flex w-full">
-        <main className="w-full min-w-0 pl-16 pr-4 py-5 sm:pl-18 sm:py-6">
+      {/* A readable measure: past ~46rem of text the page stops widening and centers, so a lone panel still reads like a page. */}
+      <div className="relative mx-auto flex w-full max-w-[60rem]">
+        <main className="w-full min-w-0 pl-16 pr-4 py-5 sm:pl-18 sm:py-6 xl:pr-6">
           <EditorContainer
             className={cn('editor-surface min-h-[500px]', isMutationLocked && 'opacity-60 pointer-events-none')}
             onPasteCapture={(event) => {

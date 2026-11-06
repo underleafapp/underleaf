@@ -17,6 +17,16 @@ type ChangeListener = (blockIds: string[]) => void
 const listeners = new WeakMap<object, Set<ChangeListener>>()
 const wrapped = new WeakSet<object>()
 
+/** Remote edits to a block this person changed this recently are treated as their own. */
+const OWN_ECHO_MS = 3000
+
+/** The room renames duplicate ids after a split or paste; that is bookkeeping, not an edit. */
+function isIdRepair(operation: Operation): boolean {
+  if (operation.type !== "set_node") return false
+  const keys = new Set([...Object.keys(operation.properties ?? {}), ...Object.keys(operation.newProperties ?? {})])
+  return keys.size > 0 && [...keys].every((key) => key === "id")
+}
+
 function topLevelIndex(operation: Operation): number | undefined {
   if (operation.type === "set_selection") return undefined
   if (operation.type === "move_node") return operation.newPath[0]
@@ -39,16 +49,24 @@ function watchRemoteChanges(editor: PlateEditor): void {
   const apply = slate.apply.bind(slate)
   let remote = false
   let pending: Set<string> | null = null
+  /** When this person last edited each block; the room's echo of those edits is not someone else's change. */
+  const touchedLocally = new Map<string, number>()
   yjsEditor.applyRemoteEvents = (events, origin) => {
     remote = !(origin instanceof Y.UndoManager)
     try { applyRemoteEvents(events, origin) } finally { remote = false }
   }
   slate.apply = (operation: Operation) => {
     apply(operation)
-    if (!remote) return
     const index = topLevelIndex(operation)
     const id = index === undefined ? undefined : (editor.children[index] as { id?: unknown } | undefined)?.id
     if (typeof id !== "string") return
+    if (!remote) {
+      if (operation.type !== "set_selection") touchedLocally.set(id, Date.now())
+      return
+    }
+    if (isIdRepair(operation)) return
+    const touched = touchedLocally.get(id)
+    if (touched !== undefined && Date.now() - touched < OWN_ECHO_MS) return
     if (!pending) {
       pending = new Set()
       queueMicrotask(() => {

@@ -1,3 +1,4 @@
+import { effectiveCodeLanguage } from "@underleaf/document-core/code-language"
 import type { TElement } from "platejs"
 import { documentNodeText as textOf } from '../node-utils'
 import { splitEquationTag } from "./equation-tag"
@@ -59,7 +60,6 @@ export function renderHr(node: TElement, ctx: TypstRenderContext): string {
 
 export function renderCodeBlock(node: TElement, ctx: TypstRenderContext): string {
   const record = node as Record<string, unknown>
-  const lang = typeof record.lang === "string" ? record.lang.replace(/[^A-Za-z0-9_+#.-]/g, "") : ""
   const lines: string[] = []
   if (Array.isArray(record.children)) {
     for (const child of record.children) {
@@ -71,6 +71,8 @@ export function renderCodeBlock(node: TElement, ctx: TypstRenderContext): string
       }
     }
   }
+  // An unset or "auto" language is guessed so the PDF is highlighted like the editor.
+  const lang = (effectiveCodeLanguage(record.lang, lines.join("\n")) ?? "").replace(/[^A-Za-z0-9_+#.-]/g, "")
   const rawCode = typstWriter.raw(lines.join("\n"))
   let longestRun = 0
   for (const match of rawCode.matchAll(/`+/g)) longestRun = Math.max(longestRun, match[0].length)

@@ -1,7 +1,7 @@
 "use client"
 
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
-import { FilePdfIcon, PencilSimpleIcon, PlusIcon, SidebarSimpleIcon, SquaresFourIcon, XIcon } from "@phosphor-icons/react"
+import { FilePdfIcon, PencilSimpleIcon, SidebarSimpleIcon, SquaresFourIcon, XIcon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
 import { SidebarResizer } from "@/components/sidebar/sidebar-resizer"
@@ -49,21 +49,6 @@ export function getAvailableViewsForPanel(
   })
 }
 
-/**
- * Calculates views that can be launched from an existing panel tab strip.
- * Unlike an empty state, this intentionally includes views from other panels
- * so selecting one can move it into the current panel.
- */
-function getLauncherViewsForPanel(
-  currentPanelId: string,
-  allPanels: WorkspacePanel[],
-): readonly (typeof WORKSPACE_VIEWS)[number][] {
-  const currentPanel = allPanels.find((p) => p.id === currentPanelId)
-  const currentTabs = new Set(currentPanel?.tabs ?? [])
-
-  return WORKSPACE_VIEWS.filter((item) => !currentTabs.has(item.view))
-}
-
 export interface WorkspacePanelViewProps {
   panel: WorkspacePanel
   allPanels?: WorkspacePanel[]
@@ -92,16 +77,12 @@ export function WorkspacePanelView({
   transitionName,
   className,
 }: WorkspacePanelViewProps) {
-  const [launcherOpen, setLauncherOpen] = useState(false)
   const tabListRef = useRef<HTMLDivElement>(null)
   const activeDefinition = getWorkspaceView(panel.activeTab)
   const availableViews = allPanels
     ? getAvailableViewsForPanel(panel.id, allPanels)
     : WORKSPACE_VIEWS.filter((item) => !panel.tabs.includes(item.view))
-  const launcherViews = allPanels
-    ? getLauncherViewsForPanel(panel.id, allPanels)
-    : availableViews
-  const canAddTab = (panel.tabs.length === 0 ? availableViews : launcherViews).length > 0
+  const showTabs = panel.tabs.length > 1
 
   return (
     <section
@@ -109,10 +90,10 @@ export function WorkspacePanelView({
       data-vt={transitionName}
       className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col p-2 bg-transparent", className)}
     >
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-background dark:bg-sidebar">
-        {/* Floating centered pill tabs */}
-        {panel.tabs.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 top-2.5 z-20 flex items-center justify-center px-16">
+      <div className="group/panel relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-background dark:bg-sidebar">
+        {/* Floating centered pill tabs, only when there is more than one view to switch between */}
+        {showTabs && (
+          <div className={cn("pointer-events-none absolute inset-x-0 top-2.5 z-20 flex items-center justify-center", onCollapse ? "px-16" : "px-3")}>
             <div
               ref={tabListRef}
               role="tablist"
@@ -128,7 +109,7 @@ export function WorkspacePanelView({
                     key={view}
                     data-tab-key={view}
                     className={cn(
-                      "group relative z-10 flex h-8 min-w-20 shrink-0 items-center justify-center rounded-full px-6 text-xs transition-colors duration-150",
+                      "group relative z-10 flex h-8 min-w-16 shrink-0 items-center justify-center rounded-full px-4 text-xs transition-colors duration-150 sm:min-w-20 sm:px-6",
                       active
                         ? "text-foreground font-medium"
                         : "text-muted-foreground hover:text-foreground",
@@ -142,7 +123,6 @@ export function WorkspacePanelView({
                       aria-controls={`workspace-${panel.id}-panel-${view}`}
                       onClick={() => {
                         onActiveTabChange(panel.id, view)
-                        setLauncherOpen(false)
                       }}
                       className="flex h-full items-center justify-center font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40 cursor-pointer select-none text-center"
                     >
@@ -167,23 +147,8 @@ export function WorkspacePanelView({
           </div>
         )}
 
-        {/* Floating right buttons: Plus & Collapse */}
-        <div className="pointer-events-auto absolute top-2.5 right-3 z-20 flex items-center gap-1.5">
-          {canAddTab && (
-            <button
-              type="button"
-              onClick={() => setLauncherOpen((current) => !current)}
-              aria-label="Open new tool tab"
-              title="New tab"
-              className={cn(
-                "flex size-8 shrink-0 items-center justify-center rounded-full bg-muted/80 text-muted-foreground backdrop-blur-md transition-all hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 cursor-pointer dark:bg-neutral-800/80",
-                launcherOpen && "bg-accent text-accent-foreground",
-              )}
-            >
-              <PlusIcon weight="regular" className="size-4" />
-            </button>
-          )}
-
+        {/* Collapse button: appears while the pointer is over the panel, so an idle page has no chrome */}
+        <div className="pointer-events-auto absolute top-2.5 right-3 z-20 flex items-center gap-1.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/panel:opacity-100 motion-reduce:transition-none max-md:opacity-100">
           {onCollapse && (
             <button
               type="button"
@@ -201,21 +166,8 @@ export function WorkspacePanelView({
           {panel.tabs.length === 0 ? (
             <EmptyWorkspace
               availableViews={availableViews}
-              onAdd={(view) => {
-                onAddTab(panel.id, view)
-                setLauncherOpen(false)
-              }}
+              onAdd={(view) => onAddTab(panel.id, view)}
             />
-          ) : launcherOpen && canAddTab ? (
-            <div className="flex h-full w-full flex-col pt-12">
-              <EmptyWorkspace
-                availableViews={launcherViews}
-                onAdd={(view) => {
-                  onAddTab(panel.id, view)
-                  setLauncherOpen(false)
-                }}
-              />
-            </div>
           ) : (
             panel.tabs.map((view) => {
               const active = panel.activeTab === view
@@ -226,7 +178,7 @@ export function WorkspacePanelView({
                   role="tabpanel"
                   aria-labelledby={`workspace-${panel.id}-tab-${view}`}
                   hidden={!active}
-                  className={cn("absolute inset-0 top-12", !active && "pointer-events-none invisible")}
+                  className={cn("absolute inset-0", showTabs ? "top-12" : "top-6", !active && "pointer-events-none invisible")}
                 >
                   {renderView(view, { panelId: panel.id, active })}
                 </div>

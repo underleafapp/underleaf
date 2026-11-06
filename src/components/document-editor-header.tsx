@@ -98,7 +98,8 @@ export function DocumentEditorHeader({
         </div>
 
         {/* Center: Document Title */}
-        <span className="absolute left-1/2 -translate-x-1/2 truncate text-xs sm:text-sm font-semibold text-foreground max-w-[200px] sm:max-w-[340px] md:max-w-md pointer-events-none select-none">
+        {/* On phones the title takes the space between the two button groups instead of sitting under them. */}
+        <span className="min-w-0 flex-1 truncate px-1 text-sm font-semibold text-foreground pointer-events-none select-none sm:absolute sm:left-1/2 sm:max-w-[340px] sm:flex-none sm:-translate-x-1/2 sm:px-0 md:max-w-md">
           {title}
           <ExternalChangeIndicator />
         </span>
