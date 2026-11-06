@@ -111,7 +111,7 @@ export function AgentScene() {
                 underleaf_apply <span className="pm-dim">insertMarkdown</span>
               </>
             }
-            result="+ 3 blocks · 1 chart · check passed"
+            result="+ Results section · 1 chart · no errors"
           />
           <Peer name="Agent" color={PEOPLE.agent} at={spot(s.agent, rect)} hidden={s.agent === "rest" && !s.sent} />
         </>

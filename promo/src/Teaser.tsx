@@ -20,11 +20,11 @@ const LOGO_MASK = "radial-gradient(closest-side, black 78%, transparent 100%)"
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const
 
 const CAPTIONS: Record<SceneName, { title: string; note: string; mark?: string }> = {
-  agent: { title: "Your agent writes it.", note: "and it comes out right", mark: "writes" },
-  blocks: { title: "Charts, drawings, diagrams.", note: "every one is a block", mark: "Charts," },
-  preview: { title: "See it live.", note: "the PDF updates as it writes", mark: "live." },
-  together: { title: "Write together.", note: "teammates + agents, one doc", mark: "together." },
-  history: { title: "Roll back anything.", note: "every change is a version", mark: "anything." },
+  agent: { title: "Ask for it. It's written.", note: "your agent drafts whole sections", mark: "written." },
+  blocks: { title: "Charts in a keystroke.", note: "drawings and diagrams too", mark: "keystroke." },
+  preview: { title: "Looks finished as you go.", note: "the PDF updates while you write", mark: "finished" },
+  together: { title: "Write together.", note: "your team and your agents, one doc", mark: "together." },
+  history: { title: "Undo anything.", note: "every version, one tap away", mark: "anything." },
 }
 
 /** Clip placement: the stage is 440 × 660 filmed at 2.25x, shown at 0.88. */

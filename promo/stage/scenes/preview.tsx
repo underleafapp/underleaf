@@ -106,13 +106,13 @@ export function PreviewScene() {
               <div className="pm-term-tool" data-on={s.log >= 1 || undefined}>
                 <Check on size={14} />
                 <span>
-                  re-rendered <span className="pm-dim">· 38 ms</span>
+                  updated <span className="pm-dim">· 38 ms</span>
                 </span>
               </div>
               <div className="pm-term-tool" data-on={s.log >= 2 || undefined}>
                 <Check on size={14} />
                 <span>
-                  re-rendered <span className="pm-dim">· 41 ms</span>
+                  updated <span className="pm-dim">· 41 ms</span>
                 </span>
               </div>
             </div>
