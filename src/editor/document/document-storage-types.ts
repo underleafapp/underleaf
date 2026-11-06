@@ -29,7 +29,7 @@ export class DocumentStorageError extends Error {
 export type DocumentSnapshotType = "manual_save" | "auto_save"
 
 export type LoadDocumentV2Result =
-  | { ok: true; document: UnderleafDocument; cloudVersion: number }
+  | { ok: true; document: UnderleafDocument; cloudVersion: number; role?: "owner" | "editor" | "viewer" }
   | { ok: false; reason: "not-found" | "legacy-format" | "invalid" }
   | { ok: false; reason: "network"; message: string }
 

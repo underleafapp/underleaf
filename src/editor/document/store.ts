@@ -9,6 +9,8 @@ export type RemoteDocumentAvailability = "available" | "trashed" | "deleted"
  * being joined. `live`: the room owns persistence and merges everyone's edits.
  */
 export type LiveMode = "off" | "connecting" | "live"
+/** The signed-in person's access to the open document. */
+export type DocumentRole = "owner" | "editor" | "viewer"
 export interface LiveInfo {
   /** Set when this editor shows a local file through a session room. */
   sessionId: string | null
@@ -54,6 +56,7 @@ export interface DocumentState {
   remoteAvailability: RemoteDocumentAvailability
   liveMode: LiveMode
   live: LiveInfo
+  role: DocumentRole
 }
 
 /** All UI and live-agent mutation entry points share the same availability lock. */
@@ -79,6 +82,7 @@ export interface DocumentActions {
   setRemoteAvailability: (availability: RemoteDocumentAvailability) => void
   setLiveMode: (mode: LiveMode) => void
   setLive: (patch: Partial<LiveInfo>) => void
+  setRole: (role: DocumentRole) => void
 }
 
 const initialState: DocumentState = {
@@ -101,6 +105,7 @@ const initialState: DocumentState = {
   remoteAvailability: "available",
   liveMode: "off",
   live: { sessionId: null, message: null, disk: null },
+  role: "owner",
 }
 
 export const useDocumentStore = create<DocumentState & DocumentActions>((set) => ({
@@ -138,6 +143,7 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
   setRemoteAvailability: (remoteAvailability) => set({ remoteAvailability }),
   setLiveMode: (liveMode) => set({ liveMode }),
   setLive: (patch) => set((s) => ({ live: { ...s.live, ...patch } })),
+  setRole: (role) => set({ role }),
 }))
 
 export type DocumentMetadata = Pick<DocumentState, "id" | "title" | "publishing" | "variables" | "createdAt">

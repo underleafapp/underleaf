@@ -11,6 +11,7 @@ import {
   MoonIcon,
   SidebarSimpleIcon,
   SunIcon,
+  UsersIcon,
 } from '@phosphor-icons/react';
 
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,8 @@ import { DocumentSettingsMenu } from '@/components/document-settings-sheet';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { ExternalChangeIndicator } from './external-change-indicator';
+
+const ShareDialog = React.lazy(() => import('@/features/sharing/share-dialog').then((module) => ({ default: module.ShareDialog })));
 
 export interface DocumentEditorHeaderProps {
   showRightPanel?: boolean;
@@ -50,6 +53,10 @@ export function DocumentEditorHeader({
   onDocumentSettingsOpenChange,
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
+  // Local-file sessions are private to whoever opened the file.
+  const documentId = useDocumentStore((s) => (s.live.sessionId ? null : s.id));
+  const role = useDocumentStore((s) => s.role);
+  const [shareOpen, setShareOpen] = React.useState(false);
 
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
@@ -133,6 +140,26 @@ export function DocumentEditorHeader({
             {theme === 'dark' ? <SunIcon className="size-4" /> : <MoonIcon className="size-4" />}
           </Button>
 
+          {role === 'viewer' && (
+            <span className="hidden sm:inline-flex h-6 items-center rounded-md bg-neutral-200/70 dark:bg-neutral-800/70 px-2 text-xs text-muted-foreground" title="You can view this document but not edit it">
+              View only
+            </span>
+          )}
+
+          {documentId && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShareOpen(true)}
+              title="Share with teammates"
+              aria-label="Share document"
+              className="h-8 gap-1.5 rounded-lg px-2.5 text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer"
+            >
+              <UsersIcon className="size-4" />
+              <span className="hidden sm:inline">Share</span>
+            </Button>
+          )}
+
           <Button
             variant="ghost"
             size="icon-sm"
@@ -203,6 +230,11 @@ export function DocumentEditorHeader({
 
         </div>
       </header>
+      {documentId && shareOpen && (
+        <React.Suspense fallback={null}>
+          <ShareDialog documentId={documentId} open={shareOpen} onOpenChange={setShareOpen} />
+        </React.Suspense>
+      )}
     </>
   );
 }

@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import type { DraftMeta } from "@/editor/document/repository"
+import { SharedWithYou } from "@/features/sharing/shared-with-you"
 import type { TemplateDefinition } from "@/types/template"
 import type { DraftSortOption } from "@/features/documents/selectors"
 
@@ -124,6 +125,7 @@ export function HomeDocumentView({
           ) : <p className="text-xs text-muted-foreground/60 italic py-2">No documents yet</p>}
         </div>
       )}
+      <SharedWithYou onOpen={onOpenDraft} />
       <div className="mb-5"><h2 className="text-sm text-muted-foreground">Start with a pre-built template</h2></div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {templates.map((template) => { const Icon = (template.icon && TEMPLATE_ICONS[template.icon]) || FileTextIcon; return <button type="button" key={template.id} onClick={() => onUseTemplate(template)} className="flex items-start gap-3 p-4 rounded-xl bg-neutral-100/70 dark:bg-neutral-800/50 hover:bg-neutral-200/60 dark:hover:bg-neutral-700/60 transition-colors text-left"><Icon className="size-5 shrink-0 mt-0.5 text-muted-foreground" /><div className="min-w-0"><div className="text-sm font-medium">{template.name}</div><div className="text-xs text-muted-foreground/60 mt-0.5 line-clamp-2">{template.description}</div></div></button> })}

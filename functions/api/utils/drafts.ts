@@ -95,6 +95,8 @@ export async function deleteDraftResources(
       .bind(userId, ...uniqueIds, ...cleanupValues),
     db.prepare(`DELETE FROM document_operation_receipts WHERE user_id = ? AND draft_id IN (${placeholders})${cleanupGuard}`)
       .bind(userId, ...uniqueIds, ...cleanupValues),
+    db.prepare(`DELETE FROM document_members WHERE draft_id IN (SELECT id FROM drafts WHERE user_id = ? AND id IN (${placeholders}))${cleanupGuard}`)
+      .bind(userId, ...uniqueIds, ...cleanupValues),
     db.prepare(`DELETE FROM drafts WHERE user_id = ? AND id IN (${placeholders})${cleanupGuard}`)
       .bind(userId, ...uniqueIds, ...cleanupValues),
   ]

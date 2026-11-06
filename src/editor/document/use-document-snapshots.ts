@@ -40,6 +40,8 @@ export function useDocumentSnapshots(): UseDocumentSnapshotsResult {
     if (type === "auto_save" && hash === lastSnapshotHashRef.current) return
 
     const targetKey = document.id
+    // Viewers of a shared document can't write its history.
+    if (useDocumentStore.getState().role === "viewer") return
     if (!targetKey) {
       logger.warn("[document] snapshot skipped: document has no persistence key", { type })
       return

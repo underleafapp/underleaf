@@ -163,6 +163,9 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
   const [mobileBlocksNavOpen, setMobileBlocksNavOpen] = useState(false);
   const saveStatus = useDocumentStore((state) => state.saveStatus);
   const isMutationLocked = useDocumentStore(isDocumentEditingLocked);
+  // Viewers of a shared document read it, and see collaborators, without editing.
+  const isViewer = useDocumentStore((state) => state.role === 'viewer');
+  const isReadOnly = isMutationLocked || isViewer;
   const remoteAvailability = useDocumentStore((state) => state.remoteAvailability);
   const commandMenu = useOptionalCommandMenu();
   useEffect(() => {
@@ -222,6 +225,7 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
           showBlocksNav={panelId === 'middle' && showBlocksNav}
           onEditorPaste={handleEditorPaste}
           isMutationLocked={isMutationLocked}
+          readOnly={isViewer}
         />
       );
     }
@@ -239,13 +243,13 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
         <BlocksPanel
           editor={editor}
           active={active}
-          isMutationLocked={isMutationLocked}
+          isMutationLocked={isReadOnly}
         />
       );
     }
 
     return null;
-  }, [document.id, editor, handleEditorPaste, isMutationLocked, showBlocksNav]);
+  }, [document.id, editor, handleEditorPaste, isMutationLocked, isReadOnly, isViewer, showBlocksNav]);
 
   return (
     <TooltipProvider>
@@ -256,7 +260,7 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
             "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background"
           )}
         >
-          <Plate editor={editor} readOnly={isMutationLocked} onValueChange={onValueChange}>
+          <Plate editor={editor} readOnly={isReadOnly} onValueChange={onValueChange}>
               <DocumentEditorCommands
                 editor={editor}
                 commandBus={commandBus}
@@ -277,8 +281,8 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
                 onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
                 onOpenExportDialog={() => setExportOpen(true)}
                 onOpenVersionHistory={() => !isMutationLocked && setVersionHistoryOpen(true)}
-                documentSettingsOpen={documentSettingsOpen && !isMutationLocked}
-                onDocumentSettingsOpenChange={(open) => !isMutationLocked && setDocumentSettingsOpen(open)}
+                documentSettingsOpen={documentSettingsOpen && !isReadOnly}
+                onDocumentSettingsOpenChange={(open) => !isReadOnly && setDocumentSettingsOpen(open)}
               />
               {remoteAvailability !== 'available' && <Suspense fallback={<div role="status" className="border-b px-4 py-2 text-sm">Loading recovery options…</div>}><DocumentAvailabilityNotice
                 onExport={() => setExportOpen(true)}

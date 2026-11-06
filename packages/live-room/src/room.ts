@@ -43,6 +43,8 @@ export interface RoomPeer {
   id: string
   kind: "person" | "bridge"
   userId: string
+  /** A viewer: receives the document and presence, but its edits are ignored. */
+  readOnly?: boolean
   send(message: Uint8Array): void
 }
 
@@ -199,6 +201,8 @@ export class LiveRoom {
     const kind = decoding.readVarUint(decoder)
     switch (kind) {
       case MESSAGE.sync: {
+        // A viewer may ask for the document (sync step 1) but not change it.
+        if (peer.readOnly && decoding.peekVarUint(decoder) !== syncProtocol.messageYjsSyncStep1) break
         const encoder = encoding.createEncoder()
         encoding.writeVarUint(encoder, MESSAGE.sync)
         const origin: RoomOrigin = { kind: "person", userId: peer.userId, connectionId: peer.id }

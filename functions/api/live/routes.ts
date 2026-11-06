@@ -6,6 +6,7 @@ import type { ApiEnv } from "../types/environment"
 import { decodePathSegment, parseJsonBody } from "../utils/request"
 import { getCorsHeaders, json, problem } from "../utils/response"
 import { ROOM_HEADERS } from "./document-room"
+import { documentAccess } from "../sharing/access"
 
 export type LiveEnv = ApiEnv & { DOCUMENT_ROOMS?: DurableObjectNamespace; FRONTEND_URL?: string }
 type SessionUser = { user: User; actor?: AgentActor }
@@ -32,13 +33,15 @@ export async function handleLiveDocumentConnect(request: Request, env: LiveEnv, 
   if (!sessionUser) return problem("Authentication required", 401, "ACCOUNT_REQUIRED")
   const documentId = rawId ? decodePathSegment(rawId) : null
   if (!documentId) return problem("Invalid document id", 400, "INVALID_DOCUMENT_ID")
-  const owner = await env.DB.prepare("SELECT user_id FROM drafts WHERE id = ? AND document_version = 2 AND trashed_at IS NULL")
-    .bind(documentId).first<{ user_id: string }>()
-  if (!owner || owner.user_id !== sessionUser.user.id) return problem("Document not found", 404, "DOCUMENT_NOT_FOUND")
+  const access = await documentAccess(env.DB, documentId, sessionUser)
+  if (!access || access.trashed) return problem("Document not found", 404, "DOCUMENT_NOT_FOUND")
   const stub = documentRoomStub(env, `doc:${documentId}`)
   if (!stub) return unavailable(request)
-  const identity = JSON.stringify({ kind: "document", ownerId: owner.user_id, documentId })
-  return stub.fetch(roomRequest(request, "/connect", sessionUser.user.id, { [ROOM_HEADERS.identity]: identity }))
+  const identity = JSON.stringify({ kind: "document", ownerId: access.ownerId, documentId })
+  return stub.fetch(roomRequest(request, "/connect", sessionUser.user.id, {
+    [ROOM_HEADERS.identity]: identity,
+    [ROOM_HEADERS.role]: access.role,
+  }))
 }
 
 /**
