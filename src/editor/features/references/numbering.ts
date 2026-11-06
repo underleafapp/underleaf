@@ -1,6 +1,6 @@
 import type { PublishingSettings } from '@/editor/document/schema'
 import type { ReferenceNumbering } from '@underleaf/document-core/numbering'
-import { referenceNumbering } from '@underleaf/document-export/typst/reference-numbering'
+import { referenceNumbering } from '@underleaf/document-export/reference-numbering'
 
 type NumberingPublishing = Pick<PublishingSettings, 'headingNumbering' | 'equationNumbering'>
 

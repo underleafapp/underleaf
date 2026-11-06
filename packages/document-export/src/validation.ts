@@ -1,15 +1,14 @@
 import { frontMatterIssues } from "@underleaf/document-core/front-matter"
 import { referenceIssues } from "@underleaf/document-core/references"
 import { ACADEMIC_AUTHORING_PROFILE } from "@underleaf/document-core/authoring"
-import { splitEquationTag } from "./equation-tag"
-import { convertLatexToTypstMath } from "./markdown-math"
-import { unknownMathIdentifiers } from "./math-identifiers"
-import { convertLatexMathSafely } from "./serialize-text"
+import { equationConversionProblem } from "./math-check"
+
+export { equationConversionProblem }
 
 /**
- * Static problems found without compiling. The Typst serializer reports these
- * exact issues as its `validation` diagnostics and `checkDocument` returns
- * them to agents, so a render and a check can never disagree.
+ * Static problems found without rendering. Renders report these exact issues
+ * as their `validation` diagnostics and `checkDocument` returns them to
+ * agents, so a render and a check can never disagree.
  */
 export interface ValidationIssue {
   code: string
@@ -26,20 +25,6 @@ const AVOIDED_TYPES: ReadonlySet<string> = new Set(ACADEMIC_AUTHORING_PROFILE.av
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-/**
- * The message render and check share for LaTeX that falls back to raw text,
- * or undefined when the expression converts. Display equations strip `\tag`
- * first, as the renderer does.
- */
-export function equationConversionProblem(tex: string, display: boolean): string | undefined {
-  if (!tex.trim()) return undefined
-  const source = display ? splitEquationTag(tex).source : tex
-  if (convertLatexMathSafely(source)) return undefined
-  const unknown = unknownMathIdentifiers(convertLatexToTypstMath(source))
-  const detail = unknown.length ? ` Unsupported commands: ${unknown.slice(0, 5).map((name) => `\\${name}`).join(", ")}.` : ""
-  return `${display ? "Equation" : "Inline equation"} LaTeX could not be converted to Typst math, so the PDF shows the raw source.${detail} Rewrite the expression with supported commands.`
 }
 
 function nodesOf(content: unknown): Array<{ node: Record<string, unknown>; topId?: string }> {

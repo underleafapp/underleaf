@@ -9,7 +9,7 @@ import { buildVariableContext, resolveBlockData, resolveVariables } from "../var
 import type { VariableDefinition } from "@underleaf/document-core/schema"
 import { buildReferenceIndex } from "@underleaf/document-core/references"
 import { LAYOUT_PROBE_PREAMBLE } from "./layout-probes"
-import { validationIssues } from "./validation"
+import { validationIssues } from "../validation"
 import { EQUATION_REF_PREAMBLE } from "./render-references"
 import { THEOREM_PREAMBLE } from "./render-theorem"
 import { ENTRY_PREAMBLE } from "./render-entry"

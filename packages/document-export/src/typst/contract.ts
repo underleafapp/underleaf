@@ -1,7 +1,7 @@
-import { CALLOUT_VARIANTS, normalizeCalloutVariant } from "./callout-colors"
+import { CALLOUT_VARIANTS, normalizeCalloutVariant } from "../callout-colors"
 
 export { CALLOUT_VARIANTS, normalizeCalloutVariant }
-export type { CalloutVariant } from "./callout-colors"
+export type { CalloutVariant } from "../callout-colors"
 
 /**
  * The persisted/editor block vocabulary that the Typst exporter understands.

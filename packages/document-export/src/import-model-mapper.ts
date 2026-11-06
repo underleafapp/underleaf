@@ -1,4 +1,4 @@
-import { convertLatexToTypstMath } from "./typst/markdown-math"
+import { latexMathError } from "./math-check"
 import {
   MAX_IMPORT_BLOCKQUOTE_CHARS,
   MAX_IMPORT_CAPTION_CHARS,
@@ -37,19 +37,12 @@ function hasBalancedDelimiters(value: string): boolean {
   return braces === 0 && brackets === 0
 }
 
+/** Imported math as LaTeX the renderer can typeset, or null to keep it as text. */
 export function tryConvertImportMath(expression: string): string | null {
-  const source = sanitizeImportText(expression)
-  if (!source) return null
-  let converted: string
-  try {
-    converted = convertLatexToTypstMath(source).trim()
-  } catch {
-    return null
-  }
-  if (!converted || converted.length > MAX_IMPORT_MATH_CHARS) return null
-  if (converted.includes("$") || converted.includes("\\")) return null
-  if (/\b(?:b\s*e\s*g\s*i\s*n|e\s*n\s*d)\s*(?:\[|\{)/.test(converted)) return null
-  return hasBalancedDelimiters(converted) ? converted : null
+  const source = sanitizeImportText(expression).trim()
+  if (!source || source.length > MAX_IMPORT_MATH_CHARS) return null
+  if (source.includes("$") || !hasBalancedDelimiters(source)) return null
+  return latexMathError(source, true) === undefined ? source : null
 }
 
 interface NormalizedTable {
