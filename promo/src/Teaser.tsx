@@ -15,8 +15,6 @@ const INK = "#2b2b2b"
 const SERIF = '"EB Garamond Variable", Georgia, serif'
 const SANS = '"Geist Variable", system-ui, sans-serif'
 
-const LOGO_MASK = "radial-gradient(closest-side, black 78%, transparent 100%)"
-
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const
 
 const CAPTIONS: Record<SceneName, { title: string; note: string; mark?: string }> = {
@@ -107,7 +105,7 @@ function Hook({ dur }: { dur: number }) {
   return (
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", opacity: 1 - exit, translate: `0 ${-exit * 140}px`, scale: String(1 - exit * 0.04) }}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 34, marginTop: -120 }}>
-        <Img src={staticFile("logo.webp")} style={{ width: 230, height: 230, scale: String(0.6 + pop * 0.4), opacity: Math.min(1, pop * 1.4), rotate: `${(1 - pop) * -14}deg`, maskImage: LOGO_MASK, filter: "brightness(1.05)" }} />
+        <Img src={staticFile("leaf.png")} style={{ width: 150, height: 150, margin: 40, scale: String(0.6 + pop * 0.4), opacity: Math.min(1, pop * 1.4), rotate: `${(1 - pop) * -14}deg` }} />
         <div style={{ display: "flex", alignItems: "center", gap: 14, opacity: interpolate(frame, [6, 16], [0, 1], clamp), translate: `0 ${interpolate(frame, [6, 18], [16, 0], { ...clamp, easing: ease.out })}px` }}>
           <Doodle kind="star" at={8} dur={12} style={{ position: "relative", width: 36, height: 36, rotate: "-12deg" }} />
           <Scrawl style={{ fontSize: 50 }}>a document workspace for you and your agents</Scrawl>
@@ -189,7 +187,7 @@ function End() {
   return (
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: -80 }}>
-        <Img src={staticFile("logo.webp")} style={{ width: 210, height: 210, scale: String(0.5 + logo * 0.5), opacity: Math.min(1, logo * 1.5), rotate: `${(1 - logo) * 18}deg`, maskImage: LOGO_MASK, filter: "brightness(1.05)" }} />
+        <Img src={staticFile("leaf.png")} style={{ width: 140, height: 140, margin: 35, scale: String(0.5 + logo * 0.5), opacity: Math.min(1, logo * 1.5), rotate: `${(1 - logo) * 18}deg` }} />
         <div style={{ marginTop: 18, fontFamily: SERIF, fontSize: 150, lineHeight: 1, letterSpacing: "-0.015em", opacity: word, translate: `0 ${(1 - word) * 40}px`, filter: `blur(${(1 - word) * 8}px)` }}>Underleaf</div>
         <div style={{ position: "relative", marginTop: 40, rotate: "-4deg", scale: String(0.6 + jan * 0.4), opacity: Math.min(1, jan * 1.6) }}>
           <Scrawl style={{ fontSize: 128, color: INK }}>dropping in Jan</Scrawl>
@@ -202,7 +200,6 @@ function End() {
       <Peeker name="Ravi" note="" at={30} style={{ right: 96, top: 420 }} tilt={7} />
       <Peeker name="Agent" note="" at={34} style={{ left: 150, bottom: 380 }} tilt={5} />
       <Peeker name="Ana" note="" at={38} style={{ right: 150, bottom: 340 }} tilt={-5} />
-      <div style={{ position: "absolute", bottom: 300, fontSize: 36, fontWeight: 500, color: "rgb(43 43 43 / 0.55)", opacity: interpolate(frame, [44, 56], [0, 1], clamp) }}>underleaf.xyz</div>
       <Doodle kind="squiggle" at={8} style={{ left: 120, top: 1520, width: 170, opacity: 0.4, rotate: "-5deg" }} />
       <Doodle kind="spiral" at={14} style={{ right: 120, top: 1500, width: 70, opacity: 0.4 }} />
     </AbsoluteFill>
