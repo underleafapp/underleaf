@@ -1,6 +1,7 @@
 import path from "node:path"
 import { readFile, stat } from "node:fs/promises"
 import type { ServerResponse } from "node:http"
+import { gunzipSync } from "node:zlib"
 
 const TYPES: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
@@ -46,26 +47,56 @@ function within(directory: string, urlPath: string): string | undefined {
   return resolved === directory || resolved.startsWith(`${directory}${path.sep}`) ? resolved : undefined
 }
 
-/** Serve a regular file from one of `directories`; returns false when none has it. */
-export async function serveStatic(response: ServerResponse, directories: readonly string[], urlPath: string, method: string): Promise<boolean> {
+/**
+ * Serve a regular file from one of `directories`; returns false when none has it.
+ *
+ * A file may be stored gzip-compressed beside its name (`app.js.gz`), as the
+ * standalone executable embeds its editor assets that way. It is sent as is
+ * with `Content-Encoding: gzip` when the client accepts gzip, else inflated.
+ */
+export async function serveStatic(response: ServerResponse, directories: readonly string[], urlPath: string, method: string, acceptEncoding?: string): Promise<boolean> {
   for (const directory of directories) {
     const file = within(path.resolve(directory), urlPath)
     if (!file) continue
+    const found = await regularFile(file) ?? await regularFile(`${file}.gz`)
+    if (!found) continue
     try {
-      const info = await stat(file)
-      if (!info.isFile()) continue
+      const compressed = found.path !== file
+      const sendCompressed = compressed && acceptsGzip(acceptEncoding)
+      const body = method === "HEAD" && !(compressed && !sendCompressed) ? undefined : await readFile(found.path)
+      const bytes = compressed && !sendCompressed && body ? gunzipSync(body) : body
       const hashed = /\/assets\//.test(urlPath)
       response.writeHead(200, {
         "Content-Type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream",
-        "Content-Length": info.size,
+        "Content-Length": bytes?.byteLength ?? found.size,
         "Cache-Control": hashed ? "public, max-age=31536000, immutable" : "no-cache",
         "X-Content-Type-Options": "nosniff",
+        ...(compressed ? { Vary: "Accept-Encoding" } : {}),
+        ...(sendCompressed ? { "Content-Encoding": "gzip" } : {}),
       })
-      response.end(method === "HEAD" ? undefined : await readFile(file))
+      response.end(method === "HEAD" ? undefined : bytes)
       return true
     } catch { /* not in this directory */ }
   }
   return false
+}
+
+async function regularFile(file: string): Promise<{ path: string, size: number } | undefined> {
+  try {
+    const info = await stat(file)
+    return info.isFile() ? { path: file, size: info.size } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function acceptsGzip(header: string | undefined): boolean {
+  return (header ?? "").split(",").some((part) => {
+    const [coding, ...parameters] = part.trim().toLowerCase().split(";")
+    if (coding !== "gzip" && coding !== "*") return false
+    const quality = parameters.map(parameter => parameter.trim()).find(parameter => parameter.startsWith("q="))
+    return quality === undefined || Number(quality.slice(2)) > 0
+  })
 }
 
 /** The SPA shell with the local-mode marker injected before any script runs. */

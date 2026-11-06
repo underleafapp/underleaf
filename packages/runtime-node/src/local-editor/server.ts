@@ -102,11 +102,11 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
       return
     }
     if (method !== "GET" && method !== "HEAD") { json(response, 405, { error: "Method not allowed" }); return }
-    if (await serveStatic(response, staticDirectories, url.pathname, method)) return
+    if (await serveStatic(response, staticDirectories, url.pathname, method, request.headers["accept-encoding"])) return
     const asset = /^\/live\/([^/]+\.assets\/[^/]+\.(?:png|jpe?g|gif|webp|svg|avif|bmp|tiff?|heic|heif))$/i.exec(url.pathname)
     if (asset && await serveLocalAsset(response, asset[1]!, rooms.values(), method)) return
     for (const [prefix, directories] of staticRoutes) {
-      if (url.pathname.startsWith(prefix) && await serveStatic(response, directories, url.pathname.slice(prefix.length - 1), method)) return
+      if (url.pathname.startsWith(prefix) && await serveStatic(response, directories, url.pathname.slice(prefix.length - 1), method, request.headers["accept-encoding"])) return
     }
     if (url.pathname.startsWith("/typst-assets/")) {
       // A source checkout without the fetched fonts falls back to the CDN typst.ts uses.

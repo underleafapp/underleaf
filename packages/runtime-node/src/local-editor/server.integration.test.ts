@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { request as httpRequest } from "node:http"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { gunzipSync, gzipSync } from "node:zlib"
 import * as Y from "yjs"
 import WebSocket from "ws"
 import { RoomConnection, type RoomSocket } from "@underleaf/live-room/client"
@@ -73,6 +74,29 @@ describe("local editor server", () => {
     const loaded = JSON.parse((await get(`${running.url}/api/live/sessions/${session.sessionId}`)).body)
     expect(loaded.document.title).toBe("Local")
     expect(JSON.parse((await get(`${running.url}/api/drafts`)).body).code).toBe("CLOUD_ONLY")
+  })
+
+  it("serves gzip-stored assets compressed, or inflated when gzip is not accepted", async () => {
+    await writeFile(path.join(editor, "assets", "big.js.gz"), gzipSync("console.log('big')"))
+    const running = await start()
+    const fetchAsset = (acceptEncoding?: string) => new Promise<{ headers: Record<string, unknown>, body: Buffer }>((resolve, reject) => {
+      const url = new URL(`${running.url}/assets/big.js`)
+      const call = httpRequest({ host: url.hostname, port: url.port, path: url.pathname, headers: acceptEncoding ? { "Accept-Encoding": acceptEncoding } : {} }, (response) => {
+        const chunks: Buffer[] = []
+        response.on("data", (chunk: Buffer) => chunks.push(chunk))
+        response.on("end", () => resolve({ headers: response.headers, body: Buffer.concat(chunks) }))
+      })
+      call.on("error", reject)
+      call.end()
+    })
+    const compressed = await fetchAsset("gzip, deflate, br")
+    expect(compressed.headers["content-encoding"]).toBe("gzip")
+    expect(compressed.headers["content-type"]).toContain("text/javascript")
+    expect(gunzipSync(compressed.body).toString()).toBe("console.log('big')")
+    const plain = await fetchAsset()
+    expect(plain.headers["content-encoding"]).toBeUndefined()
+    expect(plain.body.toString()).toBe("console.log('big')")
+    expect(Number(plain.headers["content-length"])).toBe(plain.body.length)
   })
 
   it("refuses other hosts and reuses one session per file", async () => {
