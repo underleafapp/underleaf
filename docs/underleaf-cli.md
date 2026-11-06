@@ -2,6 +2,18 @@
 
 Underleaf's website, CLI and MCP tools use the same native V2 document format. Use cloud targets for saved website documents, file targets for local work, and the browser connection for an open editor's unsaved content. Local work stays on your computer until you explicitly push it or import it into a cloud draft.
 
+## Install the single-file binary
+
+`bun run build:cli-binary` writes one self-contained executable to `dist-cli-binary/underleaf` (`underleaf.exe` on Windows). It holds the Bun runtime, the CLI and MCP server, the local editor that `underleaf open` serves (with its offline Typst engine and fonts), the Typst compiler, the canvas, keychain and image libraries, the fonts, English OCR data and the Mermaid bundle, so installing it means copying one file onto your `PATH`:
+
+```sh
+bun run build:cli-binary
+install -m 755 dist-cli-binary/underleaf ~/.local/bin/underleaf
+underleaf doctor --json
+```
+
+Build on the platform you ship for: the binary embeds the native addons installed in `node_modules`, so each target (macOS ARM64, macOS x64, Linux x64, Windows x64) needs its own build, the same as `dist:cli`. Pass `--target bun-linux-x64-musl` (or another Bun target) only when that target's native packages are installed. `build:cli-binary` runs the website build first, because the local editor is embedded; a bare `bun scripts/build-cli-binary.mjs` without `dist/` warns and leaves `underleaf open` unavailable. The binary is about 355 MB (most of it the Bun runtime, the native Typst compiler and the browser Typst engine). On first use it extracts the fonts and the libvips image library it needs on disk into `UNDERLEAF_CACHE_DIR` (default: the platform cache directory, under `underleaf/standalone/`); later runs reuse that copy. Mermaid still needs a Chromium-based browser exactly as described below. `bun run smoke:cli-binary` exercises a built binary end to end (edit, PDF and PNG render, HTML/DOCX/PNG/PDF import, MCP) in a disposable home and cache. Distributed macOS builds still need to be signed and notarized.
+
 ## Install the internal build
 
 Build an artifact with `bun run dist:cli`. The first verified target is macOS ARM64; other targets must pass their own artifact checks before distribution. The archive includes its own Node runtime, Typst compiler, fonts, and English OCR data. You do not need to install Node or open a browser to render local documents. Mermaid diagrams need a Chromium-based browser for text layout: Underleaf uses an installed Google Chrome or Microsoft Edge, and otherwise downloads Playwright's headless Chromium shell (about 200 MB on disk) into the user cache the first time a diagram is rendered. Rendered diagrams are cached by source, theme and Mermaid build, so unchanged diagrams render without a browser. Set `UNDERLEAF_CACHE_DIR` to move that cache.

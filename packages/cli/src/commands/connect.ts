@@ -4,6 +4,7 @@ import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 import { CliInputError, flagBoolean, flagValue, resolveCliPath, type ParsedArguments } from "../arguments"
 import { UNDERLEAF_SKILL } from "./skill"
+import { isStandaloneBinary } from "@underleaf/runtime-node/standalone"
 
 const MAX_CAPTURED_OUTPUT = 64 * 1024
 
@@ -102,6 +103,9 @@ function serverCommand(args: ParsedArguments): { argv: string[]; rootPath: strin
     launcher = [resolve(explicitExecutable)]
   } else if (launcherCommand && launcherEntry) {
     launcher = [resolve(launcherCommand), resolve(launcherEntry)]
+  } else if (isStandaloneBinary()) {
+    // The single-file executable is the whole CLI; argv[1] is its embedded entry.
+    launcher = [resolve(process.execPath)]
   } else {
     const entrypoint = process.argv[1]
     if (!process.execPath || !entrypoint) {

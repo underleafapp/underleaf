@@ -1,0 +1,283 @@
+// Build the Underleaf CLI as one self-contained executable with `bun build --compile`.
+//
+//   bun scripts/build-cli-binary.mjs [--outfile path] [--target bun-darwin-arm64]
+//
+// The executable embeds the Bun runtime, the CLI and MCP server, every worker
+// (it re-executes itself in a worker role), the host's native addons (Typst,
+// canvas, keychain, sharp) and the font catalog. Native addons are taken from
+// the installed `node_modules`, so build on the platform you ship for; a
+// cross-compile `--target` only works when that platform's native packages are
+// installed too.
+import { createHash } from "node:crypto"
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { parseArgs } from "node:util"
+import { ensureTypstWebFonts } from "./typst-web-fonts.mjs"
+
+if (typeof Bun === "undefined") throw new Error("Run this script with Bun: bun scripts/build-cli-binary.mjs")
+
+const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)))
+const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"))
+const { values } = parseArgs({
+  options: {
+    outfile: { type: "string" },
+    target: { type: "string" },
+  },
+})
+const target = values.target ?? `bun-${process.platform}-${process.arch}`
+const executable = target.includes("windows") ? "underleaf.exe" : "underleaf"
+const outfile = path.resolve(values.outfile ?? path.join(root, "dist-cli-binary", executable))
+const work = path.join(root, ".cli-binary")
+const fontsRoot = path.join(root, "public/fonts")
+const [, targetOs, targetCpu, targetLibc = "glibc"] = target.split("-")
+const nodeOs = targetOs === "windows" ? "win32" : targetOs
+
+async function listFiles(directory, prefix = "") {
+  const found = []
+  for (const entry of (await readdir(directory, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name
+    if (entry.isDirectory()) found.push(...await listFiles(path.join(directory, entry.name), relative))
+    else if (entry.isFile()) found.push(relative)
+  }
+  return found
+}
+
+// Generate an entry that embeds every font file; Bun has no directory embeds.
+const fonts = await listFiles(fontsRoot)
+const hash = createHash("sha256").update(manifest.version)
+const imports = []
+const entries = []
+for (const [index, relative] of fonts.entries()) {
+  const bytes = await readFile(path.join(fontsRoot, relative))
+  hash.update(relative).update("\0").update(bytes)
+  const specifier = path.relative(work, path.join(fontsRoot, relative)).split(path.sep).join("/")
+  imports.push(`import font${index} from ${JSON.stringify(specifier)} with { type: "file" }`)
+  entries.push(`  ${JSON.stringify(relative)}: font${index},`)
+}
+
+// Files read at runtime by path. Embedded paths keep their directory (see
+// `naming` below), so the OCR language directory stays a directory.
+const resolveFile = specifier => path.relative(work, Bun.resolveSync(specifier, root)).split(path.sep).join("/")
+const playwrightCore = path.dirname(Bun.resolveSync("playwright-core/package.json", path.dirname(Bun.resolveSync("playwright/package.json", root))))
+const files = {
+  mermaidBundle: resolveFile("mermaid/dist/mermaid.min.js"),
+  playwrightBrowsers: path.relative(work, path.join(playwrightCore, "browsers.json")).split(path.sep).join("/"),
+  ocrLanguage: path.relative(work, path.join(path.dirname(Bun.resolveSync("@tesseract.js-data/eng", root)), "4.0.0", "eng.traineddata.gz")).split(path.sep).join("/"),
+}
+// sharp's addon links libvips through a relative rpath, so both packages are
+// embedded with their layout and extracted together before sharp loads.
+const sharpPlatform = nodeOs === "linux" && targetLibc === "musl" ? `linuxmusl-${targetCpu}` : `${nodeOs}-${targetCpu}`
+const sharpDirectory = path.dirname(Bun.resolveSync("sharp/package.json", root))
+const sharpNativePackage = `@img/sharp-${sharpPlatform}`
+const sharpNativeDirectory = path.dirname(Bun.resolveSync(`${sharpNativePackage}/package.json`, sharpDirectory))
+const nativePackages = [[sharpNativePackage, sharpNativeDirectory]]
+try {
+  const libvips = `@img/sharp-libvips-${sharpPlatform}`
+  nativePackages.push([libvips, path.dirname(Bun.resolveSync(`${libvips}/package.json`, sharpNativeDirectory))])
+} catch { /* Windows builds carry libvips inside the addon package. */ }
+const nativeEntries = []
+for (const [name, directory] of nativePackages) {
+  for (const relative of await listFiles(directory)) {
+    if (!/\.(node|so(\.\d+)*|dylib|dll)$/.test(relative)) continue
+    hash.update(`${name}/${relative}`).update("\0").update(await readFile(path.join(directory, relative)))
+    const index = imports.length
+    imports.push(`import native${index} from ${JSON.stringify(path.relative(work, path.join(directory, relative)).split(path.sep).join("/"))} with { type: "file" }`)
+    nativeEntries.push(`    ${JSON.stringify(`${name}/${relative}`)}: native${index},`)
+  }
+}
+const sharpAddons = (await listFiles(sharpNativeDirectory)).filter(relative => relative.endsWith(".node"))
+if (sharpAddons.length !== 1) throw new Error(`Expected one sharp addon in ${sharpNativeDirectory}, found ${sharpAddons.length}.`)
+const sharpNative = `${sharpNativePackage}/${sharpAddons[0]}`
+const assetVersion = `${manifest.version}+${hash.digest("hex").slice(0, 16)}`
+
+// The local editor (`underleaf open`) and its offline PDF preview: the Vite
+// build, the browser Typst engine and Typst's default web fonts. They are
+// served straight from the executable, so they are not extracted.
+const editorBindings = []
+const embedFile = file => {
+  const index = imports.length
+  imports.push(`import editor${index} from ${JSON.stringify(path.relative(work, file).split(path.sep).join("/"))} with { type: "file" }`)
+  editorBindings.push(`editor${index}`)
+  return `editor${index}`
+}
+const editorBuild = path.join(root, "dist")
+const editorFiles = await listFiles(editorBuild).catch(() => [])
+const editorEntries = []
+if (editorFiles.includes("index.html")) {
+  const skipped = relative => ["fonts", "bundle-stats.json"].includes(relative.split("/")[0]) || relative.endsWith(".map")
+  let indexBinding
+  for (const relative of editorFiles.filter(relative => !skipped(relative))) {
+    const binding = embedFile(path.join(editorBuild, relative))
+    if (relative === "index.html") indexBinding = binding
+  }
+  const engine = embedFile(path.join(path.dirname(Bun.resolveSync("@myriaddreamin/typst-ts-web-compiler/package.json", root)), "pkg", "typst_ts_web_compiler_bg.wasm"))
+  const typstFonts = await ensureTypstWebFonts(path.join(root, ".cli-runtime-cache"))
+  const typstFontBindings = (await listFiles(typstFonts)).map(relative => embedFile(path.join(typstFonts, relative)))
+  editorEntries.push(
+    `  editorDirectory: path.dirname(${indexBinding}),`,
+    `  editorEngineDirectory: path.dirname(${engine}),`,
+    `  editorTypstAssetsDirectory: path.dirname(${typstFontBindings[0]}),`,
+    // Referenced so the bundler embeds every file, not only the ones named above.
+    `  editorFiles: [${editorBindings.join(", ")}],`,
+  )
+} else if (process.env.UNDERLEAF_REQUIRE_EDITOR === "1") {
+  throw new Error("The web editor build is missing. Run `bun run build` before building the CLI binary.")
+} else {
+  process.stderr.write("Warning: no web editor build in dist/; `underleaf open` will be unavailable. Run `bun run build` first.\n")
+}
+
+const entry = [
+  "// Generated by scripts/build-cli-binary.mjs. Do not edit.",
+  'import path from "node:path"',
+  'import { fileURLToPath } from "node:url"',
+  'import { runStandalone } from "../packages/cli/src/standalone"',
+  ...Object.entries(files).map(([name, specifier]) => `import ${name} from ${JSON.stringify(specifier)} with { type: "file" }`),
+  ...imports,
+  "",
+  "await runStandalone({",
+  `  version: ${JSON.stringify(assetVersion)},`,
+  "  mermaidBundle,",
+  "  playwrightBrowsers,",
+  "  ocrLanguageDirectory: path.dirname(ocrLanguage),",
+  '  ocrWorker: fileURLToPath(new URL("./ocr-worker.js", import.meta.url)),',
+  ...editorEntries,
+  `  sharpNative: ${JSON.stringify(sharpNative)},`,
+  "  nativeFiles: {",
+  ...nativeEntries,
+  "  },",
+  "  fonts: {",
+  ...entries.map(line => `  ${line}`),
+  "  },",
+  "})",
+  "",
+].join("\n")
+// Tesseract starts its own worker thread from a script path; embed it as a
+// second entry point so it exists inside the executable.
+const ocrWorker = '// Generated by scripts/build-cli-binary.mjs. Do not edit.\nimport "tesseract.js/src/worker-script/node/index.js"\n'
+
+await rm(work, { recursive: true, force: true })
+await mkdir(work, { recursive: true })
+const entryFile = path.join(work, "entry.ts")
+await writeFile(entryFile, entry)
+await writeFile(path.join(work, "ocr-worker.ts"), ocrWorker)
+await mkdir(path.dirname(outfile), { recursive: true })
+
+// napi-rs and sharp loaders try every platform package in turn; keep only the
+// ones that match the target so the other libc's copies are not embedded.
+const platformPackages = {
+  name: "target-platform-packages",
+  setup(build) {
+    build.onResolve({ filter: /^(@[^/]+\/)?[^/]*(linux|darwin|win32|freebsd|android|wasm32)[^/]*(\/.*)?$/ }, async args => {
+      const name = args.path.split("/").slice(0, args.path.startsWith("@") ? 2 : 1).join("/")
+      let packageJson
+      try {
+        const resolved = Bun.resolveSync(`${name}/package.json`, args.resolveDir)
+        packageJson = JSON.parse(await readFile(resolved, "utf8"))
+      } catch {
+        return undefined
+      }
+      const allows = (list, value) => !Array.isArray(list) || list.includes(value)
+      const matches = allows(packageJson.os, nodeOs) && allows(packageJson.cpu, targetCpu) && (nodeOs !== "linux" || allows(packageJson.libc, targetLibc))
+      return matches ? undefined : { path: args.path, external: true }
+    })
+  },
+}
+
+// PDF.js loads its canvas peer and its fake worker through runtime-computed
+// `require`/`import()` calls the bundler cannot follow. Make both static and
+// expose the canvas peer, so pdfjs-canvas.ts shares the exact build PDF.js uses.
+const PDFJS_REQUIRE = 'process.getBuiltinModule("module").createRequire(import.meta.url)'
+const pdfjsStatic = {
+  name: "pdfjs-static-peers",
+  setup(build) {
+    build.onLoad({ filter: /[\\/]pdfjs-dist[\\/]legacy[\\/]build[\\/]pdf\.mjs$/ }, async args => {
+      const source = await readFile(args.path, "utf8")
+      const uses = source.split(PDFJS_REQUIRE).length - 1
+      if (uses !== 2) throw new Error(`pdfjs-dist changed: expected 2 runtime require calls in ${args.path}, found ${uses}.`)
+      const prelude = [
+        'import * as __underleafPdfjsCanvasModule from "@napi-rs/canvas";',
+        'import * as __underleafPdfjsWorker from "./pdf.worker.mjs";',
+        "const __underleafPdfjsCanvas = __underleafPdfjsCanvasModule.default ?? __underleafPdfjsCanvasModule;",
+        'globalThis[Symbol.for("underleaf.pdfjs-canvas")] = __underleafPdfjsCanvas;',
+        "globalThis.pdfjsWorker ??= __underleafPdfjsWorker;",
+        "",
+      ].join("\n")
+      const patched = source.replaceAll(PDFJS_REQUIRE, `((id) => id === "@napi-rs/canvas" ? __underleafPdfjsCanvas : ${PDFJS_REQUIRE}(id))`)
+      return { contents: prelude + patched, loader: "js" }
+    })
+  },
+}
+
+// tesseract.js-core's Emscripten loaders read their .wasm beside the script;
+// use the variants with the WASM inlined, and only the LSTM ones.
+const tesseractCore = {
+  name: "tesseract-inline-wasm",
+  setup(build) {
+    build.onLoad({ filter: /[\\/]tesseract\.js[\\/]src[\\/]worker-script[\\/]node[\\/]getCore\.js$/ }, async args => {
+      const source = await readFile(args.path, "utf8")
+      let count = 0
+      const contents = source.replace(/require\('tesseract\.js-core\/(tesseract-core[a-z-]*)'\)/g, (_, name) => {
+        count += 1
+        // tesseract.js passes a boolean where getCore expects an OEM, so it
+        // picks the full cores; the LSTM cores run Underleaf's LSTM_ONLY OCR.
+        return `require('tesseract.js-core/${name.endsWith("-lstm") ? name : `${name}-lstm`}.wasm.js')`
+      })
+      if (count !== 6) throw new Error(`tesseract.js changed: expected 6 core variants in ${args.path}, found ${count}.`)
+      return { contents, loader: "js" }
+    })
+  },
+}
+
+// Load sharp's addon from the extracted copy (see prepareStandaloneSharp).
+const SHARP_LOCAL = "require(`../src/build/Release/sharp-${runtimePlatform}-${version}.node`)"
+const sharpLoader = {
+  name: "sharp-extracted-addon",
+  setup(build) {
+    build.onLoad({ filter: /[\\/]sharp[\\/]dist[\\/]sharp\.[cm]js$/ }, async args => {
+      const source = await readFile(args.path, "utf8")
+      if (!source.includes(SHARP_LOCAL)) throw new Error(`sharp changed: its local addon require is missing in ${args.path}.`)
+      const extracted = 'globalThis[Symbol.for("underleaf.sharp-native")]'
+      return { contents: source.replace(SHARP_LOCAL, `(${extracted} ? require(${extracted}) : ${SHARP_LOCAL})`), loader: "js" }
+    })
+  },
+}
+
+// Playwright forks a download script from its package directory; re-enter the
+// executable in the download role instead.
+const playwrightDownload = {
+  name: "playwright-download-role",
+  setup(build) {
+    build.onLoad({ filter: /[\\/]playwright-core[\\/]lib[\\/]coreBundle\.js$/ }, async args => {
+      const source = await readFile(args.path, "utf8")
+      const pattern = /(\w+)\.fork\(libPath\("entry", "oopBrowserDownload\.js"\)\)/g
+      const uses = source.match(pattern)?.length ?? 0
+      if (uses !== 1) throw new Error(`playwright-core changed: expected 1 download fork in ${args.path}, found ${uses}.`)
+      const contents = source.replace(pattern, (_, childProcess) => `${childProcess}.spawn(process.execPath, [], { stdio: ["inherit", "inherit", "inherit", "ipc"], env: { ...process.env, UNDERLEAF_STANDALONE_ROLE: "playwright-download" } })`)
+      return { contents, loader: "js" }
+    })
+  },
+}
+
+const result = await Bun.build({
+  plugins: [platformPackages, pdfjsStatic, tesseractCore, sharpLoader, playwrightDownload],
+  entrypoints: [entryFile, path.join(work, "ocr-worker.ts")],
+  root,
+  naming: { entry: "[name].[ext]", asset: "[dir]/[name].[ext]" },
+  compile: { target, outfile },
+  minify: true,
+  sourcemap: "linked",
+  tsconfig: path.join(root, "tsconfig.json"),
+  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  // Optional Playwright integrations that Underleaf never loads.
+  external: ["chromium-bidi", "chromium-bidi/*", "electron"],
+})
+if (!result.success) {
+  for (const log of result.logs) console.error(log)
+  process.exit(1)
+}
+await rm(work, { recursive: true, force: true })
+// The executable embeds its sourcemaps; the copies beside it are not needed.
+for (const output of result.outputs) if (output.path.endsWith(".map")) await rm(output.path, { force: true })
+const size = (await stat(outfile)).size
+process.stdout.write(`${outfile} (${(size / 1024 / 1024).toFixed(1)} MB, ${target}, assets ${assetVersion})\n`)

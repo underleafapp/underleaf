@@ -32,5 +32,7 @@ build_review1_*.py
 
 # Standalone CLI build and release artifacts
 dist-cli/
+dist-cli-binary/
+.cli-binary/
 release-cli/
 .cli-runtime-cache/

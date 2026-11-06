@@ -7,6 +7,7 @@ import type { Browser, BrowserType, LaunchOptions } from "playwright"
 import type { OperationContext } from "@underleaf/application-core/render"
 import { RuntimeError } from "../errors"
 import { withFileLock } from "../files/lock"
+import { isStandaloneBinary, standaloneFile, standaloneWorkerEnvironment } from "../standalone"
 
 const require = createRequire(import.meta.url)
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000
@@ -55,8 +56,9 @@ async function tryLaunch(chromium: BrowserType, options: LaunchOptions, failures
 
 /** The headless-shell revision pinned by the bundled Playwright. */
 async function pinnedRevision(): Promise<string> {
-  const playwrightCore = path.dirname(createRequire(require.resolve("playwright/package.json")).resolve("playwright-core/package.json"))
-  const manifest = JSON.parse(await readFile(path.join(playwrightCore, "browsers.json"), "utf8")) as { browsers: { name: string; revision: string }[] }
+  const manifestPath = standaloneFile("playwrightBrowsers")
+    ?? path.join(path.dirname(createRequire(require.resolve("playwright/package.json")).resolve("playwright-core/package.json")), "browsers.json")
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as { browsers: { name: string; revision: string }[] }
   const shell = manifest.browsers.find(browser => browser.name === "chromium-headless-shell")
   if (!shell) throw new RuntimeError("CAPABILITY_UNAVAILABLE", "This Playwright build does not list a headless Chromium shell.")
   return shell.revision
@@ -93,11 +95,14 @@ export async function downloadHeadlessShell(browsersDirectory: string, context?:
 }
 
 function runPlaywrightInstall(browsersDirectory: string, signal?: AbortSignal): Promise<void> {
-  const cli = path.join(path.dirname(require.resolve("playwright/package.json")), "cli.js")
+  // The single-file executable has no Playwright CLI on disk; it installs in its own role.
+  const standalone = isStandaloneBinary()
+  const args = standalone ? [] : [path.join(path.dirname(require.resolve("playwright/package.json")), "cli.js"), "install", "--no-progress", "chromium-headless-shell"]
+  const env = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsersDirectory }
   return new Promise((resolve, reject) => {
     let output = ""
-    const child = spawn(process.execPath, [cli, "install", "--no-progress", "chromium-headless-shell"], {
-      env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsersDirectory },
+    const child = spawn(process.execPath, args, {
+      env: standalone ? standaloneWorkerEnvironment("playwright-install", env) : env,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     })

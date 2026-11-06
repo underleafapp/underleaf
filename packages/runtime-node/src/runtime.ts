@@ -1,5 +1,4 @@
 import path from "node:path"
-import { homedir } from "node:os"
 import { randomUUID } from "node:crypto"
 import { fileURLToPath } from "node:url"
 import { access, lstat, readFile, stat } from "node:fs/promises"
@@ -43,6 +42,8 @@ import { reserveDocxExport } from "./render/entitlements"
 import { validateRenderOptions } from "./render/options"
 import { writeAtomicFile } from "./files/io"
 import { resolveProjectPath } from "./files/paths"
+import { hasStandaloneFonts, standaloneFontDirectory } from "./standalone"
+import { defaultCacheDirectory } from "./cache-directory"
 
 export interface NodeRuntimeOptions {
   projectRoot?: string
@@ -116,13 +117,6 @@ function parseImportStartOptions(
   return parsedBoundary(`Invalid ${format} import option`, noImportOptionsSchema, value ?? {})
 }
 
-function defaultCacheDirectory(): string {
-  if (process.env.UNDERLEAF_CACHE_DIR) return process.env.UNDERLEAF_CACHE_DIR
-  if (process.platform === "darwin") return path.join(homedir(), "Library", "Caches", "underleaf")
-  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA ?? path.join(homedir(), "AppData", "Local"), "underleaf", "Cache")
-  return path.join(process.env.XDG_CACHE_HOME ?? path.join(homedir(), ".cache"), "underleaf")
-}
-
 function fontDirectoryCandidates(configured?: string): string[] {
   return configured
     ? [path.resolve(configured)]
@@ -166,7 +160,9 @@ async function chromiumExecutable(configured?: string): Promise<string | undefin
   return executable
 }
 
-async function fontDirectory(configured?: string, required = true): Promise<string> {
+async function fontDirectory(configured: string | undefined, cacheDirectory: string, required = true): Promise<string> {
+  // The single-file executable carries its fonts embedded; native Typst needs them on disk.
+  if (configured === undefined && hasStandaloneFonts()) return standaloneFontDirectory(cacheDirectory)
   const candidates = fontDirectoryCandidates(configured)
   if (!required) return candidates[0]!
   for (const candidate of candidates) {
@@ -208,7 +204,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     root,
     ...(options.editorDirectory ? { editorDirectory: options.editorDirectory } : {}),
     ...(options.editorMounts ? { mount: options.editorMounts } : {}),
-    fontDirectories: async () => [await fontDirectory(options.fontDirectory)],
+    fontDirectories: async () => [await fontDirectory(options.fontDirectory, cacheDirectory)],
   })
   const cloud = new CloudDocuments(auth), local = new LocalDocumentRepository(root), localLifecycle = new LocalLifecycle(root)
   const repository = createRoutingRepository(local, cloud)
@@ -276,7 +272,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
         const assets = await captureAssets(snapshot.document, input.target, context?.signal)
         const media = mediaRequirements(snapshot.document.content, new Set(assets.map(asset => asset.nodeId)))
         const needsFonts = input.format === "pdf" || input.format === "png" || input.format === "html" || (input.format !== "markdown" && media.chart)
-        const fonts = await fontDirectory(options.fontDirectory, needsFonts)
+        const fonts = await fontDirectory(options.fontDirectory, cacheDirectory, needsFonts)
         const chromiumExecutablePath = input.format !== "markdown" && media.mermaid ? await getChromium() : undefined
         const operationId = input.operationId ?? randomUUID()
         // Local files export on this machine without an account; only cloud documents use the weekly quota.

@@ -14,6 +14,7 @@ import { groupRows, findTableRowGroups } from "@underleaf/document-export/pdf-im
 import type { ImportWorkerDiagnostic, ImportWorkerItem, ImportWorkerResult } from "./worker-protocol"
 import { MAX_IMPORT_ASSET_BYTES, MAX_IMPORT_ASSET_COUNT, MAX_IMPORT_TOTAL_ASSET_BYTES } from "./asset-limits"
 import { pdfJsCanvas, type PdfJsCanvas } from "../pdfjs-canvas"
+import { standaloneFile } from "../standalone"
 
 interface PdfWorkerPayload {
   bytes: Uint8Array
@@ -65,7 +66,13 @@ const MAX_PAGE_RENDER_SIDE = 3_000
 const RENDER_SCALE = 1.5
 const BLANK_INK_RATIO = 0.005
 const require = createRequire(import.meta.url)
-const englishData = require("@tesseract.js-data/eng") as { langPath: string; gzip: boolean }
+
+/** English OCR data: embedded in the standalone executable, else the installed package. */
+function englishData(): { langPath: string; gzip: boolean } {
+  const embedded = standaloneFile("ocrLanguageDirectory")
+  if (embedded) return { langPath: embedded, gzip: true }
+  return require("@tesseract.js-data/eng") as { langPath: string; gzip: boolean }
+}
 
 function isPdfTextItem(value: unknown): value is {
   str: string
@@ -192,9 +199,12 @@ function cropFigure(
 }
 
 async function createOcrWorker(): Promise<Tesseract.Worker> {
+  const data = englishData()
+  const workerPath = standaloneFile("ocrWorker")
   return Tesseract.createWorker("eng", Tesseract.OEM.LSTM_ONLY, {
-    langPath: englishData.langPath,
-    gzip: englishData.gzip,
+    langPath: data.langPath,
+    gzip: data.gzip,
+    ...(workerPath ? { workerPath } : {}),
     cacheMethod: "none",
     logger: () => undefined,
   })

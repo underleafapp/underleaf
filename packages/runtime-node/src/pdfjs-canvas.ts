@@ -1,5 +1,7 @@
 import { createRequire } from "node:module"
 import { RuntimeError } from "./errors"
+// Evaluate PDF.js first so a bundled build has registered its canvas peer.
+import "pdfjs-dist/legacy/build/pdf.mjs"
 
 export interface PdfJsCanvasContext {
   fillStyle: string
@@ -30,7 +32,14 @@ interface PdfJsCanvasModule {
   createCanvas(width: number, height: number): PdfJsCanvas
 }
 
+/** Set by the standalone build, which bundles PDF.js together with its canvas peer. */
+const BUNDLED_PEER = Symbol.for("underleaf.pdfjs-canvas")
+
 function loadPdfJsCanvas(): PdfJsCanvasModule {
+  const bundled = (globalThis as Record<symbol, unknown>)[BUNDLED_PEER]
+  if (typeof bundled === "object" && bundled !== null && "createCanvas" in bundled && typeof bundled.createCanvas === "function") {
+    return bundled as PdfJsCanvasModule
+  }
   try {
     const require = createRequire(import.meta.url)
     const pdfJsEntry = require.resolve("pdfjs-dist/legacy/build/pdf.mjs")
