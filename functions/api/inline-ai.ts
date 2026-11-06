@@ -33,14 +33,14 @@ const SYSTEM_PROMPTS: Record<string, string> = {
 
 const CONTEXT_INSTRUCTIONS: Record<string, string> = {
   code: "The content is source code. Respond with ONLY the raw code — no markdown fences, no explanations, no backticks, no labels.",
-  math: "The content is a math equation. Respond with ONLY a valid Typst math expression — no $ or $$ delimiters, no LaTeX backslash commands (e.g. \\frac, \\sqrt, \\sum, \\begin{}), no markdown code fences, no explanations, prefixes, or labels.",
+  math: "The content is a math equation. Respond with ONLY a valid LaTeX math expression (KaTeX-compatible, e.g. \\frac, \\sqrt, \\sum) — no $ or $$ delimiters, no markdown code fences, no explanations, prefixes, or labels.",
   text: "",
   table: 'The content is a table serialized as JSON with shape {"headers": ["string"], "rows": [["string"]]}. Respond with ONLY a valid JSON object matching exactly that shape — no markdown code fences, no backticks, no labels, no explanations. Every row must have exactly as many cells as the headers array. Use plain text in cells, not markdown.',
   chart: 'The content is a bar chart serialized as JSON with shape {"title": "string", "labels": ["string"], "datasets": [{"label": "string", "data": [number]}]}. Respond with ONLY a valid JSON object matching exactly that shape — no markdown code fences, no backticks, no labels, no explanations. Every dataset\'s "data" array must have exactly the same number of numeric values as "labels". Do not quote numeric values.',
   mermaid: "The content is a Mermaid diagram definition. Respond with ONLY valid Mermaid DSL source code — no markdown code fences, no backticks, no labels, no explanations, no prose. When asked to generate a new diagram, output the complete Mermaid DSL for the requested diagram type (e.g. flowchart, sequenceDiagram, classDiagram, stateDiagram, gantt, pie). Preserve the existing diagram type and semantics unless the user asks to change them.",
 }
 
-const MATH_LABEL_PREFIX = /^(?:typst|result|equation|math|answer|solution)\s*:\s*/i
+const MATH_LABEL_PREFIX = /^(?:latex|tex|typst|result|equation|math|answer|solution)\s*:\s*/i
 
 const STRUCTURED_CONTEXTS: ReadonlySet<string> = new Set(["table", "chart"])
 const INLINE_CONTEXTS = ["text", "code", "math", "table", "chart", "mermaid"] as const
