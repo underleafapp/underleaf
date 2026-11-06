@@ -22,7 +22,7 @@ const PAGE = {
 }
 const TARGET = { target: DOCUMENT_TARGET_SCHEMA }
 
-/** Local files open in the web editor, one session per path, for the life of this server. */
+/** Local files open in the local editor, one session per path, for the life of this server. */
 const fileSessions = new Map<string, LiveFileSession>()
 
 export async function closeFileSessions(): Promise<void> {
@@ -87,15 +87,15 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
         run: ({ target }, { runtime: service }, signal) => service.documents.link(target, signal),
       }),
       open: action({
-        schema: z.object({ ...TARGET, profile: z.string().trim().min(1).max(64).default("default") }).strict(),
-        note: "editor URL; a local file stays live (written on every edit) until close_session or server exit",
-        run: async ({ target, profile }, { runtime: service }, signal) => {
+        schema: z.object(TARGET).strict(),
+        note: "editor URL; a local file opens in the local editor (no account) and stays live until close_session or server exit",
+        run: async ({ target }, { runtime: service }, signal) => {
           if (target.kind === "cloud") return service.documents.link(target, signal)
           const linked = await service.documents.link(target, signal)
           const path = linked.path ?? target.path
           const existing = fileSessions.get(path)
           if (existing) return { target, sessionId: existing.sessionId, url: existing.url, path }
-          const session = await service.live.openFile({ target, profile })
+          const session = await service.live.openFile({ target })
           fileSessions.set(path, session)
           void session.closed.then(() => { if (fileSessions.get(path) === session) fileSessions.delete(path) })
           return { target, sessionId: session.sessionId, url: session.url, path }

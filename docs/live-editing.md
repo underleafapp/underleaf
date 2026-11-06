@@ -12,7 +12,7 @@ Status: rollout steps 1–5 and agent auto-preview implemented (4 November 2026)
 | Routes: `/api/live/documents/:id`, `/api/live/sessions[/:id[/connect]]` | `functions/api/live/routes.ts`, `functions/api/routes/live.ts` |
 | Agent writes through the room | `handleAgentDocumentOperations` in `functions/api/agent/cloud-routes.ts` |
 | Editor binding and session loading | `src/features/live/` and the `/live/$sessionId` route |
-| File bridge, `underleaf open`, MCP `open`/`close_session` | `packages/runtime-node/src/live/file-session.ts` |
+| Local editor: loopback server, in-process room and file bridge for `underleaf open`, MCP `open`/`close_session` | `packages/runtime-node/src/local-editor/` |
 | Auto-preview and `render --watch` | `packages/runtime-node/src/render/preview-writer.ts` |
 
 Without the `DOCUMENT_ROOMS` binding, every route reports live editing as unavailable and the editor keeps its REST autosave path.
@@ -21,9 +21,9 @@ Without the `DOCUMENT_ROOMS` binding, every route reports live editing as unavai
 
 These are settled; the rest of the document follows from them.
 
-1. **One visual editor: underleaf.app.** There is no desktop app, no local editor server and no browser bridge that lets agents drive an open page. The CLI and MCP server are headless.
+1. **One editor, two products.** The same web editor runs on underleaf.xyz (cloud) and from the CLI on localhost (local, `underleaf open`). There is no desktop app and no browser bridge that lets agents drive an open page.
 2. **Two kinds of document, kept separate.** A local `.underleaf` file lives on disk; a cloud document lives on underleaf.app. Nothing links them. `underleaf push` / `pull` (MCP `underleaf_copy`) make one-way copies.
-3. **Opening a local file in the editor goes through a cloud room for that session only.** The file stays the stored copy. This needs a (free) account and a network connection.
+3. **Local files open in a local room.** `underleaf open` hosts the room in the CLI process (`LiveRoom` with `persistence: "bridge"` and an in-process file bridge) and serves the editor on 127.0.0.1. The file stays the stored copy. No account or network is needed, and nobody else can join: collaboration is a cloud feature. (Superseded 2026-11-06: local files used to open through a cloud session room; the `/api/live/sessions` routes and the Durable Object's session kind are no longer used by the CLI.)
 4. **Yjs from the start.** Collaboration between people is a paid feature, so the merge layer is a CRDT, not a block-level merge we would later throw away.
 5. **A thin room.** The room relays, stores and applies agent writes. It does not run a full editor, and it validates at snapshot time, not on every update.
 6. **Clients compile.** The browser compiles PDFs with Typst WASM; the CLI compiles with its bundled Typst. No server-side rendering.
@@ -49,7 +49,7 @@ We want: open a document anywhere, watch an agent build it with the PDF updating
 ## Non-goals
 
 - Sharing and permissions UI. The room supports several people; who may join is a separate piece of work.
-- Offline or no-account editing of local files. The CLI already covers offline work headlessly.
+- Collaboration on local files. Push the file to the cloud to share it.
 - Replacing the REST draft API. It stays for documents nobody has open.
 
 ## Overview

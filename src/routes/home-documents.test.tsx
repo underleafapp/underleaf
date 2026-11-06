@@ -18,7 +18,19 @@ beforeEach(resetHomeTestState)
 describe("DocumentsPage (home route)", () => {
   it("keeps the documents route available on desktop", async () => {
     const mod = await import("./home")
-    expect(mod.Route.options.beforeLoad).toBeUndefined()
+    const beforeLoad = mod.Route.options.beforeLoad as () => unknown
+    expect(() => beforeLoad()).not.toThrow()
+  })
+
+  it("sends the local editor's document list back to its home page", async () => {
+    const mod = await import("./home")
+    const beforeLoad = mod.Route.options.beforeLoad as () => unknown
+    window.__UNDERLEAF_LOCAL__ = { apiVersion: 1 }
+    try {
+      expect(() => beforeLoad()).toThrow()
+    } finally {
+      delete window.__UNDERLEAF_LOCAL__
+    }
   })
 
   it("renders the documents tab by default", async () => {

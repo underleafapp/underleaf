@@ -1,3 +1,4 @@
+import { isLocalMode, LOCAL_WORKER_NAME } from "@/lib/product-mode"
 import type { CompileResult } from "@/lib/typst"
 import { useCompileStore, type EngineStatus } from "@/lib/compile-store"
 import { CompileError } from "@/lib/compile-errors"
@@ -41,7 +42,7 @@ function failPending(error: Error): void {
 function getWorker(): Worker {
   if (typeof Worker === "undefined") throw new Error("Worker unavailable")
   if (worker) return worker
-  worker = new Worker(new URL("./compile-worker.ts", import.meta.url), { type: "module" })
+  worker = new Worker(new URL("./compile-worker.ts", import.meta.url), { type: "module", name: isLocalMode() ? LOCAL_WORKER_NAME : "underleaf-compile" })
   const instance = worker
   worker.addEventListener("message", (event: MessageEvent<unknown>) => {
     if (worker !== instance) return

@@ -14,7 +14,7 @@ const OPTION_DETAILS: Readonly<Record<string, string>> = {
   "expect-revision": "For cloud mutations: the revision returned by document read.",
   "expect-version": "For cloud mutations: the serverVersion returned by document read; required with --expect-revision.",
   "operation-id": "Unique retry identity. Reuse it only when retrying the same request.",
-  format: "render/export: pdf, png, typst, html, markdown, or docx (DOCX requires the cloud account policy). document read: json (default) or compact (Underleaf Markdown with {#id} on every block).",
+  format: "render/export: pdf, png, typst, html, markdown, or docx (local files export offline; cloud documents use the account's weekly DOCX quota). document read: json (default) or compact (Underleaf Markdown with {#id} on every block).",
   markdown: "Path to a UTF-8 Underleaf Markdown file (GFM, $math$, {#id}, [@cite], @ref, ```bibtex, ```underleaf).",
   after: "Insert after this top-level node ID (default: end of document).",
   before: "Insert before this top-level node ID.",

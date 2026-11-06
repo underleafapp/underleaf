@@ -28,7 +28,9 @@ import { captureDocumentAssets } from "./assets/capture"
 import { TemplateService } from "./templates/service"
 import { HistoryService } from "./history/service"
 import { DocumentCopyService } from "./copy/service"
-import { openFileSession } from "./live/file-session"
+import { createLocalEditorHost } from "./local-editor/host"
+import { LocalTemplateStore } from "./templates/local-store"
+import type { LocalEditorMount } from "./local-editor/server"
 import { FileImportReviewStore } from "./import/review-store"
 import { createImportCommit } from "./import/commit"
 import { FileJobStore, JobManager } from "./jobs/store"
@@ -51,6 +53,10 @@ export interface NodeRuntimeOptions {
   fontDirectory?: string
   chromiumExecutablePath?: string
   auth?: AuthService
+  /** Directory holding the built web editor for `open`; defaults to the installed or source build. */
+  editorDirectory?: string
+  /** Extra routes on the local editor server, e.g. the live preview. */
+  editorMounts?: readonly LocalEditorMount[]
 }
 export interface NodeRuntime extends UnderleafAgentRuntime { close(): Promise<void> }
 
@@ -198,6 +204,12 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
   let chromium: Promise<string | undefined> | undefined
   const getChromium = () => chromium ??= chromiumExecutable(options.chromiumExecutablePath)
   const auth = options.auth ?? new AuthService({ profiles: new ProfileStore(directory) })
+  const localEditor = createLocalEditorHost({
+    root,
+    ...(options.editorDirectory ? { editorDirectory: options.editorDirectory } : {}),
+    ...(options.editorMounts ? { mount: options.editorMounts } : {}),
+    fontDirectories: async () => [await fontDirectory(options.fontDirectory)],
+  })
   const cloud = new CloudDocuments(auth), local = new LocalDocumentRepository(root), localLifecycle = new LocalLifecycle(root)
   const repository = createRoutingRepository(local, cloud)
   const localOperations = createDocumentOperationService({ repository, expandOperations: markdownOperationExpander, checkDocument: documentChecker })
@@ -267,7 +279,8 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
         const fonts = await fontDirectory(options.fontDirectory, needsFonts)
         const chromiumExecutablePath = input.format !== "markdown" && media.mermaid ? await getChromium() : undefined
         const operationId = input.operationId ?? randomUUID()
-        if (input.format === "docx") {
+        // Local files export on this machine without an account; only cloud documents use the weekly quota.
+        if (input.format === "docx" && snapshot.target.kind === "cloud") {
           const requestHash = await digest({ target: snapshot.target, documentId: snapshot.document.id, revision: snapshot.revision, format: input.format, options: input.options ?? {}, pages: input.pages, ppi: input.ppi, assets: assets.map(({ nodeId, assetId, mimeType, sha256 }) => ({ nodeId, assetId, mimeType, sha256 })) })
           await reserveDocxExport(auth, snapshot.target, operationId, requestHash, context?.signal)
         }
@@ -325,11 +338,11 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
       },
     },
     assets: new AssetService(root, repository, operations, auth),
-    templates: new TemplateService(auth, operations),
+    templates: new TemplateService(auth, operations, new LocalTemplateStore(path.join(directory, "templates"))),
     history: new HistoryService(root, repository, operations, auth),
     copies: new DocumentCopyService(root, cloud),
-    live: { openFile: (request, signal) => openFileSession({ root, auth, profile: request.profile, target: request.target, ...(signal ? { signal } : {}) }) },
+    live: localEditor,
     account: new AccountService(auth),
-    async close() { await jobs.close(); if (importer) await (await importer).close(); },
+    async close() { await localEditor.close(); await jobs.close(); if (importer) await (await importer).close(); },
   }
 }

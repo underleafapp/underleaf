@@ -44,6 +44,7 @@ export class ProfileStore {
     return profile
   }
   async save(profile: ConnectionProfile): Promise<void> {
+    if (profile.name === "local") throw new RuntimeError("INVALID_INPUT", "'local' is reserved for templates kept on this computer. Choose another profile name.")
     const parsed = profileSchema.parse({ ...profile, apiUrl: validateApiUrl(profile.apiUrl) })
     await mkdir(this.directory, { recursive: true, mode: 0o700 })
     await withFileLock(this.file(), async () => {

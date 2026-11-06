@@ -36,7 +36,8 @@
     "tesseract.js": "^7.0.0",
     "@underleaf/live-room": "workspace:*",
     "ws": "^8.22.0",
-    "yjs": "13.6.33"
+    "yjs": "13.6.33",
+    "lib0": "^0.2.119"
   },
   "devDependencies": {
     "esbuild": "^0.28.1"

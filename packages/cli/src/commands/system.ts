@@ -81,7 +81,7 @@ export const systemCommands: Readonly<Record<string, CliCommandHandler>> = {
   }),
   open: async ({ runtime, args, io, signal }) => {
     const target = parseDocumentTarget(args)
-    if (target.kind === "local") return openLocalFile(runtime, target, flagValue(args, "profile") ?? "default", io, !flagBoolean(args, "no-launch"), signal)
+    if (target.kind === "local") return openLocalFile(runtime, target, io, !flagBoolean(args, "no-launch"), signal)
     const link = await runtime.documents.link(target, signal)
     const location = link.webUrl ?? link.path
     if (!location) throw new SystemCommandError("CAPABILITY_UNAVAILABLE", "The selected target has no openable website URL or local path.")
@@ -92,18 +92,18 @@ export const systemCommands: Readonly<Record<string, CliCommandHandler>> = {
 }
 
 /**
- * Open a local file in the web editor and keep it written until interrupted.
- * The session URL is printed first so scripts and agents can use it.
+ * Open a local file in the local editor (served from this machine, no
+ * account) and keep it written until interrupted. The URL is printed first so
+ * scripts and agents can use it.
  */
 async function openLocalFile(
   runtime: Parameters<CliCommandHandler>[0]["runtime"],
   target: Extract<DocumentTarget, { kind: "local" }>,
-  profile: string,
   io: Parameters<CliCommandHandler>[0]["io"],
   launch: boolean,
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  const session = await runtime.live.openFile({ target, profile }, signal)
+  const session = await runtime.live.openFile({ target }, signal)
   io.writeStderr(`Editing ${session.path} at ${session.url}\nThe file is saved on every change. Press Ctrl+C to stop.\n`)
   if (launch && io.isTTY) await openLocation(session.url).catch(() => undefined)
   const stop = () => { void session.close() }

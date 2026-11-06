@@ -1,5 +1,6 @@
 'use client';
 
+import { hasCloudFeatures } from '@/lib/product-mode';
 import * as React from 'react';
 import { Link } from '@tanstack/react-router';
 import {
@@ -72,7 +73,7 @@ export function DocumentEditorHeader({
       >
         {/* Left: Home Link & Sidebar Toggle */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          <Link
+          {hasCloudFeatures() && <Link
             to="/home"
             title="All documents"
             aria-label="All documents"
@@ -80,7 +81,7 @@ export function DocumentEditorHeader({
           >
             <HouseSimpleIcon className="size-4" />
             <span>Home</span>
-          </Link>
+          </Link>}
 
           {onToggleLeftPanel && !showLeftPanel && (
             <Button

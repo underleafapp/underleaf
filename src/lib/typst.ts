@@ -8,22 +8,11 @@ import { Analytics } from "@/lib/analytics"
 import { useCompileStore, type EngineStatus } from "@/lib/compile-store"
 import { CompileError, describeTypstErrors, type TypstDiagnostic } from "./compile-errors"
 import { queryLayoutDiagnostics } from "./typst-layout-probes"
+import { isLocalMode } from "./product-mode"
+import { engineUrls, LOCAL_TYPST_ASSETS_URL } from "./typst-engine-source"
+export { WASM_URLS } from "./typst-engine-source"
 export { CompileError } from "./compile-errors"
 export type { CompileErrorKind, TypstDiagnostic } from "./compile-errors"
-
-// The compiler WASM (~28 MB uncompressed, ~9 MB brotli). The primary CDN plus
-// fallbacks serve the same versioned artifact; if one is down or slow the next
-// is tried. On desktop/local development the same URLs are used, so first
-// compile always needs the network once per version — afterwards the bytes are
-// served from Cache Storage.
-const WASM_URL =
-  "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm"
-/** Primary CDN plus fallbacks, in the order they are tried. Exported for tests. */
-export const WASM_URLS = [
-  WASM_URL,
-  "https://fastly.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm",
-  "https://unpkg.com/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm",
-]
 
 /** Cache Storage bucket for downloaded engine bytes (keyed by URL, which is version-pinned). */
 export const WASM_CACHE_NAME = "typst-engine-cache-v1"
@@ -161,7 +150,7 @@ async function readResponseBytes(res: Response): Promise<Uint8Array> {
  */
 async function fetchEngineFromNetwork(): Promise<{ bytes: Uint8Array; url: string; fromCache: boolean }> {
   let lastError: unknown = null
-  for (const url of WASM_URLS) {
+  for (const url of engineUrls()) {
     try {
       const res = await fetch(url)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -181,7 +170,7 @@ async function fetchEngineFromNetwork(): Promise<{ bytes: Uint8Array; url: strin
 }
 
 async function fetchEngineBytes(): Promise<{ bytes: Uint8Array; url: string; fromCache: boolean }> {
-  for (const url of WASM_URLS) {
+  for (const url of engineUrls()) {
     const cached = await loadCachedWasm(url)
     if (cached) return { bytes: cached, url, fromCache: true }
   }
@@ -217,6 +206,8 @@ function init(): Promise<void> {
         getModule: () => bytes,
       })
       $typst.use(TypstSnippet.preloadFonts(CORE_FONT_URLS))
+      // Typst's default text fonts come from the CLI in the local editor, not a CDN.
+      if (isLocalMode()) $typst.use(TypstSnippet.preloadFontAssets({ assets: ["text"], assetUrlPrefix: LOCAL_TYPST_ASSETS_URL }))
       // Fonts are fetched next; their total size is unknown, so drop the
       // percentage while the engine finishes loading.
       setEngineProgress(null)
