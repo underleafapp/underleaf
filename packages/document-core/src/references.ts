@@ -86,8 +86,11 @@ export const CITE_NODE_DATA_SCHEMA = z.object({
 export const REF_NODE_DATA_SCHEMA = z.object({
   /** Stable ID of the heading, equation, figure or table being referenced. */
   target: z.string().min(1).max(256),
-  /** "number" drops the supplement: "3" instead of "Figure 3". */
-  form: z.enum(["full", "number"]).optional(),
+  /**
+   * "number" drops the supplement: "3" instead of "Figure 3". "page" prints
+   * the page the target starts on ("see page @fig{.page}" → "see page 4").
+   */
+  form: z.enum(["full", "number", "page"]).optional(),
 }).passthrough()
 
 /** What each referenceable node type renders as when cited by a ref. */

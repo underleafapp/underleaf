@@ -25,6 +25,7 @@
     "@napi-rs/keyring": "2.1.1",
     "heic-decode": "2.1.0",
     "libheif-js": "1.23.5",
+    "pagedjs": "0.4.3",
     "pdfjs-dist": "5.4.296",
     "jszip": "^3.10.1",
     "playwright": "1.64.0",
