@@ -25,8 +25,8 @@ def prompts(cond):
         sysp = skill_text()
         task = (f"{brief}\n\nWrite the paper as the local Underleaf document paper.underleaf in the current directory "
                 f"(local scope rootPath: {os.getcwd()}) using the underleaf MCP tools, and render it to paper.pdf in the same directory. "
-                "You are done when document_check reports no problems and paper.pdf is rendered. Work efficiently.")
-        etask = f"{edits}\n\nThe paper is the local Underleaf document (.underleaf file) you wrote in {os.getcwd()}. You are done when document_check reports no problems and paper.pdf in that directory is re-rendered. Work efficiently."
+                "You are done when the document has no error diagnostics and paper.pdf is rendered. Work efficiently.")
+        etask = f"{edits}\n\nThe paper is the local Underleaf document (.underleaf file) you wrote in {os.getcwd()}. You are done when the document has no error diagnostics and paper.pdf in that directory is re-rendered. Work efficiently."
     return sysp, task, etask
 
 def claude(cond, prompt, sysp, resume=None, log=None):

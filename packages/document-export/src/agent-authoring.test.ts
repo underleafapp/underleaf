@@ -5,6 +5,7 @@ import { expandMarkdownOperations, underleafMarkdown as codec } from "./headless
 import { splitFrontMatter } from "./underleaf-md-front-matter"
 import { equationConversionProblem } from "./typst/validation"
 import { buildReferenceIndex } from "@underleaf/document-core/references"
+import { frontMatterYaml } from "@underleaf/document-core/front-matter"
 
 type Node = Record<string, unknown>
 
@@ -148,5 +149,52 @@ describe("agent authoring shortcuts", () => {
     expect(parsed.content).toHaveLength(1)
     expect(parsed.content[0]).toMatchObject({ id: "fig-arch", type: "mermaid" })
     expect(parsed.diagnostics).toEqual([expect.objectContaining({ code: "markdown-image-anchor", severity: "warning" })])
+  })
+
+  it("replaceText parses Markdown it writes: a citation becomes a cite node, a new block a block", () => {
+    const paper = state(PAPER + "\n```bibtex\n@article{tay2022, title={Efficient}, author={Tay, Yi}, journal={CSUR}, year={2022}}\n```\n")
+    const cited = apply(paper, "replaceText", { find: "latency fell to 133 ms.", replace: "latency fell to 133 ms [@tay2022].\n\nA second paragraph." }).state!
+    const text = JSON.stringify(cited.content)
+    expect(text).toContain('"type":"cite"')
+    expect(text).not.toContain("[@tay2022]")
+    expect(cited.content.filter((node) => (node as Node).type === "p")).toHaveLength(2)
+    expect(JSON.stringify(cited.content)).toContain('"target":"tab-main"')
+  })
+
+  it("prints front matter as YAML that reads back to the same title block", () => {
+    const paper = state(PAPER)
+    const yaml = frontMatterYaml(paper.publishing.frontMatter as never, true)
+    expect(yaml).toContain('affiliation: "Northfield University"')
+    const back = splitFrontMatter(`${yaml}\n\nBody.`)
+    expect(back.kind).toBe("ok")
+    if (back.kind === "ok") {
+      expect(back.frontMatter).toEqual(paper.publishing.frontMatter)
+      expect(back.numberSections).toBe(true)
+    }
+  })
+
+  it("replaceWithMarkdown keeps the ID of a block it rewrites, so a later insert in the batch finds it", () => {
+    const paper = state("Intro.\n\n::: {.proof}\nOld proof.\n:::\n")
+    const proof = paper.content[1] as Node
+    const expanded = expandMarkdownOperations(paper, [
+      { name: "replaceWithMarkdown", args: { nodeIds: [proof.id], markdown: "::: {.proof}\nNew proof.\n:::" } },
+      { name: "insertMarkdown", args: { afterId: proof.id, markdown: "::: {.corollary #cor-a}\nA corollary.\n:::" } },
+    ], "op-3")
+    expect(expanded.ok).toBe(true)
+    if (!expanded.ok) return
+    const applied = applyNativeDocumentOperations(paper, expanded.operations as never)
+    expect(applied.success).toBe(true)
+    if (!applied.success) return
+    expect(applied.state.content.map((node) => (node as Node).id)).toEqual([(paper.content[0] as Node).id, proof.id, "cor-a"])
+  })
+
+  it("replaceText that extends a paragraph keeps the paragraph's ID at its end", () => {
+    const paper = state(PAPER + "\n```bibtex\n@article{tay2022, title={Efficient}, author={Tay, Yi}, journal={CSUR}, year={2022}}\n```\n")
+    const paragraph = paper.content[1] as Node
+    const next = apply(paper, "replaceText", { find: "latency fell to 133 ms.", replace: "latency fell to 133 ms. Surveys agree [@tay2022]." }).state!
+    const text = JSON.stringify(next.content)
+    expect(text).not.toContain("{#")
+    expect((next.content[1] as Node).id).toBe(paragraph.id)
+    expect(text).toContain("Surveys agree")
   })
 })

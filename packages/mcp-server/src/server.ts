@@ -119,10 +119,13 @@ async function closeResources(
 }
 
 /**
- * Every successful write to a local file schedules a PDF preview beside it,
- * and the result says where. A failed render is reported on the next write
- * and never fails the write itself.
+ * Every successful write to a local file renders the PDF beside it before the
+ * result returns, so the write's result is the whole check: diagnostics, plus
+ * `pdf` or `renderError`. An agent needs no separate check or render call.
+ * A failed or slow render never fails the write; a render that takes longer
+ * than RENDER_WAIT_MS finishes in the background (`pdfPending`).
  */
+const RENDER_WAIT_MS = 120_000
 function withAutoPreview<T extends UnderleafAgentRuntime>(
   runtime: T,
   previews: ReturnType<typeof createPreviewWriter>,
@@ -154,8 +157,18 @@ function withAutoPreview<T extends UnderleafAgentRuntime>(
         const result = await runtime.operations.apply(envelope, actor, signal)
         if (!result.ok || !result.applied || result.target.kind !== "local") return result
         const url = await live?.track(result.target.path)
-        const preview = previews.schedule(result.target.path)
-        return { ...result, preview: { path: preview.path, ...(url ? { url } : {}), ...(preview.error ? { lastError: preview.error } : {}) } }
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const rendered = await Promise.race([
+          previews.renderNow(result.target.path),
+          new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), RENDER_WAIT_MS) as unknown as typeof timer }),
+        ]).finally(() => clearTimeout(timer))
+        const state = rendered ?? previews.state(result.target.path)
+        const pdf = state?.path ?? result.target.path.replace(/\.underleaf$/i, "") + ".pdf"
+        return {
+          ...result,
+          ...(rendered === undefined ? { pdfPending: pdf } : rendered.error ? { renderError: rendered.error } : { pdf }),
+          ...(url ? { previewUrl: url } : {}),
+        }
       },
     },
   }

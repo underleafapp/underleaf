@@ -89,7 +89,11 @@ export function createPreviewWriter(runtime: Pick<UnderleafAgentRuntime, "render
       return { ...state }
     },
     /** Render now and wait; used by `render --watch`. */
-    renderNow: (documentPath: string) => render(documentPath).then(() => ({ ...(states.get(documentPath) ?? { path: outputFor(documentPath) }) })),
+    renderNow: (documentPath: string) => {
+      clearTimeout(timers.get(documentPath))
+      timers.delete(documentPath)
+      return render(documentPath).then(() => ({ ...(states.get(documentPath) ?? { path: outputFor(documentPath) }) }))
+    },
     state: (documentPath: string) => states.get(documentPath),
     /** Listen to render progress; returns an unsubscribe function. */
     subscribe(listener: (event: PreviewEvent) => void): () => void {

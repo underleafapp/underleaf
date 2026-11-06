@@ -90,3 +90,34 @@ export function frontMatterIssues(value: unknown): FrontMatterIssue[] {
   }
   return issues
 }
+
+/**
+ * The title block as the YAML front matter agents write (`title:`, `author:` with `affiliation`,
+ * `abstract:`...), so a compact read shows it in the same form a write accepts. Strings are
+ * JSON-quoted, which the front-matter reader parses back exactly.
+ */
+export function frontMatterYaml(frontMatter: FrontMatter | undefined, numberSections?: boolean): string {
+  const lines: string[] = []
+  const quote = (value: string) => JSON.stringify(value)
+  if (frontMatter) {
+    if (frontMatter.title) lines.push(`title: ${quote(frontMatter.title)}`)
+    if (frontMatter.subtitle) lines.push(`subtitle: ${quote(frontMatter.subtitle)}`)
+    if (frontMatter.authors?.length) {
+      lines.push("author:")
+      for (const author of frontMatter.authors) {
+        lines.push(`  - name: ${quote(author.name)}`)
+        const names = (author.affiliations ?? []).map((index) => frontMatter.affiliations?.[index]).filter((name): name is string => Boolean(name))
+        if (names.length === 1) lines.push(`    affiliation: ${quote(names[0]!)}`)
+        else if (names.length > 1) lines.push(`    affiliations: [${names.map(quote).join(", ")}]`)
+        if (author.email) lines.push(`    email: ${quote(author.email)}`)
+        if (author.orcid) lines.push(`    orcid: ${quote(author.orcid)}`)
+        if (author.corresponding) lines.push("    corresponding: true")
+      }
+    }
+    if (frontMatter.date) lines.push(`date: ${quote(frontMatter.date)}`)
+    if (frontMatter.abstract) lines.push(`abstract: ${quote(frontMatter.abstract)}`)
+    if (frontMatter.keywords?.length) lines.push(`keywords: [${frontMatter.keywords.map(quote).join(", ")}]`)
+  }
+  if (numberSections !== undefined && lines.length) lines.push(`number-sections: ${numberSections}`)
+  return lines.length ? `---\n${lines.join("\n")}\n---` : ""
+}

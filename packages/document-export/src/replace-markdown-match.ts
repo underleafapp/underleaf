@@ -66,7 +66,8 @@ export function findInMarkdown(source: string, find: string): MarkdownMatch[] {
     matches.push({
       start: origin[from]!,
       end: origin[to - 1]! + 1,
-      ids: removed.filter((item) => item.at > from && item.at <= to).map((item) => ({ offset: item.at - from, text: item.text })),
+      // An ID right after the match is outside it: the source keeps it where it is.
+      ids: removed.filter((item) => item.at > from && item.at < to).map((item) => ({ offset: item.at - from, text: item.text })),
     })
   }
   return matches

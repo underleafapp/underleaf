@@ -68,6 +68,7 @@ function nativeFor(
   let anchor: { afterId?: string; beforeId?: string } = {}
   let excluded = new Set<string>()
   let remaining: readonly unknown[] = content
+  let replaced: Array<{ id: string; type?: unknown }> = []
 
   if (operation.name === "replaceWithMarkdown") {
     const nodeIds = (args.data as { nodeIds: string[] }).nodeIds
@@ -78,7 +79,8 @@ function nativeFor(
     if (sorted.some((position, index) => position !== sorted[0]! + index)) {
       return { ok: false, error: "replaceWithMarkdown nodeIds must be a contiguous run of top-level nodes." }
     }
-    removed = sorted.map((position) => (content[position] as { id: string }).id)
+    replaced = sorted.map((position) => content[position] as { id: string; type?: unknown })
+    removed = replaced.map((node) => node.id)
     excluded = collectElementIds(sorted.map((position) => content[position]))
     remaining = content.filter((_node, index) => index < sorted[0]! || index > sorted[sorted.length - 1]!)
     const before = content[sorted[0]! - 1] as { id?: string } | undefined
@@ -90,13 +92,14 @@ function nativeFor(
   }
 
   const existingIds = [...collectElementIds(content)].filter((id) => !excluded.has(id))
+  const generated = new Set<string>()
   let parsed: UnderleafParseResult
   try {
     parsed = parser.parse((args.data as { markdown: string }).markdown, {
       existingIds,
       citationKeys: bibliographyKeys(remaining),
       hasBibliography: remaining.some((node) => isRecord(node) && node.type === "bibliography"),
-      idFactory: next,
+      idFactory: () => { const id = next(); generated.add(id); return id },
       onIdConflict: "report",
     })
   } catch {
@@ -105,7 +108,14 @@ function nativeFor(
   if (parsed.idConflicts.length) {
     return { ok: false, error: `The Markdown {#${parsed.idConflicts[0]}} collides with an existing node ID in this document. Use a different ID, omit it, or replace that node with replaceWithMarkdown.` }
   }
-  const nodes = parsed.content as unknown as Array<{ id: string }>
+  const nodes = parsed.content as unknown as Array<{ id: string; type?: unknown }>
+  // A rewritten block that declares no {#id} keeps the ID of the block it replaces (same position,
+  // same type), so references to it, and later operations in the same batch, still find it.
+  const declared = new Set(nodes.map((node) => node.id).filter((id) => !generated.has(id)))
+  nodes.forEach((node, index) => {
+    const old = replaced[index]
+    if (old && generated.has(node.id) && old.type === node.type && !declared.has(old.id)) node.id = old.id
+  })
   if (!nodes.length && !parsed.bibtexImports.length && !parsed.frontMatter) return { ok: false, error: "The Markdown contains no blocks to write." }
 
   const operations: MarkdownOperationRequest[] = []
