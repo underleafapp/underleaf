@@ -1,5 +1,4 @@
 import { TerminalWindowIcon } from "@phosphor-icons/react"
-import { useTheme } from "@/lib/theme-provider"
 import { Doodle, Scrawl, ScribbleUnderline } from "@/components/landing/doodles"
 import { DoodleAvatar } from "@/components/landing/doodle-avatar"
 import { useEffect, type ReactNode } from "react"
@@ -9,8 +8,8 @@ interface LandingHeroProps {
 }
 
 export function LandingHero({ children }: LandingHeroProps) {
-  const { resolvedTheme } = useTheme()
-  const logo = resolvedTheme === "dark" ? "/logo-embossed-dark.webp" : "/logo-embossed-light.webp"
+  // The landing page is light-only (see use-light-landing.ts).
+  const logo = "/logo-embossed-light.webp"
 
   // Preload the variant actually shown. This lives on the landing route (not
   // in index.html) so the logo isn't fetched on every page of the SPA.

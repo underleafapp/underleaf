@@ -1,0 +1,305 @@
+/* Landing hero demo. Scoped under .uh; kit styles live in @layer stageshow,
+   so these unlayered rules win without !important. */
+
+.uh .ss-stage {
+  --gutter: 24px;
+  --ss-font: "Geist Variable", system-ui, sans-serif;
+  overflow: hidden;
+  background: transparent;
+}
+
+/* The paper's window: inset at the top, off the bottom (wide hero layout) */
+.uh .uh-win {
+  position: absolute;
+  top: 24px;
+  left: 136px;
+  width: 840px;
+  height: 600px;
+  box-shadow: var(--ss-shadow-hero);
+}
+
+/* Compact: the terminal and the paper stacked at one width, the paper off
+   the bottom */
+.uh .ss-stage[data-layout="compact"] .uh-win {
+  top: 24px;
+  left: 24px;
+  width: 310px;
+  height: 700px;
+}
+
+.uh .ss-stage[data-layout="compact"] [data-wide-only] { display: none; }
+
+.uh .uh-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.uh .uh-pages {
+  color: var(--ss-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* One color per person: the pile matches the cursors (as examples/presence) */
+.uh .uh-pile .ss-facepile__face:nth-child(1) .ss-avatar { background: #2f8f86 !important; }
+.uh .uh-pile .ss-facepile__face:nth-child(2) .ss-avatar { background: #c96442 !important; }
+
+/* Outline sidebar */
+.uh .uh-outline {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.uh .uh-outline-label {
+  padding: 6px 8px 8px;
+  color: var(--ss-text-faint);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.uh .uh-outline-row {
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--ss-text);
+  line-height: 1.3;
+  transition: opacity 0.4s ease;
+}
+
+.uh .uh-outline-row[data-active] {
+  background: var(--ss-surface);
+  color: var(--ss-text-strong);
+  box-shadow: var(--ss-shadow-card);
+}
+
+.uh .uh-outline-row[data-new]:not([data-on]) { opacity: 0; }
+
+/* The paper */
+.uh .uh-doc {
+  min-height: 600px;
+  padding: 28px 48px 0;
+  background: var(--ss-surface);
+  color: var(--ss-text-strong);
+}
+
+.uh .ss-stage[data-layout="compact"] .uh-doc {
+  min-height: 560px;
+  padding: 18px 18px 0;
+}
+
+.uh .ss-stage[data-layout="compact"] .uh-h { margin-top: 16px; }
+
+.uh .uh-title {
+  font-family: "EB Garamond Variable", Georgia, serif;
+  font-size: 30px;
+  line-height: 1.15;
+}
+
+.uh .ss-stage[data-layout="compact"] .uh-title { font-size: 24px; }
+
+.uh .uh-authors {
+  margin-top: 6px;
+  color: var(--ss-text);
+  font-size: 12px;
+}
+
+.uh .uh-h {
+  margin: 22px 0 8px;
+  font-family: "EB Garamond Variable", Georgia, serif;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.uh .uh-p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.uh .ss-stage[data-layout="compact"] .uh-p { font-size: 13px; }
+
+.uh .uh-p i { font-family: "EB Garamond Variable", Georgia, serif; font-size: 1.1em; }
+
+.uh .uh-lines,
+.uh .uh-tail {
+  display: grid;
+  gap: 11px;
+  margin: 14px 0 4px;
+}
+
+/* Maya's selection sweeps under her cursor, at her cursor's pace */
+.uh .uh-sel {
+  border-radius: 2px;
+  background-image: linear-gradient(color-mix(in srgb, var(--who) 22%, transparent), color-mix(in srgb, var(--who) 22%, transparent));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.uh .uh-sel[data-on] {
+  background-size: 100% 100%;
+  transition: background-size 0.95s cubic-bezier(0.45, 0, 0.25, 1);
+}
+
+.uh .uh-collapse { grid-template-columns: minmax(0, 1fr); }
+
+.uh .uh-results { min-width: 0; padding-bottom: 6px; }
+
+.uh .uh-results-head {
+  margin: 22px 0 8px;
+  font-family: "EB Garamond Variable", Georgia, serif;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.uh .ss-stage[data-layout="compact"] .uh-results-head { margin-top: 16px; }
+
+.uh .uh-figure {
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  width: max-content;
+  border-radius: 10px;
+  background: var(--ss-canvas);
+}
+
+.uh .uh-figure figcaption {
+  margin-top: 6px;
+  color: var(--ss-text);
+  font-size: 11px;
+}
+
+.uh .uh-figure figcaption b { color: var(--ss-text-strong); font-weight: 600; }
+
+/* The terminal satellite: a light window straddling the paper's left edge,
+   over the outline (chrome), clear of the paper's words */
+.uh .uh-term {
+  position: absolute;
+  left: var(--gutter);
+  top: 318px;
+  z-index: 20;
+  width: 312px;
+  background: #fbfaf7;
+  box-shadow: var(--ss-shadow-satellite);
+}
+
+.uh .ss-stage[data-layout="compact"] .uh-term {
+  left: 24px;
+  top: 24px;
+  width: 310px;
+}
+
+.uh .uh-term-body {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px 16px;
+  color: var(--ss-text-strong);
+  font-family: var(--ss-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.uh .uh-term-line { display: flex; gap: 8px; min-height: 2lh; }
+
+.uh .uh-term-text { flex: 1; }
+
+.uh .uh-term-sigil { color: #c96442; }
+
+.uh .uh-term-tool,
+.uh .uh-term-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.uh .uh-term-tool[data-on],
+.uh .uh-term-result[data-on] { opacity: 1; }
+
+.uh .uh-term-result { padding-left: 22px; color: var(--ss-success-text, #2f7d4f); }
+
+.uh .uh-term-dim { color: var(--ss-text); }
+
+.uh .uh-toast {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 28px;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.uh .ss-stage[data-layout="compact"] .uh-toast { bottom: 120px; }
+
+/* A collaborator's cursor, their name riding below the tip */
+.uh .uh-peer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 25;
+  pointer-events: none;
+  will-change: transform;
+  transition: transform 0.95s cubic-bezier(0.45, 0, 0.25, 1), opacity 0.4s ease;
+}
+
+.uh .uh-peer[data-slow] { transition-duration: 1.1s; }
+
+/* Leaving the document: the cursor fades where it was */
+.uh .uh-peer[data-hidden] {
+  opacity: 0;
+  transition: transform 0.95s cubic-bezier(0.45, 0, 0.25, 1), opacity 0.4s ease;
+}
+
+.uh .uh-peer svg {
+  display: block;
+  margin: -1.5px 0 0 -1.5px;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.2));
+}
+
+.uh .uh-flag {
+  position: absolute;
+  top: 16px;
+  left: 11px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--who);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.uh .uh-term-path {
+  color: var(--ss-text);
+  font-family: var(--ss-mono);
+  font-size: 11px;
+}
+
+/* Compact: the paper as a portrait page, inset at the top, off the bottom */
+.uh .uh-page {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  width: 310px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--ss-surface);
+  box-shadow: var(--ss-shadow-hero);
+}
+
+.uh .uh-page-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 16px 0;
+}
+
+.uh .ss-stage[data-layout="compact"] .uh-figure { width: auto; }
+
+.uh .ss-stage[data-layout="compact"] .uh-doc { min-height: 0; padding-bottom: 18px; }
+.uh .ss-stage[data-layout="compact"] .uh-tail { display: none; }
