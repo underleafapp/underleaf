@@ -1,6 +1,8 @@
 import { ArrowCounterClockwiseIcon, CheckIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { Caret, LineChartArt, TextLines, WindowFrame } from "@/components/landing/landing-art"
+import { Doodle, Scrawl, SketchBorder } from "@/components/landing/doodles"
+import { DoodleAvatar } from "@/components/landing/doodle-avatar"
 
 const OUTLINE = [
   { label: "Front matter", depth: 0 },
@@ -39,9 +41,9 @@ function EditorWindow() {
           <div className="flex items-center justify-between gap-3">
             <p className="font-display text-xl sm:text-2xl text-foreground">2&ensp;Method</p>
             <div className="flex items-center gap-1.5">
-              <div className="flex -space-x-1.5">
-                <span className="grid size-5 place-items-center rounded-full bg-sky-500 text-[9px] font-semibold text-white ring-2 ring-background">M</span>
-                <span className="grid size-5 place-items-center rounded-full bg-[oklch(0.62_0.15_45)] text-[9px] font-semibold text-white ring-2 ring-background">C</span>
+              <div className="flex -space-x-2">
+                <DoodleAvatar name="Maya" className="size-7 rounded-full bg-card" ring={false} />
+                <DoodleAvatar name="Claude" className="size-7 rounded-full bg-card" ring={false} />
               </div>
               <span className="hidden md:inline text-[10px] font-medium text-muted-foreground">2 editing</span>
             </div>
@@ -88,22 +90,31 @@ function EditorWindow() {
 }
 
 function TerminalWindow({ className }: { className?: string }) {
+  const lines: Array<{ text: string; kind: "cmd" | "ok" | "info" }> = [
+    { text: "underleaf connect claude", kind: "cmd" },
+    { text: "MCP server + skill installed", kind: "ok" },
+    { text: "underleaf render --watch", kind: "cmd" },
+    { text: "noisy-sort.pdf, 6 pages, 0.8s", kind: "ok" },
+    { text: "no broken refs", kind: "ok" },
+  ]
   return (
-    <div className={cn("w-[300px] lg:w-[340px] rounded-xl border border-white/10 bg-[oklch(0.17_0_0)] text-left font-mono text-[10.5px] leading-[1.7] text-white/70 shadow-2xl shadow-black/30", className)}>
-      <div className="flex items-center gap-1.5 border-b border-white/10 px-3 py-2">
-        <span className="size-2 rounded-full bg-white/20" />
-        <span className="size-2 rounded-full bg-white/20" />
-        <span className="size-2 rounded-full bg-white/20" />
-        <span className="ml-2 text-[10px] text-white/40">~/papers</span>
-      </div>
-      <div className="px-3.5 py-3">
-        <p><span className="text-white/40">$</span> <span className="text-white">underleaf connect claude</span></p>
-        <p className="text-emerald-300/90">✓ MCP server and skill installed</p>
-        <p className="mt-1.5"><span className="text-white/40">$</span> <span className="text-white">underleaf render --watch</span></p>
-        <p>  watching <span className="text-white">noisy-sort.underleaf</span></p>
-        <p className="text-emerald-300/90">✓ noisy-sort.pdf · 6 pages · 0.8s</p>
-        <p className="text-white/40">  0 broken refs · 0 unknown citations</p>
-      </div>
+    <div className={cn("relative isolate w-[270px] lg:w-[300px] px-5 pb-4 pt-7 text-left text-foreground/80", className)}>
+      <SketchBorder fillClassName="fill-[oklch(0.985_0.012_95)] dark:fill-[oklch(0.2_0.01_95)]" />
+      <Scrawl className="absolute -top-4 left-4 rotate-[-4deg] rounded-sm bg-[oklch(0.93_0.08_95)] px-2 py-0.5 text-lg text-foreground/80 dark:bg-[oklch(0.42_0.07_95)]">~/papers</Scrawl>
+      <ul className="space-y-1.5 font-mono text-[11px] leading-snug">
+        {lines.map((line) => (
+          <li key={line.text} className={cn("flex items-start gap-2", line.kind === "cmd" && "pt-1 text-foreground")}>
+            {line.kind === "cmd" ? (
+              <span className="text-muted-foreground">$</span>
+            ) : (
+              <svg viewBox="0 0 16 16" className="mt-px size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden>
+                <path d="M2.5 8.5c1.5 1 2.5 2.5 3.5 4 2-4.5 4.5-7.5 7.5-9.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" filter="url(#doodle-rough)" />
+              </svg>
+            )}
+            <span>{line.text}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -152,6 +163,25 @@ export function HeroScene() {
     <div className="relative w-full max-w-6xl -mt-28 md:-mt-48 z-10 px-4 sm:px-6 pb-10 md:pb-16" aria-label="Underleaf editor, terminal and PDF preview working on the same paper" role="img">
       <div className="relative mx-auto max-w-4xl pt-4 md:pb-20">
         <EditorWindow />
+
+        <div className="hidden lg:flex absolute -top-14 left-[30%] z-20 items-end gap-1 text-foreground/60">
+          <Scrawl className="-rotate-3 text-2xl">your agent, writing live</Scrawl>
+          <Doodle kind="arrow" className="h-12 w-20 translate-y-8 rotate-[8deg]" />
+        </div>
+        <Doodle kind="spiral" className="hidden md:block absolute -left-14 top-6 h-14 w-14 text-foreground/35" />
+        <Doodle kind="star" className="hidden md:block absolute -right-6 -top-6 z-20 h-10 w-10 text-foreground/60" />
+        <Doodle kind="burst" className="hidden md:block absolute -right-24 top-[62%] h-10 w-10 text-foreground/40" />
+        <Doodle kind="squiggle" className="hidden md:block absolute left-[38%] -bottom-6 h-6 w-28 text-foreground/35" />
+
+        <div className="hidden lg:flex absolute -left-40 top-24 z-20 flex-col items-center gap-1">
+          <div className="flex -space-x-3">
+            {["Iris", "Tomas", "Noor"].map((name) => (
+              <DoodleAvatar key={name} name={name} className="size-14 rounded-full bg-background" ring={false} />
+            ))}
+          </div>
+          <Scrawl className="rotate-[-6deg] text-2xl">the whole lab</Scrawl>
+          <Doodle kind="loop" className="h-6 w-20 text-foreground/40" />
+        </div>
 
         <TerminalWindow className="hidden md:block absolute -left-16 lg:-left-28 bottom-0 z-20 -rotate-[1.5deg]" />
         <PdfPage className="hidden md:block absolute -right-16 lg:-right-40 top-14 z-0 rotate-[3deg]" />

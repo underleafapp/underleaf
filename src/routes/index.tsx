@@ -6,6 +6,7 @@ import { FeatureLoading, lazyFeature } from "@/components/feature-boundary"
 import { LandingNav } from "@/components/landing/landing-nav"
 import { LandingHero } from "@/components/landing/landing-hero"
 import { HeroScene } from "@/components/landing/hero-scene"
+import { DoodleDefs } from "@/components/landing/doodles"
 import { StartCta } from "@/components/landing/start-cta"
 
 const SignInDialog = lazyFeature(() => import("@/components/sign-in-dialog").then((module) => ({ default: module.SignInDialog })))
@@ -30,6 +31,7 @@ function Home() {
   return (
     <div className="relative flex flex-col items-center min-h-screen bg-[oklch(0.97_0_0)] dark:bg-[oklch(0.12_0_0)] text-foreground">
 
+      <DoodleDefs />
       <LandingNav onSignIn={() => setSignInOpen(true)} />
 
       {signInOpen ? (

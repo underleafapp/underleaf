@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { ArrowCounterClockwiseIcon, CheckCircleIcon, FileDocIcon, FilePdfIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { LineChartArt, PageThumb, TextLines } from "@/components/landing/landing-art"
+import { SketchBorder } from "@/components/landing/doodles"
 
 function ArtStart() {
   return (
@@ -23,9 +24,10 @@ function ArtStart() {
 function ArtAgent() {
   return (
     <div className="flex h-full w-full flex-col justify-center gap-2 p-4 font-mono text-[10px] leading-relaxed">
-      <div className="rounded-lg bg-[oklch(0.17_0_0)] px-3 py-2.5 text-white/70 shadow-md">
-        <p className="text-white/40">› claude</p>
-        <p className="text-white">Draft §2 from my notes and cite refs.bib.</p>
+      <div className="relative isolate px-3 py-2.5 text-foreground">
+        <SketchBorder fillClassName="fill-[oklch(0.985_0.012_95)] dark:fill-[oklch(0.2_0.01_95)]" radius={10} />
+        <p className="text-muted-foreground">› claude</p>
+        <p>Draft §2 from my notes and cite refs.bib.</p>
       </div>
       <div className="ml-4 rounded-lg border border-border/70 bg-background px-3 py-2 text-muted-foreground shadow-sm">
         <p><span className="text-foreground">underleaf_apply</span> insertMarkdown</p>
@@ -122,11 +124,12 @@ export function HowItWorks() {
 
       <div className="mt-12 md:mt-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {STEPS.map((step, index) => (
-          <article key={step.label} className="group flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-muted/30">
-            <div className="relative h-48 border-b border-border/50 bg-[radial-gradient(circle_at_1px_1px,color-mix(in_srgb,var(--foreground)_9%,transparent)_1px,transparent_0)] [background-size:14px_14px]">
+          <article key={step.label} className="group relative isolate flex flex-col text-foreground/70">
+            <SketchBorder fillClassName="fill-muted/40" radius={18} />
+            <div className="relative m-1.5 h-48 overflow-hidden rounded-[14px] bg-[radial-gradient(circle_at_1px_1px,color-mix(in_srgb,var(--foreground)_9%,transparent)_1px,transparent_0)] [background-size:14px_14px]">
               <step.art />
             </div>
-            <div className="space-y-2 p-5">
+            <div className="space-y-2 p-5 pt-3">
               <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">0{index + 1}</p>
               <h3 className="font-display text-base md:text-lg font-medium text-foreground">{step.label}</h3>
               <p className="text-sm text-muted-foreground leading-relaxed">{step.description}</p>

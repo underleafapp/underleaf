@@ -16,6 +16,7 @@ import { BlockLibrary } from "./block-library"
 import { ProductPillars } from "./product-pillars"
 import { TemplatesShowcase } from "./templates-showcase"
 import { ImportExport } from "./import-export"
+import { DoodleAvatar } from "./doodle-avatar"
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, ...props }: { children?: React.ReactNode; to?: string }) => (
@@ -139,5 +140,13 @@ describe("landing components", () => {
     expect(screen.getByText("Bring in")).toBeInTheDocument()
     expect(screen.getByText("Take out")).toBeInTheDocument()
     expect(screen.getByText(/PDF compilation runs in your browser/i)).toBeInTheDocument()
+  })
+
+  it("DoodleAvatar draws the same face for a name and different faces for different names", () => {
+    const draw = (name: string) => render(<DoodleAvatar name={name} />).container.innerHTML.replace(/aria-label="[^"]*"/, "")
+    expect(draw("Maya")).toBe(draw("Maya"))
+    const faces = new Set(["Maya", "Claude", "Iris", "Tomas", "Noor", "Kenji"].map(draw))
+    expect(faces.size).toBeGreaterThan(3)
+    expect(screen.getAllByRole("img", { name: "Maya avatar" }).length).toBeGreaterThan(0)
   })
 })
