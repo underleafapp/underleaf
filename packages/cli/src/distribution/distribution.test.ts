@@ -43,7 +43,7 @@ function fakeRegistry(packages: Record<string, { version: string; tgz: Uint8Arra
         const integrity = entry.integrity ?? `sha512-${createHash("sha512").update(entry.tgz).digest("base64")}`
         return Response.json({ dist: { tarball: `https://registry.test/${name}/-/${name}-${entry.version}.tgz`, integrity } })
       }
-      if (url === `https://registry.test/${name}/-/${name}-${entry.version}.tgz`) return new Response(entry.tgz)
+      if (url === `https://registry.test/${name}/-/${name}-${entry.version}.tgz`) return new Response(Buffer.from(entry.tgz))
     }
     return new Response("not found", { status: 404 })
   }) as Fetch
