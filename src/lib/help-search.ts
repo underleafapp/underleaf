@@ -9,7 +9,7 @@ export interface SearchResult {
   snippet: string
 }
 
-function extractText(block: ContentBlock): string {
+export function extractText(block: ContentBlock): string {
   switch (block.type) {
     case "p":
       return block.text
@@ -25,6 +25,8 @@ function extractText(block: ContentBlock): string {
       return block.text
     case "shortcut-table":
       return block.shortcuts.map((s) => `${s.keys} ${s.action} ${s.context || ""}`).join(" ")
+    case "code":
+      return block.text
     default:
       return ""
   }

@@ -8,7 +8,7 @@ export interface ParsedArguments {
 }
 
 export const COMMAND_PATHS: readonly (readonly string[])[] = [
-  ["capabilities"], ["doctor"], ["setup"], ["update"], ["version"], ["connect", "codex"], ["connect", "claude"], ["open"], ["operation", "receipt"],
+  ["guide"], ["capabilities"], ["doctor"], ["setup"], ["update"], ["version"], ["connect", "codex"], ["connect", "claude"], ["open"], ["operation", "receipt"],
   ["auth", "login"], ["auth", "status"], ["auth", "logout"],
   ["auth", "complete"], ["auth", "cancel"],
   ["profiles", "list"], ["profiles", "use"], ["account", "overview"],
@@ -30,6 +30,7 @@ const GLOBAL_FLAGS = ["json", "root"] as const
 
 const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
   Object.entries({
+    guide: ["topic"],
     capabilities: ["target-kind"],
     doctor: [],
     setup: ["no-skill", "skills-only", "tools"],

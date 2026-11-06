@@ -6,6 +6,7 @@ The Underleaf CLI and MCP server: write, edit, check and render Underleaf docume
 npm install -g underleaf
 underleaf setup      # register the MCP server and skill with Claude Code / Codex
 underleaf open --target file:report.underleaf
+underleaf guide      # the full manual, one topic at a time
 ```
 
 Or without npm:
