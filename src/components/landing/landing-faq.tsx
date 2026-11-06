@@ -11,7 +11,7 @@ const FAQ_ITEMS = [
     value: "what-is",
     question: "What is Underleaf?",
     answer:
-      "Underleaf is a document workspace for academic writing, built for people and their agents. Write on a visual canvas, or let Claude Code or Codex build the document through the Underleaf CLI or MCP. Either way you get structured blocks, live typesetting, version history, and a polished PDF, DOCX, Markdown, or HTML file.",
+      "Underleaf is a document workspace for academic writing, built for people and their agents. Write on a visual canvas, or let your agent build the document through the Underleaf CLI or MCP. Either way you get structured blocks, live typesetting, version history, and a polished PDF, DOCX, Markdown, or HTML file.",
   },
   {
     value: "how-pdf",
@@ -33,9 +33,9 @@ const FAQ_ITEMS = [
   },
   {
     value: "agents",
-    question: "How do I connect Claude Code or Codex?",
+    question: "How do I connect my agent?",
     answer:
-      "Install the Underleaf CLI and run underleaf connect claude or underleaf connect codex. That registers the MCP server (and a skill for Claude Code) so your agent can create, edit, check and render documents. Agents write a compact Markdown dialect that maps to Underleaf blocks, so there is no LaTeX to debug.",
+      "Install the Underleaf CLI and run underleaf connect claude or underleaf connect codex. That registers the MCP server (and a skill) so your agent can create, edit, check and render documents. Agents write a compact Markdown dialect that maps to Underleaf blocks, so there is no LaTeX to debug.",
   },
   {
     value: "local",

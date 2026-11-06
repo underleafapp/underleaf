@@ -1,3 +1,4 @@
+import { landingPaperCard } from "@/components/landing/landing-card"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { PageThumb } from "@/components/landing/landing-art"
 
@@ -17,8 +18,8 @@ export function TemplatesShowcase() {
       />
       <div className="mt-10 md:mt-14 grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         {TEMPLATES.map((template) => (
-          <article key={template.name} className="group overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm transition-shadow hover:shadow-lg">
-            <div className="bg-muted/50 px-6 pt-6 pb-0 sm:px-8 sm:pt-8 [mask-image:linear-gradient(to_bottom,black_75%,transparent)] h-40 sm:h-48 overflow-hidden">
+          <article key={template.name} className={`${landingPaperCard} group transition-transform hover:-translate-y-0.5`}>
+            <div className="rounded-t-[18px] bg-[#f6f2e9] px-6 pt-6 pb-0 sm:px-8 sm:pt-8 [mask-image:linear-gradient(to_bottom,black_75%,transparent)] h-40 sm:h-48 overflow-hidden">
               <PageThumb variant={template.variant} />
             </div>
             <div className="p-4 sm:p-5">

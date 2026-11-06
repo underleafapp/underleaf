@@ -1,4 +1,3 @@
-import { TerminalWindowIcon } from "@phosphor-icons/react"
 import { Doodle, Scrawl, ScribbleUnderline } from "@/components/landing/doodles"
 import { DoodleAvatar } from "@/components/landing/doodle-avatar"
 import { useEffect, type ReactNode } from "react"
@@ -34,11 +33,11 @@ export function LandingHero({ children }: LandingHeroProps) {
         <Doodle kind="dots" className="absolute left-[16%] top-[52%] h-6 w-12" />
         <Doodle kind="zigzag" className="absolute left-[4%] bottom-16 h-5 w-24 rotate-3" />
         <Doodle kind="heart" className="absolute right-[22%] bottom-20 h-7 w-7 rotate-12" />
-        <div className="absolute left-[18%] top-[28%] flex flex-col items-center gap-1">
+        <div className="absolute left-[17%] top-[20%] flex flex-col items-center gap-1">
           <DoodleAvatar name="Ana" className="size-16 -rotate-6 rounded-full bg-background" ring={false} />
           <Scrawl className="text-2xl text-foreground/60">thesis due fri!</Scrawl>
         </div>
-        <div className="absolute right-[17%] top-[33%] flex flex-col items-center gap-1">
+        <div className="absolute right-[15%] top-[23%] flex flex-col items-center gap-1">
           <DoodleAvatar name="Ravi" className="size-16 rotate-6 rounded-full bg-background" ring={false} />
           <Scrawl className="text-2xl text-foreground/60">{"no more \\begin{…}"}</Scrawl>
         </div>
@@ -52,9 +51,10 @@ export function LandingHero({ children }: LandingHeroProps) {
           draggable={false}
         />
 
-        <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-background/70 px-3.5 py-1.5 text-xs font-medium text-muted-foreground shadow-sm backdrop-blur">
-          <TerminalWindowIcon className="size-3.5 text-primary" weight="fill" />
-          A document workspace for you and your agents
+        <div className="flex items-center gap-2 text-foreground/70">
+          <Doodle kind="star" className="size-5 -rotate-12" />
+          <Scrawl className="text-2xl sm:text-[1.7rem]">a document workspace for you and your agents</Scrawl>
+          <Doodle kind="star" className="size-4 rotate-12 max-sm:hidden" />
         </div>
 
         <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-normal text-foreground text-balance">
@@ -64,7 +64,7 @@ export function LandingHero({ children }: LandingHeroProps) {
         </h1>
 
         <p className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl leading-relaxed text-pretty">
-          Write on a visual canvas, or let Claude Code and Codex build the paper from your terminal.
+          Write on a visual canvas, or let your agent build the paper from your terminal.
           Watch it typeset live, edit together, and roll back any version.
         </p>
 

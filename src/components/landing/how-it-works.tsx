@@ -1,8 +1,8 @@
+import { landingPaperCard } from "@/components/landing/landing-card"
 import type { ReactNode } from "react"
 import { ArrowCounterClockwiseIcon, CheckCircleIcon, FileDocIcon, FilePdfIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { LineChartArt, PageThumb, TextLines } from "@/components/landing/landing-art"
-import { SketchBorder } from "@/components/landing/doodles"
 
 function ArtStart() {
   return (
@@ -24,9 +24,8 @@ function ArtStart() {
 function ArtAgent() {
   return (
     <div className="flex h-full w-full flex-col justify-center gap-2 p-4 font-mono text-[10px] leading-relaxed">
-      <div className="relative isolate px-3 py-2.5 text-foreground">
-        <SketchBorder fillClassName="fill-[oklch(0.985_0.012_95)] dark:fill-[oklch(0.2_0.01_95)]" radius={10} />
-        <p className="text-muted-foreground">› claude</p>
+      <div className="rounded-lg bg-[#fbf8f1] px-3 py-2.5 text-foreground ring-1 ring-[rgb(70_50_20/0.1)]">
+        <p className="text-muted-foreground">› agent</p>
         <p>Draft §2 from my notes and cite refs.bib.</p>
       </div>
       <div className="ml-4 rounded-lg border border-border/70 bg-background px-3 py-2 text-muted-foreground shadow-sm">
@@ -41,7 +40,7 @@ function ArtAgent() {
 function ArtPreview() {
   return (
     <div className="grid h-full w-full grid-cols-2 gap-3 p-4">
-      <div className="space-y-1.5 rounded-lg border border-border/70 bg-background p-2.5 shadow-sm">
+      <div className="space-y-1.5 rounded-lg bg-white p-2.5 ring-1 ring-[rgb(70_50_20/0.1)]">
         {[["H2", "2 Method"], ["¶", ""], ["∑", "Equation"], ["▤", "Figure 2"]].map(([tag, label], index) => (
           <div key={index} className="flex items-center gap-1.5 rounded-md bg-muted/60 px-1.5 py-1">
             <span className="w-3 text-center font-mono text-[8px] text-muted-foreground">{tag}</span>
@@ -62,7 +61,7 @@ function ArtPreview() {
 
 function ArtHistory() {
   const versions = [
-    { time: "4:02 pm", label: "Claude · Results", current: true },
+    { time: "4:02 pm", label: "Agent · Results", current: true },
     { time: "3:40 pm", label: "You · Abstract" },
     { time: "2:14 pm", label: "Before rewrite", restore: true },
     { time: "11:08 am", label: "Imported notes.pdf" },
@@ -100,7 +99,7 @@ const STEPS: Array<{ art: () => ReactNode; label: string; description: string }>
   {
     art: ArtAgent,
     label: "Write it, or let your agent",
-    description: "Type on the canvas, or ask Claude Code or Codex. They write native blocks, and every write is checked.",
+    description: "Type on the canvas, or ask your agent. It writes native blocks, and every write is checked.",
   },
   {
     art: ArtPreview,
@@ -124,8 +123,7 @@ export function HowItWorks() {
 
       <div className="mt-12 md:mt-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {STEPS.map((step, index) => (
-          <article key={step.label} className="group relative isolate flex flex-col text-foreground/70">
-            <SketchBorder fillClassName="fill-muted/40" radius={18} />
+          <article key={step.label} className={`${landingPaperCard} group flex flex-col`}>
             <div className="relative m-1.5 h-48 overflow-hidden rounded-[14px] bg-[radial-gradient(circle_at_1px_1px,color-mix(in_srgb,var(--foreground)_9%,transparent)_1px,transparent_0)] [background-size:14px_14px]">
               <step.art />
             </div>

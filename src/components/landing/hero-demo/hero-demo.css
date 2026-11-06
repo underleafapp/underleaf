@@ -15,7 +15,51 @@
   left: 136px;
   width: 840px;
   height: 600px;
-  box-shadow: var(--ss-shadow-hero);
+  display: flex;
+}
+
+/* The landing's paper card (landingPaperCard): a warm sheet with a second
+   sheet peeking out behind it, instead of window chrome */
+.uh .uh-card {
+  border-radius: 18px;
+  background: #fffdf8;
+  box-shadow:
+    0 0 0 1px rgb(70 50 20 / 0.09),
+    0 1px 2px rgb(70 50 20 / 0.05),
+    0 18px 34px -20px rgb(70 50 20 / 0.3),
+    6px 6px 0 -1px #f2eee4,
+    6px 6px 0 0 rgb(70 50 20 / 0.09);
+}
+
+.uh .uh-term.uh-card { background: #fbf8f1; border-radius: 14px; }
+
+.uh .uh-side {
+  flex: none;
+  width: 176px;
+  padding-top: 10px;
+  border-right: 1.5px dashed rgb(43 43 43 / 0.18);
+}
+
+.uh .uh-main {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 0 18px 0 0;
+}
+
+.uh .uh-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 38px;
+  padding: 0 16px 0 48px;
+  border-bottom: 1.5px dashed rgb(43 43 43 / 0.14);
+}
+
+.uh .uh-bar-title {
+  color: var(--ss-text);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 /* Compact: the terminal and the paper stacked at one width, the paper off
@@ -69,9 +113,8 @@
 }
 
 .uh .uh-outline-row[data-active] {
-  background: var(--ss-surface);
+  background: rgb(43 43 43 / 0.06);
   color: var(--ss-text-strong);
-  box-shadow: var(--ss-shadow-card);
 }
 
 .uh .uh-outline-row[data-new]:not([data-on]) { opacity: 0; }
@@ -80,7 +123,7 @@
 .uh .uh-doc {
   min-height: 600px;
   padding: 28px 48px 0;
-  background: var(--ss-surface);
+  background: transparent;
   color: var(--ss-text-strong);
 }
 
@@ -167,7 +210,7 @@
 }
 
 .uh .uh-figure figcaption {
-  margin-top: 6px;
+  margin-bottom: 8px;
   color: var(--ss-text);
   font-size: 11px;
 }
@@ -182,8 +225,15 @@
   top: 318px;
   z-index: 20;
   width: 312px;
-  background: #fbfaf7;
-  box-shadow: var(--ss-shadow-satellite);
+}
+
+.uh .uh-term-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 16px 0;
+  color: var(--ss-text);
+  font-family: var(--ss-mono);
+  font-size: 11px;
 }
 
 .uh .ss-stage[data-layout="compact"] .uh-term {
@@ -287,10 +337,6 @@
   top: 24px;
   left: 24px;
   width: 310px;
-  overflow: hidden;
-  border-radius: 12px;
-  background: var(--ss-surface);
-  box-shadow: var(--ss-shadow-hero);
 }
 
 .uh .uh-page-head {

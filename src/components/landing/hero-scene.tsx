@@ -39,10 +39,11 @@ export function HeroScene() {
         </div>
       </div>
 
-      <div className="relative mt-6 flex flex-wrap items-center justify-center gap-2 px-4">
-        {HIGHLIGHTS.map((label) => (
-          <span key={label} className="rounded-full border border-border/70 bg-background/90 px-3 py-1.5 text-[11px] font-medium text-muted-foreground shadow-sm backdrop-blur">
-            {label}
+      <div className="relative mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4">
+        {HIGHLIGHTS.map((label, index) => (
+          <span key={label} className="flex items-center gap-x-3">
+            {index > 0 && <Doodle kind="dots" className="size-3 text-foreground/35" />}
+            <Scrawl className="text-xl text-foreground/65">{label}</Scrawl>
           </span>
         ))}
       </div>

@@ -2,7 +2,7 @@ import type { CSSProperties } from "react"
 import { Stage } from "@/vendor/stageshow/kit/stage"
 import type { Act } from "@/vendor/stageshow/kit/act"
 import type { Rect } from "@/vendor/stageshow/kit/measure"
-import { Bar, Caret, Window } from "@/vendor/stageshow/kit/window"
+import { Bar, Caret } from "@/vendor/stageshow/kit/window"
 import { Collapse } from "@/vendor/stageshow/kit/motion/Collapse"
 import { Stream } from "@/vendor/stageshow/kit/motion/Stream"
 import { Roll } from "@/vendor/stageshow/kit/motion/Roll"
@@ -28,7 +28,7 @@ type S = {
   typed: string
   sent: boolean
   tool: Tool
-  claude: Spot
+  agent: Spot
   maya: Spot
   sel: boolean
   section: boolean
@@ -44,13 +44,13 @@ const PARAGRAPH = "Comparisons per key grow slowly until p nears ½, then climb 
 const WORDS = PARAGRAPH.split(" ").length
 const NOISE = [8, 9, 10, 12, 14, 18, 24, 33, 47]
 
-const PEOPLE = { claude: "#c96442", maya: "#2f8f86" }
+const PEOPLE = { agent: "#c96442", maya: "#2f8f86" }
 
 const initial: S = {
   typed: "",
   sent: false,
   tool: "idle",
-  claude: "rest",
+  agent: "rest",
   maya: "rest",
   sel: false,
   section: false,
@@ -66,7 +66,7 @@ const POSTER: S = {
   typed: PROMPT,
   sent: true,
   tool: "done",
-  claude: "chart",
+  agent: "chart",
   maya: "end",
   sel: true,
   section: true,
@@ -89,7 +89,7 @@ async function script(a: Act<S>) {
 
   // It writes into the open paper: the section opens, words arrive
   a.mark("write")
-  a.put({ claude: "head" })
+  a.put({ agent: "head" })
   await a.wait(500)
   await a.set({ section: true })
   await a.wait(350)
@@ -97,7 +97,7 @@ async function script(a: Act<S>) {
     a.put({ words: count })
     await a.wait(55)
   }
-  a.put({ claude: "chart" })
+  a.put({ agent: "chart" })
   await a.wait(300)
   await a.set({ chart: true })
   await a.wait(500)
@@ -119,17 +119,17 @@ async function script(a: Act<S>) {
   await a.snap({ chart: false })
   await a.set({ typed: "", sent: false, tool: "idle", words: 0 })
   await a.wait(700)
-  await a.set({ restored: false, claude: "rest", maya: "rest" })
+  await a.set({ restored: false, agent: "rest", maya: "rest" })
   await a.wait(1100)
   await a.set({ peersHidden: false })
   await a.wait(500)
 }
 
-function spot(who: "claude" | "maya", at: Spot, r: (name: string) => Rect): { x: number; y: number } {
+function spot(who: "agent" | "maya", at: Spot, r: (name: string) => Rect): { x: number; y: number } {
   const doc = r("doc")
   if (!doc.width) return { x: -100, y: -100 }
   const right = doc.x + doc.width - 70
-  if (who === "claude") {
+  if (who === "agent") {
     const head = r("results-head")
     const chart = r("results-chart")
     if (at === "head") return { x: head.x + 2, y: head.y + head.height * 0.7 }
@@ -163,7 +163,7 @@ export function HeroDemo() {
   return (
     <Stage<S>
       width={1000}
-      height={540}
+      height={504}
       compact={{ below: 760, width: 358, height: 551 }}
       initial={initial}
       poster={POSTER}
@@ -173,14 +173,14 @@ export function HeroDemo() {
       className="uh"
     >
       {(s, rect, layout) => {
-        const claude = spot("claude", s.claude, rect)
+        const agent = spot("agent", s.agent, rect)
         const maya = spot("maya", s.maya, rect)
         const toolbar = (
           <div className="uh-toolbar">
                   <span className="uh-pages">
                     <Roll>{s.pages}</Roll>
                   </span>
-                  <Facepile names={["Maya Okafor", "Claude"]} size={22} className="uh-pile" />
+                  <Facepile names={["Maya Okafor", "Agent"]} size={22} className="uh-pile" />
                 </div>
         )
         const doc = (
@@ -207,10 +207,10 @@ export function HeroDemo() {
                     <div className="uh-results-head" data-target="results-head">3&ensp;Results</div>
                     <Stream className="uh-p uh-stream" text={PARAGRAPH} count={s.words} />
                     <figure className="uh-figure" data-target="results-chart">
-                      <Chart data={NOISE} width={layout === "wide" ? 300 : 242} height={layout === "wide" ? 72 : 56} show={s.chart} />
                       <figcaption>
                         <b>Figure 2.</b> Comparisons per key as noise grows.
                       </figcaption>
+                      <Chart data={NOISE} width={layout === "wide" ? 300 : 242} height={layout === "wide" ? 72 : 56} show={s.chart} />
                     </figure>
                   </div>
                 </Collapse>
@@ -224,45 +224,59 @@ export function HeroDemo() {
         return (
           <>
             {layout === "wide" ? (
-              <Window title="Sorting under noise" className="uh-win" sidebar={<Outline section={s.section} />} sidebarWidth={176} toolbar={toolbar}>
-                {doc}
-              </Window>
+              // A plain sketched card, no desktop chrome: the outline, a slim bar, the paper
+              <div className="uh-win uh-card">
+                <aside className="uh-side">
+                  <Outline section={s.section} />
+                </aside>
+                <div className="uh-main">
+                  <div className="uh-bar">
+                    <span className="uh-bar-title">Sorting under noise</span>
+                    {toolbar}
+                  </div>
+                  {doc}
+                </div>
+              </div>
             ) : (
-              // On a phone the paper is shown as a page, portrait, without desktop chrome
-              <div className="uh-page">
+              // On a phone the paper is shown as a page, portrait
+              <div className="uh-page uh-card">
                 <div className="uh-page-head">{toolbar}</div>
                 {doc}
               </div>
             )}
 
             {layout === "wide" && (
-            <Window title="claude" toolbar={<span className="uh-term-path">~/papers</span>} className="uh-term">
-              <div className="uh-term-body">
-                <div className="uh-term-line">
-                  <span className="uh-term-sigil">›</span>
-                  <span className="uh-term-text">
-                    {s.typed}
-                    {!s.sent && <Caret />}
-                  </span>
+              <div className="uh-term uh-card">
+                <div className="uh-term-head">
+                  <span>agent</span>
+                  <span className="uh-term-path">~/papers</span>
                 </div>
-                <div className="uh-term-tool" data-on={s.sent || undefined}>
-                  <Check on={s.tool === "done"} pending={s.tool === "pending"} size={14} />
-                  <span>
-                    underleaf_apply <span className="uh-term-dim">insertMarkdown</span>
-                  </span>
-                </div>
-                <div className="uh-term-result" data-on={s.tool === "done" || undefined}>
-                  + 3 blocks · 1 figure · check passed
+                <div className="uh-term-body">
+                  <div className="uh-term-line">
+                    <span className="uh-term-sigil">›</span>
+                    <span className="uh-term-text">
+                      {s.typed}
+                      {!s.sent && <Caret />}
+                    </span>
+                  </div>
+                  <div className="uh-term-tool" data-on={s.sent || undefined}>
+                    <Check on={s.tool === "done"} pending={s.tool === "pending"} size={14} />
+                    <span>
+                      underleaf_apply <span className="uh-term-dim">insertMarkdown</span>
+                    </span>
+                  </div>
+                  <div className="uh-term-result" data-on={s.tool === "done" || undefined}>
+                    + 3 blocks · 1 figure · check passed
+                  </div>
                 </div>
               </div>
-            </Window>
             )}
 
             <div className="uh-toast">
               <Toast show={s.restored}>Restored version from 2:14 pm</Toast>
             </div>
 
-            <Peer name="Claude" color={PEOPLE.claude} at={claude} hidden={s.peersHidden} />
+            <Peer name="Agent" color={PEOPLE.agent} at={agent} hidden={s.peersHidden} />
             <Peer name="Maya" color={PEOPLE.maya} at={maya} hidden={s.peersHidden} slow />
           </>
         )
