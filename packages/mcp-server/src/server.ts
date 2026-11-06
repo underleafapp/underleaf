@@ -5,12 +5,18 @@ import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { registerUnderleafTools } from "./tools"
 import { closeFileSessions } from "./tools/documents"
 import { createPreviewWriter } from "@underleaf/runtime-node/render/preview-writer"
+import { startLivePreviewServer, type LivePreviewServer } from "@underleaf/runtime-node/render/preview-server"
 
 export interface RunMcpServerOptions {
   projectRoot: string
   stateDirectory?: string
   /** Re-render `<name>.pdf` beside a local document after each write (default on). */
   autoPreview?: boolean
+  /**
+   * Serve the auto-preview as a live page on localhost and return its URL in
+   * write results (default on with autoPreview). A port number pins the port.
+   */
+  livePreview?: boolean | { port: number }
   runtime?: UnderleafAgentRuntime & { close?: () => Promise<void> }
   createRuntime?: (options: { projectRoot: string; stateDirectory?: string; source: "mcp" }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
   signal?: AbortSignal
@@ -30,11 +36,13 @@ export async function createUnderleafMcpServer(options: RunMcpServerOptions): Pr
   })
   const server = new McpServer({ name: "underleaf", version: "0.1.0" }, { maxToolInputElements: 50_000 })
   const previews = options.autoPreview === false ? undefined : createPreviewWriter(runtime)
-  const toolRuntime = previews ? withAutoPreview(runtime, previews) : runtime
+  const live = previews && options.livePreview !== false ? lazyLivePreview(previews, typeof options.livePreview === "object" ? options.livePreview.port : undefined) : undefined
+  const toolRuntime = previews ? withAutoPreview(runtime, previews, live) : runtime
   try {
     registerUnderleafTools(server, toolRuntime, options.projectRoot)
   } catch (error) {
     previews?.close()
+    await live?.close()
     await server.close().catch(() => undefined)
     await runtime.close?.().catch(() => undefined)
     throw error
@@ -45,7 +53,7 @@ export async function createUnderleafMcpServer(options: RunMcpServerOptions): Pr
     server,
     close() {
       previews?.close()
-      if (!closing) closing = closeResources(server, runtime)
+      if (!closing) closing = Promise.all([closeResources(server, runtime), live?.close()]).then(() => undefined)
       return closing
     },
   }
@@ -106,7 +114,11 @@ async function closeResources(
  * and the result says where. A failed render is reported on the next write
  * and never fails the write itself.
  */
-function withAutoPreview<T extends UnderleafAgentRuntime>(runtime: T, previews: ReturnType<typeof createPreviewWriter>): T {
+function withAutoPreview<T extends UnderleafAgentRuntime>(
+  runtime: T,
+  previews: ReturnType<typeof createPreviewWriter>,
+  live?: ReturnType<typeof lazyLivePreview>,
+): T {
   return {
     ...runtime,
     operations: {
@@ -114,9 +126,36 @@ function withAutoPreview<T extends UnderleafAgentRuntime>(runtime: T, previews: 
       async apply(envelope, actor, signal) {
         const result = await runtime.operations.apply(envelope, actor, signal)
         if (!result.ok || !result.applied || result.target.kind !== "local") return result
+        const url = await live?.track(result.target.path)
         const preview = previews.schedule(result.target.path)
-        return { ...result, preview: { path: preview.path, ...(preview.error ? { lastError: preview.error } : {}) } }
+        return { ...result, preview: { path: preview.path, ...(url ? { url } : {}), ...(preview.error ? { lastError: preview.error } : {}) } }
       },
+    },
+  }
+}
+
+/**
+ * Start the localhost preview on the first local write, not at launch, so an
+ * MCP server that never touches a local file never opens a port. A failure to
+ * start is remembered and the write results simply carry no URL.
+ */
+function lazyLivePreview(previews: ReturnType<typeof createPreviewWriter>, port?: number) {
+  let starting: Promise<LivePreviewServer | undefined> | undefined
+  let closed = false
+  return {
+    async track(documentPath: string): Promise<string | undefined> {
+      if (closed) return undefined
+      starting ??= startLivePreviewServer({ previews, ...(port === undefined ? {} : { port }) }).catch((error: unknown) => {
+        process.stderr.write(`Underleaf live preview unavailable: ${error instanceof Error ? error.message : String(error)}\n`)
+        return undefined
+      })
+      const server = await starting
+      return server?.track(documentPath)
+    },
+    async close(): Promise<void> {
+      closed = true
+      const server = await starting
+      await server?.close()
     },
   }
 }

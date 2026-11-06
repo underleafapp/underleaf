@@ -30,7 +30,9 @@ const OPTION_DETAILS: Readonly<Record<string, string>> = {
   check: "Report whether Underleaf is registered without changing anything.",
   "no-skill": "Register the MCP server without installing the Underleaf skill.",
   force: "Explicit acknowledgement for permanent document deletion.",
-  watch: "Keep running and re-render the local PDF every time the file changes (default output: <name>.pdf beside it).",
+  watch: "render: keep running and re-render the local PDF every time the file changes (default output: <name>.pdf beside it). preview: serve a live preview on localhost that updates every time the file changes.",
+  port: "Port for 'preview --watch' (default 4729, or a free port if it is taken).",
+  "no-launch": "Print the URL without opening a browser.",
   "local-target": "The local file to copy, as file:<path>.",
   "cloud-target": "The cloud document to copy, as cloud:<profile>/<id>.",
 }
@@ -43,6 +45,7 @@ const EXAMPLES: Readonly<Record<string, readonly string[]>> = {
   "bibliography import": ['underleaf bibliography import --root ./project --target "file:report.underleaf" --bibtex refs.bib --file-digest <observed-fileDigest> --operation-id <unique-id> --json'],
   check: ['underleaf check --root ./project --target "file:report.underleaf" --json'],
   render: ['underleaf render --root ./project --target "file:report.underleaf" --format pdf --out report.pdf --json', 'underleaf render --root ./project --target "file:report.underleaf" --watch'],
+  preview: ['underleaf preview --root ./project --target "file:report.underleaf" --pages 1 --out page-1.png', 'underleaf preview --root ./project --target "file:report.underleaf" --watch'],
   open: ['underleaf open --root ./project --target "file:report.underleaf"', 'underleaf open --target cloud:default/<document-id>'],
   push: ['underleaf push --root ./project --local-target "file:report.underleaf" --profile default --json'],
   pull: ['underleaf pull --root ./project --cloud-target cloud:default/<document-id> --out report.underleaf --json'],

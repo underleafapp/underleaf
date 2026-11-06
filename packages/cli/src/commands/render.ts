@@ -1,7 +1,9 @@
 import path from "node:path"
 import { watch } from "node:fs"
 import { z } from "zod"
+import { spawn } from "node:child_process"
 import { createPreviewWriter, previewPathFor } from "@underleaf/runtime-node/render/preview-writer"
+import { startLivePreviewServer } from "@underleaf/runtime-node/render/preview-server"
 import type { RenderFormat } from "@underleaf/application-core/render"
 import type { CliCommandHandler } from "../context"
 import { CliInputError, flagBoolean, flagValue, numericFlag, requiredFlag } from "../arguments"
@@ -14,7 +16,9 @@ export const renderCommands: Readonly<Record<string, CliCommandHandler>> = {
   render: async ({ runtime, args, signal, io }) => flagBoolean(args, "watch")
     ? watchRender(runtime, args, signal, io.writeStderr.bind(io))
     : startRender(runtime, args, signal, io.writeStderr.bind(io), "pdf"),
-  preview: async ({ runtime, args, signal, io }) => startRender(runtime, args, signal, io.writeStderr.bind(io), "png"),
+  preview: async ({ runtime, args, signal, io }) => flagBoolean(args, "watch")
+    ? livePreview(runtime, args, signal, io)
+    : startRender(runtime, args, signal, io.writeStderr.bind(io), "png"),
   "jobs status": async ({ runtime, args, signal }) => runtime.jobs.status({ jobId: requiredFlag(args, "job-id") }, signal),
   "jobs cancel": async ({ runtime, args, signal }) => runtime.jobs.cancel({ jobId: requiredFlag(args, "job-id") }, signal),
   "jobs artifact": async ({ runtime, args, signal }) => {
@@ -108,6 +112,75 @@ async function watchRender(
     process.off("SIGTERM", stop)
   }
   return { target, output: outputPath, watching: false }
+}
+
+/**
+ * Serve a live preview on localhost: the rendered pages update in the browser
+ * every time the file changes, for watching an agent build a document without
+ * opening the editor. Also keeps `<name>.pdf` beside the file up to date.
+ */
+async function livePreview(
+  runtime: Parameters<CliCommandHandler>[0]["runtime"],
+  args: Parameters<CliCommandHandler>[0]["args"],
+  signal: AbortSignal | undefined,
+  io: Parameters<CliCommandHandler>[0]["io"],
+) {
+  const target = parseDocumentTarget(args)
+  if (target.kind !== "local") throw new CliInputError("'preview --watch' needs a local file target.")
+  const requestedPort = flagValue(args, "port")
+  const port = requestedPort === undefined ? undefined : numericFlag(args, "port", 0, { min: 0, max: 65535 })
+  const previews = createPreviewWriter(runtime, { debounceMs: 300 })
+  let server
+  try {
+    server = await startLivePreviewServer({ previews, ...(port === undefined ? {} : { port, strictPort: true }) })
+  } catch (error) {
+    previews.close()
+    throw new CliInputError(`Could not start the live preview on port ${port}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  const url = server.track(target.path)
+  io.writeStderr(`Live preview of ${target.path} at ${url}\nIt updates every time the file changes. Press Ctrl+C to stop.\n`)
+  if (io.isTTY && !flagBoolean(args, "no-launch")) void openInBrowser(url).catch(() => undefined)
+  const report = (state: { error?: string }) => { if (state.error) io.writeStderr(`Render failed: ${state.error}\n`) }
+  void previews.renderNow(target.path).then(report)
+  let finish!: () => void
+  const stopped = new Promise<void>((resolve) => { finish = resolve })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const watcher = watch(path.dirname(target.path), (_event, name) => {
+    if (name && name.toString() !== path.basename(target.path)) return
+    clearTimeout(timer)
+    timer = setTimeout(() => { void previews.renderNow(target.path).then(report) }, 300)
+  })
+  const stop = () => finish()
+  process.once("SIGINT", stop)
+  process.once("SIGTERM", stop)
+  signal?.addEventListener("abort", stop, { once: true })
+  try {
+    await stopped
+  } finally {
+    clearTimeout(timer)
+    watcher.close()
+    previews.close()
+    await server.close()
+    process.off("SIGINT", stop)
+    process.off("SIGTERM", stop)
+  }
+  return { target, url, watching: false }
+}
+
+function openInBrowser(location: string): Promise<void> {
+  const [command, commandArgs] = process.platform === "darwin"
+    ? ["open", [location]]
+    : process.platform === "win32"
+      ? ["explorer.exe", [location]]
+      : ["xdg-open", [location]]
+  return new Promise((resolve, reject) => {
+    const child = spawn(command as string, commandArgs as string[], { detached: true, stdio: "ignore", windowsHide: true })
+    child.once("error", reject)
+    child.once("spawn", () => {
+      child.unref()
+      resolve()
+    })
+  })
 }
 
 function parsePages(value: string | undefined): readonly number[] | undefined {
