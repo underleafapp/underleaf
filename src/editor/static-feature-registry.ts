@@ -19,6 +19,7 @@ import { BaseToggleKit } from "@/components/editor/plugins/toggle-base-kit"
 import { BasePageBreakKit } from "@/components/editor/plugins/page-break-base-kit"
 import { BaseReferencesKit } from "@/editor/features/references/static"
 import { BaseTheoremKit } from "@/editor/features/theorem/static"
+import { BaseEntryKit } from "@/editor/features/entry/static"
 
 import { STATIC_CUSTOM_NODE_REGISTRY } from "./document/static-node-registry"
 import {
@@ -54,6 +55,7 @@ const staticFeatureBindings: SurfaceFeaturePluginBindings = {
   footnote: BaseFootnoteKit,
   references: BaseReferencesKit,
   theorem: BaseTheoremKit,
+  entry: BaseEntryKit,
 }
 
 /** Static feature registrations in descriptor-defined order. */

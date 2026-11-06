@@ -1,4 +1,5 @@
 import { BARCHART_NODE_DATA_SCHEMA, MERMAID_NODE_DATA_SCHEMA } from "@underleaf/document-core/schema"
+import { ENTRY_NODE_DATA_SCHEMA } from "@underleaf/document-core/entry"
 import { DRAWING_SHAPES_SCHEMA, drawingShapeIssues, isShapeStroke, withCompiledShapes } from "@underleaf/document-core/drawing-shapes"
 import type { CapturedFence } from "./underleaf-md-preprocess"
 import { WRITABLE_ID, isRecord, type Json } from "./underleaf-md-shared"
@@ -7,11 +8,12 @@ import { WRITABLE_ID, isRecord, type Json } from "./underleaf-md-shared"
  * Readable fences for the visual blocks agents edit most: ```chart and
  * ```drawing hold the block's fields as JSON (a drawing as its shapes, never
  * its stroke points), and ```mermaid holds the diagram source. The compact
- * codec still verifies every block round trips; one that does not (a drawing
+ * codec still verifies every block round trips; ```entry holds a record
+ * block's fields as JSON, with "kind" first; one that does not (a drawing
  * with hand-drawn ink, say) falls back to an `underleaf` fence.
  */
 
-export type VisualFenceKind = "chart" | "drawing" | "mermaid"
+export type VisualFenceKind = "chart" | "drawing" | "mermaid" | "entry"
 
 interface Diagnostic { code: string; severity: "error" | "warning" | "info"; message: string }
 
@@ -54,6 +56,10 @@ export function visualBlockMarkdown(node: Json, id: string): string | null {
       // Only a drawing made entirely of shapes has a faithful shape spelling.
       if (!Array.isArray(node.shapes) || !Array.isArray(node.strokes) || !node.strokes.every(isShapeStroke)) return null
       return fence("drawing", id, prettyFields(fieldsOf(node, ["strokes"])))
+    }
+    case "entry": {
+      const { kind, ...rest } = fieldsOf(node)
+      return fence("entry", id, prettyFields({ kind, ...rest }))
     }
     case "mermaid": {
       if (typeof node.source !== "string") return null
@@ -100,7 +106,7 @@ function lenientFields(kind: "chart" | "drawing", body: Json): { fields: Json; i
 export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence): { node: Json; id?: string; diagnostics: Diagnostic[] } {
   let id = ID_IN_INFO.exec(captured.info)?.[1]
   const withId = (node: Json) => ({ node: { ...node, children: [{ text: "" }] }, ...(id === undefined ? {} : { id }), diagnostics: [] as Diagnostic[] })
-  const reject = (message: string) => ({ node: codeFallback(captured, kind === "chart" ? "json" : kind === "drawing" ? "json" : "mermaid"), diagnostics: [{ code: "markdown-fence-invalid", severity: "error" as const, message }] })
+  const reject = (message: string) => ({ node: codeFallback(captured, kind === "mermaid" ? "mermaid" : "json"), diagnostics: [{ code: "markdown-fence-invalid", severity: "error" as const, message }] })
 
   if (kind === "mermaid") {
     const node: Json = { type: "mermaid", ...parseAttributes(captured.info), source: captured.body }
@@ -123,6 +129,19 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
       return reject("The drawing fence holds shapes, not strokes or node structure; it was kept as a code block.")
     }
     return withId(withCompiledShapes({ type: "drawing", ...fields, strokes: [] }))
+  }
+  if (kind === "entry") {
+    if (!isRecord(body)) return reject("The entry fence must hold one JSON object of fields with a \"kind\"; it was kept as a code block.")
+    const fields: Json = { ...body }
+    if (fields.type === "entry") delete fields.type
+    if (Array.isArray(fields.children) && isEmptyVoidChildren({ children: fields.children })) delete fields.children
+    if (typeof fields.id === "string" && WRITABLE_ID.test(fields.id)) { id ??= fields.id; delete fields.id }
+    if (Object.keys(fields).some((key) => STRUCTURAL.has(key))) return reject("The entry fence holds entry fields only (no id, type or children); put the ID in the fence info as {#id}.")
+    const node: Json = { type: "entry", ...fields }
+    const parsed = ENTRY_NODE_DATA_SCHEMA.safeParse(node)
+    return parsed.success
+      ? withId(node)
+      : reject(`The entry fence is invalid: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}; it was kept as a code block.`.replace(/\s+;/, ";"))
   }
   if (!isRecord(body)) return reject("The chart fence must hold one JSON object of chart fields; it was kept as a code block.")
   const lenient = lenientFields("chart", body)

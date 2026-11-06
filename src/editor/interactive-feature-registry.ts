@@ -16,6 +16,7 @@ import { FontKit } from "@/components/editor/plugins/font-kit"
 import { FootnoteKit } from "@/components/editor/plugins/footnote-kit"
 import { ReferencesKit } from "@/editor/features/references/interactive"
 import { TheoremKit } from "@/editor/features/theorem/interactive"
+import { EntryKit } from "@/editor/features/entry/interactive"
 import { IndentKit } from "@/components/editor/plugins/indent-kit"
 import { LineHeightKit } from "@/components/editor/plugins/line-height-kit"
 import { LinkKit } from "@/components/editor/plugins/link-kit"
@@ -69,6 +70,7 @@ const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   footnote: FootnoteKit,
   references: ReferencesKit,
   theorem: TheoremKit,
+  entry: EntryKit,
   "floating-toolbar": FloatingToolbarKit,
 }
 

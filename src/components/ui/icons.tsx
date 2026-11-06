@@ -102,6 +102,11 @@ export {
   LinkBreak as Unlink,
   Warning,
   XIcon,
+  BriefcaseIcon,
+  ExamIcon,
+  IdentificationCardIcon,
+  PencilSimpleIcon,
+  RocketLaunchIcon,
 } from "@phosphor-icons/react"
 
 export type { IconProps } from "@phosphor-icons/react"

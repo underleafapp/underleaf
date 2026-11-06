@@ -30,10 +30,16 @@ import {
   SuperscriptIcon,
   Table,
   TableOfContentsIcon,
+  BriefcaseIcon,
+  ExamIcon,
+  GraduationCap,
+  IdentificationCardIcon,
+  RocketLaunchIcon,
 } from "@/components/ui/icons";
 import { type TComboboxInputElement, KEYS } from 'platejs';
 import { PlateElement } from 'platejs/react';
 import { THEOREM_KINDS, THEOREM_NAMES } from '@underleaf/document-core/theorem';
+import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, type EntryKind } from '@underleaf/document-core/entry';
 
 import {
   insertBlock,
@@ -57,6 +63,22 @@ type SlashItemSet = {
     focusEditor?: boolean;
     onSelect: (editor: PlateEditor, value: string) => void;
   }[];
+};
+
+const ENTRY_SLASH_ICONS: Record<EntryKind, React.ReactNode> = {
+  experience: <BriefcaseIcon className="size-4" />,
+  education: <GraduationCap className="size-4" />,
+  project: <RocketLaunchIcon className="size-4" />,
+  contact: <IdentificationCardIcon className="size-4" />,
+  problem: <ExamIcon className="size-4" />,
+};
+
+const ENTRY_SLASH_KEYWORDS: Record<EntryKind, string[]> = {
+  experience: ['experience', 'job', 'work', 'resume', 'cv', 'position', 'role'],
+  education: ['education', 'degree', 'school', 'university', 'resume', 'cv'],
+  project: ['project', 'portfolio', 'resume', 'cv'],
+  contact: ['contact', 'header', 'name', 'email', 'resume', 'cv'],
+  problem: ['problem', 'exercise', 'question', 'solution', 'homework', 'assignment'],
 };
 
 const itemSets: SlashItemSet[] = [
@@ -188,6 +210,17 @@ const itemSets: SlashItemSet[] = [
     ].map((item) => ({
       ...item,
       onSelect: (editor, value) => {
+        insertBlock(editor, value, { upsert: true });
+      },
+    })),
+  },
+  {
+    items: ENTRY_KINDS.map((kind) => ({
+      icon: ENTRY_SLASH_ICONS[kind],
+      keywords: ENTRY_SLASH_KEYWORDS[kind],
+      label: ENTRY_KIND_DEFINITIONS[kind].name,
+      value: `entry:${kind}`,
+      onSelect: (editor: PlateEditor, value: string) => {
         insertBlock(editor, value, { upsert: true });
       },
     })),
