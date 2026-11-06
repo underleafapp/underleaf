@@ -101,7 +101,7 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
     "history restore": ["target", "profile", "snapshot-id", "version", "operation-id", "expect-revision", "expect-version", "file-digest"],
     pull: ["cloud-target", "profile", "out", "overwrite"],
     push: ["local-target", "profile", "operation-id"],
-    "mcp serve": ["state-directory"],
+    "mcp serve": ["state-directory", "tools"],
   }).map(([command, specific]) => [command, [...GLOBAL_FLAGS, ...specific]]),
 )
 

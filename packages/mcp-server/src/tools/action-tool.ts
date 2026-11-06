@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { z } from "zod"
-import { registerMcpTool, type McpToolContext } from "./common"
+import { isMcpToolOffered, registerMcpTool, type McpToolContext } from "./common"
 
 /**
  * Consolidated tools expose one `action` discriminator. The advertised schema is a compact,
@@ -163,6 +163,7 @@ export function registerActionTool(
   allActions: Readonly<Record<string, ActionDefinition>>,
   options: ActionToolOptions & { split?: boolean } = {},
 ): void {
+  if (!isMcpToolOffered(server, name)) return
   let actions = allActions
   if (options.split !== false) {
     const prefix = options.readPrefix ?? name.replace(/^underleaf_/, "")

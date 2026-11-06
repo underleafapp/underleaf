@@ -42,7 +42,7 @@ const FENCE_OPENER = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/
 const CAPTURED_LANGUAGE = /^(underleaf|bibtex|chart|drawing|mermaid)(?=\s|$|\{)\s*(.*)$/i
 const FENCE_INFO_ID = new RegExp(`\\{#(${ID})\\}`)
 /** Pandoc writes attributes inside the braces: `{#fig-a caption="X" width="60%"}`. */
-const PANDOC_INFO_ATTRIBUTES = new RegExp(`\\{#(${ID})[ \\t]+([^{}]*)\\}`)
+export const PANDOC_INFO_ATTRIBUTES = new RegExp(`\\{#(${ID})[ \\t]+([^{}]*)\\}`)
 /** `\\quad {#eq-id}` or `{#eq-id}` written inside one-line display math, before the closing `$$`. */
 const MATH_INNER_ID = new RegExp(`(?:\\\\(?:quad|qquad)[ \\t]*)?\\{#(${ID})\\}[ \\t]*$`)
 

@@ -21,6 +21,22 @@ export function actorForMcp(runtime: UnderleafAgentRuntime): OperationActor {
   return { ...runtime.actor, source: "mcp" }
 }
 
+/** Tools a server offers when started with `--tools core`: write, read, render and roll back documents. */
+export const CORE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "underleaf_document", "underleaf_apply", "underleaf_read", "underleaf_render", "underleaf_history", "underleaf_describe",
+])
+const toolAllowLists = new WeakMap<McpServer, ReadonlySet<string>>()
+
+/** Offer only these tools (and their read actions) on this server; every other registration is skipped. */
+export function limitMcpTools(server: McpServer, names: ReadonlySet<string>): void {
+  toolAllowLists.set(server, names)
+}
+
+/** False when the server was limited to a tool set that leaves this tool out. */
+export function isMcpToolOffered(server: McpServer, name: string): boolean {
+  return toolAllowLists.get(server)?.has(name) ?? true
+}
+
 export function getRegisteredMcpToolNames(server: McpServer): ReadonlySet<string> {
   return new Set(registeredToolNames.get(server))
 }
@@ -35,7 +51,8 @@ export function registerMcpTool<Schema extends z.ZodType>(
   annotations?: ToolAnnotations,
   advertisedSchema?: z.ZodType,
   inputHint?: (input: unknown) => string | undefined,
-): ReturnType<McpServer["registerTool"]> {
+): ReturnType<McpServer["registerTool"]> | undefined {
+  if (!isMcpToolOffered(server, name)) return undefined
   const callback = async (input: unknown, extra: RequestHandlerExtra<ServerRequest, ServerNotification>): Promise<CallToolResult> => {
     try {
       const parsed = inputSchema.safeParse(input)

@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { createNodeRuntime } from "@underleaf/runtime-node/runtime"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
-import { registerUnderleafTools } from "./tools"
+import { registerUnderleafTools, type McpToolSet } from "./tools"
 import { closeFileSessions } from "./tools/documents"
 import { createPreviewWriter } from "@underleaf/runtime-node/render/preview-writer"
 import { createLivePreviewHandler, LIVE_PREVIEW_MOUNT_PREFIX, mountLivePreview, startLivePreviewServer, type LivePreviewHandler, type LivePreviewServer } from "@underleaf/runtime-node/render/preview-server"
@@ -20,6 +20,8 @@ export interface RunMcpServerOptions {
    * write results (default on with autoPreview). A port number pins the port.
    */
   livePreview?: boolean | { port: number }
+  /** `core` offers only the tools for writing documents; default all. */
+  tools?: McpToolSet
   runtime?: UnderleafAgentRuntime & { close?: () => Promise<void> }
   createRuntime?: (options: { projectRoot: string; stateDirectory?: string; source: "mcp"; editorMounts?: readonly LocalEditorMount[] }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
   signal?: AbortSignal
@@ -46,7 +48,7 @@ export async function createUnderleafMcpServer(options: RunMcpServerOptions): Pr
   const live = previews && previewHandler ? lazyLivePreview(previews, previewHandler, typeof options.livePreview === "object" ? options.livePreview.port : undefined) : undefined
   const toolRuntime = previews ? withAutoPreview(runtime, previews, live, previewHandler) : runtime
   try {
-    registerUnderleafTools(server, toolRuntime, options.projectRoot)
+    registerUnderleafTools(server, toolRuntime, options.projectRoot, options.tools)
   } catch (error) {
     previews?.close()
     previewHandler?.close()

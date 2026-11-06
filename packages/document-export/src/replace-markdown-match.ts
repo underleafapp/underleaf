@@ -1,3 +1,4 @@
+import { PANDOC_INFO_ATTRIBUTES } from "./underleaf-md-preprocess"
 /**
  * Find text in the compact Markdown the way an agent remembers it, not byte for byte.
  *
@@ -44,6 +45,8 @@ function pattern(find: string): RegExp {
 /** Matches of `find` in `source`, in original coordinates, with the IDs skipped inside each. */
 export function findInMarkdown(source: string, find: string): MarkdownMatch[] {
   if (!find.trim()) return []
+  // Agents search for the pandoc form they wrote (`{#fig-a caption="x"}`); the document prints `{#fig-a} caption="x"`.
+  find = find.replace(new RegExp(PANDOC_INFO_ATTRIBUTES.source, "g"), (_all, id: string, rest: string) => `{#${id}} ${rest.trim()}`)
   const keepIds = find.includes("{#")
   // Strip ID annotations, remembering where each stripped character came from.
   let stripped = ""
