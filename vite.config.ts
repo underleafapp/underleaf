@@ -45,9 +45,11 @@ export default defineConfig({
     bundleStatsPlugin(),
   ],
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
+    alias: [
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
+      // pagedjs exports no dist/ subpaths; the print preview injects this bundle into its frame.
+      { find: /^pagedjs-browser-bundle(\?.*)?$/, replacement: `${path.resolve(__dirname, "./node_modules/pagedjs/dist/paged.min.js")}$1` },
+    ],
   },
   server: {
     proxy: {

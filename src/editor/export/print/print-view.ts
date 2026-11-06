@@ -45,10 +45,11 @@ function fontFamiliesIn(value: unknown, families: Set<string>): void {
 }
 
 /** `@font-face` rules pointing at the bundled files, for the families the document uses. */
-export function printFontCss(value: unknown, publishing?: Partial<PublishingSettings>): string {
+export function printFontCss(value: unknown, publishing?: Partial<PublishingSettings>, origin = typeof location === "undefined" ? "" : location.origin): string {
+  // Absolute URLs: Paged.js resolves stylesheet URLs against the frame's about:srcdoc address.
   const families = new Set([resolveFontFamily(publishing?.fontFamily) ?? DEFAULT_FONT_FAMILY, "JetBrains Mono"])
   fontFamiliesIn(value, families)
-  const rules = [`@import url("/fonts/katex/katex.min.css");`, `@font-face{font-family:"Latin Modern Math";src:url("/fonts/latinmodern-math.otf")}`]
+  const rules = [`@import url("${origin}/fonts/katex/katex.min.css");`, `@font-face{font-family:"Latin Modern Math";src:url("${origin}/fonts/latinmodern-math.otf")}`]
   for (const family of families) {
     const files = FONT_CATALOG.find((item) => item.family === family)?.files ?? (family === DEFAULT_FONT_FAMILY ? LATIN_MODERN : undefined)
     if (!files) continue
@@ -56,7 +57,7 @@ export function printFontCss(value: unknown, publishing?: Partial<PublishingSett
       if (typeof path !== "string") continue
       const weight = face === "bold" || face === "boldItalic" ? 700 : 400
       const style = face === "italic" || face === "boldItalic" ? "italic" : "normal"
-      rules.push(`@font-face{font-family:"${family}";font-weight:${weight};font-style:${style};src:url("${path}")}`)
+      rules.push(`@font-face{font-family:"${family}";font-weight:${weight};font-style:${style};src:url("${origin}${path}")}`)
     }
   }
   return rules.join("\n")
@@ -82,17 +83,31 @@ function withMedia(value: unknown, urls: ReadonlyMap<string, string>): unknown {
   return Array.isArray(children) ? { ...node, children } : node
 }
 
-/** Shows unpaginated print HTML as sheets of paper on screen; printing ignores it. */
+/**
+ * Screen-only chrome: Paged.js pages as sheets on a gray desk, or, when the
+ * paginator is unavailable, the whole document as one sheet. Printing ignores it.
+ * (Paged.js splits selectors on commas, so no selector lists here.)
+ */
 export function screenSheetCss(widthMm: number, marginMm: number): string {
   return `
 @media screen {
-  html { background: #eeeef0; padding: 14px; }
-  body { box-sizing: border-box; width: ${widthMm}mm; min-height: 100vh; margin: 0 auto; padding: ${marginMm}mm; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
-  .ul-cover { min-height: auto; padding-bottom: ${marginMm}mm; border-bottom: 1px dashed #d4d4d8; margin-bottom: ${marginMm}mm; }
-  [aria-label="Page break"] { border-top: 1px dashed #d4d4d8; margin: 1.5em -${marginMm}mm; }
+  html { background: #eeeef0; }
+  body { margin: 0; padding: 14px; }
+  body:not(:has(.pagedjs_pages)) { box-sizing: border-box; width: ${widthMm}mm; min-height: 100vh; margin: 14px auto; padding: ${marginMm}mm; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .pagedjs_pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .pagedjs_page { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
   [data-block-id] { cursor: pointer; }
 }`
 }
+
+/** Added to the frame after Paged.js runs (it drops @media screen rules from the stylesheets it processes). */
+export const PAGED_DESK_CSS = `
+html { background: #eeeef0 !important; }
+body { margin: 0; padding: 14px 0; }
+.pagedjs_pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.pagedjs_page { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
+[data-block-id] { cursor: pointer; }
+`
 
 export async function buildPrintView(value: Value, options: PrintViewOptions, signal?: AbortSignal): Promise<PrintView> {
   const content = stripTransientEditorNodes(value) as Value

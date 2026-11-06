@@ -5,7 +5,7 @@ import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 import { MagnifyingGlassMinusIcon, MagnifyingGlassPlusIcon, PrinterIcon, SpinnerGapIcon, WarningCircleIcon } from "@phosphor-icons/react"
 import { useDocumentStore } from "@/editor/document/store"
-import { buildPrintView } from "@/editor/export/print/print-view"
+import { buildPrintView, PAGED_DESK_CSS } from "@/editor/export/print/print-view"
 import { CompileError, type TypstDiagnostic } from "@/lib/compile-errors"
 import { PreviewDiagnostics, showEditorBlock } from "@/components/preview-diagnostics"
 import { hasUploadingImages, useUploadStore } from "@/lib/upload-store"
@@ -33,7 +33,8 @@ export function PrintLivePreview({ editor, className, sidebarSurface = false, ac
   const variables = useDocumentStore((s) => s.variables)
   const globalRevision = useDocumentStore((s) => s.globalRevision)
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads))
-  const [html, setHtml] = React.useState<string | null>(null)
+  const [ready, setReady] = React.useState(false)
+  const [visible, setVisible] = React.useState(0)
   const [errorText, setErrorText] = React.useState<string | null>(null)
   const [diagnostics, setDiagnostics] = React.useState<TypstDiagnostic[]>([])
   /** null fits the sheet to the pane's width. */
@@ -41,72 +42,106 @@ export function PrintLivePreview({ editor, className, sidebarSurface = false, ac
   const [fitZoom, setFitZoom] = React.useState(0.6)
   const [sheetPx, setSheetPx] = React.useState(794)
   const zoom = zoomSetting ?? fitZoom
-  const frameRef = React.useRef<HTMLIFrameElement>(null)
+  // Two frames: the next version paginates in the hidden one, then they swap, so edits never flash a blank pane.
+  const frameRefs = [React.useRef<HTMLIFrameElement>(null), React.useRef<HTMLIFrameElement>(null)]
+  const visibleRef = React.useRef(0)
   const scrollRef = React.useRef(0)
   const firstBuildRef = React.useRef(true)
+  const zoomRef = React.useRef(zoom)
+  zoomRef.current = zoom
+
+  const prepareFrame = React.useCallback((frame: HTMLIFrameElement) => {
+    const doc = frame.contentDocument
+    if (!doc) return
+    doc.documentElement.style.zoom = String(zoomRef.current)
+    doc.addEventListener("click", (event) => {
+      // Nothing in the preview navigates; a click on a block selects it in the editor.
+      event.preventDefault()
+      let block = (event.target as Element | null)?.closest?.("[data-block-id]") as HTMLElement | null
+      while (block?.parentElement?.closest("[data-block-id]")) block = block.parentElement.closest("[data-block-id]") as HTMLElement
+      const id = block?.dataset.blockId
+      if (id) showEditorBlock(editor, id, onShowEditor)
+    })
+    frame.contentWindow?.addEventListener("scroll", () => {
+      if (frame === frameRefs[visibleRef.current].current) scrollRef.current = frame.contentWindow?.scrollY ?? 0
+    }, { passive: true })
+  // frameRefs holds stable ref objects.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, onShowEditor])
 
   React.useEffect(() => {
     if (!active) return
     const controller = new AbortController()
-    const delay = firstBuildRef.current ? 0 : 400
+    const delay = firstBuildRef.current ? 0 : 500
     const timer = window.setTimeout(() => {
       firstBuildRef.current = false
-      void buildPrintView(editor.children as Value, { title, publishing, variables }, controller.signal).then((view) => {
-        if (controller.signal.aborted) return
-        scrollRef.current = frameRef.current?.contentWindow?.scrollY ?? scrollRef.current
-        setErrorText(null)
-        setDiagnostics(view.diagnostics)
-        setSheetPx(view.sheetWidthPx)
-        setHtml(view.html)
-      }).catch((error: unknown) => {
-        if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return
-        setErrorText(error instanceof CompileError ? error.details || error.message : "The preview could not be built. Please try again.")
-        setDiagnostics(error instanceof CompileError ? error.diagnostics : [])
-      })
+      void (async () => {
+        try {
+          const view = await buildPrintView(editor.children as Value, { title, publishing, variables }, controller.signal)
+          const target = 1 - visibleRef.current
+          const frame = frameRefs[target].current
+          if (controller.signal.aborted || !frame) return
+          try {
+            const [{ paginateFrame }, bundle] = await Promise.all([
+              import("@underleaf/document-export/print/paginate-pass"),
+              import("pagedjs-browser-bundle?raw").then((module) => module.default),
+            ])
+            await paginateFrame(frame, view.html, bundle)
+            const desk = frame.contentDocument?.createElement("style")
+            if (desk) {
+              desk.media = "screen"
+              desk.textContent = PAGED_DESK_CSS
+              frame.contentDocument?.head.append(desk)
+            }
+          } catch (error) {
+            if (controller.signal.aborted) return
+            // Without the paginator the frame still shows the document as one long sheet.
+            console.warn("[print-preview] pagination failed", error)
+            await new Promise<void>((resolve) => { frame.addEventListener("load", () => resolve(), { once: true }); frame.srcdoc = view.html })
+          }
+          if (controller.signal.aborted) return
+          prepareFrame(frame)
+          frame.contentWindow?.scrollTo(0, scrollRef.current)
+          visibleRef.current = target
+          setVisible(target)
+          setReady(true)
+          setErrorText(null)
+          setDiagnostics(view.diagnostics)
+          setSheetPx(view.sheetWidthPx)
+        } catch (error) {
+          if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return
+          setErrorText(error instanceof CompileError ? error.details || error.message : "The preview could not be built. Please try again.")
+          setDiagnostics(error instanceof CompileError ? error.diagnostics : [])
+        }
+      })()
     }, delay)
     return () => {
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [active, editor, globalRevision, title, publishing, variables, isUploadingImages])
-
-  const applyFrameState = React.useCallback(() => {
-    const frame = frameRef.current
-    const doc = frame?.contentDocument
-    if (!doc) return
-    doc.documentElement.style.zoom = String(zoom)
-    frame.contentWindow?.scrollTo(0, scrollRef.current)
-  }, [zoom])
-
-  React.useEffect(() => { applyFrameState() }, [applyFrameState])
+  // frameRefs holds stable ref objects.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, editor, globalRevision, title, publishing, variables, isUploadingImages, prepareFrame])
 
   React.useEffect(() => {
-    const frame = frameRef.current
+    for (const ref of frameRefs) {
+      const doc = ref.current?.contentDocument
+      if (doc?.documentElement) doc.documentElement.style.zoom = String(zoom)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoom, visible])
+
+  React.useEffect(() => {
+    const frame = frameRefs[0].current
     if (!frame || typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(() => {
       // Sheet plus the 14px gutter on each side, minus a scrollbar's width.
-      setFitZoom(Math.max(0.3, Math.min(1.5, (frame.clientWidth - 16) / (sheetPx + 28))))
+      setFitZoom(Math.max(0.3, Math.min(1.5, (frame.parentElement!.clientWidth - 16) / (sheetPx + 28))))
     })
-    observer.observe(frame)
+    observer.observe(frame.parentElement!)
     return () => observer.disconnect()
-  }, [html, sheetPx])
-
-  const handleLoad = React.useCallback(() => {
-    applyFrameState()
-    const doc = frameRef.current?.contentDocument
-    doc?.addEventListener("click", (event) => {
-      const target = (event.target as Element | null)?.closest?.("[data-block-id]") as HTMLElement | null
-      // The outermost block is the one the editor can select.
-      let block = target
-      while (block?.parentElement?.closest("[data-block-id]")) block = block.parentElement.closest("[data-block-id]") as HTMLElement
-      const id = block?.dataset.blockId
-      if (id) {
-        event.preventDefault()
-        showEditorBlock(editor, id, onShowEditor)
-      }
-    })
-    frameRef.current?.contentWindow?.addEventListener("scroll", () => { scrollRef.current = frameRef.current?.contentWindow?.scrollY ?? 0 }, { passive: true })
-  }, [applyFrameState, editor, onShowEditor])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetPx])
 
   const stepZoom = (direction: 1 | -1) => {
     const index = ZOOM_STEPS.findIndex((step) => step >= zoom - 0.001)
@@ -122,22 +157,23 @@ export function PrintLivePreview({ editor, className, sidebarSurface = false, ac
         <button type="button" aria-label="Zoom out" className="rounded p-1 hover:bg-muted hover:text-foreground" onClick={() => stepZoom(-1)}><MagnifyingGlassMinusIcon className="size-4" /></button>
         <button type="button" title="Fit to width" className="w-10 rounded text-center text-[11px] tabular-nums hover:bg-muted hover:text-foreground" onClick={() => setZoomSetting(null)}>{Math.round(zoom * 100)}%</button>
         <button type="button" aria-label="Zoom in" className="rounded p-1 hover:bg-muted hover:text-foreground" onClick={() => stepZoom(1)}><MagnifyingGlassPlusIcon className="size-4" /></button>
-        <button type="button" aria-label="Print or save as PDF" title="Print or save as PDF" className="ml-1 rounded p-1 hover:bg-muted hover:text-foreground" disabled={!html} onClick={() => frameRef.current?.contentWindow?.print()}><PrinterIcon className="size-4" /></button>
+        <button type="button" aria-label="Print or save as PDF" title="Print or save as PDF" className="ml-1 rounded p-1 hover:bg-muted hover:text-foreground" disabled={!ready} onClick={() => frameRefs[visible].current?.contentWindow?.print()}><PrinterIcon className="size-4" /></button>
       </div>
-      <div className="min-h-0 flex-1 p-2">
-        {html ? (
+      <div className="relative min-h-0 flex-1 p-2">
+        {[0, 1].map((index) => (
           <iframe
-            ref={frameRef}
-            title="Print preview"
-            srcDoc={html}
-            onLoad={handleLoad}
-            // Document content is static markup; it gets no scripts, only same-origin access for zoom, clicks and print.
-            sandbox="allow-same-origin allow-modals"
-            className="size-full border-0 bg-transparent"
+            key={index}
+            ref={frameRefs[index]}
+            title={index === visible ? "Print preview" : "Print preview (updating)"}
+            aria-hidden={index !== visible}
+            // The content is markup Underleaf generated (no user scripts); Paged.js needs scripts and same-origin access to lay out pages.
+            sandbox="allow-scripts allow-same-origin allow-modals"
+            className={cn("absolute inset-2 size-[calc(100%-1rem)] border-0 bg-transparent", (index !== visible || !ready) && "invisible")}
           />
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground"><SpinnerGapIcon className="mb-3 size-8 animate-spin text-primary/60" /><p className="text-xs font-medium">Preparing preview…</p><p className="mt-1 max-w-xs text-[11px] text-muted-foreground/70">Your changes update the preview automatically.</p></div>
-        )}
+        ))}
+        {!ready ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-muted-foreground"><SpinnerGapIcon className="mb-3 size-8 animate-spin text-primary/60" /><p className="text-xs font-medium">Preparing preview…</p><p className="mt-1 max-w-xs text-[11px] text-muted-foreground/70">Your changes update the preview automatically.</p></div>
+        ) : null}
       </div>
     </div>
   )
