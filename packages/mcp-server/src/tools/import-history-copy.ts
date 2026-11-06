@@ -103,7 +103,7 @@ export function registerImportHistoryCopyTools(server: McpServer, runtime: Under
       }),
     })
 
-  registerActionTool(server, context, "underleaf_history", "Create or restore document snapshots (list, read, diff: underleaf_read history_*).", {
+  registerActionTool(server, context, "underleaf_history", "Every write is a saved version (snapshotId v<N>). Undo the latest change, restore any version, or name a checkpoint (list, read, diff: underleaf_read history_*).", {
     list: action({
       schema: z.object({
         target: DOCUMENT_TARGET_SCHEMA,
@@ -137,6 +137,18 @@ export function registerImportHistoryCopyTools(server: McpServer, runtime: Under
       }).strict(),
       run: ({ target, expectedRevision, operationId, reason }, { runtime: service, actor }, signal) =>
         service.history.create({ target, expectedRevision, operationId: operationId ?? randomUUID(), ...(reason ? { reason } : {}) }, actor, signal),
+    }),
+    undo: action({
+      schema: z.object({
+        target: DOCUMENT_TARGET_SCHEMA,
+        expectedRevision: REVISION_EXPECTATION_SCHEMA,
+        steps: z.number().int().min(1).max(50).default(1),
+        operationId: z.string().trim().min(1).max(128).optional(),
+      }).strict(),
+      destructive: true,
+      note: "restores the version before the current one; repeat to keep going back",
+      run: ({ target, expectedRevision, steps, operationId }, { runtime: service, actor }, signal) =>
+        service.history.undo({ target, expectedRevision, steps, operationId: operationId ?? randomUUID() }, actor, signal),
     }),
     restore: action({
       schema: z.object({

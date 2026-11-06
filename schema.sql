@@ -373,7 +373,11 @@ CREATE TABLE IF NOT EXISTS draft_commits (
   draft_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
   version INTEGER NOT NULL,
-  committed_at INTEGER NOT NULL
+  committed_at INTEGER NOT NULL,
+  actor_type TEXT,
+  actor_name TEXT,
+  actor_grant_id TEXT,
+  summary TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_draft_commits_latest
   ON draft_commits(user_id, draft_id, version DESC);

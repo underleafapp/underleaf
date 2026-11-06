@@ -16,6 +16,8 @@ export function commitDraftSave(env: ApiEnv, commit: D1PreparedStatement, input:
   objectKey: string
   serverVersion: number
   actor?: AgentActor
+  /** One line for version history, such as "Added 2 blocks" or "Restored version 12". */
+  summary?: string
   operationReceipt?: { requestHash: string; resultJson: string }
   lifecycleReceipt?: { resourceId: string; requestHash: string; resultJson: string }
 }) {
@@ -27,9 +29,10 @@ export function commitDraftSave(env: ApiEnv, commit: D1PreparedStatement, input:
       (user_id, draft_id, mutation_id, request_hash, version, created_at)
       SELECT ?, ?, ?, ?, version, ? FROM drafts WHERE id = ? AND user_id = ? AND object_key = ?`)
       .bind(userId, draftId, mutationId, hash, now, draftId, userId, objectKey),
-    env.DB.prepare(`INSERT OR IGNORE INTO draft_commits (object_key, draft_id, user_id, version, committed_at)
-      SELECT object_key, id, user_id, version, ? FROM drafts WHERE id = ? AND user_id = ? AND object_key = ?`)
-      .bind(now, draftId, userId, objectKey),
+    env.DB.prepare(`INSERT OR IGNORE INTO draft_commits
+      (object_key, draft_id, user_id, version, committed_at, actor_type, actor_name, actor_grant_id, summary)
+      SELECT object_key, id, user_id, version, ?, ?, ?, ?, ? FROM drafts WHERE id = ? AND user_id = ? AND object_key = ?`)
+      .bind(now, actor.type, actor.name ?? null, actor.grantId ?? null, input.summary?.slice(0, 200) ?? null, draftId, userId, objectKey),
     changeEventStatement(env.DB, {
       userId,
       draftId,

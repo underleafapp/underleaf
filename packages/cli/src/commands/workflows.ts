@@ -154,7 +154,10 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
   }, signal),
   "history restore": async ({ runtime, actor, args, signal }) => {
     const target = parseDocumentTarget(args)
-    return runtime.history.restore({ target, snapshotId: requiredFlag(args, "snapshot-id"), expectedRevision: parseRevisionExpectation(args, target), operationId: operationId(args) }, actor, signal)
+    const version = flagValue(args, "version")
+    if (version !== undefined && !/^\d+$/.test(version)) throw new CliInputError("Option '--version' must be a version number from 'history list'.")
+    const snapshotId = version !== undefined ? `v${version}` : requiredFlag(args, "snapshot-id")
+    return runtime.history.restore({ target, snapshotId, expectedRevision: parseRevisionExpectation(args, target), operationId: operationId(args) }, actor, signal)
   },
   push: async ({ runtime, args, signal }) => runtime.copies.toCloud({
     localTarget: requireLocalTarget(requiredFlag(args, "local-target"), flagValue(args, "root")),

@@ -164,10 +164,12 @@ export const documentCommands: Readonly<Record<string, CliCommandHandler>> = {
   },
   "document undo": async ({ runtime, actor, args, signal }) => {
     const target = parseDocumentTarget(args)
-    const recent = await runtime.history.list({ target, limit: 1 }, signal)
-    const snapshot = recent.snapshots[0]
-    if (!snapshot) throw new CliInputError("No saved history snapshot is available to restore.")
-    return runtime.history.restore({ target, snapshotId: snapshot.snapshotId, expectedRevision: parseRevisionExpectation(args, target), operationId: operationId(args) }, actor, signal)
+    return runtime.history.undo({
+      target,
+      expectedRevision: parseRevisionExpectation(args, target),
+      operationId: operationId(args),
+      steps: numericFlag(args, "steps", 1, { min: 1, max: 50 }),
+    }, actor, signal)
   },
   "operation receipt": async ({ runtime, args, signal }) => runtime.operations.receipt({
     target: parseDocumentTarget(args),

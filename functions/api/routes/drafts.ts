@@ -4,9 +4,10 @@ import {
   handleSnapshotList,
   handleSnapshotSave,
 } from "../drafts/[id]/snapshots/index"
+import { handleVersionGet, handleVersionList } from "../_services/drafts/versions/service"
 import { handleDraftBatchDelete, handleDraftList } from "../drafts/index"
 import { handleDraftMetadata } from "../drafts/metadata"
-import { createRouter, registerRoute, withDatabase } from "./route"
+import { createRouter, registerRoute, withDatabase, withDatabaseAndStorage } from "./route"
 
 export const draftsRouter = createRouter()
 
@@ -42,6 +43,14 @@ const snapshotDelete = withDatabase<Parameters<typeof handleSnapshotDelete>[1]>(
   ({ request, env, param, sessionUser, logger }) => handleSnapshotDelete(request, env, param("id"), sessionUser, logger),
 )
 
+const versionList = withDatabaseAndStorage<Parameters<typeof handleVersionList>[1]>(
+  ({ request, env, param, sessionUser, logger }) => handleVersionList(request, env, param("id"), sessionUser, logger),
+)
+
+const versionGet = withDatabaseAndStorage<Parameters<typeof handleVersionGet>[1]>(
+  ({ request, env, param, sessionUser, logger }) => handleVersionGet(request, env, param("id"), param("version"), sessionUser, logger),
+)
+
 // Register the static metadata route before the :id routes to document that
 // `metadata` is not interpreted as a draft id.
 const draftMetadata = withDatabase<Parameters<typeof handleDraftMetadata>[1]>(
@@ -58,6 +67,8 @@ registerRoute(draftsRouter, "/drafts/:id/snapshots", {
   POST: snapshotSave,
   DELETE: snapshotDelete,
 })
+registerRoute(draftsRouter, "/drafts/:id/versions", { GET: versionList })
+registerRoute(draftsRouter, "/drafts/:id/versions/:version", { GET: versionGet })
 registerRoute(draftsRouter, "/drafts/:id", {
   GET: draftGet,
   PUT: draftPut,

@@ -42,6 +42,8 @@ export interface CommitMutationRequest {
   actor: OperationActor
   applied: boolean
   changes: ChangeSet
+  /** One line for version history: the caller's reason, or what the operations did. */
+  summary?: string
   diagnostics: OperationSuccessResult["diagnostics"]
   /** Durable local journals persist this intended result before replacing a file. */
   preparedResult: OperationSuccessResult

@@ -50,6 +50,8 @@ async function requiredScopes(c: Parameters<MiddlewareHandler<ApiHonoEnv>>[0]): 
     }
   }
   if (exactPath(path, /^\/api\/drafts\/[^/]+\/snapshots$/, "GET", method)) return ["history:read"]
+  if (exactPath(path, /^\/api\/drafts\/[^/]+\/versions$/, "GET", method)) return ["history:read"]
+  if (exactPath(path, /^\/api\/drafts\/[^/]+\/versions\/\d+$/, "GET", method)) return ["history:read"]
   if (exactPath(path, /^\/api\/drafts\/[^/]+\/snapshots$/, "POST", method)) return ["history:write"]
   if (exactPath(path, /^\/api\/drafts\/[^/]+\/snapshots$/, "DELETE", method)) return ["history:write"]
   if (exactPath(path, /^\/api\/drafts\/[^/]+$/, "GET", method)) return ["documents:read"]

@@ -104,12 +104,23 @@ export interface TemplateServicePort {
 }
 
 export interface HistorySnapshotSummary {
+  /** `v12` for saved version 12; any other id is a named checkpoint. */
   snapshotId: string
+  /** Every save is a `version`; a `checkpoint` is a snapshot someone named. */
+  kind?: "version" | "checkpoint"
   target: DocumentTarget
-  revision: string
+  /** Content revision; omitted for saved versions, whose document is read on demand. */
+  revision?: string
   createdAt: string
+  /** The checkpoint's label, or what the version changed. */
   reason?: string
   actor?: OperationActor
+  author?: { type: "person" | "agent" | "unknown"; name?: string }
+  version?: number
+  /** A person's saves close together are listed as one version. */
+  versionCount?: number
+  /** True when this version is what the document holds now. */
+  current?: boolean
 }
 
 export interface HistoryListResult {
@@ -138,6 +149,8 @@ export interface HistoryServicePort {
   create(request: { target: DocumentTarget; expectedRevision: RevisionExpectation; operationId: string; reason?: string }, actor: OperationActor, signal?: AbortSignal): Promise<HistorySnapshotSummary>
   diff(request: { target: DocumentTarget; fromSnapshotId: string; toSnapshotId?: string }, signal?: AbortSignal): Promise<{ changes: OperationSuccessResult["changes"]; fromRevision: string; toRevision: string }>
   restore(request: { target: DocumentTarget; snapshotId: string; expectedRevision: RevisionExpectation; operationId: string }, actor: OperationActor, signal?: AbortSignal): Promise<OperationResult>
+  /** Roll back the latest change: restore the version saved just before the current one. */
+  undo(request: { target: DocumentTarget; expectedRevision: RevisionExpectation; operationId: string; steps?: number }, actor: OperationActor, signal?: AbortSignal): Promise<OperationResult & { restoredSnapshotId?: string }>
 }
 
 /**
