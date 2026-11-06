@@ -124,7 +124,7 @@ export class HeadlessMermaidRenderer {
 
   private async renderInBrowser(diagram: string, theme: unknown, context?: OperationContext): Promise<RenderedMermaid> {
     const signal = context?.signal
-    const browser = await awaitWithAbort(this.getBrowser(context), signal)
+    const browser = await awaitWithAbort(this.browser(context), signal)
     const browserContext = await awaitWithAbort(
       browser.newContext({ serviceWorkers: "block" }),
       signal,
@@ -221,7 +221,8 @@ export class HeadlessMermaidRenderer {
     if (browser) await browser.close().catch(() => undefined)
   }
 
-  private getBrowser(context?: OperationContext): Promise<Browser> {
+  /** The shared headless Chromium, launched on first use; print PDFs reuse it. */
+  browser(context?: OperationContext): Promise<Browser> {
     if (!this.browserPromise) {
       this.browserPromise = launchMermaidBrowser({
         ...(this.options.executablePath ? { executablePath: this.options.executablePath } : {}),
