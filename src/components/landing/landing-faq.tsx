@@ -11,43 +11,43 @@ const FAQ_ITEMS = [
     value: "what-is",
     question: "What is Underleaf?",
     answer:
-      "Underleaf is a document workspace for academic writing, built for people and their agents. Write on a visual canvas, or let your agent build the document through the Underleaf CLI or MCP. Either way you get structured blocks, live typesetting, version history, and a polished PDF, DOCX, Markdown, or HTML file.",
+      "Underleaf is where you write papers, theses and reports, on your own or with your agent. Write in a visual editor or let your agent draft for you, then edit together and send a polished PDF or Word file.",
   },
   {
     value: "how-pdf",
-    question: "How does PDF compilation work?",
+    question: "Is my writing private?",
     answer:
-      "PDF compilation happens entirely inside your browser through a local typesetting engine. Your document does not need to be sent to a remote rendering server for the PDF to be generated. Cloud storage and AI features are separate parts of the app.",
+      "Your PDF is created right in your browser, so your document never has to be sent anywhere to become a PDF. Saving to the cloud and AI help are separate, and you choose when to use them.",
   },
   {
     value: "export",
     question: "What formats can I export?",
     answer:
-      "You can export to a high-resolution PDF, fully formatted DOCX, Markdown, HTML, and per-node PNG or SVG assets. Adjust paper size, margins, and image compression before download. DOCX exports have weekly plan limits; Markdown, HTML, and per-node exports are unlimited.",
+      "PDF, Word, Markdown and HTML, plus images of any figure or equation. Set paper size and margins before you download. Word exports have weekly limits that depend on your plan; everything else is unlimited.",
   },
   {
     value: "import",
     question: "Can I import existing documents?",
     answer:
-      "Yes. Import DOCX files, extract editable structure from PDFs, or drop in Markdown, code, and images. Underleaf turns supported content into editable blocks so you can keep working instead of starting over.",
+      "Yes. Bring in Word files, PDFs, Markdown, code and images. Underleaf turns them into something you can edit, so you pick up where you left off instead of starting over.",
   },
   {
     value: "agents",
     question: "How do I connect my agent?",
     answer:
-      "Install the Underleaf CLI and run underleaf connect claude or underleaf connect codex. That registers the MCP server (and a skill) so your agent can create, edit, check and render documents. Agents write a compact Markdown dialect that maps to Underleaf blocks, so there is no LaTeX to debug.",
+      "Copy the prompt near the top of this page and paste it into your agent. It installs Underleaf and connects itself, and from then on you can ask it to write, edit and check your documents.",
   },
   {
     value: "local",
-    question: "Do I need an account to use the CLI?",
+    question: "Do I need an account?",
     answer:
-      "No. The CLI works on local files offline: editing, version history, checks, and PDF, PNG, HTML and Markdown rendering all run on your machine. Sign in when you want cloud documents, live co-editing with others, or DOCX export. Local files and cloud documents stay separate, and push and pull copy between them.",
+      "Not to get started. Your agent can work on files on your own computer, offline, with version history and PDF export included. Sign in when you want to sync, write with others, or export to Word.",
   },
   {
     value: "collab",
     question: "Can I write with teammates?",
     answer:
-      "Yes. Cloud documents support live co-editing, and agent writes appear in the open editor as they happen. Every document keeps a version history you can browse and restore.",
+      "Yes. Write in the same document at the same time, with your agent’s changes showing up as they happen. Every version is saved, so you can always go back.",
   },
   {
     value: "cost",

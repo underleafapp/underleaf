@@ -10,18 +10,18 @@ import { Reveal, useLoop } from "@/components/landing/motion"
 const AGENT_POINTS = [
   {
     icon: PlugsConnectedIcon,
-    title: "One command to connect",
-    description: "The installer registers the MCP server and a skill. Your agent can then create, read, edit, render and import documents.",
+    title: "Set up in one paste",
+    description: "Paste one prompt into your agent and it installs everything it needs to start writing for you.",
   },
   {
     icon: EyeIcon,
     title: "Watch it write",
-    description: "Open a local file in the editor with underleaf open, or keep a PDF fresh with render --watch.",
+    description: "See the document come together page by page while your agent works.",
   },
   {
     icon: QuotesIcon,
-    title: "Inline AI when you want it",
-    description: "Highlight text to rewrite, summarize or fix grammar, and review every change as a diff.",
+    title: "Quick help on any sentence",
+    description: "Select text to rewrite, shorten or fix grammar, and keep only the changes you like.",
   },
 ]
 
@@ -75,7 +75,7 @@ const CHECK_LOG = [
   { kind: "call", text: "underleaf_apply insertMarkdown", detail: "+ 6 blocks" },
   { kind: "error", text: "@fig:noise has no target", detail: "block 14" },
   { kind: "call", text: "underleaf_apply addFigure", detail: "{#fig:noise}" },
-  { kind: "ok", text: "check passed", detail: "18 equations typeset" },
+  { kind: "ok", text: "check passed", detail: "ready to share" },
 ] as const
 
 function CheckLoop() {
@@ -109,8 +109,8 @@ export function AiAgent() {
   return (
     <section id="ai" className="w-full max-w-5xl mx-auto scroll-mt-24">
       <SectionHeading
-        title="Agents get it right the first time"
-        description="Underleaf documents are real blocks, not a pile of LaTeX. Agents write a compact Markdown that maps to them, and every write is checked, so a broken reference or bad equation comes back on the exact block before it reaches the PDF."
+        title="Your agent drafts. You don’t clean up."
+        description="Ask for a section, a figure or a whole first draft. Your agent writes less and gets it right more often than with LaTeX, so you spend your time on ideas, not fixing formatting."
       />
 
       <div className="mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5" aria-label="The same section written in LaTeX and in Underleaf Markdown">
@@ -128,9 +128,9 @@ export function AiAgent() {
         <Reveal className={cn(landingPaperCard, "flex flex-col gap-5 p-6 md:col-span-3 md:p-7")}>
           <CheckLoop />
           <div className="space-y-2">
-            <h3 className="font-display text-lg font-medium text-foreground">Checked on every write</h3>
+            <h3 className="font-display text-lg font-medium text-foreground">Mistakes caught before you see them</h3>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Broken references, unknown citations and math that won’t typeset come back on the exact block, so agents fix them without squinting at PDFs.
+              If your agent cites a source that doesn’t exist or points to a missing figure, it hears about it right away and fixes it. You never open a broken PDF.
             </p>
           </div>
         </Reveal>

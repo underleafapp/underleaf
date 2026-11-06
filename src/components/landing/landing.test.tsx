@@ -111,7 +111,7 @@ describe("landing components", () => {
   it("BlockLibrary renders the block grid", () => {
     const { container } = render(<BlockLibrary />)
     expect(container.firstChild).toBeInTheDocument()
-    expect(screen.getByText("Every block you need")).toBeInTheDocument()
+    expect(screen.getByText("Everything a paper needs")).toBeInTheDocument()
     expect(screen.getAllByText("Callouts")).toHaveLength(1)
     expect(screen.getByText("Theorems & Proofs")).toBeInTheDocument()
   })

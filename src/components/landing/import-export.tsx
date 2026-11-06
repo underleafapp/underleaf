@@ -54,7 +54,7 @@ export function ImportExport() {
       </Reveal>
       <Reveal delay={120} className="mt-5 flex items-start gap-3 px-2 text-sm text-muted-foreground">
         <ShieldIcon className="mt-0.5 size-5 shrink-0 text-foreground/60" weight="regular" />
-        <p><span className="font-medium text-foreground">Private where it matters.</span> PDF compilation runs in your browser, and the CLI renders offline on your machine, so your document does not need to visit a rendering server.</p>
+        <p><span className="font-medium text-foreground">Private where it matters.</span> Your PDF is made on your own device, so your writing never has to leave it.</p>
       </Reveal>
     </div>
   )

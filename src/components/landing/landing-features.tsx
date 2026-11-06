@@ -109,23 +109,23 @@ function PreviewArt() {
 const FEATURES: Array<{ title: string; description: string; art: () => ReactNode; className?: string }> = [
   {
     title: "Live co-editing",
-    description: "Teammates and agents edit the same document at once. Agent writes land in the open editor as they happen.",
+    description: "Work in the same document as your teammates and your agent, and watch every change land as it happens.",
     art: LiveArt,
     className: "md:col-span-2",
   },
   {
     title: "Version history",
-    description: "Snapshots are taken as you work. Browse any of them and restore in one click.",
+    description: "Every change is saved. Go back to any earlier version in one click.",
     art: HistoryArt,
   },
   {
-    title: "Live, typeset preview",
-    description: "The finished page updates as you or your agent work, in the browser or with render --watch from the CLI.",
+    title: "See the final page as you write",
+    description: "No compile button. The finished PDF updates while you or your agent work.",
     art: PreviewArt,
   },
   {
-    title: "Local files, or the cloud",
-    description: "The CLI works on local files offline, with no account. Sign in to sync cloud documents and collaborate, and copy between the two with push and pull.",
+    title: "On your laptop or in the cloud",
+    description: "Work offline on your own files with no account, or sign in to sync and share. Move documents between the two whenever you like.",
     art: LocalCloudArt,
     className: "md:col-span-2",
   },
@@ -136,7 +136,7 @@ export function LandingFeatures() {
     <section id="together" className="w-full max-w-5xl mx-auto scroll-mt-24">
       <SectionHeading
         title="Write together, roll back anything"
-        description="Teammates and agents in the same document, a page that typesets as you go, and every version kept."
+        description="Your team and your agent in one document, the finished page in front of you, and every version kept."
       />
 
       <div className="mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-3 gap-4">

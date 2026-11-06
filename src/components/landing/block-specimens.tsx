@@ -53,7 +53,7 @@ export function BlockSpecimens() {
         <MiniCharts className="h-20 w-full" />
       </Specimen>
 
-      <Specimen index={4} label="Mermaid diagrams">
+      <Specimen index={4} label="Diagrams">
         <svg viewBox="0 0 200 70" className="h-20 w-full text-foreground" fill="none" aria-hidden>
           {[
             { x: 4, label: "Notes" },
