@@ -11,6 +11,7 @@ import { installGlobalErrorHandlers } from "@/lib/report-error"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { staleReloadGuard } from "@/lib/stale-bundle-guard"
 import { markNewSignupPending } from "@/lib/onboarding"
+import { prefersReducedMotion } from "@/lib/layout-transition"
 import "./index.css"
 
 function markShellPerformance(name: string): void {
@@ -86,10 +87,20 @@ if ("requestIdleCallback" in window) {
 }
 
 
+// Crossfade between pages, never on search-param or hash updates (draft
+// switches, filters, typing in a URL-backed field). Browsers without
+// view-transition types would crossfade every navigation, so they get none.
+const supportsViewTransitionTypes = typeof CSS !== "undefined"
+  && typeof CSS.supports === "function"
+  && CSS.supports("selector(:active-view-transition-type(a))")
+
 const router = createRouter({
   routeTree,
   context: { queryClient },
   defaultPreload: "intent",
+  defaultViewTransition: supportsViewTransitionTypes
+    ? { types: ({ pathChanged }) => (pathChanged && !prefersReducedMotion() ? ["page"] : false) }
+    : false,
 })
 
 declare module "@tanstack/react-router" {

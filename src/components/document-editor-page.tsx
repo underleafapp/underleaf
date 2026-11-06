@@ -317,6 +317,7 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
                   onRemoveTab={removeWorkspaceTab}
                   onActiveTabChange={setActiveWorkspaceTab}
                   renderView={renderWorkspaceView}
+                  transitionName="workspace-main"
                   className="flex-1 min-w-0"
                 />
                 <DocumentWorkspace

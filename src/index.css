@@ -104,6 +104,117 @@
   to { transform: translateX(320%); }
 }
 
+/*
+ * Layout motion (src/lib/layout-transition.ts).
+ * Big movements only: side panels, the app sidebar, list reordering.
+ * Elements opt in with data-vt; names exist only while a transition runs.
+ */
+:root {
+  --motion-layout: 220ms;
+  --motion-exit: 160ms;
+  --ease-layout: cubic-bezier(0.2, 0, 0, 1);
+}
+
+html.vt-layout [data-vt="workspace-left"] { view-transition-name: workspace-left; }
+html.vt-layout [data-vt="workspace-main"] { view-transition-name: workspace-main; }
+html.vt-layout [data-vt="workspace-right"] { view-transition-name: workspace-right; }
+html.vt-layout [data-vt="app-sidebar"] { view-transition-name: app-sidebar; }
+html.vt-layout [data-vt="app-main"] { view-transition-name: app-main; }
+html.vt-reorder [data-vt-item] { view-transition-name: match-element; view-transition-class: vt-item; }
+
+::view-transition-group(*) {
+  animation-duration: var(--motion-layout);
+  animation-timing-function: var(--ease-layout);
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--motion-exit);
+}
+
+/*
+ * The resizing main area shows only its final layout, pinned to the edge that
+ * stays put, and the growing or shrinking box reveals it. No stretched text and
+ * no ghosted crossfade of reflowed paragraphs.
+ */
+::view-transition-old(workspace-main),
+::view-transition-old(app-main) {
+  animation: none;
+  opacity: 0;
+}
+::view-transition-new(workspace-main),
+::view-transition-new(app-main) {
+  animation: none;
+  height: 100%;
+  width: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+html.vt-anchor-end::view-transition-new(workspace-main),
+html.vt-anchor-end::view-transition-new(app-main) {
+  object-position: right top;
+}
+
+/* Side panels keep their size; only their position changes. */
+::view-transition-old(workspace-left),
+::view-transition-new(workspace-left),
+::view-transition-old(app-sidebar),
+::view-transition-new(app-sidebar) {
+  height: 100%;
+  width: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+::view-transition-old(workspace-right),
+::view-transition-new(workspace-right) {
+  height: 100%;
+  width: 100%;
+  object-fit: none;
+  object-position: right top;
+}
+
+/* Panels that appear or disappear slide from their own edge. */
+::view-transition-new(workspace-right):only-child {
+  animation: vt-slide-from-right var(--motion-layout) var(--ease-layout) both;
+}
+::view-transition-old(workspace-right):only-child {
+  animation: vt-slide-to-right var(--motion-layout) var(--ease-layout) both;
+}
+::view-transition-new(workspace-left):only-child,
+::view-transition-new(app-sidebar):only-child {
+  animation: vt-slide-from-left var(--motion-layout) var(--ease-layout) both;
+}
+::view-transition-old(workspace-left):only-child,
+::view-transition-old(app-sidebar):only-child {
+  animation: vt-slide-to-left var(--motion-layout) var(--ease-layout) both;
+}
+
+/* Reordered cards glide to their new slots; the crossfade stays short. */
+::view-transition-group(*.vt-item) {
+  animation-duration: 240ms;
+}
+
+@keyframes vt-slide-from-right { from { transform: translateX(100%); } }
+@keyframes vt-slide-to-right { to { transform: translateX(100%); } }
+@keyframes vt-slide-from-left { from { transform: translateX(-100%); } }
+@keyframes vt-slide-to-left { to { transform: translateX(-100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* The hover-peek sidebar slides out from the edge instead of popping. */
+@keyframes sidebar-peek-in {
+  from { opacity: 0; transform: translateX(-12px); }
+}
+.sidebar-peek-in {
+  animation: sidebar-peek-in 180ms var(--ease-layout) both;
+}
+
 .attachment-upload-shimmer {
   background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--primary) 18%, transparent), transparent);
   animation: attachment-upload-shimmer 1.35s ease-in-out infinite;

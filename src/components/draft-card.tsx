@@ -122,6 +122,7 @@ export function DraftCard({
 
   return (
     <div
+      data-vt-item
       role="button"
       tabIndex={0}
       onClick={() => selectionMode ? onToggleSelect() : onOpen()}
