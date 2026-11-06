@@ -8,7 +8,7 @@ function Specimen({ label, children }: { label: string; children: ReactNode }) {
   return (
     <figure className={`${landingPaperCard} flex flex-col`}>
       <div className="flex flex-1 items-center justify-center px-5 py-6">{children}</div>
-      <figcaption className="border-t border-dashed border-[rgb(70_50_20/0.12)] px-4 py-2.5 text-xs font-medium text-muted-foreground">{label}</figcaption>
+      <figcaption className="border-t border-dashed border-[rgb(15_15_25/0.12)] px-4 py-2.5 text-xs font-medium text-muted-foreground">{label}</figcaption>
     </figure>
   )
 }

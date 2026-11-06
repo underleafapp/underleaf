@@ -31,7 +31,7 @@ function FileGroup({ title, items }: { title: string; items: ReadonlyArray<{ ico
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{title}</p>
       <div className="mt-4 grid grid-cols-2 gap-2">
         {items.map((item) => (
-          <div key={item.label} className="flex items-center gap-2 rounded-xl bg-[#f6f2e9] px-3 py-3 text-xs font-medium text-foreground">
+          <div key={item.label} className="flex items-center gap-2 rounded-xl bg-[#f4f4f5] px-3 py-3 text-xs font-medium text-foreground">
             <item.icon className="size-4 text-primary" weight="regular" />
             {item.label}
           </div>

@@ -56,7 +56,7 @@ export function InstallPrompt() {
           </p>
           <CopyButton text={AGENT_INSTALL_PROMPT} label="Copy the agent prompt" />
         </div>
-        <div className="mt-5 border-t border-dashed border-[rgb(70_50_20/0.14)] pt-4">
+        <div className="mt-5 border-t border-dashed border-[rgb(15_15_25/0.14)] pt-4">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
             <Scrawl className="text-lg text-foreground/55">or run it yourself</Scrawl>
             <div className="flex gap-1" role="tablist" aria-label="Platform">
@@ -67,16 +67,16 @@ export function InstallPrompt() {
                   role="tab"
                   aria-selected={index === platform}
                   onClick={() => setPlatform(index)}
-                  className={cn("rounded-full px-2.5 py-1 font-medium transition-colors", index === platform ? "bg-[#f2eee4] text-foreground" : "text-muted-foreground hover:text-foreground")}
+                  className={cn("rounded-full px-2.5 py-1 font-medium transition-colors", index === platform ? "bg-[#ececee] text-foreground" : "text-muted-foreground hover:text-foreground")}
                 >
                   {item.label}
                 </button>
               ))}
             </div>
           </div>
-          <div className="mt-3 flex items-center gap-3 rounded-xl bg-[#f6f2e9] px-4 py-2.5">
+          <div className="mt-3 flex items-center gap-3 rounded-xl bg-[#f4f4f5] px-4 py-2.5">
             <code className="flex-1 overflow-x-auto whitespace-nowrap font-mono text-[12px] text-foreground/85">{manual.command}</code>
-            <CopyButton text={manual.command} label={`Copy the ${manual.label} command`} className="bg-transparent px-2 text-foreground ring-1 ring-[rgb(70_50_20/0.15)]" />
+            <CopyButton text={manual.command} label={`Copy the ${manual.label} command`} className="bg-transparent px-2 text-foreground ring-1 ring-[rgb(15_15_25/0.15)]" />
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
             Installs the <code className="font-mono">underleaf</code> CLI, connects your agents (MCP server and skill), and keeps itself current with{" "}

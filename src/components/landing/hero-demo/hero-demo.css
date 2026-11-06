@@ -18,20 +18,20 @@
   display: flex;
 }
 
-/* The landing's paper card (landingPaperCard): a warm sheet with a second
+/* The landing's paper card (landingPaperCard): a white sheet with a second
    sheet peeking out behind it, instead of window chrome */
 .uh .uh-card {
   border-radius: 18px;
-  background: #fffdf8;
+  background: #ffffff;
   box-shadow:
-    0 0 0 1px rgb(70 50 20 / 0.09),
-    0 1px 2px rgb(70 50 20 / 0.05),
-    0 18px 34px -20px rgb(70 50 20 / 0.3),
-    6px 6px 0 -1px #f2eee4,
-    6px 6px 0 0 rgb(70 50 20 / 0.09);
+    0 0 0 1px rgb(15 15 25 / 0.09),
+    0 1px 2px rgb(15 15 25 / 0.05),
+    0 18px 34px -20px rgb(15 15 25 / 0.3),
+    6px 6px 0 -1px #ececee,
+    6px 6px 0 0 rgb(15 15 25 / 0.09);
 }
 
-.uh .uh-term.uh-card { background: #fbf8f1; border-radius: 14px; }
+.uh .uh-term.uh-card { background: #fafafa; border-radius: 14px; }
 
 .uh .uh-side {
   flex: none;

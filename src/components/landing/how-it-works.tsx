@@ -24,7 +24,7 @@ function ArtStart() {
 function ArtAgent() {
   return (
     <div className="flex h-full w-full flex-col justify-center gap-2 p-4 font-mono text-[10px] leading-relaxed">
-      <div className="rounded-lg bg-[#fbf8f1] px-3 py-2.5 text-foreground ring-1 ring-[rgb(70_50_20/0.1)]">
+      <div className="rounded-lg bg-[#fafafa] px-3 py-2.5 text-foreground ring-1 ring-[rgb(15_15_25/0.1)]">
         <p className="text-muted-foreground">› agent</p>
         <p>Draft §2 from my notes and cite refs.bib.</p>
       </div>
@@ -40,7 +40,7 @@ function ArtAgent() {
 function ArtPreview() {
   return (
     <div className="grid h-full w-full grid-cols-2 gap-3 p-4">
-      <div className="space-y-1.5 rounded-lg bg-white p-2.5 ring-1 ring-[rgb(70_50_20/0.1)]">
+      <div className="space-y-1.5 rounded-lg bg-white p-2.5 ring-1 ring-[rgb(15_15_25/0.1)]">
         {[["H2", "2 Method"], ["¶", ""], ["∑", "Equation"], ["▤", "Figure 2"]].map(([tag, label], index) => (
           <div key={index} className="flex items-center gap-1.5 rounded-md bg-muted/60 px-1.5 py-1">
             <span className="w-3 text-center font-mono text-[8px] text-muted-foreground">{tag}</span>
