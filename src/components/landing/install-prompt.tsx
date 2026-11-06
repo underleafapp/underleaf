@@ -104,8 +104,7 @@ export function InstallPrompt() {
             <CopyButton text={manual.command} label={`Copy the ${manual.label} command`} className="bg-transparent px-2 text-foreground ring-1 ring-[rgb(15_15_25/0.15)]" />
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
-            Installs the <code className="font-mono">underleaf</code> CLI, connects your agents (MCP server and skill), and keeps itself current with{" "}
-            <code className="font-mono">underleaf update</code>.
+            Installs Underleaf, connects your agent, and keeps itself up to date.
           </p>
         </div>
       </div>

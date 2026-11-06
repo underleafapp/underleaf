@@ -71,8 +71,8 @@ export function LandingHero({ children }: LandingHeroProps) {
         </Reveal>
 
         <Reveal as="p" delay={340} className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl leading-relaxed text-pretty">
-          Your agent writes in real blocks instead of raw LaTeX. Every write is checked and typeset live,
-          so the PDF comes out right the first time. Edit together, and roll back anything.
+          Hand the first draft to your agent, shape it together, and send a paper you’re proud of.
+          No formatting fights, no broken references, no lost work.
         </Reveal>
 
         {children && <Reveal delay={460} className="pt-2">{children}</Reveal>}
