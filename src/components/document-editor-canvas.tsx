@@ -8,6 +8,7 @@ import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/b
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { cn } from '@/lib/utils';
 import { insertDroppedFiles } from '@/components/editor/plugins/dnd-kit';
+import { RemoteCursorOverlay } from '@/features/live/remote-cursor-overlay';
 
 interface DocumentEditorCanvasProps {
   editor: ReturnType<typeof useUnderleafEditor>;
@@ -57,6 +58,7 @@ export function DocumentEditorCanvas({
             }}
           >
             <Editor aria-label="Document editor" variant="default" disabled={isMutationLocked} readOnly={isMutationLocked} placeholder="Start writing, or type '/' for commands…" spellCheck />
+            <RemoteCursorOverlay editor={editor} />
           </EditorContainer>
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
             {isMutationLocked ? "Document editing is temporarily locked." : "Document editor is ready."}

@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import * as Y from "yjs"
 import type { PlateEditor } from "platejs/react"
-import { YjsEditor, withYHistory, withYjs } from "@slate-yjs/core"
+import { CursorEditor, YjsEditor, withCursors, withYHistory, withYjs } from "@slate-yjs/core"
 import { RoomConnection, type RoomSocket } from "@underleaf/live-room/client"
 import { contentRoot, metadataMap } from "@underleaf/live-room/document"
 import type { RoomStatus } from "@underleaf/live-room/protocol"
@@ -9,6 +9,7 @@ import { canonicalJson } from "@underleaf/document-core/digest"
 import { useAuthStore } from "@/lib/auth-store"
 import { useDocumentStore } from "@/editor/document/store"
 import { logger } from "@/lib/client-logger"
+import type { CursorData } from "@/features/live/remote-cursors"
 
 /** Live editing is on unless explicitly disabled; tests never open sockets. */
 export function liveEditingEnabled(): boolean {
@@ -16,6 +17,11 @@ export function liveEditingEnabled(): boolean {
 }
 
 const PRESENCE_COLORS = ["#2563eb", "#db2777", "#16a34a", "#d97706", "#7c3aed", "#0891b2"]
+
+/** A stable colour per account, so a teammate looks the same in every tab. */
+export function presenceColor(userId: string): string {
+  return PRESENCE_COLORS[Math.abs([...userId].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) | 0, 0)) % PRESENCE_COLORS.length]!
+}
 const boundEditors = new WeakSet<object>()
 
 function socketUrl(path: string): string {
@@ -82,6 +88,7 @@ export function useLiveRoom(editor: PlateEditor): void {
     let bound = false
     let unbindMetadata: (() => void) | undefined
     store.setLiveMode("connecting")
+    const cursorData: CursorData = { name: user.name || user.email, color: presenceColor(user.id) }
 
     const connection = new RoomConnection({
       ydoc,
@@ -92,8 +99,10 @@ export function useLiveRoom(editor: PlateEditor): void {
           return
         }
         boundEditors.add(editor)
-        withYHistory(withYjs(editor as never, contentRoot(ydoc), { autoConnect: false }))
+        withCursors(withYHistory(withYjs(editor as never, contentRoot(ydoc), { autoConnect: false })), connection.awareness, { data: cursorData })
         YjsEditor.connect(editor as never)
+        // Publish where this person already is; later moves are sent on change.
+        CursorEditor.sendCursorPosition(editor as never)
         unbindMetadata = bindMetadata(ydoc)
         bound = true
         useDocumentStore.getState().setLiveMode("live")
@@ -113,11 +122,7 @@ export function useLiveRoom(editor: PlateEditor): void {
         useDocumentStore.getState().setSaveStatus("error")
       },
     })
-    connection.awareness.setLocalStateField("user", {
-      kind: "person",
-      name: user.name ?? user.email,
-      color: PRESENCE_COLORS[Math.abs([...user.id].reduce((hash, char) => hash * 31 + char.charCodeAt(0), 0)) % PRESENCE_COLORS.length],
-    })
+    connection.awareness.setLocalStateField("user", { kind: "person", ...cursorData })
 
     return () => {
       unbindMetadata?.()

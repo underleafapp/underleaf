@@ -1,6 +1,6 @@
 # Live co-editing between people and agents — design
 
-Status: rollout steps 1–5 and agent auto-preview implemented (4 November 2026). Presence UI, the agent activity list with Reject, and collaborators (rollout steps 6–7) are not built yet.
+Status: rollout steps 1–5 and agent auto-preview implemented (4 November 2026). People's cursors and selections are shared through awareness and drawn over the editor (`src/features/live/remote-cursor-overlay.tsx`). Agent presence, the agent activity list with Reject, and collaborators (rollout steps 6–7) are not built yet, so today only the owner's own tabs and devices share a room.
 
 ## Where the code is
 
