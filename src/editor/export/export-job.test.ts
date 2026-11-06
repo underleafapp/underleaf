@@ -19,14 +19,12 @@ function readBlob(blob: Blob): Promise<string> {
 
 describe("createExportJob", () => {
   it.each([
-    ["typst", "typ", "text/plain;charset=utf-8"],
     ["markdown", "md", "text/markdown"],
     ["html", "html", "text/html;charset=utf-8"],
   ] as const)("creates a standalone %s download", async (format, extension, mimeType) => {
     const result = await createExportJob({
       format,
       title: "Quarterly Notes",
-      typstText: "typst",
       markdownText: "markdown",
       htmlText: "<p>html</p>",
     })
@@ -42,7 +40,7 @@ describe("createExportJob", () => {
       .rejects.toThrow("PDF preview is not ready")
   })
 
-  it.each(["typst", "markdown", "html"] as const)("rejects missing %s content", async (format) => {
+  it.each(["markdown", "html"] as const)("rejects missing %s content", async (format) => {
     await expect(createExportJob({ format, title: "Draft" })).rejects.toThrow("source is not ready")
   })
 
