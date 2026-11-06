@@ -5,6 +5,7 @@ BENCH = pathlib.Path(__file__).resolve().parent
 TALEX = os.environ.get("TALEX", str(pathlib.Path(__file__).resolve().parents[2]))
 MODEL = os.environ.get("BENCH_MODEL", "claude-haiku-5-5")
 EFFORT = os.environ.get("BENCH_EFFORT", "low")
+MCP_TOOLS = os.environ.get("BENCH_MCP_TOOLS", "all")  # "core" for `mcp serve --tools core`
 
 def skill_text():
     """The skill `underleaf connect claude` installs, read from the source so runs track the code."""
@@ -36,7 +37,7 @@ def claude(cond, prompt, sysp, resume=None, log=None):
     if cond == "latex":
         args += ["--tools", "Bash,Read,Write,Edit", "--allowedTools", "Read", "Write(./**)", "Edit(./**)", "--settings", json.dumps({"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False}})]
     else:
-        cfg = {"mcpServers": {"underleaf": {"command": "bun", "args": [f"{TALEX}/packages/cli/src/bin.ts", "mcp", "serve", "--root", os.getcwd()]}}}
+        cfg = {"mcpServers": {"underleaf": {"command": "bun", "args": [f"{TALEX}/packages/cli/src/bin.ts", "mcp", "serve", "--root", os.getcwd(), "--tools", MCP_TOOLS]}}}
         pathlib.Path(".mcp-bench.json").write_text(json.dumps(cfg))
         args += ["--tools", "Read,ListMcpResourcesTool,ReadMcpResourceTool", "--mcp-config", ".mcp-bench.json", "--allowedTools", "mcp__underleaf", "ListMcpResourcesTool", "ReadMcpResourceTool", "Read"]
     if resume: args += ["--resume", resume]

@@ -197,4 +197,11 @@ describe("agent authoring shortcuts", () => {
     expect((next.content[1] as Node).id).toBe(paragraph.id)
     expect(text).toContain("Surveys agree")
   })
+
+  it("replaceText finds a fence by the pandoc info string the agent wrote", () => {
+    const paper = state('```mermaid {#fig-arch caption="Arch."}\nflowchart LR\n  A --> B\n```\n')
+    const next = apply(paper, "replaceText", { find: '```mermaid {#fig-arch caption="Arch."}\nflowchart LR\n  A --> B', replace: '```mermaid {#fig-arch caption="Arch."}\nflowchart LR\n  A --> C' }).state!
+    expect(next.content[0]).toMatchObject({ id: "fig-arch", type: "mermaid", caption: "Arch." })
+    expect((next.content[0] as Node).source).toContain("A --> C")
+  })
 })
