@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Aggregate runs: python3 summary.py label=run1,run2 label2=run3,..."""
 import sys, statistics, json
-from metrics import parse, pdf_quality, RUNS
+from metrics import parse, pdf_quality, pdf_ok, run_doc, RUNS
 rows = []
 for arg in sys.argv[1:]:
     label, names = arg.split("=")
@@ -11,9 +11,10 @@ for arg in sys.argv[1:]:
         for name in names.split(","):
             log = RUNS / name / f"{ph}.jsonl"
             if not log.exists(): continue
-            m, _, _ = parse(log); q = pdf_quality(RUNS / name / f"paper-{ph}.pdf"); n += 1
+            doc = run_doc(RUNS / name)
+            m, _, _ = parse(log); q = pdf_quality(RUNS / name / f"{doc}-{ph}.pdf", doc, ph); n += 1
             for k in vals: vals[k].append(m.get(k, 0))
-            ok += int(q.get("pdf", 0) == 1 and q.get("unresolved_??", 1) == 0)
+            ok += pdf_ok(q)
         med = {k: statistics.median(v) for k, v in vals.items() if v}
         rows.append((label, ph, n, ok, med))
 print(f"{'condition':12} {'phase':6} {'n':>2} {'pdfOK':>5} {'turns':>6} {'calls':>6} {'errors':>6} {'time s':>7} {'in tok':>9} {'out tok':>8} {'cost $':>7}")
