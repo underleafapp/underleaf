@@ -204,6 +204,8 @@ figure { margin: 1em auto; break-inside: avoid; text-align: center; max-width: 1
 figcaption { font-size: 0.9em; color: var(--ul-muted); line-height: 1.35; margin-top: 0.45em; font-style: normal !important; }
 img, svg { max-width: 100%; height: auto; }
 .ul-chart { width: 88%; }
+/* A figure never outgrows one page: tall images scale down to the text block's height. */
+figure img { max-height: ${heightMm - 2 * marginMm - 12}mm; object-fit: contain; }
 .ul-chart-svg > svg { display: block; width: 100%; height: auto; }
 details { display: none; }
 video, audio, iframe { display: none; }

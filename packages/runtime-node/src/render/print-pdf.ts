@@ -42,9 +42,11 @@ async function measureOverflow(page: Page, contentWidthPx: number): Promise<Over
     main.style.width = `${width}px`
     const limit = main.getBoundingClientRect().right + 1
     const probes: { blockId: string; kind: string; overflowPx: number }[] = []
-    for (const block of Array.from(main.querySelectorAll<HTMLElement>(":scope > [data-block-id]"))) {
+    // Top-level blocks: the outermost element carrying a block ID (the static renderer wraps them).
+    const blocks = Array.from(main.querySelectorAll<HTMLElement>("[data-block-id]")).filter((element) => !element.parentElement?.closest("[data-block-id]"))
+    for (const block of blocks) {
       let widest = block.getBoundingClientRect().right
-      for (const child of Array.from(block.querySelectorAll<HTMLElement>("table, pre, img, figure, math, .ul-equation-body > *"))) {
+      for (const child of Array.from(block.querySelectorAll<HTMLElement>("table, pre, img, figure, .katex-html, .ul-equation-body > *"))) {
         widest = Math.max(widest, child.getBoundingClientRect().right, child.getBoundingClientRect().left + child.scrollWidth)
       }
       if (widest > limit) {
