@@ -20,9 +20,9 @@ const LOGO_MASK = "radial-gradient(closest-side, black 78%, transparent 100%)"
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const
 
 const CAPTIONS: Record<SceneName, { title: string; note: string; mark?: string }> = {
-  agent: { title: "Your agent writes it.", note: "real blocks, not raw LaTeX", mark: "writes" },
+  agent: { title: "Your agent writes it.", note: "and it comes out right", mark: "writes" },
   blocks: { title: "Charts, drawings, diagrams.", note: "every one is a block", mark: "Charts," },
-  preview: { title: "Typeset live.", note: "the PDF updates as it writes", mark: "live." },
+  preview: { title: "See it live.", note: "the PDF updates as it writes", mark: "live." },
   together: { title: "Write together.", note: "teammates + agents, one doc", mark: "together." },
   history: { title: "Roll back anything.", note: "every change is a version", mark: "anything." },
 }
