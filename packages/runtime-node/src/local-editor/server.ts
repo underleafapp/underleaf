@@ -10,6 +10,7 @@ import { resolveProjectPath } from "../files/paths"
 import { openLocalFileRoom, type LocalFileRoom } from "./file-room"
 import { editorShell, findEditorDirectory, serveStatic } from "./static-files"
 import { handleLocalUpload, serveLocalAsset } from "./uploads"
+import { handleLocalHistory } from "./history-routes"
 
 /** Extra routes tried before the editor's own, e.g. the CLI live preview. */
 export type LocalEditorMount = (request: IncomingMessage, response: ServerResponse, url: URL) => boolean | Promise<boolean>
@@ -93,6 +94,7 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
       await handleLocalUpload(request, response, upload[1]!, rooms.values(), options.root)
       return
     }
+    if (await handleLocalHistory(request, response, url, rooms.values(), sameOrigin(request))) return
     if (url.pathname.startsWith("/api/")) {
       // Telemetry and logging are dropped locally; everything else is a cloud feature.
       if (/^\/api\/log/.test(url.pathname)) { response.writeHead(204).end(); return }
