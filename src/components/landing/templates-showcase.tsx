@@ -1,27 +1,30 @@
-import { BookIcon, CodeSimpleIcon, FileTextIcon, NotePencilIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
+import { PageThumb } from "@/components/landing/landing-art"
 
 const TEMPLATES = [
-  { icon: NotePencilIcon, name: "Lab report", detail: "Methodology, results, figures" },
-  { icon: BookIcon, name: "Academic paper", detail: "Cover, sections, equations" },
-  { icon: CodeSimpleIcon, name: "Technical report", detail: "Code, diagrams, documentation" },
-  { icon: FileTextIcon, name: "Start from scratch", detail: "A blank canvas, your way" },
-]
+  { variant: "article", name: "Article", detail: "One column, 11pt, normal margins" },
+  { variant: "conference", name: "Conference paper", detail: "Two columns, numbered sections, spanning front matter" },
+  { variant: "thesis", name: "Thesis", detail: "Wide margins, numbered headings, chapters on new pages" },
+  { variant: "blank", name: "Start from scratch", detail: "A blank canvas, or a file you import" },
+] as const
 
 export function TemplatesShowcase() {
   return (
     <section id="templates" className="w-full max-w-5xl mx-auto" aria-labelledby="templates-heading">
       <SectionHeading
         title="Start with structure, not a blank page"
-        description="Choose a starting point, make it yours, and save the patterns you use again."
+        description="Switch layouts at any time from document settings. Your content, numbering and references come with you."
       />
       <div className="mt-10 md:mt-14 grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-        {TEMPLATES.map((template, index) => (
-          <article key={template.name} className="relative min-h-44 overflow-hidden rounded-2xl border border-border/60 bg-card p-5 shadow-sm transition-all hover:-translate-y-1 hover:shadow-lg">
-            <div className="absolute right-4 top-4 font-pixel text-xs text-muted-foreground/50">0{index + 1}</div>
-            <template.icon className="size-6 text-primary" weight="regular" />
-            <h3 className="mt-10 text-sm font-semibold text-foreground">{template.name}</h3>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{template.detail}</p>
+        {TEMPLATES.map((template) => (
+          <article key={template.name} className="group overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm transition-shadow hover:shadow-lg">
+            <div className="bg-muted/50 px-6 pt-6 pb-0 sm:px-8 sm:pt-8 [mask-image:linear-gradient(to_bottom,black_75%,transparent)] h-40 sm:h-48 overflow-hidden">
+              <PageThumb variant={template.variant} />
+            </div>
+            <div className="p-4 sm:p-5">
+              <h3 className="text-sm font-semibold text-foreground">{template.name}</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{template.detail}</p>
+            </div>
           </article>
         ))}
       </div>

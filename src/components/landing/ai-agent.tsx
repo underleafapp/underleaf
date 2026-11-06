@@ -1,98 +1,89 @@
-import { useEffect, useState } from "react"
-import { motion } from "motion/react"
-import { CheckCircleIcon, PlugsConnectedIcon, QuotesIcon } from "@phosphor-icons/react"
+import { CheckCircleIcon, EyeIcon, PlugsConnectedIcon, QuotesIcon } from "@phosphor-icons/react"
 import { landingFeatureCardVariants } from "@/components/landing/landing-card"
 import { SectionHeading } from "@/components/landing/section-heading"
-import { MultiStepLoader } from "@/components/ui/multi-step-loader"
-import { motionTokens, useReducedMotion } from "@/lib/motion"
+import { cn } from "@/lib/utils"
 
 const AGENT_POINTS = [
   {
     icon: PlugsConnectedIcon,
-    title: "Works with your agent",
-    description: "Connect Claude Code or Codex with one command. They write in the same blocks you edit, over the Underleaf CLI or MCP.",
+    title: "One command to connect",
+    description: "underleaf connect claude (or codex) registers the MCP server and a skill. Your agent can then create, read, edit, render and import documents.",
   },
   {
     icon: CheckCircleIcon,
-    title: "Checked before it renders",
-    description: "Broken references, unknown citations and math that won\u2019t typeset come back on the exact block, so agents fix them without squinting at PDFs.",
+    title: "Checked on every write",
+    description: "Broken references, unknown citations and math that won’t typeset come back on the exact block, so agents fix them without squinting at PDFs.",
+  },
+  {
+    icon: EyeIcon,
+    title: "Watch it write",
+    description: "Open a local file in the editor with underleaf open, or keep a PDF fresh with render --watch. No need to use the full app to follow along.",
   },
   {
     icon: QuotesIcon,
-    title: "Inline AI Writing",
-    description: "Highlight text to rewrite, summarize, or fix grammar without opening chat.",
+    title: "Inline AI when you want it",
+    description: "Highlight text to rewrite, summarize or fix grammar, and review every change as a diff.",
   },
 ]
 
+const LATEX = String.raw`\section{Method}\label{sec:method}
+We follow \cite{ailon08} and bound
+\begin{equation}\label{eq:cost}
+  \mathbb{E}[C] = O(n \log n)
+\end{equation}
+as shown in Figure~\ref{fig:noise}.
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=.8\linewidth]{noise}
+  \caption{Cost as noise grows.}
+  \label{fig:noise}
+\end{figure}`
+
+const UNDERLEAF = String.raw`## Method {#method}
+
+We follow [@ailon08] and bound
+
+$$
+\mathbb{E}[C] = O(n \log n)
+$$ {#cost}
+
+as shown in @noise.
+
+![Cost as noise grows.](noise.png) {#noise}`
+
+function CodePanel({ label, caption, code, emphasis }: { label: string; caption: string; code: string; emphasis?: boolean }) {
+  return (
+    <div className={cn("flex flex-col overflow-hidden rounded-2xl border text-left", emphasis ? "border-foreground/20 bg-[oklch(0.17_0_0)] shadow-2xl shadow-foreground/15" : "border-border/60 bg-muted/40")}>
+      <div className={cn("flex items-center justify-between border-b px-4 py-2.5 text-[11px] font-medium", emphasis ? "border-white/10 text-white/80" : "border-border/60 text-muted-foreground")}>
+        <span>{label}</span>
+        <span className={emphasis ? "text-white/45" : "text-muted-foreground/70"}>{caption}</span>
+      </div>
+      <pre className={cn("flex-1 overflow-x-auto px-4 py-4 font-mono text-[11px] leading-[1.75]", emphasis ? "text-white/85" : "text-muted-foreground")}>
+        <code>{code}</code>
+      </pre>
+    </div>
+  )
+}
+
 export function AiAgent() {
-  const [agentInView, setAgentInView] = useState(false)
-  const [agentLoading, setAgentLoading] = useState(false)
-  const reducedMotion = useReducedMotion()
-  const agentRef = (node: HTMLDivElement | null) => {
-    if (!node) return
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setAgentInView(true)
-          observer.disconnect()
-        }
-      },
-      { threshold: 0 }
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }
-
-  useEffect(() => {
-    if (agentInView && !agentLoading) {
-      const timer = setTimeout(() => setAgentLoading(true), 300)
-      return () => clearTimeout(timer)
-    }
-  }, [agentInView, agentLoading])
-
   return (
     <section id="ai" className="w-full max-w-5xl mx-auto">
       <SectionHeading
         title="Built for the agent you already use"
-        description="Underleaf gives coding agents a fixed set of academic blocks instead of raw LaTeX, so papers come out right the first time."
+        description="Agents read and write Underleaf in a compact Markdown dialect that maps to real blocks. Less to write than LaTeX, nothing to compile by hand, and the same numbering you see in the PDF."
       />
 
-      <div ref={agentRef} className="flex flex-col items-center text-center max-w-2xl mx-auto mt-10 mb-12">
-        <div className="relative h-36 md:h-64 w-full pt-8 overflow-hidden">
-          <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-[oklch(0.97_0_0)] dark:from-[oklch(0.12_0_0)] to-transparent z-10 pointer-events-none" />
-          <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-[oklch(0.97_0_0)] dark:to-[oklch(0.12_0_0)] z-10 pointer-events-none" />
-          <motion.div
-            initial={{ opacity: reducedMotion ? 1 : 0 }}
-            animate={{ opacity: reducedMotion || agentInView ? 1 : 0 }}
-            transition={{
-              duration: reducedMotion ? motionTokens.duration.instant : motionTokens.duration.slow,
-              ease: motionTokens.easing.out,
-            }}
-          >
-            <MultiStepLoader
-              loadingStates={[
-                { text: "Reading the paper as Markdown..." },
-                { text: "Writing the methods section..." },
-                { text: "Citing three papers..." },
-                { text: "Checking references and math..." },
-                { text: "PDF ready" },
-              ]}
-              loading={agentLoading}
-              duration={1800}
-            />
-          </motion.div>
-        </div>
+      <div className="mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5" aria-label="The same section written in LaTeX and in Underleaf Markdown">
+        <CodePanel label="LaTeX" caption="what agents usually write" code={LATEX} />
+        <CodePanel label="Underleaf Markdown" caption="what they write here" code={UNDERLEAF} emphasis />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
+      <div className="mt-6 md:mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {AGENT_POINTS.map((point) => (
-          <div
-            key={point.title}
-            className={landingFeatureCardVariants({ size: "spacious" })}
-          >
-            <point.icon className="size-6 md:size-7 text-primary" weight="regular" />
-            <h3 className="font-display text-base md:text-lg font-medium text-foreground">{point.title}</h3>
-            <p className="text-sm md:text-base text-muted-foreground leading-relaxed">{point.description}</p>
+          <div key={point.title} className={landingFeatureCardVariants()}>
+            <point.icon className="size-5 text-primary" weight="regular" />
+            <h3 className="text-base font-semibold text-foreground">{point.title}</h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">{point.description}</p>
           </div>
         ))}
       </div>
