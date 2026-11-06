@@ -4,6 +4,7 @@ import type { OperationContext } from "@underleaf/application-core/render"
 import { z } from "zod"
 import { RuntimeError, checkAbort } from "../errors"
 import { resolveNodeWorkerScript } from "../workers/worker-script"
+import { isStandaloneBinary, standaloneThreadEntry, standaloneWorkerEnvironment } from "../standalone"
 import { IMPORT_WORKER_RESULT_SCHEMA, type ImportWorkerResult } from "./worker-protocol"
 
 export interface ImportWorkerProgress {
@@ -55,13 +56,15 @@ export async function runImportWorker(
   }
 
   const startedAt = Date.now()
+  const standalone = isStandaloneBinary()
   const extension = import.meta.url.endsWith(".ts") ? ".ts" : ".js"
-  const workerPath = await resolveNodeWorkerScript(workerName, new URL(`./${workerName}${extension}`, import.meta.url), context?.signal)
+  const workerPath = standalone ? standaloneThreadEntry() : await resolveNodeWorkerScript(workerName, new URL(`./${workerName}${extension}`, import.meta.url), context?.signal)
   checkAbort(context?.signal)
   if (Date.now() - startedAt >= timeoutMs) {
     throw new RuntimeError("TIMEOUT", "The document import exceeded its time limit.")
   }
-  const worker = new Worker(workerPath, { workerData: payload })
+  // The single-file executable re-enters its own entry module in the worker's role.
+  const worker = new Worker(workerPath, standalone ? { workerData: payload, env: standaloneWorkerEnvironment(workerName) } : { workerData: payload })
 
   return new Promise<ImportWorkerResult>((resolve, reject) => {
     let settled = false

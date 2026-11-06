@@ -1,12 +1,17 @@
 import { fileURLToPath } from "node:url"
 import type { LiveSessionPort } from "@underleaf/application-core/runtime"
+import { standaloneFile } from "../standalone"
 import { startLocalEditorServer, type LocalEditorMount, type LocalEditorServer } from "./server"
 
-/** Installed layout (`dist-cli/assets/editor`) first, then a source checkout's Vite build. */
+/** The single-file executable's embedded editor, the installed layout (`dist-cli/assets/editor`), then a source checkout's Vite build. */
 export function editorDirectoryCandidates(configured?: string): string[] {
-  return configured
-    ? [configured]
-    : [fileURLToPath(new URL("./assets/editor/", import.meta.url)), fileURLToPath(new URL("../../../../dist/", import.meta.url))]
+  if (configured) return [configured]
+  const embedded = standaloneFile("editorDirectory")
+  return [
+    ...(embedded ? [embedded] : []),
+    fileURLToPath(new URL("./assets/editor/", import.meta.url)),
+    fileURLToPath(new URL("../../../../dist/", import.meta.url)),
+  ]
 }
 
 /** A source checkout serves the browser Typst engine straight from node_modules; installs ship it in the editor build. */
@@ -29,7 +34,7 @@ export function createLocalEditorHost(options: {
   const server = () => starting ??= (async () => startLocalEditorServer({
     root: options.root,
     editorDirectories: editorDirectoryCandidates(options.editorDirectory),
-    staticRoutes: { "/fonts/": await options.fontDirectories(), "/engine/": [ENGINE_DIRECTORY], "/typst-assets/": [TYPST_ASSETS_DIRECTORY] },
+    staticRoutes: { "/fonts/": await options.fontDirectories(), "/engine/": [standaloneFile("editorEngineDirectory") ?? ENGINE_DIRECTORY], "/typst-assets/": [standaloneFile("editorTypstAssetsDirectory") ?? TYPST_ASSETS_DIRECTORY] },
     ...(options.mount ? { mount: options.mount } : {}),
     ...(options.port !== undefined ? { port: options.port } : {}),
     onError: (message) => process.stderr.write(`${message}\n`),

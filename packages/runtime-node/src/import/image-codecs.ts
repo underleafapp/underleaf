@@ -1,5 +1,6 @@
+/// <reference path="./sharp.d.ts" />
+/// <reference path="./heic-decode.d.ts" />
 import { createCanvas, ImageData, loadImage } from "@napi-rs/canvas"
-import { createRequire } from "node:module"
 import sharp from "sharp"
 import { RuntimeError } from "../errors"
 
@@ -16,8 +17,12 @@ interface HeicDecodeResult {
 
 type HeicDecoder = (input: { buffer: Buffer }) => Promise<HeicDecodeResult>
 
-const require = createRequire(import.meta.url)
-const decodeHeic = require("heic-decode") as HeicDecoder
+let heicDecoder: Promise<HeicDecoder> | undefined
+/** Loaded on first HEIC input; a literal import lets the standalone build embed it. */
+async function decodeHeic(input: { buffer: Buffer }): Promise<HeicDecodeResult> {
+  heicDecoder ??= import("heic-decode").then(module => module.default as HeicDecoder)
+  return (await heicDecoder)(input)
+}
 
 export interface NormalizedImportImage {
   bytes: Uint8Array

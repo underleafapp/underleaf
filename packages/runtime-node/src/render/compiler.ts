@@ -1,7 +1,8 @@
-import { fork, type ChildProcess } from "node:child_process"
+import { fork, spawn, type ChildProcess } from "node:child_process"
 import type { OperationContext } from "@underleaf/application-core/render"
 import { RuntimeError } from "../errors"
 import { resolveNodeWorkerScript } from "../workers/worker-script"
+import { isStandaloneBinary, standaloneWorkerEnvironment } from "../standalone"
 
 export interface NativeCompilerDiagnostic {
   severity: "error" | "warning" | "info"
@@ -149,8 +150,9 @@ export async function compileTypstInWorker(
   }
 
   const startedAt = Date.now()
+  const standalone = isStandaloneBinary()
   const workerExtension = import.meta.url.endsWith(".ts") ? ".ts" : ".js"
-  const workerPath = await resolveNodeWorkerScript("compiler-worker", new URL(`./compiler-worker${workerExtension}`, import.meta.url), context?.signal)
+  const workerPath = standalone ? undefined : await resolveNodeWorkerScript("compiler-worker", new URL(`./compiler-worker${workerExtension}`, import.meta.url), context?.signal)
   if (context?.signal?.aborted) {
     throw new RuntimeError("CANCELLED", "Rendering was cancelled.", { cause: context.signal.reason })
   }
@@ -159,11 +161,18 @@ export async function compileTypstInWorker(
   }
 
   return new Promise((resolve, reject) => {
-    const child = fork(workerPath, [], {
-      execArgv: runtimeExecArguments(),
-      serialization: "advanced",
-      stdio: ["ignore", "ignore", "pipe", "ipc"],
-    })
+    // The single-file executable re-enters itself in the compiler role.
+    const child = workerPath === undefined
+      ? spawn(process.execPath, [], {
+        env: standaloneWorkerEnvironment("compiler-worker"),
+        serialization: "advanced",
+        stdio: ["ignore", "ignore", "pipe", "ipc"],
+      })
+      : fork(workerPath, [], {
+        execArgv: runtimeExecArguments(),
+        serialization: "advanced",
+        stdio: ["ignore", "ignore", "pipe", "ipc"],
+      })
     let settled = false
     let compileStarted = false
     let stderr = ""

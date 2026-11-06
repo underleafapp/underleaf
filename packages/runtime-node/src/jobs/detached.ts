@@ -9,6 +9,7 @@ import { withFileLock } from "../files/lock"
 import { RuntimeError, checkAbort } from "../errors"
 import { JobManager } from "./store"
 import { JOB_REQUEST_SCHEMA, type JobRequest } from "./requests"
+import { isStandaloneBinary, standaloneWorkerEnvironment } from "../standalone"
 
 function canonicalJson(value: unknown, ancestors = new WeakSet<object>()): string {
   if (value === null || typeof value === "string" || typeof value === "boolean") return JSON.stringify(value)
@@ -131,8 +132,17 @@ export class DetachedJobRunner {
     try {
       if (!requestReady) await this.writeRequest(result.jobId, bytes, signal)
       const extension = import.meta.url.endsWith(".ts") ? ".ts" : ".js"
-      const worker = fileURLToPath(new URL(`./job-worker${extension}`, import.meta.url))
-      const child = spawn(process.execPath, [worker, this.jobs.store.directory, result.jobId], { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true })
+      // The single-file executable is its own job worker; argv keeps the same shape.
+      const standalone = isStandaloneBinary()
+      const args = standalone
+        ? [this.jobs.store.directory, result.jobId]
+        : [fileURLToPath(new URL(`./job-worker${extension}`, import.meta.url)), this.jobs.store.directory, result.jobId]
+      const child = spawn(process.execPath, args, {
+        detached: true,
+        stdio: ["ignore", "ignore", "ignore", "ipc"],
+        windowsHide: true,
+        ...(standalone ? { env: standaloneWorkerEnvironment("job-worker") } : {}),
+      })
       await new Promise<void>((resolve, reject) => {
         let settled = false
         const finish = (error?: Error) => {
