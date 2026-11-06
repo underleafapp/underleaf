@@ -3,6 +3,7 @@ import { landingFeatureCardVariants, landingPaperCard } from "@/components/landi
 import { SectionHeading } from "@/components/landing/section-heading"
 import { cn } from "@/lib/utils"
 import { Doodle, Scrawl } from "@/components/landing/doodles"
+import { InstallPrompt } from "@/components/landing/install-prompt"
 
 const AGENT_POINTS = [
   {
@@ -74,7 +75,9 @@ export function AiAgent() {
         description="Agents read and write Underleaf in a compact Markdown dialect that maps to real blocks. Less to write than LaTeX, nothing to compile by hand, and the same numbering you see in the PDF."
       />
 
-      <div className="mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5" aria-label="The same section written in LaTeX and in Underleaf Markdown">
+      <InstallPrompt />
+
+      <div className="mt-14 md:mt-20 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5" aria-label="The same section written in LaTeX and in Underleaf Markdown">
         <CodePanel label="LaTeX" caption="what agents usually write" code={LATEX} />
         <div className="relative">
           <CodePanel label="Underleaf Markdown" caption="what they write here" code={UNDERLEAF} emphasis />

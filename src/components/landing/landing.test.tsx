@@ -10,6 +10,7 @@ import { LandingTestimonials } from "./landing-testimonials"
 import { SectionHeading } from "./section-heading"
 import { StartCta } from "./start-cta"
 import { LogoStrip } from "./logo-strip"
+import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS, InstallPrompt } from "./install-prompt"
 import { HeroScene } from "./hero-scene"
 import { AiAgent } from "./ai-agent"
 import { BlockLibrary } from "./block-library"
@@ -147,5 +148,15 @@ describe("landing components", () => {
     const faces = new Set(["Maya", "Claude", "Iris", "Tomas", "Noor", "Kenji"].map(draw))
     expect(faces.size).toBeGreaterThan(3)
     expect(screen.getAllByRole("img", { name: "Maya avatar" }).length).toBeGreaterThan(0)
+  })
+})
+
+describe("InstallPrompt", () => {
+  it("offers a copyable agent prompt with the install commands", () => {
+    render(<InstallPrompt />)
+    expect(screen.getByTestId("agent-install-prompt").textContent).toBe(AGENT_INSTALL_PROMPT)
+    expect(AGENT_INSTALL_PROMPT).toContain(INSTALL_COMMANDS[0].command)
+    expect(AGENT_INSTALL_PROMPT).toContain(INSTALL_COMMANDS[1].command)
+    expect(screen.getByRole("button", { name: "Copy the agent prompt" })).toBeTruthy()
   })
 })
