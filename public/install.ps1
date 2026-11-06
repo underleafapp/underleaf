@@ -8,7 +8,7 @@
 # Claude Code / Codex (`underleaf setup`).
 #
 # Environment: UNDERLEAF_VERSION, UNDERLEAF_INSTALL_DIR, UNDERLEAF_NO_MODIFY_PATH=1,
-# UNDERLEAF_NO_SETUP=1, UNDERLEAF_NPM_REGISTRY (same meaning as install.sh).
+# UNDERLEAF_NO_SETUP=1, UNDERLEAF_TOOLS=core, UNDERLEAF_NPM_REGISTRY (same meaning as install.sh).
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
@@ -67,7 +67,7 @@ if ($env:UNDERLEAF_NO_MODIFY_PATH -ne "1") {
 
 if ($env:UNDERLEAF_NO_SETUP -ne "1") {
   Write-Host "Connecting your AI agents..."
-  & $target setup
+  if ($env:UNDERLEAF_TOOLS -eq "core") { & $target setup --tools core } else { & $target setup }
   if ($LASTEXITCODE -ne 0) { Write-Host "'underleaf setup' did not finish; run it again later." }
 }
 Write-Host ""

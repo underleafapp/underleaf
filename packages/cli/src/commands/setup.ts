@@ -1,7 +1,7 @@
 import { access, constants } from "node:fs/promises"
 import { homedir } from "node:os"
 import { delimiter, join } from "node:path"
-import { flagBoolean, flagValue, resolveCliPath, type ParsedArguments } from "../arguments"
+import { CliInputError, flagBoolean, flagValue, resolveCliPath, type ParsedArguments } from "../arguments"
 import { claudeSkillStore, codexSkillStore, connectClaude, connectCodex, type SkillStore } from "./connect"
 import { UNDERLEAF_SKILL } from "./skill"
 
@@ -30,6 +30,8 @@ export async function runSetup(args: ParsedArguments, dependencies: SetupDepende
   const noSkill = flagBoolean(args, "no-skill")
   // The MCP server's allowed root: the home directory, so agents can work in any project.
   const rootPath = resolveCliPath(flagValue(args, "root") ?? homedir())
+  const tools = flagValue(args, "tools")
+  if (tools !== undefined && tools !== "all" && tools !== "core") throw new CliInputError("--tools must be all or core.")
   const agents: Record<string, unknown>[] = []
 
   for (const { agent, command, product } of AGENTS) {
@@ -46,6 +48,7 @@ export async function runSetup(args: ParsedArguments, dependencies: SetupDepende
     try {
       const flags = new Map<string, string | true>([["root", rootPath]])
       if (noSkill) flags.set("no-skill", true)
+      if (tools !== undefined) flags.set("tools", tools)
       const result = await dependencies.connect(agent, { command: ["connect", agent], positional: [], flags })
       // `connect claude` installs its own skill; Codex's is installed here.
       const skillPath = agent === "codex" && !noSkill ? await store.install(UNDERLEAF_SKILL) : result.skillPath
@@ -59,6 +62,7 @@ export async function runSetup(args: ParsedArguments, dependencies: SetupDepende
   const connected = agents.filter(entry => entry.configured === true).map(entry => entry.product as string)
   return {
     rootPath,
+    tools: tools ?? "all",
     agents,
     next: connected.length > 0
       ? `Restart ${connected.join(" and ")} to load the Underleaf tools.`
