@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { PUBLISHING_TEMPLATES } from "@underleaf/document-core/publishing-templates"
 import { CONTENT_SCHEMA, PUBLISHING_SCHEMA } from "@underleaf/document-core/schema"
 import { checkDocument } from "../document-check"
-import { referenceNumbering } from "./reference-numbering"
+import { referenceNumbering } from "../reference-numbering"
 import {
   bibliography, cite, codeBlock, compileDocument, equation, heading, image, p, ref, table, text, theorem, type CompiledDocument, type Node,
 } from "./contract-harness.test-data"

@@ -5,7 +5,7 @@ import type { Value } from "platejs"
 import { describe, expect, it } from "vitest"
 import { CITATION_STYLES } from "@underleaf/document-core/references"
 import { isNumericCitationStyle } from "@underleaf/document-core/citation-format"
-import { referenceNumbering } from "./reference-numbering"
+import { referenceNumbering } from "../reference-numbering"
 import { plateToTypst } from "./serialize-document"
 import type { TypstSerializeOptions } from "./types"
 

@@ -1,7 +1,7 @@
 import { effectiveCodeLanguage } from "@underleaf/document-core/code-language"
 import type { TElement } from "platejs"
 import { documentNodeText as textOf } from '../node-utils'
-import { splitEquationTag } from "./equation-tag"
+import { splitEquationTag } from "../equation-tag"
 import { resolveCalloutEmoji, resolveCalloutId } from "../callout-icons"
 import { convertLatexMathSafely, serializeInline } from "./serialize-text"
 import { CALLOUT_VARIANTS, normalizeCalloutVariant } from "./contract"

@@ -1,4 +1,4 @@
-import { normalizeColor } from "./typst/escape"
+import { normalizeColor } from "./color"
 
 import { CHART_TYPES } from "@underleaf/document-core/schema"
 
