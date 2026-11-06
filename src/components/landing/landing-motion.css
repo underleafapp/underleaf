@@ -1,0 +1,114 @@
+/* Landing motion: reveals, self-drawing doodles and a little float. Kept
+   small and slow so the page feels alive, not busy. */
+
+.landing-reveal {
+  opacity: 0;
+  transform: translateY(18px) rotate(var(--reveal-tilt, 0deg));
+  transition:
+    opacity 0.7s ease var(--reveal-delay, 0ms),
+    transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0ms);
+}
+
+.landing-reveal[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+
+/* Doodles draw themselves when they come into view */
+.landing-doodle path,
+.landing-doodle circle,
+.landing-doodle polyline,
+.landing-doodle line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 1.3s cubic-bezier(0.45, 0, 0.25, 1) var(--draw-delay, 0ms);
+}
+
+.landing-doodle[data-shown] path,
+.landing-doodle[data-shown] circle,
+.landing-doodle[data-shown] polyline,
+.landing-doodle[data-shown] line {
+  stroke-dashoffset: 0;
+}
+
+/* A slow bob for margin doodles and avatars */
+@keyframes landing-float {
+  0%, 100% { transform: translateY(0) rotate(var(--float-tilt, 0deg)); }
+  50% { transform: translateY(-6px) rotate(calc(var(--float-tilt, 0deg) + 2deg)); }
+}
+
+.landing-float {
+  animation: landing-float var(--float-duration, 7s) ease-in-out var(--float-delay, 0s) infinite;
+}
+
+/* Lines that arrive one after another (code panels, check logs) */
+.landing-line {
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: opacity 0.35s ease var(--line-delay, 0ms), transform 0.45s ease var(--line-delay, 0ms);
+}
+
+[data-shown] .landing-line {
+  opacity: 1;
+  transform: none;
+}
+
+/* Steps of a looping sequence, switched on one at a time with data-on */
+.landing-step {
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.landing-step[data-on] {
+  opacity: 1;
+  transform: none;
+}
+
+/* Bars that grow up from the baseline */
+.landing-bar {
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) var(--bar-delay, 0ms);
+}
+
+[data-shown] .landing-bar { transform: none; }
+
+/* A blinking caret */
+@keyframes landing-blink { 50% { opacity: 0; } }
+.landing-blink { animation: landing-blink 1.05s steps(1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-reveal,
+  .landing-line,
+  .landing-step,
+  .landing-bar {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .landing-doodle path,
+  .landing-doodle circle,
+  .landing-doodle polyline,
+  .landing-doodle line {
+    stroke-dasharray: none;
+    transition: none;
+  }
+
+  .landing-float,
+  .landing-blink { animation: none; }
+}
+
+/* The import/export arrow leans forward now and then */
+@keyframes landing-nudge {
+  0%, 70%, 100% { translate: 0 0; }
+  80% { translate: 5px 0; }
+  90% { translate: 0 0; }
+}
+
+.landing-nudge { animation: landing-nudge 3.2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-nudge { animation: none; }
+}

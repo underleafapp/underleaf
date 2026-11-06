@@ -1,11 +1,7 @@
 import type { ReactNode } from "react"
-import { LogoStrip } from "./logo-strip"
-import { HowItWorks } from "./how-it-works"
-import { ProductPillars } from "./product-pillars"
 import { BlockLibrary } from "./block-library"
 import { LandingFeatures } from "./landing-features"
 import { AiAgent } from "./ai-agent"
-import { ImportExport } from "./import-export"
 import { TemplatesShowcase } from "./templates-showcase"
 import { LandingTestimonials } from "./landing-testimonials"
 import { LandingFaq } from "./landing-faq"
@@ -22,23 +18,15 @@ interface LandingSectionsProps {
 export function LandingSections({ onSignIn }: LandingSectionsProps): ReactNode {
   return (
     <>
-      <LogoStrip />
-      <DoodleScatter variant="a" />
-      <ProductPillars />
-      <DoodleScatter variant="b" />
-      <HowItWorks />
-      <DoodleScatter variant="c" />
-      <TemplatesShowcase />
-      <LandingFeatures />
-      <DoodleScatter variant="d" />
       <AiAgent />
-      <DoodleScatter variant="e" />
+      <DoodleScatter variant="b" />
       <BlockLibrary />
-      <ImportExport />
-      <PricingSection />
-      <DoodleScatter variant="a" />
+      <DoodleScatter variant="d" />
+      <LandingFeatures />
+      <TemplatesShowcase />
       <LandingTestimonials />
       <DoodleScatter variant="c" />
+      <PricingSection />
       <LandingFaq />
       <CTASection
         title="Give your next document a real workspace"

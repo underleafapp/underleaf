@@ -11,6 +11,7 @@ import { HeroScene } from "@/components/landing/hero-scene"
 import { DoodleDefs } from "@/components/landing/doodles"
 import { useLightLanding } from "@/components/landing/use-light-landing"
 import { StartCta } from "@/components/landing/start-cta"
+import { CopyPromptButton } from "@/components/landing/install-prompt"
 
 const SignInDialog = lazyFeature(() => import("@/components/sign-in-dialog").then((module) => ({ default: module.SignInDialog })))
 const LandingSections = lazyFeature(() => import("@/components/landing/landing-sections").then((module) => ({ default: module.LandingSections })))
@@ -54,12 +55,12 @@ function CloudHome() {
         </Suspense>
       ) : null}
 
-      <main className="relative z-10 flex flex-col items-center w-full max-w-6xl px-4 sm:px-6 mx-auto space-y-40 md:space-y-64 pb-24">
+      <main className="relative z-10 flex flex-col items-center w-full max-w-6xl px-4 sm:px-6 mx-auto space-y-28 md:space-y-44 pb-24">
         <LandingHero>
-          <StartCta onSignIn={() => setSignInOpen(true)} showSignIn={false} />
-          <a href="#install" className="mt-4 inline-block font-[Caveat] text-xl text-foreground/60 underline decoration-foreground/25 decoration-wavy underline-offset-4 hover:text-foreground">
-            or have your agent install it
-          </a>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <StartCta onSignIn={() => setSignInOpen(true)} showSignIn={false} />
+            <CopyPromptButton />
+          </div>
         </LandingHero>
 
         <HeroScene />
