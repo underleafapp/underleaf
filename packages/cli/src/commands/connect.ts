@@ -116,8 +116,16 @@ function serverCommand(args: ParsedArguments): { argv: string[]; rootPath: strin
   return { argv: [...launcher, "mcp", "serve", "--root", rootPath], rootPath }
 }
 
-function claudeSkillStore(): SkillStore {
-  const directory = join(homedir(), ".claude", "skills", "underleaf")
+export function claudeSkillStore(): SkillStore {
+  return skillStore(join(homedir(), ".claude", "skills", "underleaf"))
+}
+
+/** Codex reads user skills from `$CODEX_HOME/skills` (default `~/.codex/skills`). */
+export function codexSkillStore(): SkillStore {
+  return skillStore(join(process.env.CODEX_HOME?.trim() || join(homedir(), ".codex"), "skills", "underleaf"))
+}
+
+function skillStore(directory: string): SkillStore {
   const file = join(directory, "SKILL.md")
   return {
     async install(content) {

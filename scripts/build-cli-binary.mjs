@@ -1,6 +1,6 @@
 // Build the Underleaf CLI as one self-contained executable with `bun build --compile`.
 //
-//   bun scripts/build-cli-binary.mjs [--outfile path] [--target bun-darwin-arm64]
+//   bun scripts/build-cli-binary.mjs [--outfile path] [--target bun-darwin-arm64] [--version 1.2.3]
 //
 // The executable embeds the Bun runtime, the CLI and MCP server, every worker
 // (it re-executes itself in a worker role), the host's native addons (Typst,
@@ -23,6 +23,7 @@ const { values } = parseArgs({
   options: {
     outfile: { type: "string" },
     target: { type: "string" },
+    version: { type: "string" },
   },
 })
 const target = values.target ?? `bun-${process.platform}-${process.arch}`
@@ -32,6 +33,10 @@ const work = path.join(root, ".cli-binary")
 const fontsRoot = path.join(root, "public/fonts")
 const [, targetOs, targetCpu, targetLibc = "glibc"] = target.split("-")
 const nodeOs = targetOs === "windows" ? "win32" : targetOs
+// The npm package that carries this executable (see scripts/npm-cli-packages.mjs);
+// `underleaf update` downloads the next version of the same package.
+const npmPackage = `underleaf-${nodeOs}-${targetCpu}${nodeOs === "linux" && targetLibc === "musl" ? "-musl" : ""}`
+const version = values.version ?? manifest.version
 
 async function listFiles(directory, prefix = "") {
   const found = []
@@ -45,7 +50,7 @@ async function listFiles(directory, prefix = "") {
 
 // Generate an entry that embeds every font file; Bun has no directory embeds.
 const fonts = await listFiles(fontsRoot)
-const hash = createHash("sha256").update(manifest.version)
+const hash = createHash("sha256").update(version)
 const imports = []
 const entries = []
 for (const [index, relative] of fonts.entries()) {
@@ -89,7 +94,7 @@ for (const [name, directory] of nativePackages) {
 const sharpAddons = (await listFiles(sharpNativeDirectory)).filter(relative => relative.endsWith(".node"))
 if (sharpAddons.length !== 1) throw new Error(`Expected one sharp addon in ${sharpNativeDirectory}, found ${sharpAddons.length}.`)
 const sharpNative = `${sharpNativePackage}/${sharpAddons[0]}`
-const assetVersion = `${manifest.version}+${hash.digest("hex").slice(0, 16)}`
+const assetVersion = `${version}+${hash.digest("hex").slice(0, 16)}`
 
 // The local editor (`underleaf open`) and its offline PDF preview: the Vite
 // build, the browser Typst engine and Typst's default web fonts. They are
@@ -268,7 +273,10 @@ const result = await Bun.build({
   minify: true,
   sourcemap: "linked",
   tsconfig: path.join(root, "tsconfig.json"),
-  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  define: {
+    "process.env.NODE_ENV": JSON.stringify("production"),
+    __UNDERLEAF_BUILD__: JSON.stringify({ version, npmPackage }),
+  },
   // Optional Playwright integrations that Underleaf never loads.
   external: ["chromium-bidi", "chromium-bidi/*", "electron"],
 })
@@ -280,4 +288,4 @@ await rm(work, { recursive: true, force: true })
 // The executable embeds its sourcemaps; the copies beside it are not needed.
 for (const output of result.outputs) if (output.path.endsWith(".map")) await rm(output.path, { force: true })
 const size = (await stat(outfile)).size
-process.stdout.write(`${outfile} (${(size / 1024 / 1024).toFixed(1)} MB, ${target}, assets ${assetVersion})\n`)
+process.stdout.write(`${outfile} (${(size / 1024 / 1024).toFixed(1)} MB, ${target}, ${npmPackage}@${version}, assets ${assetVersion})\n`)
