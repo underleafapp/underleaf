@@ -119,7 +119,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const scheduleSaveRef = useRef<((options?: { keepalive?: boolean; flush?: boolean; immediate?: boolean }) => void) | null>(null)
 
-  const { captureSnapshot, shouldCaptureAutoSnapshot } = useDocumentSnapshots()
+  const { captureSnapshot } = useDocumentSnapshots()
 
   const syncMachine = useCallback((): AutosaveState => {
     const state = useDocumentStore.getState()
@@ -305,9 +305,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
       if (options.manualSnapshot || (pendingManualSnapshotRef.current && current.globalRevision === currentRevision)) {
         pendingManualSnapshotRef.current = false
         captureSnapshot(document, "manual_save")
-      } else if (shouldCaptureAutoSnapshot()) {
-        captureSnapshot(document, "auto_save")
-      }
+      } // Every acknowledged save is already a server-side version: no automatic snapshot.
     } catch (error) {
       if (saveGenerationRef.current !== currentGeneration) return
       if (useDocumentStore.getState().id !== boundDocumentIdRef.current) return
@@ -364,7 +362,7 @@ export function useDocumentPersistence(editor: PlateEditor): UseDocumentPersiste
         }
       }
     }
-  }, [captureSnapshot, clearScheduledTimers, currentDocument, shouldCaptureAutoSnapshot, syncMachine, transition])
+  }, [captureSnapshot, clearScheduledTimers, currentDocument, syncMachine, transition])
 
   const scheduleSave = useCallback((options: { keepalive?: boolean; flush?: boolean; immediate?: boolean } = {}) => {
     const state = useDocumentStore.getState()

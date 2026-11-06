@@ -20,6 +20,8 @@ export const OPERATION_ENVELOPE_SCHEMA = z.object({
   target: DOCUMENT_TARGET_SCHEMA,
   expectedRevision: REVISION_EXPECTATION_SCHEMA,
   operations: z.array(NATIVE_OPERATION_REQUEST_SCHEMA).min(1).max(MAX_DOCUMENT_OPERATIONS),
+  /** Short note shown in version history for this change, such as "Restored version 12". */
+  reason: z.string().trim().min(1).max(200).optional(),
 }).strict().superRefine((envelope, ctx) => {
   const issue = validateTargetRevisionPair(envelope.target, envelope.expectedRevision)
   if (issue) ctx.addIssue({ code: "custom", path: ["expectedRevision"], message: issue })

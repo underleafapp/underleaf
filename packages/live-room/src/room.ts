@@ -261,6 +261,9 @@ export class LiveRoom {
   private async commitAgentWrite(request: CommitMutationRequest, base: { document: UnderleafDocument; revision: string } | undefined): Promise<CommitMutationOutcome> {
     const storage = this.options.storage
     if (!storage || !base) return { kind: "unknown" }
+    // Save people's pending live edits as their own version first, so version
+    // history can roll back the agent's change without also dropping theirs.
+    if (this.dirty && this.options.persistence !== "bridge") await this.saveSnapshot()
     const conflict = (): CommitMutationOutcome => ({ kind: "conflict", currentRevision: this.head.revision, currentServerVersion: this.head.version })
     // An agent that read an older revision may only touch blocks nobody changed since.
     const read = request.expectedRevision.revision ? this.revisions.get(request.expectedRevision.revision) : undefined

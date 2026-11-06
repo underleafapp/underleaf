@@ -63,6 +63,12 @@ function eventActor(userId: string, actor?: AgentActor): AgentActor {
   return actor ?? { type: "user", userId }
 }
 
+/** A room commits agent writes as the owner; the operation actor still says who asked. */
+function commitActor(userId: string, request: CommitMutationRequest): AgentActor {
+  if (request.actor.source === "website") return eventActor(userId)
+  return { type: "agent", userId, ...(request.actor.grantId ? { grantId: request.actor.grantId } : {}) }
+}
+
 export function createCloudDocumentRepository(
   env: CloudDocumentEnv,
   userId: string,
@@ -191,7 +197,8 @@ export function createCloudDocumentRepository(
         now: Date.now(),
         objectKey,
         serverVersion: nextVersion,
-        actor: eventActor(userId, actor),
+        actor: actor ?? commitActor(userId, request),
+        summary: request.summary,
         operationReceipt: { requestHash: request.requestHash, resultJson: JSON.stringify(parsedResult.data) },
       })
       const committedVersion = results[0]?.results?.[0]?.version

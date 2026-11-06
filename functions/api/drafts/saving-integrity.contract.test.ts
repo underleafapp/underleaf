@@ -59,7 +59,7 @@ function server(initial = true) {
   }
   if (initial) {
     sql.prepare("INSERT INTO drafts (id, user_id, title, updated_at, created_at, version, node_count, document_version, object_key) VALUES ('A', 'u', 'audit', 0, 0, 1, 1, 2, ?)").run(oldKey)
-    sql.prepare("INSERT INTO draft_commits VALUES (?, 'A', 'u', 1, 0)").run(oldKey)
+    sql.prepare("INSERT INTO draft_commits (object_key, draft_id, user_id, version, committed_at) VALUES (?, 'A', 'u', 1, 0)").run(oldKey)
   }
   const env = { DB: db, DATA_BUCKET: bucket } as never
   const get = () => handleDraftGet(new Request("https://example.com/api/drafts/A"), env, "A", session, logger as never)
@@ -237,4 +237,36 @@ it("reindex persists canonical recovery, ignores orphan uploads and advances CAS
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ schemaRevision: 2, title: "audit", _version: 11 })
   expect((await s.put(document(), 1)).status).toBe(409)
+})
+
+it("lists every committed save as a version and reads any of them back", async () => {
+  const { handleVersionList, handleVersionGet } = await import("../_services/drafts/versions/service")
+  const s = server()
+  const edited = { ...document(), content: [{ id: "p", type: "p", children: [{ text: "edited" }] }] }
+  expect((await s.put(edited, 1, "mutation-edit-1")).status).toBe(200)
+  const again = { ...document(), content: [{ id: "p", type: "p", children: [{ text: "edited again" }] }] }
+  expect((await s.put(again, 2, "mutation-edit-2")).status).toBe(200)
+  const commits = s.sql.prepare("SELECT version, actor_type FROM draft_commits ORDER BY version").all()
+  expect(commits).toEqual([{ version: 1, actor_type: null }, { version: 2, actor_type: "user" }, { version: 3, actor_type: "user" }])
+
+  const list = (query = "") => handleVersionList(new Request(`https://example.com/api/drafts/A/versions${query}`), s.env, "A", session, logger as never)
+  const grouped = await (await list()).json() as { currentVersion: number; versions: Array<Record<string, unknown>> }
+  expect(grouped.currentVersion).toBe(3)
+  // The two quick saves fold into one editing session above the original.
+  expect(grouped.versions).toMatchObject([
+    { version: 3, fromVersion: 2, versionCount: 2, actor: { type: "user" }, summary: "Edited" },
+    { version: 1, versionCount: 1 },
+  ])
+  const each = await (await list("?group=0&limit=2")).json() as { versions: Array<{ version: number }>; nextCursor?: string }
+  expect(each.versions.map(entry => entry.version)).toEqual([3, 2])
+  expect(each.nextCursor).toBe("2")
+  const rest = await (await list("?group=0&before=2")).json() as { versions: Array<{ version: number }>; nextCursor?: string }
+  expect(rest.versions.map(entry => entry.version)).toEqual([1])
+  expect(rest.nextCursor).toBeUndefined()
+
+  const read = await handleVersionGet(new Request("https://example.com/api/drafts/A/versions/2"), s.env, "A", "2", session, logger as never)
+  expect(read.status).toBe(200)
+  expect(await read.json()).toMatchObject({ version: 2, document: { content: [{ children: [{ text: "edited" }] }] } })
+  const missing = await handleVersionGet(new Request("https://example.com/api/drafts/A/versions/9"), s.env, "A", "9", session, logger as never)
+  expect(missing.status).toBe(404)
 })

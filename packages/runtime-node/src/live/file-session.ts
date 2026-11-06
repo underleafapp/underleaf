@@ -10,6 +10,7 @@ import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
 import type { AuthService } from "../auth/service"
 import { LocalDocumentRepository } from "../documents/local-repository"
 import { fileDigest, readBoundedFile, writeAtomicFile } from "../files/io"
+import { recordLocalVersion } from "../history/local-store"
 import { resolveProjectPath } from "../files/paths"
 import { RuntimeError, hasErrorCode } from "../errors"
 
@@ -74,7 +75,17 @@ export async function openFileSession(options: {
       const bytes = encode(parsed.data)
       writing = writing.then(async () => {
         lastWritten = fileDigest(bytes)
+        let before: Uint8Array | undefined
+        try { before = await readBoundedFile(file) } catch { before = undefined }
         await writeAtomicFile(file, bytes, { overwrite: true })
+        // Editor saves fold into one version per editing session.
+        await recordLocalVersion(file, {
+          bytes,
+          ...(before ? { previous: { bytes: before, fileDigest: fileDigest(before) } } : {}),
+          author: { type: "person", name: "Editor" },
+          summary: "Edited in the editor",
+          coalesce: true,
+        }).catch(() => undefined)
       }).catch((error: unknown) => options.onError?.(`The file could not be written: ${error instanceof Error ? error.message : String(error)}`))
     },
     onConnectionChange: (state) => { if (state === "disconnected" && ended) finish() },

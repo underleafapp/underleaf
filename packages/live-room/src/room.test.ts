@@ -111,7 +111,12 @@ describe("LiveRoom", () => {
       apiVersion: 1, operationId: "op-1", target, expectedRevision: { revision, serverVersion: 1 },
       operations: [{ name: "replaceNode", args: { nodeId: "p2", node: { id: "p2", type: "p", children: [{ text: "Agent paragraph" }] } } }],
     }, { source: "mcp" })
-    expect(result).toMatchObject({ ok: true, writeKnown: true, serverVersion: 2 })
+    // Alice's pending edit is saved as its own version first, so history can
+    // roll back the agent's change without dropping hers.
+    expect(result).toMatchObject({ ok: true, writeKnown: true, serverVersion: 3 })
+    expect(storage.saves).toHaveLength(1)
+    expect((storage.saves[0]!.content as unknown as Block[])[1]!.children[0]!.text).toBe("Alice Hello ")
+    expect((storage.saves[0]!.content as unknown as Block[])[2]!.children).not.toEqual([{ text: "Agent paragraph" }])
     await settle()
     const live = readContent(alice.ydoc) as Block[]
     expect(live[1]!.children[0]!.text).toBe("Alice Hello ")

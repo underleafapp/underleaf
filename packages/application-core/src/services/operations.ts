@@ -27,6 +27,7 @@ import type { DocumentChecker } from "../ports/check"
 import type { OperationExpander } from "../ports/markdown"
 import { MARKDOWN_OPERATION_NAMES } from "../ports/markdown"
 import { normalizeAdapterError } from "./errors"
+import { summarizeChange } from "./change-summary"
 
 const OPERATION_ACTOR_SCHEMA = z.object({
   source: z.enum(["website", "cli", "mcp", "internal"]),
@@ -399,6 +400,7 @@ export function createDocumentOperationService(options: DocumentOperationService
         actor: actorResult.data,
         applied,
         changes,
+        summary: summarizeChange(changes, envelope.reason),
         diagnostics,
         preparedResult,
       }, signal)

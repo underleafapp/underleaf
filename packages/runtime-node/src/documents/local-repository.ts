@@ -11,6 +11,7 @@ import { fileDigest, nodeAtomicFilePublishPort, readBoundedFile, writeAtomicFile
 import { withFileLock } from "../files/lock"
 import { resolveProjectPath } from "../files/paths"
 import { LocalOperationIdentityStore } from "./operation-identities"
+import { recordLocalVersion } from "../history/local-store"
 
 const receiptSchema = z.object({
   operationId: z.string(), requestHash: z.string(), result: OPERATION_RESULT_SCHEMA,
@@ -81,6 +82,19 @@ export class LocalDocumentRepository implements DocumentRepository {
     return receiptFrom(recovered)
   }
 
+  /** History is best effort: the write already committed, so a failure here never fails it. */
+  private async recordVersion(file: string, request: CommitMutationRequest, bytes: Uint8Array, previousBytes: Uint8Array): Promise<void> {
+    try {
+      await recordLocalVersion(file, {
+        bytes,
+        previous: { bytes: previousBytes, fileDigest: fileDigest(previousBytes) },
+        author: request.actor.source === "website" ? { type: "person" } : { type: "agent", name: request.actor.source === "mcp" ? "Agent (MCP)" : "Agent (CLI)" },
+        summary: request.summary ?? "Edited",
+        operationId: request.operationId,
+      })
+    } catch { /* history must never turn a committed write into a failure */ }
+  }
+
   async findMutationReceipt(target: DocumentTarget, operationId: string, signal?: AbortSignal): Promise<MutationReceipt | null> {
     const file = await this.resolve(target, true)
     return withFileLock(file, async () => {
@@ -121,10 +135,12 @@ export class LocalDocumentRepository implements DocumentRepository {
       await mkdir(path.dirname(journalFile), { recursive: true, mode: 0o700 })
       await writeAtomicFile(journalFile, encode(intended), { overwrite: true, signal })
       checkAbort(signal)
+      const previousBytes = request.applied ? await readBoundedFile(file, undefined, signal) : undefined
       try {
         await this.filePublisher.publishFileUnderLock(file, bytes, { expectedDigest: current.snapshot.fileDigest, signal })
         const committed: Journal = { ...intended, receipt: { ...intended.receipt, result: { ...request.preparedResult, persisted: true, writeKnown: true, fileDigest: intended.afterDigest } } }
         await writeAtomicFile(journalFile, encode(committed), { overwrite: true })
+        if (previousBytes) await this.recordVersion(file, request, bytes, previousBytes)
         return { kind: "committed", receipt: receiptFrom(committed) }
       } catch (error) {
         if (error instanceof RuntimeError && error.code === "STALE_REVISION") {
