@@ -16,6 +16,7 @@ export function LandingNav({ onSignIn }: LandingNavProps) {
         <div className="hidden md:flex items-center gap-5 text-xs font-medium text-muted-foreground">
           <a href="#how-it-works" className="hover:text-foreground transition-colors">How it works</a>
           <a href="#ai" className="hover:text-foreground transition-colors">Agents</a>
+          <a href="#blocks" className="hover:text-foreground transition-colors">Blocks</a>
           <a href="#templates" className="hover:text-foreground transition-colors">Templates</a>
           <a href="#pricing" className="hover:text-foreground transition-colors">Pricing</a>
         </div>

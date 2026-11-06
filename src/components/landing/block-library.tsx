@@ -11,34 +11,52 @@ import {
   NotePencilIcon,
   MinusIcon,
   NetworkIcon,
+  IdentificationCardIcon,
+  UserListIcon,
+  SealCheckIcon,
+  LinkSimpleIcon,
+  BooksIcon,
+  PencilSimpleIcon,
+  ListBulletsIcon,
 } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
+import { BlockSpecimens } from "@/components/landing/block-specimens"
 
 const BLOCK_TYPES_SHOWCASE = [
-  { id: "section", icon: FileTextIcon, title: "Rich Text & Sections", description: "Markdown editor with callout banners, block quotes, and structured headings." },
-  { id: "code", icon: CodeSimpleIcon, title: "Syntax Highlighting", description: "Multi-language code snippets with line numbers and syntax highlighting." },
-  { id: "math", icon: CalculatorIcon, title: "Math & Equations", description: "Inline and block equations rendered with publication-grade precision." },
-  { id: "chart", icon: ChartBarHorizontalIcon, title: "Charts & Visuals", description: "Native bar charts built into your canvas, with customizable colors and labels." },
-  { id: "table", icon: TableIcon, title: "Data Tables", description: "Structured data tables with custom headers, cell alignment, and captions." },
-  { id: "toc", icon: ListNumbersIcon, title: "Table of Contents", description: "Auto-generated outline based on your document headings." },
-  { id: "image", icon: ImageIcon, title: "Image Attachments", description: "Drag-and-drop image uploads with custom sizing, AI captions, and figure styling." },
-  { id: "callout", icon: WarningCircleIcon, title: "Callouts", description: "Info, warning, tip, note, success, and error banners that highlight what matters." },
-  { id: "blockquote", icon: QuotesIcon, title: "Blockquotes", description: "Pull quotes with citations and custom accent colors." },
-  { id: "lists", icon: ListNumbersIcon, title: "Lists", description: "Full bullet and numbered lists with custom start numbers." },
-  { id: "footnotes", icon: NotePencilIcon, title: "Footnotes", description: "Add numbered footnotes anywhere in your document." },
+  { id: "cover", icon: IdentificationCardIcon, title: "Cover Pages", description: "Centered, minimal or academic cover layouts with authors, dates and institution details." },
+  { id: "front-matter", icon: UserListIcon, title: "Front Matter", description: "Title, authors with affiliations, ORCID iDs, abstract and keywords." },
+  { id: "section", icon: FileTextIcon, title: "Rich Text & Sections", description: "Structured headings, alignment, and Markdown shortcuts as you type." },
+  { id: "math", icon: CalculatorIcon, title: "Math & Equations", description: "Inline and numbered display equations, typeset with publication-grade precision." },
+  { id: "theorem", icon: SealCheckIcon, title: "Theorems & Proofs", description: "Theorem, lemma, definition, remark, example and proof blocks with amsthm numbering." },
+  { id: "references", icon: LinkSimpleIcon, title: "Cross-references", description: "Refer to figures, tables, equations, theorems and sections with live numbers." },
+  { id: "citations", icon: BooksIcon, title: "Citations & Bibliography", description: "Cite from a searchable list, import BibTeX, and pick from ten citation styles." },
+  { id: "chart", icon: ChartBarHorizontalIcon, title: "Charts", description: "Charts built from a visual data table, with colors and value labels." },
+  { id: "table", icon: TableIcon, title: "Data Tables", description: "Structured tables with headers, cell alignment and captions." },
+  { id: "image", icon: ImageIcon, title: "Figures & Images", description: "Upload, crop, size and caption images as numbered figures." },
+  { id: "drawing", icon: PencilSimpleIcon, title: "Drawings", description: "Freehand drawings that render as figures in the PDF." },
   { id: "mermaid", icon: NetworkIcon, title: "Mermaid Diagrams", description: "Turn diagram code into clean, publication-ready visuals." },
-  { id: "dividers", icon: MinusIcon, title: "Dividers & Page Breaks", description: "Control document flow with spacers, dividers, and explicit page breaks." },
+  { id: "code", icon: CodeSimpleIcon, title: "Code", description: "Syntax highlighting for many languages, with optional line numbers." },
+  { id: "callout", icon: WarningCircleIcon, title: "Callouts", description: "Info, warning, tip, note, success and error banners." },
+  { id: "blockquote", icon: QuotesIcon, title: "Blockquotes", description: "Quotes with an author citation." },
+  { id: "lists", icon: ListBulletsIcon, title: "Lists", description: "Bullet, numbered, task and nested lists with custom start numbers." },
+  { id: "footnotes", icon: NotePencilIcon, title: "Footnotes", description: "Numbered footnotes with rich definitions." },
+  { id: "toc", icon: ListNumbersIcon, title: "Table of Contents", description: "An outline generated from your headings." },
+  { id: "dividers", icon: MinusIcon, title: "Dividers & Page Breaks", description: "Control document flow with spacers, dividers and explicit page breaks." },
 ]
 
 export function BlockLibrary() {
   return (
-    <section className="w-full max-w-5xl mx-auto">
+    <section id="blocks" className="w-full max-w-5xl mx-auto">
       <SectionHeading
         title="Every block you need"
-        description="Compose documents, reports, and papers from active, composable editor blocks."
+        description="The building blocks of a real paper, the same ones your agent writes with."
       />
 
-      <div className="mt-10 md:mt-14 flex flex-wrap justify-center gap-2.5">
+      <div className="mt-10 md:mt-14">
+        <BlockSpecimens />
+      </div>
+
+      <div className="mt-8 flex flex-wrap justify-center gap-2.5">
         {BLOCK_TYPES_SHOWCASE.map((block) => (
           <div
             key={block.id}

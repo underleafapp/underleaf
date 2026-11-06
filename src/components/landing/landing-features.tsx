@@ -1,45 +1,121 @@
-import { CloudArrowUpIcon, ClockCounterClockwiseIcon, FilesIcon, PaletteIcon } from "@phosphor-icons/react"
-import { landingFeatureCardVariants } from "@/components/landing/landing-card"
+import type { ReactNode } from "react"
+import { ArrowsLeftRightIcon, CloudIcon, LaptopIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
+import { Caret, TextLines } from "@/components/landing/landing-art"
+import { cn } from "@/lib/utils"
 
-const FEATURES = [
+function LiveArt() {
+  return (
+    <div className="space-y-3 rounded-xl border border-border/60 bg-background p-4 text-[12px] leading-relaxed text-foreground/80 shadow-sm">
+      <p>
+        Our results hold for any noise below one half
+        <Caret name="Maya" className="ml-0.5" colorClassName="bg-sky-500" />
+      </p>
+      <TextLines widths={[100, 88]} />
+      <p>
+        and the constant improves with more rounds
+        <Caret name="Codex" className="ml-0.5" colorClassName="bg-violet-500" />
+      </p>
+    </div>
+  )
+}
+
+function HistoryArt() {
+  const bars = [30, 52, 40, 74, 60, 88, 46, 70, 95, 64, 80, 58]
+  return (
+    <div className="rounded-xl border border-border/60 bg-background p-4 shadow-sm">
+      <div className="flex h-16 items-end gap-1.5" aria-hidden>
+        {bars.map((height, index) => (
+          <div
+            key={index}
+            className={cn("flex-1 rounded-sm", index === 8 ? "bg-foreground" : "bg-foreground/15")}
+            style={{ height: `${height}%` }}
+          />
+        ))}
+      </div>
+      <div className="mt-3 flex items-center justify-between text-[11px]">
+        <span className="text-muted-foreground">Snapshot · Tue 2:14 pm</span>
+        <span className="rounded-md bg-foreground px-2 py-0.5 font-medium text-background">Restore</span>
+      </div>
+    </div>
+  )
+}
+
+function LocalCloudArt() {
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background p-4 shadow-sm">
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <LaptopIcon className="size-8 text-foreground/70" weight="duotone" />
+        <span className="font-mono text-[10px] text-muted-foreground">report.underleaf</span>
+      </div>
+      <div className="flex flex-col items-center gap-1 font-mono text-[10px] text-muted-foreground">
+        <span>push</span>
+        <ArrowsLeftRightIcon className="size-4 text-foreground/60" />
+        <span>pull</span>
+      </div>
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <CloudIcon className="size-8 text-foreground/70" weight="duotone" />
+        <span className="text-[10px] text-muted-foreground">Your account</span>
+      </div>
+    </div>
+  )
+}
+
+const FEATURES: Array<{ title: string; description: string; art: () => ReactNode; className?: string }> = [
   {
-    icon: CloudArrowUpIcon,
-    title: "Cloud-saved drafts",
-    description: "Your work autosaves as you write, so you can pick up where you left off across sessions.",
+    title: "Live co-editing",
+    description: "Teammates and agents edit the same document at once. Agent writes land in the open editor as they happen.",
+    art: LiveArt,
+    className: "md:col-span-2",
   },
   {
-    icon: ClockCounterClockwiseIcon,
-    title: "History you can trust",
-    description: "Background snapshots and familiar undo/redo make experimentation safe, even in long documents.",
+    title: "Version history",
+    description: "Snapshots are taken as you work. Browse any of them and restore in one click.",
+    art: HistoryArt,
   },
   {
-    icon: FilesIcon,
-    title: "A home for every draft",
-    description: "Manage your documents, search your workspace, and keep multiple projects moving.",
+    title: "Local files, or the cloud",
+    description: "The CLI works on local files offline, with no account. Sign in to sync cloud documents and collaborate, and copy between the two with push and pull.",
+    art: LocalCloudArt,
   },
   {
-    icon: PaletteIcon,
-    title: "Templates that stay flexible",
-    description: "Begin with a strong visual system, then tune the paper size, margins, fonts, and details yourself.",
+    title: "Checks that catch it first",
+    description: "Broken references, unknown citations and math that won’t typeset are flagged on the exact block, in the editor and for agents.",
+    art: () => (
+      <div className="space-y-2 rounded-xl border border-border/60 bg-background p-4 text-[11px] shadow-sm">
+        {[
+          { tone: "bg-red-500", text: "@fig:noise has no target" },
+          { tone: "bg-amber-500", text: "[@ailon] not in bibliography" },
+          { tone: "bg-emerald-500", text: "18 equations typeset" },
+        ].map((item) => (
+          <p key={item.text} className="flex items-center gap-2 font-mono text-muted-foreground">
+            <span className={cn("size-1.5 rounded-full", item.tone)} />
+            {item.text}
+          </p>
+        ))}
+      </div>
+    ),
+    className: "md:col-span-2",
   },
 ]
 
 export function LandingFeatures() {
   return (
-    <section className="w-full max-w-4xl mx-auto">
+    <section className="w-full max-w-5xl mx-auto">
       <SectionHeading
         title="A workspace that keeps up with you"
-        description="The small details that make a writing tool feel dependable when the document gets serious."
+        description="The details that make a writing tool dependable when the document, and the team, gets serious."
       />
 
-      <div className="mt-10 md:mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-3 gap-4">
         {FEATURES.map((feature) => (
-          <div key={feature.title} className={landingFeatureCardVariants()}>
-            <feature.icon className="size-5 text-primary" weight="regular" />
-            <h3 className="text-base font-semibold text-foreground">{feature.title}</h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">{feature.description}</p>
-          </div>
+          <article key={feature.title} className={cn("flex flex-col gap-5 rounded-2xl bg-muted/40 p-6 md:p-7", feature.className)}>
+            <feature.art />
+            <div className="space-y-2">
+              <h3 className="font-display text-lg font-medium text-foreground">{feature.title}</h3>
+              <p className="text-sm text-muted-foreground leading-relaxed">{feature.description}</p>
+            </div>
+          </article>
         ))}
       </div>
     </section>

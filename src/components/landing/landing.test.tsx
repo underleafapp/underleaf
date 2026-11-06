@@ -10,7 +10,7 @@ import { LandingTestimonials } from "./landing-testimonials"
 import { SectionHeading } from "./section-heading"
 import { StartCta } from "./start-cta"
 import { LogoStrip } from "./logo-strip"
-import { LandingScreenshot } from "./landing-screenshot"
+import { HeroScene } from "./hero-scene"
 import { AiAgent } from "./ai-agent"
 import { BlockLibrary } from "./block-library"
 import { ProductPillars } from "./product-pillars"
@@ -106,14 +106,16 @@ describe("landing components", () => {
     expect(container.firstChild).toBeInTheDocument()
   })
 
-  it("LandingScreenshot renders without error", () => {
-    const { container } = render(<LandingScreenshot />)
-    expect(container.firstChild).toBeInTheDocument()
+  it("HeroScene draws the editor, terminal and PDF artwork", () => {
+    render(<HeroScene />)
+    expect(screen.getByRole("img", { name: /editor, terminal and pdf preview/i })).toBeInTheDocument()
+    expect(screen.getByText("underleaf connect claude")).toBeInTheDocument()
   })
 
-  it("AiAgent renders without error", () => {
-    const { container } = render(<AiAgent />)
-    expect(container.firstChild).toBeInTheDocument()
+  it("AiAgent compares LaTeX with Underleaf Markdown", () => {
+    render(<AiAgent />)
+    expect(screen.getByText("LaTeX")).toBeInTheDocument()
+    expect(screen.getByText("Underleaf Markdown")).toBeInTheDocument()
   })
 
   it("BlockLibrary renders the block grid", () => {
@@ -121,13 +123,15 @@ describe("landing components", () => {
     expect(container.firstChild).toBeInTheDocument()
     expect(screen.getByText("Every block you need")).toBeInTheDocument()
     expect(screen.getAllByText("Callouts")).toHaveLength(1)
+    expect(screen.getByText("Theorems & Proofs")).toBeInTheDocument()
   })
 
   it("renders the V2 workspace pillars and templates", () => {
     render(<><ProductPillars /><TemplatesShowcase /></>)
     expect(screen.getByText("More than an export button")).toBeInTheDocument()
     expect(screen.getByText("Start with structure, not a blank page")).toBeInTheDocument()
-    expect(screen.getByText("Lab report")).toBeInTheDocument()
+    expect(screen.getByText("Conference paper")).toBeInTheDocument()
+    expect(screen.getByText("Thesis")).toBeInTheDocument()
   })
 
   it("renders the import and export formats", () => {

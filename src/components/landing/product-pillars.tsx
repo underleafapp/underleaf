@@ -1,8 +1,8 @@
 import {
   FileTextIcon,
-  LightningIcon,
   RulerIcon,
-  SparkleIcon,
+  TerminalWindowIcon,
+  UsersThreeIcon,
 } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 
@@ -11,25 +11,25 @@ const PILLARS = [
     icon: FileTextIcon,
     eyebrow: "Compose",
     title: "A canvas that thinks in documents",
-    description: "Build with real sections, code, equations, tables, diagrams, callouts, and images—not a pile of text boxes.",
+    description: "Sections, equations, theorems, figures, tables, citations and diagrams are real blocks with numbering and cross-references, not a pile of text boxes.",
   },
   {
-    icon: SparkleIcon,
-    eyebrow: "Improve",
-    title: "Bring your own agent",
-    description: "Let Claude Code or Codex draft sections, cite papers and fix references through the CLI or MCP, or rewrite a passage with inline AI.",
+    icon: TerminalWindowIcon,
+    eyebrow: "Delegate",
+    title: "Agent-native, not LaTeX",
+    description: "Claude Code and Codex write in the same blocks you edit, through the Underleaf CLI or MCP. Less to write than LaTeX, and every write comes back checked.",
   },
   {
     icon: RulerIcon,
     eyebrow: "Polish",
     title: "Typesetting without the setup",
-    description: "Get the consistency of LaTeX-quality output with a visual workflow and no markup language to learn.",
+    description: "Article, conference and thesis layouts with LaTeX-quality output, rendered in your browser or offline on your machine.",
   },
   {
-    icon: LightningIcon,
-    eyebrow: "Move fast",
-    title: "Drafts that stay in motion",
-    description: "Autosave to the cloud, revisit versions, start from templates, and keep momentum from first idea to final file.",
+    icon: UsersThreeIcon,
+    eyebrow: "Together",
+    title: "Live, and never lost",
+    description: "Edit with teammates and agents in real time, then step back through version history and restore any snapshot.",
   },
 ]
 
@@ -38,7 +38,7 @@ export function ProductPillars() {
     <section className="w-full max-w-5xl mx-auto" aria-labelledby="product-pillars-heading">
       <SectionHeading
         title="More than an export button"
-        description="Underleaf gives the whole document its own workspace—from the first rough section to the version you submit."
+        description="Underleaf gives the whole document its own workspace, for you, your teammates and your agents, from the first rough section to the version you submit."
       />
       <div id="product-pillars-heading" className="sr-only">Underleaf product pillars</div>
       <div className="mt-10 md:mt-14 grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-5">

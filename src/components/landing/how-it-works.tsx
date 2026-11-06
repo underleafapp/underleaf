@@ -1,93 +1,114 @@
+import type { ReactNode } from "react"
+import { ArrowCounterClockwiseIcon, CheckCircleIcon, FileDocIcon, FilePdfIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
+import { LineChartArt, PageThumb, TextLines } from "@/components/landing/landing-art"
 
-function SvgDoc() {
+function ArtStart() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-40 h-40 sm:w-48 sm:h-48 text-foreground/70">
-      <rect x="8" y="6" width="72" height="68" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border" fill="url(#d1)" />
-      <rect x="4" y="2" width="72" height="68" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border" fill="url(#d2)" />
-      <rect y="0" width="72" height="68" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border fill-foreground/8" />
-      <rect x="14" y="14" width="44" height="5" rx="2" className="fill-foreground/60" />
-      <rect x="14" y="25" width="32" height="3" rx="1.5" className="fill-foreground/35" />
-      <rect x="14" y="33" width="44" height="3" rx="1.5" className="fill-foreground/35" />
-      <rect x="14" y="41" width="22" height="18" rx="3" className="fill-foreground/12 stroke-foreground/20" stroke="currentColor" strokeWidth="0.5" />
-      <rect x="14" y="63" width="28" height="3" rx="1.5" className="fill-foreground/35" />
-      <circle cx="74" cy="10" r="4" className="fill-primary/20 stroke-primary/40" strokeWidth="1.5" />
-      <path d="M72 10h4M74 8v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="text-primary/60" />
-      <defs>
-        <linearGradient id="d2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.08" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.15" /></linearGradient>
-        <linearGradient id="d1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.15" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.25" /></linearGradient>
-      </defs>
-    </svg>
+    <div className="relative h-full w-full">
+      <div className="absolute left-1/2 top-5 w-[42%] -translate-x-[85%] -rotate-6 opacity-70"><PageThumb variant="thesis" /></div>
+      <div className="absolute left-1/2 top-3 w-[44%] -translate-x-[15%] rotate-3"><PageThumb variant="conference" /></div>
+      <div className="absolute bottom-4 left-4 flex flex-col gap-1.5">
+        {[{ icon: FileDocIcon, label: "thesis-draft.docx" }, { icon: FilePdfIcon, label: "notes.pdf" }].map((file) => (
+          <span key={file.label} className="flex items-center gap-1.5 rounded-md border border-border/70 bg-background/95 px-2 py-1 text-[10px] font-medium text-foreground shadow-sm">
+            <file.icon className="size-3.5 text-muted-foreground" />
+            {file.label}
+          </span>
+        ))}
+      </div>
+    </div>
   )
 }
 
-function SvgArrange() {
+function ArtAgent() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-40 h-40 sm:w-48 sm:h-48 text-foreground/70">
-      <rect x="8" y="6" width="44" height="6" rx="3" className="fill-foreground/55" />
-      <rect x="8" y="18" width="30" height="4" rx="2" className="fill-foreground/35" />
-      <rect x="8" y="28" width="44" height="20" rx="4" className="fill-foreground/15 stroke-foreground/20" stroke="currentColor" strokeWidth="0.5" />
-      <rect x="8" y="54" width="20" height="4" rx="2" className="fill-foreground/35" />
-      <path d="M64 18l6-6 6 6M70 18V46" stroke="currentColor" strokeWidth="1.5" className="text-foreground/40" strokeLinecap="round" />
-      <circle cx="70" cy="48" r="3" className="fill-foreground/40" />
-      <path d="M46 76l-6 6-6-6M40 76V52" stroke="currentColor" strokeWidth="1.5" className="text-foreground/40" strokeLinecap="round" />
-      <circle cx="40" cy="50" r="3" className="fill-foreground/40" />
-    </svg>
+    <div className="flex h-full w-full flex-col justify-center gap-2 p-4 font-mono text-[10px] leading-relaxed">
+      <div className="rounded-lg bg-[oklch(0.17_0_0)] px-3 py-2.5 text-white/70 shadow-md">
+        <p className="text-white/40">› claude</p>
+        <p className="text-white">Draft §2 from my notes and cite refs.bib.</p>
+      </div>
+      <div className="ml-4 rounded-lg border border-border/70 bg-background px-3 py-2 text-muted-foreground shadow-sm">
+        <p><span className="text-foreground">underleaf_apply</span> insertMarkdown</p>
+        <p>+ 6 blocks · 2 citations · 1 equation</p>
+        <p className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400"><CheckCircleIcon className="size-3" weight="fill" /> document check passed</p>
+      </div>
+    </div>
   )
 }
 
-function SvgPdf() {
+function ArtPreview() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-40 h-40 sm:w-48 sm:h-48 text-foreground/70">
-      <rect x="8" y="4" width="64" height="54" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border" fill="url(#pdf)" />
-      <rect x="18" y="16" width="20" height="4" rx="2" className="fill-foreground/55" />
-      <rect x="18" y="25" width="40" height="3" rx="1.5" className="fill-foreground/30" />
-      <rect x="18" y="33" width="30" height="3" rx="1.5" className="fill-foreground/30" />
-      <rect x="18" y="41" width="14" height="3" rx="1.5" className="fill-foreground/30" />
-
-      <rect x="66" y="4" width="20" height="12" rx="3" className="fill-primary/15 stroke-primary/40" strokeWidth="1.5" />
-      <text x="70" y="13" fontSize="7" fontWeight="700" fill="currentColor" className="text-primary/60" fontFamily="system-ui">PDF</text>
-      <defs>
-        <linearGradient id="pdf" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.04" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.1" /></linearGradient>
-      </defs>
-    </svg>
+    <div className="grid h-full w-full grid-cols-2 gap-3 p-4">
+      <div className="space-y-1.5 rounded-lg border border-border/70 bg-background p-2.5 shadow-sm">
+        {[["H2", "2 Method"], ["¶", ""], ["∑", "Equation"], ["▤", "Figure 2"]].map(([tag, label], index) => (
+          <div key={index} className="flex items-center gap-1.5 rounded-md bg-muted/60 px-1.5 py-1">
+            <span className="w-3 text-center font-mono text-[8px] text-muted-foreground">{tag}</span>
+            {label ? <span className="text-[9px] font-medium text-foreground/80">{label}</span> : <TextLines widths={[90]} className="flex-1" />}
+          </div>
+        ))}
+      </div>
+      <div className="rounded-sm bg-white p-2.5 shadow-md ring-1 ring-black/5 dark:bg-[oklch(0.95_0_0)]">
+        <p className="text-[7px] font-semibold text-neutral-800">2 Method</p>
+        <TextLines widths={[100, 92, 96]} tone="paper" className="mt-1" />
+        <p className="py-1 text-center font-serif text-[7px] text-neutral-800">(1 − 2p)² n log n</p>
+        <LineChartArt className="h-8 w-full text-neutral-800" />
+        <TextLines widths={[100, 70]} tone="paper" className="mt-1" />
+      </div>
+    </div>
   )
 }
 
-function SvgAi() {
+function ArtHistory() {
+  const versions = [
+    { time: "4:02 pm", label: "Claude · Results", current: true },
+    { time: "3:40 pm", label: "You · Abstract" },
+    { time: "2:14 pm", label: "Before rewrite", restore: true },
+    { time: "11:08 am", label: "Imported notes.pdf" },
+  ]
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-40 h-40 sm:w-48 sm:h-48 text-foreground/70">
-      <rect x="8" y="14" width="56" height="52" rx="6" className="fill-foreground/8 stroke-border" stroke="currentColor" strokeWidth="1.5" />
-      <rect x="18" y="25" width="34" height="4" rx="2" className="fill-foreground/45" />
-      <rect x="18" y="36" width="42" height="3" rx="1.5" className="fill-foreground/25" />
-      <rect x="18" y="44" width="30" height="3" rx="1.5" className="fill-foreground/25" />
-      <path d="M73 16l2.7 7.3L83 26l-7.3 2.7L73 36l-2.7-7.3L63 26l7.3-2.7L73 16Z" className="fill-primary/20 stroke-primary/60" strokeWidth="1.5" strokeLinejoin="round" />
-      <path d="M78 48l1.6 4.4L84 54l-4.4 1.6L78 60l-1.6-4.4L72 54l4.4-1.6L78 48Z" className="fill-primary/15 stroke-primary/50" strokeWidth="1.2" strokeLinejoin="round" />
-      <path d="M64 72h20" stroke="currentColor" strokeWidth="1.5" className="text-primary/50" strokeLinecap="round" />
-    </svg>
+    <div className="flex h-full w-full flex-col justify-center p-4">
+      <ol className="relative space-y-2 border-l border-border pl-4">
+        {versions.map((version) => (
+          <li key={version.time} className="relative">
+            <span className={`absolute -left-[21px] top-1.5 size-2.5 rounded-full ring-2 ring-background ${version.current ? "bg-foreground" : "bg-foreground/25"}`} />
+            <div className={`flex items-center justify-between gap-2 rounded-md px-2 py-1 ${version.restore ? "bg-background shadow-sm ring-1 ring-border/70" : ""}`}>
+              <div>
+                <p className="text-[10px] font-medium text-foreground">{version.label}</p>
+                <p className="text-[9px] text-muted-foreground">{version.time}</p>
+              </div>
+              {version.restore && (
+                <span className="flex items-center gap-1 rounded bg-foreground px-1.5 py-0.5 text-[9px] font-medium text-background">
+                  <ArrowCounterClockwiseIcon className="size-2.5" weight="bold" /> Restore
+                </span>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
   )
 }
 
-const STEPS = [
+const STEPS: Array<{ art: () => ReactNode; label: string; description: string }> = [
   {
-    svg: SvgDoc,
-    label: "Start from a template",
-    description: "Pick a pre-built template or start from scratch.",
+    art: ArtStart,
+    label: "Start from a template or a file",
+    description: "Pick an article, conference or thesis layout, or import the DOCX, PDF or Markdown you already have.",
   },
   {
-    svg: SvgArrange,
-    label: "Add & arrange blocks",
-    description: "Drop in text, code, math, or charts, and reorder them freely.",
+    art: ArtAgent,
+    label: "Write it, or let your agent",
+    description: "Type on the canvas, or ask Claude Code or Codex. They write native blocks, and every write is checked.",
   },
   {
-    svg: SvgAi,
-    label: "Shape it with AI",
-    description: "Ask for a rewrite, a new section, or a formatting pass, then review the proposed changes.",
+    art: ArtPreview,
+    label: "Watch it typeset live",
+    description: "The finished page updates as you or your agent work, in the browser or with render --watch from the CLI.",
   },
   {
-    svg: SvgPdf,
-    label: "Preview & publish",
-    description: "See the finished page as you work, then export to PDF, DOCX, Markdown, or HTML.",
+    art: ArtHistory,
+    label: "Publish, or roll back",
+    description: "Export to PDF, DOCX, Markdown or HTML. Every snapshot stays in version history, ready to restore.",
   },
 ]
 
@@ -96,27 +117,21 @@ export function HowItWorks() {
     <section id="how-it-works" className="w-full max-w-5xl mx-auto">
       <SectionHeading
         title="From rough idea to finished work"
-        description="A focused workflow for the parts of academic writing that usually take the most time."
+        description="One document, whether you are typing, your agent is writing, or both at once."
       />
 
-      <div className="mt-12 md:mt-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 md:gap-6">
+      <div className="mt-12 md:mt-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {STEPS.map((step, index) => (
-          <div key={step.label} className="flex flex-col items-center gap-5 text-center">
-            <div className="flex items-center justify-center text-foreground/60">
-              <step.svg />
+          <article key={step.label} className="group flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-muted/30">
+            <div className="relative h-48 border-b border-border/50 bg-[radial-gradient(circle_at_1px_1px,color-mix(in_srgb,var(--foreground)_9%,transparent)_1px,transparent_0)] [background-size:14px_14px]">
+              <step.art />
             </div>
-            <div className="space-y-2">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                0{index + 1}
-              </p>
-              <h3 className="font-display text-base md:text-lg font-medium text-foreground">
-                {step.label}
-              </h3>
-              <p className="text-sm md:text-base text-muted-foreground leading-relaxed max-w-[320px]">
-                {step.description}
-              </p>
+            <div className="space-y-2 p-5">
+              <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">0{index + 1}</p>
+              <h3 className="font-display text-base md:text-lg font-medium text-foreground">{step.label}</h3>
+              <p className="text-sm text-muted-foreground leading-relaxed">{step.description}</p>
             </div>
-          </div>
+          </article>
         ))}
       </div>
     </section>

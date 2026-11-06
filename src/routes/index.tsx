@@ -5,6 +5,7 @@ import { getInitialAuthCheck } from "@/lib/auth"
 import { FeatureLoading, lazyFeature } from "@/components/feature-boundary"
 import { LandingNav } from "@/components/landing/landing-nav"
 import { LandingHero } from "@/components/landing/landing-hero"
+import { HeroScene } from "@/components/landing/hero-scene"
 import { StartCta } from "@/components/landing/start-cta"
 
 const SignInDialog = lazyFeature(() => import("@/components/sign-in-dialog").then((module) => ({ default: module.SignInDialog })))
@@ -46,6 +47,8 @@ function Home() {
         <LandingHero>
           <StartCta onSignIn={() => setSignInOpen(true)} showSignIn={false} />
         </LandingHero>
+
+        <HeroScene />
 
         <Suspense fallback={<FeatureLoading className="min-h-[1800px] w-full" label="Loading landing sections…" />}>
           <LandingSections onSignIn={() => setSignInOpen(true)} />

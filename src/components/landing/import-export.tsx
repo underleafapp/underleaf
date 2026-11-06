@@ -56,7 +56,7 @@ export function ImportExport() {
       </div>
       <div className="mt-5 flex items-start gap-3 rounded-2xl bg-primary/5 px-5 py-4 text-sm text-muted-foreground">
         <ShieldIcon className="mt-0.5 size-5 shrink-0 text-primary" weight="regular" />
-        <p><span className="font-medium text-foreground">Private where it matters.</span> PDF compilation runs in your browser, so your document does not need to visit a rendering server.</p>
+        <p><span className="font-medium text-foreground">Private where it matters.</span> PDF compilation runs in your browser, and the CLI renders offline on your machine, so your document does not need to visit a rendering server.</p>
       </div>
       <div id="import-export-heading" className="sr-only">Import and export in Underleaf</div>
     </section>

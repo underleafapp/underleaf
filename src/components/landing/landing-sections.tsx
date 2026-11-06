@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
 import { LogoStrip } from "./logo-strip"
-import { LandingScreenshot } from "./landing-screenshot"
 import { HowItWorks } from "./how-it-works"
 import { ProductPillars } from "./product-pillars"
 import { BlockLibrary } from "./block-library"
@@ -22,7 +21,6 @@ interface LandingSectionsProps {
 export function LandingSections({ onSignIn }: LandingSectionsProps): ReactNode {
   return (
     <>
-      <LandingScreenshot />
       <LogoStrip />
       <ProductPillars />
       <HowItWorks />
