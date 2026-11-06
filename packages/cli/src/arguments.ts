@@ -87,7 +87,7 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
     "import commit": ["review-id", "source-digest", "operation-id", "target", "profile", "create-path", "create-profile", "selected-items", "expect-revision", "expect-version", "file-digest"],
     export: ["target", "profile", "format", "options", "pages", "ppi", "operation-id", "out", "wait", "timeout-ms", "overwrite"],
     render: ["target", "profile", "format", "options", "pages", "ppi", "operation-id", "out", "wait", "timeout-ms", "overwrite", "watch"],
-    preview: ["target", "profile", "format", "options", "pages", "ppi", "operation-id", "out", "wait", "timeout-ms", "overwrite"],
+    preview: ["target", "profile", "format", "options", "pages", "ppi", "operation-id", "out", "wait", "timeout-ms", "overwrite", "watch", "port", "no-launch"],
     "jobs status": ["job-id"],
     "jobs cancel": ["job-id"],
     "jobs artifact": ["artifact-id", "out", "overwrite"],

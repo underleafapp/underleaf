@@ -7,6 +7,13 @@ export interface PreviewState {
   updatedAt?: string
 }
 
+/** One render attempt finished or started; the live preview server listens to these. */
+export interface PreviewEvent {
+  documentPath: string
+  phase: "rendering" | "rendered" | "failed"
+  state: PreviewState
+}
+
 /** `report.underleaf` → `report.pdf`, beside the document. */
 export function previewPathFor(documentPath: string): string {
   return documentPath.replace(/\.underleaf$/i, "") + ".pdf"
@@ -23,7 +30,14 @@ export function createPreviewWriter(runtime: Pick<UnderleafAgentRuntime, "render
   const states = new Map<string, PreviewState>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const running = new Map<string, { controller: AbortController; jobId?: string }>()
+  const listeners = new Set<(event: PreviewEvent) => void>()
   let closed = false
+
+  function emit(documentPath: string, phase: PreviewEvent["phase"], state: PreviewState): void {
+    for (const listener of listeners) {
+      try { listener({ documentPath, phase, state: { ...state } }) } catch { /* a listener never breaks rendering */ }
+    }
+  }
 
   async function render(documentPath: string): Promise<void> {
     const previous = running.get(documentPath)
@@ -35,6 +49,7 @@ export function createPreviewWriter(runtime: Pick<UnderleafAgentRuntime, "render
     running.set(documentPath, current)
     const state = states.get(documentPath) ?? { path: outputFor(documentPath) }
     states.set(documentPath, state)
+    emit(documentPath, "rendering", state)
     try {
       const started = await runtime.render.start({ target: { kind: "local", path: documentPath }, format: "pdf" }, { signal: current.controller.signal, attached: true })
       current.jobId = started.jobId
@@ -43,13 +58,18 @@ export function createPreviewWriter(runtime: Pick<UnderleafAgentRuntime, "render
       const artifact = completed.artifacts[0]
       if (completed.status !== "succeeded" || !artifact) {
         state.error = completed.diagnostics.find((diagnostic) => diagnostic.severity === "error")?.message ?? `The preview render ${completed.status}.`
+        emit(documentPath, "failed", state)
         return
       }
       await runtime.jobs.writeArtifact({ artifactId: artifact.id, destinationPath: state.path, overwrite: true }, current.controller.signal)
       delete state.error
       state.updatedAt = new Date().toISOString()
+      emit(documentPath, "rendered", state)
     } catch (error) {
-      if (!current.controller.signal.aborted) state.error = error instanceof Error ? error.message : String(error)
+      if (!current.controller.signal.aborted) {
+        state.error = error instanceof Error ? error.message : String(error)
+        emit(documentPath, "failed", state)
+      }
     } finally {
       if (running.get(documentPath) === current) running.delete(documentPath)
     }
@@ -71,8 +91,14 @@ export function createPreviewWriter(runtime: Pick<UnderleafAgentRuntime, "render
     /** Render now and wait; used by `render --watch`. */
     renderNow: (documentPath: string) => render(documentPath).then(() => ({ ...(states.get(documentPath) ?? { path: outputFor(documentPath) }) })),
     state: (documentPath: string) => states.get(documentPath),
+    /** Listen to render progress; returns an unsubscribe function. */
+    subscribe(listener: (event: PreviewEvent) => void): () => void {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
     close(): void {
       closed = true
+      listeners.clear()
       for (const timer of timers.values()) clearTimeout(timer)
       timers.clear()
       for (const job of running.values()) job.controller.abort()
