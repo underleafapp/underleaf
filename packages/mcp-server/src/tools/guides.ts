@@ -106,7 +106,7 @@ export function operationsGuide(runtime: UnderleafAgentRuntime): string {
     "",
     "## Showing the person",
     "- Writes to a local file re-render `<name>.pdf` beside it and update a live preview page on localhost: `preview.url` is the page, `preview.path` the PDF, `preview.lastError` a failed render. After your first write, give the person `preview.url` once; it updates by itself as you keep writing, and shows the render error if one breaks. In Claude Code you can open it in the browser pane.",
-    "- `underleaf_document` action `open` returns an editor URL. For a local file it starts a session: the person edits in the browser, every change is written to the file, and your later writes to the file appear in their editor. End it with `close_session`.",
+    "- `underleaf_document` action `open` returns an editor URL. For a local file it starts a session: the person edits in the browser, every change is written to the file, and your later writes to the file appear in their editor. Its `previewUrl` is the same read-only preview on the editor's port. End it with `close_session`.",
     "- Cloud documents open in the editor live: your writes appear there as you make them, and the person's edits merge with yours. A conflict means they changed the same block; read again.",
     "",
     "## Settings shortcuts",

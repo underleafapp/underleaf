@@ -143,6 +143,8 @@ export interface LiveFileSession {
   sessionId: string
   url: string
   path: string
+  /** Read-only live preview of the rendered pages, when the host serves one. */
+  previewUrl?: string
   /** Resolves when the session ends. */
   closed: Promise<void>
   close(): Promise<void>

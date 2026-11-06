@@ -46,6 +46,8 @@ export interface LivePreviewOptions {
 }
 
 export interface LivePreviewServerOptions extends LivePreviewOptions {
+  /** Serve this handler instead of creating one; its owner closes it. */
+  handler?: LivePreviewHandler
   /** Try this port first and fall back to a free one (default 4729). 0 picks a free port. */
   port?: number
   /** Fail instead of falling back when the requested port is taken. */
@@ -264,9 +266,24 @@ export function createLivePreviewHandler(options: LivePreviewOptions): LivePrevi
   }
 }
 
+export const LIVE_PREVIEW_MOUNT_PREFIX = "/preview"
+
+/**
+ * A route for the local editor server (`LocalEditorMount`): serves the preview
+ * under `/preview/` on the editor's own port, after the editor's Host check.
+ */
+export function mountLivePreview(handler: () => LivePreviewHandler | undefined) {
+  return (request: IncomingMessage, response: ServerResponse, url: URL): boolean => {
+    const preview = handler()
+    if (!preview || !url.pathname.startsWith(`${LIVE_PREVIEW_MOUNT_PREFIX}/`)) return false
+    return preview.handle(request, response, url.pathname.slice(LIVE_PREVIEW_MOUNT_PREFIX.length))
+  }
+}
+
 /** Serve the preview on its own localhost port (CLI `preview --watch` and the MCP server). */
 export async function startLivePreviewServer(options: LivePreviewServerOptions): Promise<LivePreviewServer> {
-  const preview = createLivePreviewHandler(options)
+  const preview = options.handler ?? createLivePreviewHandler(options)
+  const ownsHandler = options.handler === undefined
   const server = createServer((request, response) => {
     try {
       if (!isLocalHost(request.headers.host)) return send(response, 403, "text/plain; charset=utf-8", "The live preview only answers on localhost.")
@@ -287,7 +304,7 @@ export async function startLivePreviewServer(options: LivePreviewServerOptions):
       return path === undefined ? undefined : base + path
     },
     close() {
-      preview.close()
+      if (ownsHandler) preview.close()
       return new Promise<void>((resolve) => {
         server.close(() => resolve())
         server.closeAllConnections?.()
