@@ -4,7 +4,7 @@ import { plateToDocxBlob } from "./docx"
 import { htmlFontCss } from "./html-fonts"
 import { wrapHtmlDocument } from "./html"
 
-export type ExportJobFormat = "pdf" | "docx" | "markdown" | "html" | "typst" | "underleaf"
+export type ExportJobFormat = "pdf" | "docx" | "markdown" | "html" | "underleaf"
 
 export interface ExportJobRequest {
   format: ExportJobFormat
@@ -16,7 +16,6 @@ export interface ExportJobRequest {
   createdAt?: string
   pdfBytes?: Uint8Array
   docxOrientation?: "portrait" | "landscape"
-  typstText?: string
   markdownText?: string
   htmlText?: string
 }
@@ -57,9 +56,6 @@ export async function createExportJob(request: ExportJobRequest): Promise<Export
       })
       return { blob, filename: `${stem}.docx` }
     }
-    case "typst":
-      if (request.typstText === undefined) throw new Error("Typst source is not ready")
-      return { blob: new Blob([request.typstText], { type: "text/plain;charset=utf-8" }), filename: `${stem}.typ` }
     case "markdown":
       if (request.markdownText === undefined) throw new Error("Markdown source is not ready")
       return { blob: new Blob([request.markdownText], { type: "text/markdown" }), filename: `${stem}.md` }

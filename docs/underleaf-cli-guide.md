@@ -15,7 +15,7 @@ The manual for using the Underleaf CLI by hand. It is the same text as `underlea
 - [Underleaf Markdown](#markdown): The Markdown dialect for reading and writing documents
 - [Page setup, variables and templates](#layout): Presets, publishing settings, fonts and templates
 - [Images and bibliography](#assets): Add images, read them back, import BibTeX
-- [Render and export](#render): PDF, PNG, DOCX, HTML, Markdown and Typst
+- [Render and export](#render): PDF, PNG, DOCX, HTML and Markdown
 - [Import PDF, Word, Markdown and HTML](#import): Turn an existing file into an Underleaf document
 - [Version history and undo](#history): List, compare, restore and snapshot versions
 - [Cloud documents](#cloud): Sign in, push, pull and work on underleaf.xyz documents
@@ -69,7 +69,7 @@ or let a coding agent write them for you.
 
      underleaf preview --target file:my-report-1a2b.underleaf --watch
 
-6. Make the PDF (or DOCX, HTML, Markdown, Typst, PNG):
+6. Make the PDF (or DOCX, HTML, Markdown, PNG):
 
      underleaf render --target file:my-report-1a2b.underleaf --out report.pdf
 
@@ -356,14 +356,14 @@ there is none). Existing keys are kept; --on-conflict replace overwrites them.
 
 ## Render and export
 
-PDF, PNG, DOCX, HTML, Markdown and Typst. In the terminal: `underleaf guide render`.
+PDF, PNG, DOCX, HTML and Markdown. In the terminal: `underleaf guide render`.
 
 ````text
   underleaf render --target <t> --format pdf --out report.pdf
   underleaf preview --target <t> --pages 1,2 --ppi 144 --out page.png
   underleaf export --target <t> --format docx --out report.docx
 
-Formats: pdf, png, typst, html, markdown, docx ('underleaf formats list').
+Formats: pdf, png, html, markdown, docx ('underleaf formats list').
 Local files export every format offline with no limits. DOCX exports of cloud
 documents count toward your plan's weekly DOCX quota. --overwrite replaces an
 existing output file.

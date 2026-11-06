@@ -38,7 +38,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { fontStyle } from '@/components/font-family-picker';
 import { VariantPicker } from '@/components/variant-picker';
-import { buildDocumentArtifact, compilePlateToPdf } from '@/editor/export/typst/compile';
+import { compilePlateToPdf } from '@/editor/export/typst/compile';
 import { plateToMarkdown } from '@/editor/export/markdown';
 import { plateToHtml } from '@/editor/export/html';
 import { createExportJob } from '@/editor/export/export-job';
@@ -62,11 +62,11 @@ export interface ExportDialogProps {
   onOpenDocumentSettings?: () => void;
 }
 
-export type ExportFormat = 'pdf' | 'docx' | 'markdown' | 'html' | 'typst' | 'underleaf';
+export type ExportFormat = 'pdf' | 'docx' | 'markdown' | 'html' | 'underleaf';
 
 export const EXPORT_FORMATS = {
   primary: ['pdf', 'docx'] as const,
-  additional: ['markdown', 'html', 'typst', 'underleaf'] as const,
+  additional: ['markdown', 'html', 'underleaf'] as const,
 } satisfies { primary: readonly ExportFormat[]; additional: readonly ExportFormat[] };
 
 export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSettings }: ExportDialogProps) {
@@ -99,7 +99,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const [retryNonce, setRetryNonce] = React.useState(0);
 
   // Text Formats State
-  const [typstText, setTypstText] = React.useState('');
   const [markdownText, setMarkdownText] = React.useState('');
   const [htmlText, setHtmlText] = React.useState('');
   const [sourceState, setSourceState] = React.useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -172,25 +171,9 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     if (!open) return;
     const controller = new AbortController();
     let cancelled = false;
-    if (format !== 'typst' && format !== 'markdown' && format !== 'html') return;
+    if (format !== 'markdown' && format !== 'html') return;
     setSourceState('loading');
-    if (format === 'typst') {
-      setTypstText('');
-      void buildDocumentArtifact(stripTransientEditorNodes(editor.children) as Value, {
-          title,
-          publishing,
-          variables,
-        }, controller.signal)
-        .then((artifact) => {
-          if (!cancelled) {
-            setTypstText(artifact.source);
-            setSourceState('ready');
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setSourceState('error');
-        });
-    } else if (format === 'markdown') {
+    if (format === 'markdown') {
       setMarkdownText('');
       try {
         const md = plateToMarkdown(stripTransientEditorNodes(editor.children) as Value, { variables });
@@ -267,18 +250,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     }
   };
 
-  const handleDownloadTypst = async () => {
-    try {
-      const job = await createExportJob({ format: 'typst', title, typstText });
-      downloadBlob(job.blob, job.filename);
-      trackEvent('export_typst');
-      toast.success('Downloaded Typst source file');
-      onOpenChange(false);
-    } catch (error) {
-      toast.error('Failed to export Typst. Please try again.');
-    }
-  };
-
   const handleDownloadMarkdown = async () => {
     try {
       const job = await createExportJob({ format: 'markdown', title, markdownText });
@@ -330,7 +301,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const handleExport = () => {
     if (format === 'pdf') void handleDownloadPdf();
     if (format === 'docx') void handleDownloadDocx();
-    if (format === 'typst') void handleDownloadTypst();
     if (format === 'markdown') void handleDownloadMarkdown();
     if (format === 'html') void handleDownloadHtml();
     if (format === 'underleaf') void handleDownloadUnderleaf();
@@ -339,19 +309,18 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const exportLabel = {
     pdf: 'Export PDF',
     docx: 'Export Word',
-    typst: 'Download Typst',
     markdown: 'Download Markdown',
     html: 'Download HTML',
     underleaf: 'Download backup',
   }[format];
 
   const exportDisabled = (format === 'pdf' && (previewState !== 'ready' || !pdfBytes || isUploadingImages))
-    || ((format === 'typst' || format === 'markdown' || format === 'html') && sourceState !== 'ready')
+    || ((format === 'markdown' || format === 'html') && sourceState !== 'ready')
     || isExportingDocx;
 
   const setSelectedFormat = (nextFormat: ExportFormat) => {
     setFormat(nextFormat);
-    if (nextFormat === 'typst' || nextFormat === 'markdown' || nextFormat === 'html') setSourceState('loading');
+    if (nextFormat === 'markdown' || nextFormat === 'html') setSourceState('loading');
     setPreviewExpanded(false);
     setCoverSettingsOpen(false);
     setMoreFormatsOpen(false);
@@ -419,7 +388,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                     <div className="flex flex-col">
                       <AdditionalFormatOption format="markdown" selected={format === 'markdown'} onSelect={() => setSelectedFormat('markdown')} icon={<FileTextIcon />} title="Markdown" description="Portable plain text" />
                       <AdditionalFormatOption format="html" selected={format === 'html'} onSelect={() => setSelectedFormat('html')} icon={<FileHtmlIcon />} title="HTML" description="Structured web markup" />
-                      <AdditionalFormatOption format="typst" selected={format === 'typst'} onSelect={() => setSelectedFormat('typst')} icon={<FileCodeIcon />} title="Typst" description="Native source code" />
                       <AdditionalFormatOption format="underleaf" selected={format === 'underleaf'} onSelect={() => setSelectedFormat('underleaf')} icon={<FileCodeIcon />} title="Underleaf document backup" description="Complete lossless copy" />
                     </div>
                   </PopoverContent>
@@ -703,29 +671,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                   </div>
               </section>
             </div>
-          </div>
-          )}
-
-          {format === 'typst' && (
-          <div className="flex min-h-0 flex-col gap-3 p-4 sm:p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Typst Source</p>
-                  <p className="text-xs text-muted-foreground">Native Typst source code for local compilation and CLI workflows.</p>
-                </div>
-                <Button variant="outline" size="xs" disabled={sourceState !== 'ready'} onClick={() => copyToClipboard(typstText, 'Typst')}>
-                  {copiedFormat === 'Typst' ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
-                  {copiedFormat === 'Typst' ? 'Copied' : 'Copy'}
-                </Button>
-              </div>
-
-              <textarea
-                readOnly
-                aria-label="Typst source output"
-                value={typstText}
-                className="min-h-0 flex-1 resize-none rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-              />
-              {sourceState === 'error' && <p role="alert" className="text-xs text-destructive">Could not generate Typst source.</p>}
           </div>
           )}
 

@@ -261,13 +261,13 @@ there is none). Existing keys are kept; --on-conflict replace overwrites them.
   {
     id: "render",
     title: "Render and export",
-    summary: "PDF, PNG, DOCX, HTML, Markdown and Typst",
+    summary: "PDF, PNG, DOCX, HTML and Markdown",
     body: `
   underleaf render --target <t> --format pdf --out report.pdf
   underleaf preview --target <t> --pages 1,2 --ppi 144 --out page.png
   underleaf export --target <t> --format docx --out report.docx
 
-Formats: pdf, png, typst, html, markdown, docx ('underleaf formats list').
+Formats: pdf, png, html, markdown, docx ('underleaf formats list').
 Local files export every format offline with no limits. DOCX exports of cloud
 documents count toward your plan's weekly DOCX quota. --overwrite replaces an
 existing output file.
