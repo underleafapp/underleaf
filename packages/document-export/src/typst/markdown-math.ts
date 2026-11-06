@@ -82,7 +82,9 @@ function replaceLatexBoxCommands(formula: string): {
 }
 
 function convertLatexToTypstMathInternal(formula: string): string {
-  const { source, replacements } = replaceLatexBoxCommands(formula)
+  // `\!` (negative thin space) is pure kerning that agents copy from LaTeX habits; tex2typst turns
+  // it into `#h(-math.thin.amount)`, which Typst rejects, so drop it rather than fail the equation.
+  const { source, replacements } = replaceLatexBoxCommands(formula.replace(/(?<!\\)\\!/g, ""))
   let converted: string
   try {
     converted = tex2typst(source, TEX2TYPST_OPTIONS).trim()

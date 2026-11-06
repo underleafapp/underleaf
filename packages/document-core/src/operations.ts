@@ -266,6 +266,10 @@ export function generateNativeDocumentOperation(
     const issue = parsedArguments.error.issues[0]
     // Nested publishing problems (frontMatter.authors.0.orcid) need their field named to be actionable.
     const where = name === "setPublishing" && issue && issue.path.length > 1 ? `${issue.path.join(".")}: ` : ""
+    // Agents often pass the settings themselves; say which operation merges them instead.
+    if (name === "setPublishing" && !Object.hasOwn(rawArgs, "publishing")) {
+      return rejected("setPublishing replaces every publishing setting and takes {publishing: {...}}; to change only some settings, use updatePublishing with those fields, e.g. {headingNumbering: \"1\"}")
+    }
     return rejected(`${where}${issue?.message ?? `Invalid ${name} operation`}`)
   }
   const args = parsedArguments.data as Record<string, unknown>

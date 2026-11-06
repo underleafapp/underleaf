@@ -72,7 +72,12 @@ export async function captureDocumentAssets(document: UnderleafDocument, target:
     let data: { bytes: Uint8Array; mimeType: string }
     if (ref.url.startsWith("data:")) data = dataImage(ref.url)
     else if (target.kind === "local" && !/^[a-z][a-z0-9+.-]*:|^\/\/|^\/api\//i.test(ref.url)) {
-      const file = await resolveProjectPath(options.root, path.resolve(path.dirname(localFile ?? options.root), ref.url))
+      let file: string
+      try { file = await resolveProjectPath(options.root, path.resolve(path.dirname(localFile ?? options.root), ref.url)) }
+      catch (cause) {
+        if (!(cause instanceof RuntimeError) || cause.code !== "TARGET_NOT_FOUND") throw cause
+        throw new RuntimeError("ASSET_MISSING", `Image ${ref.nodeId} points to "${ref.url}", which is not a file next to the document.${ref.url.startsWith("#") ? " To refer to a figure, write @id in a paragraph instead of an image." : ""}`, { cause })
+      }
       const extension = file.split(".").pop()?.toLowerCase()
       const mime = extension && {
         png: "image/png",

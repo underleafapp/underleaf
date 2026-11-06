@@ -81,8 +81,24 @@ function parseAttributes(info: string): Json {
 }
 
 /** Parse a ```chart, ```drawing or ```mermaid fence into its node. */
+/**
+ * Agents often copy the node's JSON shape into a fence ("type", "id", an empty "strokes"
+ * list from node_schema). Those fields carry no information a fence lacks, so drop them
+ * instead of rejecting the figure; an "id" names the block when the info string does not.
+ */
+function lenientFields(kind: "chart" | "drawing", body: Json): { fields: Json; id?: string } {
+  const fields: Json = { ...body }
+  const expected = kind === "chart" ? "barchart" : "drawing"
+  if (fields.type === expected || (kind === "chart" && fields.type === "chart")) delete fields.type
+  if (Array.isArray(fields.children) && isEmptyVoidChildren({ children: fields.children })) delete fields.children
+  if (kind === "drawing" && Array.isArray(fields.strokes) && fields.strokes.length === 0) delete fields.strokes
+  const id = typeof fields.id === "string" && WRITABLE_ID.test(fields.id) ? fields.id : undefined
+  if (id !== undefined) delete fields.id
+  return { fields, ...(id === undefined ? {} : { id }) }
+}
+
 export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence): { node: Json; id?: string; diagnostics: Diagnostic[] } {
-  const id = ID_IN_INFO.exec(captured.info)?.[1]
+  let id = ID_IN_INFO.exec(captured.info)?.[1]
   const withId = (node: Json) => ({ node: { ...node, children: [{ text: "" }] }, ...(id === undefined ? {} : { id }), diagnostics: [] as Diagnostic[] })
   const reject = (message: string) => ({ node: codeFallback(captured, kind === "chart" ? "json" : kind === "drawing" ? "json" : "mermaid"), diagnostics: [{ code: "markdown-fence-invalid", severity: "error" as const, message }] })
 
@@ -98,7 +114,8 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
   }
   if (kind === "drawing") {
     // A bare array is shorthand for { "shapes": [...] }.
-    const fields = Array.isArray(body) ? { shapes: body } : body
+    let fields: unknown = Array.isArray(body) ? { shapes: body } : body
+    if (isRecord(fields)) { const lenient = lenientFields("drawing", fields); fields = lenient.fields; id ??= lenient.id }
     if (!isRecord(fields)) return reject("The drawing fence must hold a shapes array or an object with \"shapes\"; it was kept as a code block.")
     const issue = drawingShapeIssues(fields.shapes)[0]
     if (issue || !DRAWING_SHAPES_SCHEMA.safeParse(fields.shapes).success) return reject(`The drawing fence is invalid: ${issue ?? "shapes is required"}; it was kept as a code block.`)
@@ -107,6 +124,10 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
     }
     return withId(withCompiledShapes({ type: "drawing", ...fields, strokes: [] }))
   }
+  if (!isRecord(body)) return reject("The chart fence must hold one JSON object of chart fields; it was kept as a code block.")
+  const lenient = lenientFields("chart", body)
+  body = lenient.fields
+  id ??= lenient.id
   if (!isRecord(body)) return reject("The chart fence must hold one JSON object of chart fields; it was kept as a code block.")
   if (Object.keys(body).some((key) => STRUCTURAL.has(key))) return reject("The chart fence holds chart fields only (no id, type or children); put the ID in the fence info as {#id}.")
   const node: Json = { type: "barchart", labels: [], datasets: [], ...body }

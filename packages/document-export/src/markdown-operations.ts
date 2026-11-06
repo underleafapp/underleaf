@@ -2,6 +2,7 @@ import { applyNativeDocumentOperations, type NativeDocumentState, type NativeOpe
 import { MARKDOWN_OPERATION_ARGUMENT_SCHEMAS, isMarkdownOperationName } from "@underleaf/document-core/markdown-operations"
 import type { UnderleafParseContext, UnderleafParseResult } from "./underleaf-md-parse"
 import { collectElementIds, fingerprint, isRecord } from "./underleaf-md-shared"
+import { expandReplaceText, type BlockSerializer, type ReplaceTextArgs } from "./replace-text"
 
 /**
  * Expands `insertMarkdown` / `replaceWithMarkdown` into native operations
@@ -17,6 +18,8 @@ export type ExpandedMarkdownOperations =
 
 export interface MarkdownParser {
   parse(markdown: string, context?: UnderleafParseContext): UnderleafParseResult
+  /** Compact serialization, so replaceText can also match what document_read showed. */
+  serializeBlocks?: BlockSerializer
 }
 
 const INSERT_CHUNK = 100
@@ -36,6 +39,30 @@ function nativeFor(
   const schema = MARKDOWN_OPERATION_ARGUMENT_SCHEMAS[operation.name as keyof typeof MARKDOWN_OPERATION_ARGUMENT_SCHEMAS]
   const args = schema.safeParse(operation.args)
   if (!args.success) return { ok: false, error: args.error.issues[0]?.message ?? `Invalid ${operation.name} operation` }
+  if (operation.name === "updatePublishing") {
+    const patch = args.data as Record<string, unknown>
+    const current = working.publishing as Record<string, unknown>
+    const frontMatter = isRecord(patch.frontMatter) ? { ...(isRecord(current.frontMatter) ? current.frontMatter : {}), ...patch.frontMatter } : undefined
+    return { ok: true, operations: [{ name: "setPublishing", args: { publishing: { ...current, ...patch, ...(frontMatter ? { frontMatter } : {}) } } }], diagnostics: [] }
+  }
+  if (operation.name === "replaceText") {
+    const replaced = expandReplaceText(working, args.data as ReplaceTextArgs, parser.serializeBlocks ? (nodes) => parser.serializeBlocks!(nodes) : undefined)
+    if (!replaced.ok) return replaced
+    // A Markdown-source match comes back as replaceWithMarkdown: expand it in turn, in order.
+    const operations: MarkdownOperationRequest[] = []
+    const diagnostics: NativeOperationDiagnostic[] = []
+    let current = working
+    for (const item of replaced.operations) {
+      const expanded = item.name === "replaceWithMarkdown" ? nativeFor(parser, current, item, next) : { ok: true as const, operations: [item], diagnostics: [] }
+      if (!expanded.ok) return expanded
+      const applied = applyNativeDocumentOperations(current, expanded.operations as never)
+      if (!applied.success) return { ok: false, error: applied.error }
+      current = applied.state
+      operations.push(...expanded.operations)
+      diagnostics.push(...expanded.diagnostics)
+    }
+    return { ok: true, operations, diagnostics }
+  }
   const content = working.content as readonly unknown[]
   let removed: string[] = []
   let anchor: { afterId?: string; beforeId?: string } = {}
@@ -79,7 +106,7 @@ function nativeFor(
     return { ok: false, error: `The Markdown {#${parsed.idConflicts[0]}} collides with an existing node ID in this document. Use a different ID, omit it, or replace that node with replaceWithMarkdown.` }
   }
   const nodes = parsed.content as unknown as Array<{ id: string }>
-  if (!nodes.length && !parsed.bibtexImports.length) return { ok: false, error: "The Markdown contains no blocks to write." }
+  if (!nodes.length && !parsed.bibtexImports.length && !parsed.frontMatter) return { ok: false, error: "The Markdown contains no blocks to write." }
 
   const operations: MarkdownOperationRequest[] = []
   if (removed.length) operations.push({ name: "removeNodes", args: { nodeIds: removed } })
@@ -90,6 +117,15 @@ function nativeFor(
     chunkAnchor = { afterId: chunk[chunk.length - 1]!.id }
   }
   for (const bibtex of parsed.bibtexImports) operations.push({ name: "importBibtex", args: { bibtex } })
+  if (parsed.frontMatter) {
+    // Front matter merges field by field, so a write that only sets the abstract keeps the authors.
+    const current = isRecord(working.publishing.frontMatter) ? working.publishing.frontMatter : {}
+    const { headingNumbering: _previous, ...rest } = working.publishing
+    const numbering = parsed.numberSections === undefined
+      ? working.publishing
+      : parsed.numberSections ? { ...rest, headingNumbering: working.publishing.headingNumbering ?? "1" } : rest
+    operations.push({ name: "setPublishing", args: { publishing: { ...numbering, frontMatter: { ...current, ...parsed.frontMatter } } } })
+  }
   const diagnostics: NativeOperationDiagnostic[] = parsed.diagnostics.map((item) => ({
     code: item.code,
     severity: item.severity,

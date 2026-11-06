@@ -54,11 +54,19 @@ describe("chart, drawing and mermaid fences", () => {
   })
 
   it("rejects malformed fences as code blocks with a diagnostic", () => {
-    for (const markdown of ['```chart\n{"labels": "nope"}\n```', "```chart\nnot json\n```", '```drawing\n[{"kind": "rect"}]\n```', '```chart\n{"id": "x", "labels": [], "datasets": []}\n```']) {
+    for (const markdown of ['```chart\n{"labels": "nope"}\n```', "```chart\nnot json\n```", '```drawing\n[{"kind": "rect"}]\n```', '```chart\n{"type": "mermaid", "labels": [], "datasets": []}\n```']) {
       const parsed = codec.parse(markdown)
       expect(parsed.content[0]).toMatchObject({ type: "code_block" })
       expect(parsed.diagnostics.some((diagnostic) => diagnostic.code === "markdown-fence-invalid")).toBe(true)
     }
+  })
+
+  it("accepts the node-shaped JSON agents copy from node_schema", () => {
+    const parsed = codec.parse('See @figc and @figd.\n\n```chart\n{"id": "figc", "type": "barchart", "labels": ["A"], "datasets": [{"data": [1]}]}\n```\n\n```drawing {#figd}\n{"shapes": [{"kind": "rect", "at": [1, 1], "size": [10, 10]}], "strokes": [], "caption": "D"}\n```')
+    expect(parsed.diagnostics).toEqual([])
+    expect(parsed.content[1]).toMatchObject({ id: "figc", type: "barchart", labels: ["A"] })
+    expect(parsed.content[2]).toMatchObject({ id: "figd", type: "drawing", caption: "D" })
+    expect(JSON.stringify(parsed.content[0]).match(/"type":"ref"/g)).toHaveLength(2)
   })
 
   it("resolves @refs to a fence declared in the same Markdown", () => {

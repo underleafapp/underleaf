@@ -41,6 +41,20 @@ const SOLE_IMAGE = /^ {0,3}!\[.*\]\(.*\)$/
 const FENCE_OPENER = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/
 const CAPTURED_LANGUAGE = /^(underleaf|bibtex|chart|drawing|mermaid)(?=\s|$|\{)\s*(.*)$/i
 const FENCE_INFO_ID = new RegExp(`\\{#(${ID})\\}`)
+/** Pandoc writes attributes inside the braces: `{#fig-a caption="X" width="60%"}`. */
+const PANDOC_INFO_ATTRIBUTES = new RegExp(`\\{#(${ID})[ \\t]+([^{}]*)\\}`)
+/** `\\quad {#eq-id}` or `{#eq-id}` written inside one-line display math, before the closing `$$`. */
+const MATH_INNER_ID = new RegExp(`(?:\\\\(?:quad|qquad)[ \\t]*)?\\{#(${ID})\\}[ \\t]*$`)
+
+/** A chart or drawing fence may name itself with an "id" field in its JSON (see underleaf-md-visual). */
+function jsonBodyId(kind: string, body: string): string | undefined {
+  if (kind === "mermaid" || !/"id"\s*:/.test(body)) return undefined
+  try {
+    const value: unknown = JSON.parse(body)
+    const id = value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>).id : undefined
+    return typeof id === "string" && PLAIN_ID.test(id) ? id : undefined
+  } catch { return undefined }
+}
 
 const PLAIN_ID = new RegExp(`^[^\\s{}\\\\]{1,${MAX_ID_LENGTH}}$`)
 
@@ -151,9 +165,11 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       if (captured) {
         const kind = captured[1]!.toLowerCase() as CapturedFence["kind"]
         // Visual fences name their block in the info string; declare it so `@id` refs in the same Markdown resolve.
-        const infoId = kind === "chart" || kind === "drawing" || kind === "mermaid" ? FENCE_INFO_ID.exec(captured[2]!)?.[1] : undefined
+        const visual = kind === "chart" || kind === "drawing" || kind === "mermaid"
+        const info = visual ? captured[2]!.replace(PANDOC_INFO_ATTRIBUTES, (_all, id: string, rest: string) => `{#${id}} ${rest.trim()}`) : captured[2]!
+        const infoId = visual ? FENCE_INFO_ID.exec(info)?.[1] ?? jsonBodyId(kind, lines.slice(index + 1, end).join("\n")) : undefined
         if (infoId) declare(infoId)
-        fences.push({ kind, info: captured[2]!.trim(), body: lines.slice(index + 1, end).join("\n") })
+        fences.push({ kind, info: info.trim(), body: lines.slice(index + 1, end).join("\n") })
         out.push("", `${FENCE_OPEN}${fences.length - 1}${FENCE_CLOSE}`, "")
         index = Math.min(end, lines.length - 1)
         continue
@@ -164,8 +180,11 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
     }
     const oneLine = MATH_ONE_LINE.exec(line)
     if (oneLine) {
-      out.push("$$", oneLine[1]!.trim(), "$$")
-      if (oneLine[2]) out.push(...idLine(declare(oneLine[2])))
+      const inner = oneLine[2] ? null : MATH_INNER_ID.exec(oneLine[1]!)
+      const body = inner ? oneLine[1]!.slice(0, inner.index) : oneLine[1]!
+      out.push("$$", body.trim(), "$$")
+      const id = oneLine[2] ?? inner?.[1]
+      if (id) out.push(...idLine(declare(id)))
       continue
     }
     const mathOpen = MATH_FENCE.exec(line)

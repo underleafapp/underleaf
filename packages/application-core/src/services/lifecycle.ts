@@ -31,6 +31,8 @@ const LIST_SCHEMA = z.object({
 const CREATE_BASE = z.object({
   scope: COLLECTION_TARGET_SCHEMA,
   operationId: OPERATION_ID_SCHEMA,
+  /** Local only: the file name inside rootPath (".underleaf" is added when missing). */
+  fileName: z.string().trim().min(1).max(200).regex(/^[^/\\\0]+$/, "fileName must not contain path separators").optional(),
 }).strict()
 const CREATE_SCHEMA = z.union([
   CREATE_BASE.extend({ document: UNDERLEAF_DOCUMENT_SCHEMA }).strict(),

@@ -114,6 +114,8 @@ export interface DocumentLifecyclePort {
     scope: DocumentCollectionTarget
     operationId: string
     actor: OperationActor
+    /** Local only: the file name inside the collection folder. */
+    fileName?: string
   } & ({ document: UnderleafDocument } | { title: string }), signal?: AbortSignal): Promise<{ target: DocumentTarget; revision: string; serverVersion?: number }>
   rename(request: {
     target: DocumentTarget

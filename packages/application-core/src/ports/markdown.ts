@@ -30,4 +30,4 @@ export type OperationExpander = (
   operationId: string,
 ) => MaybePromise<ExpandedOperations>
 
-export const MARKDOWN_OPERATION_NAMES: ReadonlySet<string> = new Set(["insertMarkdown", "replaceWithMarkdown"])
+export const MARKDOWN_OPERATION_NAMES: ReadonlySet<string> = new Set(["insertMarkdown", "replaceWithMarkdown", "replaceText", "updatePublishing"])
