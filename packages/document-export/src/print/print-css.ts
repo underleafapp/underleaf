@@ -88,8 +88,8 @@ export function buildPrintCss(publishing: PublishingSettings, options: PrintCssO
   // Shown number = physical page - start + 1 + offset; pages before the start show none.
   const counterStart = pageNumberOffset - pageNumberStart + 1
   if (pageNumbers && counterStart !== 0) {
-    // Chromium's native print and Paged.js both count pages from the document's page counter.
-    pageRules.push(`html { counter-reset: page ${counterStart}; }`, `.pagedjs_pages { counter-reset: page ${counterStart}; }`)
+    // Native print counts from the document's page counter.
+    pageRules.push(`html { counter-reset: page ${counterStart}; }`)
   }
   if (pageNumbers && pageNumberStart > 1) {
     for (let page = 1; page < Math.min(pageNumberStart, 50); page += 1) {
@@ -236,6 +236,8 @@ aside[role="note"] > :last-child { margin-bottom: 0; }
 
 /* Page breaks. */
 [aria-label="Page break"] { break-after: page; height: 0; }
+/* Paged.js honours breaks on the next block more reliably than on an empty one. */
+[aria-label="Page break"] + * { break-before: page; }
 
 /* Cover page and front matter. */
 .ul-cover { page: cover; break-after: page; display: flex; flex-direction: column; min-height: ${heightMm - 2 * marginMm - 2}mm; }
