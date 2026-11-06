@@ -40,6 +40,10 @@ Before treating these as regressions from your change, check whether they were f
 - `bun run typecheck` reports missing `ws` types in `packages/runtime-node/src/live/file-session.ts`.
 - `bun run check:architecture` flags `block-menu.tsx`, `use-document-persistence.ts` and `functions/api/live/*`.
 
+## Previewing signed-in pages
+
+Home (`/home`), trash and the editor need an account. With `bun run dev:frontend` running, `node scripts/preview-signed-in.mjs [/home /trash ...]` screenshots them with a fake signed-in user and sample documents (every `/api/*` call is answered by the script). Flags: `--empty`, `--width`, `--height`, `--out`, `--headed`. Set `CHROMIUM_PATH` if Playwright's own Chromium isn't installed.
+
 ## Database migrations
 
 D1 migrations are numbered SQL files in `migrations/` (with `schema.sql` as the full schema). A new migration has to be applied to D1 before the code that needs it is deployed.

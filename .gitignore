@@ -24,6 +24,7 @@ output/pdf/
 screenshots/
 tmp/pdf-qa/
 tmp/light-captures/
+tmp/preview/
 SentinelDSL_*
 build_review1_*.py
 

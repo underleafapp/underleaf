@@ -1,251 +1,100 @@
-import { createFileRoute, useParams, useNavigate } from "@tanstack/react-router"
-import { MagnifyingGlassIcon, XIcon, CaretRightIcon, ListIcon } from "@phosphor-icons/react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
-import { Sheet, SheetContent } from "@/components/ui/sheet"
-import { AppSidebar } from "@/features/navigation/app-sidebar"
-import { modDisplay } from "@/lib/platform"
-import { guideContent, guides, type ContentBlock } from "@/lib/help-content"
-import { guideIcons } from "@/lib/help-icons"
-import { extractText, slugify } from "@/lib/help-search"
-import { useState } from "react"
-import type { ReactNode } from "react"
-import { cn } from "@/lib/utils"
+import { Link, createFileRoute, useParams } from "@tanstack/react-router"
+import { ArrowLeftIcon, ArrowRightIcon } from "@phosphor-icons/react"
+import { useEffect, useMemo } from "react"
+
+import { LegalPageLayout } from "@/components/legal-page-layout"
+import { PROSE_CLASS_NAME } from "@/features/legal/legal-document"
+import { HelpBlock } from "@/features/help/help-blocks"
+import { HelpGuideNav } from "@/features/help/help-guide-nav"
+import { guideContent, guides } from "@/lib/help-content"
+import { slugify } from "@/lib/help-search"
 
 export const Route = createFileRoute("/help/$topic")({
   component: HelpTopicPage,
 })
 
-function renderBlock(block: ContentBlock, i: number): ReactNode {
-  switch (block.type) {
-    case "p":
-      return (
-        <p key={i} className="text-sm text-muted-foreground leading-relaxed">
-          {block.text}
-        </p>
-      )
-    case "ul":
-      return (
-        <ul key={i} className="space-y-1.5">
-          {block.items.map((item, j) => (
-            <li key={j} className="text-sm text-muted-foreground leading-relaxed flex items-start gap-2">
-              <span className="text-muted-foreground/40 mt-1 shrink-0">{"\u2022"}</span>
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-      )
-    case "kbd-list":
-      return (
-        <div key={i} className="space-y-1.5">
-          {block.items.map((item, j) => (
-            <div key={j} className="flex items-center gap-2 text-sm text-muted-foreground leading-relaxed">
-              <kbd className="inline-flex items-center gap-1 rounded-md border bg-muted px-2 py-0.5 text-xs font-mono shrink-0">
-                {modDisplay(item.key)}
-              </kbd>
-              <span>{item.desc}</span>
-            </div>
-          ))}
-        </div>
-      )
-    case "badges":
-      return (
-        <div key={i} className="flex flex-wrap gap-1.5">
-          {block.items.map((item, j) => (
-            <Badge key={j} variant="secondary" className="text-xs">
-              {item}
-            </Badge>
-          ))}
-        </div>
-      )
-    case "separator":
-      return <Separator key={i} className="my-2" />
-    case "callout":
-      return (
-        <div
-          key={i}
-          className={cn(
-            "p-4 rounded-xl border text-sm leading-relaxed",
-            block.variant === "tip" && "bg-emerald-50/50 border-emerald-200/60 text-emerald-950 dark:bg-emerald-950/20 dark:border-emerald-800/40 dark:text-emerald-200",
-            block.variant === "warning" && "bg-amber-50/50 border-amber-200/60 text-amber-950 dark:bg-amber-950/20 dark:border-amber-800/40 dark:text-amber-200",
-            (!block.variant || block.variant === "info") && "bg-blue-50/50 border-blue-200/60 text-blue-950 dark:bg-blue-950/20 dark:border-blue-800/40 dark:text-blue-200"
-          )}
-        >
-          {block.text}
-        </div>
-      )
-    case "code":
-      return (
-        <pre key={i} className="overflow-x-auto rounded-xl border border-border/60 bg-muted/50 px-4 py-3 text-xs leading-relaxed font-mono text-foreground/85">
-          {block.text.split("\n").map((line, j) => (
-            <div key={j} className={line.startsWith("#") ? "text-muted-foreground" : undefined}>{line || "\u00a0"}</div>
-          ))}
-        </pre>
-      )
-    case "shortcut-table":
-      return (
-        <div key={i} className="rounded-xl border border-border/60 overflow-hidden">
-          <table className="w-full text-xs">
-            <tbody className="divide-y divide-border/40">
-              {block.shortcuts.map((s, j) => (
-                <tr key={j} className="hover:bg-muted/30 transition-colors">
-                  <td className="px-3.5 py-2 font-mono text-muted-foreground">{modDisplay(s.keys)}</td>
-                  <td className="px-3.5 py-2 text-foreground/80">{s.action}</td>
-                  {s.context && <td className="px-3.5 py-2 text-muted-foreground/60">{s.context}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )
-  }
-}
-
 function HelpTopicPage() {
   const { topic } = useParams({ from: "/help/$topic" })
-  const navigate = useNavigate()
-  const [sheetOpen, setSheetOpen] = useState(false)
-  const [searchQuery, setSearchQuery] = useState("")
-
   const content = guideContent[topic]
+  const guideIndex = guides.findIndex((guide) => guide.slug === topic)
+  const guide = guides[guideIndex]
+  const previous = guideIndex > 0 ? guides[guideIndex - 1] : undefined
+  const next = guideIndex >= 0 && guideIndex < guides.length - 1 ? guides[guideIndex + 1] : undefined
+
+  const items = useMemo(
+    () => (content?.sections ?? []).map((section) => ({ title: section.heading, href: `#${slugify(section.heading)}` })),
+    [content],
+  )
 
   if (!content) {
     return (
-      <div className="flex flex-col h-dvh overflow-hidden items-center justify-center p-6 text-center">
-        <h1 className="text-xl font-bold mb-2">Guide not found</h1>
-        <p className="text-sm text-muted-foreground mb-4">
-          The requested help guide does not exist.
-        </p>
-        <Button onClick={() => navigate({ to: "/help" })}>Back to Help Center</Button>
-      </div>
+      <LegalPageLayout current="/help" initialActiveId="" items={[]} asideBefore={<HelpGuideNav />}>
+        <main className="pt-10 pb-20">
+          <h1 className="text-2xl md:text-3xl font-semibold tracking-tight">Guide not found</h1>
+          <p className="mt-3 text-muted-foreground">
+            There is no help guide at this address. <Link to="/help" className="text-primary hover:underline">See all guides</Link>.
+          </p>
+        </main>
+      </LegalPageLayout>
     )
   }
 
-  const filteredSections = (() => {
-    if (!searchQuery.trim()) return null
-    const q = searchQuery.toLowerCase().trim()
-    return content.sections.filter((section) => {
-      if (section.heading.toLowerCase().includes(q)) return true
-      return section.content.some((block) => {
-        const text = extractText(block)
-        return text.toLowerCase().includes(q)
-      })
-    })
-  })()
-
-  const renderGuideNav = () => (
-    guides.map((guide) => {
-      const Icon = guideIcons[guide.slug]
-      const isActive = guide.slug === topic
-      return (
-        <button type="button"
-          key={guide.slug}
-          onClick={() => {
-            setSheetOpen(false)
-            navigate({ to: "/help/$topic", params: { topic: guide.slug } })
-          }}
-          className={cn(
-            "group flex w-full items-center gap-3 px-5 py-3 rounded-lg transition-colors cursor-pointer text-left",
-            isActive
-              ? "bg-neutral-200/60 dark:bg-neutral-800/70"
-              : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
-          )}
-        >
-          {Icon && <Icon className={cn("size-4 shrink-0", isActive ? "text-primary" : "text-muted-foreground")} />}
-          <div className="flex-1 min-w-0">
-            <p className={cn("text-sm truncate", isActive ? "font-semibold" : "font-medium")}>{guide.title}</p>
-            <p className="text-xs text-muted-foreground/70 truncate">{guide.description}</p>
-          </div>
-        </button>
-      )
-    })
-  )
-
-  const sectionsToRender = filteredSections ?? content.sections
-
   return (
-    <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card">
-      <div className="flex flex-1 min-h-0 relative">
-        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card">
-            <AppSidebar onClose={() => setSheetOpen(false)}>
-              {renderGuideNav()}
-            </AppSidebar>
-          </aside>
+    <LegalPageLayout
+      key={topic}
+      current="/help"
+      initialActiveId={items[0]?.href.slice(1) ?? ""}
+      items={items}
+      asideBefore={<HelpGuideNav activeSlug={topic} />}
+    >
+      <ScrollToHash />
+      <main className="pt-10 pb-12">
+        <div className="mb-10">
+          <Link to="/help" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+            <ArrowLeftIcon className="size-3.5" />
+            Help Center
+          </Link>
+          <h1 className="mt-4 text-2xl md:text-3xl font-semibold tracking-tight">{content.title}</h1>
+          {guide && <p className="mt-2 text-muted-foreground">{guide.description}</p>}
+        </div>
 
-          <SheetContent side="left" className="w-80 p-0" showCloseButton={false}>
-            <AppSidebar onClose={() => setSheetOpen(false)}>
-              {renderGuideNav()}
-            </AppSidebar>
-          </SheetContent>
+        <div className={PROSE_CLASS_NAME}>
+          {content.sections.map((section) => (
+            <section key={section.heading}>
+              <h2 id={slugify(section.heading)}>{section.heading}</h2>
+              {section.content.map((block, index) => <HelpBlock key={index} block={block} />)}
+            </section>
+          ))}
+        </div>
 
-          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 border border-border/40 shadow-xs">
-            <div className="flex items-center justify-between px-4 md:px-6 py-3 shrink-0 border-b border-border/50 min-h-14 gap-2">
-              <div className="flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={() => setSheetOpen(true)}
-                  className="md:hidden size-8 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 -ml-1 shrink-0 cursor-pointer"
-                  aria-label="Open navigation"
-                >
-                  <ListIcon className="size-5" />
-                </button>
-                <button type="button" onClick={() => navigate({ to: "/help" })} className="hover:text-foreground shrink-0 font-medium">
-                  Help Center
-                </button>
-                <CaretRightIcon className="size-3 shrink-0 mx-0.5 text-muted-foreground/50" />
-                <span className="text-foreground font-medium truncate max-w-[120px] sm:max-w-[200px] md:max-w-none">{content.title}</span>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                <div className="relative w-full max-w-32 xs:max-w-40 sm:max-w-56">
-                  <MagnifyingGlassIcon className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                  <Input
-                    placeholder="Search guide..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
-                  />
-                  {searchQuery && (
-                    <button type="button"
-                      onClick={() => setSearchQuery("")}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    >
-                      <XIcon weight="regular" className="size-3" />
-                    </button>
-                  )}
-                </div>
-                <Button variant="outline" size="sm" className="rounded-full h-8.5 text-xs hidden sm:inline-flex" onClick={() => navigate({ to: "/help" })}>
-                  All guides
-                </Button>
-              </div>
-            </div>
-
-          <div className="flex-1 overflow-y-auto min-w-0">
-            <div className="px-4 md:px-8 py-8 pb-24 max-w-3xl">
-              <h1 className="text-2xl font-bold mb-8">{content.title}</h1>
-              {sectionsToRender.length > 0 ? (
-                <div className="space-y-8">
-                  {sectionsToRender.map((section, i) => (
-                    <section key={i} id={slugify(section.heading)}>
-                      <h2 className="text-lg font-semibold mb-3">{section.heading}</h2>
-                      <div className="space-y-3">
-                        {section.content.map((block, j) => renderBlock(block, j))}
-                      </div>
-                    </section>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No sections match &ldquo;{searchQuery}&rdquo;.
-                </p>
-              )}
-            </div>
-          </div>
-        </main>
-        </Sheet>
-      </div>
-    </div>
+        {(previous || next) && (
+          <nav aria-label="More guides" className="mt-16 grid gap-3 sm:grid-cols-2">
+            {previous ? (
+              <Link to="/help/$topic" params={{ topic: previous.slug }} className="group rounded-xl border border-border/60 px-4 py-3 transition-colors hover:border-border hover:bg-muted/30">
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><ArrowLeftIcon className="size-3" />Previous</span>
+                <span className="mt-1 block text-sm font-medium">{previous.title}</span>
+              </Link>
+            ) : <span />}
+            {next && (
+              <Link to="/help/$topic" params={{ topic: next.slug }} className="group rounded-xl border border-border/60 px-4 py-3 text-right transition-colors hover:border-border hover:bg-muted/30">
+                <span className="flex items-center justify-end gap-1.5 text-xs text-muted-foreground">Next<ArrowRightIcon className="size-3" /></span>
+                <span className="mt-1 block text-sm font-medium">{next.title}</span>
+              </Link>
+            )}
+          </nav>
+        )}
+      </main>
+    </LegalPageLayout>
   )
+}
+
+/** Search results link to a section by hash; bring it into view once rendered. */
+function ScrollToHash() {
+  useEffect(() => {
+    const hash = window.location.hash
+    if (!hash) return
+    const frame = requestAnimationFrame(() => document.getElementById(hash.replace(/^#/, ""))?.scrollIntoView({ block: "start" }))
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return null
 }

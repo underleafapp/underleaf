@@ -11,7 +11,7 @@ export const Route = createFileRoute("/privacy")({
 function PrivacyPage() {
   return (
     <LegalPageLayout
-      alternatePage={{ label: "Terms", to: "/terms" }}
+      current="/privacy"
       initialActiveId={privacyDocument.initialActiveId}
       items={privacyDocument.items}
     >

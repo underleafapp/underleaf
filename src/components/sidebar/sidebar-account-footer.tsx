@@ -1,4 +1,4 @@
-import { useNavigate, Link } from "@tanstack/react-router"
+import { useNavigate } from "@tanstack/react-router"
 import {
   CheckIcon,
   SunIcon,
@@ -35,10 +35,9 @@ export interface SidebarAccountFooterProps {
   onImport: () => void
   onOpenTemplates: () => void
   onClose?: () => void
-  isActive: (to: string) => boolean
 }
 
-export function SidebarAccountFooter({ onImport, onOpenTemplates, onClose, isActive }: SidebarAccountFooterProps) {
+export function SidebarAccountFooter({ onImport, onOpenTemplates, onClose }: SidebarAccountFooterProps) {
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
   const { theme, setTheme } = useTheme()
@@ -75,12 +74,6 @@ export function SidebarAccountFooter({ onImport, onOpenTemplates, onClose, isAct
             <button type="button" onClick={onOpenTemplates} title="Templates" aria-label="Templates" className="size-8 flex items-center justify-center rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
               <SquaresFourIcon className="size-4" />
             </button>
-            <Link to="/help" title="Help Center" aria-label="Help Center" className={cn("size-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors", isActive("/help") && "bg-neutral-200/70 dark:bg-neutral-800/80 text-foreground")}>
-              <QuestionIcon className="size-4" />
-            </Link>
-            <Link to="/privacy" title="Privacy" aria-label="Privacy" className={cn("size-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors", isActive("/privacy") && "bg-neutral-200/70 dark:bg-neutral-800/80 text-foreground")}>
-              <ShieldIcon className="size-4" />
-            </Link>
           </div>
           {user ? (
             <DropdownMenu>
@@ -91,6 +84,8 @@ export function SidebarAccountFooter({ onImport, onOpenTemplates, onClose, isAct
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" side={isMobile ? "top" : "right"} className="w-48">
                 <DropdownMenuItem onClick={() => navigate({ to: "/settings" })} className="gap-2 text-xs"><GearSixIcon className="size-3.5 text-muted-foreground" />Settings</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate({ to: "/help" })} className="gap-2 text-xs"><QuestionIcon className="size-3.5 text-muted-foreground" />Help Center</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate({ to: "/privacy" })} className="gap-2 text-xs"><ShieldIcon className="size-3.5 text-muted-foreground" />Privacy and terms</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <div className="px-2 py-1.5 text-xs text-muted-foreground font-medium">Theme</div>
                 {([

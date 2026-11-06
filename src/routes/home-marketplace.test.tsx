@@ -14,7 +14,7 @@ describe("DocumentsPage marketplace", () => {
   it("renders templates tab", async () => {
     const user = userEvent.setup()
     await renderHome()
-    const templatesTab = screen.getByRole("button", { name: "Templates" })
+    const templatesTab = screen.getByRole("button", { name: /more templates/i })
     await user.click(templatesTab)
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Templates" })).toBeInTheDocument()
@@ -30,7 +30,7 @@ describe("DocumentsPage marketplace", () => {
       .mockResolvedValueOnce({ templates: [{ id: "current", name: "Current filter", content: [] } as any], nextCursor: null })
 
     await renderHome()
-    fireEvent.click(screen.getByText("Templates"))
+    fireEvent.click(screen.getByText("More templates"))
     await waitFor(() => expect(mockListMarketplaceTemplates).toHaveBeenCalledTimes(1))
     fireEvent.click(screen.getByRole("button", { name: "Academic" }))
     await waitFor(() => expect(mockListMarketplaceTemplates).toHaveBeenCalledTimes(2))

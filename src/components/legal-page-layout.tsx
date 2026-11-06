@@ -8,16 +8,25 @@ import { Button } from "@/components/ui/button"
 import { LineNav, type LineNavItem } from "@/components/line-nav"
 import { cn } from "@/lib/utils"
 
-type LegalPagePath = "/privacy" | "/terms"
+export type PublicPagePath = "/help" | "/privacy" | "/terms"
+
+/** The same three links sit at the top of every standalone public page. */
+export const PUBLIC_PAGE_LINKS: Array<{ label: string; to: PublicPagePath }> = [
+  { label: "Help", to: "/help" },
+  { label: "Privacy", to: "/privacy" },
+  { label: "Terms", to: "/terms" },
+]
 
 export type LegalPageLayoutProps = {
-  alternatePage: {
-    label: string
-    to: LegalPagePath
-  }
+  /** Which top link is the current page. */
+  current: PublicPagePath
   children: ReactNode
   initialActiveId: string
   items: LineNavItem[]
+  /** Extra navigation shown above "On this page" in the left column (e.g. the list of help guides). */
+  asideBefore?: ReactNode
+  /** Label for the section list. */
+  sectionsLabel?: string
 }
 
 export function useLegalPageNavigation(
@@ -69,10 +78,12 @@ export function useLegalPageNavigation(
 }
 
 export function LegalPageLayout({
-  alternatePage,
+  current,
   children,
   initialActiveId,
   items,
+  asideBefore,
+  sectionsLabel = "On this page",
 }: LegalPageLayoutProps) {
   const {
     activeId,
@@ -89,30 +100,40 @@ export function LegalPageLayout({
           <img src="/underleaf-icon.png" alt="Underleaf" className="h-5" />
           <span className="text-sm font-medium tracking-tight">Underleaf</span>
         </Link>
-        <div className="flex items-center gap-3">
-          <Link
-            to={alternatePage.to}
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            {alternatePage.label}
-          </Link>
+        <div className="flex items-center gap-5">
+          {PUBLIC_PAGE_LINKS.map((link) => (
+            <Link
+              key={link.to}
+              to={link.to}
+              aria-current={link.to === current ? "page" : undefined}
+              className={cn(
+                "text-sm transition-colors",
+                link.to === current ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {link.label}
+            </Link>
+          ))}
         </div>
       </nav>
 
       <div className="flex-1 flex justify-center min-h-0">
         <div className="flex w-full max-w-6xl px-4 md:px-6 gap-8 md:gap-12 lg:gap-16">
-          <aside className="hidden md:block shrink-0 w-48 pt-12">
-            <div className="space-y-4">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                On this page
-              </p>
-              <LineNav
-                items={items}
-                activeHref={activeId ? `#${activeId}` : undefined}
-                scrollActiveIntoView={false}
-                onItemClick={navigateTo}
-              />
-            </div>
+          <aside className="hidden md:block shrink-0 w-48 pt-12 pb-12">
+            {asideBefore}
+            {items.length > 0 && (
+              <div className="space-y-4">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  {sectionsLabel}
+                </p>
+                <LineNav
+                  items={items}
+                  activeHref={activeId ? `#${activeId}` : undefined}
+                  scrollActiveIntoView={false}
+                  onItemClick={navigateTo}
+                />
+              </div>
+            )}
           </aside>
 
           <div ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto scroll-fade">
@@ -123,9 +144,11 @@ export function LegalPageLayout({
                 <span>&copy; {new Date().getFullYear()} Underleaf</span>
                 <div className="flex items-center gap-4">
                   <Link to="/" className="hover:text-foreground transition-colors">Home</Link>
-                  <Link to={alternatePage.to} className="hover:text-foreground transition-colors">
-                    {alternatePage.label}
-                  </Link>
+                  {PUBLIC_PAGE_LINKS.filter((link) => link.to !== current).map((link) => (
+                    <Link key={link.to} to={link.to} className="hover:text-foreground transition-colors">
+                      {link.label}
+                    </Link>
+                  ))}
                 </div>
               </div>
             </footer>
@@ -133,7 +156,7 @@ export function LegalPageLayout({
         </div>
       </div>
 
-      <div className="md:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] right-4 z-20">
+      {items.length > 0 && <div className="md:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] right-4 z-20">
         <Button
           variant="outline"
           size="sm"
@@ -143,7 +166,7 @@ export function LegalPageLayout({
           <ListBulletsIcon className="size-3.5" />
           Sections
         </Button>
-      </div>
+      </div>}
 
       <AnimatePresence>
         {mobileTocOpen && (
@@ -163,7 +186,7 @@ export function LegalPageLayout({
               className="absolute bottom-20 right-4 left-4 rounded-xl border bg-card p-4 shadow-xl"
             >
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
-                On this page
+                {sectionsLabel}
               </p>
               <nav className="space-y-1">
                 {items.map((entry) => {

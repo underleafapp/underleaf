@@ -8,7 +8,9 @@ import { logger } from "@/lib/client-logger"
 function readSort(storage: StoragePort): DraftSortOption {
   try {
     const stored = storage.getItem("underleaf:document-sort")
-    return normalizeDraftSearchState({ sortBy: stored }).sortBy
+    const sortBy = normalizeDraftSearchState({ sortBy: stored }).sortBy
+    // Home no longer offers sorting by block count; fall back to last edited.
+    return sortBy.startsWith("nodes-") ? "updated-desc" : sortBy
   } catch {
     return "updated-desc"
   }

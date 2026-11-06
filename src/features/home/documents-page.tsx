@@ -10,14 +10,14 @@ import {
   CaretDownIcon,
   PencilIcon,
   FileTextIcon,
-  SquaresFourIcon,
   ListIcon,
   SidebarSimpleIcon,
+  ArrowLeftIcon,
+  CaretRightIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card } from "@/components/ui/card"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AppSidebar } from "@/features/navigation/app-sidebar"
 import { getSidebarVisibility, setSidebarVisibility, useSidebarWidth } from "@/lib/sidebar-storage"
 import { withLayoutTransition } from "@/lib/layout-transition"
@@ -444,16 +444,23 @@ function DocumentsPage() {
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 {!showSidebar && <button type="button" onClick={() => { withLayoutTransition(() => { setHoveredSidebar(false); setShowSidebar(true) }, { anchor: "end" }); setSidebarVisibility(true) }} aria-label="Show sidebar" title="Show sidebar" className="hidden md:flex size-8 items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 shrink-0"><SidebarSimpleIcon className="size-4" /></button>}
                 <SheetTrigger className="md:hidden size-8 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 -ml-1 shrink-0"><ListIcon className="size-5" /></SheetTrigger>
-                <div className="flex-1 flex justify-center md:justify-start"><Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as HomeTab)} className="flex items-center"><TabsList className="h-9 rounded-full p-0 bg-muted/40 dark:bg-neutral-800/50 border border-border/30 shadow-none"><TabsTrigger value="documents" className="h-full rounded-full px-4 text-xs font-medium border-none shadow-none data-active:bg-background dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 gap-1.5"><FileTextIcon className="size-3.5" />My Documents</TabsTrigger><TabsTrigger value="templates" className="h-full rounded-full px-4 text-xs font-medium border-none shadow-none data-active:bg-background dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 gap-1.5"><SquaresFourIcon className="size-3.5" />Templates</TabsTrigger></TabsList></Tabs></div>
+                {activeTab === "templates" ? (
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <button type="button" onClick={() => setActiveTab("documents")} className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><ArrowLeftIcon className="size-3.5" />Documents</button>
+                    <CaretRightIcon className="size-3 text-muted-foreground/50" />
+                    <h1 className="truncate text-sm font-medium">Templates</h1>
+                  </div>
+                ) : (
+                  <h1 className="truncate text-sm font-medium md:pl-1">Documents</h1>
+                )}
               </div>
               <div className="flex items-center gap-2">
-                <div className="md:hidden flex items-center gap-1"><DropdownMenu><DropdownMenuTrigger aria-label="Create or import" className="size-8.5 rounded-full flex items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs outline-none cursor-pointer"><PlusIcon className="size-4" weight="bold" /></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-48"><DropdownMenuItem onClick={() => handleNewDraft()} className="gap-2 text-xs"><FileTextIcon className="size-4 text-muted-foreground" />New document</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onClick={() => fileInputRef.current?.click()} className="gap-2 text-xs"><UploadIcon className="size-4 text-muted-foreground" />Import file</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div>
                 <div className="hidden md:flex items-center gap-2">{user && <DropdownMenu><DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 bg-secondary text-secondary-foreground hover:bg-accent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 data-open:bg-accent">Import<CaretDownIcon className="size-3" /></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-44"><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>.underleaf file</DropdownMenuItem><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".pdf"; input.click() } }}>PDF document</DropdownMenuItem><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>Word document</DropdownMenuItem><DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = DEFAULT_ACCEPT; input.click() } }}>All supported files…</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}<Button size="sm" className="gap-1.5 text-xs rounded-full h-8.5" onClick={() => handleNewDraft()}><PlusIcon weight="regular" className="size-3.5" />New document</Button></div>
               </div>
             </div>
             <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-6">
-              {activeTab === "documents" && <HomeDocumentView isLoading={isLoading} visibleDrafts={visibleDrafts} templates={templates} sortBy={sortBy} documentView={documentView} selectionMode={selectionMode} selected={selected} onSortChange={(next) => { if (next !== sortBy) withLayoutTransition(() => setSortBy(next), { kind: "reorder" }) }} onViewChange={(next) => { if (next !== documentView) withLayoutTransition(() => setDocumentView(next), { kind: "reorder" }) }} onStartSelection={() => { setSelectionMode(true); setSelected(new Set()) }} onSelectAll={handleSelectAll} onDeselectAll={handleDeselectAll} onDeleteSelected={() => setDeleteTargets([...selected])} onExitSelection={handleExitSelection} onOpenDraft={handleOpenDraft} onToggleSelect={toggleSelect} onRename={(draft) => setRenameTarget({ id: draft.id, title: draft.title })} onDuplicate={handleDuplicateDraft} onDelete={(id) => setDeleteTargets([id])} onUseTemplate={handleNewDraft} />}
-              {activeTab === "templates" && <HomeTemplateView templates={marketTemplates} loading={marketLoading} error={marketError} cursor={marketCursor} search={marketSearch} category={marketCategory} sort={marketSort} upvotingIds={upvotingIds} onSortChange={setMarketSort} onSearchChange={setMarketSearch} onSearch={handleMarketSearch} onClearSearch={handleClearSearch} onCategoryChange={setMarketCategory} onRetry={() => void fetchMarketTemplates(false)} onLoadMore={() => void fetchMarketTemplates(true)} onUse={handleUseTemplate} onPreview={handlePreviewTemplate} onUpvote={handleUpvote} />}
+              {activeTab === "documents" && <HomeDocumentView onBrowseTemplates={() => withLayoutTransition(() => setActiveTab("templates"))} onImport={() => { const input = fileInputRef.current; if (input) { input.accept = DEFAULT_ACCEPT; input.click() } }} isLoading={isLoading} visibleDrafts={visibleDrafts} templates={templates} sortBy={sortBy} documentView={documentView} selectionMode={selectionMode} selected={selected} onSortChange={(next) => { if (next !== sortBy) withLayoutTransition(() => setSortBy(next), { kind: "reorder" }) }} onViewChange={(next) => { if (next !== documentView) withLayoutTransition(() => setDocumentView(next), { kind: "reorder" }) }} onStartSelection={() => { setSelectionMode(true); setSelected(new Set()) }} onSelectAll={handleSelectAll} onDeselectAll={handleDeselectAll} onDeleteSelected={() => setDeleteTargets([...selected])} onExitSelection={handleExitSelection} onOpenDraft={handleOpenDraft} onToggleSelect={toggleSelect} onRename={(draft) => setRenameTarget({ id: draft.id, title: draft.title })} onDuplicate={handleDuplicateDraft} onDelete={(id) => setDeleteTargets([id])} onUseTemplate={handleNewDraft} />}
+              {activeTab === "templates" && <div className="mx-auto w-full max-w-6xl"><HomeTemplateView templates={marketTemplates} loading={marketLoading} error={marketError} cursor={marketCursor} search={marketSearch} category={marketCategory} sort={marketSort} upvotingIds={upvotingIds} onSortChange={setMarketSort} onSearchChange={setMarketSearch} onSearch={handleMarketSearch} onClearSearch={handleClearSearch} onCategoryChange={setMarketCategory} onRetry={() => void fetchMarketTemplates(false)} onLoadMore={() => void fetchMarketTemplates(true)} onUse={handleUseTemplate} onPreview={handlePreviewTemplate} onUpvote={handleUpvote} /></div>}
             </div>
           </main>
         </Sheet>
