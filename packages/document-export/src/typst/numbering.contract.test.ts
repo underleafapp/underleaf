@@ -153,6 +153,26 @@ describe("reference numbering matches the compiled PDF", () => {
     }
   }
 
+  for (const headingNumbering of ["1", "1.1", "1.1.1", "I.1", "a.1"] as const) {
+    it(`numbers an h2 with no h1 above it from 1, not 0.1 (${headingNumbering})`, async () => {
+      const body: Node[] = [
+        heading("o1", 2, "Orphan"),
+        heading("o1.1", 3, "Child"),
+        heading("o2", 2, "Second"),
+        heading("t1", 1, "Top"),
+        heading("t1.1", 2, "Under top"),
+        p("use", ref("o1"), ref("o1.1"), ref("o2"), ref("t1"), ref("t1.1"), ref("o1.1", "number")),
+      ]
+      const { numbering, compact } = await expectParity(body, { headingNumbering })
+      expect(numbering.refLabel(ref("o1"))).not.toMatch(/^Section 0/)
+      if (headingNumbering === "1.1") {
+        expect(numbering.targets.map((target) => target.numberLabel)).toEqual(["1", "1.1", "2", "1", "1.1"])
+        expect(compact).toContain("1Orphan")
+        expect(compact).not.toContain("0.1")
+      }
+    }, 30_000)
+  }
+
   it("numbers theorem-like blocks amsthm style, in callouts and columns too, and refuses proofs", async () => {
     const body: Node[] = [
       heading("s1", 1, "Results"),

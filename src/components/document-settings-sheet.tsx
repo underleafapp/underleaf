@@ -10,6 +10,7 @@ import {
   RulerIcon,
   UserListIcon,
   FileTextIcon,
+  ListNumbersIcon,
 } from '@phosphor-icons/react';
 
 import {
@@ -56,6 +57,17 @@ const MARGIN_OPTIONS = [
   { id: 'wide', label: 'Wide', desc: '3.5 cm' },
 ] as const;
 
+const HEADING_NUMBERING_OPTIONS = [
+  { id: 'off', label: 'Off', example: 'Introduction' },
+  { id: '1', label: '1, 2, 3', example: '1  2  3' },
+  { id: '1.1', label: '1.1', example: '1  1.1' },
+  { id: '1.1.1', label: '1.1.1', example: '1  1.1  1.1.1' },
+  { id: 'I', label: 'I, II, III', example: 'I  II' },
+  { id: 'I.1', label: 'I.1', example: 'I  I.1' },
+  { id: 'a', label: 'a, b, c', example: 'a  b' },
+  { id: 'a.1', label: 'a.1', example: 'a  a.1' },
+] as const;
+
 const ACCENT_COLORS = [
   { id: '#1d4ed8', name: 'Blue', color: 'bg-blue-600' },
   { id: '#4f46e5', name: 'Indigo', color: 'bg-indigo-600' },
@@ -85,6 +97,8 @@ export function DocumentSettingsMenu({
   const currentFontSize = publishing.fontSize || 11;
   const currentLineSpacing = publishing.lineSpacing || 0.65;
   const currentAccent = publishing.accentColor || '#1d4ed8';
+  const currentHeadingNumbering = publishing.headingNumbering ?? 'off';
+  const currentHeadingNumberingLabel = HEADING_NUMBERING_OPTIONS.find((option) => option.id === currentHeadingNumbering)?.label ?? 'Off';
   const pageNumbers = publishing.pageNumbers !== false;
   const header = publishing.header === true;
   const footer = publishing.footer !== false;
@@ -295,6 +309,36 @@ export function DocumentSettingsMenu({
                   <DropdownMenuRadioItem key={m.id} value={m.id} className="text-xs">
                     <span>{m.label}</span>
                     <span className="ml-auto text-[10px] text-muted-foreground">{m.desc}</span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger className="gap-2 text-xs">
+              <ListNumbersIcon className="size-3.5 text-muted-foreground shrink-0" />
+              <span>Heading Numbers</span>
+              <span className="ml-auto text-[11px] text-muted-foreground font-normal">
+                {currentHeadingNumberingLabel}
+              </span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-48">
+              <DropdownMenuRadioGroup
+                value={currentHeadingNumbering}
+                onValueChange={(val) => {
+                  const selected = HEADING_NUMBERING_OPTIONS.find((option) => option.id === val);
+                  if (!selected) return;
+                  setPublishing((prev) => {
+                    const { headingNumbering: _previous, ...rest } = prev;
+                    return selected.id === 'off' ? rest : { ...rest, headingNumbering: selected.id };
+                  });
+                }}
+              >
+                {HEADING_NUMBERING_OPTIONS.map((option) => (
+                  <DropdownMenuRadioItem key={option.id} value={option.id} className="text-xs">
+                    <span>{option.label}</span>
+                    <span className="ml-auto text-[10px] text-muted-foreground">{option.example}</span>
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>

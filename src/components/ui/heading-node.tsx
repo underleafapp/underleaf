@@ -4,7 +4,11 @@
 import type { PlateElementProps } from 'platejs/react';
 
 import { type VariantProps, cva } from 'class-variance-authority';
-import { PlateElement } from 'platejs/react';
+import { PlateElement, useEditorSelector } from 'platejs/react';
+
+import { useDocumentStore } from '@/editor/document/store';
+import { numberingFor } from '@/editor/features/references/numbering';
+import { cn } from '@/lib/utils';
 
 const headingVariants = cva(
   'relative mb-1 data-[nav-target=true]:rounded-md data-[nav-target=true]:bg-(--color-highlight)',
@@ -26,11 +30,18 @@ export function HeadingElement({
   variant = 'h1',
   ...props
 }: PlateElementProps & VariantProps<typeof headingVariants>) {
+  const publishing = useDocumentStore((state) => state.publishing);
+  // The number the PDF prints; selecting a string re-renders only when it changes.
+  const number = useEditorSelector(
+    (current) => publishing.headingNumbering ? numberingFor(current.children, publishing).headingNumbers.get(props.element) : undefined,
+    [publishing, props.element],
+  );
   return (
     <PlateElement
       as={variant!}
-      className={headingVariants({ variant })}
+      className={cn(headingVariants({ variant }), number && 'before:mr-[0.5em] before:text-muted-foreground before:tabular-nums before:content-[attr(data-heading-number)]')}
       {...props}
+      attributes={number ? { ...props.attributes, 'data-heading-number': number } as typeof props.attributes : props.attributes}
     >
       {props.children}
     </PlateElement>

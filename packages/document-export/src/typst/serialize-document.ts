@@ -76,7 +76,10 @@ function headingNumberingValue(value?: TypstHeadingNumbering): string {
     "1": '"1"', "1.1": '"1.1"', "1.1.1": '"1.1.1"',
     I: '"I"', "I.1": '"I.1"', a: '"a"', "a.1": '"a.1"',
   }
-  return (value && valid[value]) || "none"
+  const pattern = value && valid[value]
+  // Levels above the first heading are dropped, so an h2 with no h1 above it
+  // numbers 1, not 0.1. document-core `formatHeadingNumber` mirrors this.
+  return pattern ? `(..nums) => { let n = nums.pos(); while n.len() > 1 and n.first() == 0 { n = n.slice(1) }; numbering(${pattern}, ..n) }` : "none"
 }
 
 function renderPageSetup(title: string, options: TypstSerializeOptions): string {
