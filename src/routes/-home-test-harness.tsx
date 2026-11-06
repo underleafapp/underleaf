@@ -135,6 +135,11 @@ vi.mock("sonner", () => ({
 
 vi.mock("@phosphor-icons/react", () => ({
   PlusIcon: () => <svg />,
+  ArrowRightIcon: () => <svg />,
+  ArrowLeftIcon: () => <svg />,
+  CaretRightIcon: () => <svg />,
+  StarIcon: () => <svg />,
+  UploadSimpleIcon: () => <svg />,
   UploadIcon: () => <svg />,
   TrashIcon: () => <svg />,
   CaretDownIcon: () => <svg />,

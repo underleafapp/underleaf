@@ -90,10 +90,7 @@ export function AppSidebar({
   // The editor route owns typed draft selection and passes it down explicitly.
   // Home/sidebar instances without an editor simply have no selected draft.
   const currentDraftId = activeDraftId ?? null
-  const isActive = (to: string) => {
-    if (to === "/help") return location.pathname.startsWith("/help")
-    return location.pathname === to
-  }
+  const isActive = (to: string) => location.pathname === to
 
   const metadataMutation = useMutation({
     mutationFn: async (patch: { ids: string[]; starred?: boolean; trashed?: boolean }) => {

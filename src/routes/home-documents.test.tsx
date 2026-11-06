@@ -36,7 +36,7 @@ describe("DocumentsPage (home route)", () => {
   it("renders the documents tab by default", async () => {
     await renderHome()
     await vi.waitFor(() => {
-      expect(screen.getByText(/my documents/i)).toBeInTheDocument()
+      expect(screen.getByRole("heading", { name: "Documents" })).toBeInTheDocument()
     }, { timeout: 5000 })
   })
 
@@ -67,7 +67,7 @@ describe("DocumentsPage (home route)", () => {
     mockLoadDraftMetas.mockResolvedValue([])
     await renderHome()
     await waitFor(() => {
-      expect(screen.queryByText(/start with a pre-built template/i)).toBeInTheDocument()
+      expect(screen.queryByText(/start a new document/i)).toBeInTheDocument()
     })
   })
 
@@ -157,7 +157,7 @@ describe("DocumentsPage (home route)", () => {
     mockLoadDraftMetas.mockRejectedValue(new Error("Network error"))
     await renderHome()
     await waitFor(() => {
-      expect(screen.getByText(/my documents/i)).toBeInTheDocument()
+      expect(screen.getByRole("heading", { name: "Documents" })).toBeInTheDocument()
     })
   })
 
@@ -165,7 +165,7 @@ describe("DocumentsPage (home route)", () => {
     mockLoadDraftMetas.mockResolvedValue([])
     await renderHome()
     await waitFor(() => {
-      expect(screen.getByText(/start with a pre-built template/i)).toBeInTheDocument()
+      expect(screen.getByText(/start a new document/i)).toBeInTheDocument()
     })
   })
 
@@ -258,7 +258,7 @@ describe("DocumentsPage (home route)", () => {
       expect(mockDeleteDrafts).toHaveBeenCalledWith(["d1", "d2"])
     })
     await waitFor(() => {
-      expect(screen.getByText(/start with a pre-built template/i)).toBeInTheDocument()
+      expect(screen.getByText(/start a new document/i)).toBeInTheDocument()
     })
   })
 

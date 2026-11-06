@@ -96,7 +96,6 @@ export function SidebarShell({
         onImport={actions.onImport}
         onOpenTemplates={actions.onOpenTemplates}
         onClose={actions.onClose}
-        isActive={actions.isActive}
       />
       {overlays}
       {!viewModel.contentOnly && onWidthChange && <SidebarResizer onWidthChange={onWidthChange} />}

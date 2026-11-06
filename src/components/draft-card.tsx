@@ -4,6 +4,7 @@ import {
   DotsThreeIcon,
   FileTextIcon,
   PencilSimpleIcon,
+  StarIcon,
   TrashIcon,
 } from "@phosphor-icons/react"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -34,29 +35,19 @@ export interface DraftCardProps {
 }
 
 function PreviewBlock({ block }: { block: DraftPreviewItem }) {
-  if (block.kind === "divider") {
-    return <div className="flex items-center gap-2 py-1.5"><span className="h-px flex-1 bg-border/70" /></div>
+  if (block.kind === "divider") return <div className="my-1 h-px bg-foreground/10" />
+  if (block.kind === "media") return <div className="my-1 h-8 rounded-sm bg-foreground/[0.06]" />
+  if (!block.text) return null
+  if (block.kind === "heading") {
+    return <div className="line-clamp-1 text-[9.5px] font-semibold leading-snug text-foreground/85">{block.text}</div>
   }
-
-  return (
-    <div className={cn(
-      "min-w-0 rounded-md border border-border/35 bg-background/55 px-2 py-1.5",
-      block.kind === "heading" && "border-transparent bg-transparent px-0 py-0.5",
-      block.kind === "code" && "bg-muted/60 dark:bg-muted/30",
-      block.kind === "table" && "border-primary/15",
-    )}>
-      {block.text && (
-        <div className={cn(
-          "line-clamp-2 text-[10px] leading-relaxed text-foreground/75",
-          block.kind === "heading" && "line-clamp-1 text-xs font-semibold text-foreground/90",
-          block.kind === "code" && "font-mono text-[9px] leading-snug text-foreground/65 whitespace-pre-line",
-          block.kind === "table" && "line-clamp-1 text-[9px]",
-        )}>
-          {block.text}
-        </div>
-      )}
-    </div>
-  )
+  if (block.kind === "code") {
+    return <div className="line-clamp-2 whitespace-pre-line rounded-sm bg-foreground/[0.05] px-1 py-0.5 font-mono text-[7px] leading-snug text-foreground/60">{block.text}</div>
+  }
+  if (block.kind === "table") {
+    return <div className="line-clamp-1 border-y border-foreground/10 py-0.5 text-[7px] text-foreground/55">{block.text}</div>
+  }
+  return <p className="line-clamp-3 text-[7.5px] leading-[1.45] text-foreground/55">{block.text}</p>
 }
 
 function DraftPreview({ draftId }: { draftId: string }) {
@@ -68,14 +59,14 @@ function DraftPreview({ draftId }: { draftId: string }) {
   })
 
   if (isLoading) {
-    return <div className="space-y-2 animate-pulse" aria-label="Loading preview"><div className="h-3 w-2/5 rounded bg-muted/50" /><div className="h-2 w-full rounded bg-muted/40" /><div className="h-2 w-4/5 rounded bg-muted/40" /><div className="h-2 w-3/5 rounded bg-muted/40" /></div>
+    return <div className="space-y-1.5 animate-pulse" aria-label="Loading preview"><div className="h-2 w-3/5 rounded-full bg-foreground/10" /><div className="h-1 w-full rounded-full bg-foreground/[0.06]" /><div className="h-1 w-4/5 rounded-full bg-foreground/[0.06]" /><div className="h-1 w-3/5 rounded-full bg-foreground/[0.06]" /></div>
   }
 
   if (!data?.items.length) {
-    return <div className="flex h-full items-center justify-center text-[10px] italic text-muted-foreground/50">No content yet</div>
+    return <div className="flex h-full items-center justify-center pb-4 text-[10px] text-muted-foreground/60">Empty</div>
   }
 
-  return <div className="space-y-1.5">{data.items.map((block, index) => <PreviewBlock key={`${block.label}-${index}`} block={block} />)}</div>
+  return <div className="space-y-1">{data.items.slice(0, 14).map((block, index) => <PreviewBlock key={`${block.label}-${index}`} block={block} />)}</div>
 }
 
 function DraftActions({ draft, onRename, onDuplicate, onDelete }: Pick<DraftCardProps, "draft" | "onRename" | "onDuplicate" | "onDelete">) {
@@ -119,6 +110,7 @@ export function DraftCard({
   onDelete,
 }: DraftCardProps) {
   const isGrid = viewMode === "grid"
+  const isStarred = draft.starred === true || draft.isPinned === true
 
   return (
     <div
@@ -134,59 +126,56 @@ export function DraftCard({
         }
       }}
       className={cn(
-        "group relative w-full cursor-pointer rounded-2xl border border-border/50 bg-card transition-all hover:border-border/80 hover:shadow-sm",
-        isGrid ? "flex min-h-[220px] flex-col" : "flex items-center gap-3 rounded-xl px-4 py-3",
-        isSelected && (isGrid ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20" : "bg-primary/10 dark:bg-primary/20"),
+        "group relative w-full cursor-pointer outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40",
+        isGrid ? "flex flex-col rounded-xl" : "flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-muted/50",
+        !isGrid && isSelected && "bg-primary/10 hover:bg-primary/10",
       )}
     >
       {isGrid ? (
-        <div className="relative h-[112px] overflow-hidden rounded-t-2xl border-b border-border/35 bg-muted/25 p-3">
-          <DraftPreview draftId={draft.id} />
+        <>
+          <div className={cn(
+            "relative h-[168px] overflow-hidden rounded-xl border bg-muted/40 px-5 pt-5 transition-all duration-200",
+            isSelected ? "border-primary/50 ring-1 ring-primary/25" : "border-border/60 group-hover:border-foreground/20",
+          )}>
+            <div className="h-full rounded-t-[3px] bg-card px-3.5 pt-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.06),0_0_0_1px_rgba(0,0,0,0.03)] transition-transform duration-200 group-hover:-translate-y-1">
+              <DraftPreview draftId={draft.id} />
+            </div>
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-muted/60 to-transparent" />
+            {selectionMode && (
+              <Checkbox
+                checked={isSelected}
+                onCheckedChange={onToggleSelect}
+                onClick={(event) => event.stopPropagation()}
+                ariaLabel={`Select ${draft.title}`}
+                className="absolute left-2.5 top-2.5 rounded bg-background/90 p-0.5"
+              />
+            )}
+          </div>
+          <div className="flex min-w-0 items-start gap-1 px-0.5 pt-2.5">
+            <div className="min-w-0 flex-1">
+              <h3 className="truncate text-sm font-medium leading-snug" title={draft.title}>{draft.title || "Untitled document"}</h3>
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                {isStarred && <StarIcon weight="fill" aria-label="Starred" className="size-3 text-amber-500" />}
+                Edited {formatRelativeTime(draft.updatedAt)}
+              </p>
+            </div>
+            <DraftActions draft={draft} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} />
+          </div>
+        </>
+      ) : (
+        <>
           {selectionMode && (
             <Checkbox
               checked={isSelected}
               onCheckedChange={onToggleSelect}
               onClick={(event) => event.stopPropagation()}
               ariaLabel={`Select ${draft.title}`}
-              className="absolute left-2.5 top-2.5 rounded bg-background/80 p-0.5 backdrop-blur-sm"
             />
           )}
-        </div>
-      ) : (
-        selectionMode && (
-          <Checkbox
-            checked={isSelected}
-            onCheckedChange={onToggleSelect}
-            onClick={(event) => event.stopPropagation()}
-            ariaLabel={`Select ${draft.title}`}
-          />
-        )
-      )}
-
-      {isGrid ? (
-        <div className="flex min-w-0 flex-1 flex-col p-4 pt-3">
-          <div className="flex min-w-0 items-start gap-2">
-            <FileTextIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground/70" />
-            <h3 className="min-w-0 flex-1 truncate text-sm font-medium leading-snug" title={draft.title}>{draft.title}</h3>
-            <DraftActions draft={draft} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} />
-          </div>
-          <div className="mt-auto flex items-center gap-2 pt-3 text-xs text-muted-foreground/60">
-            <span>{draft.nodeCount} node{draft.nodeCount !== 1 ? "s" : ""}</span>
-            <span aria-hidden="true">·</span>
-          <span>{formatRelativeTime(draft.updatedAt)}</span>
-          </div>
-        </div>
-      ) : (
-        <>
-          <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium" title={draft.title}>{draft.title}</div>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
-              <span>{draft.nodeCount} node{draft.nodeCount !== 1 ? "s" : ""}</span>
-              <span aria-hidden="true">·</span>
-              <span>{formatRelativeTime(draft.updatedAt)}</span>
-            </div>
-          </div>
+          <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1 truncate text-sm font-medium" title={draft.title}>{draft.title || "Untitled document"}</div>
+          {isStarred && <StarIcon weight="fill" aria-label="Starred" className="size-3.5 shrink-0 text-amber-500" />}
+          <div className="hidden w-36 shrink-0 text-right text-xs text-muted-foreground sm:block">{formatRelativeTime(draft.updatedAt)}</div>
           <DraftActions draft={draft} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} />
         </>
       )}
@@ -196,15 +185,10 @@ export function DraftCard({
 
 export function DraftCardSkeleton() {
   return (
-    <div className="flex min-h-[220px] animate-pulse flex-col overflow-hidden rounded-2xl border border-border/50 bg-card">
-      <div className="h-[112px] border-b border-border/35 bg-muted/35 p-3">
-        <div className="h-3 w-2/5 rounded bg-muted/50" />
-        <div className="mt-3 space-y-2"><div className="h-2 w-full rounded bg-muted/40" /><div className="h-2 w-4/5 rounded bg-muted/40" /><div className="h-2 w-3/5 rounded bg-muted/40" /></div>
-      </div>
-      <div className="flex flex-1 flex-col p-4">
-        <div className="h-4 w-3/4 rounded bg-muted/40" />
-        <div className="mt-auto h-3 w-1/2 rounded bg-muted/30" />
-      </div>
+    <div className="flex animate-pulse flex-col">
+      <div className="h-[168px] rounded-xl border border-border/50 bg-muted/40" />
+      <div className="mt-3 h-3.5 w-3/4 rounded bg-muted/60" />
+      <div className="mt-2 h-3 w-1/2 rounded bg-muted/40" />
     </div>
   )
 }

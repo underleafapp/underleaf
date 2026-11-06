@@ -114,9 +114,10 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Underleaf")).toBeDefined()
     expect(screen.getByRole("button", { name: /All Documents/i })).toBeDefined()
     expect(screen.getByRole("button", { name: /^Trash$/i })).toBeDefined()
-    expect(screen.getByRole("link", { name: /Help Center/i })).toBeDefined()
-    expect(screen.getByRole("link", { name: /Privacy/i })).toBeDefined()
     expect(screen.getByRole("button", { name: /Templates/i })).toBeDefined()
+    // Help and legal pages are standalone now, so they live in the account menu, not the footer.
+    expect(screen.queryByRole("link", { name: /Help Center/i })).toBeNull()
+    expect(screen.queryByRole("link", { name: /Privacy/i })).toBeNull()
   })
 
   it("navigates when a nav item is clicked and closes the sidebar", () => {
@@ -134,11 +135,14 @@ describe("AppSidebar", () => {
     expect(screen.getByRole("menuitem", { name: /Settings/i })).toBeDefined()
   })
 
-  it("marks help routes as active via prefix match", () => {
-    mocks.pathname = "/help/getting-started"
+  it("opens the standalone help and privacy pages from the account menu", () => {
     renderSidebar()
-    const btn = screen.getByRole("link", { name: /Help Center/i })
-    expect(btn.className).toContain("bg-neutral-200/70")
+    fireEvent.click(screen.getByRole("button", { name: /Profile/i }))
+    fireEvent.click(screen.getByRole("menuitem", { name: /Help Center/i }))
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/help" })
+    fireEvent.click(screen.getByRole("button", { name: /Profile/i }))
+    fireEvent.click(screen.getByRole("menuitem", { name: /Privacy and terms/i }))
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/privacy" })
   })
 
   it("shows children when there is no search query", () => {

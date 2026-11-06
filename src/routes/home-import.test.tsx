@@ -33,7 +33,7 @@ describe("DocumentsPage PDF import", () => {
   it("extracts structure and imports the draft after review", async () => {
     await renderHome()
     await waitFor(() => {
-      expect(screen.getByText(/my documents/i)).toBeInTheDocument()
+      expect(screen.getByRole("heading", { name: "Documents" })).toBeInTheDocument()
     })
     mockImportDocument.mockResolvedValue(sampleResult())
     const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
@@ -60,7 +60,7 @@ describe("DocumentsPage PDF import", () => {
   it("keeps the review dialog open when saving the new draft fails", async () => {
     await renderHome()
     await waitFor(() => {
-      expect(screen.getByText(/my documents/i)).toBeInTheDocument()
+      expect(screen.getByRole("heading", { name: "Documents" })).toBeInTheDocument()
     })
     mockImportDocument.mockResolvedValue(sampleResult())
     const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
@@ -84,7 +84,7 @@ describe("DocumentsPage PDF import", () => {
   it("shows an error when nothing could be extracted", async () => {
     await renderHome()
     await waitFor(() => {
-      expect(screen.getByText(/my documents/i)).toBeInTheDocument()
+      expect(screen.getByRole("heading", { name: "Documents" })).toBeInTheDocument()
     })
     mockImportDocument.mockResolvedValue({
       source: "pdf",

@@ -26,7 +26,7 @@ export function LegalSection({ id, title, children }: LegalSectionProps) {
   )
 }
 
-const PROSE_CLASS_NAME = `prose prose-neutral dark:prose-invert max-w-none
+export const PROSE_CLASS_NAME = `prose prose-neutral dark:prose-invert max-w-none
   prose-headings:scroll-mt-24 prose-headings:font-medium
   prose-a:text-primary prose-a:no-underline hover:prose-a:underline
   prose-strong:text-foreground prose-strong:font-medium

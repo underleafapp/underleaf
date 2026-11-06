@@ -76,7 +76,7 @@ export function HomeTemplateView({
   return (
     <div className="pt-6 space-y-4">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm text-muted-foreground">Templates</h2>
+        <h2 className="text-sm text-muted-foreground">Community templates</h2>
         <DropdownMenu>
           <DropdownMenuTrigger className="text-xs text-muted-foreground/60 hover:text-foreground flex items-center gap-1 transition-colors focus:outline-none">{MARKET_SORT_LABELS[sort]}<CaretDownIcon className="size-3" /></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-36">{MARKET_SORT_OPTIONS.map((option) => <DropdownMenuItem key={option} onClick={() => onSortChange(option)} className="text-xs">{MARKET_SORT_LABELS[option]}{sort === option && <span className="ml-auto text-primary text-xs">✓</span>}</DropdownMenuItem>)}</DropdownMenuContent>
