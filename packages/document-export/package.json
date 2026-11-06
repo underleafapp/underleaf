@@ -21,6 +21,7 @@
     "./variables": "./src/variables.ts",
     "./callout-icons": "./src/callout-icons.ts",
     "./chart-model": "./src/chart-model.ts",
+    "./chart-svg": "./src/chart-svg.ts",
     "./drawing": "./src/drawing.ts",
     "./image-settings": "./src/image-settings.ts",
     "./document-ir": "./src/document-ir.ts",

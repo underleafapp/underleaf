@@ -18,11 +18,13 @@ Underleaf documents are edited only through the \`underleaf_*\` MCP tools. Never
 
 ## Underleaf Markdown
 
-GFM plus \`$inline$\` and \`$$display$$\` math, \`![caption](url)\` figures, \`{#id}\` block IDs, \`[@key]\` citations, bare \`@id\` cross-references, a \`\`\`bibtex fence for the bibliography, and a \`\`\`underleaf fence holding one JSON node for anything else.
+GFM plus \`$inline$\` and \`$$display$$\` math, \`![caption](url)\` figures, \`{#id}\` block IDs, \`[@key]\` citations, bare \`@id\` cross-references, a \`\`\`bibtex fence for the bibliography, \`\`\`chart / \`\`\`drawing / \`\`\`mermaid fences for figures, and a \`\`\`underleaf fence holding one JSON node for anything else.
+
+Never hand-write TikZ, pgfplots or stroke points. Charts (bar, line, area, scatter, pie, donut, stacked) are a \`\`\`chart fence of JSON data; drawings are a \`\`\`drawing fence of shapes (rect, ellipse, arrow, line, curve, polygon, text) on a 100 × 75 grid. Resize any figure with setElementProperties \`{ width: "60%" }\`. Details: \`underleaf://guide/visuals\`.
 
 ## Before unusual work
 
-- Read the MCP resources \`underleaf://guide/operations\` (targets, revisions, the operation catalog) and \`underleaf://guide/academic\` (paper blocks: theorem, proof, abstract and so on).
+- Read the MCP resources \`underleaf://guide/operations\` (targets, revisions, the operation catalog), \`underleaf://guide/academic\` (paper blocks: theorem, proof, abstract and so on) and \`underleaf://guide/visuals\` (charts, drawings, Mermaid, sizing).
 - \`underleaf_read\` \`node_schema\` gives one node type's exact properties; \`template_list\`, \`presets\` and \`fonts\` list styling options.
 
 ## Errors

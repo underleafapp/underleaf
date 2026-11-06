@@ -206,7 +206,8 @@ describe("Underleaf Markdown round trip", () => {
       { id: "aligned", type: "p", align: "center", children: [text("centered")] },
       { id: "sized", type: "img", url: "https://x.test/i.png", width: 300, children: [text("")] },
     ]
-    const markdown = expectRoundTrip(unsupported, unsupported.length)
+    // Mermaid and charts now have their own fences; a stroke-only drawing still needs JSON.
+    const markdown = expectRoundTrip(unsupported, unsupported.length - 2)
     expect(markdown).toContain('```underleaf\n{"id":"co","type":"callout"')
   })
 

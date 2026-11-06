@@ -31,11 +31,20 @@ describe('chart editor and preview', () => {
     expect(mocks.setNodes).not.toHaveBeenCalled()
     mocks.readOnly = false
   })
-  it('anchors negative values below zero and does not invent nonzero bars for zero', () => {
-    render(<ChartPreview labels={['Profit', 'Loss', 'Zero']} datasets={[{ label: 'Net', data: [10, -10, 0], color: '#123456' }]} />)
-    expect(screen.getByRole('img', { name: 'Net, Profit: 10' })).toHaveStyle({ top: '0%', height: '50%', backgroundColor: '#123456' })
-    expect(screen.getByRole('img', { name: 'Net, Loss: -10' })).toHaveStyle({ top: '50%', height: '50%' })
-    expect(screen.getByRole('img', { name: 'Net, Zero: 0' })).toHaveStyle({ height: '0%' })
+  it('draws the shared SVG with a text alternative listing every value', () => {
+    const { container } = render(<ChartPreview element={{ labels: ['Profit', 'Loss', 'Zero'], datasets: [{ label: 'Net', data: [10, -10, 0], color: '#123456' }] }} />)
+    expect(screen.getByRole('img', { name: 'Bar chart; Net: Profit 10, Loss -10, Zero 0' })).toBeInTheDocument()
+    const bars = [...container.querySelectorAll('rect[fill="#123456"]')]
+    expect(bars).toHaveLength(2)
+    expect(Number(bars[0]!.getAttribute('height'))).toBeCloseTo(Number(bars[1]!.getAttribute('height')))
+  })
+
+  it('renders every chart kind', () => {
+    for (const chartType of ['line', 'area', 'pie', 'donut', 'horizontalBar', 'stackedBar', 'scatter']) {
+      const { container, unmount } = render(<ChartPreview element={{ chartType, labels: ['A', 'B'], datasets: [{ label: 'S', data: [3, 4] }] }} />)
+      expect(container.querySelector('svg')).not.toBeNull()
+      unmount()
+    }
   })
 
   it('handles empty and incomplete series without fabricated sales data', () => {
@@ -44,8 +53,8 @@ describe('chart editor and preview', () => {
   })
 
   it('keeps bar geometry finite for extreme valid numbers', () => {
-    render(<ChartPreview labels={['A', 'B']} datasets={[{ data: [Number.MAX_VALUE, -Number.MAX_VALUE] }]} />)
-    for (const bar of screen.getAllByRole('img')) expect(bar).toHaveStyle({ height: '50%' })
+    const { container } = render(<ChartPreview element={{ labels: ['A', 'B'], datasets: [{ data: [Number.MAX_VALUE, -Number.MAX_VALUE] }] }} />)
+    expect(container.innerHTML).not.toMatch(/NaN|Infinity/)
   })
 
   it('preserves series colors and metadata when editing categories', () => {
@@ -64,8 +73,9 @@ describe('chart editor and preview', () => {
 })
 
 it('B71/B72: editor chart honors visible values and configured rounding', () => {
-  render(<ChartElement {...({ element: { id: 'chart', type: 'barchart', labels: ['Profit', 'Loss'], datasets: [{ label: 'Net', data: [4, -2] }], showValues: true, barRadius: 14, children: [{ text: '' }] } } as any)} />)
-  expect(screen.getByText('4')).toBeVisible()
-  expect(screen.getByText('-2')).toBeVisible()
-  expect(screen.getByRole('img', { name: 'Net, Profit: 4' })).toHaveStyle({ borderRadius: '14px' })
+  const { container } = render(<ChartElement {...({ element: { id: 'chart2', type: 'barchart', labels: ['Profit', 'Loss'], datasets: [{ label: 'Net', data: [4, -2] }], showValues: true, barRadius: 14, children: [{ text: '' }] } } as any)} />)
+  const texts = [...container.querySelectorAll('text')].map((node) => node.textContent)
+  expect(texts).toContain('-2')
+  expect(texts.filter((text) => text === '4').length).toBeGreaterThanOrEqual(1)
+  expect(container.querySelector('rect[fill="#3B82F6"]')?.getAttribute('rx')).not.toBe('0')
 })

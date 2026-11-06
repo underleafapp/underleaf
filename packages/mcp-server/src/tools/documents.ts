@@ -167,7 +167,7 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
 
   const operationShape = OPERATION_ENVELOPE_SCHEMA
   registerActionTool(server, context, "underleaf_apply",
-    "Atomically change document content and settings with revision-checked native operations (catalog: underleaf://guide/operations, underleaf://guide/academic). Retry check: underleaf_read receipt.", {
+    "Atomically change document content and settings with revision-checked native operations (catalog: underleaf://guide/operations, underleaf://guide/academic; charts/drawings: underleaf://guide/visuals). Retry check: underleaf_read receipt.", {
       operations: action({
         schema: operationShape,
         destructive: true,

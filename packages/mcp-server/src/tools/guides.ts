@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
-import { ACADEMIC_AUTHORING_PROFILE, UNDERLEAF_MARKDOWN_GRAMMAR } from "@underleaf/document-core/authoring"
+import { ACADEMIC_AUTHORING_PROFILE, UNDERLEAF_MARKDOWN_GRAMMAR, VISUAL_BLOCKS_GUIDE } from "@underleaf/document-core/authoring"
+import { DRAWING_SHAPE_EXAMPLE } from "@underleaf/document-core/drawing-shapes"
 
 /** Render the academic authoring profile as Markdown. Generated, so it can never drift from the code. */
 export function academicGuide(): string {
@@ -33,6 +34,36 @@ export function academicGuide(): string {
     ...guidance.map((line) => `- ${line}`),
     "",
     "Inspect one node's exact properties with `underleaf_read` action `node_schema`.",
+  ].join("\n")
+}
+
+/** Charts, drawings, Mermaid and sizing. Generated, so it can never drift from the code. */
+export function visualsGuide(): string {
+  const { charts, drawings, sizing, mermaid } = VISUAL_BLOCKS_GUIDE
+  return [
+    "# Charts, drawings and diagrams",
+    "",
+    "Write these as fences inside `insertMarkdown` / `replaceWithMarkdown`; `document_read` `format: \"compact\"` prints them back the same way. Each one is a numbered figure when it has a caption or is referenced with `@id`.",
+    "",
+    "## Charts",
+    ...charts.map((line) => `- ${line}`),
+    "",
+    "```chart {#fig-revenue}",
+    JSON.stringify({ chartType: "line", title: "Revenue", labels: ["Q1", "Q2", "Q3", "Q4"], datasets: [{ label: "2025", data: [12, 19, 15, 25] }, { label: "2026", data: [16, 22, 24, 31] }], yAxisLabel: "USD (m)", caption: "Quarterly revenue", width: "80%" }),
+    "```",
+    "",
+    "## Drawings",
+    ...drawings.map((line) => `- ${line}`),
+    "",
+    "```drawing {#fig-arch}",
+    JSON.stringify({ caption: "System overview", shapes: DRAWING_SHAPE_EXAMPLE }, null, 1).replace(/\n\s*/g, " "),
+    "```",
+    "",
+    "## Mermaid",
+    ...mermaid.map((line) => `- ${line}`),
+    "",
+    "## Sizing",
+    ...sizing.map((line) => `- ${line}`),
   ].join("\n")
 }
 
@@ -92,6 +123,11 @@ export function registerGuideResources(server: McpServer, runtime: UnderleafAgen
     description: "Academic authoring profile: recommended blocks, cross-reference and citation rules.",
     mimeType: "text/markdown",
   }, async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: academicGuide() }] }))
+
+  server.registerResource("underleaf-guide-visuals", "underleaf://guide/visuals", {
+    description: "Charts (bar, line, area, scatter, pie, …), shape drawings, Mermaid diagrams and resizing.",
+    mimeType: "text/markdown",
+  }, async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: visualsGuide() }] }))
 
   server.registerResource("underleaf-guide-operations", "underleaf://guide/operations", {
     description: "How to read, edit and verify documents: targets, revisions, retries and the operation catalog.",

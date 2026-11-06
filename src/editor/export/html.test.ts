@@ -324,10 +324,13 @@ describe('Browser audit HTML regressions', () => {
   });
   it('B41: exported chart bars have sized positioned parents without utility CSS', async () => {
     const html = await plateToHtml([{ id: 'chart', type: 'barchart', labels: ['A'], datasets: [{ label: 'S', data: [-5] }], children: [{ text: '' }] }] as any);
-    const bar = new DOMParser().parseFromString(html, 'text/html').querySelector('[role="img"]')!;
-    expect(bar.getAttribute('style')).toContain('position:absolute');
-    expect(bar.parentElement?.getAttribute('style')).toContain('height:100%');
-    expect(bar.parentElement?.parentElement?.getAttribute('style')).toContain('height:160px');
+    // Exported charts are the shared, self-sized SVG: no utility CSS is needed to lay the bars out.
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const chart = doc.querySelector('[role="img"]')!;
+    expect(chart.getAttribute('aria-label')).toBe('Bar chart; S: A -5');
+    const svg = chart.querySelector('svg')!;
+    expect(svg.getAttribute('viewBox')).toBe('0 0 640 380');
+    expect(svg.querySelector('rect[fill="#3B82F6"]')).not.toBeNull();
   });
   it('B42/B34: TOC entries are anchors pointing to headings with depth-six indentation', async () => {
     const html = await plateToHtml([{ id: 'toc', type: 'toc', children: [{ text: '' }] }, { id: 'deep', type: 'h6', children: [{ text: 'Deep' }] }] as any);

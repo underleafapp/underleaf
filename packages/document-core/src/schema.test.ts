@@ -73,7 +73,7 @@ describe("canonical document schema compatibility", () => {
       },
       required: ["id", "type", "children", "labels", "datasets"],
     })
-    expect(chart?.example).toMatchObject({ id: "node-id", type: "barchart", children: [], labels: [], datasets: [] })
+    expect(chart?.example).toMatchObject({ id: "node-id", type: "barchart", chartType: "bar", labels: ["Q1", "Q2", "Q3"], datasets: [{ label: "2026", data: [12, 19, 15] }] })
     expect(chart?.editableProperties).toMatchObject({
       labels: { type: "array", items: { type: "string" } },
       datasets: { type: "array", items: { type: "object", properties: { data: { type: "array", items: { type: "number" } } } } },

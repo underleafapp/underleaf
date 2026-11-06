@@ -11,7 +11,7 @@ const NONE = z.object({}).strict()
 export function registerDiscoveryTools(server: McpServer, runtime: UnderleafAgentRuntime): void {
   const context = { runtime, actor: actorForMcp(runtime) }
   registerActionTool(server, context, "underleaf_describe",
-    "Discover what Underleaf supports: capabilities, operation and node schemas, fonts, formats, publishing presets. Start here; guides: underleaf://guide/operations, underleaf://guide/academic.", {
+    "Discover what Underleaf supports: capabilities, operation and node schemas, fonts, formats, publishing presets. Start here; guides: underleaf://guide/operations, underleaf://guide/academic, underleaf://guide/visuals.", {
       capabilities: action({
         schema: z.object({ targetKind: DOCUMENT_TARGET_KIND_SCHEMA.optional() }).strict(),
         readOnly: true,
