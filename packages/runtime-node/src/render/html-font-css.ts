@@ -63,3 +63,48 @@ export async function buildHtmlFontCss(document: UnderleafDocument, fontDirector
   }
   return css.join("\n")
 }
+
+const MATH_FONT = "/fonts/latinmodern-math.otf"
+const MONO_FAMILY = "JetBrains Mono"
+
+/** Document fonts plus the math and code faces the print stylesheet names. */
+export async function buildPrintFontCss(document: UnderleafDocument, fontDirectory: string): Promise<string> {
+  const css = [await buildHtmlFontCss(document, fontDirectory)]
+  try {
+    const bytes = await readFile(fontPath(fontDirectory, MATH_FONT))
+    css.push(`@font-face{font-family:"Latin Modern Math";src:url(data:font/otf;base64,${bytes.toString("base64")})}`)
+  } catch (error) {
+    throw new RuntimeError("RENDER_FAILED", "Could not load the bundled math font.", { cause: error })
+  }
+  css.push(await katexFontCss(fontDirectory))
+  const mono = FONT_CATALOG.find((item) => item.family === MONO_FAMILY)
+  if (mono && !collectFontFamilies(document).has(MONO_FAMILY)) {
+    for (const face of ["regular", "bold"] as const) {
+      const publicPath = mono.files[face]
+      const bytes = await readFile(fontPath(fontDirectory, publicPath)).catch(() => undefined)
+      if (!bytes) continue
+      const format = publicPath.toLowerCase().endsWith(".otf") ? "otf" : "ttf"
+      css.push(`@font-face{font-family:"${MONO_FAMILY}";font-weight:${face === "bold" ? 700 : 400};src:url(data:font/${format};base64,${bytes.toString("base64")})}`)
+    }
+  }
+  return css.join("\n")
+}
+
+let katexCss: Promise<string> | undefined
+
+/** KaTeX's stylesheet with its woff2 faces inlined, from the bundled copy in `public/fonts/katex`. */
+function katexFontCss(fontDirectory: string): Promise<string> {
+  katexCss ??= (async () => {
+    const source = await readFile(fontPath(fontDirectory, "/fonts/katex/katex.min.css"), "utf8")
+    const names = [...new Set([...source.matchAll(/url\(fonts\/([A-Za-z0-9_-]+\.woff2)\)/g)].map((match) => match[1]))]
+    const inlined = new Map<string, string>()
+    for (const name of names) {
+      inlined.set(name, (await readFile(fontPath(fontDirectory, `/fonts/katex/fonts/${name}`))).toString("base64"))
+    }
+    return source.replace(/url\(fonts\/([A-Za-z0-9_-]+\.woff2)\)/g, (_, name: string) => `url(data:font/woff2;base64,${inlined.get(name)})`)
+  })().catch((error: unknown) => {
+    katexCss = undefined
+    throw new RuntimeError("RENDER_FAILED", "Could not load the bundled math fonts.", { cause: error })
+  })
+  return katexCss
+}
