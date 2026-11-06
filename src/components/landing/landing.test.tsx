@@ -4,17 +4,14 @@ import { LandingHero } from "./landing-hero"
 import { LandingNav } from "./landing-nav"
 import { LandingFooter } from "./landing-footer"
 import { LandingFaq } from "./landing-faq"
-import { HowItWorks } from "./how-it-works"
 import { LandingFeatures } from "./landing-features"
 import { LandingTestimonials } from "./landing-testimonials"
 import { SectionHeading } from "./section-heading"
 import { StartCta } from "./start-cta"
-import { LogoStrip } from "./logo-strip"
 import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS, InstallPrompt } from "./install-prompt"
 import { HeroScene } from "./hero-scene"
 import { AiAgent } from "./ai-agent"
 import { BlockLibrary } from "./block-library"
-import { ProductPillars } from "./product-pillars"
 import { TemplatesShowcase } from "./templates-showcase"
 import { ImportExport } from "./import-export"
 import { DoodleAvatar } from "./doodle-avatar"
@@ -58,14 +55,10 @@ describe("landing components", () => {
     expect(screen.getByText(/how does pdf compilation work/i)).toBeInTheDocument()
   })
 
-  it("HowItWorks renders the section title and steps", () => {
-    render(<HowItWorks />)
-    expect(screen.getByText("From rough idea to finished work")).toBeInTheDocument()
-  })
 
   it("LandingFeatures renders the section heading", () => {
     render(<LandingFeatures />)
-    expect(screen.getByText("A workspace that keeps up with you")).toBeInTheDocument()
+    expect(screen.getByText("Write together, roll back anything")).toBeInTheDocument()
   })
 
   it("LandingTestimonials renders testimonials", () => {
@@ -103,10 +96,6 @@ describe("landing components", () => {
     expect(screen.getByRole("button", { name: /start writing/i })).toBeInTheDocument()
   })
 
-  it("LogoStrip renders the sponsor strip", () => {
-    const { container } = render(<LogoStrip />)
-    expect(container.firstChild).toBeInTheDocument()
-  })
 
   it("HeroScene labels the product demo for assistive tech", () => {
     render(<HeroScene />)
@@ -127,10 +116,9 @@ describe("landing components", () => {
     expect(screen.getByText("Theorems & Proofs")).toBeInTheDocument()
   })
 
-  it("renders the V2 workspace pillars and templates", () => {
-    render(<><ProductPillars /><TemplatesShowcase /></>)
-    expect(screen.getByText("More than an export button")).toBeInTheDocument()
-    expect(screen.getByText("Start with structure, not a blank page")).toBeInTheDocument()
+  it("renders the templates", () => {
+    render(<TemplatesShowcase />)
+    expect(screen.getByText("Start from a template, or the file you have")).toBeInTheDocument()
     expect(screen.getByText("Conference paper")).toBeInTheDocument()
     expect(screen.getByText("Thesis")).toBeInTheDocument()
   })
@@ -160,3 +148,4 @@ describe("InstallPrompt", () => {
     expect(screen.getByRole("button", { name: "Copy the agent prompt" })).toBeTruthy()
   })
 })
+

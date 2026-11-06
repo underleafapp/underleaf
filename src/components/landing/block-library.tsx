@@ -21,6 +21,8 @@ import {
 } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { BlockSpecimens } from "@/components/landing/block-specimens"
+import { Reveal } from "@/components/landing/motion"
+import type { CSSProperties } from "react"
 
 const BLOCK_TYPES_SHOWCASE = [
   { id: "cover", icon: IdentificationCardIcon, title: "Cover Pages", description: "Centered, minimal or academic cover layouts with authors, dates and institution details." },
@@ -49,25 +51,26 @@ export function BlockLibrary() {
     <section id="blocks" className="w-full max-w-5xl mx-auto">
       <SectionHeading
         title="Every block you need"
-        description="The building blocks of a real paper, the same ones your agent writes with."
+        description="High-level blocks for everything a paper needs, with numbering and references handled for you. They are the same blocks your agent writes."
       />
 
       <div className="mt-10 md:mt-14">
         <BlockSpecimens />
       </div>
 
-      <div className="mt-8 flex flex-wrap justify-center gap-2.5">
-        {BLOCK_TYPES_SHOWCASE.map((block) => (
+      <Reveal className="mt-12 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
+        {BLOCK_TYPES_SHOWCASE.map((block, index) => (
           <div
             key={block.id}
             title={block.description}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-muted/40 text-sm text-foreground/80 hover:bg-accent hover:text-foreground transition-colors cursor-default"
+            className="landing-line flex items-center gap-2.5 text-sm text-foreground/75"
+            style={{ "--line-delay": `${index * 35}ms` } as CSSProperties}
           >
-            <block.icon className="size-4 text-primary shrink-0" weight="regular" />
+            <block.icon className="size-4 shrink-0 text-foreground/50" weight="regular" />
             {block.title}
           </div>
         ))}
-      </div>
+      </Reveal>
     </section>
   )
 }

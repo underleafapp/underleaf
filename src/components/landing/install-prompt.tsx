@@ -15,7 +15,7 @@ export const AGENT_INSTALL_PROMPT =
   "It installs the underleaf CLI and connects you to it (MCP server and Underleaf skill). " +
   "When it finishes, run `underleaf doctor --json` to confirm it works, then tell me to restart you so the Underleaf tools load."
 
-function CopyButton({ text, label, className }: { text: string; label: string; className?: string }) {
+function useCopy(text: string): [boolean, () => Promise<void>] {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -26,6 +26,26 @@ function CopyButton({ text, label, className }: { text: string; label: string; c
       setCopied(false)
     }
   }
+  return [copied, copy]
+}
+
+/** The hero's second action: copy the install prompt to paste into your agent. */
+export function CopyPromptButton() {
+  const [copied, copy] = useCopy(AGENT_INSTALL_PROMPT)
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-medium text-foreground ring-1 ring-[rgb(15_15_25/0.12)] shadow-[0_1px_2px_rgb(15_15_25/0.06)] transition-colors hover:bg-[#f4f4f5]"
+    >
+      {copied ? <CheckIcon className="size-4" weight="bold" /> : <CopyIcon className="size-4" />}
+      {copied ? "Copied, paste it into your agent" : "Copy prompt for your agent"}
+    </button>
+  )
+}
+
+function CopyButton({ text, label, className }: { text: string; label: string; className?: string }) {
+  const [copied, copy] = useCopy(text)
   return (
     <button
       type="button"
