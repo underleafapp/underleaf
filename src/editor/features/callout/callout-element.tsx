@@ -49,12 +49,12 @@ export function CalloutElement({
 
   return (
     <PlateElement
-      className={cn('my-2 flex rounded-lg border border-border/60 border-l-[3px] p-3.5 pl-3 text-foreground', className)}
+      className={cn('my-1.5 flex rounded-md px-3 py-2.5 text-foreground', className)}
       editor={editor}
       element={element}
       style={{
-        backgroundColor: customBackground ?? activePalette.fill,
-        borderLeftColor: activePalette.accent,
+        // A tint of the accent reads in both themes; the PDF keeps the light fill.
+        backgroundColor: customBackground ?? `color-mix(in srgb, ${activePalette.accent} 10%, transparent)`,
       }}
       attributes={{
         ...attributes,
@@ -67,7 +67,7 @@ export function CalloutElement({
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              className="size-7 select-none p-0 rounded-md flex items-center justify-center shrink-0 transition-colors hover:bg-muted-foreground/15"
+              className="size-6 select-none p-0 rounded flex items-center justify-center shrink-0 transition-colors hover:bg-muted-foreground/15"
               style={{ color: activePalette.accent }}
               aria-label="Change callout icon"
               contentEditable={false}

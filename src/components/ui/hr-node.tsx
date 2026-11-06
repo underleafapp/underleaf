@@ -20,11 +20,12 @@ export function HrElement(props: PlateElementProps) {
 
   return (
     <PlateElement {...props}>
-      <div className="py-6" contentEditable={false}>
+      <div className="py-4" contentEditable={false}>
         <hr
-          style={dividerStyle(props.element)}
+          // The print color is a light slate; on screen the rule follows the theme.
+          style={{ ...dividerStyle(props.element), borderTopColor: 'var(--border)' }}
           className={cn(
-            'h-0.5 rounded-sm border-none bg-muted bg-clip-content',
+            'border-none',
             selected && focused && 'ring-2 ring-ring ring-offset-2',
             !readOnly && 'cursor-pointer'
           )}

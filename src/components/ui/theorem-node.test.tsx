@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDocumentStore } from '@/editor/document/store'
 import { TheoremElement } from './theorem-node'
@@ -32,7 +33,7 @@ describe('TheoremElement', () => {
     renderTheorem(lemma)
     expect(screen.getByText('Lemma 2')).toBeInTheDocument()
     expect((screen.getByLabelText('Theorem title') as HTMLInputElement).value).toBe('Key')
-    expect((screen.getByLabelText('Theorem kind') as HTMLSelectElement).value).toBe('lemma')
+    expect(screen.getByLabelText('Theorem kind')).toHaveTextContent('Lemma')
     expect(screen.getByText('body')).toBeInTheDocument()
   })
 
@@ -44,11 +45,13 @@ describe('TheoremElement', () => {
     expect(screen.getByLabelText('Proof title')).toBeInTheDocument()
   })
 
-  it('changes the kind and sets or clears the title through Slate transforms', () => {
+  it('changes the kind and sets or clears the title through Slate transforms', async () => {
     const node = theorem('a', 'theorem')
     mocks.children = [node]
     renderTheorem(node)
-    fireEvent.change(screen.getByLabelText('Theorem kind'), { target: { value: 'definition' } })
+    const user = userEvent.setup()
+    await user.click(screen.getByLabelText('Theorem kind'))
+    await user.click(await screen.findByRole('option', { name: 'Definition' }))
     expect(mocks.setNodes).toHaveBeenCalledWith({ kind: 'definition' }, { at: [3] })
     fireEvent.change(screen.getByLabelText('Theorem title'), { target: { value: 'New' } })
     expect(mocks.setNodes).toHaveBeenCalledWith({ title: 'New' }, { at: [3] })

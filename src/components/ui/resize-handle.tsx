@@ -17,14 +17,16 @@ import { cn } from '@/lib/utils';
 
 export const mediaResizeHandleVariants = cva(
   cn(
-    'top-0 flex w-6 select-none flex-col justify-center',
-    "after:flex after:h-16 after:w-[3px] after:rounded-[6px] after:bg-ring after:opacity-0 after:content-['_'] group-hover:after:opacity-100"
+    'top-0 flex w-3 select-none flex-col justify-center',
+    "after:flex after:h-12 after:w-1 after:rounded-full after:bg-foreground/25 after:opacity-0 after:transition-opacity after:duration-150 after:content-['_'] group-hover:after:opacity-100 hover:after:bg-foreground/45"
   ),
   {
     variants: {
+      // Handles sit on the block's own edge, so they never overlap the drag
+      // handle in the left gutter.
       direction: {
-        left: '-left-3 -ml-3 pl-3',
-        right: '-right-3 -mr-3 items-end pr-3',
+        left: '-left-1.5 items-start',
+        right: '-right-1.5 items-end',
       },
     },
   }

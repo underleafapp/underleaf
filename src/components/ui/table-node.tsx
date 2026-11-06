@@ -1211,9 +1211,11 @@ export function TableCellElement({
       {...props}
       as={isHeader ? 'th' : 'td'}
       className={cn(
-        'relative h-full overflow-visible border-none bg-background p-0',
-        element.background ? 'bg-(--cellBackground)' : 'bg-background',
-        isHeader && 'text-left *:m-0',
+        'relative h-full overflow-visible border-none p-0',
+        // Cells take the page's own background so tables sit flat in both themes.
+        element.background ? 'bg-(--cellBackground)' : 'bg-transparent',
+        isHeader && 'text-left font-medium *:m-0',
+        isHeader && !element.background && 'bg-muted/40',
         'before:size-full',
         'data-[table-cell-selected=true]:before:z-10',
         'data-[table-cell-selected=true]:before:bg-brand/5',
@@ -1240,7 +1242,7 @@ export function TableCellElement({
       }}
     >
       <div
-        className="relative z-20 box-border h-full px-3 py-2"
+        className="relative z-20 box-border h-full px-2.5 py-1 [&>*]:my-0"
         style={
           rowSpan === 1
             ? { minHeight: 'var(--tableRowMinHeight, 0px)' }

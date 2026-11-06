@@ -336,7 +336,9 @@ const InlineComboboxContent = ({
       >
         <Combobox.Popup
           className={cn(
-            'z-500 max-h-[288px] w-[300px] overflow-y-auto rounded-md border border-border bg-popover text-popover-foreground shadow-md',
+            'z-500 max-h-[min(340px,var(--available-height))] w-[300px] overflow-y-auto overscroll-contain rounded-lg border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg',
+            // A short fade only: no scale or slide, so the menu does not jump while you type.
+            'transition-opacity duration-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 motion-reduce:transition-none',
             className
           )}
           {...props}
@@ -349,7 +351,7 @@ const InlineComboboxContent = ({
 };
 
 const comboboxItemVariants = cva(
-  'relative mx-1 flex h-[28px] select-none items-center rounded-sm px-2 text-foreground text-sm outline-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+  'relative flex h-8 select-none items-center rounded-md px-1.5 text-foreground text-sm outline-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
   {
     defaultVariants: {
       interactive: true,
@@ -357,7 +359,7 @@ const comboboxItemVariants = cva(
     variants: {
       interactive: {
         false: '',
-        true: 'cursor-pointer transition-colors hover:bg-accent hover:text-accent-foreground data-[active-item=true]:bg-accent data-[active-item=true]:text-accent-foreground',
+        true: 'cursor-pointer hover:bg-accent hover:text-accent-foreground data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[active-item=true]:bg-accent data-[active-item=true]:text-accent-foreground',
       },
     },
   }
@@ -422,7 +424,7 @@ function InlineComboboxGroup({
     <Combobox.Group
       {...props}
       className={cn(
-        'hidden not-last:border-b py-1.5 [&:has([role=option])]:block',
+        'hidden pb-1 [&:has([role=option])]:block',
         className
       )}
     />
@@ -437,7 +439,7 @@ function InlineComboboxGroupLabel({
     <Combobox.GroupLabel
       {...props}
       className={cn(
-        'mt-1.5 mb-2 px-3 font-medium text-muted-foreground text-xs',
+        'px-1.5 pt-1.5 pb-1 font-medium text-muted-foreground text-xs',
         className
       )}
     />

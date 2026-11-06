@@ -222,6 +222,12 @@ html.vt-anchor-end::view-transition-new(app-main) {
 
 :root {
     color-scheme: light;
+    /* Neutral inks for charts drawn in the editor (series colors are fixed). */
+    --chart-ink: #1f2937;
+    --chart-muted: #6b7280;
+    --chart-grid: #eceef1;
+    --chart-axis: #b6bbc3;
+    --chart-surface: var(--background);
     --font-geist: 'Geist Variable', sans-serif;
     --brand: hsl(27 96% 61%);
     --brand-foreground: hsl(31 97% 72%);
@@ -265,6 +271,11 @@ html.vt-anchor-end::view-transition-new(app-main) {
 
 .dark {
     color-scheme: dark;
+    --chart-ink: oklch(0.92 0 0);
+    --chart-muted: oklch(0.68 0 0);
+    --chart-grid: oklch(0.3 0 0);
+    --chart-axis: oklch(0.42 0 0);
+    --chart-surface: var(--background);
     --brand: hsl(31 97% 72%);
     --brand-foreground: hsl(27 96% 61%);
     --background: oklch(0.17 0 0);
