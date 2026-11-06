@@ -21,6 +21,12 @@ Every write checks the document and renders \`<name>.pdf\` beside it before it r
    To edit a document you did not just write, read it once first: \`underleaf_read\` \`document_read\` with \`format: "compact"\` returns the whole document as the Markdown you would write, with its \`{#id}\`s and \`expectedRevision\`. Never guess IDs, and never open the \`.underleaf\` file itself.
 3. If the result has error diagnostics or \`renderError\`, fix them with one more batch. \`underleaf_render\` is only for another format or a PDF somewhere else.
 
+## Showing the person, and editing together
+
+Every write to a local file returns \`editorUrl\` (usually \`http://127.0.0.1:4729/live/...\`): the full editor, hosted by the MCP server, with the PDF beside it. After your first write, give the person that link once. They can edit there while you work, and each of your writes shows up in it before your call returns. The link stays the same for the whole session: never restart anything or give out a new one. Never run \`underleaf open\` or \`underleaf preview\` from a shell, and never build the editor from a source checkout. If you need the link without writing, call \`underleaf_document\` \`open\`. If the person edited since you read, a write returns \`STALE_REVISION\`: read again and retry.
+
+To change the title, abstract, authors or keywords, use \`underleaf_apply\` \`set_publishing\` with only the fields that change, e.g. \`{frontMatter: {title: "New title"}}\`: the rest is kept, and the document's name follows the title.
+
 ## Underleaf Markdown
 
 Start with pandoc-style YAML front matter (\`---\` / \`title:\` / \`author:\` list of \`{name, affiliation, email}\` / \`abstract: |\` / \`keywords:\` / \`number-sections: true\` / \`---\`) for the title block and numbered headings. Then GFM plus \`$inline$\` and \`$$display$$ {#eq-id}\` math, \`# Heading {#sec-id}\`, \`Table: caption {#tab-id}\` before a table, \`![caption](image.png)\` image files, \`{#id}\` block IDs, \`[@key]\` citations, bare \`@id\` cross-references (write "see @fig-arch", not "Figure @fig-arch": the reference prints "Figure 1" itself), \`::: {.theorem #thm-id title="Name"}\` … \`:::\` for theorem, lemma, definition, corollary and proof, a \`\`\`bibtex fence for the bibliography, \`\`\`chart / \`\`\`drawing / \`\`\`mermaid fences for figures, and a \`\`\`underleaf fence holding one JSON node for anything else.

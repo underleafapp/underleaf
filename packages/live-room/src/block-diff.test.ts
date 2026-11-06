@@ -127,4 +127,15 @@ describe("repairDuplicateIds", () => {
     const again = replica(person)
     expect(repairDuplicateIds(again, "system")).toEqual(renames)
   })
+
+  it("gives a top-level block added without an id one, so the room can still save", () => {
+    const room = createDocumentYDoc(sampleDocument())
+    const count = readContent(room).length
+    contentRoot(room).applyDelta([{ retain: count }, ...slateNodesToInsertDelta([{ type: "p", children: [{ text: "" }] } as never])], { sanitize: false })
+    const renames = repairDuplicateIds(room, "system")
+    expect(renames).toHaveLength(1)
+    expect(renames[0]!.from).toBe("")
+    const last = (readContent(room) as Block[]).at(-1)!
+    expect(last.id).toBe(renames[0]!.to)
+  })
 })

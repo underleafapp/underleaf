@@ -1,9 +1,13 @@
 import path from "node:path"
 import { watch, type FSWatcher } from "node:fs"
+import { stat } from "node:fs/promises"
 import * as decoding from "lib0/decoding"
 import { LiveRoom } from "@underleaf/live-room/room"
 import { MESSAGE, decodeJson } from "@underleaf/live-room/protocol"
+import { createDocumentYDoc, readDocument } from "@underleaf/live-room/document"
+import type { UnderleafDocument } from "@underleaf/document-core/schema"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
+import { canonicalJson } from "@underleaf/document-core/digest"
 import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { LocalDocumentRepository } from "../documents/local-repository"
 import { fileDigest, readBoundedFile, writeAtomicFile } from "../files/io"
@@ -12,9 +16,29 @@ import { recordLocalVersion } from "../history/local-store"
 import { RuntimeError, hasErrorCode } from "../errors"
 
 const WATCH_DEBOUNCE_MS = 200
+/**
+ * Directory watchers miss events on some platforms (the macOS build has
+ * dropped atomic renames), so the file's mtime and size are also checked on
+ * this interval. A stat is cheap; the file is only read when it changed.
+ */
+const POLL_INTERVAL_MS = 1000
 const BRIDGE_ID = "local-file-bridge"
 
 const encode = (document: unknown) => new TextEncoder().encode(`${JSON.stringify(document, null, 2)}\n`)
+/** Content identity without the save timestamp, so merging a file in never writes the same content back. */
+const contentKey = (document: unknown) => {
+  if (typeof document !== "object" || document === null) return canonicalJson(document)
+  return canonicalJson({ ...(document as Record<string, unknown>), updatedAt: "" })
+}
+/**
+ * The key of a document as the room will hold it. The Yjs form drops some
+ * redundant leaves (an empty text before an inline reference), so a file
+ * written by an agent and the room's snapshot of it differ only in those.
+ */
+const roomContentKey = (document: UnderleafDocument) => {
+  const ydoc = createDocumentYDoc(document)
+  try { return contentKey(readDocument(ydoc, document, document, document.updatedAt)) } finally { ydoc.destroy() }
+}
 
 export interface LocalFileRoom {
   sessionId: string
@@ -22,6 +46,11 @@ export interface LocalFileRoom {
   room: LiveRoom
   /** Write the editor's pending changes to the file now. */
   flush(): Promise<void>
+  /**
+   * Merge the file into the room now. Writers in this process call it after
+   * writing, so the editor shows the change without waiting for the watcher.
+   */
+  sync(): Promise<void>
   /** Resolves once the room has stopped and its last snapshot is on disk. */
   closed: Promise<void>
   close(): Promise<void>
@@ -51,6 +80,9 @@ export async function openLocalFileRoom(options: {
     ...(options.snapshotDelayMs !== undefined ? { snapshotDelayMs: options.snapshotDelayMs } : {}),
   })
   let lastWritten = local.snapshot.fileDigest ?? fileDigest(encode(local.snapshot.document))
+  // What the file holds, minus updatedAt. A room snapshot equal to it is not written:
+  // rewriting the file only to bump updatedAt would make the agent's fileDigest stale.
+  let lastContent = roomContentKey(local.snapshot.document)
   let writing: Promise<void> = Promise.resolve()
   const report = (message: string) => options.onError?.(message)
 
@@ -65,6 +97,9 @@ export async function openLocalFileRoom(options: {
       if (decoding.readVarUint(decoder) !== MESSAGE.snapshot) return
       const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(decodeJson<unknown>(decoder))
       if (!parsed.success) { report("The editor produced an invalid snapshot; the file was not changed."); return }
+      const key = contentKey(parsed.data)
+      if (key === lastContent) return
+      lastContent = key
       const bytes = encode(parsed.data)
       writing = writing.then(async () => {
         lastWritten = fileDigest(bytes)
@@ -94,22 +129,38 @@ export async function openLocalFileRoom(options: {
     let parsed: unknown
     try { parsed = JSON.parse(new TextDecoder().decode(bytes)) }
     catch { report("The file on disk is not valid JSON; it was not sent to the editor."); return }
+    const valid = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(parsed)
+    if (valid.success) lastContent = roomContentKey(valid.data)
     await room.applyExternal(parsed)
+    // Send the merged document to the editor now rather than after the snapshot delay.
+    await room.flush().catch(() => undefined)
   }
+  let syncing: Promise<void> = Promise.resolve()
+  const sync = () => syncing = syncing.then(readOutsideChange).catch((error: unknown) => report(String(error)))
 
   // Watch the directory: atomic writes replace the file, which a file watch would lose.
   let timer: ReturnType<typeof setTimeout> | undefined
   const watcher: FSWatcher = watch(path.dirname(file), (_event, name) => {
     if (name && name.toString() !== path.basename(file)) return
     clearTimeout(timer)
-    timer = setTimeout(() => { void readOutsideChange().catch((error: unknown) => report(String(error))) }, WATCH_DEBOUNCE_MS)
+    timer = setTimeout(() => { void sync() }, WATCH_DEBOUNCE_MS)
   })
+  let lastStat = ""
+  const poll = setInterval(() => {
+    void stat(file).then((info) => {
+      const key = `${info.mtimeMs}:${info.size}`
+      if (lastStat && key !== lastStat) void sync()
+      lastStat = key
+    }, () => undefined)
+  }, POLL_INTERVAL_MS)
+  poll.unref?.()
 
   let finish!: () => void
   const closed = new Promise<void>((resolve) => { finish = resolve })
   let ending: Promise<void> | undefined
   const close = () => ending ??= (async () => {
     clearTimeout(timer)
+    clearInterval(poll)
     watcher.close()
     // Write what the editor has before the bridge leaves the room.
     await room.flush().catch(() => undefined)
@@ -120,5 +171,5 @@ export async function openLocalFileRoom(options: {
   })()
 
   const flush = async () => { await room.flush(); await writing }
-  return { sessionId: crypto.randomUUID(), path: file, room, flush, closed, close }
+  return { sessionId: crypto.randomUUID(), path: file, room, flush, sync, closed, close }
 }

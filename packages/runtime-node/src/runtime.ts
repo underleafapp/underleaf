@@ -58,6 +58,8 @@ export interface NodeRuntimeOptions {
   editorDirectory?: string
   /** Extra routes on the local editor server, e.g. the live preview. */
   editorMounts?: readonly LocalEditorMount[]
+  /** Port the local editor tries first (falls back to a free one when taken). Default: a free port. */
+  editorPort?: number
 }
 export interface NodeRuntime extends UnderleafAgentRuntime { close(): Promise<void> }
 
@@ -204,6 +206,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     root,
     ...(options.editorDirectory ? { editorDirectory: options.editorDirectory } : {}),
     ...(options.editorMounts ? { mount: options.editorMounts } : {}),
+    ...(options.editorPort !== undefined ? { port: options.editorPort, portFallback: true } : {}),
     fontDirectories: async () => [await fontDirectory(options.fontDirectory, cacheDirectory)],
   })
   const cloud = new CloudDocuments(auth), local = new LocalDocumentRepository(root), localLifecycle = new LocalLifecycle(root)

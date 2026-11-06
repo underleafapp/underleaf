@@ -97,11 +97,16 @@ report.assets folder beside the file. Press Ctrl+C to stop.
   underleaf open --target cloud:default/<document-id>
                  print a cloud document's underleaf.xyz link
 
+Using an agent through the Underleaf MCP server? You don't need to run
+this: the MCP server hosts the same editor, and every write returns its
+address as editorUrl (usually http://127.0.0.1:4729/live/...). Open it once
+and keep it open; the agent's changes appear as it makes them.
+
 Keep a PDF up to date while you or an agent edits:
   underleaf render --target "file:report.underleaf" --watch
                  rewrites report.pdf beside the file on every change
   underleaf preview --target "file:report.underleaf" --watch
-                 serves live page previews on http://localhost:4729
+                 serves read-only live page previews on http://localhost:4729
                  (--port to change it)`,
   },
   {

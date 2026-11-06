@@ -21,8 +21,10 @@ export interface LocalEditorServerOptions {
   editorDirectories: readonly string[]
   /** Extra static directories by URL prefix, e.g. the font catalog at `/fonts/` or the Typst engine at `/engine/`. */
   staticRoutes?: Readonly<Record<string, readonly string[]>>
-  /** Fixed port; 0 (the default) picks a free one. */
+  /** Port to try first; 0 (the default) picks a free one. */
   port?: number
+  /** With `port`, fall back to a free port when that one is taken instead of failing. */
+  portFallback?: boolean
   mount?: readonly LocalEditorMount[]
   onError?: (message: string) => void
   snapshotDelayMs?: number
@@ -153,10 +155,15 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
     })
   })
 
-  await new Promise<void>((resolve, reject) => {
+  const listen = (port: number) => new Promise<void>((resolve, reject) => {
     server.once("error", reject)
-    server.listen(options.port ?? 0, "127.0.0.1", () => { server.off("error", reject); resolve() })
+    server.listen(port, "127.0.0.1", () => { server.off("error", reject); resolve() })
   })
+  try { await listen(options.port ?? 0) }
+  catch (error) {
+    if (!options.portFallback || !options.port) throw error
+    await listen(0)
+  }
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
   const endRoom = async (room: LocalFileRoom) => {
@@ -192,6 +199,6 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
   }
 
   function sessionHandle(room: LocalFileRoom): LiveFileSession {
-    return { sessionId: room.sessionId, url: `${origin}/live/${room.sessionId}`, path: room.path, closed: room.closed, close: () => endRoom(room) }
+    return { sessionId: room.sessionId, url: `${origin}/live/${room.sessionId}`, path: room.path, closed: room.closed, sync: () => room.sync(), close: () => endRoom(room) }
   }
 }

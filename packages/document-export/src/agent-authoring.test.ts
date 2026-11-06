@@ -82,6 +82,15 @@ describe("agent authoring shortcuts", () => {
     const updated = apply(state(PAPER), "updatePublishing", { headingNumbering: "1.1", frontMatter: { abstract: "New." } }).state!
     expect(updated.publishing.headingNumbering).toBe("1.1")
     expect(updated.publishing.frontMatter).toMatchObject({ title: "Routed Sparse Attention", abstract: "New." })
+    // null and empty values remove a field instead of leaving one that fails to render.
+    const removed = apply(updated, "updatePublishing", { frontMatter: { abstract: null, affiliations: [], keywords: [] } }).state!
+    expect(removed.publishing.frontMatter).toMatchObject({ title: "Routed Sparse Attention" })
+    expect(removed.publishing.frontMatter).not.toHaveProperty("abstract")
+    expect(removed.publishing.frontMatter).not.toHaveProperty("affiliations")
+    // Removing an author's affiliation drops it from the printed list too.
+    const affiliated = apply(updated, "updatePublishing", { frontMatter: { authors: [{ name: "A", affiliations: [0] }, { name: "B", affiliations: [1] }], affiliations: ["X", "Y"] } }).state!
+    const dropped = apply(affiliated, "updatePublishing", { frontMatter: { authors: [{ name: "A" }, { name: "B", affiliations: [1] }] } }).state!
+    expect(dropped.publishing.frontMatter).toMatchObject({ authors: [{ name: "A" }, { name: "B", affiliations: [0] }], affiliations: ["Y"] })
   })
 
   it("equations with a negative thin space still convert", () => {
