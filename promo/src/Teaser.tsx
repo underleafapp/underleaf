@@ -26,7 +26,13 @@ const CAPTIONS: Record<SceneName, { title: string; note: string; mark?: string }
 }
 
 /** Clip placement: the stage is 440 × 660 filmed at 2.25x, shown at 0.88. */
-const CLIP = { scale: 0.88, w: 990, h: 1485, top: 438 }
+const CLIP = { scale: 0.76, w: 990, h: 1485, top: 404 }
+
+/** Reels safe area: clear of the top bar, the right-hand buttons and the
+ * caption block at the bottom. Content centers on its middle, not the frame's. */
+const SAFE = { top: 220, left: 60, right: 180, bottom: 420 }
+const SAFE_PAD: CSSProperties = { paddingLeft: SAFE.left, paddingRight: SAFE.right }
+const SAFE_CX = SAFE.left + (1080 - SAFE.left - SAFE.right) / 2
 
 function useFonts() {
   const [handle] = useState(() => delayRender("fonts"))
@@ -40,7 +46,7 @@ function useFonts() {
   }, [handle])
 }
 
-export function Teaser() {
+export function Teaser({ guides = false }: { guides?: boolean }) {
   useFonts()
   return (
     <AbsoluteFill style={{ background: "#ffffff", fontFamily: SANS, color: INK }}>
@@ -59,6 +65,7 @@ export function Teaser() {
       <Sequence from={BEATS.end.from} durationInFrames={BEATS.end.dur}>
         <End />
       </Sequence>
+      {guides && <div style={{ position: "absolute", left: SAFE.left, right: SAFE.right, top: SAFE.top, bottom: SAFE.bottom, outline: "4px dashed rgb(230 0 80 / 0.7)" }} />}
     </AbsoluteFill>
   )
 }
@@ -103,21 +110,21 @@ function Hook({ dur }: { dur: number }) {
   const pop = spring({ frame, fps, config: { damping: 14, stiffness: 160, mass: 0.7 } })
   const exit = interpolate(frame, [dur - 16, dur], [0, 1], { ...clamp, easing: ease.in })
   return (
-    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", opacity: 1 - exit, translate: `0 ${-exit * 140}px`, scale: String(1 - exit * 0.04) }}>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 34, marginTop: -120 }}>
+    <AbsoluteFill style={{ ...SAFE_PAD, alignItems: "center", justifyContent: "center", opacity: 1 - exit, translate: `0 ${-exit * 140}px`, scale: String(1 - exit * 0.04) }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 28, marginTop: -260 }}>
         <Img src={staticFile("leaf.png")} style={{ width: 150, height: 150, margin: 40, scale: String(0.6 + pop * 0.4), opacity: Math.min(1, pop * 1.4), rotate: `${(1 - pop) * -14}deg` }} />
         <div style={{ display: "flex", alignItems: "center", gap: 14, opacity: interpolate(frame, [6, 16], [0, 1], clamp), translate: `0 ${interpolate(frame, [6, 18], [16, 0], { ...clamp, easing: ease.out })}px` }}>
           <Doodle kind="star" at={8} dur={12} style={{ position: "relative", width: 36, height: 36, rotate: "-12deg" }} />
-          <Scrawl style={{ fontSize: 50 }}>a document workspace for you and your agents</Scrawl>
+          <Scrawl style={{ fontSize: 38 }}>a document workspace for you and your agents</Scrawl>
         </div>
-        <Words text="Write better documents." at={12} size={104} />
-        <Words text="Make them look finished." at={22} size={104} mark="finished." />
+        <Words text="Write better documents." at={12} size={76} />
+        <Words text="Make them look finished." at={22} size={76} mark="finished." />
       </div>
       <Doodle kind="squiggle" at={20} float={1} style={{ left: 90, top: 330, width: 170, opacity: 0.45, rotate: "-6deg" }} />
       <Doodle kind="spiral" at={28} float={2} style={{ right: 80, top: 360, width: 80, opacity: 0.45 }} />
-      <Doodle kind="arrow-down" at={44} dur={14} style={{ left: "50%", bottom: 230, width: 70, marginLeft: -35, opacity: 0.55 }} />
-      <Peeker name="Ana" note="thesis due fri!" at={30} style={{ left: 90, bottom: 380 }} tilt={-6} />
-      <Peeker name="Ravi" note="no more \begin{…}" at={36} style={{ right: 70, bottom: 420 }} tilt={6} />
+      <Doodle kind="arrow-down" at={44} dur={14} style={{ left: SAFE_CX - 35, bottom: 520, width: 70, opacity: 0.55 }} />
+      <Peeker name="Ana" note="thesis due fri!" at={30} style={{ left: 100, bottom: 500 }} tilt={-6} />
+      <Peeker name="Ravi" note="no more \begin{…}" at={36} style={{ right: 220, bottom: 470 }} tilt={6} />
     </AbsoluteFill>
   )
 }
@@ -149,8 +156,8 @@ function Beat({ name, dur, index }: { name: SceneName; dur: number; index: numbe
   return (
     <AbsoluteFill>
       {/* Caption */}
-      <div style={{ position: "absolute", top: 236, left: 0, right: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 10, opacity: 1 - exit, translate: `0 ${-exit * 60}px` }}>
-        <Words text={cap.title} at={2} size={cap.title.length > 22 ? 76 : 90} mark={cap.mark} />
+      <div style={{ position: "absolute", top: 244, left: SAFE.left, right: SAFE.right, display: "flex", flexDirection: "column", alignItems: "center", gap: 10, opacity: 1 - exit, translate: `0 ${-exit * 60}px` }}>
+        <Words text={cap.title} at={2} size={cap.title.length > 22 ? 64 : 78} mark={cap.mark} />
         <div style={{ display: "flex", alignItems: "center", gap: 10, opacity: noteIn, translate: `0 ${(1 - noteIn) * 14}px`, rotate: "-1.5deg" }}>
           <Scrawl style={{ fontSize: 46 }}>{cap.note}</Scrawl>
           <Doodle kind="arrow" at={16} dur={10} style={{ position: "relative", width: 70, height: 40, rotate: "18deg", opacity: 0.6 }} />
@@ -161,7 +168,7 @@ function Beat({ name, dur, index }: { name: SceneName; dur: number; index: numbe
         style={{
           position: "absolute",
           top: CLIP.top,
-          left: (1080 - CLIP.w * CLIP.scale) / 2,
+          left: SAFE_CX - (CLIP.w * CLIP.scale) / 2,
           width: CLIP.w * CLIP.scale,
           height: CLIP.h * CLIP.scale,
           opacity: Math.min(1, enter * 2) * (1 - exit),
@@ -185,21 +192,21 @@ function End() {
   const word = interpolate(frame, [10, 24], [0, 1], { ...clamp, easing: ease.out })
   const jan = s(20, 120)
   return (
-    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: -80 }}>
+    <AbsoluteFill style={{ ...SAFE_PAD, alignItems: "center", justifyContent: "center" }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: -240 }}>
         <Img src={staticFile("leaf.png")} style={{ width: 140, height: 140, margin: 35, scale: String(0.5 + logo * 0.5), opacity: Math.min(1, logo * 1.5), rotate: `${(1 - logo) * 18}deg` }} />
-        <div style={{ marginTop: 18, fontFamily: SERIF, fontSize: 150, lineHeight: 1, letterSpacing: "-0.015em", opacity: word, translate: `0 ${(1 - word) * 40}px`, filter: `blur(${(1 - word) * 8}px)` }}>Underleaf</div>
+        <div style={{ marginTop: 18, fontFamily: SERIF, fontSize: 128, lineHeight: 1, letterSpacing: "-0.015em", opacity: word, translate: `0 ${(1 - word) * 40}px`, filter: `blur(${(1 - word) * 8}px)` }}>Underleaf</div>
         <div style={{ position: "relative", marginTop: 40, rotate: "-4deg", scale: String(0.6 + jan * 0.4), opacity: Math.min(1, jan * 1.6) }}>
-          <Scrawl style={{ fontSize: 128, color: INK }}>dropping in Jan</Scrawl>
+          <Scrawl style={{ fontSize: 108, color: INK }}>dropping in Jan</Scrawl>
           <Doodle kind="underline" at={34} dur={14} width={5} style={{ left: "-2%", bottom: -34, width: "104%", height: 34, opacity: 0.8 }} />
           <Doodle kind="burst" at={40} dur={10} style={{ right: -92, top: -64, width: 84, opacity: 0.75 }} />
           <Doodle kind="star" at={44} dur={12} style={{ left: -82, top: -40, width: 56, opacity: 0.6, rotate: "-14deg" }} />
         </div>
       </div>
-      <Peeker name="Maya" note="" at={26} style={{ left: 100, top: 360 }} tilt={-8} />
-      <Peeker name="Ravi" note="" at={30} style={{ right: 96, top: 420 }} tilt={7} />
-      <Peeker name="Agent" note="" at={34} style={{ left: 150, bottom: 380 }} tilt={5} />
-      <Peeker name="Ana" note="" at={38} style={{ right: 150, bottom: 340 }} tilt={-5} />
+      <Peeker name="Maya" note="" at={26} style={{ left: 90, top: 300 }} tilt={-8} />
+      <Peeker name="Ravi" note="" at={30} style={{ right: 220, top: 340 }} tilt={7} />
+      <Peeker name="Agent" note="" at={34} style={{ left: 130, bottom: 560 }} tilt={5} />
+      <Peeker name="Ana" note="" at={38} style={{ right: 250, bottom: 520 }} tilt={-5} />
       <Doodle kind="squiggle" at={8} style={{ left: 120, top: 1520, width: 170, opacity: 0.4, rotate: "-5deg" }} />
       <Doodle kind="spiral" at={14} style={{ right: 120, top: 1500, width: 70, opacity: 0.4 }} />
     </AbsoluteFill>
