@@ -151,7 +151,6 @@ const typstFonts = await ensureTypstWebFonts(path.join(root, ".cli-runtime-cache
 const typstFontBindings = []
 for (const relative of await listFiles(typstFonts)) typstFontBindings.push(await embedFile(path.join(typstFonts, relative), path.join(work, "typst-assets", ...relative.split("/"))))
 const editorEntries = [
-  `  typstEngine: ${engine},`,
   `  editorEngineDirectory: path.dirname(${engine}),`,
   `  editorTypstAssetsDirectory: path.dirname(${typstFontBindings[0]}),`,
 ]
