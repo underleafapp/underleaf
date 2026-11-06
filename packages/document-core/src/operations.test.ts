@@ -13,6 +13,19 @@ function state(input: unknown): NativeDocumentState {
 }
 
 describe("native document operations", () => {
+  it("keeps the document name and the printed front matter title in sync", () => {
+    const initial = state({ content: [{ id: "p", type: "p", children: [{ text: "x" }] }], title: "Untitled document", publishing: { frontMatter: { title: "Old", abstract: "A" } }, variables: [] })
+    const printed = applyNativeDocumentOperations(initial, [{ name: "setPublishing", args: { publishing: { frontMatter: { title: "New printed", abstract: "A" } } } }])
+    expect(printed.success && printed.state.title).toBe("New printed")
+    if (!printed.success) return
+    const renamed = applyNativeDocumentOperations(printed.state, [{ name: "setTitle", args: { title: "Renamed" } }])
+    expect(renamed.success && renamed.state.publishing.frontMatter).toEqual({ title: "Renamed", abstract: "A" })
+    // A name the person chose is kept when only the printed title changes.
+    const custom = state({ content: [{ id: "p", type: "p", children: [{ text: "x" }] }], title: "My file", publishing: { frontMatter: { title: "Old" } }, variables: [] })
+    const kept = applyNativeDocumentOperations(custom, [{ name: "setPublishing", args: { publishing: { frontMatter: { title: "New" } } } }])
+    expect(kept.success && kept.state.title).toBe("My file")
+  })
+
   it("applies nested text, marks, links, list details, and metadata atomically without mutating input", () => {
     const initial = state({
       content: [

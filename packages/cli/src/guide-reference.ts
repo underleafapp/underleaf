@@ -103,12 +103,15 @@ RESOURCES
   underleaf://guide/academic     Papers: front matter, theorems, citations, references.
   underleaf://guide/visuals      Charts, drawings, Mermaid and figure sizing.
 
-LIVE PREVIEW AND AUTOMATIC PDF
+LIVE EDITOR AND AUTOMATIC PDF
 
 Every successful write to a local file checks the document and renders <name>.pdf beside
-it. The write result carries the PDF path, any diagnostics and a preview URL
-(http://127.0.0.1:4729/...) that shows the pages updating live. underleaf_document 'open'
-opens the local editor and returns its URL.
+it. The write result carries the PDF path, any diagnostics and editorUrl
+(http://127.0.0.1:4729/live/...): the full editor, hosted by the MCP server, where the
+person can read and edit the file while the agent works. Each write shows there before
+the result returns, and the URL stays the same for the whole session. underleaf_document
+'open' returns the same URL without writing. The read-only page preview is at /preview/
+on the same port.
 `,
   },
   {

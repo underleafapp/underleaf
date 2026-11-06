@@ -147,6 +147,8 @@ export interface LiveFileSession {
   previewUrl?: string
   /** Resolves when the session ends. */
   closed: Promise<void>
+  /** Merge the file into the open editor now, after a write from this process. */
+  sync?(): Promise<void>
   close(): Promise<void>
 }
 

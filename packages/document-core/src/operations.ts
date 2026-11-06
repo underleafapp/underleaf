@@ -29,6 +29,7 @@ import {
   isMarkdownOperationName,
   type MarkdownOperationName,
 } from "./markdown-operations"
+import { withSyncedTitle } from "./title-sync"
 import {
   indexNativeElements,
   isElementReplacement,
@@ -433,8 +434,8 @@ function applyContentOperation(content: DocumentContent, operation: Extract<Nati
 function nextDocumentState(state: NativeDocumentState, operation: NativeDocumentOperation): NativeDocumentState | null {
   switch (operation.type) {
     case "replaceDocumentState": return operation.state
-    case "setTitle": return { ...state, title: operation.title }
-    case "setPublishing": return { ...state, publishing: operation.publishing }
+    case "setTitle": return withSyncedTitle({ ...state, title: operation.title }, "title")
+    case "setPublishing": return withSyncedTitle({ ...state, publishing: operation.publishing }, "frontMatter", state)
     case "setVariables": return { ...state, variables: operation.variables }
     case "importBibtex": return applyImportBibtex(state, operation)
     default: {

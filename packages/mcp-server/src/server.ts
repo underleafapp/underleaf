@@ -5,9 +5,9 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { createNodeRuntime } from "@underleaf/runtime-node/runtime"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { registerUnderleafTools, type McpToolSet } from "./tools"
-import { closeFileSessions } from "./tools/documents"
+import { closeFileSessions, fileSessionFor, openFileSession } from "./tools/documents"
 import { createPreviewWriter } from "@underleaf/runtime-node/render/preview-writer"
-import { createLivePreviewHandler, LIVE_PREVIEW_MOUNT_PREFIX, mountLivePreview, startLivePreviewServer, type LivePreviewHandler, type LivePreviewServer } from "@underleaf/runtime-node/render/preview-server"
+import { createLivePreviewHandler, DEFAULT_LIVE_PREVIEW_PORT, LIVE_PREVIEW_MOUNT_PREFIX, mountLivePreview, startLivePreviewServer, type LivePreviewHandler, type LivePreviewServer } from "@underleaf/runtime-node/render/preview-server"
 import type { LocalEditorMount } from "@underleaf/runtime-node/local-editor/server"
 
 export interface RunMcpServerOptions {
@@ -23,7 +23,7 @@ export interface RunMcpServerOptions {
   /** `core` offers only the tools for writing documents; default all. */
   tools?: McpToolSet
   runtime?: UnderleafAgentRuntime & { close?: () => Promise<void> }
-  createRuntime?: (options: { projectRoot: string; stateDirectory?: string; source: "mcp"; editorMounts?: readonly LocalEditorMount[] }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
+  createRuntime?: (options: { projectRoot: string; stateDirectory?: string; source: "mcp"; editorMounts?: readonly LocalEditorMount[]; editorPort?: number }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
   signal?: AbortSignal
 }
 
@@ -34,18 +34,21 @@ export interface UnderleafMcpServer {
 
 /** Build one official MCP server over the shared agent runtime. */
 export async function createUnderleafMcpServer(options: RunMcpServerOptions): Promise<UnderleafMcpServer> {
-  // The local editor server (started by `open`) also serves the preview at /preview/.
+  // One localhost server: the local editor (started by `open` or the first
+  // local write) also serves the read-only preview at /preview/.
   let previewHandler: LivePreviewHandler | undefined
+  const port = typeof options.livePreview === "object" ? options.livePreview.port : DEFAULT_LIVE_PREVIEW_PORT
   const runtime = options.runtime ?? await (options.createRuntime ?? createNodeRuntime)({
     projectRoot: options.projectRoot,
     ...(options.stateDirectory ? { stateDirectory: options.stateDirectory } : {}),
     source: "mcp",
     editorMounts: [mountLivePreview(() => previewHandler)],
+    ...(options.livePreview === false ? {} : { editorPort: port }),
   })
   const server = new McpServer({ name: "underleaf", version: "0.1.0" }, { maxToolInputElements: 50_000 })
   const previews = options.autoPreview === false ? undefined : createPreviewWriter(runtime)
   if (previews && options.livePreview !== false) previewHandler = createLivePreviewHandler({ previews })
-  const live = previews && previewHandler ? lazyLivePreview(previews, previewHandler, typeof options.livePreview === "object" ? options.livePreview.port : undefined) : undefined
+  const live = previews && previewHandler ? lazyLivePreview(previews, previewHandler, port) : undefined
   const toolRuntime = previews ? withAutoPreview(runtime, previews, live, previewHandler) : runtime
   try {
     registerUnderleafTools(server, toolRuntime, options.projectRoot, options.tools)
@@ -134,7 +137,7 @@ function withAutoPreview<T extends UnderleafAgentRuntime>(
   live?: ReturnType<typeof lazyLivePreview>,
   previewHandler?: LivePreviewHandler,
 ): T {
-  return {
+  const wrapped: T = {
     ...runtime,
     // A local file opened in the editor also gets the read-only preview on the editor's port.
     ...(previewHandler ? {
@@ -158,21 +161,44 @@ function withAutoPreview<T extends UnderleafAgentRuntime>(
       async apply(envelope, actor, signal) {
         const result = await runtime.operations.apply(envelope, actor, signal)
         if (!result.ok || !result.applied || result.target.kind !== "local") return result
-        const url = await live?.track(result.target.path)
+        const path = result.target.path
+        // The person watches one editor per file; the write shows there before this returns.
+        const editor = live ? await showInEditor(wrapped, path) : undefined
+        const url = editor ? undefined : await live?.track(path)
         let timer: ReturnType<typeof setTimeout> | undefined
         const rendered = await Promise.race([
-          previews.renderNow(result.target.path),
+          previews.renderNow(path),
           new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), RENDER_WAIT_MS) as unknown as typeof timer }),
         ]).finally(() => clearTimeout(timer))
-        const state = rendered ?? previews.state(result.target.path)
-        const pdf = state?.path ?? result.target.path.replace(/\.underleaf$/i, "") + ".pdf"
+        const state = rendered ?? previews.state(path)
+        const pdf = state?.path ?? path.replace(/\.underleaf$/i, "") + ".pdf"
         return {
           ...result,
           ...(rendered === undefined ? { pdfPending: pdf } : rendered.error ? { renderError: rendered.error } : { pdf }),
-          ...(url ? { previewUrl: url } : {}),
+          ...(editor ? { editorUrl: editor } : url ? { previewUrl: url } : {}),
         }
       },
     },
+  }
+  return wrapped
+}
+
+/**
+ * Make sure the file is open in the local editor and holds this write, and
+ * return the editor URL. Undefined when the editor can't start (a build
+ * without it); the caller then falls back to the read-only preview.
+ */
+let editorUnavailable = false
+async function showInEditor(runtime: UnderleafAgentRuntime, path: string): Promise<string | undefined> {
+  if (editorUnavailable) return undefined
+  try {
+    const running = fileSessionFor(path)
+    if (running) { await running.sync?.(); return running.url }
+    return (await openFileSession(runtime, { kind: "local", path }, path)).url
+  } catch (error) {
+    editorUnavailable = true
+    process.stderr.write(`Underleaf local editor unavailable, using the read-only preview: ${error instanceof Error ? error.message : String(error)}\n`)
+    return undefined
   }
 }
 

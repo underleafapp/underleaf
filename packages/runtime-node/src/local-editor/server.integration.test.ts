@@ -141,6 +141,36 @@ describe("local editor server", () => {
     }
   })
 
+  it("shows an outside write after sync() without rewriting the file, and falls back to a free port", async () => {
+    const running = await start()
+    const busy = await startLocalEditorServer({ root, editorDirectories: [editor], port: Number(new URL(running.url).port), portFallback: true })
+    try { expect(busy.url).not.toBe(running.url) } finally { await busy.close() }
+    const session = await running.openFile({ kind: "local", path: "report.underleaf" })
+    const ydoc = new Y.Doc()
+    let synced = false
+    const connection = new RoomConnection({
+      ydoc,
+      reconnect: false,
+      connect: () => new WebSocket(`${running.url.replace("http", "ws")}/api/live/sessions/${session.sessionId}/connect`, { headers: { Origin: running.url } }) as unknown as RoomSocket,
+      onSynced: () => { synced = true },
+    })
+    try {
+      await until(() => synced)
+      // An empty text before an inline reference is dropped by the room's Yjs form; that alone must not cause a write-back.
+      const content = [...document.content, { id: "t", type: "h1", children: [{ text: "Results" }] }, { id: "q", type: "p", children: [{ text: "" }, { id: "r", type: "ref", target: "t", children: [{ text: "" }] }, { text: " shows it." }] }]
+      const written = `${JSON.stringify({ ...document, content, title: "Agent title", updatedAt: "2026-11-07" }, null, 2)}\n`
+      await writeFile(session.path, written)
+      await session.sync?.()
+      // The editor has it as soon as sync() returns, without waiting for the watcher.
+      expect(metadataMap(ydoc).get("title")).toBe("Agent title")
+      // Merging it must not write the same content back (that would make the agent's fileDigest stale).
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(await readFile(session.path, "utf8")).toBe(written)
+    } finally {
+      connection.destroy()
+    }
+  })
+
   it("rejects sockets from pages it did not serve", async () => {
     const running = await start()
     const session = await running.openFile({ kind: "local", path: "report.underleaf" })

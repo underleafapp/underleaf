@@ -40,10 +40,17 @@ function nativeFor(
   const args = schema.safeParse(operation.args)
   if (!args.success) return { ok: false, error: args.error.issues[0]?.message ?? `Invalid ${operation.name} operation` }
   if (operation.name === "updatePublishing") {
-    const patch = args.data as Record<string, unknown>
+    // Agents often wrap the fields as {publishing: {...}} like setPublishing; accept that shape.
+    const raw = args.data as Record<string, unknown>
+    const patch = Object.keys(raw).length === 1 && isRecord(raw.publishing) ? raw.publishing as Record<string, unknown> : raw
     const current = working.publishing as Record<string, unknown>
-    const frontMatter = isRecord(patch.frontMatter) ? { ...(isRecord(current.frontMatter) ? current.frontMatter : {}), ...patch.frontMatter } : undefined
-    return { ok: true, operations: [{ name: "setPublishing", args: { publishing: { ...current, ...patch, ...(frontMatter ? { frontMatter } : {}) } } }], diagnostics: [] }
+    // frontMatter merges field by field; null (or an empty list or string) removes a field.
+    const merged = isRecord(patch.frontMatter) ? withoutEmpty({ ...(isRecord(current.frontMatter) ? current.frontMatter : {}), ...patch.frontMatter }) : undefined
+    // New authors without a new affiliation list: drop affiliations nobody belongs to any more, or they still print.
+    const frontMatter = merged && isRecord(patch.frontMatter) && "authors" in patch.frontMatter && !("affiliations" in patch.frontMatter) ? withoutUnusedAffiliations(merged) : merged
+    const publishing: Record<string, unknown> = { ...current, ...patch, ...(frontMatter ? { frontMatter } : {}) }
+    for (const [key, value] of Object.entries(patch)) if (value === null && key !== "headingNumbering") delete publishing[key]
+    return { ok: true, operations: [{ name: "setPublishing", args: { publishing } }], diagnostics: [] }
   }
   if (operation.name === "replaceText") {
     const replaced = expandReplaceText(working, args.data as ReplaceTextArgs, parser.serializeBlocks ? (nodes) => parser.serializeBlocks!(nodes) : undefined)
@@ -181,4 +188,37 @@ export function createMarkdownOperationExpander(parser: MarkdownParser) {
     }
     return { ok: true, operations: expanded, diagnostics, sourceIndexes }
   }
+}
+
+/** Drop null, blank and empty-list fields so a partial update can remove them, and the result still validates. */
+function withoutEmpty(value: Record<string, unknown>): Record<string, unknown> {
+  const kept: Record<string, unknown> = {}
+  for (const [key, field] of Object.entries(value)) {
+    if (field === null || field === undefined) continue
+    if (typeof field === "string" && !field.trim()) continue
+    if (Array.isArray(field) && field.length === 0) continue
+    kept[key] = field
+  }
+  return kept
+}
+
+/** Keep only the affiliations some author points at, renumbering the authors' indexes to match. */
+function withoutUnusedAffiliations(frontMatter: Record<string, unknown>): Record<string, unknown> {
+  const affiliations = Array.isArray(frontMatter.affiliations) ? frontMatter.affiliations : undefined
+  if (!affiliations) return frontMatter
+  const authors = Array.isArray(frontMatter.authors) ? frontMatter.authors : []
+  const used = new Set<number>()
+  for (const author of authors) if (isRecord(author) && Array.isArray(author.affiliations)) for (const index of author.affiliations) if (typeof index === "number") used.add(index)
+  const kept = affiliations.map((_, index) => index).filter((index) => used.has(index))
+  if (kept.length === affiliations.length) return frontMatter
+  const renumber = new Map(kept.map((old, index) => [old, index]))
+  const next: Record<string, unknown> = {
+    ...frontMatter,
+    authors: authors.map((author) => isRecord(author) && Array.isArray(author.affiliations)
+      ? { ...author, affiliations: author.affiliations.map((index) => renumber.get(index as number) ?? index) }
+      : author),
+  }
+  if (kept.length) next.affiliations = kept.map((index) => affiliations[index])
+  else delete next.affiliations
+  return next
 }

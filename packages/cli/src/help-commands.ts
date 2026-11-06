@@ -352,8 +352,8 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "render",
   },
   preview: {
-    summary: "Render page PNGs, or with --watch serve a live preview in the browser.",
-    description: "--watch serves the rendered pages on localhost (port 4729 by default) and refreshes them every time the file changes, which is the easiest way to watch an agent write.",
+    summary: "Render page PNGs, or with --watch serve a read-only live preview in the browser.",
+    description: "--watch serves the rendered pages on localhost (port 4729 by default) and refreshes them every time the file changes. It is read-only: to edit alongside an agent, use 'underleaf open' instead. Agents using the Underleaf MCP server don't need either: every write returns an editorUrl.",
     examples: [
       `underleaf preview ${T} --watch`,
       `underleaf preview ${T} --watch --port 5000 --no-launch`,
@@ -362,8 +362,8 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "open",
   },
   open: {
-    summary: "Open a document in the editor: local files on this computer, cloud ones on underleaf.xyz.",
-    description: "For a local file, serves the full editor from 127.0.0.1 with no account and writes every change back to the file until you press Ctrl+C. Changes the CLI or an agent makes while it runs show up live.",
+    summary: "Edit a document in the browser: local files on this computer, cloud ones on underleaf.xyz.",
+    description: "For a local file, serves the full editor (with its PDF pane) from 127.0.0.1 with no account and writes every change back to the file until you press Ctrl+C. Changes the CLI or an agent makes to the file while it runs show up within a second. It runs in the foreground; an agent connected through the Underleaf MCP server should not start it, because the MCP server already hosts this editor and returns its URL (editorUrl) from every write.",
     examples: [`underleaf open ${T}`, `underleaf open ${T} --no-launch`, "underleaf open --target cloud:default/<document-id>"],
     guide: "open",
   },

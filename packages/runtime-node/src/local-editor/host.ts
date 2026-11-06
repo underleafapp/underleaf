@@ -29,6 +29,8 @@ export function createLocalEditorHost(options: {
   fontDirectories: () => Promise<readonly string[]>
   mount?: readonly LocalEditorMount[]
   port?: number
+  /** Use a free port when `port` is taken. */
+  portFallback?: boolean
 }): LiveSessionPort & { server(): Promise<LocalEditorServer>; close(): Promise<void> } {
   let starting: Promise<LocalEditorServer> | undefined
   const server = () => starting ??= (async () => startLocalEditorServer({
@@ -36,7 +38,7 @@ export function createLocalEditorHost(options: {
     editorDirectories: editorDirectoryCandidates(options.editorDirectory),
     staticRoutes: { "/fonts/": await options.fontDirectories(), "/engine/": [standaloneFile("editorEngineDirectory") ?? ENGINE_DIRECTORY], "/typst-assets/": [standaloneFile("editorTypstAssetsDirectory") ?? TYPST_ASSETS_DIRECTORY] },
     ...(options.mount ? { mount: options.mount } : {}),
-    ...(options.port !== undefined ? { port: options.port } : {}),
+    ...(options.port !== undefined ? { port: options.port, portFallback: options.portFallback ?? false } : {}),
     onError: (message) => process.stderr.write(`${message}\n`),
   }))().catch((error: unknown) => { starting = undefined; throw error })
   return {

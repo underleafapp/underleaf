@@ -27,6 +27,25 @@ const TARGET = { target: DOCUMENT_TARGET_SCHEMA }
 /** Local files open in the local editor, one session per path, for the life of this server. */
 const fileSessions = new Map<string, LiveFileSession>()
 
+/** The running editor session for a local file, if one was opened. */
+export function fileSessionFor(path: string): LiveFileSession | undefined {
+  return fileSessions.get(path)
+}
+
+/** Open a local file in the editor, or return its running session: one per path, shared by `open` and writes. */
+export async function openFileSession(service: UnderleafAgentRuntime, target: { kind: "local"; path: string }, path: string): Promise<LiveFileSession> {
+  const existing = fileSessions.get(path)
+  if (existing) return existing
+  const pending = opening.get(path) ?? service.live.openFile({ target }).then((session) => {
+    fileSessions.set(path, session)
+    void session.closed.then(() => { if (fileSessions.get(path) === session) fileSessions.delete(path) })
+    return session
+  }).finally(() => opening.delete(path))
+  opening.set(path, pending)
+  return pending
+}
+const opening = new Map<string, Promise<LiveFileSession>>()
+
 export async function closeFileSessions(): Promise<void> {
   const sessions = [...fileSessions.values()]
   fileSessions.clear()
@@ -186,12 +205,8 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
           if (target.kind === "cloud") return service.documents.link(target, signal)
           const linked = await service.documents.link(target, signal)
           const path = linked.path ?? target.path
-          const existing = fileSessions.get(path)
-          if (existing) return { target, sessionId: existing.sessionId, url: existing.url, path, ...(existing.previewUrl ? { previewUrl: existing.previewUrl } : {}) }
-          const session = await service.live.openFile({ target })
-          fileSessions.set(path, session)
-          void session.closed.then(() => { if (fileSessions.get(path) === session) fileSessions.delete(path) })
-          return { target, sessionId: session.sessionId, url: session.url, path, ...(session.previewUrl ? { previewUrl: session.previewUrl } : {}) }
+          const session = await openFileSession(service, target, path)
+          return { target, sessionId: session.sessionId, url: session.url, path, note: "Give the person url: they edit there, and your writes to this file appear in it within a second. Do not run `underleaf open` yourself." }
         },
       }),
       close_session: action({
@@ -269,11 +284,10 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
       }),
       set_publishing: action({
         schema: z.object({ ...LIFECYCLE, publishing: z.record(z.string(), z.unknown()) }).strict(),
-        destructive: true,
-        note: "replace all publishing settings",
+        note: "change only the publishing fields you pass; frontMatter merges field by field (title, subtitle, authors, affiliations, abstract, keywords, date), null removes a field. frontMatter.title is the printed title and also renames the document",
         run: ({ target, expectedRevision, operationId, publishing }, { runtime: service, actor }, signal) => service.operations.apply({
           apiVersion: AGENT_API_VERSION, target, expectedRevision, operationId: operationId ?? randomUUID(),
-          operations: [{ name: "setPublishing", args: { publishing } }],
+          operations: [{ name: "updatePublishing", args: publishing }],
         }, actor, signal),
       }),
       set_variables: action({
