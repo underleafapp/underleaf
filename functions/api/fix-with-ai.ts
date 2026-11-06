@@ -15,7 +15,7 @@ interface CompileCulprit {
   error: string
 }
 
-const SYSTEM_PROMPT = `You repair compilation errors in Underleaf, a Typst document editor.
+const SYSTEM_PROMPT = `You repair rendering errors in Underleaf, a structured document editor.
 The document is Plate/Slate JSON. Return ONLY JSON with either:
 {"operations":[{"type":"replaceNode","nodeId":"stable-id","node":{...},"explanation":"..."}]}
 or {"globalError":"explanation"}.
