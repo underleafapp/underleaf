@@ -57,6 +57,9 @@ function CloudHome() {
       <main className="relative z-10 flex flex-col items-center w-full max-w-6xl px-4 sm:px-6 mx-auto space-y-40 md:space-y-64 pb-24">
         <LandingHero>
           <StartCta onSignIn={() => setSignInOpen(true)} showSignIn={false} />
+          <a href="#install" className="mt-4 inline-block font-[Caveat] text-xl text-foreground/60 underline decoration-foreground/25 decoration-wavy underline-offset-4 hover:text-foreground">
+            or have your agent install it
+          </a>
         </LandingHero>
 
         <HeroScene />
