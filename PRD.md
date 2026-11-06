@@ -2,7 +2,7 @@
 
 **Status:** Living document (update when features ship or plan changes)
 **Owner:** @electr1fy0
-**Last updated:** 2026-11-04
+**Last updated:** 2026-11-06
 
 ## 1. Overview
 
@@ -13,11 +13,15 @@ server required. Coding agents (Claude Code, Codex) write and edit documents thr
 Underleaf CLI and MCP server; people review and polish them in the web editor.
 
 Product surfaces:
-- **underleaf.app** is the only visual editor. Editing there requires a (free) account.
-- **CLI + MCP** are headless and free. They create, edit, check and render local
-  `.underleaf` files offline without an account, and work on cloud documents once signed in.
+- **Local product** (free, no account, works offline): the CLI + MCP create, edit, check,
+  render and export local `.underleaf` files, and `underleaf open` serves the full visual
+  editor from the CLI on localhost with a live PDF preview. Every change is written to the
+  file. Local templates, version snapshots and every export format (DOCX included, no quota)
+  work without an account. Nothing leaves the machine.
+- **Cloud product** (underleaf.xyz, free account): documents sync to the account and can be
+  edited together with teammates, plus the template marketplace and inline AI.
 - Local files and cloud documents are separate. `push`/`pull` make one-way copies; nothing
-  stays linked. There is no desktop app and no local editor server.
+  stays linked. There is no desktop app.
 
 - **Positioning:** the typesetting quality of LaTeX with the effortlessness of a visual editor.
 - **One-liner:** *Turn messy notes and rough ideas into beautifully typeset academic PDFs — instantly, right in your browser.*
@@ -159,8 +163,10 @@ WASM loaded only on demand — never on page load.
 
 ## 7. Out of scope
 
-- A desktop app, a local editor server, or any browser bridge that lets agents drive an
-  open page. The CLI stays headless; the web editor is the only UI.
+- A desktop app, or any browser bridge that lets agents drive an open page. The local
+  editor is the same web editor served by the CLI; agents still change files, not pages.
+- Collaboration, sync, inline AI or the marketplace in the local editor: those are cloud
+  features.
 - Two-way sync between a local file and a cloud document. Copies are one-way.
 - Server-side PDF rendering; all compilation stays client-side.
 - The removed referrals program and GitHub OAuth.

@@ -37,6 +37,7 @@ import { DocumentWorkspaceProvider, useDocumentWorkspace } from '@/features/docu
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { useLiveRoom } from '@/features/live/use-live-room';
+import { hasCloudFeatures } from '@/lib/product-mode';
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));

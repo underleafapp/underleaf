@@ -138,7 +138,7 @@ export interface UnderleafAgentRuntime {
   account: AccountServicePort
 }
 
-/** A local file open in the web editor. The file stays the stored copy. */
+/** A local file open in the local editor. The file stays the stored copy. */
 export interface LiveFileSession {
   sessionId: string
   url: string
@@ -149,6 +149,9 @@ export interface LiveFileSession {
 }
 
 export interface LiveSessionPort {
-  /** Start a session for a local file and keep it written while it runs. Needs a signed-in profile. */
-  openFile(request: { target: Extract<DocumentTarget, { kind: "local" }>; profile: string }, signal?: AbortSignal): Promise<LiveFileSession>
+  /**
+   * Open a local file in the local editor (a loopback server in this process)
+   * and keep it written while the session runs. Needs no account or network.
+   */
+  openFile(request: { target: Extract<DocumentTarget, { kind: "local" }> }, signal?: AbortSignal): Promise<LiveFileSession>
 }

@@ -1,3 +1,4 @@
+import { isLocalMode } from "./product-mode"
 import { createStoragePort, type StoragePort } from "./browser-ports"
 
 const ANALYTICS_OPT_OUT_KEY = "underleaf:analytics-opt-out"
@@ -8,6 +9,8 @@ function consentStorage(storage?: StoragePort): StoragePort {
 }
 
 export function isAnalyticsOptedOut(storage?: StoragePort): boolean {
+  // The local editor never sends analytics: nothing leaves the machine.
+  if (isLocalMode()) return true
   try {
     return consentStorage(storage).getItem(ANALYTICS_OPT_OUT_KEY) === "true"
   } catch {

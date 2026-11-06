@@ -15,7 +15,7 @@ const target = `${process.platform}-${process.arch}`
 if (!["darwin-arm64", "darwin-x64", "linux-x64", "win32-x64"].includes(target)) throw new Error(`Unsupported distribution target: ${target}`)
 const name = `underleaf-${manifest.version}-${target}`
 const directory = path.join(root, "release-cli", name)
-await run(process.execPath, [path.join(root, "scripts/build-cli.mjs")], { cwd: root, maxBuffer: 10_000_000 })
+await run(process.execPath, [path.join(root, "scripts/build-cli.mjs")], { cwd: root, maxBuffer: 10_000_000, env: { ...process.env, UNDERLEAF_REQUIRE_EDITOR: "1" } })
 await rm(directory, { recursive: true, force: true })
 await mkdir(path.join(directory, "bin"), { recursive: true })
 await cp(path.join(root, "dist-cli"), path.join(directory, "lib"), { recursive: true, verbatimSymlinks: true })

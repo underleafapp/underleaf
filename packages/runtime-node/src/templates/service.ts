@@ -7,6 +7,7 @@ import { digest } from "@underleaf/document-core/digest"
 import { templateRevision } from "@underleaf/document-core/templates"
 import { AuthService } from "../auth/service"
 import { RuntimeError } from "../errors"
+import { LOCAL_TEMPLATE_PROFILE, type LocalTemplate, type LocalTemplateStore } from "./local-store"
 
 function decodeJson(value: unknown): unknown {
   if (typeof value !== "string") return value
@@ -30,15 +31,23 @@ function normalized(value: Template) {
   return { ...value, description: value.description ?? "", pdfDefaults: publishing, variables: value.variables ?? [], styleDefaults, preamble: value.preamble ?? "" }
 }
 
-/** Templates retain native state and use the server's guarded write receipts. */
+const cloudOnly = (what: string) => new RuntimeError("CAPABILITY_UNAVAILABLE", `${what} needs an underleaf.xyz account. Sign in with \`underleaf auth login\` and use a cloud profile.`)
+const fromLocal = (template: LocalTemplate): Template => templateSchema.parse({ ...template, requestHash: undefined })
+
+/**
+ * Templates retain native state. Cloud profiles use the server's guarded write
+ * receipts; the reserved `local` profile keeps personal templates on this
+ * computer, with no account.
+ */
 export class TemplateService implements TemplateServicePort {
-  constructor(private readonly auth: AuthService, private readonly operations: DocumentOperationService) {}
+  constructor(private readonly auth: AuthService, private readonly operations: DocumentOperationService, private readonly local: LocalTemplateStore) {}
   private async summary(raw: Template, visibility: TemplateSummary["visibility"] = "personal"): Promise<TemplateSummary> {
     const template = normalized(raw)
     const timestamp = template.updatedAt ?? template.updated_at ?? 0
     return { id: template.id, title: template.name, description: template.description, updatedAt: new Date(timestamp < 100_000_000_000 ? timestamp * 1000 : timestamp).toISOString(), visibility, revision: await templateRevision(template) }
   }
   private async personal(profile: string, signal?: AbortSignal) {
+    if (profile === LOCAL_TEMPLATE_PROFILE) return (await this.local.list()).map(fromLocal)
     return (await this.auth.request(profile, "/api/templates", listSchema, { signal })).templates
   }
   async list(request: Parameters<TemplateServicePort["list"]>[0], signal?: AbortSignal) {
@@ -53,6 +62,7 @@ export class TemplateService implements TemplateServicePort {
   private async find(profile: string, templateId: string, signal?: AbortSignal): Promise<{ template: Template; visibility: TemplateSummary["visibility"] }> {
     const personal = (await this.personal(profile, signal)).find(template => template.id === templateId)
     if (personal) return { template: normalized(personal), visibility: "personal" }
+    if (profile === LOCAL_TEMPLATE_PROFILE) throw new RuntimeError("TARGET_NOT_FOUND", "The local template does not exist. The marketplace needs an underleaf.xyz account.")
     const response = await this.auth.request(profile, `/api/templates/marketplace/${encodeURIComponent(templateId)}`, z.object({ template: templateSchema }), { signal })
     return { template: normalized(response.template), visibility: "marketplace" }
   }
@@ -63,10 +73,20 @@ export class TemplateService implements TemplateServicePort {
   async save(request: Parameters<TemplateServicePort["save"]>[0], _actor: OperationActor, signal?: AbortSignal) {
     const id = request.templateId ?? `agent-${(await digest(request.operationId)).slice(0, 40)}`
     const template = templateSchema.parse({ id, name: request.definition.title, description: request.definition.description ?? "", content: request.definition.state.content, pdfDefaults: request.definition.state.publishing, variables: request.definition.state.variables })
+    if (request.profile === LOCAL_TEMPLATE_PROFILE) {
+      const requestHash = await digest({ operationId: request.operationId, id, definition: request.definition, expectedRevision: request.expectedRevision ?? null })
+      const saved = await this.local.save({ id, name: template.name, description: template.description ?? "", content: template.content, pdfDefaults: template.pdfDefaults ?? {}, variables: template.variables ?? [], updatedAt: Date.now(), requestHash }, request.expectedRevision)
+      return this.summary(fromLocal(saved))
+    }
     const result = await this.auth.request(request.profile, "/api/templates", savedSchema, { method: "POST", body: { ...template, operationId: request.operationId, ...(request.expectedRevision ? { expectedRevision: request.expectedRevision } : {}) }, signal })
     return this.summary(result.template)
   }
   async delete(request: Parameters<TemplateServicePort["delete"]>[0], _actor: OperationActor, signal?: AbortSignal) {
+    if (request.profile === LOCAL_TEMPLATE_PROFILE) {
+      const deleted = await this.local.delete(request.templateId, request.expectedRevision)
+      if (!deleted) throw new RuntimeError("TARGET_NOT_FOUND", "The local template does not exist.")
+      return { templateId: request.templateId, deleted: true as const, operationId: request.operationId, replayed: false }
+    }
     const result = await this.auth.request(request.profile, `/api/templates/${encodeURIComponent(request.templateId)}`, z.object({ deleted: z.literal(true), operationId: z.string(), replayed: z.boolean() }), { method: "DELETE", body: { operationId: request.operationId, expectedRevision: request.expectedRevision }, signal })
     return { templateId: request.templateId, ...result }
   }
@@ -75,10 +95,12 @@ export class TemplateService implements TemplateServicePort {
     return this.operations.apply({ apiVersion: 1, target: request.target, expectedRevision: request.expectedRevision, operationId: request.operationId, operations: [{ name: "replaceDocumentState", args: { state: definition.state } }] }, actor, signal)
   }
   async publish(request: Parameters<TemplateServicePort["publish"]>[0], _actor: OperationActor, signal?: AbortSignal) {
+    if (request.profile === LOCAL_TEMPLATE_PROFILE) throw cloudOnly("Publishing to the marketplace")
     const response = await this.auth.request(request.profile, "/api/templates/marketplace", savedSchema, { method: "POST", body: { sourceTemplateId: request.templateId, operationId: request.operationId, expectedSourceRevision: request.expectedRevision }, signal })
     return this.summary(response.template, "marketplace")
   }
   async upvote(request: Parameters<TemplateServicePort["upvote"]>[0], _actor: OperationActor, signal?: AbortSignal) {
+    if (request.profile === LOCAL_TEMPLATE_PROFILE) throw cloudOnly("Upvoting marketplace templates")
     const result = await this.auth.request(request.profile, `/api/templates/marketplace/${encodeURIComponent(request.templateId)}/upvote`, z.object({ upvoted: z.boolean(), operationId: z.string(), replayed: z.boolean() }), { method: "POST", body: { operationId: request.operationId }, signal })
     return { templateId: request.templateId, upvoted: result.upvoted }
   }

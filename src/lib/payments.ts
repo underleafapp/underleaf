@@ -1,3 +1,4 @@
+import { isLocalMode } from "./product-mode"
 import { apiClient, ApiError } from "@/lib/api-client"
 import type { CheckoutResponse, DocxExportResponse, PortalResponse } from "@/lib/api-client"
 
@@ -42,6 +43,8 @@ export async function createPortalSession(): Promise<string> {
 }
 
 export async function checkDocxExport(): Promise<DocxExportResponse> {
+  // Local files export on this machine, so the cloud's weekly quota doesn't apply.
+  if (isLocalMode()) return { allowed: true, remaining: Number.MAX_SAFE_INTEGER }
   try {
     return await apiClient.exports.docx()
   } catch (error) {

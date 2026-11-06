@@ -10,6 +10,7 @@ import { useAuthStore } from "@/lib/auth-store"
 import { useDocumentStore } from "@/editor/document/store"
 import { logger } from "@/lib/client-logger"
 import type { CursorData } from "@/features/live/remote-cursors"
+import { isLocalMode } from "@/lib/product-mode"
 
 /** Live editing is on unless explicitly disabled; tests never open sockets. */
 export function liveEditingEnabled(): boolean {
@@ -81,14 +82,15 @@ export function useLiveRoom(editor: PlateEditor): void {
   const user = useAuthStore((state) => state.user)
 
   useEffect(() => {
-    if (!liveEditingEnabled() || !loaded || failed || !documentId || !user) return
+    if (!liveEditingEnabled() || !loaded || failed || !documentId || (!user && !isLocalMode())) return
     const path = sessionId ? `/api/live/sessions/${encodeURIComponent(sessionId)}/connect` : `/api/live/documents/${encodeURIComponent(documentId)}`
     const ydoc = new Y.Doc()
     const store = useDocumentStore.getState()
     let bound = false
     let unbindMetadata: (() => void) | undefined
     store.setLiveMode("connecting")
-    const cursorData: CursorData = { name: user.name || user.email, color: presenceColor(user.id) }
+    // The local editor has no account; it is the only person in its room.
+    const cursorData: CursorData = user ? { name: user.name || user.email, color: presenceColor(user.id) } : { name: "You", color: presenceColor("local") }
 
     const connection = new RoomConnection({
       ydoc,

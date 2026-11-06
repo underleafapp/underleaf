@@ -1,6 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Suspense, useState } from "react"
 import { getInitialAuthCheck } from "@/lib/auth"
+import { isLocalMode } from "@/lib/product-mode"
+import { LocalHome } from "@/features/local/local-home"
 
 import { FeatureLoading, lazyFeature } from "@/components/feature-boundary"
 import { LandingNav } from "@/components/landing/landing-nav"
@@ -14,6 +16,7 @@ const LandingSections = lazyFeature(() => import("@/components/landing/landing-s
 
 export const Route = createFileRoute("/")({
   beforeLoad: async () => {
+    if (isLocalMode()) return
     // The OAuth callback sets the __session cookie directly and redirects here
     // with optional auth_error params. Auth params are stripped in initAuth.
     const user = await getInitialAuthCheck()
@@ -26,6 +29,10 @@ export const Route = createFileRoute("/")({
 })
 
 function Home() {
+  return isLocalMode() ? <LocalHome /> : <CloudHome />
+}
+
+function CloudHome() {
   const [signInOpen, setSignInOpen] = useState(false)
 
   return (

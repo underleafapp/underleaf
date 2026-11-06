@@ -84,8 +84,8 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
   },
   "templates apply": async ({ runtime, actor, args, signal }) => {
     const target = parseDocumentTarget(args)
-    const profile = flagValue(args, "template-profile") ?? (target.kind === "cloud" ? target.profile : undefined)
-    if (!profile) throw new CliInputError("Applying a template to a local document requires '--template-profile'.")
+    // Local documents use templates kept on this computer unless a cloud profile is named.
+    const profile = flagValue(args, "template-profile") ?? (target.kind === "cloud" ? target.profile : "local")
     return runtime.templates.apply({
       profile,
       templateId: requiredFlag(args, "template-id"),

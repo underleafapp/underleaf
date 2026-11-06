@@ -1,0 +1,75 @@
+import path from "node:path"
+import { readFile, stat } from "node:fs/promises"
+import type { ServerResponse } from "node:http"
+
+const TYPES: Readonly<Record<string, string>> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".ico": "image/x-icon",
+  ".wasm": "application/wasm",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".txt": "text/plain; charset=utf-8",
+  ".map": "application/json; charset=utf-8",
+}
+
+/** The marker the editor reads to run without an account. Keep in sync with `src/lib/product-mode.ts`. */
+export const LOCAL_MODE_SCRIPT = `<script>window.__UNDERLEAF_LOCAL__={"apiVersion":1}</script>`
+
+/** Find the first directory holding a built editor (an `index.html`). */
+export async function findEditorDirectory(candidates: readonly string[]): Promise<string | undefined> {
+  for (const candidate of candidates) {
+    try {
+      if ((await stat(path.join(candidate, "index.html"))).isFile()) return path.resolve(candidate)
+    } catch { /* try the next candidate */ }
+  }
+  return undefined
+}
+
+/** Resolve a URL path inside `directory`, refusing anything that escapes it. */
+function within(directory: string, urlPath: string): string | undefined {
+  let decoded: string
+  try { decoded = decodeURIComponent(urlPath) } catch { return undefined }
+  if (decoded.includes("\0")) return undefined
+  const resolved = path.resolve(directory, `.${path.posix.normalize(`/${decoded}`)}`)
+  return resolved === directory || resolved.startsWith(`${directory}${path.sep}`) ? resolved : undefined
+}
+
+/** Serve a regular file from one of `directories`; returns false when none has it. */
+export async function serveStatic(response: ServerResponse, directories: readonly string[], urlPath: string, method: string): Promise<boolean> {
+  for (const directory of directories) {
+    const file = within(path.resolve(directory), urlPath)
+    if (!file) continue
+    try {
+      const info = await stat(file)
+      if (!info.isFile()) continue
+      const hashed = /\/assets\//.test(urlPath)
+      response.writeHead(200, {
+        "Content-Type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream",
+        "Content-Length": info.size,
+        "Cache-Control": hashed ? "public, max-age=31536000, immutable" : "no-cache",
+        "X-Content-Type-Options": "nosniff",
+      })
+      response.end(method === "HEAD" ? undefined : await readFile(file))
+      return true
+    } catch { /* not in this directory */ }
+  }
+  return false
+}
+
+/** The SPA shell with the local-mode marker injected before any script runs. */
+export async function editorShell(directory: string): Promise<string> {
+  const html = await readFile(path.join(directory, "index.html"), "utf8")
+  return html.includes("<head>") ? html.replace("<head>", `<head>${LOCAL_MODE_SCRIPT}`) : `${LOCAL_MODE_SCRIPT}${html}`
+}

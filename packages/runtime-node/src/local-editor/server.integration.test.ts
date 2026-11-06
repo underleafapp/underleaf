@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { request as httpRequest } from "node:http"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import * as Y from "yjs"
+import WebSocket from "ws"
+import { RoomConnection, type RoomSocket } from "@underleaf/live-room/client"
+import { metadataMap } from "@underleaf/live-room/document"
+import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
+import { startLocalEditorServer, type LocalEditorServer } from "./server"
+
+let root: string
+let editor: string
+let server: LocalEditorServer | undefined
+
+const document = UNDERLEAF_DOCUMENT_SCHEMA.parse({
+  version: 2, schemaRevision: 2, id: "local-doc", title: "Local", content: [{ id: "p", type: "p", children: [{ text: "Hello" }] }],
+  publishing: {}, variables: [], createdAt: "2026-11-06", updatedAt: "2026-11-06",
+})
+
+beforeEach(async () => {
+  root = await mkdtemp(path.join(tmpdir(), "underleaf-local-editor-"))
+  editor = path.join(root, ".editor")
+  await mkdir(path.join(editor, "assets"), { recursive: true })
+  await writeFile(path.join(editor, "index.html"), "<!doctype html><html><head><title>Underleaf</title></head><body></body></html>")
+  await writeFile(path.join(editor, "assets", "app.js"), "console.log('app')")
+  await writeFile(path.join(root, "report.underleaf"), `${JSON.stringify(document, null, 2)}\n`)
+})
+afterEach(async () => {
+  await server?.close()
+  server = undefined
+  await rm(root, { recursive: true, force: true })
+})
+
+async function start() {
+  server = await startLocalEditorServer({ root, editorDirectories: [path.join(root, "missing"), editor], snapshotDelayMs: 20 })
+  return server
+}
+
+function get(url: string, host?: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url)
+    const call = httpRequest({ host: parsed.hostname, port: parsed.port, path: `${parsed.pathname}${parsed.search}`, headers: host ? { Host: host } : {} }, (response) => {
+      let body = ""
+      response.setEncoding("utf8")
+      response.on("data", (chunk: string) => { body += chunk })
+      response.on("end", () => resolve({ status: response.statusCode ?? 0, body }))
+    })
+    call.on("error", reject)
+    call.end()
+  })
+}
+
+const until = async (check: () => Promise<boolean> | boolean, timeoutMs = 3000) => {
+  const deadline = Date.now() + timeoutMs
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error("Timed out")
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}
+
+describe("local editor server", () => {
+  it("serves the editor shell in local mode without an account", async () => {
+    const running = await start()
+    const session = await running.openFile({ kind: "local", path: "report.underleaf" })
+    expect(session.url).toBe(`${running.url}/live/${session.sessionId}`)
+    const shell = await get(session.url)
+    expect(shell.status).toBe(200)
+    expect(shell.body).toContain("window.__UNDERLEAF_LOCAL__")
+    expect((await get(`${running.url}/assets/app.js`)).body).toContain("app")
+    expect((await get(`${running.url}/assets/../../report.underleaf`)).body).not.toContain("local-doc")
+    const loaded = JSON.parse((await get(`${running.url}/api/live/sessions/${session.sessionId}`)).body)
+    expect(loaded.document.title).toBe("Local")
+    expect(JSON.parse((await get(`${running.url}/api/drafts`)).body).code).toBe("CLOUD_ONLY")
+  })
+
+  it("refuses other hosts and reuses one session per file", async () => {
+    const running = await start()
+    const first = await running.openFile({ kind: "local", path: "report.underleaf" })
+    const second = await running.openFile({ kind: "local", path: path.join(root, "report.underleaf") })
+    expect(second.sessionId).toBe(first.sessionId)
+    expect((await get(`${running.url}/api/live/sessions/${first.sessionId}`, "evil.example")).status).toBe(421)
+  })
+
+  it("writes editor changes to the file and merges outside changes into the room", async () => {
+    const running = await start()
+    const session = await running.openFile({ kind: "local", path: "report.underleaf" })
+    const socketUrl = `${running.url.replace("http", "ws")}/api/live/sessions/${session.sessionId}/connect`
+    const ydoc = new Y.Doc()
+    let synced = false
+    const connection = new RoomConnection({
+      ydoc,
+      reconnect: false,
+      connect: () => new WebSocket(socketUrl, { headers: { Origin: running.url } }) as unknown as RoomSocket,
+      onSynced: () => { synced = true },
+    })
+    try {
+      await until(() => synced)
+      metadataMap(ydoc).set("title", "Edited in the editor")
+      await until(async () => JSON.parse(await readFile(session.path, "utf8")).title === "Edited in the editor")
+
+      await writeFile(session.path, `${JSON.stringify({ ...document, title: "Edited by an agent" }, null, 2)}\n`)
+      await until(() => metadataMap(ydoc).get("title") === "Edited by an agent")
+    } finally {
+      connection.destroy()
+    }
+  })
+
+  it("rejects sockets from pages it did not serve", async () => {
+    const running = await start()
+    const session = await running.openFile({ kind: "local", path: "report.underleaf" })
+    const socket = new WebSocket(`${running.url.replace("http", "ws")}/api/live/sessions/${session.sessionId}/connect`, { headers: { Origin: "https://evil.example" } })
+    const outcome = await new Promise<string>((resolve) => {
+      socket.on("open", () => resolve("open"))
+      socket.on("error", () => resolve("rejected"))
+    })
+    expect(outcome).toBe("rejected")
+  })
+
+  it("stores added images beside the document and serves them back", async () => {
+    const running = await start()
+    const session = await running.openFile({ kind: "local", path: "report.underleaf" })
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex")
+    const put = (origin: string) => fetch(`${running.url}/api/uploads/abc-123`, { method: "PUT", headers: { "Content-Type": "image/png", Origin: origin, "x-draft-id": "local-doc" }, body: png })
+    expect((await put("https://evil.example")).status).toBe(403)
+    const uploaded = await (await put(running.url)).json() as { url: string }
+    expect(uploaded.url).toBe("report.assets/abc-123.png")
+    expect(await readFile(path.join(root, "report.assets", "abc-123.png"))).toEqual(png)
+    const served = await fetch(new URL(uploaded.url, session.url))
+    expect(Buffer.from(await served.arrayBuffer())).toEqual(png)
+    const notAsset = await fetch(`${running.url}/live/report.underleaf`)
+    expect(notAsset.status).toBe(404)
+    expect(await notAsset.text()).not.toContain("local-doc")
+  })
+
+  it("explains when the editor build is missing", async () => {
+    await expect(startLocalEditorServer({ root, editorDirectories: [path.join(root, "missing")] })).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" })
+  })
+})
