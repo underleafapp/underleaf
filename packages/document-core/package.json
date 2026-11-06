@@ -23,7 +23,8 @@
     "./markdown-operations": "./src/markdown-operations.ts",
     "./bibliography-operations": "./src/bibliography-operations.ts",
     "./numbering": "./src/numbering.ts",
-    "./citation-format": "./src/citation-format.ts"
+    "./citation-format": "./src/citation-format.ts",
+    "./bibliography-format": "./src/bibliography-format.ts"
   },
   "dependencies": {
     "@underleaf/contracts": "workspace:*",

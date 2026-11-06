@@ -98,6 +98,7 @@ for (const [index, relative] of fonts.entries()) {
 const playwrightCore = path.dirname(Bun.resolveSync("playwright-core/package.json", path.dirname(Bun.resolveSync("playwright/package.json", root))))
 const files = {
   mermaidBundle: specifierFor(await compressed(Bun.resolveSync("mermaid/dist/mermaid.min.js", root), path.join(work, "mermaid", "mermaid.min.js"))),
+  pagedBundle: specifierFor(await compressed(path.join(path.dirname(Bun.resolveSync("pagedjs", root)), "..", "dist", "paged.min.js"), path.join(work, "pagedjs", "paged.min.js"))),
   playwrightBrowsers: path.relative(work, path.join(playwrightCore, "browsers.json")).split(path.sep).join("/"),
   ocrLanguage: path.relative(work, path.join(path.dirname(Bun.resolveSync("@tesseract.js-data/eng", root)), "4.0.0", "eng.traineddata.gz")).split(path.sep).join("/"),
 }
@@ -181,6 +182,7 @@ const entry = [
   "await runStandalone({",
   `  version: ${JSON.stringify(assetVersion)},`,
   "  mermaidBundle,",
+  "  pagedBundle,",
   "  playwrightBrowsers,",
   "  ocrLanguageDirectory: path.dirname(ocrLanguage),",
   '  ocrWorker: fileURLToPath(new URL("./ocr-worker.js", import.meta.url)),',

@@ -126,6 +126,7 @@
     "motion": "^12.42.2",
     "nanoid": "^6.0.0",
     "openai": "^6.49.0",
+    "pagedjs": "0.4.3",
     "pdfjs-dist": "5.4.296",
     "platejs": "53.3.7",
     "playwright": "1.64.0",

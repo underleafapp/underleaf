@@ -31,6 +31,8 @@ export interface StandaloneAssets {
   fonts: Readonly<Record<string, string>>
   /** Embedded `mermaid/dist/mermaid.min.js`, injected into the diagram browser. */
   mermaidBundle?: string
+  /** Embedded `pagedjs/dist/paged.min.js`, which paginates the HTML print engine's pages. */
+  pagedBundle?: string
   /** Embedded `playwright-core/browsers.json`, which pins the headless shell revision. */
   playwrightBrowsers?: string
   /** Embedded directory holding `eng.traineddata.gz` for OCR. */
@@ -54,7 +56,7 @@ export interface StandaloneAssets {
 }
 
 export type StandaloneFile =
-  | "mermaidBundle" | "playwrightBrowsers" | "ocrLanguageDirectory" | "ocrWorker"
+  | "mermaidBundle" | "pagedBundle" | "playwrightBrowsers" | "ocrLanguageDirectory" | "ocrWorker"
   | "editorDirectory" | "editorEngineDirectory" | "editorTypstAssetsDirectory"
 
 /** Path of an embedded file inside the standalone executable, or undefined outside it. */

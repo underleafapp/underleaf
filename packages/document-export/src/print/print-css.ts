@@ -161,8 +161,9 @@ h6 { font-size: 0.92em; font-weight: 600; color: var(--ul-muted); }
 /* Lists: the static HTML wraps every list item in its own list element. */
 /* Each item is a paragraph holding a one-item list indented by its level (24px a level). */
 ul, ol { margin: 0; padding-left: 0; }
-.slate-p:has(> ul, > ol) { margin-bottom: 0.2em; }
-.slate-p:has(> ul, > ol) + :not(:has(> ul, > ol)) { margin-top: calc(var(--ul-space) * 0.8); }
+/* No commas inside :has(): Paged.js splits selector lists on every comma. */
+.slate-p:has(> ul), .slate-p:has(> ol) { margin-bottom: 0.2em; }
+.slate-p:has(> ul) + :not(:has(> ul)):not(:has(> ol)), .slate-p:has(> ol) + :not(:has(> ul)):not(:has(> ol)) { margin-top: calc(var(--ul-space) * 0.8); }
 li { margin: 0.1em 0; }
 li > .slate-p, li > p { margin: 0; }
 li::marker { color: var(--ul-muted); }

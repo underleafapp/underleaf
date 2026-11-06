@@ -90,8 +90,9 @@ function inlineElement(node: Json, neighbors: Neighbors): string | null {
     case "ref": {
       const target = node.target
       if (!hasOnly(node, ["id", "type", "target", "form", "children"]) || !isVoidChildren(node)) return null
-      if (typeof target !== "string" || !BRACED_KEY.test(target) || (node.form !== undefined && node.form !== "full" && node.form !== "number")) return null
+      if (typeof target !== "string" || !BRACED_KEY.test(target) || (node.form !== undefined && node.form !== "full" && node.form !== "number" && node.form !== "page")) return null
       if (/[\p{L}\p{N}_.\/:@+%#&=?\\-]$/u.test(neighbors.previous)) return null
+      if (node.form === "page") return `${citationItem(target, false)}{.page}`
       const braced = KEY_CONTINUES.test(neighbors.next)
       return `${node.form === "number" ? "-" : ""}${citationItem(target, braced)}`
     }

@@ -81,7 +81,7 @@ export async function renderPrintPdf(browser: Browser, request: PrintPdfRequest,
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     const probes = await measureOverflow(page, request.contentWidthPx)
     await page.emulateMedia({ media: "print" })
-    await paginate(page)
+    await paginate(page, { html: request.html })
     checkAbort(context?.signal)
     const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, tagged: true, outline: true })
     const bytes = new Uint8Array(pdf)

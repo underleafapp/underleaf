@@ -65,6 +65,9 @@ export function renderRef(node: Record<string, unknown>, ctx: TypstRenderContext
   const label = `label("${typstWriter.string(nodeLabelName(target))}")`
   const kind = REFERENCE_TARGET_KINDS[index.types.get(target) ?? ""]
   // Typst cannot reference an unnumbered heading; name it instead.
+  if (form === "page") {
+    return `#context if query(${label}).len() > 0 { link(${label})[#counter(page).at(${label}).first()] } else { ${BROKEN_CONTENT} };`
+  }
   const reference = kind === "heading" && !ctx.options.publishing?.headingNumbering
     ? `link(${label})[${form === "number" ? typstWriter.text(index.headingText.get(target) || "section") : `Section “${typstWriter.text(index.headingText.get(target) || "section")}”`}]`
     : form === "number" ? `ref(${label}, supplement: none)` : `ref(${label})`

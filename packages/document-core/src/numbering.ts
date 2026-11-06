@@ -300,6 +300,8 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
       if (!target || target.length > 256 || !index.referenced.has(target)) return "??"
       const resolved = byId.get(target)
       // A target that lost its label (an equation that falls back) renders ??.
+      // The page is only known after layout; the print engine fills it in.
+      if (node.form === "page") return resolved ? "#" : "??"
       return (node.form === "number" ? resolved?.numberLabel : resolved?.label) ?? "??"
     },
     citeLabel(node) {
