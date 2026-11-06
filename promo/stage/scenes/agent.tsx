@@ -6,11 +6,14 @@ import { Stream } from "@/vendor/stageshow/kit/motion/Stream"
 import { Roll } from "@/vendor/stageshow/kit/motion/Roll"
 import { Bar } from "@/vendor/stageshow/kit/window"
 import { ChartBlock, type ChartMode } from "./chart-block"
-import { Avatars, H, PEOPLE, Peer, Terminal, W } from "./shared"
+import { Avatars, DoodleAvatar, H, PEOPLE, Peer, W } from "./shared"
+import { Field } from "@/vendor/stageshow/kit/controls/Field"
+import { States } from "@/vendor/stageshow/kit/motion/States"
+import { Check } from "@/vendor/stageshow/kit/parts/Check"
 
-// Beat 1: you ask your agent from the terminal; it writes a Results section
+// Beat 1: you ask your agent in a chat; it writes a Results section
 // into the open paper (heading, words, a chart) and the page count rolls.
-// Real strings: the prompt, the tool call, its result, the paper's title, the
+// Real strings: the prompt, the agent's two status lines, the paper's title, the
 // two headings, the new paragraph, the page count.
 
 type Spot = "rest" | "head" | "chart"
@@ -100,19 +103,26 @@ export function AgentScene() {
               </Collapse>
             </div>
           </div>
-          <Terminal
-            className="pm-agent-term"
-            path="~/thesis"
-            typed={s.typed}
-            sent={s.sent}
-            tool={s.tool}
-            call={
-              <>
-                underleaf_apply <span className="pm-dim">insertMarkdown</span>
-              </>
-            }
-            result="+ Results section · 1 chart · no errors"
-          />
+          <div className="pm-chat pm-card">
+            <div className="pm-chat-head">
+              <DoodleAvatar name="Agent" size={26} ring={PEOPLE.agent} />
+              <span>Agent</span>
+            </div>
+            <Collapse open={s.sent} reveal="drop" from="below" className="pm-collapse">
+              <div className="pm-chat-thread">
+                <div className="pm-chat-me">{PROMPT}</div>
+                <div className="pm-chat-agent">
+                  <Check on={s.tool === "done"} pending={s.tool === "pending"} size={14} />
+                  <States
+                    align="start"
+                    value={s.tool === "done" ? "done" : "pending"}
+                    states={{ pending: <span className="pm-dim">Writing in your paper…</span>, done: <span>Added a Results section and a chart.</span> }}
+                  />
+                </div>
+              </div>
+            </Collapse>
+            <Field className="pm-chat-field" value={s.sent ? "" : s.typed} placeholder="Ask your agent…" focused={!s.sent} />
+          </div>
           <Peer name="Agent" color={PEOPLE.agent} at={spot(s.agent, rect)} hidden={s.agent === "rest" && !s.sent} />
         </>
       )}
