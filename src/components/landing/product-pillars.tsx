@@ -1,3 +1,4 @@
+import { landingPaperCard } from "@/components/landing/landing-card"
 import {
   FileTextIcon,
   RulerIcon,
@@ -5,7 +6,6 @@ import {
   UsersThreeIcon,
 } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
-import { SketchBorder } from "@/components/landing/doodles"
 
 const PILLARS = [
   {
@@ -18,7 +18,7 @@ const PILLARS = [
     icon: TerminalWindowIcon,
     eyebrow: "Delegate",
     title: "Agent-native, not LaTeX",
-    description: "Claude Code and Codex write in the same blocks you edit, through the Underleaf CLI or MCP. Less to write than LaTeX, and every write comes back checked.",
+    description: "Your agent writes in the same blocks you edit, through the Underleaf CLI or MCP. Less to write than LaTeX, and every write comes back checked.",
   },
   {
     icon: RulerIcon,
@@ -44,8 +44,7 @@ export function ProductPillars() {
       <div id="product-pillars-heading" className="sr-only">Underleaf product pillars</div>
       <div className="mt-10 md:mt-14 grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-5">
         {PILLARS.map((pillar) => (
-          <article key={pillar.title} className="group relative isolate p-6 md:p-7 text-foreground/70 transition-transform hover:-rotate-[0.6deg]">
-            <SketchBorder fillClassName="fill-muted/40" radius={18} />
+          <article key={pillar.title} className={`${landingPaperCard} group p-6 md:p-7 transition-transform hover:-rotate-[0.4deg]`}>
             <pillar.icon className="size-6 text-primary" weight="regular" />
             <p className="mt-6 text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{pillar.eyebrow}</p>
             <h3 className="mt-2 font-display text-xl font-medium text-foreground">{pillar.title}</h3>

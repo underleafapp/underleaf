@@ -1,3 +1,4 @@
+import { landingPaperCard } from "@/components/landing/landing-card"
 import {
   ArrowRightIcon,
   FileCodeIcon,
@@ -30,7 +31,7 @@ function FileGroup({ title, items }: { title: string; items: ReadonlyArray<{ ico
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{title}</p>
       <div className="mt-4 grid grid-cols-2 gap-2">
         {items.map((item) => (
-          <div key={item.label} className="flex items-center gap-2 rounded-xl border border-border/60 bg-background/70 px-3 py-3 text-xs font-medium text-foreground">
+          <div key={item.label} className="flex items-center gap-2 rounded-xl bg-[#f6f2e9] px-3 py-3 text-xs font-medium text-foreground">
             <item.icon className="size-4 text-primary" weight="regular" />
             {item.label}
           </div>
@@ -47,7 +48,7 @@ export function ImportExport() {
         title="Bring your work with you"
         description="Start from what you already have, then send the finished version wherever it needs to go."
       />
-      <div className="mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-6 md:gap-8 rounded-3xl border border-border/60 bg-muted/25 p-6 md:p-10">
+      <div className={`mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-6 md:gap-8 ${landingPaperCard} p-6 md:p-10`}>
         <FileGroup title="Bring in" items={INPUTS} />
         <div className="flex justify-center text-primary">
           <ArrowRightIcon className="size-7 rotate-90 md:rotate-0" weight="bold" />

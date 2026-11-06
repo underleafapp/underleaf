@@ -1,8 +1,8 @@
+import { landingPaperCard } from "@/components/landing/landing-card"
 import type { ReactNode } from "react"
 import { ArrowsLeftRightIcon, CloudIcon, LaptopIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { Caret, TextLines } from "@/components/landing/landing-art"
-import { SketchBorder } from "@/components/landing/doodles"
 import { DoodleAvatar } from "@/components/landing/doodle-avatar"
 import { cn } from "@/lib/utils"
 
@@ -11,7 +11,7 @@ function LiveArt() {
     <div className="space-y-3 rounded-xl border border-border/60 bg-background p-4 text-[12px] leading-relaxed text-foreground/80 shadow-sm">
       <div className="flex items-center gap-2 pb-1">
         <div className="flex -space-x-2">
-          {["Maya", "Codex", "Jun"].map((name) => (
+          {["Maya", "Agent", "Jun"].map((name) => (
             <DoodleAvatar key={name} name={name} className="size-8 rounded-full bg-background" ring={false} />
           ))}
         </div>
@@ -24,7 +24,7 @@ function LiveArt() {
       <TextLines widths={[100, 88]} />
       <p>
         and the constant improves with more rounds
-        <Caret name="Codex" className="ml-0.5" colorClassName="bg-violet-500" />
+        <Caret name="Agent" className="ml-0.5" colorClassName="bg-violet-500" />
       </p>
     </div>
   )
@@ -33,7 +33,7 @@ function LiveArt() {
 function HistoryArt() {
   const bars = [30, 52, 40, 74, 60, 88, 46, 70, 95, 64, 80, 58]
   return (
-    <div className="rounded-xl border border-border/60 bg-background p-4 shadow-sm">
+    <div className="rounded-xl bg-[#f6f2e9] p-4">
       <div className="flex h-16 items-end gap-1.5" aria-hidden>
         {bars.map((height, index) => (
           <div
@@ -53,7 +53,7 @@ function HistoryArt() {
 
 function LocalCloudArt() {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background p-4 shadow-sm">
+    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f6f2e9] p-4">
       <div className="flex flex-col items-center gap-1.5 text-center">
         <LaptopIcon className="size-8 text-foreground/70" weight="duotone" />
         <span className="font-mono text-[10px] text-muted-foreground">report.underleaf</span>
@@ -119,8 +119,7 @@ export function LandingFeatures() {
 
       <div className="mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-3 gap-4">
         {FEATURES.map((feature) => (
-          <article key={feature.title} className={cn("relative isolate flex flex-col gap-5 p-6 md:p-7 text-foreground/70", feature.className)}>
-            <SketchBorder fillClassName="fill-muted/40" radius={18} />
+          <article key={feature.title} className={cn(landingPaperCard, "flex flex-col gap-5 p-6 md:p-7", feature.className)}>
             <feature.art />
             <div className="space-y-2">
               <h3 className="font-display text-lg font-medium text-foreground">{feature.title}</h3>

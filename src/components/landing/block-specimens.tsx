@@ -1,3 +1,4 @@
+import { landingPaperCard } from "@/components/landing/landing-card"
 import type { ReactNode } from "react"
 import { MiniCharts } from "@/components/landing/landing-art"
 
@@ -5,9 +6,9 @@ import { MiniCharts } from "@/components/landing/landing-art"
 
 function Specimen({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <figure className="flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+    <figure className={`${landingPaperCard} flex flex-col`}>
       <div className="flex flex-1 items-center justify-center px-5 py-6">{children}</div>
-      <figcaption className="border-t border-border/50 bg-muted/30 px-4 py-2.5 text-xs font-medium text-muted-foreground">{label}</figcaption>
+      <figcaption className="border-t border-dashed border-[rgb(70_50_20/0.12)] px-4 py-2.5 text-xs font-medium text-muted-foreground">{label}</figcaption>
     </figure>
   )
 }

@@ -1,8 +1,8 @@
 import { CheckCircleIcon, EyeIcon, PlugsConnectedIcon, QuotesIcon } from "@phosphor-icons/react"
-import { landingFeatureCardVariants } from "@/components/landing/landing-card"
+import { landingFeatureCardVariants, landingPaperCard } from "@/components/landing/landing-card"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { cn } from "@/lib/utils"
-import { Doodle, Scrawl, SketchBorder } from "@/components/landing/doodles"
+import { Doodle, Scrawl } from "@/components/landing/doodles"
 
 const AGENT_POINTS = [
   {
@@ -54,8 +54,7 @@ as shown in @noise.
 
 function CodePanel({ label, caption, code, emphasis }: { label: string; caption: string; code: string; emphasis?: boolean }) {
   return (
-    <div className={cn("relative isolate flex flex-col text-left", emphasis ? "text-foreground" : "text-foreground/45")}>
-      <SketchBorder fillClassName={emphasis ? "fill-[oklch(0.985_0.012_95)] dark:fill-[oklch(0.2_0.01_95)]" : "fill-muted/40"} radius={18} />
+    <div className={cn("flex h-full flex-col text-left", emphasis ? landingPaperCard : "rounded-[18px] bg-[rgb(70_50_20/0.04)]")}>
       <div className="flex items-baseline justify-between px-5 pt-4 text-[11px] font-medium">
         <span className={emphasis ? "text-foreground" : "text-muted-foreground"}>{label}</span>
         <Scrawl className={cn("text-xl", emphasis ? "text-foreground/70" : "text-muted-foreground")}>{caption}</Scrawl>
