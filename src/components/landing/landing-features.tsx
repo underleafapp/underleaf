@@ -2,11 +2,21 @@ import type { ReactNode } from "react"
 import { ArrowsLeftRightIcon, CloudIcon, LaptopIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { Caret, TextLines } from "@/components/landing/landing-art"
+import { SketchBorder } from "@/components/landing/doodles"
+import { DoodleAvatar } from "@/components/landing/doodle-avatar"
 import { cn } from "@/lib/utils"
 
 function LiveArt() {
   return (
     <div className="space-y-3 rounded-xl border border-border/60 bg-background p-4 text-[12px] leading-relaxed text-foreground/80 shadow-sm">
+      <div className="flex items-center gap-2 pb-1">
+        <div className="flex -space-x-2">
+          {["Maya", "Codex", "Jun"].map((name) => (
+            <DoodleAvatar key={name} name={name} className="size-8 rounded-full bg-background" ring={false} />
+          ))}
+        </div>
+        <span className="text-[11px] text-muted-foreground">3 here now</span>
+      </div>
       <p>
         Our results hold for any noise below one half
         <Caret name="Maya" className="ml-0.5" colorClassName="bg-sky-500" />
@@ -109,7 +119,8 @@ export function LandingFeatures() {
 
       <div className="mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-3 gap-4">
         {FEATURES.map((feature) => (
-          <article key={feature.title} className={cn("flex flex-col gap-5 rounded-2xl bg-muted/40 p-6 md:p-7", feature.className)}>
+          <article key={feature.title} className={cn("relative isolate flex flex-col gap-5 p-6 md:p-7 text-foreground/70", feature.className)}>
+            <SketchBorder fillClassName="fill-muted/40" radius={18} />
             <feature.art />
             <div className="space-y-2">
               <h3 className="font-display text-lg font-medium text-foreground">{feature.title}</h3>
