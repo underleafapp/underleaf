@@ -200,6 +200,8 @@ caption { break-after: avoid; }
 figure { margin: 1em auto; break-inside: avoid; text-align: center; max-width: 100%; }
 figcaption { font-size: 0.9em; color: var(--ul-muted); line-height: 1.35; margin-top: 0.45em; font-style: normal !important; }
 img, svg { max-width: 100%; height: auto; }
+.ul-chart { width: 88%; }
+.ul-chart-svg > svg { display: block; width: 100%; height: auto; }
 details { display: none; }
 video, audio, iframe { display: none; }
 

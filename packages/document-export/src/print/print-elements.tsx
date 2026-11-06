@@ -4,6 +4,8 @@ import { SlateElement, type SlateElementProps } from "platejs/static"
 import type { ReactNode } from "react"
 import { mediaCaptionText } from "../media-caption"
 import { normalizeChartData } from "../chart-model"
+import { chartHasData, renderChartSvg } from "../chart-svg"
+import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "../fonts"
 import { printContextOf } from "./print-context"
 
 /**
@@ -75,18 +77,23 @@ export function PrintDrawingElement(props: SlateElementProps) {
   return <PrintFigure props={props} alt="Drawing" fallback={null} />
 }
 
+/** Charts are drawn as inline vector SVG in the document's font, never rasterized. */
 export function PrintChartElement(props: SlateElementProps) {
   const element = props.element as Record<string, unknown>
   const model = normalizeChartData(element)
-  const fallback = model.labels.length && model.datasets.length
-    ? (
-        <table>
-          <thead><tr><th><div>Category</div></th>{model.datasets.map((dataset, index) => <th key={index}><div>{dataset.label}</div></th>)}</tr></thead>
-          <tbody>{model.labels.map((label, row) => <tr key={row}><td><div>{label}</div></td>{model.datasets.map((dataset, column) => <td key={column}><div>{dataset.data[row] ?? 0}</div></td>)}</tr>)}</tbody>
-        </table>
-      )
-    : <p>No chart data.</p>
-  return <PrintFigure props={props} alt={model.title || "Chart"} fallback={fallback} />
+  const publishing = printContextOf(props.editor)?.publishing
+  const fontFamily = resolveFontFamily(publishing?.fontFamily) ?? DEFAULT_FONT_FAMILY
+  const chart = chartHasData(model) ? renderChartSvg(element, { fontFamily }) : undefined
+  const width = cssWidth(element.width)
+  return (
+    <SlateElement {...props}>
+      <figure className="ul-chart" style={width ? { width } : undefined}>
+        {chart ? <div className="ul-chart-svg" dangerouslySetInnerHTML={{ __html: chart.svg }} /> : <p>No chart data.</p>}
+        <Caption label={numberLabel(props)} caption={element.caption} />
+      </figure>
+      {props.children}
+    </SlateElement>
+  )
 }
 
 function safeImageUrl(value: unknown): string | undefined {
