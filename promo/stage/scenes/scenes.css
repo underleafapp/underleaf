@@ -601,3 +601,22 @@ body {
 .pm .pm-eq-src { font-family: var(--ss-font); font-size: 12px; color: var(--ss-text); }
 .pm .pm-live-sheet { position: absolute; left: 40px; right: 40px; top: 250px; min-height: 0; height: 520px; padding-top: 30px; box-shadow: 0 0 0 1px rgb(15 15 25 / 0.07), 0 18px 34px -18px rgb(15 15 25 / 0.32), 6px 6px 0 -1px #ececee, 6px 6px 0 0 rgb(15 15 25 / 0.09); }
 .pm .pm-live-new { background: rgb(201 100 66 / 0.12); border-radius: 2px; }
+
+/* Agent chat (in place of a terminal) */
+.pm .pm-chat { position: absolute; top: 24px; left: 20px; width: 394px; z-index: 5; padding: 12px; }
+.pm .pm-chat-thread { display: grid; gap: 10px; padding: 2px 2px 12px; }
+.pm .pm-chat-me {
+  justify-self: end;
+  max-width: 80%;
+  padding: 8px 13px;
+  border-radius: 16px 16px 4px 16px;
+  background: #f1f1f3;
+  color: var(--ss-text-strong);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.pm .pm-chat-agent { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ss-text-strong); }
+.pm .pm-chat-agent .pm-avatar { margin-right: 2px; }
+.pm .pm-chat-field { font-size: 14px; }
+.pm .pm-chat-head { display: flex; align-items: center; gap: 8px; padding: 0 2px 10px; font-size: 13.5px; font-weight: 600; color: var(--ss-text-strong); }
+.pm .pm-chat-agent { padding-left: 2px; }
