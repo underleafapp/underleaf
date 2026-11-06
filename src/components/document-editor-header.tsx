@@ -147,7 +147,8 @@ export function DocumentEditorHeader({
             </span>
           )}
 
-          {documentId && (
+          {/* Sharing is a cloud feature; the local editor edits one file on this computer. */}
+          {documentId && hasCloudFeatures() && (
             <Button
               variant="ghost"
               size="sm"
