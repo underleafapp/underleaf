@@ -55,7 +55,7 @@ as shown in @noise.
 
 function CodePanel({ label, caption, code, emphasis }: { label: string; caption: string; code: string; emphasis?: boolean }) {
   return (
-    <div className={cn("flex h-full flex-col text-left", emphasis ? landingPaperCard : "rounded-[18px] bg-[rgb(70_50_20/0.04)]")}>
+    <div className={cn("flex h-full flex-col text-left", emphasis ? landingPaperCard : "rounded-[18px] bg-[rgb(15_15_25/0.04)]")}>
       <div className="flex items-baseline justify-between px-5 pt-4 text-[11px] font-medium">
         <span className={emphasis ? "text-foreground" : "text-muted-foreground"}>{label}</span>
         <Scrawl className={cn("text-xl", emphasis ? "text-foreground/70" : "text-muted-foreground")}>{caption}</Scrawl>

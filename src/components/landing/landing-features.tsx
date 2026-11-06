@@ -33,7 +33,7 @@ function LiveArt() {
 function HistoryArt() {
   const bars = [30, 52, 40, 74, 60, 88, 46, 70, 95, 64, 80, 58]
   return (
-    <div className="rounded-xl bg-[#f6f2e9] p-4">
+    <div className="rounded-xl bg-[#f4f4f5] p-4">
       <div className="flex h-16 items-end gap-1.5" aria-hidden>
         {bars.map((height, index) => (
           <div
@@ -53,7 +53,7 @@ function HistoryArt() {
 
 function LocalCloudArt() {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f6f2e9] p-4">
+    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f4f4f5] p-4">
       <div className="flex flex-col items-center gap-1.5 text-center">
         <LaptopIcon className="size-8 text-foreground/70" weight="duotone" />
         <span className="font-mono text-[10px] text-muted-foreground">report.underleaf</span>
