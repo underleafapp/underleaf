@@ -144,7 +144,8 @@ function blockToPlate(node: IrBlock): Record<string, unknown> {
     case "code":
       return withAttributes({
         type: "code_block",
-        lang: node.language,
+        // No language means "detect it"; an unlabeled fence or DOCX code paragraph has none.
+        ...(node.language ? { lang: node.language } : {}),
         children: node.codeLines?.length ? node.codeLines.map(contentToPlate) : (node.lines.length ? node.lines : [""]).map((line) => ({ type: "code_line", children: [{ text: line }] })),
       }, node.id, node.attributes)
     case "equation":
@@ -288,7 +289,7 @@ function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBloc
   }
   if (type === "code_block") {
     const lines = Array.isArray(node.children) ? node.children.map(documentNodeText) : [""]
-    return { kind: "code", id, language: typeof node.lang === "string" ? node.lang : "text", lines, codeLines: children, attributes: nodeAttributes(node, CODE_KEYS) }
+    return { kind: "code", id, language: typeof node.lang === "string" ? node.lang : "", lines, codeLines: children, attributes: nodeAttributes(node, CODE_KEYS) }
   }
   if (type === "equation" || type === "inline_equation") {
     return { kind: "equation", id, expression: typeof node.texExpression === "string" ? node.texExpression : "", inline: type === "inline_equation", attributes: nodeAttributes(node, EQUATION_KEYS) }

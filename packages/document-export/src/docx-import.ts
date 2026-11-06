@@ -238,7 +238,7 @@ export async function extractDocx(
     }
     if (tag === "pre") {
       const code = sanitizeImportText(node.textContent ?? "")
-      if (code.trim()) emit({ kind: "code", page: 1, confidence: "high", engine: "docx", code, language: "text" })
+      if (code.trim()) emit({ kind: "code", page: 1, confidence: "high", engine: "docx", code, language: "" })
       return
     }
     if (tag === "blockquote") {

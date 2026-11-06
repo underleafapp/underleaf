@@ -121,7 +121,7 @@ export function importItemsToDocumentIr(items: ImportItem[], options: ImportMode
       }
       case "code": {
         const code = sanitizeImportText(item.code, MAX_IMPORT_CODE_CHARS)
-        if (code.trim()) push({ kind: "code", id, language: sanitizeImportText(item.language ?? "text", MAX_IMPORT_LANGUAGE_CHARS).trim().toLowerCase() || "text", lines: code.split("\n") })
+        if (code.trim()) push({ kind: "code", id, language: sanitizeImportText(item.language ?? "", MAX_IMPORT_LANGUAGE_CHARS).trim().toLowerCase(), lines: code.split("\n") })
         break
       }
       case "math": {
