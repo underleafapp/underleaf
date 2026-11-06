@@ -39,10 +39,12 @@ export interface StandaloneAssets {
   ocrWorker?: string
   /** Embedded web editor build (Vite `dist/`) that `underleaf open` serves. */
   editorDirectory?: string
-  /** Embedded directory holding the browser Typst compiler WASM for the local editor. */
+  /** Embedded directory holding the Typst compiler WASM: the CLI compiles with it and the local editor serves it. */
   editorEngineDirectory?: string
-  /** Embedded directory holding Typst's default web fonts for the local editor. */
+  /** Embedded directory holding Typst's default fonts, for the CLI compiler and the local editor. */
   editorTypstAssetsDirectory?: string
+  /** The embedded Typst compiler WASM (possibly `.gz`); extracted once so each compile skips inflating it. */
+  typstEngine?: string
   /** Every embedded editor file; listed so the bundler keeps them. They are served by directory. */
   editorFiles?: readonly string[]
   /** Native libraries that must load from disk, keyed by their path below the extraction directory. */
@@ -123,6 +125,12 @@ export async function prepareStandaloneSharp(cacheDirectory: string): Promise<vo
   ;(globalThis as Record<symbol, unknown>)[Symbol.for("underleaf.sharp-native")] = native
 }
 
+/** The Typst compiler WASM, extracted (and inflated) once per build into `cacheDirectory`. */
+export async function standaloneTypstEngine(cacheDirectory: string): Promise<string | undefined> {
+  if (!registered?.typstEngine) return undefined
+  return path.join(await extractedRoot(cacheDirectory), "engine", "typst_ts_web_compiler_bg.wasm")
+}
+
 const extractions = new Map<string, Promise<string>>()
 
 /** Extract every embedded file once per build; later calls only check a completion marker. */
@@ -151,6 +159,7 @@ async function extractAll(assets: StandaloneAssets, cacheDirectory: string): Pro
   const files: Array<[string, string]> = [
     ...Object.entries(assets.fonts).map(([relative, embedded]): [string, string] => [`fonts/${relative}`, embedded]),
     ...Object.entries(assets.nativeFiles ?? {}).map(([relative, embedded]): [string, string] => [`native/${relative}`, embedded]),
+    ...(assets.typstEngine ? [["engine/typst_ts_web_compiler_bg.wasm", assets.typstEngine] as [string, string]] : []),
   ]
   const key = createHash("sha256").update(assets.version).update("\0").update(files.map(([relative]) => relative).sort().join("\0")).digest("hex").slice(0, 16)
   const parent = path.join(cacheDirectory, "standalone")

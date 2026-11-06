@@ -24,7 +24,7 @@ const nodeName = process.platform === "win32" ? "node.exe" : "node"
 const nodeDistribution = await copyNodeDistribution(path.join(directory, "runtime"), path.join(root, ".cli-runtime-cache"), target)
 
 // Resolve exactly the installed versions, including host-native optional packages.
-const names = ["@myriaddreamin/typst-ts-node-compiler", "@napi-rs/canvas", "@napi-rs/keyring", "pdfjs-dist", "playwright", "mermaid", "tesseract.js", "@tesseract.js-data/eng", "sharp", "heic-decode", "libheif-js", "ws"]
+const names = ["@myriaddreamin/typst-ts-web-compiler", "@napi-rs/canvas", "@napi-rs/keyring", "pdfjs-dist", "playwright", "mermaid", "tesseract.js", "@tesseract.js-data/eng", "sharp", "heic-decode", "libheif-js", "ws"]
 const dependencies = {}
 for (const dependency of names) {
   const installed = await readInstalledPackageManifest(dependency)

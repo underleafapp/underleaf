@@ -224,7 +224,8 @@
     "packages/runtime-node": {
       "name": "@underleaf/runtime-node",
       "dependencies": {
-        "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
+        "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
+        "@myriaddreamin/typst.ts": "0.7.0",
         "@napi-rs/canvas": "1.0.11",
         "@napi-rs/keyring": "2.1.1",
         "@tesseract.js-data/eng": "1.0.0",

@@ -1,8 +1,11 @@
 import { fork, spawn, type ChildProcess } from "node:child_process"
+import { connect, type Socket } from "node:net"
 import type { OperationContext } from "@underleaf/application-core/render"
 import { RuntimeError } from "../errors"
 import { resolveNodeWorkerScript } from "../workers/worker-script"
 import { isStandaloneBinary, standaloneWorkerEnvironment } from "../standalone"
+import { typstDefaultFontDirectory, typstEngineFile } from "./typst-engine"
+import { encodeMessage, MessageDecoder, TYPST_SERVER_DISABLE_ENV, TYPST_SERVER_ENV, typstServerSocket } from "./typst-server-protocol"
 
 export interface NativeCompilerDiagnostic {
   severity: "error" | "warning" | "info"
@@ -160,6 +163,18 @@ export async function compileTypstInWorker(
     throw new RuntimeError("TIMEOUT", `Typst rendering exceeded the ${timeoutMs} ms deadline.`, { retryable: true })
   }
 
+  const [engineFile, defaultFontDirectory] = await Promise.all([typstEngineFile(), typstDefaultFontDirectory()])
+  const engine = { engineFile, defaultFontDirectory }
+  if (context?.signal?.aborted) {
+    throw new RuntimeError("CANCELLED", "Rendering was cancelled.", { cause: context.signal.reason })
+  }
+
+  if (process.env[TYPST_SERVER_DISABLE_ENV] !== "1") {
+    const deadline = startedAt + timeoutMs
+    const configuration = [process.execPath, workerPath ?? "standalone", engineFile, request.fontDirectory, defaultFontDirectory]
+    return compileOnWarmServer({ ...request, ...engine }, configuration, workerPath, deadline, timeoutMs, context, onCompileStart)
+  }
+
   return new Promise((resolve, reject) => {
     // The single-file executable re-enters itself in the compiler role.
     const child = workerPath === undefined
@@ -264,8 +279,164 @@ export async function compileTypstInWorker(
       abort()
       return
     }
-    child.send(request, (error) => {
+    child.send({ ...request, ...engine }, (error) => {
       if (error) rejectAfterStop(new RuntimeError("RENDER_FAILED", "The Typst compile request could not be sent to its subprocess.", { cause: error }))
     })
+  })
+}
+
+const SERVER_START_TIMEOUT_MS = 15_000
+
+function startWarmServer(socketPath: string, workerPath: string | undefined): void {
+  // Detached so it outlives this (often short-lived) process; it exits when idle.
+  const child = workerPath === undefined
+    ? spawn(process.execPath, [], { detached: true, stdio: "ignore", windowsHide: true, env: { ...standaloneWorkerEnvironment("compiler-worker"), [TYPST_SERVER_ENV]: socketPath } })
+    : spawn(process.execPath, [...runtimeExecArguments(), workerPath], { detached: true, stdio: "ignore", windowsHide: true, env: { ...process.env, [TYPST_SERVER_ENV]: socketPath } })
+  child.once("error", () => undefined)
+  child.unref()
+}
+
+function connectOnce(socketPath: string): Promise<Socket | undefined> {
+  return new Promise((resolve) => {
+    const socket = connect(socketPath)
+    socket.once("connect", () => { socket.removeAllListeners("error"); resolve(socket) })
+    socket.once("error", () => { socket.destroy(); resolve(undefined) })
+  })
+}
+
+/** Connect to the warm server for this configuration, starting it when none answers. */
+async function connectWarmServer(socketPath: string, workerPath: string | undefined, deadline: number, signal?: AbortSignal): Promise<Socket> {
+  const existing = await connectOnce(socketPath)
+  if (existing) return existing
+  startWarmServer(socketPath, workerPath)
+  const giveUp = Math.min(deadline, Date.now() + SERVER_START_TIMEOUT_MS)
+  for (let wait = 20; Date.now() < giveUp; wait = Math.min(wait * 2, 200)) {
+    if (signal?.aborted) throw new RuntimeError("CANCELLED", "Rendering was cancelled.", { cause: signal.reason })
+    await new Promise((resolve) => setTimeout(resolve, wait))
+    const socket = await connectOnce(socketPath)
+    if (socket) return socket
+  }
+  if (Date.now() >= deadline) throw new RuntimeError("TIMEOUT", "The Typst compiler did not start before the render deadline.", { retryable: true })
+  throw new RuntimeError("RENDER_FAILED", "The Typst compile server did not start.")
+}
+
+class ServerLost extends Error {}
+
+/**
+ * Compile on the warm server: a long-lived process that keeps the WebAssembly
+ * compiler and fonts loaded, so only the first render after a quiet period pays
+ * to start it. On timeout or cancellation the server is killed, since a running
+ * compile cannot be interrupted; the next render starts a fresh one.
+ */
+async function compileOnWarmServer(
+  request: NativeCompileRequest & { engineFile: string, defaultFontDirectory: string },
+  configuration: readonly string[],
+  workerPath: string | undefined,
+  deadline: number,
+  timeoutMs: number,
+  context: OperationContext | undefined,
+  onCompileStart?: () => void,
+): Promise<NativeCompilerResult> {
+  const socketPath = typstServerSocket(configuration)
+  // A server can exit between accepting and answering (idle shutdown, or another
+  // client killed it); start over once if the compile had not begun.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await compileOnSocket(await connectWarmServer(socketPath, workerPath, deadline, context?.signal), request, deadline, timeoutMs, context, onCompileStart)
+    } catch (error) {
+      if (!(error instanceof ServerLost) || attempt >= 1) {
+        if (error instanceof ServerLost) throw new RuntimeError("RENDER_FAILED", "The Typst compile server stopped before returning a result.")
+        throw error
+      }
+    }
+  }
+}
+
+function compileOnSocket(
+  socket: Socket,
+  request: NativeCompileRequest,
+  deadline: number,
+  timeoutMs: number,
+  context: OperationContext | undefined,
+  onCompileStart?: () => void,
+): Promise<NativeCompilerResult> {
+  return new Promise((resolve, reject) => {
+    const decoder = new MessageDecoder()
+    let serverPid: number | undefined
+    let compileStarted = false
+    let settled = false
+    const settle = (action: () => void, killServer = false): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      context?.signal?.removeEventListener("abort", abort)
+      socket.removeAllListeners("data")
+      socket.removeAllListeners("close")
+      socket.on("error", () => undefined)
+      socket.destroy()
+      if (killServer && serverPid !== undefined) {
+        try { process.kill(serverPid, "SIGKILL") } catch { /* already gone */ }
+      }
+      action()
+    }
+    const abort = (): void => settle(() => reject(new RuntimeError("CANCELLED", "Rendering was cancelled.", { cause: context?.signal?.reason })), true)
+    const timer = setTimeout(() => settle(() => reject(new RuntimeError(
+      "TIMEOUT",
+      `Typst rendering exceeded the ${timeoutMs} ms deadline.`,
+      { retryable: true },
+    )), true), Math.max(1, deadline - Date.now()))
+    socket.on("data", (chunk: Buffer) => {
+      let messages: unknown[]
+      try { messages = decoder.push(chunk) } catch {
+        settle(() => reject(new RuntimeError("RENDER_FAILED", "Typst compiler returned an invalid response.")), true)
+        return
+      }
+      for (const message of messages) {
+        if (settled) return
+        if (isRecord(message) && message.type === "hello" && Number.isSafeInteger(message.pid)) {
+          serverPid = message.pid as number
+          continue
+        }
+        if (isRecord(message) && message.type === "compile-started" && Object.keys(message).length === 1) {
+          if (compileStarted) {
+            settle(() => reject(new RuntimeError("RENDER_FAILED", "Typst compiler sent duplicate progress messages.")), true)
+            return
+          }
+          compileStarted = true
+          try {
+            onCompileStart?.()
+          } catch (error) {
+            settle(() => reject(new RuntimeError("INTERNAL", "Typst compile progress callback failed.", { cause: error })))
+          }
+          continue
+        }
+        const response = parseCompilerResponse(message)
+        if (!response) {
+          settle(() => reject(new RuntimeError("RENDER_FAILED", "Typst compiler returned an invalid response.")), true)
+          return
+        }
+        if (!response.ok) {
+          settle(() => reject(failedResponse(response)))
+          return
+        }
+        settle(() => resolve({
+          bytes: Uint8Array.from(response.bytes),
+          pageCount: response.pageCount,
+          diagnostics: response.diagnostics,
+          ...(response.probes ? { probes: response.probes } : {}),
+        }))
+        return
+      }
+    })
+    socket.on("error", () => undefined)
+    socket.on("close", () => settle(() => reject(compileStarted
+      ? new RuntimeError("RENDER_FAILED", "The Typst compile server stopped during the compile.")
+      : new ServerLost())))
+    context?.signal?.addEventListener("abort", abort, { once: true })
+    if (context?.signal?.aborted) {
+      abort()
+      return
+    }
+    socket.write(encodeMessage(request))
   })
 }
