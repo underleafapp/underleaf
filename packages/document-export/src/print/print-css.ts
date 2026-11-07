@@ -18,6 +18,11 @@ export { PAPER_SIZES_MM, printPageGeometry, type PrintPageGeometry } from "../pa
 
 const MATH_FAMILY = "Latin Modern Math"
 
+/** Only `#rgb`/`#rrggbb` reach the stylesheet: publishing values are untrusted. */
+function safeColor(value: unknown): string | undefined {
+  return typeof value === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim()) ? value.trim() : undefined
+}
+
 function cssString(value: string): string {
   return `"${value.replace(/[\\"]/g, "\\$&").replace(/[\u0000-\u001f\u007f]/g, " ")}"`
 }
