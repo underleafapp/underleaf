@@ -1,3 +1,4 @@
+import { BaseLinkPlugin } from "@platejs/link"
 import { BaseImagePlugin } from "@platejs/media"
 import { BaseTablePlugin } from "@platejs/table"
 import { BaseTogglePlugin } from "@platejs/toggle"
@@ -13,6 +14,7 @@ import {
   PrintDrawingElement,
   PrintEquationElement,
   PrintImageElement,
+  PrintLinkElement,
   PrintInlineEquationElement,
   PrintMermaidElement,
   PrintTableElement,
@@ -24,6 +26,7 @@ const printOverrides: readonly AnyPluginConfig[] = [
   createSlatePlugin({ key: "drawing", node: { isElement: true, isVoid: true } }).withComponent(PrintDrawingElement),
   createSlatePlugin({ key: "barchart", node: { isElement: true, isVoid: true } }).withComponent(PrintChartElement),
   BaseImagePlugin.withComponent(PrintImageElement),
+  BaseLinkPlugin.withComponent(PrintLinkElement),
   BaseTablePlugin.configure({ parsers: { html: { deserializer: { parse: ({ element }) => htmlTableProperties(element) } } } }).withComponent(PrintTableElement),
   BaseColumnPlugin.withComponent(PrintColumnGroupElement),
   BaseColumnItemPlugin.withComponent(PrintColumnElement),

@@ -22,6 +22,20 @@ function cssString(value: string): string {
   return `"${value.replace(/[\\"]/g, "\\$&").replace(/[\u0000-\u001f\u007f]/g, " ")}"`
 }
 
+/** A diagonal, translucent word as an SVG page background (text is escaped to letters, digits and spaces). */
+function watermarkDataUri(text: string): string {
+  const safe = text.replace(/[^\p{L}\p{N} ]/gu, "")
+  const size = Math.min(150, Math.max(40, Math.floor(1000 / Math.max(safe.length, 4))))
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" preserveAspectRatio="none"><text x="105" y="148" text-anchor="middle" dominant-baseline="middle" transform="rotate(-45 105 148)" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="${size / 6}" fill="#000" fill-opacity="0.07">${safe}</text></svg>`
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+}
+
+function coverTextOn(hex: string): string {
+  const full = hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(full.slice(i, i + 2), 16))
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#1b1b1b" : "#ffffff"
+}
+
 function positiveNumber(value: unknown, fallback: number, max: number): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 && value <= max ? value : fallback
 }
@@ -46,17 +60,27 @@ export function buildPrintCss(publishing: PublishingSettings, options: PrintCssO
   const pageNumberStart = requestedStart + (options.hasCover ? 1 : 0)
   const pageNumberOffset = Number.isSafeInteger(publishing.pageNumberOffset) ? publishing.pageNumberOffset! : 0
   const twoColumns = publishing.columns === 2
+  const section = (text: string) => text.replace(/\{section\}/g, "\u0001").split(/(\{title\}|\u0001)/).filter(Boolean)
+  // Content list for a margin box: literal text, the title, or the running section (Paged.js string-set).
+  const headerContent = (text: string) => section(text).map((part) => (part === "{title}" ? cssString(options.title) : part === "\u0001" ? "string(ul-section)" : cssString(part))).join(" ")
+  const headerText = publishing.headerText?.trim() ? publishing.headerText.trim() : "{title}"
+  const footerText = publishing.footerText?.trim()
+  const watermark = publishing.watermark?.trim().slice(0, 24).toUpperCase()
+  const coverBg = options.hasCover && publishing.coverFullBleed === true ? (safeColor(publishing.coverBackground) ?? "#16181d") : undefined
   const marginBoxText = `font-family: var(--ul-font); font-size: ${Math.max(7, fontSize - 2)}pt; color: var(--ul-muted);`
 
   const pageRules = [
     `@page {`,
     `  size: ${widthMm}mm ${heightMm}mm;`,
     `  margin: ${marginMm}mm;`,
-    publishing.header === true ? `  @top-left { content: ${cssString(options.title)}; ${marginBoxText} vertical-align: bottom; padding-bottom: 4mm; }` : "",
+    publishing.header === true ? `  @top-left { content: ${headerContent(headerText)}; ${marginBoxText} vertical-align: bottom; padding-bottom: 4mm; }` : "",
+    publishing.header === true && publishing.headerSection === true ? `  @top-right { content: string(ul-section); ${marginBoxText} vertical-align: bottom; padding-bottom: 4mm; }` : "",
+    footerText && publishing.footer !== false ? `  @bottom-left { content: ${cssString(footerText)}; ${marginBoxText} vertical-align: top; padding-top: 4mm; }` : "",
+    watermark ? `  background: url("${watermarkDataUri(watermark)}") center / 100% 100% no-repeat;` : "",
     pageNumbers ? `  @bottom-center { content: counter(page); ${marginBoxText} vertical-align: top; padding-top: 4mm; }` : "",
     `}`,
     // The cover is a page of its own with no running header or number.
-    `@page cover { margin: ${marginMm}mm; @top-left { content: none; } @bottom-center { content: none; } }`,
+    `@page cover { margin: ${coverBg ? 0 : marginMm}mm; @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-center { content: none; }${coverBg ? ` background: ${coverBg};` : ""} }`,
   ]
   // Shown number = physical page - start + 1 + offset; pages before the start show none.
   const counterStart = pageNumberOffset - pageNumberStart + 1
@@ -117,7 +141,7 @@ h1, h2, h3, h4, h5, h6 {
   break-inside: avoid;
   white-space: pre-wrap;
 }
-h1 { font-size: var(--ul-h1); ${publishing.chapterBreaks === true ? "break-before: page; margin-top: 1.5em;" : ""} }
+h1 { string-set: ul-section content(text); font-size: var(--ul-h1); ${publishing.chapterBreaks === true ? "break-before: page; margin-top: 1.5em;" : ""} }
 h2 { font-size: var(--ul-h2); }
 h3 { font-size: var(--ul-h3); }
 h4 { font-size: var(--ul-h4); }
@@ -126,7 +150,7 @@ h6 { font-size: var(--ul-h6); color: var(--ul-muted); }
 h4, h5, h6 { color: ${theme.tokens.headingColor === "accent" ? "var(--ul-ink)" : "var(--ul-heading)"}; }
 ${headingStyleCss(theme)}
 .ul-body > :first-child, .ul-body > div:first-child > :first-child { margin-top: 0; }
-.ul-heading-number { margin-right: 0.6em; }
+.ul-heading-number { margin-right: 0.3em; }
 
 /* Lists: the static HTML wraps every list item in its own list element. */
 /* Each item is a paragraph holding a one-item list indented by its level (24px a level). */
@@ -210,7 +234,8 @@ aside[role="note"] > :last-child { margin-bottom: 0; }
 [aria-label="Page break"] + * { break-before: page; }
 
 /* Cover page and front matter. */
-.ul-cover { page: cover; break-after: page; display: flex; flex-direction: column; min-height: ${heightMm - 2 * marginMm - 2}mm; }
+.ul-cover { page: cover; break-after: page; display: flex; flex-direction: column; ${coverBg ? `box-sizing: border-box; padding: ${marginMm}mm; min-height: ${heightMm - 1}mm; color: ${coverTextOn(coverBg)};` : `min-height: ${heightMm - 2 * marginMm - 2}mm;`} }
+${coverBg ? `.ul-cover .ul-cover-subject, .ul-cover .ul-cover-meta { color: inherit; opacity: 0.75; } .ul-cover .ul-cover-rule { border-top-color: currentColor; }` : ""}
 .ul-cover-centered { align-items: center; text-align: center; }
 .ul-cover-title { font-family: var(--ul-heading-font); color: var(--ul-heading); font-size: 2.6em; font-weight: var(--ul-heading-weight); line-height: 1.12; margin: 0; }
 .ul-cover-subject { font-size: 1.15em; color: var(--ul-muted); margin-top: 0.6em; }
