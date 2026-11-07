@@ -250,9 +250,10 @@ export function CalloutElementStatic(props: SlateElementProps) {
   const element = props.element as Record<string, unknown>
   const variant = normalizeCalloutVariant(element.variant)
   const palette = CALLOUT_VARIANTS[variant]
-  const background = typeof element.backgroundColor === "string" ? element.backgroundColor : palette.fill
+  // Theme variables (print CSS) retint callouts for dark pages; other exports use the light palette.
+  const background = typeof element.backgroundColor === "string" ? element.backgroundColor : `var(--ul-callout-${variant}-fill, ${palette.fill})`
   return (
-    <SlateElement {...props} as="aside" attributes={{ ...props.attributes, role: "note" }} style={{ margin: "0.5rem 0", padding: "0.75rem 1rem", borderLeft: `3px solid ${palette.accent}`, backgroundColor: background }}>
+    <SlateElement {...props} as="aside" attributes={{ ...props.attributes, role: "note" }} style={{ margin: "0.5rem 0", padding: "0.75rem 1rem", borderLeft: `3px solid var(--ul-callout-${variant}-accent, ${palette.accent})`, backgroundColor: background }}>
       <span aria-hidden="true" style={{ marginRight: 8 }}>{resolveCalloutEmoji(element.icon)}</span>
       {props.children}
     </SlateElement>
@@ -480,3 +481,14 @@ export const HeadlessCodeLinePlugin = /* @__PURE__ */ BaseCodeLinePlugin.withCom
 export const HeadlessCodeLinePluginDocx = /* @__PURE__ */ BaseCodeLinePlugin.withComponent(CodeLineElementDocx)
 export const HeadlessCodeSyntaxPlugin = /* @__PURE__ */ BaseCodeSyntaxPlugin.withComponent(CodeSyntaxLeafStatic)
 export const HeadlessListPlugin = /* @__PURE__ */ BaseListPlugin.configure({ render: { belowNodes: ListBelowNodeStatic } })
+
+/** Links print as real anchors; without this Plate renders an element that breaks the line. */
+export function LinkElementStatic(props: SlateElementProps) {
+  const url = typeof props.element.url === "string" ? props.element.url.trim() : ""
+  const href = /^(?:https?:|mailto:|#)/i.test(url) ? url : undefined
+  return (
+    <SlateElement {...props} as="a" attributes={{ ...props.attributes, ...(href ? { href } : {}) }}>
+      {props.children}
+    </SlateElement>
+  )
+}

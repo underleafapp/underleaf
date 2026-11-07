@@ -90,6 +90,7 @@ import {
   ToggleElementDocx,
   VideoElementStatic,
   VideoElementDocx,
+  LinkElementStatic,
 } from "./headless-static-elements"
 
 const lowlight = createLowlight(common)
@@ -140,7 +141,7 @@ export const HEADLESS_STATIC_EDITOR_KIT: readonly AnyPluginConfig[] = [
   HeadlessInlineEquationPlugin,
   HeadlessEquationPlugin,
   BaseDatePlugin.withComponent(DateElementStatic),
-  BaseLinkPlugin,
+  BaseLinkPlugin.withComponent(LinkElementStatic),
   pageBreakPlugin,
   mermaidPlugin,
   drawingPlugin,
