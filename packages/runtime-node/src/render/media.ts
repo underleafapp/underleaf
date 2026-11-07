@@ -30,6 +30,12 @@ export interface PrepareMediaOptions {
   fontFamily?: string
   mermaid: HeadlessMermaidRenderer
   context?: OperationContext
+  /**
+   * The print engine (PDF and PNG) draws charts as inline SVG itself and shows
+   * drawings, eraser masks included, as SVG. Set this for it so charts are not
+   * rasterized and drawings stay vector. DOCX and HTML exports leave it off.
+   */
+  vectorFigures?: boolean
 }
 
 const MAX_ASSET_COUNT = 100
@@ -231,10 +237,11 @@ async function compressImage(
   }
 }
 
-async function drawingAsset(nodeId: string, node: Record<string, unknown>): Promise<PreparedMediaAsset> {
+/** Eraser strokes are SVG masks; only exporters without full SVG support need them flattened to PNG. */
+async function drawingAsset(nodeId: string, node: Record<string, unknown>, vector: boolean): Promise<PreparedMediaAsset> {
   const strokes = Array.isArray(node.strokes) ? node.strokes : []
   const svg = renderDrawingSvg(strokes).svg
-  if (!hasEraseStrokes(strokes)) {
+  if (vector || !hasEraseStrokes(strokes)) {
     const bytes = new TextEncoder().encode(svg)
     return { nodeId, assetId: safeAssetId(nodeId, hashBytes(bytes)), extension: "svg", mimeType: "image/svg+xml", bytes }
   }
@@ -282,7 +289,7 @@ async function diagramAsset(
 
 /** Validate byte assets, then reproduce the editor's crop/compression/media preparation rules. */
 export async function prepareMediaAssets(options: PrepareMediaOptions): Promise<readonly PreparedMediaAsset[]> {
-  const { assets, context, content, mermaid, publishing, fontDirectory, fontFamily } = options
+  const { assets, context, content, mermaid, publishing, fontDirectory, fontFamily, vectorFigures = false } = options
   const normalizedAssets = await normalizeDocumentAssets(assets, context)
   validateDocumentAssets(normalizedAssets, content)
   const nodes = imageNodes(content)
@@ -324,11 +331,12 @@ export async function prepareMediaAssets(options: PrepareMediaOptions): Promise<
       continue
     }
     if (node.type === "drawing" && Array.isArray(node.strokes) && node.strokes.length > 0) {
-      const prepared = await drawingAsset(nodeId, node)
+      const prepared = await drawingAsset(nodeId, node, vectorFigures)
       byNodeId.set(nodeId, prepared)
       continue
     }
     if (node.type === "barchart") {
+      if (vectorFigures) continue
       if (!fontDirectory) throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The pinned font catalog is required to render charts.")
       const { renderChartPng } = await import("./chart")
       const bytes = await renderChartPng(node, fontDirectory, fontFamily, resolveTheme(publishing))

@@ -7,7 +7,7 @@ import type { Value } from "platejs"
  * rendering, every first reference becomes an inline `ul-footnote` node that
  * carries the definition's inline content, later references to the same
  * footnote become `ul-footnote-again` (the same number, no new note, as
- * Typst and LaTeX do), and definitions are dropped.
+ * LaTeX does), and definitions are dropped.
  *
  * Numbers follow the order of first reference. Subtrees with no footnote are
  * returned unchanged (same objects), so identity-keyed numbering such as

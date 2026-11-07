@@ -1,9 +1,10 @@
 import { BaseImagePlugin } from "@platejs/media"
 import { BaseTablePlugin } from "@platejs/table"
+import { BaseTogglePlugin } from "@platejs/toggle"
 import { BaseColumnItemPlugin, BaseColumnPlugin } from "@platejs/layout"
 import { createSlatePlugin, type AnyPluginConfig } from "platejs"
 import { HEADLESS_STATIC_EDITOR_KIT } from "../headless-editor-kit"
-import { HeadlessEquationPlugin, HeadlessInlineEquationPlugin } from "../headless-static-elements"
+import { HeadlessEquationPlugin, HeadlessInlineEquationPlugin, ToggleElementDocx } from "../headless-static-elements"
 import { htmlTableProperties } from "../html-node-properties"
 import {
   PrintChartElement,
@@ -28,6 +29,8 @@ const printOverrides: readonly AnyPluginConfig[] = [
   BaseColumnItemPlugin.withComponent(PrintColumnElement),
   HeadlessEquationPlugin.withComponent(PrintEquationElement),
   HeadlessInlineEquationPlugin.withComponent(PrintInlineEquationElement),
+  // Paper cannot be clicked open, so a toggle prints expanded: its title in bold, then its body.
+  BaseTogglePlugin.withComponent(ToggleElementDocx),
 ]
 
 function keyOf(plugin: AnyPluginConfig): string {

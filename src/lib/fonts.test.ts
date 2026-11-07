@@ -38,7 +38,7 @@ describe("font catalog integrity", () => {
     for (const fam of familySet) expect(idSet.has(fam), `family "${fam}" collides with an id`).toBe(false)
   })
 
-  it("serves ids and family names without quotes or backslashes (safe to embed in Typst strings)", () => {
+  it("serves ids and family names without quotes or backslashes (safe to embed in CSS strings)", () => {
     for (const f of FONT_CATALOG) {
       expect(f.id).toMatch(/^[a-z0-9-]+$/)
       expect(f.family).not.toMatch(/["\\]/)

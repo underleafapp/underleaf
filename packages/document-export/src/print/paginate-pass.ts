@@ -9,7 +9,7 @@
  * starts. Layout runs again with the numbers filled in until no slot
  * changes (two passes in practice).
  *
- * Page numbers follow Typst: the shown number is
+ * Page numbers: the shown number is
  * `physical - start + 1 + offset`, and pages before `start` show none. The
  * print stylesheet declares both on `:root` as `--ul-page-number-start`
  * (physical page that shows the first number) and `--ul-page-counter-start`

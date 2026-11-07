@@ -1,6 +1,7 @@
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { CALLOUT_VARIANTS } from "../callout-colors"
 import { resolveTheme, themeCssDeclarations, type ResolvedTheme } from "@underleaf/document-core/theme"
+import { printPageGeometry } from "../page-geometry"
 
 /**
  * The print design system: one stylesheet, driven by publishing settings,
@@ -13,30 +14,9 @@ import { resolveTheme, themeCssDeclarations, type ResolvedTheme } from "@underle
  * rhythm, nothing that only looks right on screen.
  */
 
-export const PAPER_SIZES_MM: Readonly<Record<string, readonly [number, number]>> = {
-  a4: [210, 297],
-  "us-letter": [215.9, 279.4],
-  legal: [215.9, 355.6],
-  a3: [297, 420],
-  a5: [148, 210],
-  b5: [176, 250],
-}
-
-const MARGINS_MM = { compact: 15, normal: 25, wide: 35 } as const
+export { PAPER_SIZES_MM, printPageGeometry, type PrintPageGeometry } from "../page-geometry"
 
 const MATH_FAMILY = "Latin Modern Math"
-
-export interface PrintPageGeometry {
-  widthMm: number
-  heightMm: number
-  marginMm: number
-}
-
-export function printPageGeometry(publishing: PublishingSettings): PrintPageGeometry {
-  const [widthMm, heightMm] = PAPER_SIZES_MM[publishing.paperSize ?? "a4"] ?? PAPER_SIZES_MM.a4
-  const marginMm = MARGINS_MM[publishing.margin ?? "normal"] ?? MARGINS_MM.normal
-  return { widthMm, heightMm, marginMm }
-}
 
 function cssString(value: string): string {
   return `"${value.replace(/[\\"]/g, "\\$&").replace(/[\u0000-\u001f\u007f]/g, " ")}"`
@@ -58,10 +38,10 @@ export function buildPrintCss(publishing: PublishingSettings, options: PrintCssO
   // Colors, fonts and spacing come only from the theme tokens (theme.ts); there is no raw CSS input.
   const theme = resolveTheme(publishing)
   const fontSize = positiveNumber(publishing.fontSize, 11, 72)
-  // Typst `leading` is the gap between lines; CSS line-height is the whole line box.
+  // lineSpacing is the gap between lines (as Typst's `leading` was); CSS line-height is the whole line box.
   const leading = 0.8 + positiveNumber(publishing.lineSpacing, 0.65, 4)
   const pageNumbers = publishing.pageNumbers !== false && publishing.footer !== false
-  // Typst semantics: the cover is not counted, so start and offset apply from the page after it.
+  // The cover is not counted, so start and offset apply from the page after it.
   const requestedStart = Number.isSafeInteger(publishing.pageNumberStart) && (publishing.pageNumberStart ?? 1) >= 1 ? publishing.pageNumberStart! : 1
   const pageNumberStart = requestedStart + (options.hasCover ? 1 : 0)
   const pageNumberOffset = Number.isSafeInteger(publishing.pageNumberOffset) ? publishing.pageNumberOffset! : 0
