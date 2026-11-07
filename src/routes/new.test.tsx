@@ -307,6 +307,7 @@ describe("/new route", () => {
 
     expect(await screen.findByRole("region", { name: "Editor panel" })).toBeInTheDocument()
     expect(screen.queryByRole("tab", { name: "AI Agent" })).not.toBeInTheDocument()
-    expect(screen.getByRole("tab", { name: "PDF Preview" })).toBeInTheDocument()
+    // Panels with a single view show no tab pills, so the preview shows up as its own panel.
+    expect(screen.getByRole("region", { name: "Preview panel" })).toBeInTheDocument()
   })
 })
