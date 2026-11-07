@@ -1,4 +1,15 @@
 /**
+ * How agents keep a document looking finished. Writes enforce the first rule
+ * (hand styling is dropped and reported); the rest are `design-*` lint
+ * warnings on the blocks a write touched, and `check` lists them all.
+ */
+export const DESIGN_RULES = Object.freeze([
+  "Design: you choose structure, the theme chooses the look. Do not hand-style text or blocks: color, backgroundColor, fontFamily, fontSize, lineSpacing, style/className, chart dataset colors and Mermaid themes are dropped from agent writes (design-style-dropped). To change the look, set publishing.theme (a preset id) or publishing.style tokens with setPublishing. Chart colors may use the tokens series-1 … series-6, accent and neutral.",
+  "Design: spacing comes from the theme. Blank paragraphs and repeated page breaks or rules are collapsed to one; never use them as spacers.",
+  "Design lint (warnings on the blocks you wrote): headings must not skip levels, be empty, run over 100 characters, carry hand-typed numbers when numbering is on, or stand with nothing under them; paragraphs over 1,500 characters, all caps or entirely bold; literal HTML or ::: markup in text (an error: it prints as-is); back-to-back callouts or callouts on over a quarter of blocks; charts over 6 series, pies over 7 slices, bar charts over 24 categories; tables over 8 columns; drawings over 4 colors. Fix them with the block's own edit, then move on.",
+] as const)
+
+/**
  * The curated block set agents should use for academic documents. Every
  * listed block has a fixed rendering and static checks, so an agent does
  * not need to inspect the PDF to trust it. Other node types still exist for
@@ -26,7 +37,8 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
     { type: "toc", use: "Table of contents." },
     { type: "pagebreak", use: "Explicit page break." },
   ],
-  avoid: ["callout", "toggle", "column_group", "video", "audio", "media_embed", "file", "date"],
+  /** Blocks that do not print (players and embeds); everything else is fair game for reports and proposals. */
+  avoid: ["video", "audio", "media_embed", "file"],
   guidance: [
     "Title, authors, abstract and keywords are not blocks: set `publishing.frontMatter` with setPublishing: `{ title, subtitle?, authors: [{ name, affiliations?: [0, 1], email?, orcid?, corresponding? }], affiliations: [\"…\"], abstract, keywords, date? }`. Author `affiliations` are ZERO-BASED indexes into `frontMatter.affiliations`; the PDF shows superscripts 1, 2, …. Do not also write the title as a heading.",
     "Page templates are presets (`apply_preset` / `presets apply`): `article` (one column, 11pt, no heading numbering), `conference` (two columns, 10pt, compact margins, numbered sections; front matter spans both columns) and `thesis` (12pt, wide margins, numbered headings, each h1 on a new page). Layout fields: `columns` 1|2, `chapterBreaks`. In two columns, wide equations, tables and code are reported as layout-overflow warnings.",
@@ -35,7 +47,8 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
     "Never write numbers for figures, tables, equations, sections or citations by hand; use ref and cite so numbering stays correct.",
     "Ref targets are node IDs. Only headings, equations, figures (img, mermaid, drawing, barchart), tables and numbered theorem-like blocks (not proofs) can be referenced.",
     "Every operation result lists broken refs, unknown citation keys, equations that will not convert and avoided blocks in diagnostics; `document_check` (MCP) / `underleaf check` (CLI) returns the same list without writing. Fix those before rendering.",
-    "After rendering, diagnostics with a layout-overflow-* code or severity error identify the block to fix; info diagnostics (such as academic-avoid) are guidance, and a list with no errors or warnings means the layout is sound.",
+    "After rendering, diagnostics with a layout-overflow-* code or severity error identify the block to fix; info diagnostics (such as block-avoid) are guidance, and a list with no errors or warnings means the layout is sound.",
+    "Design: you write structure, the theme sets the look. Hand styling (colors, fonts, sizes, line spacing, chart hex colors, Mermaid themes) and blank-paragraph spacers are dropped from agent writes; change the look with setPublishing theme/style. Fix design-* warnings on blocks you wrote. Full rules: underleaf://guide/academic, Design.",
   ],
 })
 
@@ -67,7 +80,7 @@ export const VISUAL_BLOCKS_GUIDE = Object.freeze({
   charts: [
     "Write ```chart {#fig-id} with a JSON object of chart fields. One renderer draws the editor preview, the PDF and DOCX, so what you write is what everyone sees.",
     "`chartType`: bar (default), horizontalBar, stackedBar, stackedHorizontalBar, line, area, scatter, pie, donut.",
-    "`labels` are the categories; each `datasets` entry is `{ label, data: [one number per label], color? }`. Pie and donut use the first dataset, one slice per label (`colors: [...]` per slice).",
+    "`labels` are the categories; each `datasets` entry is `{ label, data: [one number per label], color? }`. Pie and donut use the first dataset, one slice per label (`colors: [...]` per slice). Colors come from the theme; leave them out, or use a palette token (series-1 … series-6, accent, neutral). Hex and CSS colors are dropped.",
     "Scatter: give each dataset `points: [[x, y], ...]` (labels can be empty).",
     "Optional: `title`, `xAxisLabel`, `yAxisLabel`, `showValues`, `showLegend` (default on for 2+ series), `showGrid` (default on), `beginAtZero` (line/scatter), `barRadius` 0-20, `caption`, `width` (\"60%\" or pixels), `align` left|center|right.",
     "Change one field later with setElementProperties, e.g. `{ nodeId, properties: { chartType: \"line\" } }`.",
