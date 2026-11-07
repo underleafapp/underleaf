@@ -1,5 +1,6 @@
 import type { Value } from "platejs"
 import { DEFAULT_FONT_FAMILY, FONT_CATALOG, resolveFontFamily } from "@underleaf/document-export/fonts"
+import { themeFontFamilies } from "@underleaf/document-core/theme"
 import { renderPrintHtml, type PrintHtml } from "@underleaf/document-export/print"
 import type { PublishingSettings, VariableDefinition } from "@underleaf/document-core/schema"
 import { stripTransientEditorNodes } from "@/editor/document/document-persistence-utils"
@@ -47,7 +48,7 @@ function fontFamiliesIn(value: unknown, families: Set<string>): void {
 /** `@font-face` rules pointing at the bundled files, for the families the document uses. */
 export function printFontCss(value: unknown, publishing?: Partial<PublishingSettings>, origin = typeof location === "undefined" ? "" : location.origin): string {
   // Absolute URLs: Paged.js resolves stylesheet URLs against the frame's about:srcdoc address.
-  const families = new Set([resolveFontFamily(publishing?.fontFamily) ?? DEFAULT_FONT_FAMILY, "JetBrains Mono"])
+  const families = new Set([...themeFontFamilies(publishing), "JetBrains Mono"])
   fontFamiliesIn(value, families)
   const rules = [`@import url("${origin}/fonts/katex/katex.min.css");`, `@font-face{font-family:"Latin Modern Math";src:url("${origin}/fonts/latinmodern-math.otf")}`]
   for (const family of families) {
@@ -93,9 +94,9 @@ export function screenSheetCss(widthMm: number, marginMm: number): string {
 @media screen {
   html { background: #eeeef0; }
   body { margin: 0; padding: 14px; }
-  body:not(:has(.pagedjs_pages)) { box-sizing: border-box; width: ${widthMm}mm; min-height: 100vh; margin: 14px auto; padding: ${marginMm}mm; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  body:not(:has(.pagedjs_pages)) { box-sizing: border-box; width: ${widthMm}mm; min-height: 100vh; margin: 14px auto; padding: ${marginMm}mm; background: var(--ul-bg, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
   .pagedjs_pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-  .pagedjs_page { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
+  .pagedjs_page { background: var(--ul-bg, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
   [data-block-id] { cursor: pointer; }
 }`
 }
@@ -105,7 +106,7 @@ export const PAGED_DESK_CSS = `
 html { background: #eeeef0 !important; }
 body { margin: 0; padding: 14px 0; }
 .pagedjs_pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.pagedjs_page { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
+.pagedjs_page { background: var(--ul-bg, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
 [data-block-id] { cursor: pointer; }
 `
 

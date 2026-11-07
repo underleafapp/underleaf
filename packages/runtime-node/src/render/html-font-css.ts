@@ -7,6 +7,7 @@ import {
   resolveFontFamily,
   type FontFaceFiles,
 } from "@underleaf/document-export/fonts"
+import { themeFontFamilies } from "@underleaf/document-core/theme"
 import { RuntimeError } from "../errors"
 
 const DEFAULT_FILES: FontFaceFiles = {
@@ -17,7 +18,8 @@ const DEFAULT_FILES: FontFaceFiles = {
 }
 
 function collectFontFamilies(document: UnderleafDocument): Set<string> {
-  const families = new Set([resolveFontFamily(document.publishing.fontFamily) ?? DEFAULT_FONT_FAMILY])
+  // Body, heading and code faces of the document's theme.
+  const families = new Set(themeFontFamilies(document.publishing))
   const stack: unknown[] = [...document.content]
   while (stack.length > 0) {
     const value = stack.pop()

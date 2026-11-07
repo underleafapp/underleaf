@@ -16,6 +16,7 @@
     "./entry": "./src/entry.ts",
     "./code-language": "./src/code-language.ts",
     "./publishing-templates": "./src/publishing-templates.ts",
+    "./theme": "./src/theme.ts",
     "./authoring": "./src/authoring.ts",
     "./drawing-shapes": "./src/drawing-shapes.ts",
     "./bibtex": "./src/bibtex.ts",

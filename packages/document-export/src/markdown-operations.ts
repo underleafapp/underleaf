@@ -3,6 +3,7 @@ import { MARKDOWN_OPERATION_ARGUMENT_SCHEMAS, isMarkdownOperationName } from "@u
 import type { UnderleafParseContext, UnderleafParseResult } from "./underleaf-md-parse"
 import { collectElementIds, fingerprint, isRecord } from "./underleaf-md-shared"
 import { expandReplaceText, type BlockSerializer, type ReplaceTextArgs } from "./replace-text"
+import { applyStylePatch, styleIssues } from "@underleaf/document-core/theme"
 
 /**
  * Expands `insertMarkdown` / `replaceWithMarkdown` into native operations
@@ -48,8 +49,17 @@ function nativeFor(
     const merged = isRecord(patch.frontMatter) ? withoutEmpty({ ...(isRecord(current.frontMatter) ? current.frontMatter : {}), ...patch.frontMatter }) : undefined
     // New authors without a new affiliation list: drop affiliations nobody belongs to any more, or they still print.
     const frontMatter = merged && isRecord(patch.frontMatter) && "authors" in patch.frontMatter && !("affiliations" in patch.frontMatter) ? withoutUnusedAffiliations(merged) : merged
-    const publishing: Record<string, unknown> = { ...current, ...patch, ...(frontMatter ? { frontMatter } : {}) }
-    for (const [key, value] of Object.entries(patch)) if (value === null && key !== "headingNumbering") delete publishing[key]
+    // Theme and style tokens go through the theme rules: a theme switch starts from the preset, style merges token by token.
+    const { theme, style, ...rest } = patch
+    if (theme !== undefined || style !== undefined) {
+      const issues = styleIssues(theme === undefined ? current.theme : theme, style === undefined ? undefined : style)
+      if (issues.length > 0) return { ok: false, error: issues.map((issue) => issue.message).join(" ") }
+    }
+    const themed = theme !== undefined || style !== undefined
+      ? applyStylePatch(current, { ...(theme !== undefined ? { theme: theme as string | null } : {}), ...(style !== undefined ? { style: style as Record<string, unknown> | null } : {}) })
+      : current
+    const publishing: Record<string, unknown> = { ...themed, ...rest, ...(frontMatter ? { frontMatter } : {}) }
+    for (const [key, value] of Object.entries(rest)) if (value === null && key !== "headingNumbering") delete publishing[key]
     return { ok: true, operations: [{ name: "setPublishing", args: { publishing } }], diagnostics: [] }
   }
   if (operation.name === "replaceText") {
