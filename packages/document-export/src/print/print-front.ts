@@ -1,7 +1,7 @@
 import { frontMatterHasContent, type FrontMatter } from "@underleaf/document-core/front-matter"
 import { isNodeRecord } from "../node-utils"
 
-/** HTML for the cover page and the front matter title block, mirroring the Typst renderer. */
+/** HTML for the cover page and the front matter title block. */
 
 export interface CoverPageConfig {
   title?: string

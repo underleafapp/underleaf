@@ -101,7 +101,7 @@ function Runs({ runs }: { runs: readonly BibliographyRun[] }) {
 }
 
 /**
- * The reference list, as Typst's `#bibliography` printed it: only the first
+ * The reference list: only the first
  * bibliography block renders, only cited entries appear, and nothing prints
  * when nothing is cited. A "References" heading right before the block
  * replaces the block's own title.

@@ -1,35 +1,33 @@
-/** Paper sizes, margins and the usable content area, in millimetres. */
+/**
+ * Paper sizes, margins and the usable content area, in millimetres. The one
+ * table the print stylesheet, the editor pages and image downscaling share.
+ */
 export type PublishingMargin = "compact" | "normal" | "wide"
 
-const PAPER_SIZES: Record<string, { width: number; height: number }> = {
-  a4: { width: 210, height: 297 },
-  "us-letter": { width: 215.9, height: 279.4 },
-  legal: { width: 215.9, height: 355.6 },
-  a3: { width: 297, height: 420 },
-  a5: { width: 148, height: 210 },
-  b5: { width: 176, height: 250 },
+export const PAPER_SIZES_MM: Readonly<Record<string, readonly [width: number, height: number]>> = {
+  a4: [210, 297],
+  "us-letter": [215.9, 279.4],
+  legal: [215.9, 355.6],
+  a3: [297, 420],
+  a5: [148, 210],
+  b5: [176, 250],
 }
 
-const MARGIN_VALUES: Record<PublishingMargin, number> = { compact: 15, normal: 25, wide: 35 }
+export const MARGINS_MM: Readonly<Record<PublishingMargin, number>> = { compact: 15, normal: 25, wide: 35 }
 
-function parseCm(value: string | undefined, fallback = 25): number {
-  if (!value) return fallback
-  const number = Number.parseFloat(value.replace(",", ".").replace(/cm$/i, "").trim())
-  return Number.isFinite(number) && number >= 0 ? number * 10 : fallback
+export interface PrintPageGeometry {
+  widthMm: number
+  heightMm: number
+  marginMm: number
 }
 
-export function getContentArea(options?: {
-  paperSize?: string
-  margin?: PublishingMargin
-  customMargins?: { top?: string; bottom?: string; left?: string; right?: string }
-}): { width: number; height: number } {
-  const paper = PAPER_SIZES[options?.paperSize || "a4"] ?? PAPER_SIZES.a4
-  const margin = MARGIN_VALUES[options?.margin || "normal"] ?? MARGIN_VALUES.normal
-  if (options?.customMargins) {
-    return {
-      width: Math.max(0, paper.width - parseCm(options.customMargins.left, margin) - parseCm(options.customMargins.right, margin)),
-      height: Math.max(0, paper.height - parseCm(options.customMargins.top, margin) - parseCm(options.customMargins.bottom, margin)),
-    }
-  }
-  return { width: paper.width - 2 * margin, height: paper.height - 2 * margin }
+export function printPageGeometry(publishing?: { paperSize?: string; margin?: string }): PrintPageGeometry {
+  const [widthMm, heightMm] = PAPER_SIZES_MM[publishing?.paperSize ?? "a4"] ?? PAPER_SIZES_MM.a4!
+  const marginMm = MARGINS_MM[(publishing?.margin ?? "normal") as PublishingMargin] ?? MARGINS_MM.normal
+  return { widthMm, heightMm, marginMm }
+}
+
+export function getContentArea(publishing?: { paperSize?: string; margin?: string }): { width: number; height: number } {
+  const { widthMm, heightMm, marginMm } = printPageGeometry(publishing)
+  return { width: widthMm - 2 * marginMm, height: heightMm - 2 * marginMm }
 }
