@@ -19,6 +19,7 @@ import { RuntimeError, checkAbort } from "../errors"
 import { normalizeDocumentAssets } from "../assets/normalize"
 import { buildHtmlFontCss, buildPrintFontCss } from "./html-font-css"
 import { renderPrintHtml } from "@underleaf/document-export/print"
+import { renderEmailHtml, renderPublished } from "@underleaf/document-export/publish"
 import { printPageGeometry } from "@underleaf/document-export/print/print-css"
 import { renderPrintPdf } from "./print-pdf"
 import { HeadlessMermaidRenderer } from "./mermaid"
@@ -37,6 +38,9 @@ const MIME_BY_FORMAT = {
   pdf: PDF_MIME_TYPE,
   png: "image/png",
   html: "text/html;charset=utf-8",
+  web: "text/html;charset=utf-8",
+  slides: "text/html;charset=utf-8",
+  email: "text/html;charset=utf-8",
   markdown: "text/markdown;charset=utf-8",
   docx: DOCX_MIME_TYPE,
 } as const
@@ -180,6 +184,27 @@ async function printDocumentPdf(
     diagnostics: result.diagnostics,
     rendererVersion: `${EXPORT_ENGINE_VERSION}; ${PRINT_ENGINE_VERSION}; Chromium/${browser.version()}`,
   }
+}
+
+/** The same print HTML, wrapped for the web, a slide deck or an email body. */
+async function publishDocument(
+  kind: "web" | "slides" | "email",
+  document: UnderleafDocument,
+  assets: readonly PreparedMediaAsset[],
+  fontDirectory: string,
+  mermaid: HeadlessMermaidRenderer,
+  description: string | undefined,
+  context?: OperationContext,
+) {
+  const content = contentWithEmbeddedAssets(document.content, assets)
+  const printable = { title: document.title, content, publishing: document.publishing, variables: document.variables }
+  const options = { ...(description ? { description } : {}) }
+  if (kind === "email") {
+    const { prepareEmailBody } = await import("./email-body")
+    return renderEmailHtml(printable, { ...options, prepareBody: async (page) => prepareEmailBody(await mermaid.browser(context), page.html, await buildPrintFontCss(document, fontDirectory)) })
+  }
+  const fontCss = await buildPrintFontCss(document, fontDirectory)
+  return renderPublished(kind, printable, { ...options, fontCss })
 }
 
 async function generatePngArtifact(
@@ -349,6 +374,16 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
           mermaid,
           context,
         })
+        if (parsedOptions.format === "web" || parsedOptions.format === "slides" || parsedOptions.format === "email") {
+          await assertFontDirectory()
+          const published = await publishDocument(parsedOptions.format, document, mediaAssets, options.fontDirectory, mermaid, parsedOptions.options.description, context)
+          checkAbort(context?.signal)
+          return makeGeneratedArtifact(request, document, {
+            fileName: `${stem}${parsedOptions.format === "web" ? "" : `-${parsedOptions.format}`}.html`, mimeType: MIME_BY_FORMAT[parsedOptions.format], bytes: UTF8.encode(published.html),
+            diagnostics: published.notes.map((note) => ({ code: note.code, severity: "info" as const, message: note.message })),
+            rendererVersion: `${EXPORT_ENGINE_VERSION}; ${PRINT_ENGINE_VERSION}`, fontCatalogVersion: FONT_CATALOG_VERSION, templateVersion: PRINT_ENGINE_VERSION,
+          })
+        }
         if (parsedOptions.format === "pdf") {
           await assertFontDirectory()
           const pdf = await printDocumentPdf(document, mediaAssets, options.fontDirectory, mermaid, compilerTimeoutMs, context)

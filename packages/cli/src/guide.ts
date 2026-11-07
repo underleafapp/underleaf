@@ -280,7 +280,10 @@ there is none). Existing keys are kept; --on-conflict replace overwrites them.
   underleaf preview --target <t> --pages 1,2 --ppi 144 --out page.png
   underleaf export --target <t> --format docx --out report.docx
 
-Formats: pdf, png, html, markdown, docx ('underleaf formats list').
+  underleaf export --target <t> --format web --out report.html     # responsive page, themed, with outline
+  underleaf export --target <t> --format slides --out deck.html    # 16:9 deck, new slide at each h1/h2 or divider
+  underleaf export --target <t> --format email --out mail.html     # inline-styled, 600px, charts/math as images
+Formats: pdf, png, html, markdown, docx, web, slides, email ('underleaf formats list').
 Local files export every format offline with no limits. DOCX exports of cloud
 documents count toward your plan's weekly DOCX quota. --overwrite replaces an
 existing output file.
