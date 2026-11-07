@@ -4,8 +4,6 @@ import path from "node:path"
 
 const alias = [
   { find: "@", replacement: path.resolve(__dirname, "./src") },
-  // Same as vite.config.ts: pagedjs exports no dist/ subpaths, so point the print preview's bundle import at the file.
-  { find: /^pagedjs-browser-bundle(\?.*)?$/, replacement: `${path.resolve(__dirname, "./node_modules/pagedjs/dist/paged.min.js")}$1` },
 ]
 
 const pipelineFiles = [
