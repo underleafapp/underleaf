@@ -23,6 +23,17 @@ export const PUBLISHING_SCHEMA = z.object({
   pageNumberOffset: z.number().int().optional(),
   header: z.boolean().optional(),
   footer: z.boolean().optional(),
+  /** Running header text; `{title}` and `{section}` (the current h1) are replaced. Defaults to `{title}`. */
+  headerText: z.string().max(120).optional(),
+  /** Also show the current top-level section name at the right of the running header. */
+  headerSection: z.boolean().optional(),
+  /** Text at the left of the footer, e.g. "Confidential". */
+  footerText: z.string().max(120).optional(),
+  /** Diagonal watermark on every page, e.g. "DRAFT" or "CONFIDENTIAL" (up to 24 characters). */
+  watermark: z.string().max(24).optional(),
+  /** The cover page runs to the paper edge on a solid color (`coverBackground`, default near-black). */
+  coverFullBleed: z.boolean().optional(),
+  coverBackground: z.string().optional(),
   margin: z.enum(["compact", "normal", "wide"]).optional(),
   paperSize: z.string().optional(),
   fontFamily: z.string().optional(),

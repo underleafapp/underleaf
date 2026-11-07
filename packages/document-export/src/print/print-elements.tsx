@@ -229,3 +229,10 @@ export function PrintColumnElement(props: SlateElementProps) {
   const basis = typeof width === "string" && /^\d{1,3}(?:\.\d+)?%$/.test(width) ? width : undefined
   return <SlateElement {...props} style={basis ? { flex: `0 0 calc(${basis} - 0.75em)` } : undefined}>{props.children}</SlateElement>
 }
+
+/** Links print as real anchors so the PDF carries clickable link annotations (http, https and mailto only). */
+export function PrintLinkElement(props: SlateElementProps) {
+  const url = text((props.element as Record<string, unknown>).url)
+  const safe = /^(?:https?:\/\/|mailto:)/i.test(url) ? url : undefined
+  return <SlateElement {...props} as="a" attributes={{ ...props.attributes, ...(safe ? { href: safe } : {}) } as typeof props.attributes}>{props.children}</SlateElement>
+}

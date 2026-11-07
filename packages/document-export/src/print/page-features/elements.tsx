@@ -41,6 +41,7 @@ function headingComponent(tag: "h1" | "h2" | "h3" | "h4" | "h5" | "h6") {
     return (
       <SlateElement {...props} as={tag}>
         {number !== undefined ? <span className="ul-heading-number" contentEditable={false}>{number}</span> : null}
+        {number !== undefined ? " " : null}
         {props.children}
       </SlateElement>
     )
