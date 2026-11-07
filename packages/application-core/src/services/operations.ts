@@ -16,6 +16,7 @@ import { applyNativeDocumentOperations } from "@underleaf/document-core/operatio
 import { canonicalJson, documentRevision, digest } from "@underleaf/document-core/digest"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import { referenceIssues } from "@underleaf/document-core/references"
+import { AGENT_AUTHORING_OPERATIONS, enforceAgentDesignPolicy, type DesignDiagnostic } from "@underleaf/document-core/design-policy"
 import type { NativeDocumentState, NativeOperationDiagnostic } from "@underleaf/document-core/operations"
 import type {
   DocumentRepository,
@@ -201,6 +202,23 @@ async function documentDiagnostics(
   }))]
 }
 
+/** Actor sources that are agents (the CLI and MCP); the website and internal restores are people or the system. */
+const AGENT_ACTOR_SOURCES: ReadonlySet<string> = new Set(["cli", "mcp"])
+
+/**
+ * Design lint is about what this write touched: report `design-*` findings
+ * only for inserted or updated blocks (and document-level ones), so an agent
+ * is not charged for every old problem on every write. `check` lists them all.
+ */
+function writeDiagnostics(diagnostics: Diagnostic[], changes: ChangeSet): Diagnostic[] {
+  const touched = new Set([...changes.inserted, ...changes.updated])
+  return diagnostics.filter((diagnostic) => {
+    if (!diagnostic.code.startsWith("design-")) return true
+    const blockId = diagnostic.path?.[0]
+    return blockId === undefined ? true : touched.has(String(blockId))
+  })
+}
+
 function preparedSuccess(
   envelope: OperationEnvelope,
   applied: boolean,
@@ -371,6 +389,14 @@ export function createDocumentOperationService(options: DocumentOperationService
         details: failedIndex === undefined ? undefined : { operationIndex: failedIndex },
       })
     }
+    // Agents author structure, not styling: hand styling an agent write adds is
+    // dropped (and reported) so every agent doc stays on its theme.
+    let policyDiagnostics: DesignDiagnostic[] = []
+    if (AGENT_ACTOR_SOURCES.has(actorResult.data.source) && envelope.operations.some((operation) => AGENT_AUTHORING_OPERATIONS.has(operation.name))) {
+      const policed = enforceAgentDesignPolicy(before, staged.state)
+      staged.state = policed.state
+      policyDiagnostics = policed.diagnostics
+    }
     const applied = stateChanged(before, staged.state)
     const changes = deriveDocumentChanges(before, staged.state)
     let updatedAt = validatedDocument.data.updatedAt
@@ -383,7 +409,10 @@ export function createDocumentOperationService(options: DocumentOperationService
     }
     const candidate = UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...validatedDocument.data, ...staged.state, updatedAt })
     if (!candidate.success) return withRequest("DOCUMENT_INVALID", candidate.error.issues[0]?.message ?? "The edited document failed V2 validation.")
-    const diagnostics = await documentDiagnostics(candidate.data.content, candidate.data.publishing, options.checkDocument, [...expansionDiagnostics, ...staged.diagnostics])
+    const diagnostics = writeDiagnostics(
+      await documentDiagnostics(candidate.data.content, candidate.data.publishing, options.checkDocument, [...expansionDiagnostics, ...staged.diagnostics, ...policyDiagnostics]),
+      changes,
+    )
 
     let candidateRevision: string
     try {

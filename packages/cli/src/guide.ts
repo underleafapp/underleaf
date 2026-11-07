@@ -78,7 +78,15 @@ never prompt for reads.
 
 Then just ask your agent: "Write a two-page report in ~/Documents/report.underleaf
 with a bar chart of these numbers." Open the file with 'underleaf open' to
-watch the edits arrive.`,
+watch the edits arrive.
+
+Agents write structure, not styling. Colors, fonts, font sizes and line
+spacing an agent puts on text or blocks are dropped from its writes (a
+warning says so), as are hex chart colors and blank-paragraph spacers. The
+look comes from the document theme, which you and the agent set in publishing
+settings. Writes also warn the agent about skipped heading levels, walls of
+text, literal HTML and overloaded charts, and 'underleaf check' lists every
+design-* warning in a document. Styling you add yourself in the editor is kept.`,
   },
   {
     id: "open",

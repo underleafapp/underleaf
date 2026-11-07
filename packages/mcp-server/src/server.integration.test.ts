@@ -57,7 +57,7 @@ describe("Underleaf MCP server protocol integration", () => {
         content: [
           { id: "intro", type: "p", children: [{ text: "See " }, { type: "ref", target: "missing", children: [{ text: "" }] }] },
           { id: "bad-eq", type: "equation", texExpression: "\\foobar{x}", children: [{ text: "" }] },
-          { id: "note", type: "callout", children: [{ id: "note-p", type: "p", children: [{ text: "Aside" }] }] },
+          { id: "note", type: "file", name: "data.zip", children: [{ text: "" }] },
         ],
         publishing: {}, variables: [], createdAt: "2026-10-11T00:00:00.000Z", updatedAt: "2026-10-11T00:00:00.000Z",
       })
@@ -70,7 +70,7 @@ describe("Underleaf MCP server protocol integration", () => {
       expect(diagnostics.map((diagnostic) => [diagnostic.code, diagnostic.path])).toEqual([
         ["reference-unresolved", ["intro"]],
         ["equation-unconvertible", ["bad-eq"]],
-        ["academic-avoid", ["note"]],
+        ["block-avoid", ["note"]],
       ])
       const { readFile } = await import("node:fs/promises")
       expect(await readFile(file, "utf8")).toBe(raw)

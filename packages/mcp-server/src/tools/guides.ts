@@ -1,13 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
-import { ACADEMIC_AUTHORING_PROFILE, UNDERLEAF_MARKDOWN_GRAMMAR, VISUAL_BLOCKS_GUIDE } from "@underleaf/document-core/authoring"
+import { ACADEMIC_AUTHORING_PROFILE, DESIGN_RULES, UNDERLEAF_MARKDOWN_GRAMMAR, VISUAL_BLOCKS_GUIDE } from "@underleaf/document-core/authoring"
 import { DRAWING_SHAPE_EXAMPLE } from "@underleaf/document-core/drawing-shapes"
 
-/** Render the academic authoring profile as Markdown. Generated, so it can never drift from the code. */
+/** Render the authoring profile as Markdown. Generated, so it can never drift from the code. */
 export function academicGuide(): string {
   const { blocks, avoid, guidance } = ACADEMIC_AUTHORING_PROFILE
   return [
-    "# Academic authoring guide",
+    "# Authoring guide",
     "",
     "## Write Markdown first",
     "Read with `underleaf_read` action `document_read` and `format: \"compact\"`; write with `underleaf_apply` operations `insertMarkdown {markdown, afterId?}` and `replaceWithMarkdown {nodeIds, markdown}`. Example:",
@@ -24,14 +24,17 @@ export function academicGuide(): string {
     ...UNDERLEAF_MARKDOWN_GRAMMAR.map((line) => `- ${line}`),
     "",
     "## Blocks",
-    "Use these blocks for papers. Each has fixed rendering and static checks. Hand-built JSON (`insertNodes`) is for anything the Markdown cannot say.",
+    "Use these blocks for reports, proposals, papers and resumes. Each has fixed rendering and static checks. Hand-built JSON (`insertNodes`) is for anything the Markdown cannot say.",
     "",
     ...blocks.map((block) => `- \`${block.type}\`: ${block.use}`),
     "",
-    `Avoid in papers: ${avoid.map((type) => `\`${type}\``).join(", ")}.`,
+    `Avoid (they don't print): ${avoid.map((type) => `\`${type}\``).join(", ")}.`,
+    "",
+    "## Design",
+    ...DESIGN_RULES.map((line) => `- ${line.replace(/^Design( lint)?: /, "")}`),
     "",
     "## Rules",
-    ...guidance.map((line) => `- ${line}`),
+    ...guidance.filter((line) => !line.startsWith("Design:")).map((line) => `- ${line}`),
     "",
     "Inspect one node's exact properties with `underleaf_read` action `node_schema`.",
   ].join("\n")
@@ -122,7 +125,7 @@ export function operationsGuide(runtime: UnderleafAgentRuntime): string {
 
 export function registerGuideResources(server: McpServer, runtime: UnderleafAgentRuntime): void {
   server.registerResource("underleaf-guide-academic", "underleaf://guide/academic", {
-    description: "Academic authoring profile: recommended blocks, cross-reference and citation rules.",
+    description: "Authoring profile: recommended blocks, design rules (no hand styling), cross-reference and citation rules.",
     mimeType: "text/markdown",
   }, async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: academicGuide() }] }))
 

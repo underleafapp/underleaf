@@ -204,7 +204,7 @@ describe("Underleaf CLI subprocess integration", () => {
       const content = [
         { id: "intro", type: "p", children: [{ text: "See " }, { type: "ref", target: "missing", children: [{ text: "" }] }] },
         { id: "bad-eq", type: "equation", texExpression: "\\foobar{x} + 1", children: [{ text: "" }] },
-        { id: "note", type: "callout", children: [{ id: "note-p", type: "p", children: [{ text: "Aside" }] }] },
+        { id: "note", type: "file", name: "data.zip", children: [{ text: "" }] },
       ]
       await writeFile(documentPath, JSON.stringify({
         version: 2, schemaRevision: 2, id: "document-1", title: "Check", content, publishing: {}, variables: [],
@@ -220,7 +220,7 @@ describe("Underleaf CLI subprocess integration", () => {
       expect(report.diagnostics.map((diagnostic) => [diagnostic.code, diagnostic.path])).toEqual([
         ["reference-unresolved", ["intro"]],
         ["equation-unconvertible", ["bad-eq"]],
-        ["academic-avoid", ["note"]],
+        ["block-avoid", ["note"]],
       ])
       expect(await readFile(documentPath, "utf8")).toBe(before)
 
