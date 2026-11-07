@@ -84,7 +84,8 @@ export function PrintLivePreview({ editor, className, sidebarSurface = false, ac
           try {
             const [{ paginateFrame }, bundle] = await Promise.all([
               import("@underleaf/document-export/print/paginate-pass"),
-              import("pagedjs-browser-bundle?raw").then((module) => module.default),
+              // A relative path, not a bare specifier: Vite's dev dependency optimizer mangles bare `?raw` imports.
+              import("../../node_modules/pagedjs/dist/paged.min.js?raw").then((module) => module.default),
             ])
             await paginateFrame(frame, view.html, bundle)
             const desk = frame.contentDocument?.createElement("style")
