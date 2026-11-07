@@ -3,7 +3,7 @@ import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
 import type { Diagnostic } from "@underleaf/contracts/agent/results"
 import type { UnderleafDocument } from "@underleaf/document-core/schema"
 
-export type RenderFormat = "pdf" | "png" | "html" | "markdown" | "docx"
+export type RenderFormat = "pdf" | "png" | "html" | "markdown" | "docx" | "web" | "slides" | "email"
 
 export const DOCUMENT_ASSET_SCHEMA = z.object({
   nodeId: z.string().trim().min(1).max(500),

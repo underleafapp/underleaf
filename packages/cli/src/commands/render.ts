@@ -9,7 +9,7 @@ import type { CliCommandHandler } from "../context"
 import { CliInputError, flagBoolean, flagValue, numericFlag, requiredFlag } from "../arguments"
 import { parseDocumentTarget, readJsonInput, resolveCliOutputPath } from "../helpers"
 
-const RENDER_FORMAT_SCHEMA = z.enum(["pdf", "png", "html", "markdown", "docx"])
+const RENDER_FORMAT_SCHEMA = z.enum(["pdf", "png", "html", "markdown", "docx", "web", "slides", "email"])
 
 export const renderCommands: Readonly<Record<string, CliCommandHandler>> = {
   export: async ({ runtime, args, signal, io }) => startRender(runtime, args, signal, io.writeStderr.bind(io), "pdf"),
@@ -40,7 +40,7 @@ async function startRender(
   const target = parseDocumentTarget(args)
   const formatInput = flagValue(args, "format") ?? defaultFormat
   const format = RENDER_FORMAT_SCHEMA.safeParse(formatInput)
-  if (!format.success) throw new CliInputError("Format must be pdf, png, html, markdown, or docx.")
+  if (!format.success) throw new CliInputError("Format must be pdf, png, html, markdown, docx, web, slides, or email.")
   const optionsFile = flagValue(args, "options")
   const options = optionsFile ? await readJsonInput(optionsFile) : undefined
   if (options !== undefined && (!options || typeof options !== "object" || Array.isArray(options))) throw new CliInputError("Render options must be a JSON object.")
