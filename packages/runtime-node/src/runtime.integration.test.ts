@@ -63,11 +63,11 @@ it("starts text-only Typst without resolving configured fonts or Chromium", asyn
   }
   const start = vi.spyOn(DetachedJobRunner.prototype, "start").mockResolvedValue(queuedJob)
   const target = { kind: "local" as const, path: "document.underleaf" }
-  const queued = await runtime.render.start({ target, format: "typst" })
+  const queued = await runtime.render.start({ target, format: "markdown" })
   expect(queued.status).toBe("queued")
   expect(start).toHaveBeenCalledOnce()
   const jobRequest = start.mock.calls[0]?.[0]
-  expect(jobRequest).toMatchObject({ kind: "render", format: "typst", fontDirectory: path.join(root, "missing-fonts") })
+  expect(jobRequest).toMatchObject({ kind: "render", format: "markdown", fontDirectory: path.join(root, "missing-fonts") })
   expect(jobRequest?.chromiumExecutablePath).toBeUndefined()
 })
 
@@ -75,7 +75,7 @@ it("runs an attached render in this process and still records a durable job", as
   runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state") })
   const detached = vi.spyOn(DetachedJobRunner.prototype, "start")
   const target = { kind: "local" as const, path: "document.underleaf" }
-  const started = await runtime.render.start({ target, format: "typst" }, { attached: true })
+  const started = await runtime.render.start({ target, format: "markdown" }, { attached: true })
   const completed = await runtime.jobs.wait({ jobId: started.jobId, timeoutMs: 30_000 })
 
   expect(detached).not.toHaveBeenCalled()
@@ -89,7 +89,7 @@ it("keeps operation-ID renders on the detached worker even when attached", async
   runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state") })
   const queuedJob: JobStatusResult = { jobId: "replayable", status: "queued", diagnostics: [], artifacts: [], createdAt: "2026-10-11T00:00:00.000Z", updatedAt: "2026-10-11T00:00:00.000Z", canCancel: true }
   const detached = vi.spyOn(DetachedJobRunner.prototype, "start").mockResolvedValue(queuedJob)
-  await runtime.render.start({ target: { kind: "local", path: "document.underleaf" }, format: "typst", operationId: "replay-me" }, { attached: true })
+  await runtime.render.start({ target: { kind: "local", path: "document.underleaf" }, format: "markdown", operationId: "replay-me" }, { attached: true })
   expect(detached).toHaveBeenCalledOnce()
   expect(detached.mock.calls[0]?.[2]).toBe("replay-me")
 })
@@ -104,7 +104,7 @@ it("still resolves Chromium before queueing a render that contains a Mermaid dia
     stateDirectory: path.join(root, "state"),
     chromiumExecutablePath: path.join(root, "missing-chromium"),
   })
-  await expect(runtime.render.start({ target: { kind: "local", path: "document.underleaf" }, format: "typst" })).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" })
+  await expect(runtime.render.start({ target: { kind: "local", path: "document.underleaf" }, format: "pdf" })).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" })
   await expect(readdir(path.join(root, "state", "jobs"))).rejects.toMatchObject({ code: "ENOENT" })
 })
 

@@ -2,9 +2,9 @@ import { Suspense, useEffect, useRef, useState } from "react"
 import { createFileRoute } from "@tanstack/react-router"
 import {
   ArrowCounterClockwiseIcon,
-  DownloadSimpleIcon,
   MagnifyingGlassMinusIcon,
   MagnifyingGlassPlusIcon,
+  PrinterIcon,
   SpinnerGapIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react"
@@ -18,13 +18,9 @@ import { useAuth } from "@/lib/auth"
 import { logger } from "@/lib/client-logger"
 import { CompileError } from "@/lib/compile-errors"
 import type { Value } from "platejs"
-import { toast } from "sonner"
 
-const loadPdfViewer = () =>
-  import("@/components/pdf-viewer").then((m) => ({ default: m.PdfViewer }))
 const loadSignInDialog = () =>
   import("@/components/sign-in-dialog").then((m) => ({ default: m.SignInDialog }))
-const PdfViewer = lazyFeature(loadPdfViewer)
 const SignInDialog = lazyFeature(loadSignInDialog)
 
 const DEFAULT_PAGE_TITLE = "Underleaf · Beautiful Documents"
@@ -52,44 +48,32 @@ interface PreviewError {
 function formatError(err: unknown): PreviewError {
   if (err instanceof CompileError) {
     return {
-      heading: "Compilation failed",
-      message: err.kind === "validation" || err.kind === "typst"
+      heading: "Preview failed",
+      message: err.kind === "validation" || err.kind === "render"
         ? "Check the document content and try again."
-        : "The PDF could not be generated. Please try again.",
+        : "The preview could not be built. Please try again.",
     }
   }
   return { heading: "Failed to load preview", message: "The preview could not be opened. Please try again." }
 }
 
+/** Full-size print view of a saved document; Print saves the same PDF the CLI renders. */
 export function PreviewPage({ draftId }: { draftId?: string }) {
-  const [busy, setBusy] = useState<"loading" | "compiling" | null>("loading")
-  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  const [busy, setBusy] = useState<"loading" | "building" | null>("loading")
+  const [html, setHtml] = useState<string | null>(null)
   const [error, setError] = useState<PreviewError | null>(null)
   const [title, setTitle] = useState("")
   const [zoom, setZoom] = useState(1)
   const [retryKey, setRetryKey] = useState(0)
   const [signInOpen, setSignInOpen] = useState(false)
+  const frameRef = useRef<HTMLIFrameElement>(null)
 
   const { user } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
-  const statusLabel = busy === "compiling" ? "Compiling…" : "Loading…"
-
-  const urlRef = useRef<string | null>(null)
-  const pdfBytesRef = useRef<Uint8Array<ArrayBuffer> | null>(null)
+  const statusLabel = busy === "building" ? "Preparing preview…" : "Loading…"
 
   useEffect(() => {
-    // The dedicated worker owns Typst WASM. Warming it here avoids loading a
-    // second, unusable main-thread compiler instance.
-    void import("@/editor/export/typst/worker-client").then(({ warmTypstWorker }) => warmTypstWorker()).catch(() => undefined)
-  }, [])
-
-  useEffect(() => {
-    setPdfUrl(null)
-    pdfBytesRef.current = null
-    if (urlRef.current) {
-      URL.revokeObjectURL(urlRef.current)
-      urlRef.current = null
-    }
+    setHtml(null)
     setTitle("")
     document.title = DEFAULT_PAGE_TITLE
     if (!draftId) {
@@ -108,57 +92,48 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
     ;(async () => {
       try {
-        const [{ loadDocumentV2 }, { compilePlateToPdf }] = await Promise.all([
+        const [{ loadDocumentV2 }, { buildPrintView }] = await Promise.all([
           import("@/editor/document/storage"),
-          import("@/editor/export/typst/compile"),
+          import("@/editor/export/print/print-view"),
         ])
         const v2Result = await loadDocumentV2(draftId, { signal: controller.signal })
         if (cancelled || controller.signal.aborted) return
 
-        let pdfBytes: Uint8Array<ArrayBuffer>
-        let safeTitle: string
-
-        if (v2Result.ok) {
-          setBusy("compiling")
-          const res = await compilePlateToPdf(v2Result.document.content as Value, {
-            publishing: v2Result.document.publishing,
-            variables: v2Result.document.variables,
-          }, controller.signal)
-          if (cancelled) return
-          pdfBytes = res.pdf
-          safeTitle = v2Result.document.title || "Untitled Document"
-        } else if (v2Result.reason === "legacy-format") {
+        if (!v2Result.ok) {
           setBusy(null)
-          setError({
-            heading: "Legacy document format",
-            message: "This document uses an unsupported legacy format. Underleaf does not migrate old documents.",
-          })
-          return
-        } else if (v2Result.reason === "not-found") {
-          setBusy(null)
-          setError({
-            heading: "Document not found",
-            message: "The document may have been deleted, or you may not have access to it.",
-          })
-          return
-        } else {
+          if (v2Result.reason === "legacy-format") {
+            setError({
+              heading: "Legacy document format",
+              message: "This document uses an unsupported legacy format. Underleaf does not migrate old documents.",
+            })
+            return
+          }
+          if (v2Result.reason === "not-found") {
+            setError({
+              heading: "Document not found",
+              message: "The document may have been deleted, or you may not have access to it.",
+            })
+            return
+          }
           throw new Error("Failed to load document")
         }
 
-        const blob = new Blob([pdfBytes], { type: "application/pdf" })
-        const url = URL.createObjectURL(blob)
-        urlRef.current = url
-        pdfBytesRef.current = pdfBytes
+        setBusy("building")
+        const safeTitle = v2Result.document.title || "Untitled Document"
+        const view = await buildPrintView(v2Result.document.content as Value, {
+          title: safeTitle,
+          publishing: v2Result.document.publishing,
+          variables: v2Result.document.variables,
+        }, controller.signal)
+        if (cancelled) return
         document.title = `${safeTitle} · Preview`
         setTitle(safeTitle)
-        setPdfUrl(url)
+        setHtml(view.html)
         setBusy(null)
       } catch (err) {
-        if (cancelled) return
-        if (err instanceof CompileError) {
-          void import("@/lib/report-compile").then(({ reportCompileError }) => reportCompileError(err))
-        } else {
-          logger.error("[preview] failed to load or compile draft", { error: err instanceof Error ? err.message : String(err) })
+        if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return
+        logger.error("[preview] failed to load or build draft", { error: err instanceof Error ? err.message : String(err) })
+        if (!(err instanceof CompileError)) {
           void import("@/lib/sentry").then(({ captureSentryException }) => captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "preview" }))
         }
         setBusy(null)
@@ -169,10 +144,6 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
     return () => {
       cancelled = true
       controller.abort()
-      if (urlRef.current) {
-        URL.revokeObjectURL(urlRef.current)
-        urlRef.current = null
-      }
     }
   }, [draftId, retryKey])
 
@@ -182,22 +153,21 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
     }
   }, [])
 
-  const handleDownload = () => {
+  useEffect(() => {
+    const doc = frameRef.current?.contentDocument
+    if (doc) doc.documentElement.style.zoom = String(zoom)
+  }, [zoom, html])
+
+  const handlePrint = () => {
     if (userPlan === "anonymous") {
       void import("@/lib/analytics").then(({ Analytics }) => Analytics.downloadSignInRequired())
       setSignInOpen(true)
       return
     }
-    if (!pdfBytesRef.current) return
-    const blob = new Blob([pdfBytesRef.current], { type: "application/pdf" })
-    void import("@/lib/file-download")
-      .then(({ downloadBlob }) => {
-        downloadBlob(blob, `${title.replace(/\s+/g, "_") || "document"}.pdf`)
-        void import("@/lib/analytics")
-          .then(({ Analytics }) => Analytics.previewFullSizeDownloaded())
-          .catch(() => undefined)
-      })
-      .catch(() => toast.error("Could not download the PDF. Please try again."))
+    frameRef.current?.contentWindow?.print()
+    void import("@/lib/analytics")
+      .then(({ Analytics }) => Analytics.previewFullSizeDownloaded())
+      .catch(() => undefined)
   }
 
   const zoomIn = () => {
@@ -210,7 +180,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
   const zoomReset = () => setZoom(1)
 
-  const recompile = () => setRetryKey((k) => k + 1)
+  const rebuild = () => setRetryKey((k) => k + 1)
 
   return (
     <div className="flex flex-col h-dvh bg-background">
@@ -224,7 +194,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
             variant="ghost"
             size="icon-sm"
             onClick={zoomOut}
-            disabled={!pdfUrl || zoom <= ZOOM_STEPS[0]}
+            disabled={!html || zoom <= ZOOM_STEPS[0]}
             title="Zoom out"
             aria-label="Zoom out"
           >
@@ -234,7 +204,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
             variant="ghost"
             size="sm"
             onClick={zoomReset}
-            disabled={!pdfUrl}
+            disabled={!html}
             className="min-w-[44px] px-1.5 text-[11px] font-medium"
             title="Reset zoom"
           >
@@ -244,7 +214,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
             variant="ghost"
             size="icon-sm"
             onClick={zoomIn}
-            disabled={!pdfUrl || zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+            disabled={!html || zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
             title="Zoom in"
             aria-label="Zoom in"
           >
@@ -255,27 +225,27 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
         <Button
           variant="ghost"
           size="sm"
-          onClick={recompile}
-          disabled={!pdfUrl || busy !== null}
+          onClick={rebuild}
+          disabled={!html || busy !== null}
           className="gap-1 shrink-0"
-          title="Recompile preview"
+          title="Rebuild preview"
         >
-          {busy === "compiling" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <ArrowCounterClockwiseIcon className="size-3.5" />}
-          {busy === "compiling" ? "Compiling…" : "Recompile"}
+          {busy === "building" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <ArrowCounterClockwiseIcon className="size-3.5" />}
+          {busy === "building" ? "Preparing…" : "Refresh"}
         </Button>
         <Button
           variant="ghost"
           size="sm"
-          onClick={handleDownload}
+          onClick={handlePrint}
           onMouseEnter={() => {
             if (userPlan === "anonymous") prefetchFeature(loadSignInDialog)
           }}
-          disabled={!pdfUrl}
+          disabled={!html}
           className="gap-1 shrink-0"
-          title="Download PDF"
+          title="Print or save as PDF"
         >
-          <DownloadSimpleIcon className="size-3.5" />
-          Download
+          <PrinterIcon className="size-3.5" />
+          Save PDF
         </Button>
       </header>
 
@@ -302,16 +272,25 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
               </div>
             </div>
           </div>
-        ) : pdfUrl ? (
-          <Suspense fallback={<FeatureLoading className="h-full" label="Loading PDF preview…" />}>
-            <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} />
-          </Suspense>
+        ) : html ? (
+          <iframe
+            ref={frameRef}
+            title="Print preview"
+            srcDoc={html}
+            onLoad={() => {
+              const doc = frameRef.current?.contentDocument
+              if (doc) doc.documentElement.style.zoom = String(zoom)
+            }}
+            // Document content is static markup; it gets no scripts, only same-origin access for zoom and print.
+            sandbox="allow-same-origin allow-modals"
+            className="size-full border-0 bg-transparent"
+          />
         ) : (
           <div
             className="h-full flex flex-col items-center justify-center gap-3 text-muted-foreground"
             role="status"
             aria-busy="true"
-            aria-label={busy === "compiling" ? "Compiling preview" : "Loading document"}
+            aria-label={busy === "building" ? "Preparing preview" : "Loading document"}
           >
             <SpinnerGapIcon className="size-8 animate-spin" />
             <p className="text-sm">{statusLabel}</p>
@@ -325,7 +304,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
             open={signInOpen}
             onOpenChange={setSignInOpen}
             title="Sign in to download"
-            description="Sign in to download the PDF."
+            description="Sign in to save the PDF."
           />
         </Suspense>
       )}

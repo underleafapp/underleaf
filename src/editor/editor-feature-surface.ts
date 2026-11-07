@@ -8,7 +8,7 @@ import {
 } from "./editor-feature-descriptors"
 import { getEditorFeatureManifest } from "./editor-feature-registry"
 
-const EMPTY_SERIALIZERS = { markdown: false, html: false, docx: false, typst: false } as const
+const EMPTY_SERIALIZERS = { markdown: false, html: false, docx: false, print: false } as const
 const EMPTY_CAPABILITIES = { editing: false, staticRendering: false, exportSerialization: false } as const
 
 type EditorSurface = "interactive" | "static"

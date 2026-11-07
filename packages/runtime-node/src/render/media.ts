@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import type { DocumentAsset, OperationContext } from "@underleaf/application-core/render"
 import { getTargetWidth, qualityFromLevel } from "@underleaf/document-export/image-settings"
 import { hasEraseStrokes, renderDrawingSvg } from "@underleaf/document-export/drawing"
-import { getContentArea } from "@underleaf/document-export/typst/settings"
+import { getContentArea } from "@underleaf/document-export/page-geometry"
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { RuntimeError } from "../errors"
 import { normalizeDocumentAssets, normalizeImageBytes } from "../assets/normalize"
@@ -117,7 +117,7 @@ export function validateDocumentAssets(
 
 function extensionForMimeType(mimeType: string): string {
   const extension = MIME_EXTENSIONS[mimeType.toLowerCase()]
-  if (!extension) throw new RuntimeError("CAPABILITY_UNAVAILABLE", `Images with MIME type ${mimeType} cannot be rendered by the pinned Typst compiler.`)
+  if (!extension) throw new RuntimeError("CAPABILITY_UNAVAILABLE", `Images with MIME type ${mimeType} cannot be rendered.`)
   return extension
 }
 

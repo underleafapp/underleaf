@@ -23,7 +23,6 @@ export async function runStandalone(assets: StandaloneAssets): Promise<void> {
         return
     }
   }
-  if (role === "compiler-worker") { await import("@underleaf/runtime-node/render/compiler-worker"); return }
   if (role === "job-worker") { await import("@underleaf/runtime-node/jobs/job-worker"); return }
   if (role === "playwright-install" || role === "playwright-download") {
     const { runPlaywrightRole } = await import("@underleaf/runtime-node/render/playwright-roles")

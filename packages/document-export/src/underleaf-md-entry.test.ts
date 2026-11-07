@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { canonicalBlock } from "./underleaf-md-compare"
 import { underleafMarkdown as codec } from "./headless-underleaf-markdown"
-import { renderEntry, entryRichText } from "./typst/render-entry"
-import type { TElement, TypstRenderContext } from "./typst/types"
 
 type Node = Record<string, unknown>
 
@@ -16,7 +14,6 @@ const contact: Node = {
 }
 const problem: Node = { id: "q1", type: "entry", kind: "problem", question: "Show $x^2 \\ge 0$.", solution: "Trivial.", children: [{ text: "" }] }
 
-const render = (node: Node) => renderEntry(node as unknown as TElement, {} as TypstRenderContext)
 
 describe("entry (record block) fences", () => {
   it("round-trips every kind through an ```entry fence", () => {
@@ -37,27 +34,5 @@ describe("entry (record block) fences", () => {
     const parsed = codec.parse('```entry {#bad}\n{"kind": "spaceship"}\n```')
     expect(parsed.content[0]).toMatchObject({ type: "code_block" })
     expect(parsed.diagnostics[0]).toMatchObject({ code: "markdown-fence-invalid" })
-  })
-})
-
-describe("entry Typst rendering", () => {
-  it("escapes field text and shows the date range", () => {
-    const typst = render(experience)
-    expect(typst).toContain("*Engineer*")
-    expect(typst).toContain("2024 – Present")
-    expect(typst).toContain("\\#fast")
-  })
-
-  it("links contact details with string URLs", () => {
-    const typst = render(contact)
-    expect(typst).toContain('#link("https://github.com/jane")[GitHub]')
-    expect(typst).toContain('#link("mailto:jane@example.com")')
-  })
-
-  it("numbers problems and converts inline math", () => {
-    const typst = render(problem)
-    expect(typst).toContain("ul-problem.step()")
-    expect(typst).toMatch(/\$x\^2 .*0\$/)
-    expect(entryRichText("costs \\$5")).toBe("costs \\$5")
   })
 })

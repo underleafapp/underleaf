@@ -38,7 +38,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { fontStyle } from '@/components/font-family-picker';
 import { VariantPicker } from '@/components/variant-picker';
-import { buildDocumentArtifact, compilePlateToPdf } from '@/editor/export/typst/compile';
+import { buildPrintView, printDocument } from '@/editor/export/print/print-view';
 import { plateToMarkdown } from '@/editor/export/markdown';
 import { plateToHtml } from '@/editor/export/html';
 import { createExportJob } from '@/editor/export/export-job';
@@ -50,7 +50,7 @@ import { Analytics, trackEvent } from '@/lib/analytics';
 import { copyText } from '@/lib/clipboard';
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
-import { PdfViewer } from '@/components/pdf-viewer';
+import { PrintFrame } from '@/components/print-frame';
 import { hasUploadingImages, useUploadStore } from '@/lib/upload-store';
 import { AdditionalFormatOption, FormatOption } from '@/features/exports/export-format-options';
 import { useExportPublishing, type CoverPageForm } from './export-publishing';
@@ -62,11 +62,11 @@ export interface ExportDialogProps {
   onOpenDocumentSettings?: () => void;
 }
 
-export type ExportFormat = 'pdf' | 'docx' | 'markdown' | 'html' | 'typst' | 'underleaf';
+export type ExportFormat = 'pdf' | 'docx' | 'markdown' | 'html' | 'underleaf';
 
 export const EXPORT_FORMATS = {
   primary: ['pdf', 'docx'] as const,
-  additional: ['markdown', 'html', 'typst', 'underleaf'] as const,
+  additional: ['markdown', 'html', 'underleaf'] as const,
 } satisfies { primary: readonly ExportFormat[]; additional: readonly ExportFormat[] };
 
 export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSettings }: ExportDialogProps) {
@@ -91,15 +91,12 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
 
   // PDF Preview State
-  const [pdfBytes, setPdfBytes] = React.useState<Uint8Array | null>(null);
-  const [pdfUrl, setPdfUrl] = React.useState<string | null>(null);
-  const [pageCount, setPageCount] = React.useState(1);
+  const [printHtml, setPrintHtml] = React.useState<string | null>(null);
   const [previewState, setPreviewState] = React.useState<'idle' | 'compiling' | 'ready' | 'error'>('idle');
   const [errorText, setErrorText] = React.useState<string | null>(null);
   const [retryNonce, setRetryNonce] = React.useState(0);
 
   // Text Formats State
-  const [typstText, setTypstText] = React.useState('');
   const [markdownText, setMarkdownText] = React.useState('');
   const [htmlText, setHtmlText] = React.useState('');
   const [sourceState, setSourceState] = React.useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -115,15 +112,9 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     const controller = new AbortController();
     setPreviewState('compiling');
     setErrorText(null);
-    setPdfBytes(null);
-    setPdfUrl((previous) => {
-      if (previous) URL.revokeObjectURL(previous);
-      return null;
-    });
-
     const timer = window.setTimeout(() => {
       const editorValue = stripTransientEditorNodes(editor.children) as Value;
-      compilePlateToPdf(
+      buildPrintView(
         editorValue,
         {
           title,
@@ -132,21 +123,15 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
         },
         controller.signal
       )
-        .then((result) => {
+        .then((view) => {
           if (cancelled) return;
-          setPdfBytes(result.pdf);
-          const blob = new Blob([new Uint8Array(result.pdf)], { type: 'application/pdf' });
-          const nextUrl = URL.createObjectURL(blob);
-          setPdfUrl((prev) => {
-            if (prev) URL.revokeObjectURL(prev);
-            return nextUrl;
-          });
+          setPrintHtml(view.html);
           setPreviewState('ready');
         })
         .catch((err: unknown) => {
           if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
-          setPdfBytes(null);
-          setErrorText(err instanceof CompileError && (err.kind === 'typst' || err.kind === 'validation')
+          setPrintHtml(null);
+          setErrorText(err instanceof CompileError && (err.kind === 'render' || err.kind === 'validation')
             ? 'Check the document content and try again.'
             : 'The PDF could not be generated. Please try again.');
           setPreviewState('error');
@@ -160,37 +145,14 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     };
   }, [open, format, retryNonce, title, publishing, variables, editor, isUploadingImages]);
 
-  // Clean up PDF blob URL
-  React.useEffect(() => {
-    return () => {
-      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-    };
-  }, [pdfUrl]);
-
   // Generate text formats when their tabs open
   React.useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
     let cancelled = false;
-    if (format !== 'typst' && format !== 'markdown' && format !== 'html') return;
+    if (format !== 'markdown' && format !== 'html') return;
     setSourceState('loading');
-    if (format === 'typst') {
-      setTypstText('');
-      void buildDocumentArtifact(stripTransientEditorNodes(editor.children) as Value, {
-          title,
-          publishing,
-          variables,
-        }, controller.signal)
-        .then((artifact) => {
-          if (!cancelled) {
-            setTypstText(artifact.source);
-            setSourceState('ready');
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setSourceState('error');
-        });
-    } else if (format === 'markdown') {
+    if (format === 'markdown') {
       setMarkdownText('');
       try {
         const md = plateToMarkdown(stripTransientEditorNodes(editor.children) as Value, { variables });
@@ -235,15 +197,14 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
 
   // Export actions
   const handleDownloadPdf = async () => {
-    if (!pdfBytes) return;
+    if (!printHtml) return;
     try {
-      const job = await createExportJob({ format: 'pdf', title, pdfBytes });
-      downloadBlob(job.blob, job.filename);
+      // The browser's print dialog saves the same PDF the CLI renders.
+      await printDocument(stripTransientEditorNodes(editor.children) as Value, { title, publishing, variables });
       Analytics.exportPdf();
-      toast.success('Downloaded PDF');
       onOpenChange(false);
     } catch (error) {
-      toast.error('Failed to export PDF. Please try again.');
+      toast.error('Failed to open the print dialog. Please try again.');
     }
   };
 
@@ -264,18 +225,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       toast.error('Failed to export Word document');
     } finally {
       setIsExportingDocx(false);
-    }
-  };
-
-  const handleDownloadTypst = async () => {
-    try {
-      const job = await createExportJob({ format: 'typst', title, typstText });
-      downloadBlob(job.blob, job.filename);
-      trackEvent('export_typst');
-      toast.success('Downloaded Typst source file');
-      onOpenChange(false);
-    } catch (error) {
-      toast.error('Failed to export Typst. Please try again.');
     }
   };
 
@@ -330,28 +279,26 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const handleExport = () => {
     if (format === 'pdf') void handleDownloadPdf();
     if (format === 'docx') void handleDownloadDocx();
-    if (format === 'typst') void handleDownloadTypst();
     if (format === 'markdown') void handleDownloadMarkdown();
     if (format === 'html') void handleDownloadHtml();
     if (format === 'underleaf') void handleDownloadUnderleaf();
   };
 
   const exportLabel = {
-    pdf: 'Export PDF',
+    pdf: 'Print or save PDF',
     docx: 'Export Word',
-    typst: 'Download Typst',
     markdown: 'Download Markdown',
     html: 'Download HTML',
     underleaf: 'Download backup',
   }[format];
 
-  const exportDisabled = (format === 'pdf' && (previewState !== 'ready' || !pdfBytes || isUploadingImages))
-    || ((format === 'typst' || format === 'markdown' || format === 'html') && sourceState !== 'ready')
+  const exportDisabled = (format === 'pdf' && (previewState !== 'ready' || !printHtml || isUploadingImages))
+    || ((format === 'markdown' || format === 'html') && sourceState !== 'ready')
     || isExportingDocx;
 
   const setSelectedFormat = (nextFormat: ExportFormat) => {
     setFormat(nextFormat);
-    if (nextFormat === 'typst' || nextFormat === 'markdown' || nextFormat === 'html') setSourceState('loading');
+    if (nextFormat === 'markdown' || nextFormat === 'html') setSourceState('loading');
     setPreviewExpanded(false);
     setCoverSettingsOpen(false);
     setMoreFormatsOpen(false);
@@ -419,7 +366,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                     <div className="flex flex-col">
                       <AdditionalFormatOption format="markdown" selected={format === 'markdown'} onSelect={() => setSelectedFormat('markdown')} icon={<FileTextIcon />} title="Markdown" description="Portable plain text" />
                       <AdditionalFormatOption format="html" selected={format === 'html'} onSelect={() => setSelectedFormat('html')} icon={<FileHtmlIcon />} title="HTML" description="Structured web markup" />
-                      <AdditionalFormatOption format="typst" selected={format === 'typst'} onSelect={() => setSelectedFormat('typst')} icon={<FileCodeIcon />} title="Typst" description="Native source code" />
                       <AdditionalFormatOption format="underleaf" selected={format === 'underleaf'} onSelect={() => setSelectedFormat('underleaf')} icon={<FileCodeIcon />} title="Underleaf document backup" description="Complete lossless copy" />
                     </div>
                   </PopoverContent>
@@ -459,15 +405,14 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                       <div className="mb-2 flex items-center justify-between">
                         <div>
                           <p className="text-xs font-medium">PDF preview</p>
-                          <p className="text-[11px] text-muted-foreground">{pageCount} {pageCount === 1 ? 'page' : 'pages'}</p>
                         </div>
                         <Button variant="outline" size="xs" onClick={() => setPreviewExpanded(true)}>
                           Preview <CaretRightIcon data-icon="inline-end" />
                         </Button>
                       </div>
                       <div className="relative mx-auto h-36 max-w-[11rem] overflow-hidden rounded-md border bg-background shadow-sm">
-                        {pdfUrl ? (
-                          <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={0.45} enablePinchToResize={false} renderTextLayer={false} renderAnnotationLayer={false} onPageCountChange={(count) => setPageCount(Math.max(1, count))} />
+                        {printHtml ? (
+                          <PrintFrame html={printHtml} zoom={0.22} />
                         ) : (
                           <div className="flex h-full items-center justify-center text-muted-foreground"><SpinnerGapIcon className="size-4 animate-spin" /></div>
                         )}
@@ -611,7 +556,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                   <div>
                     <p className="text-xs font-medium">Preview</p>
                     <p className="text-[11px] text-muted-foreground">
-                      {pageCount} {pageCount === 1 ? 'page' : 'pages'} · {publishing.paperSize?.toUpperCase() || 'A4'}
+                      {publishing.paperSize?.toUpperCase() || 'A4'}
                     </p>
                   </div>
                   <Button variant="ghost" size="xs" onClick={() => setRetryNonce((n) => n + 1)}>
@@ -628,17 +573,9 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                       {errorText && <p className="max-w-xs break-words font-mono text-[11px] text-muted-foreground line-clamp-6">{errorText}</p>}
                       <Button variant="outline" size="sm" onClick={() => setRetryNonce((n) => n + 1)}>Try again</Button>
                     </div>
-                  ) : pdfUrl ? (
+                  ) : printHtml ? (
                     <div className="h-full min-h-[340px] w-full max-w-[360px]">
-                      <PdfViewer
-                        key={pdfUrl}
-                        pdfUrl={pdfUrl}
-                        scale={0.85}
-                        enablePinchToResize={false}
-                        renderTextLayer={false}
-                        renderAnnotationLayer={false}
-                        onPageCountChange={(count) => setPageCount(Math.max(1, count))}
-                      />
+                      <PrintFrame html={printHtml} zoom={0.45} />
                     </div>
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-muted-foreground">
@@ -703,29 +640,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                   </div>
               </section>
             </div>
-          </div>
-          )}
-
-          {format === 'typst' && (
-          <div className="flex min-h-0 flex-col gap-3 p-4 sm:p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Typst Source</p>
-                  <p className="text-xs text-muted-foreground">Native Typst source code for local compilation and CLI workflows.</p>
-                </div>
-                <Button variant="outline" size="xs" disabled={sourceState !== 'ready'} onClick={() => copyToClipboard(typstText, 'Typst')}>
-                  {copiedFormat === 'Typst' ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
-                  {copiedFormat === 'Typst' ? 'Copied' : 'Copy'}
-                </Button>
-              </div>
-
-              <textarea
-                readOnly
-                aria-label="Typst source output"
-                value={typstText}
-                className="min-h-0 flex-1 resize-none rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-              />
-              {sourceState === 'error' && <p role="alert" className="text-xs text-destructive">Could not generate Typst source.</p>}
           </div>
           )}
 
@@ -806,7 +720,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
           <div className="ml-auto flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button size="sm" onClick={handleExport} disabled={exportDisabled}>
-              {isExportingDocx || (format === 'pdf' && previewState === 'compiling' && !pdfBytes)
+              {isExportingDocx || (format === 'pdf' && previewState === 'compiling' && !printHtml)
                 ? <SpinnerGapIcon className="animate-spin" data-icon="inline-start" />
                 : <DownloadSimpleIcon data-icon="inline-start" />}
               {exportLabel}

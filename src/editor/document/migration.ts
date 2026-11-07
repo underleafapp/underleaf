@@ -27,7 +27,7 @@ function label(text: string): RecordNode {
 
 /**
  * Upgrade a legacy Plate node into the canonical V2 vocabulary. This is used
- * only at a persistence boundary; the editor and Typst serializer never need
+ * only at a persistence boundary; the editor and print renderer never need
  * to retain legacy render branches.
  */
 function migrateNode(value: unknown): unknown[] {

@@ -5,7 +5,6 @@ import {
   PLATE_NODE_SCHEMA,
 } from "./schema"
 import { NODE_SPECIFIC_SCHEMAS } from "./node-schemas"
-import { TYPST_BLOCK_TYPES, TYPST_INLINE_TYPES } from "../export/typst/contract"
 
 export { CANONICAL_ELEMENT_TYPES }
 
@@ -21,7 +20,8 @@ export interface NodePluginBinding {
 }
 
 export interface NodeExporterSupport {
-  typst: boolean
+  /** The print view (PDF): every canonical node has a static print component. */
+  print: boolean
   markdown: boolean
   html: boolean
   docx: boolean
@@ -106,10 +106,6 @@ const NODE_PLUGIN_BINDINGS: NodePluginMap = {
   entry: { feature: "entry", interactive: "EntryPlugin", static: "BaseEntryPlugin" },
 }
 
-const TYPST_NODE_TYPES = new Set<string>([
-  ...TYPST_BLOCK_TYPES,
-  ...TYPST_INLINE_TYPES,
-])
 
 const ALL_AGENT_CAPABILITIES: NodeAgentCapabilities = {
   read: true,
@@ -119,7 +115,8 @@ const ALL_AGENT_CAPABILITIES: NodeAgentCapabilities = {
   move: true,
 }
 
-const ALL_STATIC_EXPORTERS: Omit<NodeExporterSupport, "typst"> = {
+const ALL_STATIC_EXPORTERS: NodeExporterSupport = {
+  print: true,
   markdown: true,
   html: true,
   docx: true,
@@ -131,7 +128,7 @@ function buildNodeDefinition(type: CanonicalNodeType): CanonicalNodeDefinition {
     type,
     schema,
     plugin: Object.freeze({ ...NODE_PLUGIN_BINDINGS[type] }),
-    exporter: Object.freeze({ typst: TYPST_NODE_TYPES.has(type), ...ALL_STATIC_EXPORTERS }),
+    exporter: Object.freeze({ ...ALL_STATIC_EXPORTERS }),
     agent: Object.freeze({ ...ALL_AGENT_CAPABILITIES }),
   })
 }
@@ -189,7 +186,7 @@ export function findNodeDefinitionParityIssues(
     if (!definition.plugin?.feature.trim()) missing.push("feature")
     if (!definition.plugin?.interactive.trim()) missing.push("interactive plugin")
     if (!definition.plugin?.static.trim()) missing.push("static plugin")
-    if (!definition.exporter || typeof definition.exporter.typst !== "boolean") missing.push("exporter support")
+    if (!definition.exporter || typeof definition.exporter.print !== "boolean") missing.push("exporter support")
     if (!definition.agent || !definition.agent.read || !definition.agent.insert || !definition.agent.replace) missing.push("agent capability")
     if (missing.length > 0) {
       issues.push({

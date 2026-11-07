@@ -44,7 +44,7 @@ describe("searchHelpContent", () => {
   })
 
   it("returns results with correct shape", () => {
-    const results = searchHelpContent("typst")
+    const results = searchHelpContent("katex")
     for (const r of results) {
       expect(r).toHaveProperty("topic")
       expect(r).toHaveProperty("topicTitle")

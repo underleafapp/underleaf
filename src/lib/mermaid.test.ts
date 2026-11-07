@@ -54,8 +54,8 @@ describe("renderMermaid", () => {
         theme: "neutral",
         startOnLoad: false,
         securityLevel: "strict",
-        // Labels must be native SVG text: Typst's SVG renderer (usvg) drops
-        // HTML labels inside <foreignObject> from the PDF.
+        // Labels must be native SVG text: non-browser SVG renderers drop
+        // HTML labels inside <foreignObject>.
         htmlLabels: false,
       })
     )
@@ -128,7 +128,7 @@ describe("getSvgViewBox", () => {
 })
 
 describe("containsForeignObject", () => {
-  it("detects html labels that Typst's svg renderer cannot draw", () => {
+  it("detects html labels that non-browser svg renderers cannot draw", () => {
     const htmlLabels = '<svg><g><foreignObject><div>label</div></foreignObject></g></svg>'
     expect(containsForeignObject(htmlLabels)).toBe(true)
   })

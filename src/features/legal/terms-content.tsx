@@ -11,14 +11,14 @@ function TermsOfServiceContent() {
 
       <LegalSection id="description" title="2. Description of Service">
         <p>
-          Underleaf is a document editor for structured documents that are typeset to PDF with Typst, built to be edited by people and by their agents. It is offered in two forms:
+          Underleaf is a document editor for structured documents that are laid out as print-ready PDFs, built to be edited by people and by their agents. It is offered in two forms:
         </p>
         <ul>
           <li><strong>Local tools.</strong> The <code>underleaf</code> command line tool, its MCP server, and the editor it serves on your computer work with document files on your own device. They need no account and do not send your documents to Underleaf. Local use has no export limits.</li>
           <li><strong>Cloud service.</strong> With an Underleaf account at underleaf.xyz, your documents, images and version history are stored by Underleaf, saved automatically and available across your devices. You can share documents with other people, edit them together live, and use the template marketplace and AI features.</li>
           <li><strong>Copies between the two.</strong> You can copy a local file to the cloud and a cloud document to a local file. Copies are independent; changing one does not change the other.</li>
-          <li><strong>In-browser rendering.</strong> PDFs are rendered in your browser or by the local tools using WebAssembly. No document content is sent to a server to be rendered.</li>
-          <li><strong>Exports.</strong> You can export PDF, Word (DOCX), HTML, Markdown and Typst. Word exports of cloud documents are limited per plan.</li>
+          <li><strong>In-browser rendering.</strong> PDFs are rendered in your browser or by the local tools on your device. No document content is sent to a server to be rendered.</li>
+          <li><strong>Exports.</strong> You can export PDF, Word (DOCX), HTML and Markdown. Word exports of cloud documents are limited per plan.</li>
           <li><strong>Plans and limits.</strong> The cloud service offers free and paid plans with different feature and usage limits, described on the pricing page.</li>
         </ul>
       </LegalSection>
@@ -139,7 +139,7 @@ function TermsOfServiceContent() {
           The Service, including its code, design, branding, and underlying technology, is the intellectual property of Underleaf. The name "Underleaf," the Underleaf logo, and related branding are trademarks of Underleaf.
         </p>
         <p>
-          The Service incorporates open-source components, including Typst (Apache License 2.0), Plate, and others. These are used in accordance with their respective licenses. The command line tool includes the license notices for the components it ships.
+          The Service incorporates open-source components, including Plate, KaTeX, Paged.js and others. These are used in accordance with their respective licenses. The command line tool includes the license notices for the components it ships.
         </p>
       </LegalSection>
 
@@ -155,7 +155,6 @@ function TermsOfServiceContent() {
           <li><strong>Axiom</strong>: server-side logging and performance analytics</li>
           <li><strong>Sentry</strong>: client-side error and crash reporting</li>
           <li><strong>PostHog</strong>: product analytics (opt-out available in Settings, Privacy)</li>
-          <li><strong>jsDelivr and unpkg</strong>: delivery of the in-browser Typst engine</li>
           <li><strong>npm</strong>: distribution and updates of the command line tool</li>
         </ul>
         <p>

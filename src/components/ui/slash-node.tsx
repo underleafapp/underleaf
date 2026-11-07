@@ -255,7 +255,7 @@ const itemSets: SlashItemSet[] = [
       },
       {
         icon: <Scissors className="size-4" />,
-        keywords: ['pagebreak', 'break', 'page', 'typst'],
+        keywords: ['pagebreak', 'break', 'page', 'newpage'],
         label: 'Page Break',
         value: 'pagebreak',
       },

@@ -74,8 +74,8 @@ async function compressBeforeUpload(file: File, opts: UploadOptions): Promise<Fi
   try {
     if (isHeicFile(file)) {
       // Native support only: when the browser can decode HEIC it is
-      // transcoded to JPEG so raw HEIC never reaches storage (Typst and
-      // previews can't render it). Browsers that can't decode HEIC are
+      // transcoded to JPEG so raw HEIC never reaches storage (browsers and
+      // the print view can't render it). Browsers that can't decode HEIC are
       // rejected instead of uploading an undecodable blob.
       return await compressImage(file, { ...compressOpts, format: "image/jpeg", strict: true, keepWhenLarger: true })
     }

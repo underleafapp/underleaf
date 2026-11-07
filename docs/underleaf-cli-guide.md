@@ -15,7 +15,7 @@ The manual for using the Underleaf CLI by hand. It is the same text as `underlea
 - [Underleaf Markdown](#markdown): The Markdown dialect for reading and writing documents
 - [Page setup, variables and templates](#layout): Presets, publishing settings, fonts and templates
 - [Images and bibliography](#assets): Add images, read them back, import BibTeX
-- [Render and export](#render): PDF, PNG, DOCX, HTML, Markdown and Typst
+- [Render and export](#render): PDF, PNG, DOCX, HTML and Markdown
 - [Import PDF, Word, Markdown and HTML](#import): Turn an existing file into an Underleaf document
 - [Version history and undo](#history): List, compare, restore and snapshot versions
 - [Cloud documents](#cloud): Sign in, push, pull and work on underleaf.xyz documents
@@ -69,7 +69,7 @@ or let a coding agent write them for you.
 
      underleaf preview --target file:my-report-1a2b.underleaf --watch
 
-6. Make the PDF (or DOCX, HTML, Markdown, Typst, PNG):
+6. Make the PDF (or DOCX, HTML, Markdown, PNG):
 
      underleaf render --target file:my-report-1a2b.underleaf --out report.pdf
 
@@ -102,8 +102,8 @@ afterwards. These variables change what it does:
   UNDERLEAF_NO_MODIFY_PATH=1    leave PATH alone
   UNDERLEAF_NO_SETUP=1          do not connect agents
 
-Everything is in one program: the editor, the Typst engine, fonts, OCR data
-and the MCP server. No account is needed for local files.
+Everything is in one program: the editor, fonts, OCR data and the MCP
+server. No account is needed for local files.
 
 Keep it up to date:
   underleaf update              install the latest version, refresh skills
@@ -361,14 +361,14 @@ there is none). Existing keys are kept; --on-conflict replace overwrites them.
 
 ## Render and export
 
-PDF, PNG, DOCX, HTML, Markdown and Typst. In the terminal: `underleaf guide render`.
+PDF, PNG, DOCX, HTML and Markdown. In the terminal: `underleaf guide render`.
 
 ````text
   underleaf render --target <t> --format pdf --out report.pdf
   underleaf preview --target <t> --pages 1,2 --ppi 144 --out page.png
   underleaf export --target <t> --format docx --out report.docx
 
-Formats: pdf, png, typst, html, markdown, docx ('underleaf formats list').
+Formats: pdf, png, html, markdown, docx ('underleaf formats list').
 Local files export every format offline with no limits. DOCX exports of cloud
 documents count toward your plan's weekly DOCX quota. --overwrite replaces an
 existing output file.
@@ -378,17 +378,12 @@ Without --out or --wait a render returns a job ID right away:
   underleaf jobs cancel --job-id <id>
   underleaf jobs artifact --artifact-id <id> --out report.pdf
 
-Mermaid diagrams need a Chromium-based browser for text layout. Underleaf
-uses Chrome or Edge if installed, and otherwise downloads a headless Chromium
-(about 200 MB) the first time a diagram renders.
-
-Typst compiles as WebAssembly, the same engine as the web editor, so every
-surface makes the same PDF. The first render starts a warm compile server in
-the background that keeps the engine and fonts loaded, so later renders skip
-about half a second. It exits after 5 idle minutes. Only the bundled fonts are
-used ('underleaf fonts list'), so a document renders the same everywhere.
-  UNDERLEAF_TYPST_SERVER_DISABLED=1    compile each render in its own process
-  UNDERLEAF_TYPST_SERVER_IDLE_MS=<ms>  idle time before the server exits
+PDF and PNG renders, and Mermaid diagrams, print through a Chromium-based
+browser. Underleaf uses Chrome or Edge if installed, and otherwise downloads a
+headless Chromium (about 200 MB) the first time it renders. The web editor's
+preview prints the same HTML, so every surface makes the same PDF. Only the
+bundled fonts are used ('underleaf fonts list'), so a document renders the same
+everywhere.
 More in 'underleaf guide environment'.
 ````
 
@@ -554,11 +549,7 @@ Every UNDERLEAF_* variable, and where Underleaf keeps profiles, caches and histo
 ````text
 RUNNING
 
-  UNDERLEAF_TYPST_SERVER_DISABLED=1   Do not use the warm compile server; compile each render
-                                      in its own process.
-  UNDERLEAF_TYPST_SERVER_IDLE_MS=<ms> How long the warm compile server stays up when idle
-                                      (default 300000, 5 minutes).
-  UNDERLEAF_CACHE_DIR=<dir>           Cache folder: extracted fonts and engine, Mermaid cache
+  UNDERLEAF_CACHE_DIR=<dir>           Cache folder: extracted fonts, Mermaid cache
                                       and browser, update-check state, jobs.
   UNDERLEAF_CONFIG_DIR=<dir>          Profile settings (default ~/.config/underleaf).
                                       Credentials are in the OS credential store, not here.

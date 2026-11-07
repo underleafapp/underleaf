@@ -12,12 +12,7 @@ export const TEST_TIERS = ["unit", "contract", "adversarial", "pipeline", "integ
 export const PIPELINE_FILES = new Set([
   "src/editor/export/markdown.test.ts",
   "src/editor/export/codec-audit.test.ts",
-  "src/editor/export/markdown-typst.test.ts",
-  "src/editor/export/typst/serialize.test.ts",
-  "src/editor/export/typst/compile.test.ts",
-  "src/editor/export/typst/media.test.ts",
-  "src/lib/templates/markdown.test.ts",
-  "src/lib/templates/escape-typst.test.ts",
+  "src/editor/export/media/media.test.ts",
 ])
 
 const TEST_FILE_RE = /\.(?:test|spec)(?:\.[^.]+)?\.(?:ts|tsx|js|jsx|mjs|cjs)$/

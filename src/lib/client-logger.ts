@@ -68,8 +68,8 @@ class ClientLogger {
       }
     }
 
-    // The Typst compiler runs in a dedicated Worker. Keep its development
-    // console output, but do not retain a worker forever with a page-only
+    // Workers keep their development console output, but do not retain a
+    // worker forever with a page-only
     // telemetry interval or attempt to send logs through the document API.
     if (!isPageContext()) return
 

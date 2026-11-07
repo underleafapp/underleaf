@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas"
-import { compileTypstInWorker } from "../render/compiler"
+import { launchMermaidBrowser } from "../render/mermaid-browser"
 import { runImportWorker } from "./worker-client"
 import { FileImportReviewStore } from "./review-store"
 import { createNodeImportService } from "./service"
@@ -59,8 +59,7 @@ describe("Node import review lifecycle", () => {
   it("runs local OCR with bundled language data and leaves the caller's directory untouched", async () => {
     const root = await temporaryDirectory()
     const projectDirectory = join(root, "read-only-project")
-    const compilerWorkspace = join(root, "compiler")
-    await Promise.all([mkdir(projectDirectory), mkdir(compilerWorkspace)])
+    await mkdir(projectDirectory)
     const originalDirectory = process.cwd()
     const fontDirectory = resolve(import.meta.dirname, "../../../../public/fonts")
     const fontPath = join(fontDirectory, "catalog", "ibm-plex-sans", "bold.ttf")
@@ -79,13 +78,16 @@ describe("Node import review lifecycle", () => {
 
     try {
       process.chdir(projectDirectory)
-      const pdf = await compileTypstInWorker({
-        workspace: compilerWorkspace,
-        mainFilePath: join(compilerWorkspace, "scan.typ"),
-        fontDirectory,
-        source: '#set page(width: 420pt, height: 120pt, margin: 0pt)\n#image("images/scan.png", width: 100%)',
-        assets: [{ path: join(compilerWorkspace, "images", "scan.png"), bytes: imageBytes }],
-      }, undefined, 60_000)
+      // A one-image "scan" printed by Chromium, so OCR is the only way to read its text.
+      const browser = await launchMermaidBrowser(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
+      let pdf: { bytes: Uint8Array }
+      try {
+        const page = await browser.newPage()
+        await page.setContent(`<style>@page{size:420pt 120pt;margin:0}body{margin:0}img{display:block;width:420pt}</style><img src="data:image/png;base64,${Buffer.from(imageBytes).toString("base64")}">`)
+        pdf = { bytes: new Uint8Array(await page.pdf({ preferCSSPageSize: true, printBackground: true })) }
+      } finally {
+        await browser.close()
+      }
 
       const imported = await runImportWorker("pdf-worker", {
         fileName: "scan.pdf",

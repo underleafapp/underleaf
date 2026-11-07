@@ -19,31 +19,18 @@ function readBlob(blob: Blob): Promise<string> {
 
 describe("createExportJob", () => {
   it.each([
-    ["typst", "typ", "text/plain;charset=utf-8"],
     ["markdown", "md", "text/markdown"],
     ["html", "html", "text/html;charset=utf-8"],
   ] as const)("creates a standalone %s download", async (format, extension, mimeType) => {
     const result = await createExportJob({
       format,
       title: "Quarterly Notes",
-      typstText: "typst",
       markdownText: "markdown",
       htmlText: "<p>html</p>",
     })
 
     expect(result.filename).toBe(`Quarterly_Notes.${extension}`)
     expect(result.blob.type).toBe(mimeType)
-  })
-
-  it("requires prepared PDF bytes", async () => {
-    await expect(createExportJob({ format: "pdf", title: "Draft" }))
-      .rejects.toThrow("PDF preview is not ready")
-    await expect(createExportJob({ format: "pdf", title: "Draft", pdfBytes: new Uint8Array() }))
-      .rejects.toThrow("PDF preview is not ready")
-  })
-
-  it.each(["typst", "markdown", "html"] as const)("rejects missing %s content", async (format) => {
-    await expect(createExportJob({ format, title: "Draft" })).rejects.toThrow("source is not ready")
   })
 
   it("uses a safe download filename for document titles", async () => {

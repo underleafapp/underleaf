@@ -50,7 +50,7 @@ try {
   ]))
   const applied = await cli("document", "apply", "--target", target, "--operations", operations, "--file-digest", read.fileDigest, "--operation-id", "artifact-edit")
   assert(applied.ok === true, "Installed native editing did not commit")
-  for (const format of ["pdf", "png", "typst", "html", "markdown"]) {
+  for (const format of ["pdf", "png", "html", "markdown"]) {
     // Start without waiting, then observe it from another installed process.
     const job = await cli("render", "--target", target, "--format", format, "--operation-id", `artifact-${format}`)
     activeJobs.add(job.jobId)

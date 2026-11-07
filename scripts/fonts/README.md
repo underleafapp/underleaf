@@ -2,7 +2,7 @@
 
 Underleaf ships a curated set of open-source fonts. Every font is bundled in
 `public/fonts/catalog/<id>/` (latin-subsetted static TTFs per family) and
-preloaded into the Typst WASM compiler at page load. Standard families ship
+loaded by the print view and the CLI as `@font-face` rules. Standard families ship
 regular, bold, italic and bold-italic faces; display families may declare only
 the faces they provide.
 
@@ -10,7 +10,7 @@ the faces they provide.
 
 `src/lib/fonts.ts` — the `FONT_CATALOG` array. It drives:
 
-- the compiler preload list (`catalogFontUrls()` in `src/lib/typst.ts`),
+- the print view's `@font-face` rules (`printFontCss()` in `src/editor/export/print/print-view.ts`),
 - the doc-level and per-block font pickers,
 - render-time resolution (`resolveFontFamily`),
 - the editor mirroring `@font-face` declarations (declared in
@@ -19,7 +19,7 @@ the faces they provide.
 ## Adding a family
 
 1. Add an entry to `FONT_CATALOG` in `src/lib/fonts.ts` with unique `id`,
-   the exact Typst family name, category, and the four file paths under
+   the exact family name, category, and the four file paths under
    `public/fonts/catalog/<id>/`.
 2. Add the google/fonts repo dir to `source` (e.g.
    `https://github.com/google/fonts/tree/main/ofl/lora`).
@@ -61,9 +61,9 @@ bun scripts/fonts/acquire.mjs     # fetch from google/fonts + build + verify
 
 ## Notes
 
-- The WASM compiler (typst-ts-web-compiler 0.7.0) supports TTF/OTF only —
-  WOFF2 and variable-font weight axes do **not** work (proved experimentally
-  in `src/lib/fonts-wasm.test.ts`). Do not switch formats.
+- The catalog ships static TTF/OTF files. The CLI embeds them in its binary
+  and the DOCX export reads them, so keep static faces rather than WOFF2 or
+  variable fonts.
 - The subset range matches what Google Fonts serves as `/* latin */`. Text
   outside it (Cyrillic, CJK, math) falls back to the embedded fonts.
 - Licensing: every family is SIL OFL 1.1; the license text is committed next

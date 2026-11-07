@@ -85,6 +85,11 @@ interface Resolver {
 }
 
 function citationNode(token: CitationToken, resolver: Resolver): Json | string {
+  if (token.kind === "bare" && token.page) {
+    if (resolver.knownIds.has(token.key)) return { type: "ref", target: token.key, form: "page", children: [{ text: "" }] }
+    // Only cross-references have pages; anything else stays text.
+    return `@${token.key}{.page}`
+  }
   if (token.kind === "bare") {
     if (resolver.knownIds.has(token.key)) return { type: "ref", target: token.key, ...(token.number ? { form: "number" } : {}), children: [{ text: "" }] }
     if (resolver.knownOnly && !resolver.citationKeys.has(token.key)) return `${token.number ? "-" : ""}@${token.key}`

@@ -1,8 +1,7 @@
 import type { Value } from "platejs"
 import JSZip from "jszip"
 import { createHash } from "node:crypto"
-import { mkdtemp, rm, stat } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { stat } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
 import type {
   OperationContext,
@@ -16,32 +15,27 @@ import { FONT_CATALOG, resolveFontFamily } from "@underleaf/document-export/font
 import { plateToMarkdown } from "@underleaf/document-export/headless-markdown"
 import { createHtmlCodec } from "@underleaf/document-export/html"
 import { HEADLESS_STATIC_DOCX_EDITOR_KIT, HEADLESS_STATIC_EDITOR_KIT } from "@underleaf/document-export/headless-editor-kit"
-import { plateToTypst, type TypstDiagnostic } from "@underleaf/document-export/typst"
-import { LAYOUT_PROBE_SELECTOR, layoutProbeDiagnostics } from "@underleaf/document-export/typst/layout-probes"
 import { RuntimeError, checkAbort } from "../errors"
 import { normalizeDocumentAssets } from "../assets/normalize"
-import { compileTypstInWorker, type NativeCompilerDiagnostic } from "./compiler"
-import { buildHtmlFontCss } from "./html-font-css"
+import { buildHtmlFontCss, buildPrintFontCss } from "./html-font-css"
+import { renderPrintHtml } from "@underleaf/document-export/print"
+import { printPageGeometry } from "@underleaf/document-export/print/print-css"
+import { renderPrintPdf } from "./print-pdf"
 import { HeadlessMermaidRenderer } from "./mermaid"
 import { normalizeMediaAssetsForDocx, prepareMediaAssets, validateDocumentAssets, type PreparedMediaAsset } from "./media"
 import { exportDiagnostics } from "./diagnostics"
-import {
-  parseRenderOptions,
-  type PdfRenderOptions,
-} from "./options"
+import { parseRenderOptions } from "./options"
 
 const FONT_CATALOG_VERSION = `sha256:${createHash("sha256").update(JSON.stringify(FONT_CATALOG)).digest("hex")}`
 const EXPORT_ENGINE_VERSION = "underleaf-document-export/v2"
-const TYPST_ENGINE_VERSION = "typst.ts/0.7.0; Typst/0.14.2"
 const PDFJS_ENGINE_VERSION = "PDF.js/5.4.296"
-const TYPST_TEMPLATE_VERSION = "underleaf-typst-template/v2"
+const PRINT_ENGINE_VERSION = "underleaf-print/v1"
 const PDF_MIME_TYPE = "application/pdf"
 const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 const UTF8 = new TextEncoder()
 const MIME_BY_FORMAT = {
   pdf: PDF_MIME_TYPE,
   png: "image/png",
-  typst: "text/plain;charset=utf-8",
   html: "text/html;charset=utf-8",
   markdown: "text/markdown;charset=utf-8",
   docx: DOCX_MIME_TYPE,
@@ -98,24 +92,6 @@ function digestBytes(bytes: Uint8Array): string {
 	return createHash("sha256").update(bytes).digest("hex")
 }
 
-function mapTypstDiagnostic(diagnostic: TypstDiagnostic): RenderResult["diagnostics"][number] {
-  const phase = diagnostic.phase ?? "serialization"
-  return {
-    code: diagnostic.code ?? `typst-${phase}`,
-    severity: diagnostic.severity,
-    message: diagnostic.message,
-    ...(diagnostic.blockId ? { path: [diagnostic.blockId] } : {}),
-  }
-}
-
-function mapCompilerDiagnostic(diagnostic: NativeCompilerDiagnostic): RenderResult["diagnostics"][number] {
-  return {
-    code: `typst-${diagnostic.severity}`,
-    severity: diagnostic.severity,
-    message: diagnostic.message,
-  }
-}
-
 function bytesForDataUrl(asset: Pick<PreparedMediaAsset, "mimeType" | "bytes">): string {
   return `data:${asset.mimeType};base64,${Buffer.from(asset.bytes).toString("base64")}`
 }
@@ -146,17 +122,6 @@ function contentWithEmbeddedAssets(
 function cloneDocumentWithFont(document: UnderleafDocument, fontFamily?: string): UnderleafDocument {
   if (!fontFamily) return document
   return { ...document, publishing: { ...document.publishing, fontFamily } }
-}
-
-function mapAssetsForTypst(assets: readonly PreparedMediaAsset[]): Map<string, { id: string; ext: string }> {
-  return new Map(assets.map((asset) => [asset.nodeId, { id: asset.assetId, ext: asset.extension }]))
-}
-
-function compilerAssets(assets: readonly PreparedMediaAsset[], workspace: string) {
-  return assets.map((asset) => ({
-    path: join(workspace, "images", `${asset.assetId}.${asset.extension}`),
-    bytes: asset.bytes,
-  }))
 }
 
 /** PNG pages are already deflated, so recompressing them costs time and saves almost nothing. */
@@ -195,91 +160,25 @@ async function validateCapture(request: RenderRequest, context?: OperationContex
   return parsed.data
 }
 
-function serializerDiagnostics(diagnostics: readonly TypstDiagnostic[]) {
-  return diagnostics.map(mapTypstDiagnostic)
-}
-
-async function generateTypstSource(
+/** Print HTML (the static block components plus the print stylesheet) → PDF through headless Chromium. */
+async function printDocumentPdf(
   document: UnderleafDocument,
   assets: readonly PreparedMediaAsset[],
-  stem: string,
-  context?: OperationContext,
-): Promise<GeneratedArtifact> {
-  checkAbort(context?.signal)
-  const serialized = plateToTypst(document.content as Value, {
-    title: document.title,
-    publishing: document.publishing,
-    variables: document.variables,
-    assets: mapAssetsForTypst(assets),
-  })
-  const diagnostics = serializerDiagnostics(serialized.diagnostics)
-  const sourceBytes = UTF8.encode(serialized.source)
-  if (assets.length === 0) {
-    return {
-      fileName: `${stem}.typ`,
-      mimeType: MIME_BY_FORMAT.typst,
-      bytes: sourceBytes,
-      diagnostics,
-      rendererVersion: EXPORT_ENGINE_VERSION,
-      fontCatalogVersion: FONT_CATALOG_VERSION,
-      templateVersion: TYPST_TEMPLATE_VERSION,
-    }
-  }
-  const entries = [
-    { path: "document.typ", bytes: sourceBytes },
-    ...assets.map((asset) => ({ path: `images/${asset.assetId}.${asset.extension}`, bytes: asset.bytes })),
-  ]
-  return {
-    fileName: `${stem}-typst.zip`,
-    mimeType: "application/zip",
-    bytes: await createZip(entries),
-    diagnostics: [
-      ...diagnostics,
-      { code: "typst-assets-packaged", severity: "info", message: "Typst source and referenced media are packaged together." },
-    ],
-    rendererVersion: EXPORT_ENGINE_VERSION,
-    fontCatalogVersion: FONT_CATALOG_VERSION,
-    templateVersion: TYPST_TEMPLATE_VERSION,
-  }
-}
-
-async function compileDocumentPdf(
-  document: UnderleafDocument,
-  assets: readonly PreparedMediaAsset[],
-  options: PdfRenderOptions,
   fontDirectory: string,
+  mermaid: HeadlessMermaidRenderer,
   timeoutMs: number,
   context?: OperationContext,
-): Promise<{ bytes: Uint8Array; pageCount: number; diagnostics: readonly RenderResult["diagnostics"][number][] }> {
-  const serialized = plateToTypst(document.content as Value, {
-    title: document.title,
-    publishing: document.publishing,
-    variables: document.variables,
-    assets: mapAssetsForTypst(assets),
-  })
-  const workspace = await mkdtemp(join(tmpdir(), "underleaf-typst-"))
-  try {
-    const result = await compileTypstInWorker({
-      workspace,
-      fontDirectory,
-      mainFilePath: join(workspace, "document.typ"),
-      source: serialized.source,
-      assets: compilerAssets(assets, workspace),
-      ...options,
-      probeSelector: LAYOUT_PROBE_SELECTOR,
-    }, context, timeoutMs)
-    return {
-      bytes: result.bytes,
-      pageCount: result.pageCount,
-      diagnostics: [
-        ...serializerDiagnostics(serialized.diagnostics),
-        ...result.diagnostics.map(mapCompilerDiagnostic),
-        // Layout probes turn "inspect the PNG" into structured, block-scoped warnings.
-        ...serializerDiagnostics(layoutProbeDiagnostics(result.probes ?? [])),
-      ],
-    }
-  } finally {
-    await rm(workspace, { recursive: true, force: true })
+): Promise<{ bytes: Uint8Array; pageCount: number; diagnostics: readonly RenderResult["diagnostics"][number][]; rendererVersion: string }> {
+  const content = contentWithEmbeddedAssets(document.content, assets)
+  const fontCss = await buildPrintFontCss(document, fontDirectory)
+  const print = await renderPrintHtml({ title: document.title, content, publishing: document.publishing, variables: document.variables }, { fontCss })
+  const { widthMm, marginMm } = printPageGeometry(document.publishing)
+  const browser = await mermaid.browser(context)
+  const result = await renderPrintPdf(browser, { html: print.html, contentWidthPx: ((widthMm - 2 * marginMm) * 96) / 25.4, timeoutMs }, context)
+  return {
+    ...result,
+    diagnostics: result.diagnostics,
+    rendererVersion: `${EXPORT_ENGINE_VERSION}; ${PRINT_ENGINE_VERSION}; Chromium/${browser.version()}`,
   }
 }
 
@@ -287,12 +186,12 @@ async function generatePngArtifact(
   document: UnderleafDocument,
   assets: readonly PreparedMediaAsset[],
   request: RenderRequest,
-  options: PdfRenderOptions,
   fontDirectory: string,
+  mermaid: HeadlessMermaidRenderer,
   timeoutMs: number,
   context?: OperationContext,
 ): Promise<GeneratedArtifact> {
-  const pdf = await compileDocumentPdf(document, assets, options, fontDirectory, timeoutMs, context)
+  const pdf = await printDocumentPdf(document, assets, fontDirectory, mermaid, timeoutMs, context)
   const { rasterizePdfPages } = await import("./rasterize-pdf")
   const rasterized = await rasterizePdfPages(pdf.bytes, request.pages, request.ppi, context)
   if (rasterized.pages.length === 1) {
@@ -303,9 +202,9 @@ async function generatePngArtifact(
       bytes: page.bytes,
       pageCount: rasterized.pageCount,
       diagnostics: pdf.diagnostics,
-      rendererVersion: `${EXPORT_ENGINE_VERSION}; ${TYPST_ENGINE_VERSION}; ${PDFJS_ENGINE_VERSION}`,
+      rendererVersion: `${pdf.rendererVersion}; ${PDFJS_ENGINE_VERSION}`,
       fontCatalogVersion: FONT_CATALOG_VERSION,
-      templateVersion: TYPST_TEMPLATE_VERSION,
+      templateVersion: PRINT_ENGINE_VERSION,
     }
   }
   const pages = rasterized.pages.map((page) => ({
@@ -318,9 +217,9 @@ async function generatePngArtifact(
     bytes: await createZip(pages, "STORE"),
     pageCount: rasterized.pageCount,
     diagnostics: pdf.diagnostics,
-    rendererVersion: `${EXPORT_ENGINE_VERSION}; ${TYPST_ENGINE_VERSION}; ${PDFJS_ENGINE_VERSION}`,
+    rendererVersion: `${pdf.rendererVersion}; ${PDFJS_ENGINE_VERSION}`,
     fontCatalogVersion: FONT_CATALOG_VERSION,
-    templateVersion: TYPST_TEMPLATE_VERSION,
+    templateVersion: PRINT_ENGINE_VERSION,
   }
 }
 
@@ -350,7 +249,7 @@ function makeGeneratedArtifact(
   }
 }
 
-/** Runtime-neutral export port backed by the existing Underleaf serializers and a native Typst compiler. */
+/** Runtime-neutral export port backed by the Underleaf serializers and headless Chromium printing. */
 export function createNodeRenderService(options: NodeRenderServiceOptions): NodeRenderService {
   if (!isAbsolute(options.fontDirectory)) {
     throw new RuntimeError("INVALID_INPUT", "fontDirectory must be an absolute path to the bundled font catalog.")
@@ -441,18 +340,6 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
           })
         }
 
-        if (parsedOptions.format === "typst") {
-          const mediaAssets = await prepareMediaAssets({
-            assets: renderAssets,
-            content: document.content,
-            publishing: document.publishing,
-            fontDirectory: options.fontDirectory,
-            fontFamily: resolveFontFamily(document.publishing.fontFamily),
-            mermaid,
-            context,
-          })
-          return makeGeneratedArtifact(request, document, await generateTypstSource(document, mediaAssets, stem, context))
-        }
         const mediaAssets = await prepareMediaAssets({
           assets: renderAssets,
           content: document.content,
@@ -464,12 +351,12 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
         })
         if (parsedOptions.format === "pdf") {
           await assertFontDirectory()
-          const pdf = await compileDocumentPdf(document, mediaAssets, parsedOptions.options, options.fontDirectory, compilerTimeoutMs, context)
+          const pdf = await printDocumentPdf(document, mediaAssets, options.fontDirectory, mermaid, compilerTimeoutMs, context)
           return makeGeneratedArtifact(request, document, {
             fileName: `${stem}.pdf`, mimeType: PDF_MIME_TYPE, bytes: pdf.bytes,
             pageCount: pdf.pageCount, diagnostics: pdf.diagnostics,
-            rendererVersion: `${EXPORT_ENGINE_VERSION}; ${TYPST_ENGINE_VERSION}`,
-            fontCatalogVersion: FONT_CATALOG_VERSION, templateVersion: TYPST_TEMPLATE_VERSION,
+            rendererVersion: pdf.rendererVersion,
+            fontCatalogVersion: FONT_CATALOG_VERSION, templateVersion: PRINT_ENGINE_VERSION,
           })
         }
         await assertFontDirectory()
@@ -477,8 +364,8 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
           document,
           mediaAssets,
           request,
-          parsedOptions.options,
           options.fontDirectory,
+          mermaid,
           compilerTimeoutMs,
           context,
         ))
