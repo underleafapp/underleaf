@@ -22,7 +22,7 @@ export interface CapturedFence {
 
 export type CitationToken =
   | { kind: "group"; keys: string[]; locator?: string; prose: boolean }
-  | { kind: "bare"; key: string; number: boolean }
+  | { kind: "bare"; key: string; number: boolean; page?: boolean }
 
 export interface Preprocessed {
   /** Standard Markdown with sentinels in place of Underleaf-only syntax. */
@@ -282,7 +282,12 @@ function scanCitations(text: string, tokens: CitationToken[]): string {
     if ((char === "@" || (char === "-" && text[index + 1] === "@")) && boundary(text, index)) {
       const number = char === "-"
       const key = readKey(text, index + (number ? 2 : 1))
-      if (key) { emit({ kind: "bare", key: key.key, number }, key.end); continue }
+      if (key) {
+        // `@id{.page}`: the page a cross-reference target starts on.
+        const page = !number && text.startsWith("{.page}", key.end)
+        emit({ kind: "bare", key: key.key, number, ...(page ? { page } : {}) }, page ? key.end + "{.page}".length : key.end)
+        continue
+      }
     }
     out += char
     index += 1

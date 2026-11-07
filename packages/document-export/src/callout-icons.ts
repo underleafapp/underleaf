@@ -85,7 +85,7 @@ export function resolveCalloutIcon(idOrEmoji?: unknown): Icon {
 }
 
 /**
- * Resolves a callout's icon to a fallback emoji character for export formats (e.g. Typst, docx).
+ * Resolves a callout's icon to a fallback emoji character for export formats (e.g. docx).
  */
 export function resolveCalloutEmoji(idOrEmoji?: unknown): string {
   if (typeof idOrEmoji !== "string" || !idOrEmoji.trim()) {

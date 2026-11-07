@@ -41,7 +41,7 @@ const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then(
 const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
 const DocumentAvailabilityNotice = lazy(() => import('@/components/document-availability-notice').then((module) => ({ default: module.DocumentAvailabilityNotice })));
-const PdfLivePreview = lazy(() => import('@/components/pdf-live-preview').then((module) => ({ default: module.PdfLivePreview })));
+const PrintLivePreview = lazy(() => import('@/components/print-live-preview').then((module) => ({ default: module.PrintLivePreview })));
 
 /**
  * The primary Underleaf editing surface: a V2 UnderleafDocument hydrated into
@@ -233,7 +233,7 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
     if (view === 'preview') {
       return (
         <Suspense fallback={<WorkspaceLoading label="Loading PDF preview…" />}>
-          <PdfLivePreview editor={editor} active={active} onShowEditor={() => showWorkspaceView('editor')} className="bg-transparent" sidebarSurface={panelId === 'right-sidebar'} />
+          <PrintLivePreview editor={editor} active={active} onShowEditor={() => showWorkspaceView('editor')} className="bg-transparent" sidebarSurface={panelId === 'right-sidebar'} />
         </Suspense>
       );
     }

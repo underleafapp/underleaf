@@ -5,7 +5,7 @@ import { CaretRightIcon, CheckIcon } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 
 type PrimaryFormat = 'pdf' | 'docx';
-type AdditionalFormat = 'markdown' | 'html' | 'typst' | 'underleaf';
+type AdditionalFormat = 'markdown' | 'html' | 'underleaf';
 
 interface FormatOptionProps {
   format: PrimaryFormat;

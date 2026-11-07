@@ -33,8 +33,8 @@ describe("standalone executable support", () => {
   })
 
   it("passes a worker role through the environment and clears it on read", () => {
-    const env = standaloneWorkerEnvironment("compiler-worker", { KEEP: "1" })
-    expect(env).toEqual({ KEEP: "1", [STANDALONE_ROLE_ENV]: "compiler-worker" })
+    const env = standaloneWorkerEnvironment("docx-worker", { KEEP: "1" })
+    expect(env).toEqual({ KEEP: "1", [STANDALONE_ROLE_ENV]: "docx-worker" })
     process.env[STANDALONE_ROLE_ENV] = "pdf-worker"
     expect(takeStandaloneRole()).toBe("pdf-worker")
     expect(process.env[STANDALONE_ROLE_ENV]).toBeUndefined()

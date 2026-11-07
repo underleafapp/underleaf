@@ -123,21 +123,6 @@ export const Analytics = {
     trackEvent("compile_succeeded", { duration_ms: durationMs })
   },
 
-  typstEngineReady(info: { durationMs: number; source: string; effectiveType?: string; downlinkMbps?: number }): void {
-    const properties: Record<string, unknown> = { duration_ms: info.durationMs, source: info.source }
-    if (info.effectiveType) properties.effective_type = info.effectiveType
-    if (info.downlinkMbps !== undefined) properties.downlink_mbps = info.downlinkMbps
-    trackEvent("typst_engine_ready", properties)
-  },
-
-  firstCompile(info: { ttfcMs: number; initWaitMs: number; engineWasReady: boolean }): void {
-    trackEvent("first_compile", {
-      ttfc_ms: info.ttfcMs,
-      init_wait_ms: info.initWaitMs,
-      engine_was_ready: info.engineWasReady,
-    })
-  },
-
   compileFailed(errorType: string, info?: CompileFailureInfo): void {
     const properties: Record<string, unknown> = { error_type: errorType }
     if (info?.durationMs !== undefined) properties.duration_ms = info.durationMs

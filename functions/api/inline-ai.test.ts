@@ -362,7 +362,7 @@ describe("inline-ai", () => {
       }))
       expect(response.status).toBe(200)
       const opts = runAiChainMock.mock.calls[0][1]
-      expect(opts.systemPrompt).toContain("Typst math expression")
+      expect(opts.systemPrompt).toContain("LaTeX math expression")
       expect(opts.userContent).toBe("quadratic formula")
       const body = await response.json()
       expect(body.result).toBe("x = frac(-b +- sqrt(b^2 - 4ac), 2a)")

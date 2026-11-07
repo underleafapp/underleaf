@@ -19,8 +19,7 @@ const APPROVED_BROWSER_TRANSPORT_FILES = new Set([
   // These fetch external assets, rather than application API endpoints.
   "src/editor/export/markdown.ts",
   "src/editor/export/markdown-assets.ts",
-  "src/editor/export/typst/media-fetch.ts",
-  "src/lib/typst.ts",
+  "src/editor/export/media/media-fetch.ts",
 ])
 
 const APPROVED_SERVER_STORAGE_ADAPTERS = (file) => (

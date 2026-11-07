@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises"
 import { gzipSync } from "node:zlib"
 
 export const BASELINE_VERSION = 1
-export const BUNDLE_CATEGORIES = ["route", "editor", "typst", "vendor"]
+export const BUNDLE_CATEGORIES = ["route", "editor", "print", "vendor"]
 export const DEFAULT_BUDGETS = {
   shellGzipBytes: 250 * 1024,
   // The unified Phosphor icon surface adds a small, reviewed static-editor
@@ -94,10 +94,11 @@ export function classifyAsset(asset) {
   return {
     route: ids.some((id) => /\/src\/routes\//.test(id)),
     editor: ids.some((id) => /\/src\/(?:editor|components\/(?:document-editor|editor)|hooks\/use-document)/.test(id)),
-    typst: ids.some(
+    print: ids.some(
       (id) =>
-        /\/src\/editor\/export\/typst\//.test(id) ||
-        /\/node_modules\/(?:@[^/]+\/)?[^/]*typst/i.test(id),
+        /\/src\/editor\/export\/print\//.test(id) ||
+        /\/packages\/document-export\/src\/print\//.test(id) ||
+        /\/node_modules\/(?:katex|pagedjs)\//.test(id),
     ),
     vendor: ids.some((id) => /\/node_modules\//.test(id)),
   }
@@ -203,7 +204,7 @@ export function buildReport({ stats, packageJson = {}, globalCssBytes = 0, budge
   const editorRoots = stats.assets.filter(
     (asset) => asset.name === "document-editor-page" || asset.name === "new" || hasModule(asset, /\/src\/routes\/new\.tsx/),
   )
-  const editorFeatureNames = /^(markdown|export-dialog|pdf|typst|compile|pdf-viewer|document-conflict-dialog|document-import|docx|ocr|drawing)$/i
+  const editorFeatureNames = /^(markdown|export-dialog|pdf|print|print-view|pdf-viewer|document-conflict-dialog|document-import|docx|ocr|drawing)$/i
   const shellFiles = new Map(shellEntries.flatMap((entry) => closure(stats, entry)).map((asset) => [asset.fileName, asset]))
   const editorFiles = new Map(
     editorRoots

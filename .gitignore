@@ -37,3 +37,4 @@ dist-cli-binary/
 .cli-binary/
 release-cli/
 .cli-runtime-cache/
+__pycache__/

@@ -11,7 +11,6 @@ import { documentRevision } from "@underleaf/document-core/digest"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "@underleaf/document-core/schema"
 import type { RenderRequest } from "@underleaf/application-core/render"
 import { validateRenderOptions } from "./options"
-import { compileTypstInWorker } from "./compiler"
 import { createNodeRenderService } from "./service"
 import { runImportWorker } from "../import/worker-client"
 
@@ -84,13 +83,13 @@ describe("headless Node render service", () => {
     services.push(service)
 
     const clean = await service.render(await requestFor(makeDocument([equation("short", "E = mc^2")]), "pdf"))
-    expect(clean.diagnostics.filter(({ code }) => code === "typst-layout")).toEqual([])
+    expect(clean.diagnostics.filter(({ code }) => code.startsWith("layout-overflow"))).toEqual([])
 
     // Display math wider than the text column is LaTeX's overfull hbox.
     const wide = equation("wide", Array.from({ length: 60 }, (_, index) => `x_{${index}}`).join(" + "))
     const result = await service.render(await requestFor(makeDocument([wide]), "pdf"))
     expect(result.diagnostics).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: "typst-layout", severity: "warning", path: ["wide"], message: expect.stringContaining("equation") }),
+      expect.objectContaining({ code: "layout-overflow-equation", severity: "warning", path: ["wide"], message: expect.stringContaining("equation") }),
     ]))
   }, 60_000)
 
@@ -98,63 +97,9 @@ describe("headless Node render service", () => {
     expect(() => validateRenderOptions("docx", { orientation: "sideways" })).toThrow(/Invalid docx render option/)
     expect(() => validateRenderOptions("docx", { unexpected: true })).toThrow(/Invalid docx render option/)
     expect(() => validateRenderOptions("pdf", { creationTimestamp: 253_402_300_800 })).toThrow(/Invalid pdf render option/)
-    expect(() => validateRenderOptions("typst", { creationTimestamp: 1 })).toThrow(/Invalid typst render option/)
+    expect(() => validateRenderOptions("markdown", { creationTimestamp: 1 })).toThrow(/Invalid markdown render option/)
     expect(() => validateRenderOptions("docx", { orientation: "landscape", margin: "wide" })).not.toThrow()
   })
-
-  it("kills Typst compilation promptly when cancellation arrives during compile", async () => {
-    const workspace = await mkdtemp(join(tmpdir(), "underleaf-compile-cancel-"))
-    const controller = new AbortController()
-    const source = Array.from({ length: 50_000 }, (_, index) => `Paragraph ${index}: a deliberately large native compile that must stop on cancellation.`).join("\n\n")
-    const started = performance.now()
-    try {
-      const error = await compileTypstInWorker({
-        workspace,
-        mainFilePath: join(workspace, "document.typ"),
-        fontDirectory: FONT_DIRECTORY,
-        source,
-        assets: [],
-      }, { signal: controller.signal }, 30_000, () => controller.abort(new Error("integration test cancellation")))
-        .then(() => undefined, (reason: unknown) => reason)
-
-      expect(error).toMatchObject({ code: "CANCELLED" })
-      expect(performance.now() - started).toBeLessThan(10_000)
-    } finally {
-      await rm(workspace, { recursive: true, force: true })
-    }
-  }, 30_000)
-
-  it("keeps compiling after a cancelled compile stopped the warm compiler, and dates the PDF on request", async () => {
-    const workspace = await mkdtemp(join(tmpdir(), "underleaf-compile-recover-"))
-    try {
-      const compileOnce = (source: string, creationTimestamp?: number) => compileTypstInWorker({
-        workspace,
-        mainFilePath: join(workspace, "document.typ"),
-        fontDirectory: FONT_DIRECTORY,
-        source,
-        assets: [],
-        ...(creationTimestamp === undefined ? {} : { creationTimestamp }),
-      }, undefined, 60_000)
-      const first = await compileOnce("= One\n\nHello $x^2$")
-      const controller = new AbortController()
-      const cancelled = await compileTypstInWorker({
-        workspace,
-        mainFilePath: join(workspace, "document.typ"),
-        fontDirectory: FONT_DIRECTORY,
-        source: Array.from({ length: 50_000 }, (_, index) => `Paragraph ${index}.`).join("\n\n"),
-        assets: [],
-      }, { signal: controller.signal }, 30_000, () => controller.abort(new Error("stop"))).then(() => undefined, (reason: unknown) => reason)
-      expect(cancelled).toMatchObject({ code: "CANCELLED" })
-      const second = await compileOnce("= Two\n\n#pagebreak()\nMore", Math.floor(Date.UTC(2026, 9, 11) / 1000))
-      expect(first.pageCount).toBe(1)
-      expect(second.pageCount).toBe(2)
-      expect(Buffer.from(second.bytes).toString("latin1")).toContain("D:20261011000000")
-      await expect(compileTypstInWorker({ workspace, mainFilePath: join(workspace, "document.typ"), fontDirectory: FONT_DIRECTORY, source: "x", assets: [], pdfTags: false }, undefined, 60_000))
-        .rejects.toMatchObject({ code: "RENDER_FAILED", message: expect.stringContaining("Untagged PDFs") })
-    } finally {
-      await rm(workspace, { recursive: true, force: true })
-    }
-  }, 90_000)
 
   it("exports a real V2 document through every format with tables, media, math, code, lists, callouts, and footnotes", async () => {
     const imageHash = createHash("sha256").update(TINY_PNG).digest("hex")
@@ -199,15 +144,6 @@ describe("headless Node render service", () => {
     const markdown = await service.render(await requestFor(document, "markdown", [image]))
     expect(markdown.artifact.mimeType).toBe("text/markdown;charset=utf-8")
     expect(new TextDecoder().decode(markdown.artifact.bytes)).toContain("Real compiler proof")
-
-    const typst = await service.render(await requestFor(document, "typst", [image]))
-    expect(typst.artifact.mimeType).toBe("application/zip")
-    const typstBundle = await JSZip.loadAsync(typst.artifact.bytes)
-    const typstSource = await typstBundle.file("document.typ")?.async("string")
-    expect(typstSource).toBeDefined()
-    expect(typstSource).toContain("#table(")
-    expect(typstSource).toContain("x^2 + y^2 = z^2")
-    expect(Object.keys(typstBundle.files).some((fileName) => fileName.startsWith("images/"))).toBe(true)
 
     const html = await service.render(await requestFor(document, "html", [image]))
     const htmlSource = new TextDecoder().decode(html.artifact.bytes)
@@ -266,7 +202,7 @@ describe("headless Node render service", () => {
     expect(pdf.artifact.sha256).toBe(createHash("sha256").update(pdf.artifact.bytes).digest("hex"))
     expect(pdf.artifact.sha256).toMatch(/^[a-f0-9]{64}$/)
     expect(pdf.pageCount).toBeGreaterThan(0)
-    expect(pdf.provenance.rendererVersion).toContain("Typst/0.14.2")
+    expect(pdf.provenance.rendererVersion).toContain("underleaf-print/v1")
     expect(pdf.provenance.fontCatalogVersion).toMatch(/^sha256:[a-f0-9]{64}$/)
 
     const png = await service.render(await requestFor(document, "png", [image]))

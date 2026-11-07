@@ -30,8 +30,8 @@ afterwards. These variables change what it does:
   UNDERLEAF_NO_MODIFY_PATH=1    leave PATH alone
   UNDERLEAF_NO_SETUP=1          do not connect agents
 
-Everything is in one program: the editor, the Typst engine, fonts, OCR data
-and the MCP server. No account is needed for local files.
+Everything is in one program: the editor, fonts, OCR data and the MCP
+server. No account is needed for local files.
 
 Keep it up to date:
   underleaf update              install the latest version, refresh skills
@@ -266,13 +266,13 @@ there is none). Existing keys are kept; --on-conflict replace overwrites them.
   {
     id: "render",
     title: "Render and export",
-    summary: "PDF, PNG, DOCX, HTML, Markdown and Typst",
+    summary: "PDF, PNG, DOCX, HTML and Markdown",
     body: `
   underleaf render --target <t> --format pdf --out report.pdf
   underleaf preview --target <t> --pages 1,2 --ppi 144 --out page.png
   underleaf export --target <t> --format docx --out report.docx
 
-Formats: pdf, png, typst, html, markdown, docx ('underleaf formats list').
+Formats: pdf, png, html, markdown, docx ('underleaf formats list').
 Local files export every format offline with no limits. DOCX exports of cloud
 documents count toward your plan's weekly DOCX quota. --overwrite replaces an
 existing output file.
@@ -282,17 +282,12 @@ Without --out or --wait a render returns a job ID right away:
   underleaf jobs cancel --job-id <id>
   underleaf jobs artifact --artifact-id <id> --out report.pdf
 
-Mermaid diagrams need a Chromium-based browser for text layout. Underleaf
-uses Chrome or Edge if installed, and otherwise downloads a headless Chromium
-(about 200 MB) the first time a diagram renders.
-
-Typst compiles as WebAssembly, the same engine as the web editor, so every
-surface makes the same PDF. The first render starts a warm compile server in
-the background that keeps the engine and fonts loaded, so later renders skip
-about half a second. It exits after 5 idle minutes. Only the bundled fonts are
-used ('underleaf fonts list'), so a document renders the same everywhere.
-  UNDERLEAF_TYPST_SERVER_DISABLED=1    compile each render in its own process
-  UNDERLEAF_TYPST_SERVER_IDLE_MS=<ms>  idle time before the server exits
+PDF and PNG renders, and Mermaid diagrams, print through a Chromium-based
+browser. Underleaf uses Chrome or Edge if installed, and otherwise downloads a
+headless Chromium (about 200 MB) the first time it renders. The web editor's
+preview prints the same HTML, so every surface makes the same PDF. Only the
+bundled fonts are used ('underleaf fonts list'), so a document renders the same
+everywhere.
 More in 'underleaf guide environment'.`,
   },
   {

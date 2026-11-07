@@ -19,7 +19,7 @@ export interface LocalEditorServerOptions {
   root: string
   /** Directories that may hold the built editor; the first with an index.html wins. */
   editorDirectories: readonly string[]
-  /** Extra static directories by URL prefix, e.g. the font catalog at `/fonts/` or the Typst engine at `/engine/`. */
+  /** Extra static directories by URL prefix, e.g. the font catalog at `/fonts/`. */
   staticRoutes?: Readonly<Record<string, readonly string[]>>
   /** Port to try first; 0 (the default) picks a free one. */
   port?: number
@@ -109,11 +109,6 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
     if (asset && await serveLocalAsset(response, asset[1]!, rooms.values(), method)) return
     for (const [prefix, directories] of staticRoutes) {
       if (url.pathname.startsWith(prefix) && await serveStatic(response, directories, url.pathname.slice(prefix.length - 1), method, request.headers["accept-encoding"])) return
-    }
-    if (url.pathname.startsWith("/typst-assets/")) {
-      // A source checkout without the fetched fonts falls back to the CDN typst.ts uses.
-      response.writeHead(302, { Location: `https://cdn.jsdelivr.net/gh/typst/typst-assets@v0.13.1/files/fonts/${url.pathname.slice("/typst-assets/".length)}` }).end()
-      return
     }
     if (/\.[a-z0-9]+$/i.test(url.pathname)) { json(response, 404, { error: "Not found" }); return }
     const shell = await editorShell(editorDirectory)

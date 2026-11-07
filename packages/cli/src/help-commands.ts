@@ -336,7 +336,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "import",
   },
   export: {
-    summary: "Export a document to PDF, PNG, Typst, HTML, Markdown or DOCX (same as render).",
+    summary: "Export a document to PDF, PNG, HTML, Markdown or DOCX (same as render).",
     examples: [`underleaf export ${T} --format docx --out report.docx`],
     guide: "render",
   },

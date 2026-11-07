@@ -74,7 +74,7 @@ const installationSchema = z.object({
 const renderStartSchema = z.object({
   target: DOCUMENT_TARGET_SCHEMA,
   operationId: z.string().trim().min(1).max(128).optional(),
-  format: z.enum(["pdf", "png", "typst", "html", "markdown", "docx"]),
+  format: z.enum(["pdf", "png", "html", "markdown", "docx"]),
   options: z.record(z.string(), z.unknown()).optional(),
   pages: z.array(z.number().int().positive()).max(100).optional(),
   ppi: z.number().int().min(72).max(600).optional(),
@@ -163,7 +163,7 @@ async function chromiumExecutable(configured?: string): Promise<string | undefin
 }
 
 async function fontDirectory(configured: string | undefined, cacheDirectory: string, required = true): Promise<string> {
-  // The single-file executable carries its fonts embedded; native Typst needs them on disk.
+  // The single-file executable carries its fonts embedded; renders read them from disk.
   if (configured === undefined && hasStandaloneFonts()) return standaloneFontDirectory(cacheDirectory)
   const candidates = fontDirectoryCandidates(configured)
   if (!required) return candidates[0]!

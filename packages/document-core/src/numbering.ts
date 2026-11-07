@@ -13,9 +13,8 @@ import { formatAuthorDateCitation, formatNumericCitation, formatProseCitation, i
 
 /**
  * Display labels for every referenceable node and citation, computed by the
- * rules the Typst renderer applies (packages/document-export/src/typst), so
- * the editor shows the numbers the PDF will. `numbering.contract.test.ts`
- * compiles real documents and compares every label with the PDF text.
+ * rules the print renderer applies (packages/document-export/src/print), so
+ * the editor shows the numbers the PDF will.
  *
  * Rules mirrored from the renderer:
  * - Images, diagrams and drawings are figures (one shared counter) when they
@@ -41,7 +40,7 @@ export interface NumberingOptions {
   headingNumbering?: string
   equationNumbering?: boolean
   /**
-   * Whether display or inline LaTeX converts to Typst math. The converter
+   * Whether display or inline LaTeX typesets (KaTeX). The converter
    * lives in the export package, so callers pass it in; omitted means every
    * equation converts.
    */
@@ -300,6 +299,8 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
       if (!target || target.length > 256 || !index.referenced.has(target)) return "??"
       const resolved = byId.get(target)
       // A target that lost its label (an equation that falls back) renders ??.
+      // The page is only known after layout; the print engine fills it in.
+      if (node.form === "page") return resolved ? "#" : "??"
       return (node.form === "number" ? resolved?.numberLabel : resolved?.label) ?? "??"
     },
     citeLabel(node) {

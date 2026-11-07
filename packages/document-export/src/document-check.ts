@@ -1,6 +1,6 @@
 import { CONTENT_SCHEMA } from "@underleaf/document-core/schema"
 import type { Diagnostic } from "@underleaf/contracts/agent/results"
-import { validationIssues } from "./typst/validation"
+import { validationIssues } from "./validation"
 
 /** Upper bound on diagnostics a check returns. */
 export const MAX_CHECK_DIAGNOSTICS = 500

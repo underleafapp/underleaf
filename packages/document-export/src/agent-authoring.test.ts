@@ -3,7 +3,7 @@ import { applyNativeDocumentOperations, type NativeDocumentState } from "@underl
 import { createBlankDocument } from "@underleaf/document-core/create"
 import { expandMarkdownOperations, underleafMarkdown as codec } from "./headless-underleaf-markdown"
 import { splitFrontMatter } from "./underleaf-md-front-matter"
-import { equationConversionProblem } from "./typst/validation"
+import { equationConversionProblem } from "./validation"
 import { buildReferenceIndex } from "@underleaf/document-core/references"
 import { frontMatterYaml } from "@underleaf/document-core/front-matter"
 

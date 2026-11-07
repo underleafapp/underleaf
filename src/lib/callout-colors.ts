@@ -1,1 +1,1 @@
-export * from "@underleaf/document-export/typst/callout-colors"
+export * from "@underleaf/document-export/callout-colors"

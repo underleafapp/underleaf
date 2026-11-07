@@ -14,7 +14,7 @@ export interface EditorFeatureManifest {
     markdown: boolean
     html: boolean
     docx: boolean
-    typst: boolean
+    print: boolean
   }
   capabilities: {
     editing: boolean
@@ -25,7 +25,7 @@ export interface EditorFeatureManifest {
   staticOnly?: boolean
 }
 
-const STATIC_SERIALIZERS = Object.freeze({ markdown: true, html: true, docx: true, typst: true })
+const STATIC_SERIALIZERS = Object.freeze({ markdown: true, html: true, docx: true, print: true })
 const NODE_CAPABILITIES = Object.freeze({ editing: true, staticRendering: true, exportSerialization: true })
 
 function nodeTypesForFeature(id: string): CanonicalNodeType[] {
@@ -50,7 +50,7 @@ function runtimeFeature(
   return Object.freeze({
     id,
     nodeTypes: Object.freeze([]),
-    serializers: options.staticOnly ? STATIC_SERIALIZERS : Object.freeze({ markdown: false, html: false, docx: false, typst: false }),
+    serializers: options.staticOnly ? STATIC_SERIALIZERS : Object.freeze({ markdown: false, html: false, docx: false, print: false }),
     capabilities: Object.freeze({
       editing: !options.staticOnly,
       staticRendering: Boolean(options.staticOnly),
