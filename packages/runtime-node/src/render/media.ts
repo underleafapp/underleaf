@@ -6,7 +6,9 @@ import { getContentArea } from "@underleaf/document-export/page-geometry"
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { RuntimeError } from "../errors"
 import { normalizeDocumentAssets, normalizeImageBytes } from "../assets/normalize"
-import type { HeadlessMermaidRenderer } from "./mermaid"
+import type { HeadlessMermaidRenderer, MermaidStyle } from "./mermaid"
+import { resolveTheme } from "@underleaf/document-core/theme"
+import { resolveFontFamily } from "@underleaf/document-export/fonts"
 
 /** The native canvas is costly to load, so documents without images or charts never pay for it. */
 let nativeCanvas: Promise<typeof import("@napi-rs/canvas")> | undefined
@@ -247,13 +249,27 @@ async function drawingAsset(nodeId: string, node: Record<string, unknown>): Prom
   return { nodeId, assetId: safeAssetId(nodeId, hashBytes(bytes)), extension: "png", mimeType: "image/png", bytes }
 }
 
+const hexOf = (color: string): string => /^#[0-9a-f]{6}$/i.test(color) ? color : "#333333"
+
+function mermaidStyleOf(publishing: PublishingSettings, fontFamily?: string): MermaidStyle {
+  const theme = resolveTheme(publishing)
+  const family = resolveFontFamily(fontFamily) ?? theme.bodyFamily
+  return {
+    fontFamily: `"${family}", sans-serif`, ink: hexOf(theme.ink), muted: hexOf(theme.muted), accent: hexOf(theme.accent),
+    accentSoft: hexOf(theme.accentSoft), surface: hexOf(theme.bg), rule: hexOf(theme.rule), fill: hexOf(theme.fill), radius: theme.radius,
+  }
+}
+
 async function diagramAsset(
   nodeId: string,
   node: Record<string, unknown>,
   mermaid: HeadlessMermaidRenderer,
   context?: OperationContext,
+  style?: MermaidStyle,
 ): Promise<PreparedMediaAsset> {
-  const rendered = await mermaid.render(typeof node.source === "string" ? node.source : "", node.theme, context)
+  // A diagram with no explicit Mermaid theme takes the document's look.
+  const themed = node.theme === undefined || node.theme === "default" ? style : undefined
+  const rendered = await mermaid.render(typeof node.source === "string" ? node.source : "", node.theme, context, themed)
   const extension = extensionForMimeType(rendered.mimeType)
   return {
     nodeId,
@@ -303,7 +319,7 @@ export async function prepareMediaAssets(options: PrepareMediaOptions): Promise<
   for (const [nodeId, node] of nodes) {
     if (byNodeId.has(nodeId)) continue
     if (node.type === "mermaid" && typeof node.source === "string" && node.source.trim()) {
-      const prepared = await diagramAsset(nodeId, node, mermaid, context)
+      const prepared = await diagramAsset(nodeId, node, mermaid, context, mermaidStyleOf(publishing, fontFamily))
       byNodeId.set(nodeId, prepared)
       continue
     }
@@ -315,7 +331,7 @@ export async function prepareMediaAssets(options: PrepareMediaOptions): Promise<
     if (node.type === "barchart") {
       if (!fontDirectory) throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The pinned font catalog is required to render charts.")
       const { renderChartPng } = await import("./chart")
-      const bytes = await renderChartPng(node, fontDirectory, fontFamily)
+      const bytes = await renderChartPng(node, fontDirectory, fontFamily, resolveTheme(publishing))
       if (bytes) {
         byNodeId.set(nodeId, {
           nodeId,
