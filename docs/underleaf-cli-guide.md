@@ -15,7 +15,7 @@ The manual for using the Underleaf CLI by hand. It is the same text as `underlea
 - [Underleaf Markdown](#markdown): The Markdown dialect for reading and writing documents
 - [Page setup, variables and templates](#layout): Presets, publishing settings, fonts and templates
 - [Images and bibliography](#assets): Add images, read them back, import BibTeX
-- [Render and export](#render): PDF, PNG, DOCX, HTML and Markdown
+- [Render and export](#render): PDF, PNG, DOCX, HTML, Markdown and LaTeX source
 - [Import PDF, Word, Markdown and HTML](#import): Turn an existing file into an Underleaf document
 - [Version history and undo](#history): List, compare, restore and snapshot versions
 - [Cloud documents](#cloud): Sign in, push, pull and work on underleaf.xyz documents
@@ -248,6 +248,25 @@ Check for problems without writing or rendering:
 It reports broken references and citations, invalid blocks and equations that
 cannot be typeset.
 
+Check against a format spec (a journal, a thesis office, a call for papers):
+  underleaf check --target "file:report.underleaf" --against generic-article
+  underleaf check --target "file:report.underleaf" --against my-spec.json --json
+It lists every rule the document breaks as a format-* diagnostic (the rule, the
+expected and the actual value, and the block where one applies). Fix them and
+run it again until it exits 0. It renders once to measure page count and layout
+overflow; --no-render skips that, and those rules come back as skipped
+(format-rule-skipped), not as passing. Built-in specs are generic starting
+points: generic-article, generic-conference-two-column, generic-thesis. A spec
+file is JSON; every rule is optional:
+  {"id":"my-venue","name":"My venue",
+   "page":{"sizes":["a4"],"margin":{"minMm":25},"columns":2},
+   "type":{"fonts":["lora"],"fontSizePt":{"min":10,"max":11},"lineHeight":{"min":1.2}},
+   "length":{"maxPages":8,"maxAbstractWords":200,"maxWords":6000},
+   "structure":{"frontMatter":["title","authors","abstract"],"headings":["Introduction"],
+                "bibliography":true,"citationStyle":"ieee"},
+   "integrity":{"noUnresolvedReferences":true,"noLayoutOverflow":true,"captions":true}}
+Only write rules you can cite from the venue's own instructions.
+
 Manage documents:
   underleaf documents list --root ./project     (or --profile default)
   underleaf documents rename    --target <t> --title "New" <revision flags>
@@ -361,17 +380,28 @@ there is none). Existing keys are kept; --on-conflict replace overwrites them.
 
 ## Render and export
 
-PDF, PNG, DOCX, HTML and Markdown. In the terminal: `underleaf guide render`.
+PDF, PNG, DOCX, HTML, Markdown and LaTeX source. In the terminal: `underleaf guide render`.
 
 ````text
   underleaf render --target <t> --format pdf --out report.pdf
   underleaf preview --target <t> --pages 1,2 --ppi 144 --out page.png
   underleaf export --target <t> --format docx --out report.docx
+  underleaf render --target <t> --format latex --out paper-latex.zip
 
-Formats: pdf, png, html, markdown, docx ('underleaf formats list').
+Formats: pdf, png, html, markdown, docx, latex ('underleaf formats list').
 Local files export every format offline with no limits. DOCX exports of cloud
 documents count toward your plan's weekly DOCX quota. --overwrite replaces an
 existing output file.
+
+LaTeX source (for journals that ask for it): --format latex writes one .zip with
+main.tex, references.bib (when the document has a bibliography) and figures/
+(images, plus charts, diagrams and drawings as PNG). Build with pdflatex main,
+bibtex main, pdflatex main twice. BibTeX with natbib is used because journals ask
+for a BibTeX .bbl; the style is a stock .bst, so swap in the venue's own. The
+mapping: conference template is a two-column article, thesis is a report. Math is
+the stored LaTeX (checked first; unsafe TeX is written as text). Anything with no
+LaTeX form (record blocks, embedded media) is a visible '% UNDERLEAF: ... omitted'
+comment plus a diagnostic naming the block. Fonts and line spacing are not exported.
 
 Without --out or --wait a render returns a job ID right away:
   underleaf jobs status --job-id <id>
@@ -404,6 +434,14 @@ items with --selected-items <id>,<id>. Use --target instead of --create-path
 to add the content to an existing document. Text extraction and English OCR
 run on your computer. 'import preview' does the review in one step without
 starting a job.
+
+Markdown from Claude Docs or a chat tool imports with its tables, nested lists,
+code, images and footnotes. Math written as $x$, $$x$$, \(x\) or \[x\]
+becomes equations, and "$5 and $10" stays text. A Word file imports headings,
+bold and italic, links, nested lists, tables, images, footnotes and Word
+equations. The result of 'import commit' has a nextSteps list: choose a page
+template with 'presets apply', then run
+'underleaf check --target <t> --against generic-article' to see what is left.
 ````
 
 <a id="history"></a>

@@ -6,7 +6,7 @@ import type { Diagnostic } from "@underleaf/contracts/agent/results"
 import type { NativeDocumentState } from "@underleaf/document-core/operations"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import { validateNativeDocumentState } from "@underleaf/document-core/operations"
-import { markdownToPlateValue } from "@underleaf/document-export/headless-markdown"
+import { underleafMarkdown } from "@underleaf/document-export/headless-underleaf-markdown"
 import { importModelToPlateValue } from "@underleaf/document-export/import-model-mapper"
 import { EXTENSION_TO_LANGUAGE } from "@underleaf/document-export/language-map"
 import type { ImportItem } from "@underleaf/document-export/import-model"
@@ -260,22 +260,52 @@ function decodeText(bytes: Uint8Array): string {
   }
 }
 
+function firstHeadingText(content: readonly unknown[]): string | undefined {
+  const first = content.find((node): node is { type: string; children: unknown[] } => typeof node === "object" && node !== null && (node as { type?: unknown }).type === "h1")
+  const text = first ? headingPlainText(first) : ""
+  return text || undefined
+}
+
+function headingPlainText(node: unknown): string {
+  if (!node || typeof node !== "object") return ""
+  const record = node as { text?: unknown; children?: unknown }
+  if (typeof record.text === "string") return record.text
+  return Array.isArray(record.children) ? record.children.map(headingPlainText).join("") : ""
+}
+
+/**
+ * Markdown files come from chat tools and Claude Docs as often as from people,
+ * so they go through the shared Underleaf Markdown parser in `chatExport` mode:
+ * math in any of the four delimiter styles, prices like "$5 and $10" kept as
+ * text, front matter, footnotes, tables and nested lists.
+ */
 function buildMarkdownCandidate(fileName: string, bytes: Uint8Array): BuiltImportCandidate {
-  let content: NativeDocumentState["content"]
+  let parsed: ReturnType<typeof underleafMarkdown.parse>
   try {
-    content = markdownToPlateValue(decodeText(bytes)) as unknown as NativeDocumentState["content"]
+    parsed = underleafMarkdown.parse(decodeText(bytes), { chatExport: true, knownBareCitationsOnly: true })
   } catch (error) {
+    if (error instanceof RuntimeError) throw error
     throw new RuntimeError("INVALID_INPUT", `Could not parse Markdown: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
   }
-  const diagnostics: Diagnostic[] = []
+  const content = parsed.content as unknown as NativeDocumentState["content"]
+  const diagnostics: Diagnostic[] = parsed.diagnostics.map((item) => ({
+    code: item.code,
+    severity: item.severity,
+    message: item.message,
+    ...(item.path ? { path: item.path } : {}),
+  }))
   const assets = pushDataUrlAssets(content, diagnostics)
-  const validated = validateNativeDocumentState({ content, title: filenameTitle(fileName), publishing: {}, variables: [] })
+  const publishing: Record<string, unknown> = {}
+  if (parsed.frontMatter) publishing.frontMatter = parsed.frontMatter
+  if (parsed.numberSections) publishing.headingNumbering = "1"
+  const title = parsed.frontMatter?.title || firstHeadingText(content) || filenameTitle(fileName)
+  const validated = validateNativeDocumentState({ content, title: title.slice(0, 500), publishing, variables: [] })
   if (!validated.success) throw new RuntimeError("DOCUMENT_INVALID", `Imported Markdown produced invalid document content: ${validated.error}`)
   return { candidate: validated.state, assets, diagnostics, pageCount: 1 }
 }
 
-function buildHtmlCandidate(fileName: string, result?: ImportWorkerResult): BuiltImportCandidate {
-  if (!result?.content) throw new RuntimeError("INTERNAL", "HTML import returned no document content.")
+function buildHtmlCandidate(fileName: string, result?: ImportWorkerResult, label = "HTML"): BuiltImportCandidate {
+  if (!result?.content) throw new RuntimeError("INTERNAL", `${label} import returned no document content.`)
   const content = structuredClone(result.content) as NativeDocumentState["content"]
   const diagnostics: Diagnostic[] = result.diagnostics.map((diagnostic) => ({
     code: diagnostic.code,
@@ -285,7 +315,7 @@ function buildHtmlCandidate(fileName: string, result?: ImportWorkerResult): Buil
   }))
   const assets = pushDataUrlAssets(content, diagnostics)
   const validated = validateNativeDocumentState({ content, title: result.title || filenameTitle(fileName), publishing: {}, variables: [] })
-  if (!validated.success) throw new RuntimeError("DOCUMENT_INVALID", `Imported HTML produced invalid document content: ${validated.error}`)
+  if (!validated.success) throw new RuntimeError("DOCUMENT_INVALID", `Imported ${label} produced invalid document content: ${validated.error}`)
   return { candidate: validated.state, assets, diagnostics, pageCount: 1 }
 }
 
@@ -343,8 +373,9 @@ export function buildImportCandidate(
   workerResult?: ImportWorkerResult,
 ): BuiltImportCandidate {
   switch (format) {
-    case "pdf":
     case "docx":
+      return buildHtmlCandidate(fileName, workerResult, "DOCX")
+    case "pdf":
       if (!workerResult) throw new RuntimeError("INTERNAL", `${format.toUpperCase()} extraction returned no result.`)
       return buildFromWorkerResult(workerResult)
     case "markdown":

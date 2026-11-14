@@ -23,7 +23,7 @@ export type ParsedRenderOptions =
   | { format: "pdf" | "png"; options: PdfRenderOptions }
   | { format: "html"; options: HtmlRenderOptions }
   | { format: "docx"; options: DocxRenderOptions }
-  | { format: "markdown"; options: Record<string, never> }
+  | { format: "markdown" | "latex"; options: Record<string, never> }
 
 function parseOptions<T>(
   schema: z.ZodType<T>,
@@ -67,6 +67,7 @@ export function parseRenderOptions(
     case "docx":
       return { format, options: parseDocxRenderOptions(options) }
     case "markdown":
+    case "latex":
       return { format, options: parseOptions(noOptionsSchema, options, format) }
   }
 }

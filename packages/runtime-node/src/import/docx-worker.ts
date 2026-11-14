@@ -1,9 +1,7 @@
-import { Buffer, File } from "node:buffer"
+import { Buffer } from "node:buffer"
 import { parentPort, workerData } from "node:worker_threads"
 import { Window } from "happy-dom"
-import type { ImportItem } from "@underleaf/document-export/import-model"
-import type { ImportWorkerItem, ImportWorkerResult } from "./worker-protocol"
-import { MAX_IMPORT_ASSET_BYTES, MAX_IMPORT_ASSET_COUNT, MAX_IMPORT_TOTAL_ASSET_BYTES } from "./asset-limits"
+import type { ImportWorkerResult } from "./worker-protocol"
 import { installImportDomGlobals } from "./dom-globals"
 
 interface DocxWorkerPayload {
@@ -15,76 +13,23 @@ const parent = parentPort
 if (!parent) throw new Error("DOCX worker requires a parent port.")
 const workerPort = parent
 
-async function serializeItems(items: readonly ImportItem[], diagnostics: ImportWorkerResult["diagnostics"]): Promise<ImportWorkerItem[]> {
-  const output: ImportWorkerItem[] = []
-  let imageCount = 0
-  let totalImageBytes = 0
-  for (const item of items) {
-    if (item.kind !== "image") {
-      output.push({ item })
-      continue
-    }
-    const { file: importedFile, preview: _preview, ...plainItem } = item
-    if (!(importedFile instanceof File)) {
-      output.push({ item: plainItem })
-      continue
-    }
-    if (importedFile.size > MAX_IMPORT_ASSET_BYTES) {
-      diagnostics.push({ code: "docx-image-too-large", severity: "warning", message: "An embedded image exceeded the 25 MiB limit and was skipped." })
-      continue
-    }
-    if (imageCount >= MAX_IMPORT_ASSET_COUNT || totalImageBytes + importedFile.size > MAX_IMPORT_TOTAL_ASSET_BYTES) {
-      diagnostics.push({ code: "docx-image-limit", severity: "warning", message: "Remaining embedded images exceeded the import asset limits and were skipped." })
-      continue
-    }
-    imageCount += 1
-    totalImageBytes += importedFile.size
-    output.push({
-      item: plainItem as ImportWorkerItem["item"],
-      image: {
-        fileName: importedFile.name,
-        mimeType: importedFile.type || "image/png",
-        bytes: new Uint8Array(await importedFile.arrayBuffer()),
-      },
-    })
-    if (typeof item.preview === "string" && item.preview.startsWith("blob:")) URL.revokeObjectURL(item.preview)
-  }
-  return output
-}
-
+/** DOCX goes through Mammoth and the shared HTML codec, like an HTML file (see docx-html-import). */
 async function main(payload: DocxWorkerPayload): Promise<void> {
   const window = new Window({ url: "http://underleaf.local/" })
+  // KaTeX (used to validate converted equations) warns about quirks mode without a doctype.
+  Object.defineProperty(window.document, "compatMode", { value: "CSS1Compat" })
   const restoreGlobals = installImportDomGlobals(window)
   try {
-    const { extractDocx } = await import("@underleaf/document-export/docx-import")
-    const fileBytes = new ArrayBuffer(payload.bytes.byteLength)
-    new Uint8Array(fileBytes).set(payload.bytes)
-    const source = new File([fileBytes], payload.fileName, {
-      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    })
-    const diagnostics: ImportWorkerResult["diagnostics"] = []
-    const result = await extractDocx(source as unknown as globalThis.File, {
+    const { docxToPlateContent } = await import("@underleaf/document-export/docx-html-import")
+    workerPort.postMessage({ type: "progress", completed: 0.1, total: 1, message: "DOCX converting" })
+    const result = await docxToPlateContent(payload.bytes, payload.fileName, {
       createMammothInput: (bytes) => ({ buffer: Buffer.from(bytes) }),
-      onProgress: (stage, progress) => {
-        workerPort.postMessage({
-          type: "progress",
-          completed: progress,
-          total: 1,
-          message: `DOCX ${stage}`,
-        })
-      },
     })
-    diagnostics.push(...(result.warnings ?? []).map((warning) => {
-      const severity: ImportWorkerResult["diagnostics"][number]["severity"] =
-        warning.severity === "info" || warning.severity === "warning" || warning.severity === "error"
-          ? warning.severity
-          : "warning"
-      return { code: warning.code, severity, message: warning.message }
-    }))
     const value: ImportWorkerResult = {
       title: result.title,
-      items: await serializeItems(result.items, diagnostics),
-      diagnostics,
+      items: [],
+      content: result.content as unknown[],
+      diagnostics: result.diagnostics,
       pageCount: 1,
     }
     workerPort.postMessage({ type: "success", value })

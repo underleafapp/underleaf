@@ -28,6 +28,7 @@ export function registerDiscoveryTools(server: McpServer, runtime: UnderleafAgen
         readOnly: true,
         run: ({ nodeType }, { runtime: service }) => service.discovery.nodeSchema(nodeType) ?? { available: false, nodeType },
       }),
+      format_specs: action({ schema: NONE, readOnly: true, note: "built-in format specs for document_check_against", run: (_input, { runtime: service }) => service.documents.formatSpecs() }),
       fonts: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.fonts() }),
       formats: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.formats() }),
       presets: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.presets() }),

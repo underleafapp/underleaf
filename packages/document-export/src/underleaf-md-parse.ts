@@ -40,6 +40,8 @@ export interface UnderleafParseContext {
   knownBareCitationsOnly?: boolean
   /** What to do with `{#id}`s already used in the document. */
   onIdConflict?: "report" | "regenerate"
+  /** Markdown from a chat tool or Claude Docs: read `\(...\)` and `\[...\]` as math and drop HTML comments. */
+  chatExport?: boolean
 }
 
 export interface UnderleafParseResult {
@@ -378,7 +380,7 @@ export function parseUnderleafMarkdown(markdown: string, plugins: readonly AnyPl
   if (split.kind === "invalid") diagnostics.push({ code: "front-matter-invalid", severity: "error", message: split.message })
   if (split.kind === "ok" && split.ignored.length) diagnostics.push({ code: "front-matter-invalid", severity: "warning", message: `Front matter keys ${split.ignored.map((key) => `"${key}"`).join(", ")} are not used; set other options with set_publishing.` })
   const frontMatter = split.kind === "ok" ? { frontMatter: split.frontMatter, ...(split.numberSections === undefined ? {} : { numberSections: split.numberSections }) } : {}
-  const pre = preprocessMarkdown(split.kind === "none" ? markdown : split.rest)
+  const pre = preprocessMarkdown(split.kind === "none" ? markdown : split.rest, context.chatExport ? { chatExport: true } : {})
   const bibtexImports: string[] = []
   if (!pre.source.trim()) return { content: [] as unknown as Value, diagnostics, bibtexImports, idConflicts: [], ...frontMatter }
 

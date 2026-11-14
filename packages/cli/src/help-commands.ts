@@ -222,8 +222,9 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "history",
   },
   check: {
-    summary: "Check a document without rendering: broken references, bad math, schema problems.",
-    examples: [`underleaf check ${T}`, `underleaf check ${T} --json`],
+    summary: "Check a document without rendering: broken references, bad math, schema problems. With --against, check it against a format spec.",
+    description: "--against <spec> checks the document against a format spec (page, type, length, structure, integrity rules) and reports every rule it breaks as a format-* diagnostic; fix them and run it again until it exits 0. It renders once to measure page count and layout overflow; --no-render skips that and reports those rules as skipped (never as passing). Built-in specs are generic: generic-article, generic-conference-two-column, generic-thesis. A spec file is JSON; see 'underleaf guide editing'.",
+    examples: [`underleaf check ${T}`, `underleaf check ${T} --json`, `underleaf check ${T} --against generic-conference-two-column`, `underleaf check ${T} --against my-spec.json --no-render --json`],
     guide: "editing",
   },
   "publishing get": {
@@ -336,7 +337,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "import",
   },
   export: {
-    summary: "Export a document to PDF, PNG, HTML, Markdown or DOCX (same as render).",
+    summary: "Export a document to PDF, PNG, HTML, Markdown, DOCX or LaTeX (same as render).",
     examples: [`underleaf export ${T} --format docx --out report.docx`],
     guide: "render",
   },
@@ -346,6 +347,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     examples: [
       `underleaf render ${T} --out report.pdf`,
       `underleaf render ${T} --format docx --out report.docx`,
+      `underleaf render ${T} --format latex --out paper-latex.zip`,
       `underleaf render ${T} --format html --out report.html --overwrite`,
       `underleaf render ${T} --watch`,
     ],

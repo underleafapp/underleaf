@@ -65,7 +65,7 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
     "document read": ["target", "profile", "offset", "limit", "max-bytes", "format"],
     "document write": ["target", "profile", "markdown", "after", "before", "replace", "operation-id", "expect-revision", "expect-version", "file-digest"],
     "document apply": ["target", "profile", "operations", "operation-id", "expect-revision", "expect-version", "file-digest"],
-    check: ["target", "profile"],
+    check: ["target", "profile", "against", "no-render"],
     "document diff": ["target", "profile", "from-snapshot", "to-snapshot"],
     "document undo": ["target", "profile", "steps", "operation-id", "expect-revision", "expect-version", "file-digest"],
     "publishing get": ["target", "profile"],
@@ -108,7 +108,7 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
 
 const BOOLEAN_FLAGS = new Set([
   "json", "include-trashed", "starred", "force", "overwrite", "wait", "watch",
-  "no-wait", "no-launch", "no-skill", "skills-only", "remove", "check", "ok",
+  "no-wait", "no-launch", "no-render", "no-skill", "skills-only", "remove", "check", "ok",
 ])
 
 /** Help and parsing share this grammar, so documented flags cannot drift. */

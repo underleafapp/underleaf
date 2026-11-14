@@ -18,7 +18,7 @@ export function createDiscovery(): RuntimeDiscoveryPort {
       metadata: { margin: preset.publishing.margin, ...("columns" in preset.publishing ? { columns: preset.publishing.columns } : {}) },
       example: { publishing: preset.publishing },
     })) },
-    async formats() { return ["pdf", "png", "html", "markdown", "docx"].map(id => ({ id, label: id.toUpperCase() })) },
+    async formats() { return ["pdf", "png", "html", "markdown", "docx", "latex"].map(id => ({ id, label: id === "latex" ? "LaTeX" : id.toUpperCase() })) },
     nodeSchema: type => {
       const node = nativeElementSchemaDescription(type)
       if (!node) return null

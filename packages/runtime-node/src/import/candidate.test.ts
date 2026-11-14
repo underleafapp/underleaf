@@ -56,4 +56,23 @@ describe("canonical import candidate conversion", () => {
     expect(result.candidate.content[0]).toMatchObject({ type: "img", url: expect.stringMatching(/^underleaf-asset:\/\/import-/) })
     expect(result.assets[0]).toMatchObject({ mimeType: "image/png", width: 1, height: 1, bytes: png })
   })
+
+  it("imports Markdown through the shared Underleaf parser: math, front matter, title and diagnostics", () => {
+    const markdown = "---\ntitle: From Front Matter\nnumber-sections: true\n---\n\n# Heading\n\nCost \\(O(n)\\) and $5 or $10.\n\n```underleaf\nnot json\n```\n"
+    const result = buildImportCandidate("markdown", "notes.md", new TextEncoder().encode(markdown))
+    expect(result.candidate.title).toBe("From Front Matter")
+    expect(result.candidate.publishing).toMatchObject({ frontMatter: { title: "From Front Matter" }, headingNumbering: "1" })
+    expect(JSON.stringify(result.candidate.content)).toContain('"texExpression":"O(n)"')
+    expect(JSON.stringify(result.candidate.content)).toContain("$5 or $10.")
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({ code: "markdown-fence-invalid" }))
+  })
+
+  it("titles Markdown by its first heading, then by file name", () => {
+    expect(buildImportCandidate("markdown", "a.md", new TextEncoder().encode("# Real *Title*\n\ntext")).candidate.title).toBe("Real Title")
+    expect(buildImportCandidate("markdown", "my-notes.md", new TextEncoder().encode("just text")).candidate.title).toBe("my-notes")
+  })
+
+  it("rejects Markdown that is not UTF-8", () => {
+    expect(() => buildImportCandidate("markdown", "bad.md", Uint8Array.from([0xff, 0xfe, 0xfd]))).toThrow(/UTF-8/)
+  })
 })

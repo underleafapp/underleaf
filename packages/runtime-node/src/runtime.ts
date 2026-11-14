@@ -9,6 +9,7 @@ import { createDocumentOperationService } from "@underleaf/application-core/oper
 import { createDocumentLifecycleService } from "@underleaf/application-core/lifecycle"
 import { createBoundedDocumentReader } from "@underleaf/application-core/read"
 import { documentChecker } from "./check/document-checker"
+import { checkAgainstSpec, listFormatSpecs } from "./check/format-spec-check"
 import { compactReadRenderer, markdownOperationExpander } from "./markdown/codec"
 import { IMPORT_DESTINATION_SCHEMA } from "@underleaf/application-core/import"
 import { OPERATION_ENVELOPE_SCHEMA } from "@underleaf/contracts/agent/operations"
@@ -74,7 +75,7 @@ const installationSchema = z.object({
 const renderStartSchema = z.object({
   target: DOCUMENT_TARGET_SCHEMA,
   operationId: z.string().trim().min(1).max(128).optional(),
-  format: z.enum(["pdf", "png", "html", "markdown", "docx"]),
+  format: z.enum(["pdf", "png", "html", "markdown", "docx", "latex"]),
   options: z.record(z.string(), z.unknown()).optional(),
   pages: z.array(z.number().int().positive()).max(100).optional(),
   ppi: z.number().int().min(72).max(600).optional(),
@@ -249,12 +250,14 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
   const importService = () => importer ??= (async () => (await import("./import/service")).createNodeImportService({
     reviews: new FileImportReviewStore(directory), commit: createImportCommit(operations, lifecycle, localLifecycle, actor), principalId,
   }))()
-  return {
+  const runtime: NodeRuntime = {
     actor, discovery: createDiscovery(), auth: createAuthRuntime(auth),
     documents: { ...lifecycle, read: reader.read, capture, async check(target, signal) {
       const snapshot = await capture(target, signal)
       return { target: snapshot.target, revision: snapshot.revision, diagnostics: (await documentChecker(snapshot.document.content, snapshot.document.publishing)).slice(0, 500) }
-    }, async link(target, signal) {
+    }, async checkAgainst(request, signal) {
+      return checkAgainstSpec({ capture, render: runtime.render, jobs: runtime.jobs }, request, signal)
+    }, formatSpecs: listFormatSpecs, async link(target, signal) {
       await capture(target, signal)
       if (target.kind === "local") return { target, path: await resolveProjectPath(root, target.path) }
       if (target.kind !== "cloud") throw new RuntimeError("CAPABILITY_UNAVAILABLE", "Choose a cloud document or local file.")
@@ -344,4 +347,5 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     account: new AccountService(auth),
     async close() { await localEditor.close(); await jobs.close(); if (importer) await (await importer).close(); },
   }
+  return runtime
 }
