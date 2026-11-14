@@ -193,9 +193,12 @@ describe("headless Node render service", () => {
       fileName: "roundtrip.docx",
       bytes: docx.artifact.bytes,
     }, undefined, 90_000)
-    expect(importedDocx.items.some(({ item }) => item.kind === "heading" && item.text === "Real compiler proof")).toBe(true)
-    expect(importedDocx.items.some(({ item }) => item.kind === "table")).toBe(true)
-    expect(importedDocx.items.some(({ item }) => item.kind === "image")).toBe(true)
+    // The DOCX worker returns Plate content (through the shared HTML codec), not flat items.
+    const importedNodes = (importedDocx.content ?? []) as Array<{ type?: string; children?: unknown }>
+    const importedTypes = importedNodes.map((node) => node.type)
+    expect(importedNodes.some((node) => /^h[1-6]$/.test(node.type ?? "") && JSON.stringify(node.children).includes("Real compiler proof"))).toBe(true)
+    expect(importedTypes).toContain("table")
+    expect(importedTypes.some((type) => type === "img" || type === "image")).toBe(true)
 
     const pdf = await service.render(await requestFor(document, "pdf", [image]))
     expect(hasBytes(pdf.artifact.bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])).toBe(true)

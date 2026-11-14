@@ -1,5 +1,5 @@
 import { containsForeignObject, mermaidSvgToFile, renderMermaid, svgToPngBlob } from "@/lib/mermaid"
-import { drawingSvgToFile, hasEraseStrokes, rasterizeDrawingToPng, renderDrawingSvg } from "@/lib/drawing"
+import { drawingSvgToFile, renderDrawingSvg } from "@/lib/drawing"
 import { throwIfAborted } from "./media-fetch"
 
 export interface RenderedMedia {
@@ -22,9 +22,8 @@ export async function renderMermaidAsset(source: string, theme: unknown, signal?
   return { file: mermaidSvgToFile(rendered.svg), ext: "svg" }
 }
 
-/** Render a drawing as SVG unless erase strokes require rasterization. */
+/** Render a drawing as SVG for print; Chromium draws eraser strokes as SVG masks. */
 export async function renderDrawingAsset(strokes: unknown[]): Promise<RenderedMedia> {
-  if (hasEraseStrokes(strokes)) return { file: await rasterizeDrawingToPng(strokes), ext: "png" }
   const rendered = renderDrawingSvg(strokes)
   return { file: drawingSvgToFile(rendered.svg), ext: "svg" }
 }

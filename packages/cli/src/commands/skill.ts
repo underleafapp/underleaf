@@ -10,7 +10,7 @@ Underleaf documents are edited only through the \`underleaf_*\` MCP tools. Never
 
 ## Workflow
 
-Every write checks the document and renders \`<name>.pdf\` beside it before it returns. A result with \`ok: true\`, no error diagnostics and a \`pdf\` path means you are done: never call \`document_check\` or \`underleaf_render\` after a write.
+Every write checks the document and renders \`<name>.pdf\` beside it before it returns. A result with \`ok: true\`, no error or \`design-*\` warning diagnostics (other than \`design-style-dropped\`, already handled) and a \`pdf\` path means you are done: never call \`document_check\` or \`underleaf_render\` after a write.
 
 1. Write the whole paper in one call: \`underleaf_document\` \`create\` with \`scope: {kind: "local", rootPath}\` (the folder the server was started with), \`fileName: "paper"\` and \`markdown\` holding the full paper, front matter included. The result has \`diagnostics\`, \`pdf\` (or \`renderError\`) and the \`expectedRevision\` for your next write.
 2. Make every change in one \`underleaf_apply\` \`operations\` call: an array of operations, the latest \`expectedRevision\` verbatim and a fresh \`operationId\`. The batch applies all or nothing.
@@ -38,6 +38,10 @@ Never hand-write TikZ, pgfplots or stroke points. Figures are fences whose info 
 - Theorem-like: \`::: {.lemma #lem-rows}\` … \`:::\`; proofs are \`::: {.proof}\` … \`:::\`. Refer to any of these, sections, equations and tables with \`@id\`.
 
 Resize any figure with setElementProperties \`{ width: "60%" }\`. This covers papers; read \`underleaf://guide/visuals\` only for unusual figures.
+
+## Look and design
+
+You write structure; the document theme sets the look. Never hand-style: colors, fonts, font sizes, line spacing, chart hex colors and Mermaid themes are dropped from your writes (\`design-style-dropped\`). Never add blank paragraphs or repeated breaks as spacers (they are collapsed). To change the look, \`updatePublishing\` with \`theme\` (a preset) or \`style\` tokens. Writes report \`design-*\` warnings on the blocks you touched (skipped heading levels, empty sections, walls of text, all-bold or all-caps paragraphs, literal HTML, stacked callouts, overloaded charts or tables): fix them in the same follow-up batch as anything else before you finish.
 
 ## Before unusual work
 

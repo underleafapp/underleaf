@@ -2,7 +2,8 @@ import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas"
 import { resolve } from "node:path"
 import { FONT_CATALOG, resolveFontFamily } from "@underleaf/document-export/fonts"
 import { normalizeChartData } from "@underleaf/document-export/chart-model"
-import { chartHasData, renderChartSvg } from "@underleaf/document-export/chart-svg"
+import type { ResolvedTheme } from "@underleaf/document-core/theme"
+import { chartHasData, chartThemeOf, renderChartSvg } from "@underleaf/document-export/chart-svg"
 import { RuntimeError } from "../errors"
 
 const registeredFonts = new Set<string>()
@@ -26,18 +27,19 @@ export async function renderChartPng(
   element: Record<string, unknown>,
   fontDirectory: string,
   requestedFontFamily?: string,
+  theme?: ResolvedTheme,
 ): Promise<Uint8Array | undefined> {
   const chart = normalizeChartData(element)
   if (!chartHasData(chart)) return undefined
   const fontFamily = resolveFontFamily(requestedFontFamily) ?? resolveFontFamily("source-serif-4")
   if (!fontFamily) throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The pinned chart font could not be resolved.")
   registerFont(fontDirectory, fontFamily)
-  const { svg, width, height } = renderChartSvg(element, { fontFamily })
+  const { svg, width, height } = renderChartSvg(element, { fontFamily, ...(theme ? { theme: chartThemeOf(theme) } : {}) })
   // Size the SVG itself up so it is rasterized at full resolution, not upscaled.
   const image = await loadImage(Buffer.from(svg.replace(`width="${width}" height="${height}"`, `width="${width * SCALE}" height="${height * SCALE}"`)))
   const canvas = createCanvas(width * SCALE, height * SCALE)
   const context = canvas.getContext("2d")
-  context.fillStyle = "#ffffff"
+  context.fillStyle = theme?.bg ?? "#ffffff"
   context.fillRect(0, 0, canvas.width, canvas.height)
   context.drawImage(image, 0, 0, canvas.width, canvas.height)
   const bytes = Uint8Array.from(canvas.toBuffer("image/png"))

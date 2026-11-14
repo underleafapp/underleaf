@@ -45,7 +45,7 @@ function frontMatterAuthorNames(frontMatter: FrontMatter): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
 }
 
-/** An empty cover field falls back to the front matter's value, as in the Typst renderer. */
+/** An empty cover field falls back to the front matter's value. */
 function coverWithFrontMatter(cover: CoverPageConfig | undefined, frontMatter: FrontMatter | undefined): CoverPageConfig | undefined {
   if (!cover || !frontMatter) return cover
   const merged: CoverPageConfig = { ...cover }

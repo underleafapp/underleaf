@@ -1,9 +1,11 @@
+import { BaseLinkPlugin } from "@platejs/link"
 import { BaseImagePlugin } from "@platejs/media"
 import { BaseTablePlugin } from "@platejs/table"
+import { BaseTogglePlugin } from "@platejs/toggle"
 import { BaseColumnItemPlugin, BaseColumnPlugin } from "@platejs/layout"
 import { createSlatePlugin, type AnyPluginConfig } from "platejs"
 import { HEADLESS_STATIC_EDITOR_KIT } from "../headless-editor-kit"
-import { HeadlessEquationPlugin, HeadlessInlineEquationPlugin } from "../headless-static-elements"
+import { HeadlessEquationPlugin, HeadlessInlineEquationPlugin, ToggleElementDocx } from "../headless-static-elements"
 import { htmlTableProperties } from "../html-node-properties"
 import {
   PrintChartElement,
@@ -12,6 +14,7 @@ import {
   PrintDrawingElement,
   PrintEquationElement,
   PrintImageElement,
+  PrintLinkElement,
   PrintInlineEquationElement,
   PrintMermaidElement,
   PrintTableElement,
@@ -23,11 +26,14 @@ const printOverrides: readonly AnyPluginConfig[] = [
   createSlatePlugin({ key: "drawing", node: { isElement: true, isVoid: true } }).withComponent(PrintDrawingElement),
   createSlatePlugin({ key: "barchart", node: { isElement: true, isVoid: true } }).withComponent(PrintChartElement),
   BaseImagePlugin.withComponent(PrintImageElement),
+  BaseLinkPlugin.withComponent(PrintLinkElement),
   BaseTablePlugin.configure({ parsers: { html: { deserializer: { parse: ({ element }) => htmlTableProperties(element) } } } }).withComponent(PrintTableElement),
   BaseColumnPlugin.withComponent(PrintColumnGroupElement),
   BaseColumnItemPlugin.withComponent(PrintColumnElement),
   HeadlessEquationPlugin.withComponent(PrintEquationElement),
   HeadlessInlineEquationPlugin.withComponent(PrintInlineEquationElement),
+  // Paper cannot be clicked open, so a toggle prints expanded: its title in bold, then its body.
+  BaseTogglePlugin.withComponent(ToggleElementDocx),
 ]
 
 function keyOf(plugin: AnyPluginConfig): string {

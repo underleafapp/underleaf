@@ -546,7 +546,7 @@ describe("unified cloud API against real SQLite transactions", () => {
     const NODES = [
       { id: "bad-eq", type: "equation", texExpression: "\\foobar{x} + 1", children: [{ text: "" }] },
       { id: "inline", type: "p", children: [{ type: "ref", target: "missing", children: [{ text: "" }] }, { type: "inline_equation", texExpression: "\\bazqux y", children: [{ text: "" }] }, { type: "inline_equation", texExpression: "\\bazqux y", children: [{ text: "" }] }] },
-      { id: "note", type: "callout", children: [{ id: "note-p", type: "p", children: [{ text: "Aside" }] }] },
+      { id: "note", type: "file", name: "data.zip", children: [{ text: "" }] },
     ]
 
     it("returns reference, equation and academic diagnostics, once per block, in a fixed order", async () => {
@@ -557,7 +557,7 @@ describe("unified cloud API against real SQLite transactions", () => {
         ["reference-unresolved", "error", ["inline"]],
         ["equation-unconvertible", "error", ["bad-eq"]],
         ["equation-unconvertible", "error", ["inline"]],
-        ["academic-avoid", "info", ["note"]],
+        ["block-avoid", "info", ["note"]],
       ])
     })
 

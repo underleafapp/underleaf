@@ -6,7 +6,9 @@ import { getContentArea } from "@underleaf/document-export/page-geometry"
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { RuntimeError } from "../errors"
 import { normalizeDocumentAssets, normalizeImageBytes } from "../assets/normalize"
-import type { HeadlessMermaidRenderer } from "./mermaid"
+import type { HeadlessMermaidRenderer, MermaidStyle } from "./mermaid"
+import { resolveTheme } from "@underleaf/document-core/theme"
+import { resolveFontFamily } from "@underleaf/document-export/fonts"
 
 /** The native canvas is costly to load, so documents without images or charts never pay for it. */
 let nativeCanvas: Promise<typeof import("@napi-rs/canvas")> | undefined
@@ -28,6 +30,12 @@ export interface PrepareMediaOptions {
   fontFamily?: string
   mermaid: HeadlessMermaidRenderer
   context?: OperationContext
+  /**
+   * The print engine (PDF and PNG) draws charts as inline SVG itself and shows
+   * drawings, eraser masks included, as SVG. Set this for it so charts are not
+   * rasterized and drawings stay vector. DOCX and HTML exports leave it off.
+   */
+  vectorFigures?: boolean
 }
 
 const MAX_ASSET_COUNT = 100
@@ -229,10 +237,11 @@ async function compressImage(
   }
 }
 
-async function drawingAsset(nodeId: string, node: Record<string, unknown>): Promise<PreparedMediaAsset> {
+/** Eraser strokes are SVG masks; only exporters without full SVG support need them flattened to PNG. */
+async function drawingAsset(nodeId: string, node: Record<string, unknown>, vector: boolean): Promise<PreparedMediaAsset> {
   const strokes = Array.isArray(node.strokes) ? node.strokes : []
   const svg = renderDrawingSvg(strokes).svg
-  if (!hasEraseStrokes(strokes)) {
+  if (vector || !hasEraseStrokes(strokes)) {
     const bytes = new TextEncoder().encode(svg)
     return { nodeId, assetId: safeAssetId(nodeId, hashBytes(bytes)), extension: "svg", mimeType: "image/svg+xml", bytes }
   }
@@ -247,13 +256,27 @@ async function drawingAsset(nodeId: string, node: Record<string, unknown>): Prom
   return { nodeId, assetId: safeAssetId(nodeId, hashBytes(bytes)), extension: "png", mimeType: "image/png", bytes }
 }
 
+const hexOf = (color: string): string => /^#[0-9a-f]{6}$/i.test(color) ? color : "#333333"
+
+function mermaidStyleOf(publishing: PublishingSettings, fontFamily?: string): MermaidStyle {
+  const theme = resolveTheme(publishing)
+  const family = resolveFontFamily(fontFamily) ?? theme.bodyFamily
+  return {
+    fontFamily: `"${family}", sans-serif`, ink: hexOf(theme.ink), muted: hexOf(theme.muted), accent: hexOf(theme.accent),
+    accentSoft: hexOf(theme.accentSoft), surface: hexOf(theme.bg), rule: hexOf(theme.rule), fill: hexOf(theme.fill), radius: theme.radius,
+  }
+}
+
 async function diagramAsset(
   nodeId: string,
   node: Record<string, unknown>,
   mermaid: HeadlessMermaidRenderer,
   context?: OperationContext,
+  style?: MermaidStyle,
 ): Promise<PreparedMediaAsset> {
-  const rendered = await mermaid.render(typeof node.source === "string" ? node.source : "", node.theme, context)
+  // A diagram with no explicit Mermaid theme takes the document's look.
+  const themed = node.theme === undefined || node.theme === "default" ? style : undefined
+  const rendered = await mermaid.render(typeof node.source === "string" ? node.source : "", node.theme, context, themed)
   const extension = extensionForMimeType(rendered.mimeType)
   return {
     nodeId,
@@ -266,7 +289,7 @@ async function diagramAsset(
 
 /** Validate byte assets, then reproduce the editor's crop/compression/media preparation rules. */
 export async function prepareMediaAssets(options: PrepareMediaOptions): Promise<readonly PreparedMediaAsset[]> {
-  const { assets, context, content, mermaid, publishing, fontDirectory, fontFamily } = options
+  const { assets, context, content, mermaid, publishing, fontDirectory, fontFamily, vectorFigures = false } = options
   const normalizedAssets = await normalizeDocumentAssets(assets, context)
   validateDocumentAssets(normalizedAssets, content)
   const nodes = imageNodes(content)
@@ -303,19 +326,20 @@ export async function prepareMediaAssets(options: PrepareMediaOptions): Promise<
   for (const [nodeId, node] of nodes) {
     if (byNodeId.has(nodeId)) continue
     if (node.type === "mermaid" && typeof node.source === "string" && node.source.trim()) {
-      const prepared = await diagramAsset(nodeId, node, mermaid, context)
+      const prepared = await diagramAsset(nodeId, node, mermaid, context, mermaidStyleOf(publishing, fontFamily))
       byNodeId.set(nodeId, prepared)
       continue
     }
     if (node.type === "drawing" && Array.isArray(node.strokes) && node.strokes.length > 0) {
-      const prepared = await drawingAsset(nodeId, node)
+      const prepared = await drawingAsset(nodeId, node, vectorFigures)
       byNodeId.set(nodeId, prepared)
       continue
     }
     if (node.type === "barchart") {
+      if (vectorFigures) continue
       if (!fontDirectory) throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The pinned font catalog is required to render charts.")
       const { renderChartPng } = await import("./chart")
-      const bytes = await renderChartPng(node, fontDirectory, fontFamily)
+      const bytes = await renderChartPng(node, fontDirectory, fontFamily, resolveTheme(publishing))
       if (bytes) {
         byNodeId.set(nodeId, {
           nodeId,

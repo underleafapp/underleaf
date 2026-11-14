@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { withCompiledShapes } from "./drawing-shapes"
+import { styleIssues } from "./theme"
 import {
   CONTENT_SCHEMA,
   DOCUMENT_SNAPSHOT_DATA_SCHEMA,
@@ -262,6 +263,12 @@ export function generateNativeDocumentOperation(
     return extended ?? rejected(`Unsupported document operation: ${name}`)
   }
   if (name === "importBibtex") return generateImportBibtex(rawArgs, state)
+  if (name === "setPublishing" && rawArgs.publishing && typeof rawArgs.publishing === "object") {
+    // Theme and style get their own messages: they list what is allowed instead of a schema path.
+    const requested = rawArgs.publishing as Record<string, unknown>
+    const issues = styleIssues(requested.theme, requested.style)
+    if (issues.length > 0) return rejected(issues.map((issue) => issue.message).join(" "))
+  }
   const parsedArguments = NATIVE_DOCUMENT_OPERATION_ARGUMENT_SCHEMAS[name].safeParse(rawArgs)
   if (!parsedArguments.success) {
     const issue = parsedArguments.error.issues[0]

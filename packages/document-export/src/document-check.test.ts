@@ -7,7 +7,7 @@ const ref = (target: string) => ({ type: "ref", target, children: [text("")] })
 const cite = (keys: string[]) => ({ type: "cite", keys, children: [text("")] })
 const equation = (id: string, tex: string) => ({ id, type: "equation", texExpression: tex, children: [text("")] })
 const inlineEquation = (tex: string) => ({ type: "inline_equation", texExpression: tex, children: [text("")] })
-const callout = (id: string) => ({ id, type: "callout", children: [p(`${id}-p`, text("Note"))] })
+const fileBlock = (id: string) => ({ id, type: "file", name: "data.zip", children: [text("")] })
 const bibliography = (id = "bib") => ({
   id, type: "bibliography", style: "ieee", children: [text("")],
   entries: [{ key: "smith2020", type: "article", title: "A study", authors: ["Smith, Jane"], year: 2020 }],
@@ -53,29 +53,28 @@ describe("checkDocument", () => {
   })
 
   it("reports an equation nested in a container on the top-level block", () => {
-    const content = [{ id: "box", type: "callout", children: [equation("inner", String.raw`\foobar{x}`)] }]
+    const content = [{ id: "box", type: "column_group", children: [{ id: "col", type: "column", children: [equation("inner", String.raw`\foobar{x}`)] }] }]
     const codes = checkDocument(content, {})
     expect(codes).toEqual([
       expect.objectContaining({ code: "equation-unconvertible", path: ["box"] }),
-      expect.objectContaining({ code: "academic-avoid", path: ["box"] }),
     ])
   })
 
   it("reports avoided blocks as info", () => {
-    expect(checkDocument([callout("c")], {})).toEqual([
-      expect.objectContaining({ code: "academic-avoid", severity: "info", path: ["c"], message: expect.stringContaining("callout") }),
+    expect(checkDocument([fileBlock("c")], {})).toEqual([
+      expect.objectContaining({ code: "block-avoid", severity: "info", path: ["c"], message: expect.stringContaining("file") }),
     ])
   })
 
   it("is deterministic and ordered: schema, references, equations, academic", () => {
-    const content = [callout("c"), equation("bad", String.raw`\foobar{x}`), p("a", ref("missing"))]
+    const content = [fileBlock("c"), equation("bad", String.raw`\foobar{x}`), p("a", ref("missing"))]
     const first = checkDocument(content, {})
     expect(checkDocument(structuredClone(content), {})).toEqual(first)
-    expect(first.map((diagnostic) => diagnostic.code)).toEqual(["reference-unresolved", "equation-unconvertible", "academic-avoid"])
+    expect(first.map((diagnostic) => diagnostic.code)).toEqual(["reference-unresolved", "equation-unconvertible", "block-avoid"])
   })
 
   it("caps the result", () => {
-    const content = Array.from({ length: MAX_CHECK_DIAGNOSTICS + 50 }, (_, index) => callout(`c${index}`))
+    const content = Array.from({ length: MAX_CHECK_DIAGNOSTICS + 50 }, (_, index) => fileBlock(`c${index}`))
     expect(checkDocument(content, {})).toHaveLength(MAX_CHECK_DIAGNOSTICS)
   })
 
@@ -92,12 +91,12 @@ describe("combined checks", () => {
     const content = [
       p("refs", ref("missing"), cite(["nope"]), inlineEquation(String.raw`\bazqux y`)),
       equation("bad", String.raw`\foobar{x} + 1`),
-      callout("c"),
+      fileBlock("c"),
       bibliography(),
     ]
     const checked = checkDocument(content, {})
     expect(checked.map((diagnostic) => diagnostic.code)).toEqual(expect.arrayContaining([
-      "reference-unresolved", "citation-unknown-key", "equation-unconvertible", "academic-avoid", "bibliography-unused-entries",
+      "reference-unresolved", "citation-unknown-key", "equation-unconvertible", "block-avoid", "bibliography-unused-entries",
     ]))
   })
 })

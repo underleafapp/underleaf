@@ -86,7 +86,7 @@ export const PAGE_FEATURES_CSS = String.raw`
   text-decoration: none;
 }
 
-.ul-heading-number { margin-right: 0.6em; }
+.ul-heading-number { margin-right: 0.3em; }
 
 .ul-ref, .ul-cite { color: inherit; text-decoration: none; }
 .ul-broken { color: #b91c1c; }
