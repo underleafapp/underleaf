@@ -1,6 +1,7 @@
 import { frontMatterIssues } from "@underleaf/document-core/front-matter"
 import { referenceIssues } from "@underleaf/document-core/references"
 import { ACADEMIC_AUTHORING_PROFILE } from "@underleaf/document-core/authoring"
+import { designIssues } from "@underleaf/document-core/design-policy"
 import { equationConversionProblem } from "./math-check"
 
 export { equationConversionProblem }
@@ -50,9 +51,9 @@ function nodesOf(content: unknown): Array<{ node: Record<string, unknown>; topId
 /**
  * Reference, equation, academic-profile and front matter problems, in a fixed
  * order: references, then equations, then avoided blocks (each in document
- * order), then `publishing.frontMatter`.
+ * order), then `publishing.frontMatter`, then design lint.
  */
-export function validationIssues(content: unknown, publishing?: { frontMatter?: unknown }): ValidationIssue[] {
+export function validationIssues(content: unknown, publishing?: { frontMatter?: unknown; headingNumbering?: unknown }): ValidationIssue[] {
   const issues: ValidationIssue[] = referenceIssues(content).map((issue) => ({
     code: issue.code,
     severity: issue.severity,
@@ -77,12 +78,15 @@ export function validationIssues(content: unknown, publishing?: { frontMatter?: 
   for (const { node, topId } of nodes) {
     if (typeof node.type !== "string" || !AVOIDED_TYPES.has(node.type)) continue
     addOnce({
-      code: "academic-avoid",
+      code: "block-avoid",
       severity: "info",
-      message: `${node.type} blocks are outside the academic authoring profile; they render, but papers rarely use them. Prefer paragraphs, lists, figures and tables.`,
+      message: `${node.type} blocks don't print: the PDF shows a placeholder or nothing. Use paragraphs, lists, figures and tables.`,
       ...(topId ? { blockId: topId } : {}),
     })
   }
   for (const issue of frontMatterIssues(publishing?.frontMatter)) issues.push(issue)
+  for (const issue of designIssues(content, publishing)) {
+    issues.push({ code: issue.code, severity: issue.severity, message: issue.message, ...(issue.path?.[0] ? { blockId: issue.path[0] } : {}) })
+  }
   return issues.slice(0, MAX_VALIDATION_ISSUES)
 }

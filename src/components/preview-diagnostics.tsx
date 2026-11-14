@@ -25,7 +25,7 @@ export function showEditorBlock(editor: PlateEditor, blockId: string, onShowEdit
 export function previewProblems(diagnostics: readonly RenderDiagnostic[]): RenderDiagnostic[] {
   const seen = new Set<string>()
   return diagnostics.filter((diagnostic) => {
-    if (!diagnostic.blockId || diagnostic.severity === "info" || diagnostic.code === "academic-avoid") return false
+    if (!diagnostic.blockId || diagnostic.severity === "info" || diagnostic.code === "block-avoid") return false
     const key = `${diagnostic.blockId}\u0000${diagnostic.message}`
     if (seen.has(key)) return false
     seen.add(key)

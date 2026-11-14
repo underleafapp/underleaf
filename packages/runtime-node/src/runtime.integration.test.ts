@@ -45,7 +45,7 @@ it("rejects deterministic render failures before reserving DOCX quota", async ()
   expect(reserve).not.toHaveBeenCalled()
 })
 
-it("starts text-only Typst without resolving configured fonts or Chromium", async () => {
+it("starts text-only renders without resolving configured fonts or Chromium", async () => {
   runtime = await createNodeRuntime({
     projectRoot: root,
     stateDirectory: path.join(root, "state"),

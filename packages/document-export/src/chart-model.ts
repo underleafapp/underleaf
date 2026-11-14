@@ -101,10 +101,12 @@ export function normalizeChartData(element: Record<string, unknown>): ChartModel
 // Keep the original uppercase spelling for byte-compatible exports. CSS treats
 // these values case-insensitively, so the editor and exporter still share the
 // exact same fallback palette.
-const CHART_COLORS = ["#3B82F6", "#EF4444", "#22C55E", "#EAB308", "#A855F7", "#F97316", "#EC4899", "#14B8A6"]
+// A calm, distinct-hue default palette (indigo, teal, amber, rose, violet, sky, olive, slate).
+// Themed documents pass their own palette.
+export const DEFAULT_CHART_PALETTE: readonly string[] = ["#4f5bd5", "#14a38b", "#e8a23a", "#e0566f", "#8f6bd8", "#3ea5d4", "#8aaa3a", "#64748b"]
 
-export function chartColor(dataset: ChartDataset, index: number): string {
-  return normalizeColor(dataset.color) ?? CHART_COLORS[index % CHART_COLORS.length]
+export function chartColor(dataset: ChartDataset, index: number, palette: readonly string[] = DEFAULT_CHART_PALETTE): string {
+  return normalizeColor(dataset.color) ?? palette[index % palette.length]!
 }
 
 /** Normalize only user-authored text fields for inline-AI diff comparison. */

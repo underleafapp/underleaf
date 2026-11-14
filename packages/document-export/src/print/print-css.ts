@@ -1,6 +1,7 @@
 import type { PublishingSettings } from "@underleaf/document-core/schema"
-import { PAGE_MARGIN_MM } from "@underleaf/document-core/publishing-templates"
-import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "../fonts"
+import { CALLOUT_VARIANTS } from "../callout-colors"
+import { resolveTheme, themeCssDeclarations, type ResolvedTheme } from "@underleaf/document-core/theme"
+import { printPageGeometry } from "../page-geometry"
 
 /**
  * The print design system: one stylesheet, driven by publishing settings,
@@ -13,31 +14,9 @@ import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "../fonts"
  * rhythm, nothing that only looks right on screen.
  */
 
-export const PAPER_SIZES_MM: Readonly<Record<string, readonly [number, number]>> = {
-  a4: [210, 297],
-  "us-letter": [215.9, 279.4],
-  legal: [215.9, 355.6],
-  a3: [297, 420],
-  a5: [148, 210],
-  b5: [176, 250],
-}
+export { PAPER_SIZES_MM, printPageGeometry, type PrintPageGeometry } from "../page-geometry"
 
-const MARGINS_MM = PAGE_MARGIN_MM
-
-const MONO_STACK = `"JetBrains Mono", "IBM Plex Mono", "Source Code Pro", ui-monospace, monospace`
 const MATH_FAMILY = "Latin Modern Math"
-
-export interface PrintPageGeometry {
-  widthMm: number
-  heightMm: number
-  marginMm: number
-}
-
-export function printPageGeometry(publishing: PublishingSettings): PrintPageGeometry {
-  const [widthMm, heightMm] = PAPER_SIZES_MM[publishing.paperSize ?? "a4"] ?? PAPER_SIZES_MM.a4
-  const marginMm = MARGINS_MM[publishing.margin ?? "normal"] ?? MARGINS_MM.normal
-  return { widthMm, heightMm, marginMm }
-}
 
 /** Only `#rgb`/`#rrggbb` reach the stylesheet: publishing values are untrusted. */
 function safeColor(value: unknown): string | undefined {
@@ -46,6 +25,20 @@ function safeColor(value: unknown): string | undefined {
 
 function cssString(value: string): string {
   return `"${value.replace(/[\\"]/g, "\\$&").replace(/[\u0000-\u001f\u007f]/g, " ")}"`
+}
+
+/** A diagonal, translucent word as an SVG page background (text is escaped to letters, digits and spaces). */
+function watermarkDataUri(text: string): string {
+  const safe = text.replace(/[^\p{L}\p{N} ]/gu, "")
+  const size = Math.min(150, Math.max(40, Math.floor(1000 / Math.max(safe.length, 4))))
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" preserveAspectRatio="none"><text x="105" y="148" text-anchor="middle" dominant-baseline="middle" transform="rotate(-45 105 148)" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="${size / 6}" fill="#000" fill-opacity="0.07">${safe}</text></svg>`
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+}
+
+function coverTextOn(hex: string): string {
+  const full = hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(full.slice(i, i + 2), 16))
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#1b1b1b" : "#ffffff"
 }
 
 function positiveNumber(value: unknown, fallback: number, max: number): number {
@@ -61,30 +54,38 @@ export interface PrintCssOptions {
 
 export function buildPrintCss(publishing: PublishingSettings, options: PrintCssOptions): string {
   const { widthMm, heightMm, marginMm } = printPageGeometry(publishing)
-  const font = resolveFontFamily(publishing.fontFamily) ?? DEFAULT_FONT_FAMILY
+  // Colors, fonts and spacing come only from the theme tokens (theme.ts); there is no raw CSS input.
+  const theme = resolveTheme(publishing)
   const fontSize = positiveNumber(publishing.fontSize, 11, 72)
-  // Typst `leading` is the gap between lines; CSS line-height is the whole line box.
+  // lineSpacing is the gap between lines (as Typst's `leading` was); CSS line-height is the whole line box.
   const leading = 0.8 + positiveNumber(publishing.lineSpacing, 0.65, 4)
-  const accent = safeColor(publishing.accentColor)
-  const linkColor = accent && accent.toLowerCase() !== "#000000" && accent.toLowerCase() !== "#000" ? accent : "#1d4ed8"
-  const headingColor = accent && accent.toLowerCase() !== "#000000" && accent.toLowerCase() !== "#000" ? accent : "inherit"
   const pageNumbers = publishing.pageNumbers !== false && publishing.footer !== false
-  // Typst semantics: the cover is not counted, so start and offset apply from the page after it.
+  // The cover is not counted, so start and offset apply from the page after it.
   const requestedStart = Number.isSafeInteger(publishing.pageNumberStart) && (publishing.pageNumberStart ?? 1) >= 1 ? publishing.pageNumberStart! : 1
   const pageNumberStart = requestedStart + (options.hasCover ? 1 : 0)
   const pageNumberOffset = Number.isSafeInteger(publishing.pageNumberOffset) ? publishing.pageNumberOffset! : 0
   const twoColumns = publishing.columns === 2
-  const marginBoxText = `font-family: ${cssString(font)}; font-size: ${Math.max(7, fontSize - 2)}pt; color: var(--ul-muted);`
+  const section = (text: string) => text.replace(/\{section\}/g, "\u0001").split(/(\{title\}|\u0001)/).filter(Boolean)
+  // Content list for a margin box: literal text, the title, or the running section (Paged.js string-set).
+  const headerContent = (text: string) => section(text).map((part) => (part === "{title}" ? cssString(options.title) : part === "\u0001" ? "string(ul-section)" : cssString(part))).join(" ")
+  const headerText = publishing.headerText?.trim() ? publishing.headerText.trim() : "{title}"
+  const footerText = publishing.footerText?.trim()
+  const watermark = publishing.watermark?.trim().slice(0, 24).toUpperCase()
+  const coverBg = options.hasCover && publishing.coverFullBleed === true ? (safeColor(publishing.coverBackground) ?? "#16181d") : undefined
+  const marginBoxText = `font-family: var(--ul-font); font-size: ${Math.max(7, fontSize - 2)}pt; color: var(--ul-muted);`
 
   const pageRules = [
     `@page {`,
     `  size: ${widthMm}mm ${heightMm}mm;`,
     `  margin: ${marginMm}mm;`,
-    publishing.header === true ? `  @top-left { content: ${cssString(options.title)}; ${marginBoxText} vertical-align: bottom; padding-bottom: 4mm; }` : "",
+    publishing.header === true ? `  @top-left { content: ${headerContent(headerText)}; ${marginBoxText} vertical-align: bottom; padding-bottom: 4mm; }` : "",
+    publishing.header === true && publishing.headerSection === true ? `  @top-right { content: string(ul-section); ${marginBoxText} vertical-align: bottom; padding-bottom: 4mm; }` : "",
+    footerText && publishing.footer !== false ? `  @bottom-left { content: ${cssString(footerText)}; ${marginBoxText} vertical-align: top; padding-top: 4mm; }` : "",
+    watermark ? `  background: url("${watermarkDataUri(watermark)}") center / 100% 100% no-repeat;` : "",
     pageNumbers ? `  @bottom-center { content: counter(page); ${marginBoxText} vertical-align: top; padding-top: 4mm; }` : "",
     `}`,
     // The cover is a page of its own with no running header or number.
-    `@page cover { margin: ${marginMm}mm; @top-left { content: none; } @bottom-center { content: none; } }`,
+    `@page cover { margin: ${coverBg ? 0 : marginMm}mm; @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-center { content: none; }${coverBg ? ` background: ${coverBg};` : ""} }`,
   ]
   // Shown number = physical page - start + 1 + offset; pages before the start show none.
   const counterStart = pageNumberOffset - pageNumberStart + 1
@@ -105,18 +106,9 @@ ${pageRules.filter(Boolean).join("\n")}
   /* Read by the paginator (print/paginate-pass.ts) for margin boxes and page-number slots. */
   --ul-page-number-start: ${pageNumberStart};
   --ul-page-counter-start: ${counterStart};
-  --ul-ink: #1b1b1b;
-  --ul-muted: #5c5f66;
-  --ul-faint: #8a8d93;
-  --ul-rule: #d7d8db;
-  --ul-fill: #f4f4f5;
-  --ul-accent: ${linkColor};
-  --ul-heading: ${headingColor};
-  --ul-font: ${cssString(font)}, "Latin Modern Roman", serif;
-  --ul-mono: ${MONO_STACK};
+  ${themeCssDeclarations(theme)}
   --ul-size: ${fontSize}pt;
   --ul-leading: ${leading.toFixed(3)};
-  --ul-space: ${(0.62).toFixed(2)}em;
 }
 
 html {
@@ -124,7 +116,7 @@ html {
   font-size: var(--ul-size);
   line-height: var(--ul-leading);
   color: var(--ul-ink);
-  background: #fff;
+  background: var(--ul-bg);
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
   font-kerning: normal;
@@ -141,26 +133,29 @@ p, .slate-p { margin: 0 0 var(--ul-space); orphans: 2; widows: 2; white-space: p
 a { color: var(--ul-accent); text-decoration: none; }
 strong, b { font-weight: 700; }
 sup, sub { line-height: 0; }
-mark { background: #fff3a3; color: inherit; padding: 0 0.1em; }
-kbd { font-family: var(--ul-mono); font-size: 0.82em; border: 0.5pt solid var(--ul-rule); border-radius: 2pt; padding: 0 0.25em; }
+mark { background: var(--ul-mark); color: inherit; padding: 0 0.1em; }
+kbd { font-family: var(--ul-mono); font-size: 0.82em; border: 0.5pt solid var(--ul-rule); border-radius: calc(var(--ul-radius) * 0.7); padding: 0 0.25em; }
 
 h1, h2, h3, h4, h5, h6 {
   color: var(--ul-heading);
-  font-weight: 700;
+  font-family: var(--ul-heading-font);
+  font-weight: var(--ul-heading-weight);
   line-height: 1.22;
-  margin: 1.35em 0 0.45em;
+  margin: var(--ul-heading-space) 0 0.45em;
   break-after: avoid;
   break-inside: avoid;
   white-space: pre-wrap;
 }
-h1 { font-size: 1.55em; ${publishing.chapterBreaks === true ? "break-before: page; margin-top: 1.5em;" : ""} }
-h2 { font-size: 1.28em; }
-h3 { font-size: 1.1em; }
-h4 { font-size: 1em; }
-h5 { font-size: 1em; font-weight: 600; font-style: italic; }
-h6 { font-size: 0.92em; font-weight: 600; color: var(--ul-muted); }
+h1 { string-set: ul-section content(text); font-size: var(--ul-h1); ${publishing.chapterBreaks === true ? "break-before: page; margin-top: 1.5em;" : ""} }
+h2 { font-size: var(--ul-h2); }
+h3 { font-size: var(--ul-h3); }
+h4 { font-size: var(--ul-h4); }
+h5 { font-size: var(--ul-h5); font-style: italic; }
+h6 { font-size: var(--ul-h6); color: var(--ul-muted); }
+h4, h5, h6 { color: ${theme.tokens.headingColor === "accent" ? "var(--ul-ink)" : "var(--ul-heading)"}; }
+${headingStyleCss(theme)}
 .ul-body > :first-child, .ul-body > div:first-child > :first-child { margin-top: 0; }
-.ul-heading-number { margin-right: 0.6em; }
+.ul-heading-number { margin-right: 0.3em; }
 
 /* Lists: the static HTML wraps every list item in its own list element. */
 /* Each item is a paragraph holding a one-item list indented by its level (24px a level). */
@@ -176,14 +171,10 @@ blockquote { margin: 0.9em 0; padding: 0.1em 0 0.1em 1em; border-left: 2pt solid
 hr { border: none; border-top: 0.6pt solid var(--ul-rule); margin: 1.2em 0; }
 
 /* Code */
-code { font-family: var(--ul-mono); font-size: 0.86em; background: var(--ul-fill); border-radius: 2pt; padding: 0.05em 0.3em; }
-pre { font-family: var(--ul-mono); font-size: 0.8em; line-height: 1.45; background: var(--ul-fill); border: 0.5pt solid var(--ul-rule); border-radius: 3pt; padding: 0.7em 0.9em; margin: 0.9em 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+code { font-family: var(--ul-mono); font-size: 0.86em; background: var(--ul-fill); border-radius: calc(var(--ul-radius) * 0.7); padding: 0.05em 0.3em; }
+pre { font-family: var(--ul-mono); font-size: 0.8em; line-height: 1.45; background: var(--ul-fill); border: 0.5pt solid var(--ul-rule); border-radius: var(--ul-radius); padding: 0.7em 0.9em; margin: 0.9em 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre code { background: none; padding: 0; font-size: 1em; border-radius: 0; }
-.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-type { color: #7c3aed; }
-.hljs-string, .hljs-attr, .hljs-regexp { color: #15803d; }
-.hljs-number, .hljs-literal { color: #b45309; }
-.hljs-comment, .hljs-quote { color: var(--ul-faint); font-style: italic; }
-.hljs-title, .hljs-function, .hljs-section { color: #1d4ed8; }
+${syntaxCss(theme)}
 
 /* Tables: header rows repeat on every page, rows never split. */
 table { width: 100%; border-collapse: collapse; font-size: 0.94em; line-height: 1.38; margin: 0; }
@@ -193,8 +184,7 @@ tr { break-inside: avoid; }
 th, td { min-width: 0 !important; max-width: none !important; vertical-align: top; text-align: left; padding: 0; }
 th > div, td > div { padding: 0.32em 0.6em; }
 th { font-weight: 700; }
-table:not([data-styled]) tr:first-child > th { border-bottom: 0.9pt solid var(--ul-ink); }
-table:not([data-styled]) td { border-bottom: 0.5pt solid var(--ul-rule); }
+${tableStyleCss(theme)}
 th > div > .slate-p, td > div > .slate-p, th p, td p { margin: 0; }
 .ul-table { margin: 1em 0; }
 .ul-table-keep { break-inside: avoid; }
@@ -204,9 +194,11 @@ caption { break-after: avoid; }
 figure { margin: 1em auto; break-inside: avoid; text-align: center; max-width: 100%; }
 figcaption { font-size: 0.9em; color: var(--ul-muted); line-height: 1.35; margin-top: 0.45em; font-style: normal !important; }
 img, svg { max-width: 100%; height: auto; }
+figure img { border-radius: var(--ul-radius); }
 .ul-chart { width: 88%; }
 /* A figure never outgrows one page: tall images scale down to the text block's height. */
 figure img { max-height: ${heightMm - 2 * marginMm - 12}mm; object-fit: contain; }
+.ul-diagram > svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .ul-chart-svg > svg { display: block; width: 100%; height: auto; }
 details { display: none; }
 video, audio, iframe { display: none; }
@@ -230,7 +222,8 @@ math { font-family: ${cssString(MATH_FAMILY)}, math; }
 .theorem > [data-theorem-qed] { margin-top: calc(var(--ul-leading) * -1em - var(--ul-space)); }
 .entry { break-inside: avoid; }
 .ul-entry-section { margin-top: 0; }
-aside[role="note"] { break-inside: avoid; border-radius: 0 3pt 3pt 0; display: grid; grid-template-columns: auto 1fr; column-gap: 0.6em; margin: 0.9em 0 !important; }
+aside[role="note"] { break-inside: avoid; border-radius: 0 var(--ul-radius) var(--ul-radius) 0; display: grid; grid-template-columns: auto 1fr; column-gap: 0.6em; margin: 0.9em 0 !important; }
+${calloutCss(theme)}
 aside[role="note"] > span[aria-hidden] { margin: 0 !important; }
 aside[role="note"] > :not(span[aria-hidden]) { grid-column: 2; }
 aside[role="note"] > :last-child { margin-bottom: 0; }
@@ -246,9 +239,10 @@ aside[role="note"] > :last-child { margin-bottom: 0; }
 [aria-label="Page break"] + * { break-before: page; }
 
 /* Cover page and front matter. */
-.ul-cover { page: cover; break-after: page; display: flex; flex-direction: column; min-height: ${heightMm - 2 * marginMm - 2}mm; }
+.ul-cover { page: cover; break-after: page; display: flex; flex-direction: column; ${coverBg ? `box-sizing: border-box; padding: ${marginMm}mm; min-height: ${heightMm - 1}mm; color: ${coverTextOn(coverBg)};` : `min-height: ${heightMm - 2 * marginMm - 2}mm;`} }
+${coverBg ? `.ul-cover .ul-cover-subject, .ul-cover .ul-cover-meta { color: inherit; opacity: 0.75; } .ul-cover .ul-cover-rule { border-top-color: currentColor; }` : ""}
 .ul-cover-centered { align-items: center; text-align: center; }
-.ul-cover-title { font-size: 2.6em; font-weight: 700; line-height: 1.12; margin: 0; }
+.ul-cover-title { font-family: var(--ul-heading-font); color: var(--ul-heading); font-size: 2.6em; font-weight: var(--ul-heading-weight); line-height: 1.12; margin: 0; }
 .ul-cover-subject { font-size: 1.15em; color: var(--ul-muted); margin-top: 0.6em; }
 .ul-cover-college { font-size: 1.2em; font-weight: 600; }
 .ul-cover-meta { color: var(--ul-muted); }
@@ -256,7 +250,7 @@ aside[role="note"] > :last-child { margin-bottom: 0; }
 .ul-cover-centered .ul-cover-rule { margin-left: auto; margin-right: auto; width: 60%; }
 
 .ul-front { margin-bottom: 1.6em; column-span: all; }
-.ul-front-title { font-size: 1.75em; font-weight: 700; line-height: 1.15; margin: 0 0 0.3em; }
+.ul-front-title { font-family: var(--ul-heading-font); color: var(--ul-heading); font-size: 1.75em; font-weight: var(--ul-heading-weight); line-height: 1.15; margin: 0 0 0.3em; }
 .ul-front-subtitle { font-size: 1.18em; color: var(--ul-muted); margin: 0 0 0.6em; }
 .ul-front-authors { margin: 0.3em 0 0.15em; }
 .ul-front-affiliations, .ul-front-date, .ul-front-contact { font-size: 0.9em; color: var(--ul-muted); }
@@ -264,4 +258,58 @@ aside[role="note"] > :last-child { margin-bottom: 0; }
 .ul-front-abstract-label { font-weight: 700; }
 .ul-front-keywords { font-size: 0.92em; margin-top: 0.5em; }
 `
+}
+
+/** Heading decoration from the `headingStyle` token. */
+function headingStyleCss(theme: ResolvedTheme): string {
+  switch (theme.tokens.headingStyle) {
+    case "rule":
+      return `h1, h2 { padding-bottom: 0.22em; border-bottom: 0.6pt solid var(--ul-rule); }`
+    case "bar":
+      return `h2::before { content: ""; display: block; width: 1.6em; height: 2.2pt; border-radius: 1pt; background: var(--ul-accent); margin-bottom: 0.45em; }`
+    default:
+      return ""
+  }
+}
+
+/** Table look from the `tableStyle` token. Tables an author colored by hand (data-styled) keep their own borders. */
+function tableStyleCss(theme: ResolvedTheme): string {
+  const header = `table:not([data-styled]) tr:first-child > th { border-bottom: 0.9pt solid var(--ul-ink); }`
+  switch (theme.tokens.tableStyle) {
+    case "lined":
+      return `${header}
+table:not([data-styled]) { border-top: 0.9pt solid var(--ul-ink); border-bottom: 0.9pt solid var(--ul-ink); }
+table:not([data-styled]) td { border-bottom: 0.5pt solid var(--ul-rule); }
+table:not([data-styled]) tr:last-child > td { border-bottom: none; }`
+    case "striped":
+      return `table:not([data-styled]) tr:first-child > th { border-bottom: 1.2pt solid var(--ul-accent); }
+table:not([data-styled]) tbody tr:nth-child(even) > td { background: var(--ul-fill); }
+table:not([data-styled]) td > div, table:not([data-styled]) th > div { padding: 0.4em 0.7em; }`
+    case "grid":
+      return `table:not([data-styled]) th, table:not([data-styled]) td { border: 0.5pt solid var(--ul-rule); }
+table:not([data-styled]) th { background: var(--ul-fill); }`
+    default:
+      return `${header}
+table:not([data-styled]) td { border-bottom: 0.5pt solid var(--ul-rule); }`
+  }
+}
+
+/** Code highlighting tuned for light or dark pages. */
+function syntaxCss(theme: ResolvedTheme): string {
+  const colors = theme.dark
+    ? { keyword: "#c4b5fd", string: "#86efac", number: "#fcd34d", title: "#93c5fd" }
+    : { keyword: "#7c3aed", string: "#15803d", number: "#b45309", title: "#1d4ed8" }
+  return `.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-type { color: ${colors.keyword}; }
+.hljs-string, .hljs-attr, .hljs-regexp { color: ${colors.string}; }
+.hljs-number, .hljs-literal { color: ${colors.number}; }
+.hljs-comment, .hljs-quote { color: var(--ul-faint); font-style: italic; }
+.hljs-title, .hljs-function, .hljs-section { color: ${colors.title}; }`
+}
+
+/** Callout tints: the light palette on light pages, the same hues mixed into the surface on dark ones. */
+function calloutCss(theme: ResolvedTheme): string {
+  if (!theme.dark) return ""
+  const vars = Object.entries(CALLOUT_VARIANTS).map(([variant, palette]) =>
+    `--ul-callout-${variant}-fill: color-mix(in srgb, ${palette.accent} 16%, ${theme.bg}); --ul-callout-${variant}-accent: ${palette.accent};`)
+  return `:root { ${vars.join(" ")} }`
 }

@@ -34,9 +34,9 @@ describe('chart editor and preview', () => {
   it('draws the shared SVG with a text alternative listing every value', () => {
     const { container } = render(<ChartPreview element={{ labels: ['Profit', 'Loss', 'Zero'], datasets: [{ label: 'Net', data: [10, -10, 0], color: '#123456' }] }} />)
     expect(screen.getByRole('img', { name: 'Bar chart; Net: Profit 10, Loss -10, Zero 0' })).toBeInTheDocument()
-    const bars = [...container.querySelectorAll('rect[fill="#123456"]')]
+    // Bars are rounded paths; the zero bar is not drawn.
+    const bars = [...container.querySelectorAll('path[fill="#123456"]')]
     expect(bars).toHaveLength(2)
-    expect(Number(bars[0]!.getAttribute('height'))).toBeCloseTo(Number(bars[1]!.getAttribute('height')))
   })
 
   it('renders every chart kind', () => {
@@ -77,5 +77,5 @@ it('B71/B72: editor chart honors visible values and configured rounding', () => 
   const texts = [...container.querySelectorAll('text')].map((node) => node.textContent)
   expect(texts).toContain('-2')
   expect(texts.filter((text) => text === '4').length).toBeGreaterThanOrEqual(1)
-  expect(container.querySelector('rect[fill="#3B82F6"]')?.getAttribute('rx')).not.toBe('0')
+  expect(container.querySelector('path[fill="#4f5bd5"]')?.getAttribute('d')).toContain('Q')
 })

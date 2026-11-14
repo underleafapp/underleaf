@@ -22,6 +22,7 @@ const THEMED: ReadonlyArray<readonly [RegExp, string]> = [
   [/stroke="#e5e7eb"/g, 'style="stroke:var(--chart-grid)"'],
   [/stroke="#9ca3af"/g, 'style="stroke:var(--chart-axis)"'],
   [/(<circle [^>]*)fill="#ffffff"/g, '$1style="fill:var(--chart-surface)"'],
+  [/(<rect [^>]*)fill="#ffffff"/g, '$1style="fill:var(--chart-surface)"'],
   [/stroke="#ffffff"/g, 'style="stroke:var(--chart-surface)"'],
 ]
 

@@ -3,6 +3,7 @@ import { DRAWING_SHAPE_EXAMPLE, DRAWING_SHAPES_SCHEMA } from "./drawing-shapes"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
 import { FRONT_MATTER_SCHEMA } from "./front-matter"
+import { STYLE_OVERRIDES_SCHEMA, THEME_ID_SCHEMA } from "./theme"
 import { THEOREM_KINDS, THEOREM_NODE_DATA_SCHEMA } from "./theorem"
 import { ENTRY_FIELD_SCHEMAS, ENTRY_KIND_DEFINITIONS, ENTRY_NODE_DATA_SCHEMA } from "./entry"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITE_NODE_DATA_SCHEMA, REF_NODE_DATA_SCHEMA } from "./references"
@@ -22,6 +23,17 @@ export const PUBLISHING_SCHEMA = z.object({
   pageNumberOffset: z.number().int().optional(),
   header: z.boolean().optional(),
   footer: z.boolean().optional(),
+  /** Running header text; `{title}` and `{section}` (the current h1) are replaced. Defaults to `{title}`. */
+  headerText: z.string().max(120).optional(),
+  /** Also show the current top-level section name at the right of the running header. */
+  headerSection: z.boolean().optional(),
+  /** Text at the left of the footer, e.g. "Confidential". */
+  footerText: z.string().max(120).optional(),
+  /** Diagonal watermark on every page, e.g. "DRAFT" or "CONFIDENTIAL" (up to 24 characters). */
+  watermark: z.string().max(24).optional(),
+  /** The cover page runs to the paper edge on a solid color (`coverBackground`, default near-black). */
+  coverFullBleed: z.boolean().optional(),
+  coverBackground: z.string().optional(),
   margin: z.enum(["compact", "normal", "wide"]).optional(),
   paperSize: z.string().optional(),
   fontFamily: z.string().optional(),
@@ -38,6 +50,10 @@ export const PUBLISHING_SCHEMA = z.object({
   chapterBreaks: z.boolean().optional(),
   /** Title block, authors, abstract and keywords printed at the start of the body. */
   frontMatter: FRONT_MATTER_SCHEMA.optional(),
+  /** Curated look (theme.ts): fonts, colors, page surface, spacing. */
+  theme: THEME_ID_SCHEMA.optional(),
+  /** Design-token overrides on top of the theme. The only styling there is: no raw CSS. */
+  style: STYLE_OVERRIDES_SCHEMA.optional(),
 }).passthrough()
 export type PublishingSettings = z.infer<typeof PUBLISHING_SCHEMA>
 

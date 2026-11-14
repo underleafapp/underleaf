@@ -41,6 +41,7 @@ function headingComponent(tag: "h1" | "h2" | "h3" | "h4" | "h5" | "h6") {
     return (
       <SlateElement {...props} as={tag}>
         {number !== undefined ? <span className="ul-heading-number" contentEditable={false}>{number}</span> : null}
+        {number !== undefined ? " " : null}
         {props.children}
       </SlateElement>
     )
@@ -101,7 +102,7 @@ function Runs({ runs }: { runs: readonly BibliographyRun[] }) {
 }
 
 /**
- * The reference list, as Typst's `#bibliography` printed it: only the first
+ * The reference list: only the first
  * bibliography block renders, only cited entries appear, and nothing prints
  * when nothing is cited. A "References" heading right before the block
  * replaces the block's own title.

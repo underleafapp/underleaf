@@ -5,7 +5,7 @@
 //
 // Every family name here must exactly match the name table of the bundled
 // files in `public/fonts/catalog/<id>/` (verified by scripts/fonts/build.py
-// and src/lib/fonts.test.ts). The compiler only knows fonts that are
+// and src/lib/fonts.test.ts). The print engine only loads fonts that are
 // preloaded — a doc-level or per-block selection that resolves to nothing
 // falls back to the document default instead of silently mis-rendering.
 

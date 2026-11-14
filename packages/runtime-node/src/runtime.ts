@@ -75,7 +75,7 @@ const installationSchema = z.object({
 const renderStartSchema = z.object({
   target: DOCUMENT_TARGET_SCHEMA,
   operationId: z.string().trim().min(1).max(128).optional(),
-  format: z.enum(["pdf", "png", "html", "markdown", "docx", "latex"]),
+  format: z.enum(["pdf", "png", "html", "markdown", "docx", "latex", "web", "slides", "email"]),
   options: z.record(z.string(), z.unknown()).optional(),
   pages: z.array(z.number().int().positive()).max(100).optional(),
   ppi: z.number().int().min(72).max(600).optional(),
@@ -277,7 +277,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
         const snapshot = await capture(input.target, context?.signal)
         const assets = await captureAssets(snapshot.document, input.target, context?.signal)
         const media = mediaRequirements(snapshot.document.content, new Set(assets.map(asset => asset.nodeId)))
-        const needsFonts = input.format === "pdf" || input.format === "png" || input.format === "html" || (input.format !== "markdown" && media.chart)
+        const needsFonts = input.format === "pdf" || input.format === "png" || input.format === "html" || input.format === "web" || input.format === "slides" || input.format === "email" || (input.format !== "markdown" && media.chart)
         const fonts = await fontDirectory(options.fontDirectory, cacheDirectory, needsFonts)
         const chromiumExecutablePath = input.format !== "markdown" && media.mermaid ? await getChromium() : undefined
         const operationId = input.operationId ?? randomUUID()

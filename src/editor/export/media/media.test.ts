@@ -219,18 +219,18 @@ describe("resolvePlateMedia", () => {
     await resolvePlateMedia([{ id: "no-source", type: "mermaid", source: 42 }] as any)
   })
 
-  it("renders regular and eraser drawings", async () => {
+  it("keeps regular and eraser drawings as vector SVG", async () => {
     const value = [{ id: "drawing", type: "drawing", strokes: [{ id: 1 }], children: [{ text: "" }] }] as any
     const svg = await resolvePlateMedia(value)
     expect(svg.assetManifest.byNodeId.get("drawing")?.ext).toBe("svg")
     mocks.hasEraseStrokes.mockReturnValue(true)
-    const png = await resolvePlateMedia([{ ...value[0], id: "drawing-raster", strokes: [{ id: 2 }] }] as any)
-    expect(png.assetManifest.byNodeId.get("drawing-raster")?.ext).toBe("png")
-    expect(mocks.rasterizeDrawingToPng).toHaveBeenCalled()
+    const erased = await resolvePlateMedia([{ ...value[0], id: "drawing-erased", strokes: [{ id: 2 }] }] as any)
+    expect(erased.assetManifest.byNodeId.get("drawing-erased")?.ext).toBe("svg")
+    expect(mocks.rasterizeDrawingToPng).not.toHaveBeenCalled()
 
-    const cached = await resolvePlateMedia([{ ...value[0], id: "drawing-raster", strokes: [{ id: 2 }] }] as any)
+    const cached = await resolvePlateMedia([{ ...value[0], id: "drawing-erased", strokes: [{ id: 2 }] }] as any)
     expect(cached.images).toHaveLength(1)
-    expect(mocks.rasterizeDrawingToPng).toHaveBeenCalledTimes(1)
+    expect(cached.assetManifest.byNodeId.get("drawing-erased")?.ext).toBe("svg")
   })
 
   it("leaves empty drawings and child nodes intact", async () => {

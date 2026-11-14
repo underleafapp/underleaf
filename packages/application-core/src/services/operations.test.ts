@@ -490,4 +490,28 @@ describe("document application services", () => {
       await expect(createBoundedDocumentReader(repository).read({ target: TARGET, format: "compact" })).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" })
     })
   })
+
+  describe("agent design policy", () => {
+    const styled = { id: "loud", type: "p", fontSize: 30, children: [{ text: "Loud", color: "#ff0000", bold: true }] }
+
+    it("drops hand styling from agent writes and reports it", async () => {
+      const repository = await MemoryDocumentRepository.create()
+      const service = createDocumentOperationService({ repository })
+      const result = await service.apply(cloudEnvelope("agent-style", [{ name: "insertNodes", args: { nodes: [styled], afterId: "paragraph-1" } }], repository.revision, repository.serverVersion), ACTOR)
+      expect(result.ok).toBe(true)
+      expect(repository.document.content[1]).toEqual({ id: "loud", type: "p", children: [{ text: "Loud", bold: true }] })
+      expect(result.ok && result.diagnostics.map((diagnostic) => [diagnostic.code, diagnostic.path])).toEqual([["design-style-dropped", ["loud"]]])
+    })
+
+    it("keeps styling written by people and by restores", async () => {
+      const website = await MemoryDocumentRepository.create()
+      await createDocumentOperationService({ repository: website }).apply(cloudEnvelope("person-style", [{ name: "insertNodes", args: { nodes: [styled], afterId: "paragraph-1" } }], website.revision, website.serverVersion), { source: "website", principalId: "user-1" })
+      expect(website.document.content[1]).toEqual(styled)
+
+      const restored = await MemoryDocumentRepository.create()
+      const state = { content: [styled], title: "Draft", publishing: {}, variables: [] }
+      await createDocumentOperationService({ repository: restored }).apply(cloudEnvelope("restore", [{ name: "replaceDocumentState", args: { state } }], restored.revision, restored.serverVersion), ACTOR)
+      expect(restored.document.content[0]).toEqual(styled)
+    })
+  })
 })

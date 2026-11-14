@@ -78,7 +78,15 @@ never prompt for reads.
 
 Then just ask your agent: "Write a two-page report in ~/Documents/report.underleaf
 with a bar chart of these numbers." Open the file with 'underleaf open' to
-watch the edits arrive.`,
+watch the edits arrive.
+
+Agents write structure, not styling. Colors, fonts, font sizes and line
+spacing an agent puts on text or blocks are dropped from its writes (a
+warning says so), as are hex chart colors and blank-paragraph spacers. The
+look comes from the document theme, which you and the agent set in publishing
+settings. Writes also warn the agent about skipped heading levels, walls of
+text, literal HTML and overloaded charts, and 'underleaf check' lists every
+design-* warning in a document. Styling you add yourself in the editor is kept.`,
   },
   {
     id: "open",
@@ -292,7 +300,10 @@ there is none). Existing keys are kept; --on-conflict replace overwrites them.
   underleaf export --target <t> --format docx --out report.docx
   underleaf render --target <t> --format latex --out paper-latex.zip
 
-Formats: pdf, png, html, markdown, docx, latex ('underleaf formats list').
+  underleaf export --target <t> --format web --out report.html     # responsive page, themed, with outline
+  underleaf export --target <t> --format slides --out deck.html    # 16:9 deck, new slide at each h1/h2 or divider
+  underleaf export --target <t> --format email --out mail.html     # inline-styled, 600px, charts/math as images
+Formats: pdf, png, html, markdown, docx, latex, web, slides, email ('underleaf formats list').
 Local files export every format offline with no limits. DOCX exports of cloud
 documents count toward your plan's weekly DOCX quota. --overwrite replaces an
 existing output file.

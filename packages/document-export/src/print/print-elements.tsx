@@ -4,7 +4,8 @@ import { SlateElement, type SlateElementProps } from "platejs/static"
 import type { ReactNode } from "react"
 import { mediaCaptionText } from "../media-caption"
 import { normalizeChartData } from "../chart-model"
-import { chartHasData, renderChartSvg } from "../chart-svg"
+import { chartHasData, chartThemeOf, renderChartSvg } from "../chart-svg"
+import { resolveTheme } from "@underleaf/document-core/theme"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "../fonts"
 import { printContextOf } from "./print-context"
 
@@ -51,16 +52,31 @@ function alignment(value: unknown): "left" | "right" | "center" {
   return value === "left" || value === "start" ? "left" : value === "right" || value === "end" ? "right" : "center"
 }
 
+/**
+ * A rendered diagram is drawn inline, not through <img>, so its text uses the
+ * document's loaded fonts. The SVG came from our own Mermaid pass; scripts and
+ * event handlers are dropped anyway.
+ */
+function inlineDiagramSvg(url: string): string | undefined {
+  const match = /^data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)$/.exec(url)
+  if (!match) return undefined
+  let svg: string
+  try { svg = new TextDecoder().decode(Uint8Array.from(atob(match[1]!), (char) => char.charCodeAt(0))) } catch { return undefined }
+  if (!/^\s*<svg\b/.test(svg)) return undefined
+  return svg.replace(/<script\b[\s\S]*?<\/script>/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, "")
+}
+
 function PrintFigure({ props, fallback, alt }: { props: SlateElementProps; fallback: ReactNode; alt: string }) {
   const element = props.element as Record<string, unknown>
   const source = generatedMediaUrl(element)
+  const inlineSvg = alt === "Diagram" && source ? inlineDiagramSvg(source) : undefined
   const width = cssWidth(element.width)
   const align = alignment(element.align)
   const margin = align === "left" ? "1em auto 1em 0" : align === "right" ? "1em 0 1em auto" : undefined
   return (
     <SlateElement {...props}>
       <figure style={{ ...(width ? { width } : {}), ...(margin ? { margin } : {}) }}>
-        {source ? <img src={source} alt={alt} style={{ width: width ? "100%" : undefined }} /> : fallback}
+        {inlineSvg ? <div className="ul-diagram" role="img" aria-label={alt} dangerouslySetInnerHTML={{ __html: inlineSvg }} /> : source ? <img src={source} alt={alt} style={{ width: width ? "100%" : undefined }} /> : fallback}
         <Caption label={numberLabel(props)} caption={element.caption} />
       </figure>
       {props.children}
@@ -83,7 +99,7 @@ export function PrintChartElement(props: SlateElementProps) {
   const model = normalizeChartData(element)
   const publishing = printContextOf(props.editor)?.publishing
   const fontFamily = resolveFontFamily(publishing?.fontFamily) ?? DEFAULT_FONT_FAMILY
-  const chart = chartHasData(model) ? renderChartSvg(element, { fontFamily }) : undefined
+  const chart = chartHasData(model) ? renderChartSvg(element, { fontFamily, theme: chartThemeOf(resolveTheme(publishing)) }) : undefined
   const width = cssWidth(element.width)
   return (
     <SlateElement {...props}>
@@ -212,4 +228,11 @@ export function PrintColumnElement(props: SlateElementProps) {
   const width = (props.element as Record<string, unknown>).width
   const basis = typeof width === "string" && /^\d{1,3}(?:\.\d+)?%$/.test(width) ? width : undefined
   return <SlateElement {...props} style={basis ? { flex: `0 0 calc(${basis} - 0.75em)` } : undefined}>{props.children}</SlateElement>
+}
+
+/** Links print as real anchors so the PDF carries clickable link annotations (http, https and mailto only). */
+export function PrintLinkElement(props: SlateElementProps) {
+  const url = text((props.element as Record<string, unknown>).url)
+  const safe = /^(?:https?:\/\/|mailto:)/i.test(url) ? url : undefined
+  return <SlateElement {...props} as="a" attributes={{ ...props.attributes, ...(safe ? { href: safe } : {}) } as typeof props.attributes}>{props.children}</SlateElement>
 }
