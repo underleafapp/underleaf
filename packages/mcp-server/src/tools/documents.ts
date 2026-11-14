@@ -7,6 +7,7 @@ import { applyPublishingPreset } from "@underleaf/application-core/presets"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import { frontMatterYaml, parseFrontMatter } from "@underleaf/document-core/front-matter"
 import type { LiveFileSession, UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
+import { FORMAT_SPEC_SCHEMA } from "@underleaf/contracts/format-spec"
 import { z } from "zod"
 import { action, registerActionTool } from "./action-tool"
 import { actorForMcp } from "./common"
@@ -192,6 +193,12 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
         readOnly: true,
         note: "compile-free diagnostics: schema, refs, citations, equations, academic profile",
         run: ({ target }, { runtime: service }, signal) => service.documents.check(target, signal),
+      }),
+      check_against: action({
+        schema: z.object({ ...TARGET, spec: z.union([z.string().trim().min(1).max(64), FORMAT_SPEC_SCHEMA]), measure: z.boolean().default(true) }).strict(),
+        readOnly: true,
+        note: "check against a format spec (id from format_specs, or a spec object); renders to measure pages and overflow unless measure=false; skipped rules are never passes; fix every error diagnostic and re-run",
+        run: ({ target, spec, measure }, { runtime: service }, signal) => service.documents.checkAgainst({ target, spec, measure }, signal),
       }),
       link: action({
         schema: z.object(TARGET).strict(),

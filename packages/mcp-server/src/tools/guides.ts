@@ -87,6 +87,7 @@ export function operationsGuide(runtime: UnderleafAgentRuntime): string {
     "3. `underleaf_apply` action `operations` sends `{apiVersion:1, operationId, target, expectedRevision, operations:[{name,args}]}` atomically (all or nothing).",
     "   Prefer `insertMarkdown` / `replaceWithMarkdown` for prose, math, figures, tables and citations, and `replaceText {find, replace}` for small wording or number changes; grammar in `underleaf://guide/academic`.",
     "4. Check `diagnostics` in the result (or run `underleaf_read` action `document_check` any time, no render needed). Local writes re-render `<name>.pdf` by themselves; `underleaf_render` with `out` saves a render in one call.",
+    "5. To meet a venue's format, run `underleaf_read` action `document_check_against` with a `spec` (an id from `format_specs`, or a spec object with page, type, length, structure and integrity rules). Every broken rule is an error diagnostic (`format-*`, or the usual reference and layout codes) naming the expected and actual value; fix them and run it again until `clean` is true. A rule that could not be measured is `format-rule-skipped` and listed in `skipped`: that is not a pass.",
     "",
     "## Targets",
     "- cloud: `{kind:'cloud',profile,documentId}`",

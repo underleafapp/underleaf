@@ -39,7 +39,15 @@ export type ImportCommitResult = {
   target: DocumentTarget
   revision: string
   serverVersion?: number
+  nextSteps?: readonly string[]
 }
+
+/** What to do with a freshly imported document: choose a page template, then check it against a format spec. */
+export const IMPORT_NEXT_STEPS: readonly string[] = [
+  "Pick a page template: 'underleaf presets apply --preset article|conference|thesis' (MCP: updatePublishing in underleaf_apply). An imported document keeps the default page settings.",
+  "Then run 'underleaf check --target <target> --against generic-article' (or generic-conference-two-column, generic-thesis, or your own spec file; MCP underleaf_read document_check_against) and fix what it reports. It renders once to measure pages and overflow; add --no-render to skip that.",
+  "Read the import diagnostics: equations that could not be converted, external images and unsupported Word content are listed there.",
+]
 
 export type NodeImportCommit = (
   review: ImportReview,
@@ -352,7 +360,8 @@ export function createNodeImportService(options: NodeImportServiceOptions): Node
       const integrity = IMPORT_REVIEW_SCHEMA.safeParse(fullReview)
       if (!integrity.success) throw new RuntimeError("DOCUMENT_INVALID", "The selected import content failed validation.")
       try {
-        return await options.commit({ ...integrity.data, candidate: fullReview.candidate, assets: fullReview.assets }, finalRequest, context)
+        const committed = await options.commit({ ...integrity.data, candidate: fullReview.candidate, assets: fullReview.assets }, finalRequest, context)
+        return { ...committed, nextSteps: IMPORT_NEXT_STEPS }
       } catch (error) {
         if (error instanceof RuntimeError) throw error
         throw new RuntimeError("INTERNAL", "The import could not be committed.", { cause: error })

@@ -1,4 +1,5 @@
 import { markdownOpaqueRanges } from "./markdown-syntax"
+import { normalizeChatMarkdown } from "./underleaf-md-chat"
 import { DIV_OPENER, findDivClose, parseTheoremAttributes } from "./underleaf-md-theorem"
 import {
   BRACED_KEY,
@@ -299,8 +300,9 @@ function scanCitations(text: string, tokens: CitationToken[]): string {
  * Turn Underleaf-only syntax (`{#id}`, citations, captured fences) into
  * sentinels so the standard Markdown parser sees ordinary Markdown.
  */
-export function preprocessMarkdown(markdown: string): Preprocessed {
-  const normalized = markdown.replace(/\r\n?/g, "\n").replace(SENTINEL_PATTERN, "")
+export function preprocessMarkdown(markdown: string, options: { chatExport?: boolean } = {}): Preprocessed {
+  const unified = markdown.replace(/\r\n?/g, "\n").replace(SENTINEL_PATTERN, "")
+  const normalized = options.chatExport ? normalizeChatMarkdown(unified) : unified
   const fences: CapturedFence[] = []
   const declaredIds = new Set<string>()
   const scanned = scanLines(normalized, fences, declaredIds)

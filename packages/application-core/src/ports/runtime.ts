@@ -3,6 +3,8 @@ import type { CapabilityManifest, OperationCapability } from "@underleaf/contrac
 import type { Diagnostic } from "@underleaf/contracts/agent/results"
 import type { JobStatusResult } from "@underleaf/contracts/agent/jobs"
 import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
+import type { FormatSpec } from "@underleaf/contracts/format-spec"
+import type { FormatReport } from "@underleaf/document-core/format-spec"
 import type { DocumentLifecycleService } from "../services/lifecycle"
 import type { DocumentOperationService } from "../services/operations"
 import type { BoundedDocumentReader } from "../services/read"
@@ -19,6 +21,22 @@ import type {
 } from "./runtime-workflows"
 import type { RuntimeJsonValue } from "./runtime-workflows"
 import type { OperationContext } from "./render"
+
+export interface FormatCheckRequest {
+  target: DocumentTarget
+  /** A built-in spec id, or a full spec. */
+  spec: string | FormatSpec
+  /** Render the document to measure page count and layout overflow. Defaults to true; false skips those rules. */
+  measure?: boolean
+}
+
+export interface FormatCheckResult extends FormatReport {
+  target: DocumentTarget
+  revision: string
+  spec: { id: string; name: string }
+  /** Page count from the print render; absent when nothing was rendered. */
+  pageCount?: number
+}
 
 export interface RuntimeConnectionProfile {
   name: string
@@ -120,6 +138,10 @@ export interface UnderleafAgentRuntime {
     capture(target: DocumentTarget, signal?: AbortSignal): Promise<RepositoryDocument>
     /** The compile-free document check; the same diagnostics a write returns. Never changes the document. */
     check(target: DocumentTarget, signal?: AbortSignal): Promise<{ target: DocumentTarget; revision: string; diagnostics: Diagnostic[] }>
+    /** Check a document against a format spec without changing it; renders to measure pages and overflow unless `measure` is false. */
+    checkAgainst(request: FormatCheckRequest, signal?: AbortSignal): Promise<FormatCheckResult>
+    /** The built-in format specs. */
+    formatSpecs(): readonly { id: string; name: string; description?: string }[]
     link(target: DocumentTarget, signal?: AbortSignal): Promise<{ target: DocumentTarget; webUrl?: string; path?: string }>
   }
   operations: Pick<DocumentOperationService, "apply"> & {

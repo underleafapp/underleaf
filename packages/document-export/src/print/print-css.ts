@@ -1,4 +1,5 @@
 import type { PublishingSettings } from "@underleaf/document-core/schema"
+import { PAGE_MARGIN_MM } from "@underleaf/document-core/publishing-templates"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "../fonts"
 
 /**
@@ -21,7 +22,7 @@ export const PAPER_SIZES_MM: Readonly<Record<string, readonly [number, number]>>
   b5: [176, 250],
 }
 
-const MARGINS_MM = { compact: 15, normal: 25, wide: 35 } as const
+const MARGINS_MM = PAGE_MARGIN_MM
 
 const MONO_STACK = `"JetBrains Mono", "IBM Plex Mono", "Source Code Pro", ui-monospace, monospace`
 const MATH_FAMILY = "Latin Modern Math"

@@ -33,6 +33,7 @@ const FIELD_HINTS: Readonly<Record<string, string>> = {
   operations: "[{name,args}]; see underleaf://guide/operations",
   variables: "[{key,value}]",
   publishing: "Publishing settings object",
+  spec: "Built-in spec id or {id,name,page?,type?,length?,structure?,integrity?}",
   createAt: "{profile}",
 }
 

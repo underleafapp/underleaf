@@ -17,7 +17,7 @@ export const OPTION_DETAILS: Readonly<Record<string, string>> = {
   "expect-revision": "For cloud writes: the revision from your last read.",
   "expect-version": "For cloud writes: the serverVersion from your last read; required with --expect-revision.",
   "operation-id": "A unique name for this write. Reuse it only to retry the same request; the retry then returns the first result instead of applying twice. Generated when left out.",
-  format: "render/export: pdf, png, html, markdown or docx. document read: json (default) or compact (Underleaf Markdown with {#id} on every block).",
+  format: "render/export: pdf, png, html, markdown, docx or latex (a .zip with main.tex, references.bib and figures/). document read: json (default) or compact (Underleaf Markdown with {#id} on every block).",
   markdown: "Path to a UTF-8 Underleaf Markdown file (GFM, $math$, {#id}, [@cite], @ref, ```bibtex, ```chart, ```mermaid, ```underleaf).",
   after: "Insert after this top-level block ID (default: end of the document).",
   before: "Insert before this top-level block ID.",
@@ -76,6 +76,8 @@ export const OPTION_DETAILS: Readonly<Record<string, string>> = {
   watch: "render: keep re-rendering the PDF (default <name>.pdf beside the file) every time the file changes. preview: serve a live preview on localhost that updates every time the file changes.",
   port: "Port for 'preview --watch' (default 4729, or a free port if that one is taken). An explicit port must be free.",
   "no-launch": "Print the URL without opening a browser.",
+  against: "check: a format spec to check the document against: a built-in id (generic-article, generic-conference-two-column, generic-thesis) or the path to a spec JSON file. Prints every rule the document breaks and exits non-zero while any is an error.",
+  "no-render": "check --against: do not render; rules that need a rendered page (page count, layout overflow) are reported as skipped.",
   remove: "Remove the Underleaf registration (and the skill).",
   check: "connect: only report whether Underleaf is registered. update: only report whether a newer version exists.",
   "skills-only": "Only refresh Underleaf skills that are already installed (used by 'underleaf update').",
@@ -88,7 +90,7 @@ export const OPTION_DETAILS: Readonly<Record<string, string>> = {
 /** Per-command wording where an option means something narrower than its general entry. */
 const OPTION_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   format: Object.fromEntries([
-    ...["render", "export", "preview"].map((command) => [command, "pdf, png, html, markdown or docx (default: pdf; png for preview)."]),
+    ...["render", "export", "preview"].map((command) => [command, "pdf, png, html, markdown, docx or latex (default: pdf; png for preview)."]),
     ...["document read", "documents get"].map((command) => [command, "json (default) or compact: Underleaf Markdown with {#id} after every block, easiest to read and edit."]),
   ]),
   watch: {

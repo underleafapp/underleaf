@@ -24,6 +24,7 @@ import { renderPrintPdf } from "./print-pdf"
 import { HeadlessMermaidRenderer } from "./mermaid"
 import { normalizeMediaAssetsForDocx, prepareMediaAssets, validateDocumentAssets, type PreparedMediaAsset } from "./media"
 import { exportDiagnostics } from "./diagnostics"
+import { renderLatexZip } from "./latex"
 import { parseRenderOptions } from "./options"
 
 const FONT_CATALOG_VERSION = `sha256:${createHash("sha256").update(JSON.stringify(FONT_CATALOG)).digest("hex")}`
@@ -295,6 +296,21 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
           return makeGeneratedArtifact(request, document, {
             fileName: `${stem}.md`, mimeType: MIME_BY_FORMAT.markdown, bytes: UTF8.encode(text),
             diagnostics: [], rendererVersion: EXPORT_ENGINE_VERSION,
+          })
+        }
+
+        if (parsedOptions.format === "latex") {
+          const mediaAssets = await prepareMediaAssets({
+            assets: renderAssets, content: document.content, publishing: document.publishing,
+            fontDirectory: options.fontDirectory, fontFamily: resolveFontFamily(document.publishing.fontFamily), mermaid, context,
+          })
+          // pdflatex reads PNG, JPEG and PDF; SVG, GIF and WebP become PNG as for DOCX.
+          const latexAssets = await normalizeMediaAssetsForDocx(mediaAssets, context)
+          const latex = await renderLatexZip(document, latexAssets)
+          checkAbort(context?.signal)
+          return makeGeneratedArtifact(request, document, {
+            fileName: `${stem}-latex.zip`, mimeType: "application/zip", bytes: latex.bytes,
+            diagnostics: latex.diagnostics, rendererVersion: `${EXPORT_ENGINE_VERSION}; latex/v1`,
           })
         }
 

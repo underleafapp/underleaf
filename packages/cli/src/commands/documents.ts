@@ -175,7 +175,20 @@ export const documentCommands: Readonly<Record<string, CliCommandHandler>> = {
     target: parseDocumentTarget(args),
     operationId: requiredFlag(args, "operation-id"),
   }, signal),
-  check: async ({ runtime, args, signal }) => runtime.documents.check(parseDocumentTarget(args), signal),
+  check: async ({ runtime, args, signal }) => {
+    const target = parseDocumentTarget(args)
+    const against = flagValue(args, "against")
+    if (against === undefined) {
+      if (flagBoolean(args, "no-render")) throw new CliInputError("'--no-render' only applies with '--against'.")
+      return runtime.documents.check(target, signal)
+    }
+    // A built-in spec id, else a JSON file.
+    const spec = runtime.documents.formatSpecs().some((item) => item.id === against) ? against : await readJsonInput(against, DOCUMENT_POLICY.maxRequestBytes)
+    const report = await runtime.documents.checkAgainst({ target, spec: spec as string, measure: !flagBoolean(args, "no-render") }, signal)
+    const errors = report.diagnostics.filter((item) => item.severity === "error").length
+    // `ok: false` plus an error code makes the process exit non-zero.
+    return report.clean ? report : { ...report, ok: false, error: { code: "DOCUMENT_INVALID", message: `${errors} error${errors === 1 ? "" : "s"}: the document does not meet ${report.spec.name}. Fix them and run the check again.` } }
+  },
   "publishing get": async ({ runtime, args, signal }) => {
     const document = await runtime.documents.capture(parseDocumentTarget(args), signal)
     return { target: document.target, revision: document.revision, publishing: document.document.publishing }

@@ -93,5 +93,5 @@ export interface ImportCommitRequest {
 export interface ImportService {
   preview(request: ImportPreviewRequest, context?: OperationContext): Promise<ImportReview>
   readReview(reviewId: string, options?: { offset?: number; limit?: number }, context?: OperationContext): Promise<ImportReview>
-  commit(request: ImportCommitRequest, context?: OperationContext): Promise<{ target: DocumentTarget; revision: string; serverVersion?: number }>
+  commit(request: ImportCommitRequest, context?: OperationContext): Promise<{ target: DocumentTarget; revision: string; serverVersion?: number; nextSteps?: readonly string[] }>
 }

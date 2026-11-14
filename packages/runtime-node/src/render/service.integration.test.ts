@@ -304,4 +304,35 @@ describe("headless Node render service", () => {
     expect(mediaDiagnostics).toHaveLength(1)
     expect(mediaDiagnostics[0]?.message).toContain("3 items")
   }, 120_000)
+
+  it("exports LaTeX source as one zip with the .tex, the .bib and every figure", async () => {
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="red"/></svg>')
+    const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
+    const document = makeDocument([
+      { id: "h", type: "h1", children: [{ text: "Results & more" }] },
+      { id: "p", type: "p", children: [{ text: "See " }, { id: "r", type: "ref", target: "photo", children: [{ text: "" }] }, { text: " and " }, { id: "c", type: "cite", keys: ["k1"], children: [{ text: "" }] }, { text: "." }] },
+      { id: "photo", type: "img", url: "underleaf-asset://photo", caption: [{ text: "A photo" }], children: [{ text: "" }] },
+      { id: "logo", type: "img", url: "underleaf-asset://logo", children: [{ text: "" }] },
+      { id: "chart", type: "barchart", labels: ["a", "b"], datasets: [{ label: "n", data: [1, 2] }], caption: "Counts", children: [{ text: "" }] },
+      { id: "bib", type: "bibliography", entries: [{ key: "k1", type: "book", title: "A Book", authors: ["Doe, Jane"], year: 2020 }], children: [{ text: "" }] },
+    ])
+    const service = createNodeRenderService({ fontDirectory: FONT_DIRECTORY })
+    services.push(service)
+    const result = await service.render(await requestFor(document, "latex", [
+      { nodeId: "photo", assetId: "photo", mimeType: "image/png", bytes: TINY_PNG, sha256: sha(TINY_PNG) },
+      { nodeId: "logo", assetId: "logo", mimeType: "image/svg+xml", bytes: svg, sha256: sha(svg) },
+    ]))
+    expect(result.artifact.fileName).toBe("Headless export proof-latex.zip")
+    const archive = await JSZip.loadAsync(result.artifact.bytes)
+    expect(Object.keys(archive.files).sort()).toEqual(["figures/chart.png", "figures/logo.png", "figures/photo.png", "main.tex", "references.bib"])
+    const tex = await archive.file("main.tex")!.async("string")
+    expect(tex).toContain("\\section*{Results \\& more}")
+    expect(tex).toContain("Figure~\\ref{fig:photo}")
+    expect(tex).toContain("\\includegraphics[width=\\linewidth,keepaspectratio]{figures/logo.png}")
+    expect(tex).toContain("\\caption{Counts}")
+    expect(await archive.file("references.bib")!.async("string")).toContain("@book{k1,")
+    expect(result.diagnostics.filter(({ severity }) => severity !== "info")).toEqual([])
+    expect(validateRenderOptions("latex")).toBeUndefined()
+    expect(() => validateRenderOptions("latex", { x: 1 })).toThrow(/Invalid latex render option/)
+  }, 60_000)
 })

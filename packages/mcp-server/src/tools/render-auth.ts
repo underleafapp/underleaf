@@ -13,7 +13,7 @@ const RUNTIME_JSON_VALUE_SCHEMA: z.ZodType<RuntimeJsonValue> = z.lazy(() => z.un
   z.array(RUNTIME_JSON_VALUE_SCHEMA), z.record(z.string(), RUNTIME_JSON_VALUE_SCHEMA),
 ]))
 const RUNTIME_JSON_RECORD_SCHEMA = z.record(z.string(), RUNTIME_JSON_VALUE_SCHEMA)
-const RENDER_FORMAT_SCHEMA = z.enum(["pdf", "png", "html", "markdown", "docx"])
+const RENDER_FORMAT_SCHEMA = z.enum(["pdf", "png", "html", "markdown", "docx", "latex"])
 
 export function registerRenderAuthTools(server: McpServer, runtime: UnderleafAgentRuntime, projectRoot: string): void {
   const context = { runtime, actor: actorForMcp(runtime) }
@@ -23,7 +23,7 @@ export function registerRenderAuthTools(server: McpServer, runtime: UnderleafAge
   const PROFILE = z.string().trim().min(1).max(64)
 
   registerSimpleTool(server, context, "underleaf_render",
-    "Render or export a document revision (pdf, png, html, markdown, docx). With out (a path in the project) it waits and saves the file in one call; without, it returns a job for underleaf_read job_wait.", action({
+    "Render or export a document revision (pdf, png, html, markdown, docx, latex = .zip with main.tex, references.bib, figures/). With out (a path in the project) it waits and saves the file in one call; without, it returns a job for underleaf_read job_wait.", action({
       schema: z.object({
         target: DOCUMENT_TARGET_SCHEMA,
         operationId: z.string().trim().min(1).max(128).optional(),

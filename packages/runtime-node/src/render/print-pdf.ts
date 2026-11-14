@@ -28,7 +28,7 @@ interface OverflowProbe {
   overflowPx: number
 }
 
-function countPdfPages(bytes: Uint8Array): number {
+export function countPdfPages(bytes: Uint8Array): number {
   // Chromium writes plain page objects (no object streams), so a scan is exact.
   const text = Buffer.from(bytes).toString("latin1")
   return (text.match(/\/Type\s*\/Page(?![a-z])/g) ?? []).length
