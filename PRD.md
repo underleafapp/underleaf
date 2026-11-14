@@ -2,181 +2,193 @@
 
 **Status:** Living document (update when features ship or plan changes)
 **Owner:** @electr1fy0
-**Last updated:** 2026-11-06
+**Last updated:** 2026-11-15
 
 ## 1. Overview
 
-Underleaf is a next-generation document editor for academic writing. Users compose
-documents from native Plate nodes (sections, math, code, charts, tables, …) and get a
-professionally typeset PDF — compiled entirely in the browser via Typst WASM, no rendering
-server required. Coding agents (Claude Code, Codex) write and edit documents through the
-Underleaf CLI and MCP server; people review and polish them in the web editor.
+**Positioning:** Underleaf is where a document becomes submission-ready.
+
+Chat tools and web-native doc editors (Claude Docs, for one) produce documents that people read on a screen. Underleaf produces documents that go to a journal, a thesis office, a grant portal or a printer, where the format is a rule.
+
+**One-liner:** *Write it anywhere. Make it submission-ready in Underleaf.*
+
+What Underleaf has that a web-native doc does not:
+- Real pages: size, margins, columns, fonts.
+- Numbered equations, theorems and cross-references.
+- Citations with bibliography styles.
+- Layout diagnostics measured in Chromium.
+- Local files with no account.
+- A CLI and MCP server that any agent can use.
+
+Users compose documents from native Plate nodes (sections, math, code, charts, tables and more). A document is printed to PDF from print HTML (KaTeX math, Paged.js pagination) by Chromium. The editor uses the browser. The CLI and MCP use headless Chromium. Coding agents (Claude Code, Codex) write and edit documents through the CLI and MCP server. People review and polish them in the web editor.
 
 Product surfaces:
-- **Local product** (free, no account, works offline): the CLI + MCP create, edit, check,
-  render and export local `.underleaf` files, and `underleaf open` serves the full visual
-  editor from the CLI on localhost with a live PDF preview. Every change is written to the
-  file. Local templates, version snapshots and every export format (DOCX included, no quota)
-  work without an account. Nothing leaves the machine.
-- **Cloud product** (underleaf.xyz, free account): documents sync to the account and can be
-  edited together with teammates, plus the template marketplace and inline AI.
-- Local files and cloud documents are separate. `push`/`pull` make one-way copies; nothing
-  stays linked. There is no desktop app.
+- **Local product** (free, no account, works offline): the CLI and MCP create, edit, check, render and export local `.underleaf` files. `underleaf open` serves the full visual editor from the CLI on localhost with a live PDF preview. Every change is written to the file. Local templates, version history and every render format (DOCX included, no quota) work without an account. Nothing leaves the machine.
+- **Cloud product** (underleaf.xyz, free account): documents sync to the account and can be edited together with teammates. Also the template marketplace and inline AI.
+- Local files and cloud documents are separate. `push` and `pull` make one-way copies. Nothing stays linked. There is no desktop app.
 
-- **Positioning:** the typesetting quality of LaTeX with the effortlessness of a visual editor.
-- **One-liner:** *Turn messy notes and rough ideas into beautifully typeset academic PDFs — instantly, right in your browser.*
+## 2. Problem and target user
 
-## 2. Problem & target user
+A document that must meet a spec fails in small ways. The margins are wrong, the abstract is over the word limit, a reference does not resolve, a figure has no caption, a table runs off the page. Word hides these problems until someone else finds them. LaTeX controls them, but the learning curve and setup are steep. Chat and doc tools produce text that looks fine on screen and then break at the format step.
 
-Students and early-career academics fall between two bad options: Word (easy, but produces
-ugly, inconsistent documents) and LaTeX (beautiful output, brutal learning curve and setup).
-Underleaf removes both pains: WYSIWYG node editing + automatic, professional typesetting,
-with an AI assistant that does the grunt work of rewriting and mass-formatting.
+Underleaf is the step between a draft and the submission. It gives the draft real pages, real numbering and real citations, and reports what still breaks.
 
 Primary audiences:
-- University students writing assignments, lab reports, problem sets, and theses.
-- Researchers/educators who want polished papers, resumes, or course materials without LaTeX.
-- Early-career professionals building resumes and portfolios.
+- Researchers submitting to journals and conferences.
+- Graduate students preparing a thesis for a thesis office.
+- Applicants preparing documents for grant portals.
+- Anyone sending a document to a printer, where page size and margins are fixed.
+- People who draft in a chat or doc tool and need a clean, formatted final file.
 
-## 3. Goals & success metrics
+Also served: students writing assignments and lab reports, and teams whose agents produce documents that must be typeset.
+
+## 3. Goals and success metrics
 
 | Stage | Metric | Target |
 |---|---|---|
-| Activation | % of new users who compile their first PDF within session | TODO: set from PostHog baseline |
-| Engagement | Weekly active compiles & DOCX exports per active user | TODO |
-| Retention | Drafts re-opened within 30 days | TODO |
-| Monetization | Free → premium conversion rate | TODO |
+| Activation | % of new users who produce their first PDF within the session | TODO: set from PostHog baseline |
+| Engagement | Weekly PDFs and DOCX exports per active user | TODO |
+| Retention | Documents re-opened within 30 days | TODO |
+| Monetization | Free to paid conversion rate | TODO |
 
-North-star: **weekly successful PDF compiles**. TODO: pull baseline numbers from PostHog/D1
-before setting targets.
+North-star: **weekly submission-ready PDFs** (a PDF from a document with no error-level diagnostics). TODO: define how this is counted and pull baseline numbers from PostHog and D1 before setting targets.
 
 ## 4. Scope (in)
 
 ### 4.1 Editor (Plate composition)
-The Plate/Slate value is the only persisted document model. Supported native nodes include
-paragraphs, headings, lists, links, code, images, tables, math, charts, Mermaid diagrams,
-callouts, quotes, dividers, and page breaks. Markdown is used only at import/export boundaries.
-Per-node PNG/SVG export for most node types, rendered by a separate lazy Typst renderer
-WASM loaded only on demand — never on page load.
+The Plate value is the only persisted document model (`UnderleafDocument` V2: a Plate value plus metadata, publishing settings and variables). Supported native nodes include paragraphs, headings, lists (bullet, numbered, task), links, code blocks, images, tables, equations, charts (bar, horizontal bar, stacked bar, line, area, scatter, pie, donut), Mermaid diagrams, drawings, callouts, quotes, footnotes, table of contents, theorems and proofs, references, citations, a bibliography, dividers and page breaks. Markdown is used only at the input and output edges.
 
-### 4.2 AI and agents
-- There is no in-app chat agent. Agents (Claude Code, Codex) edit documents through the CLI
-  and MCP server, using the same native blocks as the editor.
-- Inline AI (`POST /api/inline-ai`) rewrites, summarizes, fixes grammar, and drafts math,
-  tables, charts and Mermaid diagrams for the selected node. Every proposal is shown as a
-  diff to accept or reject. Requires a signed-in account.
-- Agents never drive an open browser page. They change documents through the CLI/MCP, and
-  open editors pick the changes up (today through the change feed; live co-editing is
-  designed in `docs/live-editing.md`).
-- Model routing: DeepSeek is premium-only; free tier uses OpenAI/Groq keys.
+### 4.2 Submission-ready authoring
+- Publishing settings: page size (A4, Letter, Legal, A3, A5, B5), margins (compact, normal, wide), one or two columns, font family and size, line spacing, justified text, page numbers, header and footer, heading numbering, equation numbering, chapter breaks.
+- Page templates: Article, Conference paper (two columns, front matter spans both) and Thesis (wide margins, numbered headings, chapters on new pages).
+- Front matter: title, subtitle, authors with affiliations, e-mails and ORCID iDs, abstract, keywords. Optional cover page in centered, minimal or academic layout.
+- Numbered equations, figures, tables and theorems with live cross-references.
+- Citations with BibTeX import and ten citation styles (IEEE, APA, Chicago author-date, MLA, Nature, Vancouver, Harvard, ACM, American Physics Society, Springer Basic).
+- Authoring diagnostics (for example unresolved references) and layout-overflow diagnostics measured in Chromium. Layout measurement runs in the CLI and MCP render path.
+- Bundled font catalog, set per document or per block.
 
-### 4.2.1 External agents, CLI and MCP (internal release)
-- Website, CLI and stdio MCP share the validated native V2 document engine. Local
-  file targets and cloud targets are the only two kinds, and they stay distinct.
-- Browser-closed workflows include document lifecycle, nested/inline edits,
-  publishing/variables, portable assets, templates, history, staged imports,
-  existing AI turns, and durable render jobs. No installed skill is required.
-- Device sign-in creates a named, scoped, revocable connection. CLI and MCP share
-  OS-stored credentials; account Settings contains setup commands and grant revoke.
-- A durable, authorized cloud change feed refreshes clean Plate editors and document
-  lists. Unsaved or in-flight edits use the existing conflict recovery flow. Remote
-  hydration preserves valid selection, clears obsolete undo history and invalidates PDF.
-- Local rendering ships Typst, fonts, private Chromium and English OCR. PDF, PNG,
-  Typst, HTML and Markdown work offline; DOCX uses the website's online quota policy.
-  Imports are reviewed before committing, and jobs/reviews survive process restarts.
-- Immutable installer versions support update, rollback and removal while preserving
-  user documents and connections. Public releases are gated on each platform's actual
-  artifact checks; signing, public distribution and user pilots are release tasks.
-- Implementation and verification are tracked in `docs/underleaf-cli-plan.md`;
-  installation and workflows are documented in `docs/underleaf-cli.md`.
+### 4.3 AI and agents
+- There is no in-app chat agent. Agents (Claude Code, Codex) edit documents through the CLI and MCP server, using the same native blocks as the editor.
+- Inline AI (`POST /api/inline-ai`) rewrites, summarizes, fixes grammar, and drafts math, tables, charts and Mermaid diagrams for the selected node. Every proposal is shown as a diff to accept or reject. It needs a signed-in account.
+- Agents never drive an open browser page. They change documents through the CLI and MCP, and open editors pick the changes up. Live co-editing is described in `docs/live-editing.md`.
+- Agents read and write the Underleaf Markdown codec (GFM, math, `{#id}` block IDs, `[@key]` citations, a BibTeX fence, JSON fences for anything else). It lives in `packages/document-export` and is never stored as the document.
+- The MCP `tools/list` is 12 action-based tools under a fixed token budget. New capabilities are added as actions.
 
-### 4.3 PDF pipeline
-- In-browser Typst WASM compile (`typst.ts`), warmed on page load.
-- Live split-view preview; sidebar status dots flag missing fields (red) and
-  un-compiled changes (amber). Compile diagnostics point to the relevant nodes.
-- Page sizes A4/Letter/Legal/A3/A5/B5; margins compact/normal/wide/custom.
-- PDF preview exposes generated Typst source for inspection; selected nodes expose a
-  Markdown source editor for scoped manual edits.
+### 4.4 External agents, CLI and MCP
+- Website, CLI and stdio MCP share the validated native V2 document engine. Local file targets and cloud targets are the only two kinds, and they stay distinct.
+- Browser-closed workflows cover document lifecycle, edits, publishing and variables, assets, templates, history, staged imports, and durable render jobs.
+- Device sign-in creates a named, scoped, revocable connection. CLI and MCP share the credentials. Account Settings holds setup commands and revoke.
+- A cloud change feed refreshes clean editors and document lists. Unsaved or in-flight edits use the conflict recovery flow.
+- Render formats: PDF, PNG, HTML, Markdown and DOCX. Local DOCX is not metered. Cloud DOCX follows the plan quota. Imports are reviewed before they are committed.
+- The CLI ships as a single binary with the editor embedded (`bun run build:cli-binary`). Releases go through `.github/workflows/cli-release.yml`.
+- Reference docs: `docs/underleaf-cli-guide.md` and the in-product `underleaf guide`.
 
-### 4.4 Drafts & history
-- Cloud storage (R2 + D1) via `/api/drafts/`; auto-save 1.5s debounce.
-- Version snapshots every 30s and on compile (max 100/draft); undo/redo stack (50).
-- Draft cap enforced client-side: 10 free / 50 premium.
+### 4.5 PDF pipeline
+- One print renderer (`packages/document-export/src/print/`, `renderPrintHtml`) turns a document into print HTML. KaTeX typesets math and Paged.js paginates.
+- The editor shows the paginated result in a live PDF pane. The browser's print dialog saves the PDF.
+- The CLI and MCP print the same HTML in headless Chromium and measure layout overflow.
+- Fonts come from a bundled catalog loaded as `@font-face` rules.
 
-### 4.5 Exports
-- PDF download, DOCX export (weekly quota: 10 free / 200 premium), image compression on export.
-- Markdown and HTML export (free, unlimited) with downscaled embedded raster media.
-- Per-node PNG/SVG export (free, unlimited) via the lazy Typst renderer.
+### 4.6 Drafts and history
+- Cloud storage (R2 and D1) through `/api/drafts/`. Autosave debounces for 1.5 seconds. Saves use optimistic concurrency.
+- Version history: every committed save is a version, with author and summary. A person's saves within 10 minutes fold into one entry. Restore is itself a new version. Named checkpoints are listed with versions.
+- Local files keep history in `.<name>.history/` beside the file.
+- Editor snapshots are taken on a 60-second interval, up to 100 per draft.
 
-### 4.6 Templates & marketplace
-- Built-in template registry (cover styles, PDF defaults, style defaults).
-- Marketplace (`marketplace_templates`): browse, use, upvote; publishing is premium-only.
-- One-click template application, single-writer draft creation via API.
+### 4.7 Exports
+- PDF through the print pipeline (browser print dialog in the editor, headless Chromium in the CLI and MCP).
+- DOCX export (weekly quota by plan, see section 5).
+- Markdown, HTML and PNG render formats through the CLI and MCP.
 
-### 4.7 Imports
-- DOCX import via mammoth.
-- Structured PDF reverse-import: deterministic text-layer extraction into Plate nodes (headings,
-  paragraphs, lists, tables, math, code, figures) with a review dialog; scanned/hybrid pages
-  fall back to per-page AI vision reconstruction (authenticated users only, tiered OCR
-  budget). Text-layer pages never leave the browser.
+### 4.8 Templates and marketplace
+- Page templates (section 4.2) and a built-in template registry.
+- Marketplace (`marketplace_templates`): browse, use and upvote. Publishing is Premium-only.
+- Local templates use the reserved profile `local`.
 
-### 4.8 Accounts & billing
-- Google OAuth sessions; onboarding flow; account deletion.
-- Dodo payments webhooks with dunning: subscription lifecycle manages `users.plan`
-  (free/premium).
-- OCR with tiered daily budgets (per-user + shared total pool).
+### 4.9 Imports
+- DOCX import with mammoth.
+- Structured PDF reverse-import: text-layer extraction into Plate nodes with a review dialog. Scanned pages fall back to OCR and vision reconstruction for signed-in users.
+- Imports are reviewed before they commit.
 
-### 4.9 Observability
-- PostHog product analytics, Sentry error tracking, Axiom structured logs w/ trace IDs,
-  web-vitals reporting.
+### 4.10 Accounts and billing
+- Google OAuth sessions, account deletion.
+- Dodo payments webhooks manage `users.plan`.
+- Sharing by email as editor or viewer, with live co-editing in a Durable Object room.
+- OCR with daily budgets (per user and a shared pool).
 
-## 5. Plans & limits
+### 4.11 Observability
+- PostHog analytics, Sentry error tracking, Axiom structured logs with trace IDs, web-vitals reporting.
+
+## 5. Plans and limits
+
+The table shows the limits the code enforces today. Where the pricing page or other docs differ, see section 9.
 
 | Capability | Free | Premium |
 |---|---|---|
-| Max drafts | 10 | 50 |
-| Nodes / document | 50 | 500 |
-| Images / document | 30 | Unlimited |
-| DOCX exports / week | 10 | 200 |
-| Markdown/HTML & per-node exports | Unlimited | Unlimited |
-| Agent model | OpenAI/Groq (no DeepSeek) | DeepSeek + fallbacks |
-| Marketplace publishing | — | ✅ |
-| OCR | daily user + pool limits | daily user limit + paid fallback pool |
+| Blocks per document (`getBlockLimit`) | 50 | 500 |
+| Images per document (`getImageLimit`) | 30 | Unlimited |
+| DOCX exports per week (`docxExportLimit`) | 50 | 200 |
+| PDF download | Unlimited | Unlimited |
+| Marketplace publishing | No | Yes |
 
-**Planned direction (2026-11-04, not yet implemented):**
-- No account needed for the CLI/MCP on local files, including rendering and auto-preview.
-- Free account: the web editor (including opening local files in it), 3 cloud documents,
-  30-day history, view-only share links.
-- Pro: unlimited cloud documents, full history, inline AI, DOCX/OCR import, premium and
-  journal templates, and collaborators who can comment and edit. Only the owner pays.
+The pricing page also lists an Ultra tier ($20 per month). It is not a plan the code recognizes. See section 9.
+
+**Planned direction (2026-11-04, not implemented):**
+- No account needed for the CLI/MCP on local files, including rendering.
+- Free account: the web editor (including opening local files in it), 3 cloud documents, 30-day history, view-only share links.
+- Pro: unlimited cloud documents, full history, inline AI, DOCX/OCR import, premium and journal templates, and collaborators who can comment and edit. Only the owner pays.
+- M6 below may replace this.
 
 ## 6. Non-functional requirements
 
-- **Privacy:** PDF compilation is 100% client-side; documents never touch a rendering server.
-- **Offline awareness:** connectivity banner; editing works offline, sync on reconnect.
-- **Performance:** heavy libs (pdf/docx/ocr) deferred out of entry bundle; WASM warmed via
-  requestIdleCallback; dev on constrained hardware (8 GB M1) — keep test memory in check.
-- **Reliability:** idempotency keys for webhooks, atomic upload dedupe, stale-bundle
-  auto-reload with cache-bust, session-guarded to prevent loops.
-- **Security:** server-enforced ownership gates on draft writes; rate limits on API; secrets
-  in CF private bindings, never client-side.
+- **Privacy:** local files never leave the machine. Rendering a local file uses local Chromium. Cloud documents are stored in the user's account.
+- **Offline awareness:** a connectivity banner shows when the editor is offline.
+- **Performance:** heavy libraries are deferred out of the entry bundle. Dev hardware is an 8 GB M1, so keep test memory in check.
+- **Reliability:** idempotency keys for webhooks, stale-bundle auto-reload with a cache-bust and a session guard.
+- **Security:** server-enforced ownership checks on draft writes, API rate limits, secrets in Cloudflare private bindings.
 
-## 7. Out of scope
+## 7. Roadmap
 
-- A desktop app, or any browser bridge that lets agents drive an open page. The local
-  editor is the same web editor served by the CLI; agents still change files, not pages.
-- Collaboration, sync, inline AI or the marketplace in the local editor: those are cloud
-  features.
+The plan is in `docs/submission-ready-plan.md`.
+
+| Milestone | What | Status |
+|---|---|---|
+| M1 | Preflight against a format spec: `underleaf check <doc> --against <spec>` and an MCP action report every way a document breaks a named format. Three generic built-in specs (article, two-column conference, thesis). | In progress |
+| M2 | Positioning in the product docs (this file and `FEATURES.md`). | This revision |
+| M3 | Import from Claude Docs and chat exports (Markdown and Word), then suggest a page template and run M1's preflight. | Planned |
+| M4 | LaTeX source export (`render --format latex`, `.tex` plus `.bib`) and clean Word source export. Unsupported content becomes a visible comment and a diagnostic. | Planned |
+| M5 | Hosted render API: template plus JSON variables in, PDF out, priced per render. Reverses the "server-side rendering" non-goal. | Awaits an owner decision. Do not start. |
+| M6 | Pricing: a per-document "submission pass" next to the subscription, and no DOCX counts or block counts as the paywall. | Awaits an owner decision on prices. Do not start. |
+
+Rule for format specs: a spec that names a real publisher, funder or university must cite its public source and contain only rules stated there. Built-in specs in M1 are generic.
+
+## 8. Out of scope
+
+- A general-purpose collaborative doc editor. Underleaf is for documents that must meet a format.
+- A desktop app, or any browser bridge that lets agents drive an open page. The local editor is the same web editor served by the CLI. Agents change files, not pages.
+- Collaboration, sync, inline AI or the marketplace in the local editor. Those are cloud features.
 - Two-way sync between a local file and a cloud document. Copies are one-way.
-- Server-side PDF rendering; all compilation stays client-side.
+- Server-side PDF rendering for the editor. The editor prints in the user's browser. (M5 would add a hosted render API and needs an owner decision.)
 - The removed referrals program and GitHub OAuth.
 - Anything IndexedDB-based: the web editor stores drafts through the cloud REST API only.
+- Typst. It was removed from the editor, serializer and build.
 
-## 8. Open questions
+## 9. Open questions
 
-- TODO: actual pricing tiers/amounts for premium (billing terms unknown).
-- TODO: target metric values (see §3) from PostHog/D1 baselines.
-- TODO: roadmap priorities — what ships next (e.g. more node types, template marketplace
-  growth, mobile editing UX)?
-- TODO: portable exports (.md/.html) and per-node exports are currently free/unlimited,
-  which bypasses the DOCX weekly quota — revisit monetization alignment.
+Numbers and claims where the docs and the code disagree. None is resolved here.
+
+- **DOCX exports per week, Free:** the previous PRD said 10. The code (`docxExportLimit` in `functions/api/_services/exports/docx/service.ts`) and `src/components/pricing-section.tsx` say 50. Which is intended?
+- **Ultra tier:** `pricing-section.tsx` lists Ultra at $20 per month (unlimited DOCX, unlimited drafts and version history). `docxExportLimit` returns 0 for any plan other than free or premium, `Plan` in `src/lib/plan-limits.ts` has no Ultra, and the landing FAQ says "Ultra is coming soon". Is Ultra a real plan?
+- **Premium blocks per document:** the pricing page says unlimited. `getBlockLimit` returns 500. Which is intended?
+- **Saved documents cap (10 free, 50 premium):** the pricing page and FAQ state it. The previous PRD said it is enforced client-side. No enforcement was found in the code. Is the cap enforced anywhere?
+- **Premium price and trial:** $5 per month with a 7-day trial appears in the pricing page and FAQ. No billing terms are recorded elsewhere. Confirm.
+- **Anonymous limits:** `getImageLimit` allows 10 images for anonymous users. This is not in any doc.
+- **Version history:** the pricing page lists unlimited version history under Ultra only, and version history is a cloud feature for all accounts today. The previous docs said snapshots every 30 seconds and on compile; the code interval is 60 seconds and there is no compile step. Which plan gets which history depth?
+- **Custom margins:** the previous docs listed custom margins. The publishing schema allows only compact, normal and wide.
+- **AI model routing:** the previous PRD said DeepSeek is premium-only and the free tier uses OpenAI and Groq. The pricing page says "basic" and "advanced reasoning" models. This was not re-verified against the code.
+- **Undo depth:** the previous docs said 50 undo steps. Not found in the code.
+- **Keyboard shortcuts:** the previous docs listed Ctrl+Alt+N (new draft), Ctrl+Enter (compile) and Ctrl+Shift+Enter (download PDF). The help page lists different shortcuts, and no compile step exists. The help page is the source for the shortcut list.
+- **Per-node PNG and SVG export:** claimed before, and unverified. The old Typst renderer that produced it was removed. Is it still a feature?
+- **Metric targets:** values for section 3 from PostHog and D1 baselines.
+- **Export monetization:** Markdown, HTML and PNG renders are free and unlimited, which bypasses the DOCX quota. M6 may address this.
+- **Unverified in the editor UI:** the exact cover page fields (registration number, university details), the 10-item draft quick-switcher, and mini-previews in the sidebar. They were removed from FEATURES.md until confirmed.
